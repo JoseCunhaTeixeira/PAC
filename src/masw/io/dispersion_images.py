@@ -8,27 +8,28 @@ from masw.io.changes import record_pick
 from masw.io.folders import get_xmid_folders
 from masw.io.history import curve_changed, writing
 from masw.io.paths import output_folder
-from masw.io.pick_origin import pick_origin
+from masw.io.pick_origin import pick_origin, picked_at
 from masw.io.quality.history import Maker, picked
 from masw.io.quality.log import read_log
 from masw.io.quality.view import How
 from sigpipe.algorithms.picking.dispersion.curve import pick_curves
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso as lasso
-from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
+from sigpipe.algorithms.picking.dispersion.lines import LineRules
+from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurves, Mode
 from sigpipe.base.dispersion_image import DispersionImage
+from sigpipe.masw.modes import WAVE, hand_curves, label_run, mode_curves, save_modes
 from sigpipe.masw.picks import (
     PseudoSection,
     load_curves,
     pseudo_section,
     remove_pick,
     save_curves,
-    save_pick,
 )
 from sigpipe.masw.runs import load_image
 from sigpipe.masw.runs.finding import IMAGE_FILE
 from sigpipe.masw.runs.history import set_aside
-from sigpipe.masw.runs.origin import Origin, mark_auto, mark_edited
+from sigpipe.masw.runs.origin import Origin, mark_edited
 
 
 def xmid_folder(folder: str, xmid: float) -> Path:
@@ -189,24 +190,40 @@ class NoCurveFound(ValueError):
     """The automatic picking found no ridge to follow in a window."""
 
 
-def auto_pick_m0(folder: str, xmid: float) -> DispersionImage:
-    """The window's M0 picked automatically, as PACo picks it (sigpipe's tracking picker, its
-    defaults), replacing any M0 it holds, its other modes kept; the window marked picked
-    automatically, and what the old M0 led to forgotten (as a hand edit does). Raises
-    NoCurveFound when the picker finds none: the window's curves stay as they are."""
+def auto_pick(folder: str, xmid: float) -> DispersionImage:
+    """The window's modes picked automatically, as PACo picks them: the run's windows labelled
+    together (sigpipe.masw.modes: M0, M1, M2 where the images hold them, read from the
+    neighbouring images too), the curves a person picked in the others the labels' anchors. The
+    window's M0 is replaced when the labels give it one (the user asked it); its other curves a
+    person picked stay as they are; each automatic curve's mode marked picked automatically, and
+    what each replaced curve led to forgotten (as a hand edit does). Raises NoCurveFound when the
+    labels give the window no curve: its curves stay as they are."""
     window = xmid_folder(folder, xmid)
     if not (window / IMAGE_FILE).exists():
         raise ValueError(f"No dispersion image for folder={folder}, xmid={xmid}")
-    image = load_image(window)
-    modes = pick_modes(image, PickingParameters())
-    curve = modes[0].curve if modes else None
-    if curve is None:
-        raise NoCurveFound(f"The automatic picking found no fundamental mode at xmid {xmid:g} m.")
-    with writing(output_folder(folder)):
+    run_folder = output_folder(folder)
+    log = read_log(run_folder)
+    folders = [
+        xmid_folder(folder, one)
+        for one in get_xmid_folders(folder)
+        if (xmid_folder(folder, one) / IMAGE_FILE).exists()
+    ]
+    anchors = {one.name: hand_curves(one, picked_at(one, log)) for one in folders}
+    hand = {Mode(WAVE, number) for number in anchors[window.name]}
+    # The window's own M0 is asked again: no anchor of the labels.
+    anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
+    labels = label_run(folders, LineRules(), anchors)
+    curves = mode_curves(window, labels[window.name], PickingParameters().wavelength_step)
+    if not curves:
+        raise NoCurveFound(f"The automatic picking found no mode at xmid {xmid:g} m.")
+    if any(curve.mode.number == 0 for curve in curves):
+        hand.discard(Mode(WAVE, 0))
+    with writing(run_folder):
         aside = set_aside(window, "picking", copy=True)
-        save_pick(window, image, curve)
-        later = curve_changed(window, curve.mode)
-        mark_auto(window)
-        picking = {"picking": PickingParameters().model_dump(mode="json")}
-        record_pick(window, "auto", curve.mode, picking, curve, aside, later)
+        saved = save_modes(window, curves, hand)
+        rules = {"modes": LineRules().model_dump(mode="json")}
+        for mode in saved:
+            later = curve_changed(window, mode)
+            curve = next(one for one in curves if one.mode == mode)
+            record_pick(window, "auto", mode, rules, curve, aside, later)
     return load_dispersion_image(folder, xmid)

@@ -195,9 +195,9 @@ def pick_box(folder: str, xmid: float, request: BoxPickRequest) -> DispersionIma
 
 @router.post("/dispersion_images/{folder:path}/{xmid}/pick/auto")
 def pick_auto(folder: str, xmid: float) -> DispersionImageOut:
-    """The window's M0 picked automatically, replacing its M0."""
+    """The window's modes picked automatically from the line's labels, replacing its M0."""
     try:
-        image = io.auto_pick_m0(folder, xmid)
+        image = io.auto_pick(folder, xmid)
         return _to_image_out(image, io.picked_by(folder, xmid))
     except RunBusy as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

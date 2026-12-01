@@ -281,8 +281,8 @@ export default function DispersionPickingPage() {
     if (folder && xmid !== null) loadImage(folder, xmid);
   }, [folder, xmid]);
 
-  // The window's M0 picked automatically, as the assistant picks it: its M0 replaced, its other
-  // modes kept.
+  // The window's modes picked automatically, as the assistant picks them: the run's windows
+  // labelled together, its M0 replaced, its other modes picked by hand kept.
   function handleAutoPick() {
     if (folder === "" || xmid === null) return;
     const at = `${folder}|${xmid}`;
@@ -290,7 +290,7 @@ export default function DispersionPickingPage() {
     setError(null);
     fetch(`${API}/dispersion_images/${encodeURIComponent(folder)}/${xmid}/pick/auto`, { method: "POST" })
       .then(async (res) => {
-        // No fundamental mode found: said beside the image, to be picked by hand.
+        // No mode found: said beside the image, to be picked by hand.
         if (res.status === 422) {
           setAutoFailed((failed) => new Set(failed).add(at));
           return null;
@@ -611,9 +611,9 @@ export default function DispersionPickingPage() {
                       className="tinted"
                       onClick={handleAutoPick}
                       disabled={autoPicking}
-                      data-tip="Replaces this window's M0"
+                      data-tip="Labels the modes along the whole line, as PACo does: replaces this window's M0, keeps the modes you picked, adds M1 and M2 where the image holds them"
                     >
-                      <SparklesIcon size={14} /> {autoPicking ? "Picking…" : "Auto-pick M0"}
+                      <SparklesIcon size={14} /> {autoPicking ? "Picking…" : "Auto-pick modes"}
                     </button>
                   </span>
                 </div>

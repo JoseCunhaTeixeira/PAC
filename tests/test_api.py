@@ -16,9 +16,10 @@ from fastapi.testclient import TestClient
 from masw.api.main import app
 from masw.io import history
 from masw.io.paths import output_folder
-from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters, pick_modes
+from sigpipe.algorithms.picking.dispersion.lines import LineRules
+from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.masw.inversion import InversionParameters, ThicknessLayer, VsLayer
-from sigpipe.masw.runs import load_image
+from sigpipe.masw.modes import label_run, mode_curves
 from sigpipe.masw.runs.history import REPLACED_FOLDER, log_entries
 from sigpipe.masw.runs.writing import run_lock
 
@@ -210,13 +211,18 @@ def test_a_windows_m0_is_picked_automatically(run: str) -> None:
 
     auto = client.post(f"/dispersion_images/{folder}/5.5/pick/auto").json()
 
-    # Its M0 replaced by PACo's (sigpipe's tracking picker, its defaults), its M1 kept; the window
-    # said picked automatically.
+    # Its M0 replaced by the line's modes (sigpipe.masw.modes: the run's windows labelled
+    # together), its M1 a person picked kept; the window said picked automatically.
     window = output_folder(folder) / "xmid_5.50"
-    picker = pick_modes(load_image(window), PickingParameters())[0].curve
-    assert picker is not None
+    folders = [output_folder(folder) / f"xmid_{x:.2f}" for x in (2.5, 5.5, 8.5)]
+    labels = label_run(folders, LineRules(), {one.name: {} for one in folders})
+    expected = next(
+        curve
+        for curve in mode_curves(window, labels[window.name], PickingParameters().wavelength_step)
+        if curve.mode.number == 0
+    )
     m0, m1 = auto["curves"]
-    assert m0["label"] == "M0" and m0["fs"] == pytest.approx(picker.fs.tolist())
+    assert m0["label"] == "M0" and m0["fs"] == pytest.approx(expected.fs.tolist())
     assert m0["fs"] != hand["curves"][0]["fs"]
     assert m1 == hand["curves"][1]
     by_position = client.get(f"/dispersion_picks_by_position/{folder}").json()
