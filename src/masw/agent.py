@@ -1,9 +1,11 @@
 """PACo's agent in PAC: the chat page's conversations, each an agent in this process whose tools
-are PACo's, called in-process on PAC's own folders, so that its runs are PAC's runs. In one of two
-modes, as the assistant's settings say (masw.assistant, PACO_AGENT_MODE): workflow, PACo leading a
-small model step by step, or autonomous, the model choosing its own settings and experiments, for
-a frontier model with vision and a long context. The same model either way, a provider's API or
-the user's server (PACO_LLM_*: PACo's paco.llm).
+are PACo's workflow's, called in-process on PAC's own folders, so that its runs are PAC's runs. In
+one of two modes, as the assistant's settings say (masw.assistant, PACO_AGENT_MODE): workflow,
+PACo's deterministic workflow, the model taking the user's requests; or autonomous, the same
+workflow with PACo's bounded agent in its picking (paco.qc.bounded): the model checks every pick
+by eye and works on the stretches the workflow flags, a referee keeping only what is better,
+within a budget a line (PACO_AGENT_BUDGET); for a model that sees images. The same model either
+way, a provider's API or the user's server (PACO_LLM_*: PACo's paco.llm).
 
 Without a model, with a model server that does not answer, or with a key or a model the
 provider's API refuses, `status` says what is wrong and the rest of PAC is unaffected. With
@@ -38,7 +40,6 @@ from masw.io.paths import INPUT_DIR, OUTPUT_DIR
 if TYPE_CHECKING:
     from mcp.server import MCPServer
     from paco.agent import Agent, AgentSettings, ChatModel
-    from paco.autonomous.host.loop import Host
     from paco.llm.settings import Provider
     from paco.stopping import Signal
 
@@ -65,17 +66,6 @@ RUN_STAGES: dict[str, RunStage] = {
     "invert": "inversion",
     "job_status": "inversion",
     "invert_petro": "petro",
-}
-# The autonomous mode's tools that work on a run, and what each does there: a commit processes
-# the line and picks it.
-AUTONOMOUS_STAGES: dict[str, tuple[RunStage, ...]] = {
-    "commit": ("processing", "picking"),
-    "pick": ("picking",),
-    "decide": ("picking",),
-    "freeze": ("picking",),
-    "invert": ("inversion",),
-    "job_status": ("inversion",),
-    "invert_petro": ("petro",),
 }
 # A run's id, as PACo names runs; an inversion job's id (inv-<run's form>) is none.
 RUN_ID = re.compile(r"(?<![\w-])\d{8}-\d{6}-[0-9a-f]{4}(?![\w-])")
@@ -175,8 +165,7 @@ class SessionBusy(RuntimeError):
 
 
 def status() -> AgentStatus:
-    """Whether the chat can run: its model set, the long context the autonomous mode needs, and
-    the model's API taking it: a model server of the user's answering, a provider's taking the
+    """Whether the chat can run: its model set, and the model's API taking it: a model server of the user's answering, a provider's taking the
     key and knowing the model. Asked each time the chat page opens: a key revoked since it was
     saved is found there, before any message."""
     try:
@@ -187,18 +176,12 @@ def status() -> AgentStatus:
 
 
 def _checked(mode: Mode, settings: AgentSettings) -> AgentStatus:
-    """Whether a conversation can run in `mode` with the model `settings` name: the long context
-    the autonomous mode needs; a model server of the user's answering, as an address the settings
-    give a provider's API (a proxy in front of it); a provider's own API taking the key and
-    knowing the model."""
+    """Whether a conversation can run in `mode` with the model `settings` name: a model server of
+    the user's answering, as an address the settings give a provider's API (a proxy in front of
+    it); a provider's own API taking the key and knowing the model."""
     found = AgentStatus(
         available=False, model=settings.llm_model, mode=mode, provider=settings.llm_provider
     )
-    if mode == "autonomous":
-        from paco.autonomous.host.loop import short_context
-
-        if (short := short_context(settings.context())) is not None:
-            return found.model_copy(update={"reason": short})
     if settings.llm_base_url:
         from paco.llm.chat import unanswered
 
@@ -496,19 +479,17 @@ class Session:
         from paco.agent.record import ToolStep
         from paco.llm.chat import blind, chat_model
 
-        agent: Agent | Host | None = None
+        agent: Agent | None = None
         name = "scripted"
         try:
             settings = (self._settings or _settings()) if self._model is None else None
-            vision = False
             if settings is not None:
                 name = settings.llm_model
                 chat = chat_model(settings)
-                # The autonomous mode judges every image by eye: no model blind to them.
+                # The autonomous mode's bounded agent checks every pick by eye: no model blind.
                 if self.mode == "autonomous" and (said := await blind(chat)) is not None:
                     raise AgentUnavailable(said)
                 model: ChatModel = chat
-                vision = chat.vision
             else:
                 assert self._model is not None
                 model = self._model
@@ -520,23 +501,9 @@ class Session:
             with self._lock:
                 self._signal = signal
                 self._loop = anyio.lowlevel.current_token()
-            async with Client(_tools_server(self.mode)) as tools:
-                if self.mode == "autonomous":
-                    from paco.autonomous.host.loop import Host
-                    from paco.autonomous.host.loop import Limits as HostLimits
-                    from paco.settings import get_settings
-
-                    agent = await Host.start(
-                        tools,
-                        model,
-                        get_settings(),
-                        limits=HostLimits.of(settings) if settings is not None else None,
-                        vision=vision,
-                        on_event=self._on_event,
-                    )
-                else:
-                    limits = Limits.of(settings) if settings is not None else None
-                    agent = await Agent.start(tools, model, on_event=self._on_event, limits=limits)
+            async with Client(_tools_server()) as tools:
+                limits = Limits.of(settings) if settings is not None else None
+                agent = await Agent.start(tools, model, on_event=self._on_event, limits=limits)
                 while (question := await anyio.to_thread.run_sync(self._questions.get)) is not None:
                     signal.renew()
                     answer: str | None = None
@@ -566,17 +533,12 @@ class Session:
                             for step in agent.steps[first:]
                             if isinstance(step, ToolStep) and step.called and not step.is_error
                         ]
-                        results = (
-                            run_results(done)
-                            if isinstance(agent, Agent)
-                            else autonomous_run_results(done, _line_run(agent))
-                        )
                         self._finish(
                             "answer",
                             answer,
-                            results,
+                            run_results(done),
                             time.monotonic() - started,
-                            asks=isinstance(agent, Agent) and bool(agent.offers),
+                            asks=bool(agent.offers),
                             tokens=spent,
                         )
         except AgentUnavailable as error:
@@ -589,17 +551,12 @@ class Session:
                 self.closed = True
             if agent is not None and agent.steps:
                 try:
-                    transcript = (
-                        agent.transcript(name) if isinstance(agent, Agent) else agent.transcript()
-                    )
-                    save_transcript(transcript, LOG_DIR)
+                    save_transcript(agent.transcript(name), LOG_DIR)
                 except Exception:
                     logger.exception("Could not save the conversation of session %s", self.id)
             # Only the results stay after a session: its study's working files removed and,
             # while no other conversation answers, PACo's images' cache emptied.
             try:
-                if agent is not None and not isinstance(agent, Agent):
-                    agent.close()
                 if not sessions.answering():
                     from paco.runs import clear_image_cache
                     from paco.settings import get_settings
@@ -624,25 +581,12 @@ def _tokens(steps: Sequence[object]) -> Tokens | None:
     )
 
 
-def _tools_server(mode: Mode) -> MCPServer:
-    """The tools' server of the mode `mode` names: the workflow's, or the autonomous mode's."""
-    if mode == "autonomous":
-        from paco.autonomous import server as autonomous
-
-        return autonomous.server
+def _tools_server() -> MCPServer:
+    """The tools' server, the workflow's in either mode: the autonomous mode's bounded agent
+    works inside its picking."""
     from paco import server
 
     return server.server
-
-
-def _line_run(host: Host) -> str | None:
-    """The run of the autonomous mode's line now, in its study; None before its first commit."""
-    from paco.autonomous.tools.commit import line_of
-
-    if host.study is None:
-        return None
-    line = line_of(host.study)
-    return line.run_id if line is not None else None
 
 
 class Sessions:
@@ -743,23 +687,6 @@ def run_results(calls: Sequence[tuple[str, str, str]]) -> tuple[RunResult, ...]:
         stages = done.setdefault(run_id, [])
         if stage not in stages:
             stages.append(stage)
-    return _found(done)
-
-
-def autonomous_run_results(
-    calls: Sequence[tuple[str, str, str]], line_run: str | None
-) -> tuple[RunResult, ...]:
-    """The runs the autonomous mode's tool calls of an answer worked on, each call its name,
-    arguments and result: the runs its results name (a commit's, a freeze's), else its line's
-    now (`line_run`); with what each did."""
-    done: dict[str, list[RunStage]] = {}
-    for name, _arguments, result in calls:
-        stages = AUTONOMOUS_STAGES.get(name)
-        if stages is None:
-            continue
-        for run_id in RUN_ID.findall(result) or ([line_run] if line_run else []):
-            listed = done.setdefault(run_id, [])
-            listed.extend(stage for stage in stages if stage not in listed)
     return _found(done)
 
 

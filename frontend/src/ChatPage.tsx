@@ -163,10 +163,10 @@ const EXAMPLES: Record<Mode, string[]> = {
     "Process active_test_profile and give me the soil types and the water table.",
   ],
   autonomous: [
-    "Survey active_test_profile: what depth and detail can it give?",
-    "Study active_test_profile: I want its velocity section down to 20 m.",
-    "Study active_test_profile for lateral changes near the surface.",
-    "Give me passive_test_profile's dispersion curves, as deep as the data allow.",
+    "Process active_test_profile and give me its dispersion curves.",
+    "Process passive_test_profile and give me its dispersion curves, as deep as the data allow.",
+    "Process active_test_profile and invert it: I want its velocity section.",
+    "Process active_test_profile and give me the soil types and the water table.",
   ],
 };
 
@@ -224,7 +224,7 @@ const LABELS: Record<string, [string, string, string]> = {
   ],
   redo: ["Redid the {stage}", "Redoing the {stage}", "Redo the {stage}"],
   inspect: ["Looked up the {what}", "Looking up the {what}", "Look up the {what}"],
-  // The autonomous mode's own tools.
+  // The former autonomous mode's own tools, for the conversations it left.
   survey: ["Surveyed {profile}", "Surveying {profile}", "Survey {profile}"],
   search: ["Searched the grid", "Searching the grid", "Search the grid"],
   observe: ["Read the checks", "Reading the checks", "Read the checks"],
@@ -798,7 +798,7 @@ function StatusBadge({
         : "Unavailable";
   const said =
     ready && status?.mode === "autonomous"
-      ? "Autonomous mode: the model works on its own\n"
+      ? "Autonomous mode: the workflow, then a bounded agent checks every pick and reworks the flagged stretches\n"
       : ready && status?.mode === "workflow"
         ? "Workflow mode: PACo guides the model\n"
         : "";

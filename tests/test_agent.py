@@ -610,36 +610,15 @@ def test_an_answer_that_asks_to_choose_is_said_to_the_menu() -> None:
     assert (listed[session]["answers"], listed[session]["asks"]) == (1, True), said
 
 
-def test_the_autonomous_answer_says_the_runs_it_worked_on() -> None:
-    run = OUTPUT_DIR / "shots" / "20261018-120000-abcd"
-    run.mkdir(parents=True, exist_ok=True)
-    (run / "run.json").write_text("{}", encoding="utf-8")
-    calls = [
-        ("survey", "{}", "active line, 25 shots"),
-        ("commit", "{}", "L1 made run 20261018-120000-abcd. 7 windows picked."),
-        ("decide", "{}", "Accepted 18.75."),  # the line's run, as the study keeps it
-        ("invert", "{}", "Job inv-20261018-130000-ef01 started on 7 windows."),  # a job, no run
-        ("invert_petro", "{}", '{"run_id": "20261018-120000-abcd", "summary": "7 soils."}'),
-    ]
+def test_either_mode_serves_the_workflows_tools() -> None:
+    # The autonomous mode's bounded agent works inside the workflow's picking.
+    tools = anyio.run(agent._tools_server().list_tools)  # pyright: ignore[reportPrivateUsage]
 
-    try:
-        (result,) = agent.autonomous_run_results(calls, "20261018-120000-abcd")
-    finally:
-        shutil.rmtree(run)
-
-    assert result.folder == "shots/20261018-120000-abcd"
-    assert result.stages == ("processing", "picking", "inversion", "petro")
+    assert {"run_processing", "pick", "judge"} <= {tool.name for tool in tools}
+    assert not {"try_settings", "commit", "freeze"} & {tool.name for tool in tools}
 
 
-def test_each_mode_has_its_tools() -> None:
-    workflow = anyio.run(agent._tools_server("workflow").list_tools)  # pyright: ignore[reportPrivateUsage]
-    autonomous = anyio.run(agent._tools_server("autonomous").list_tools)  # pyright: ignore[reportPrivateUsage]
-
-    assert {"run_processing", "judge"} <= {tool.name for tool in workflow}
-    assert {"try_settings", "commit", "freeze"} <= {tool.name for tool in autonomous}
-
-
-def test_the_autonomous_mode_needs_a_long_context(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_autonomous_mode_takes_a_small_models_context(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PACO_AGENT_MODE", "autonomous")
     monkeypatch.setenv("PACO_LLM_BASE_URL", "http://127.0.0.1:9/v1")
     monkeypatch.setenv("PACO_LLM_MODEL", "Qwen/Qwen3-14B-FP8")
@@ -647,9 +626,9 @@ def test_the_autonomous_mode_needs_a_long_context(monkeypatch: pytest.MonkeyPatc
 
     found = client.get("/agent/status").json()
 
-    # A server of the user's: a small model's context unless set, too short for it.
+    # The server does not answer: that is what is said, not its context.
     assert (found["available"], found["mode"]) == (False, "autonomous")
-    assert found["reason"].startswith("The autonomous mode needs a model with a long")
+    assert "does not answer" in found["reason"] and "context" not in found["reason"]
 
 
 def test_the_autonomous_mode_refuses_a_model_that_takes_no_images(
@@ -707,6 +686,7 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(
         "base_url": "",
         "context": None,
         "key_set": False,
+        "budget": None,
     }
 
     sent = {
@@ -714,6 +694,7 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(
         "provider": "anthropic",
         "model": "claude-opus-5-5",
         "api_key": "sk-ant-secret",
+        "budget": 0.8,
     }
     saved = client.put("/agent/settings", json=sent)
 
@@ -734,11 +715,14 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(
         "autonomous",
         "anthropic",
     )
+    # The bounded agent's budget a line, as PACo reads it.
+    assert (body["budget"], os.environ["PACO_AGENT_BUDGET"]) == (0.8, "0.8")
     # Saved again without a key: the key kept.
     again = client.put("/agent/settings", json={**sent, "api_key": None, "mode": "workflow"})
     assert again.json()["key_set"] is True and os.environ["PACO_LLM_API_KEY"] == "sk-ant-secret"
     for name in (
         "PACO_AGENT_MODE",
+        "PACO_AGENT_BUDGET",
         "PACO_LLM_PROVIDER",
         "PACO_LLM_MODEL",
         "PACO_LLM_API_KEY",

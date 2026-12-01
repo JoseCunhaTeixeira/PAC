@@ -1,7 +1,8 @@
-"""The assistant's settings, as its settings popup sets them: the mode the chat runs (autonomous or
-workflow), the model (on a provider's API: its name and the key; or on a server speaking
-OpenAI's chat API, the user's or any other: its address, its name, its key, its context), and
-whether figures may reach it. Kept in PAC's data folder (data/settings/assistant.env, its owner's
+"""The assistant's settings, as its settings popup sets them: the mode the chat runs (workflow, or
+autonomous: the workflow with PACo's bounded agent, and the dollars its model may spend a line),
+the model (on a provider's API: its name and the key; or on a server speaking OpenAI's chat API,
+the user's or any other: its address, its name, its key, its context), and whether figures may
+reach it. Kept in PAC's data folder (data/settings/assistant.env, its owner's
 alone on every system: it holds the API key) and applied over the environment's (compose's .env),
 where PACo reads them as PACO_*. Pydantic and sigpipe's text reading only: PACo may be missing."""
 
@@ -37,6 +38,7 @@ NAMES = {
     "model": "PACO_LLM_MODEL",
     "base_url": "PACO_LLM_BASE_URL",
     "context": "PACO_LLM_CONTEXT",
+    "budget": "PACO_AGENT_BUDGET",
 }
 KEY = "PACO_LLM_API_KEY"
 # The key of a server started without one, which takes any: PACo's "no key".
@@ -53,6 +55,8 @@ class AssistantSettings(BaseModel):
     base_url: str = ""
     context: int | None = None
     key_set: bool = False
+    # The dollars the autonomous mode's agent may spend a line; None: PACo's own (0.5).
+    budget: float | None = None
 
 
 class AssistantSettingsIn(BaseModel):
@@ -64,6 +68,7 @@ class AssistantSettingsIn(BaseModel):
     model: str = ""
     base_url: str = ""
     context: int | None = Field(default=None, ge=1)
+    budget: float | None = Field(default=None, ge=0)
     api_key: str | None = None
 
 
@@ -101,7 +106,7 @@ def current() -> AssistantSettings:
     def setting(name: str) -> str:
         return os.environ[name] if name in os.environ else file.get(name, "")
 
-    mode, context = (setting(NAMES[name]) for name in ("mode", "context"))
+    mode, context, budget = (setting(NAMES[name]) for name in ("mode", "context", "budget"))
     return AssistantSettings(
         mode=mode if mode in MODES else None,
         provider=setting(NAMES["provider"]) or None,
@@ -109,7 +114,17 @@ def current() -> AssistantSettings:
         base_url=setting(NAMES["base_url"]),
         context=int(context) if context.isdigit() and int(context) > 0 else None,
         key_set=setting(KEY) not in ("", NO_KEY),
+        budget=_dollars(budget),
     )
+
+
+def _dollars(text: str) -> float | None:
+    """A budget as set; None when unset or not a number of dollars."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return value if value >= 0 else None
 
 
 def _dotenv() -> dict[str, str]:
@@ -139,6 +154,7 @@ def values_of(given: AssistantSettingsIn) -> dict[str, str]:
         NAMES["model"]: given.model.strip(),
         NAMES["base_url"]: given.base_url.strip(),
         NAMES["context"]: str(given.context) if given.context is not None else "",
+        NAMES["budget"]: f"{given.budget:g}" if given.budget is not None else "",
     }
     key = (
         os.environ.get(KEY, _dotenv().get(KEY, ""))

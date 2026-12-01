@@ -10,6 +10,7 @@ export interface AssistantSettings {
   base_url: string;
   context: number | null;
   key_set: boolean;
+  budget: number | null; // dollars the autonomous mode's agent may spend a line; null: PACo's
 }
 
 /** Whether the settings let the assistant run: a mode, a model, and where it is (a server's

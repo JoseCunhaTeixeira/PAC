@@ -232,6 +232,25 @@ def cause(triggered_by: str, log: QCLog | None = None) -> str:
     return _CAUSES.get(triggered_by, triggered_by.replace("_", " "))
 
 
+# The trigger of PACo's bounded agent's attempts (paco.qc.bounded): the autonomous mode's.
+AGENT = "agent"
+
+
+def agent_decision(decided: Mapping[str, Any]) -> str:
+    """The bounded agent's decision on a window, as its attempt keeps it: the stretch, what was
+    done and why ("51 to 58.5 m: the stretch imaged with 11 receivers: fewer problems (8 to 7),
+    ...; the model chose it: ..."), M0's low end the model gave."""
+    stretch = cast(list[float], decided.get("stretch") or [])
+    where = ""
+    if len(stretch) == 2:
+        low, high = stretch
+        where = f"{low:g} to {high:g} m: " if low != high else f"{low:g} m: "
+    said = f"by the autonomous mode's agent, {where}{decided.get('why', '')}".rstrip(": ")
+    if (low_end := decided.get("m0_from_hz")) is not None:
+        said += f"; M0 from {float(low_end):g} Hz, where the model saw its ridge stop"
+    return said
+
+
 def counted_cause(triggered_by: str, log: QCLog | None = None) -> str:
     """Why a stage ran again, as a count of units says it: a check's flag alone ("too few
     points"), another cause as `cause` says it."""
@@ -414,10 +433,13 @@ def _from_log(
             continue
         key = "picking:M0" if one.stage == "picking" else one.stage
         before = befores.get(key)
-        run = _Run(key, log.chooser, at, index)
-        # Why it ran: a check or the user asked it, a change of the line; the agent's own redo
-        # said by its tag alone.
-        if one.triggered_by != "backtrack":
+        decided = one.inputs.get("agent") if one.triggered_by == AGENT else None
+        run = _Run(key, "agent" if decided is not None else log.chooser, at, index)
+        # Why it ran: a check or the user asked it, a change of the line, the bounded agent's
+        # decision; the agent's own redo said by its tag alone.
+        if isinstance(decided, Mapping):
+            run.why = _capitalized(agent_decision(cast(Mapping[str, Any], decided)))
+        elif one.triggered_by != "backtrack":
             run.why = _capitalized(cause(one.triggered_by, log))
         if one.stage == "picking":
             run.way = _way(one, before, ways.get(key), sources.picks)
