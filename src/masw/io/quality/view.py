@@ -567,6 +567,7 @@ FLAG_WORDS = {
     "at_bound": "samples at a bound",
     "misfit": "misfits the curve",
     "no_uncertainty": "no uncertainty",
+    "mode_mismatch": "a curve fitting another mode better",
     # Why a check refused a retry
     "budget_spent": "retries spent",
     "nothing_to_try": "nothing left to try",

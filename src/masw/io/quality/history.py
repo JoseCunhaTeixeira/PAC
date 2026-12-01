@@ -24,6 +24,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from masw.io.pick_origin import MODES, picked_modes
 from masw.io.quality.files import read_manifest
 from masw.io.quality.journal import PICKS_FILE, study_of
 from masw.io.quality.log import LINE, Attempt, GateResult, Metric, QCLog, Reset
@@ -176,6 +177,10 @@ _WAYS = {
     "hand lasso": How(label="lasso"),
     "box": How(label="box"),
     "hand": How(label="by hand"),
+    MODES: How(
+        label="labelled",
+        tip="The line's windows labelled together: M0, M1, M2 where the images hold them",
+    ),
 }
 _METHODS = {"inversion": How(label="MCMC"), "petro_inversion": How(label="Silex")}
 # How the run's own steps were done: the user's requests and settings, in the agent's chat; the
@@ -198,6 +203,7 @@ _BY_HAND = frozenset({"hand lasso", "box", "hand"})
 _CAUSES = {
     "mute trial": "with the mute trial's mute",
     "line change": "with a change of the line's settings",
+    "composite mute": "with the mute to the surface waves' cone",
     "asked": "asked by the user",
 }
 # Who made a result, in a sentence.
@@ -422,6 +428,12 @@ def _from_log(
         runs.append(run)
         befores[key] = one
         ways[key] = run.way
+        # A pick of the line's modes picked its higher modes too: no check judges them.
+        if one.stage == "picking":
+            runs += [
+                replace(run, key=f"picking:{label}", changes=(), checks=[])
+                for label in picked_modes(one)[1:]
+            ]
     return runs, asides, judged
 
 
@@ -435,6 +447,9 @@ def _from_changes(changes: Sequence[Change], asides: dict[str, list[datetime]]) 
         run = _Run(_key(change), "you", change.at, 10**8)
         if change.stage == "picking":
             run.way = "hand lasso" if change.how == "lasso" else change.how
+            # PAC's Auto-pick of the line's modes, by its rules.
+            if change.how == "auto" and "modes" in change.inputs:
+                run.way = MODES
         run.deleted = change.how == "delete"
         runs.append(run)
         for stage in change.later:
@@ -670,8 +685,8 @@ def _from_pac(
 
 
 def _marked_picks(window: Path) -> list[_Run]:
-    """A window's picks PAC marked before it recorded them: each mode's last change by hand, its
-    last automatic pick of M0."""
+    """A window's picks PAC marked before it recorded them: each mode's last change by hand, each
+    mode's last automatic pick (an older mark's, M0's)."""
     made: list[_Run] = []
     path = window / EDITS_FILE
     if path.exists():
@@ -687,8 +702,15 @@ def _marked_picks(window: Path) -> list[_Run]:
             made.append(_Run(key, "you", _parsed(when), 10**9, way="hand"))
     path = window / AUTO_FILE
     if path.exists():
-        when = _parsed(json.loads(path.read_text(encoding="utf-8")).get("picked_at"))
-        made.append(_Run("picking:M0", "you", when, 10**9, way="auto"))
+        data = cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+        modes = data.get("modes")
+        if isinstance(modes, dict):
+            for label, when in cast(dict[str, str], modes).items():
+                made.append(_Run(f"picking:{label}", "you", _parsed(when), 10**9, way=MODES))
+        else:
+            made.append(
+                _Run("picking:M0", "you", _parsed(data.get("picked_at")), 10**9, way="auto")
+            )
     return made
 
 

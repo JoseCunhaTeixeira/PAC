@@ -1,6 +1,7 @@
 """A run's files as the Quality views read them: its folder and manifest (run.json), the values
 its preset gave each stage, each window's picked fundamental mode and window.json (the records it
-stacks), and the line's geometry: where every receiver and every shot of the profile lies."""
+stacks), how a composite run's images were made (composite.json, the run's and each window's),
+and the line's geometry: where every receiver and every shot of the profile lies."""
 
 import json
 from collections.abc import Mapping
@@ -15,6 +16,7 @@ import yaml
 from masw.io.paths import INPUT_DIR, output_folder
 from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.dataio.stream.loading import load_stream
+from sigpipe.masw.composite import COMPOSITE_FILE, LineComposite, WindowComposite
 from sigpipe.masw.picks import load_curves
 from sigpipe.masw.pipelines.common import PREPROCESSED
 from sigpipe.masw.profiles.loading import RECEIVER_POSITIONS_FILE, SOURCE_POSITIONS_FILE
@@ -48,6 +50,28 @@ def read_manifest(folder: Path) -> RunManifest | None:
     path = folder / MANIFEST_FILE
     return (
         RunManifest.model_validate_json(path.read_text(encoding="utf-8")) if path.exists() else None
+    )
+
+
+def line_composite(run_folder: Path) -> LineComposite | None:
+    """How a composite run's images were made: its ladder, rules and each window's longest
+    window; None for a run of one window length."""
+    path = run_folder / COMPOSITE_FILE
+    return (
+        LineComposite.model_validate_json(path.read_text(encoding="utf-8"))
+        if path.exists()
+        else None
+    )
+
+
+def window_composite(window: Path) -> WindowComposite | None:
+    """How window folder `window`'s composite image was made: its windows, their halves'
+    agreement, each one's band; None for an image of one window length."""
+    path = window / COMPOSITE_FILE
+    return (
+        WindowComposite.model_validate_json(path.read_text(encoding="utf-8"))
+        if path.exists()
+        else None
     )
 
 

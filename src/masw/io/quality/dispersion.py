@@ -9,6 +9,7 @@ the dispersion strip of Visualization, and the selected window's card."""
 import logging
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -16,7 +17,14 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict
 
 from masw.io.paths import workspace
-from masw.io.pick_origin import assistant_picked, checks_current_in, pick_origin
+from masw.io.pick_origin import (
+    assistant_pick,
+    assistant_picked,
+    checks_current_in,
+    labels_of,
+    pick_origin,
+    picked_at,
+)
 from masw.io.quality.done import (
     records_in_common,
     steps_changed,
@@ -24,7 +32,14 @@ from masw.io.quality.done import (
     window_settings,
     with_spreads,
 )
-from masw.io.quality.files import folder_path, fundamental, read_manifest, wavelengths
+from masw.io.quality.files import (
+    folder_path,
+    fundamental,
+    line_composite,
+    read_manifest,
+    wavelengths,
+    window_composite,
+)
 from masw.io.quality.history import register_stage, unit_steps
 from masw.io.quality.log import (
     GateResult,
@@ -93,7 +108,8 @@ from sigpipe.masw.quality.image import ImageLimits, coherent_columns, measure_im
 from sigpipe.masw.quality.measures import SignalLimits, measure_signal, selection_measures
 from sigpipe.masw.runs import RunManifest, load_image, window_folders, xmid_of
 from sigpipe.masw.runs.finding import IMAGE_FILE
-from sigpipe.masw.runs.origin import Origin
+from sigpipe.masw.runs.history import read_changes
+from sigpipe.masw.runs.origin import M0, Origin, curve_origin
 from sigpipe.masw.windows import MASWWindow, nearest_offset
 
 logger = logging.getLogger(__name__)
@@ -101,6 +117,9 @@ logger = logging.getLogger(__name__)
 # The stacked correlations a passive or passive-active window's image is made of (the pipelines'
 # saved stream).
 WINDOW_STREAM = "Stream_0000.hdf5"
+# A mode's label the images leave open: the next best labelling of the line costs less than this
+# more (about one point's disagreement with a neighbour).
+OPEN_MARGIN = 1.0
 
 
 class DispersionThresholds(BaseModel):
@@ -389,6 +408,7 @@ def dispersion_card(folder: str, xmid: float) -> DispersionCard:
             )
         )
     stats = [curve_stats(curve) for curve in curves]
+    others_by, labels = _makers(window, log, curves)
     said += _picks(
         stats,
         picked_by,
@@ -397,7 +417,9 @@ def dispersion_card(folder: str, xmid: float) -> DispersionCard:
         lambda_min,
         judged,
         _picker(log, picked_by, assistant_picked(window, log)) if picked_by is not None else "",
+        others_by,
     )
+    said += _labels(labels)
     said += warnings(g2, g3, g4)
     # Made by hand, no check judged it: its measures' warnings, as the checks keep theirs.
     if g2 is None:
@@ -533,9 +555,10 @@ def _picks(
     lambda_min: float | None,
     paco: bool,
     by: str,
+    others_by: Mapping[str, str] | None = None,
 ) -> list[Sentence]:
-    """What was picked and by whom (`by`: the run's agent, or the user), the wavelengths it
-    spans, where they may alias."""
+    """What was picked and by whom (`by`: the run's agent, or the user; each higher mode's,
+    `others_by`, by its label), the wavelengths it spans, where they may alias."""
     # The pick's state as its sentence's mark: the curve check's flag, orange; beyond the agent's
     # limits when the user made it, a warning.
     marks: dict[str, Mark] = {"none": "info", "info": "info", "note": "warn", "warn": "flag"}
@@ -570,17 +593,92 @@ def _picks(
                 "spacing.",
             )
         )
-    if others:
+    grouped: dict[str, list[CurveStats]] = {}
+    for one in others:
+        grouped.setdefault((others_by or {}).get(one.label, BY_USER), []).append(one)
+    for who, modes in grouped.items():
         said.append(
             Sentence(
                 mark="info",
-                # Higher modes: the user's alone, the agent picking M0.
-                text=f"Also picked {BY_USER}: "
-                + ", ".join(f"{one.label} ({plural(one.n_points, 'point')})" for one in others)
+                text=f"Also picked {who}: "
+                + ", ".join(f"{one.label} ({_points(one)})" for one in modes)
                 + ".",
             )
         )
     return said
+
+
+def _makers(
+    window: Path, log: QCLog | None, curves: Iterable[DispersionCurve]
+) -> tuple[dict[str, str], dict[str, Mapping[str, Any]]]:
+    """Who picked each of window folder `window`'s curves above M0, and how, by label: the run's
+    agent or the user, with the line's labels or by hand; and what the labels of its latest
+    labelling said of each automatic curve's mode (its band, its margin)."""
+    by: dict[str, str] = {}
+    automatic: list[str] = []
+    for curve in curves:
+        if curve_origin(window, curve.mode, picked_at(window, log)) == "hand":
+            if curve.mode != M0:
+                by[curve.mode.label] = f"{BY_USER}, by hand"
+            continue
+        automatic.append(curve.mode.label)
+        if curve.mode != M0:
+            made = assistant_pick(window, log, curve.mode) is not None
+            by[curve.mode.label] = f"{by_whom(log, made)}, with the line's labels"
+    labels = _latest_labels(window, log)
+    return by, {label: labels[label] for label in automatic if label in labels}
+
+
+def _latest_labels(window: Path, log: QCLog | None) -> dict[str, Mapping[str, Any]]:
+    """What the window's latest labelling of the line's modes said of each mode: the assistant's
+    pick's or PAC's Auto-pick's, whichever came last."""
+    found: list[tuple[datetime, dict[str, Mapping[str, Any]]]] = []
+    for attempt in log.of(window.name, "picking") if log is not None else ():
+        said = labels_of(attempt)
+        if said and attempt.status == "succeeded":
+            found.append((attempt.finished_at or attempt.started_at, said))
+    for change in read_changes(window) if window.is_dir() else ():
+        labels = change.inputs.get("labels") if change.stage == "picking" else None
+        if change.how == "auto" and isinstance(labels, dict):
+            modes = cast(dict[str, Any], labels).get("modes")
+            if isinstance(modes, dict):
+                found.append((change.at, cast(dict[str, Mapping[str, Any]], modes)))
+    return max(found, key=lambda one: one[0])[1] if found else {}
+
+
+def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:
+    """The line's labels of the window's automatic curves: each mode's band and margin (how much
+    worse the next best labelling is), a label the images leave open said apart."""
+    if not labels:
+        return []
+    parts: list[str] = []
+    open_: list[str] = []
+    for label, said in labels.items():
+        band = span(float(said.get("fmin", 0.0)), float(said.get("fmax", 0.0)), "Hz", 4)
+        value = said.get("margin")
+        if isinstance(value, int | float):
+            parts.append(f"{label} at {band} (margin {number(value)})")
+            if value < OPEN_MARGIN:
+                open_.append(label)
+        else:
+            parts.append(f"{label} at {band}")
+    sentences = [
+        Sentence(
+            mark="info",
+            text="Labelled with the line's other windows: " + ", ".join(parts) + ".",
+            detail="Each mode's margin: how much worse the line's next best labelling, giving one "
+            "of its pieces another mode, is.",
+        )
+    ]
+    if open_:
+        sentences.append(
+            Sentence(
+                mark="warn",
+                text=f"{', '.join(open_)}: a label the images leave open (margin under "
+                f"{number(OPEN_MARGIN)}); a person relabels it in Dispersion picking.",
+            )
+        )
+    return sentences
 
 
 def _records_settings(
@@ -618,9 +716,16 @@ def _settings(
 def _line_settings(
     run_folder: Path, manifest: RunManifest, log: QCLog | None
 ) -> dict[str, tuple[Setting, ...]]:
-    """Each window's settings: how its image was made (window_settings). Who picked its curves
-    and how: its "What was done"."""
-    return {unit: window_settings(manifest, log, unit) for unit in window_folders(run_folder)}
+    """Each window's settings: how its image was made (window_settings; a composite's windows
+    from its records). Who picked its curves and how: its "What was done"."""
+    line = line_composite(run_folder)
+    settings: dict[str, tuple[Setting, ...]] = {}
+    for unit in window_folders(run_folder):
+        own = window_composite(run_folder / unit) if line is not None else None
+        settings[unit] = window_settings(
+            manifest, log, unit, (own, line) if own is not None and line is not None else None
+        )
+    return settings
 
 
 def coherent_band(

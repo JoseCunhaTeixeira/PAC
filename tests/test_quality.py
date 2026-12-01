@@ -48,18 +48,24 @@ from sigpipe.base import (
     Stream,
     VelocityType,
 )
+from sigpipe.base.dispersion_curve import DispersionCurvesImage
 from sigpipe.dataio.stream.loading import load_stream
+from sigpipe.masw.composite import COMPOSITE_FILE, CompositeRules
 from sigpipe.masw.inversion.measuring import USEFUL_REFERENCE, InversionMeasures
 from sigpipe.masw.inversion.window import (
     VS_SPREAD_FILE,
 )
+from sigpipe.masw.picks import load_curves, save_curves
 from sigpipe.masw.presets import make_preset, resolve_preset
 from sigpipe.masw.profiles import load_profile
 from sigpipe.masw.quality.curve import CurveLimits
 from sigpipe.masw.quality.measures import SignalLimits, line_reach
 from sigpipe.masw.quality.signal import signal_windows
+from sigpipe.masw.runs import load_image
+from sigpipe.masw.runs.origin import mark_auto, mark_edited
 
 client = TestClient(app)
+LABELLED_TIP = "The line's windows labelled together: M0, M1, M2 where the images hold them"
 
 BOX = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
 PARAMETERS = {
@@ -1357,15 +1363,19 @@ def test_a_line_loop_that_kept_no_change_says_so(tmp_path: Path) -> None:
     assert step.lines == ("1 change tried", "None kept")
 
 
-def test_a_record_made_again_by_a_change_of_the_lines_settings_is_the_lines(run: str) -> None:
+@pytest.mark.parametrize("trigger", ["line change", "composite mute"])
+def test_a_record_made_again_by_a_change_of_the_lines_settings_is_the_lines(
+    run: str, trigger: str
+) -> None:
     manifest = read_manifest(OUTPUT_DIR / run)
     assert manifest is not None
     muting = {**MUTE, "width": 0.05}
-    # The line loop's mute: on the line's attempt, and as what each record ran with again.
+    # The line loop's mute, or the composite's to the cone: on the line's attempt, and as what
+    # each record ran with again.
     log = QCLog(
         [
             _retried(LINE, "phase_shift", "initial", {"muting": muting}),
-            _retried("1.mseed", "preprocessing", "line change", {"muting": muting}),
+            _retried("1.mseed", "preprocessing", trigger, {"muting": muting}),
         ]
     )
 
@@ -1554,7 +1564,7 @@ def test_a_mode_picked_in_pac_keeps_the_assistants_history_of_the_window(judged:
     # The automatic pick now, measured as the curve check would; M1 as it was.
     (m1, m0, measured) = _done(card)[2:]
     assert m1 == ("M1 picked", "you", "box", [])
-    assert m0 == ("M0 picked", "you", "auto", [])
+    assert m0 == ("M0 picked", "you", "labelled", [])
     assert measured[1:3] == ("checks", "measured")
     picking = [
         line
@@ -1712,13 +1722,14 @@ def test_a_change_in_pac_replaces_what_was_done_before_and_keeps_it(run: str) ->
     picked = client.post(f"/dispersion_images/{folder}/2.5/pick/auto")
     assert picked.status_code == 200
     (curve,) = picked.json()["curves"]
-    assert curve["made"] == {"by": "you", "how": {"label": "auto", "tip": ""}}
+    # PAC's Auto-pick labels the line's modes, as the workflow picks them.
+    assert curve["made"] == {"by": "you", "how": {"label": "labelled", "tip": LABELLED_TIP}}
     card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
 
     # The automatic pick now, replacing the box: measured as the curve check would, as no check
     # judged it; the box left out.
     (pick, measured) = _done(card)[2:]
-    assert pick == ("M0 picked", "you", "auto", [])
+    assert pick == ("M0 picked", "you", "labelled", [])
     assert measured[1:3] == ("checks", "measured")
     # What was made of the older curve set aside: no Vs profile, no soil column said.
     for stage in ("inversion", "petro"):
@@ -2047,20 +2058,25 @@ def test_a_window_asked_twice_for_one_flag_is_counted_once() -> None:
     assert _again(log, "picking", "window") == "1 window (1 narrow range of wavelengths)"
 
 
-def test_records_made_again_by_a_change_of_the_lines_settings_are_said_so(run: str) -> None:
+@pytest.mark.parametrize(
+    ("trigger", "words"),
+    [
+        ("line change", "with a change of the line's settings"),
+        ("composite mute", "with the mute to the surface waves' cone"),
+    ],
+)
+def test_records_made_again_by_a_change_of_the_lines_settings_are_said_so(
+    run: str, trigger: str, words: str
+) -> None:
     manifest = read_manifest(OUTPUT_DIR / run)
     assert manifest is not None
-    # The assistant's line loop: every record made again with the line's new settings, none of
-    # its own.
-    log = QCLog(
-        [_retried(name, "preprocessing", "line change", {}) for name in ("1.mseed", "2.mseed")]
-    )
+    # The assistant's line loop, or the composite's mute: every record made again with the
+    # line's new settings, none of its own.
+    log = QCLog([_retried(name, "preprocessing", trigger, {}) for name in ("1.mseed", "2.mseed")])
 
     card = {one.key: one for one in processing_settings(manifest, log, None)}
 
-    assert card["records"].why.endswith(
-        "preprocessed again: 2 records (2 with a change of the line's settings)"
-    )
+    assert card["records"].why.endswith(f"preprocessed again: 2 records (2 {words})")
 
 
 def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) -> None:
@@ -2472,3 +2488,106 @@ def test_an_autonomous_run_card_says_what_the_agent_chose_tried_and_did(judged: 
             ],
         ),
     ]
+
+
+def _composite(folder: str) -> None:
+    """The run's windows made as a composite's: its ladder 3 and 5, each window's record."""
+    target = OUTPUT_DIR / folder
+    rules = CompositeRules().model_dump(mode="json")
+    tops = {"xmid_2.50": 5, "xmid_5.50": 3, "xmid_8.50": 5}
+    line = {"ladder": [3, 5], "rules": rules, "v_ref": 200.0, "tops": tops}
+    (target / COMPOSITE_FILE).write_text(json.dumps(line), encoding="utf-8")
+    for unit, top, agreement in (("xmid_2.50", 5, 0.91), ("xmid_5.50", 3, 0.6)):
+        bands = [{"rung": 5, "length_m": 4.0, "fmin": 0.0, "fmax": 30.0}] if top == 5 else []
+        bands.append({"rung": 3, "length_m": 2.0, "fmin": 30.5 if top == 5 else 0.0, "fmax": 100.0})
+        window = {
+            "xmid": float(unit.removeprefix("xmid_")),
+            "rungs": [3, 5],
+            "top": top,
+            "agreements": {"5": agreement},
+            "bands": bands,
+            "v_ref": 200.0,
+        }
+        (target / unit / COMPOSITE_FILE).write_text(json.dumps(window), encoding="utf-8")
+
+
+def test_a_composite_run_says_each_windows_lengths_and_why(judged: str) -> None:
+    folder = f"{judged}-composite"
+    shutil.copytree(OUTPUT_DIR / judged, OUTPUT_DIR / folder)
+    _composite(folder)
+
+    # The run's windows: its ladder's shortest to the longest a position used.
+    card = client.get(f"/quality/run/{folder}").json()
+    windows = next(one for one in card["settings"] if one["key"] == "windows")
+    assert windows["value"] == f"3 to 5 receivers (2{DASH}4 m)"
+    # Each window: its longest, the band each one leads, and why it stops there.
+    longest = _window_setting(folder, 2.5)
+    assert (longest["label"], longest["value"]) == ("Windows", "5 receivers (4 m)")
+    assert longest["detail"] == f"5 at 0{DASH}30 Hz · 3 at 30.5{DASH}100 Hz"
+    assert longest["why"].startswith("each frequency imaged by the windows about 6 wavelengths")
+    assert longest["why"].endswith("(agreement at least 0.8; 5: 0.91): the ladder's longest")
+    shorter = _window_setting(folder, 5.5)
+    assert shorter["value"] == "3 receivers (2 m)"
+    assert shorter["why"].endswith(
+        "5 receivers' halves unalike (0.6 < 0.8): the ground changes along it"
+    )
+
+
+def _window_setting(folder: str, xmid: float) -> dict[str, Any]:
+    card = client.get(f"/quality/dispersion/card/{folder}/{xmid}").json()
+    return next(one for one in card["settings"] if one["key"] == "window")
+
+
+def test_the_line_modes_say_who_picked_each_and_its_labels_margin(judged: str) -> None:
+    folder = f"{judged}-modes"
+    shutil.copytree(OUTPUT_DIR / judged, OUTPUT_DIR / folder)
+    window = OUTPUT_DIR / folder / "xmid_2.50"
+    # The workflow's pick of the line's modes: M0 and M1 saved, both marked automatic, its
+    # attempt saying each mode's labels.
+    image = load_image(window)
+    saved = load_curves(window)
+    assert saved is not None
+    (m0,) = saved
+    fs = np.linspace(30.0, 50.0, 11)
+    m1 = DispersionCurve(
+        fs=fs, vs=np.full(fs.size, 380.0), mode=Mode("M", 1), acquisition=image.acquisition
+    )
+    save_curves(window, image, DispersionCurvesImage(dispersion_curves=(m0, m1)))
+    mark_auto(window, [Mode("M", 0), Mode("M", 1)])
+    labels: dict[str, Any] = {
+        "modes": {
+            "M0": {"fmin": 8.0, "fmax": 50.0, "margin": 12.5},
+            "M1": {"fmin": 30.0, "fmax": 50.0, "margin": 0.4},
+        },
+        "hand": [],
+    }
+    later = (datetime.now(UTC) + timedelta(seconds=1)).isoformat()
+    attempt = json.loads(
+        _attempt("xmid_2.50", "picking", 2, "line change", {}, {"threshold": 0.35}, at=later)
+    )
+    with (OUTPUT_DIR / folder / "qc_log.jsonl").open("a", encoding="utf-8") as log:
+        log.write("\n" + json.dumps({**attempt, "how": "modes", "inputs": labels}) + "\n")
+
+    card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
+    texts = _texts(card)
+    assert any(
+        text.startswith("Also picked by the workflow agent, with the line's labels: M1 (11 points")
+        for text in texts
+    )
+    assert (
+        f"Labelled with the line's other windows: M0 at 8{DASH}50 Hz (margin 12.5), M1 at "
+        f"30{DASH}50 Hz (margin 0.4)." in texts
+    )
+    assert any(text.startswith("M1: a label the images leave open") for text in texts)
+    # Each mode its entry, as the workflow labelled them.
+    done = {title: (by, how) for title, by, how, _ in _done(card)}
+    assert done["M0 picked"] == ("workflow", "labelled")
+    assert done["M1 picked"] == ("workflow", "labelled")
+
+    # M1 changed by hand: the user's, no label of the line's said for it.
+    mark_edited(window, Mode("M", 1))
+    card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
+    texts = _texts(card)
+    assert any(text.startswith("Also picked by the user, by hand: M1") for text in texts)
+    assert f"Labelled with the line's other windows: M0 at 8{DASH}50 Hz (margin 12.5)." in texts
+    assert not any("leave open" in text for text in texts)

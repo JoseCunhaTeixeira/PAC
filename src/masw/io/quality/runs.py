@@ -19,6 +19,7 @@ from masw.io.folders import get_input_folders, get_output_folders
 from masw.io.paths import INPUT_DIR
 from masw.io.quality.files import (
     folder_path,
+    line_composite,
     line_geometry,
     preset_stage,
     read_manifest,
@@ -87,10 +88,11 @@ from masw.io.quality.view import (
     number,
     plural,
     receivers,
+    span,
 )
 from sigpipe.masw.inversion.section import is_inverted
 from sigpipe.masw.petro.window import MODEL_FILE
-from sigpipe.masw.picks import CURVES_FILE
+from sigpipe.masw.picks import CURVES_FILE, load_curves
 from sigpipe.masw.presets.making import make_preset
 from sigpipe.masw.runs import RunManifest, window_folders, xmid_of
 
@@ -249,7 +251,7 @@ def run_card(folder: str) -> RunCard:
     made = makers(run_folder, manifest, log, ("picking", "inversion"))
     settings = (
         *processing_settings(manifest, log, length_choice(run_folder), run_folder, search),
-        _curves(stages, journal, maker, made["picking"]),
+        _curves(stages, journal, maker, made["picking"], _higher_modes(run_folder, manifest)),
         _profiles(stages, journal, log, maker, made["inversion"]),
     )
     return RunCard(
@@ -352,11 +354,20 @@ def processing_settings(
         reasons.append(f"one every {receivers(step, spacing, length=False)}: {stepped[1]}")
     if missing > 0:
         reasons.append(f"{plural(missing, 'position')} without a shot to stack")
+    # A composite run's windows: its ladder's shortest to the longest any position used.
+    composite = line_composite(run_folder) if run_folder is not None else None
+    if composite is not None and composite.tops:
+        low, high = composite.ladder[0], max(composite.tops.values())
+        sizes = (
+            f"{low} to {high} receivers ({span((low - 1) * spacing, (high - 1) * spacing, 'm', 4)})"
+        )
+    else:
+        sizes = receivers(length, spacing)
     settings = [
         Setting(
             key="windows",
             label="Windows",
-            value=receivers(length, spacing),
+            value=sizes,
             detail=SEP.join(
                 (
                     f"every {receivers(step, spacing, length=False)}",
@@ -749,14 +760,30 @@ _SETTING_NAMES = {
 }
 
 
+def _higher_modes(run_folder: Path, manifest: RunManifest) -> str:
+    """The windows holding a curve of each mode above M0: "M1 on 40 · M2 on 12"."""
+    counts = Counter(
+        curve.mode
+        for window in manifest.windows
+        for curve in load_curves(run_folder / window.folder) or ()
+        if curve.mode.number > 0
+    )
+    return SEP.join(
+        f"{mode.label} on {count}"
+        for mode, count in sorted(counts.items(), key=lambda item: (item[0].number, item[0].wave))
+    )
+
+
 def _curves(
     stages: Iterable[StageCount],
     journal: Sequence[JournalEntry],
     maker: Maker,
     picked_by: Mapping[By, int] | None = None,
+    higher: str = "",
 ) -> Setting:
     """The curves tile: those the freeze kept and rejected, else those picked, and who picked
-    the curves that stand (`picked_by`: each with how many, quality.history's makers)."""
+    the curves that stand (`picked_by`: each with how many, quality.history's makers), the
+    windows holding higher modes (`higher`)."""
     picked = next(count for count in stages if count.key == "dispersion")
     frozen = next(
         (
@@ -783,7 +810,7 @@ def _curves(
         key="curves",
         label="Curves",
         value=f"{picked.done} of {picked.total}",
-        detail="windows picked",
+        detail=SEP.join(("windows picked", *([higher] if higher else []))),
         why=f"picked {by_whom_counted(picked_by) if picked_by else _BY[maker]}",
         origin=most or (by if picked.done else None),
     )

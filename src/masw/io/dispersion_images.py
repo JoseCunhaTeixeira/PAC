@@ -18,7 +18,14 @@ from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurves, Mode
 from sigpipe.base.dispersion_image import DispersionImage
-from sigpipe.masw.modes import WAVE, hand_curves, label_run, mode_curves, save_modes
+from sigpipe.masw.modes import (
+    WAVE,
+    hand_curves,
+    label_run,
+    labels_said,
+    mode_curves,
+    save_modes,
+)
 from sigpipe.masw.picks import (
     PseudoSection,
     load_curves,
@@ -221,7 +228,10 @@ def auto_pick(folder: str, xmid: float) -> DispersionImage:
     with writing(run_folder):
         aside = set_aside(window, "picking", copy=True)
         saved = save_modes(window, curves, hand)
-        rules = {"modes": LineRules().model_dump(mode="json")}
+        rules = {
+            "modes": LineRules().model_dump(mode="json"),
+            "labels": labels_said(labels[window.name]),
+        }
         for mode in saved:
             later = curve_changed(window, mode)
             curve = next(one for one in curves if one.mode == mode)

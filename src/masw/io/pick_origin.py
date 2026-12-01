@@ -1,15 +1,20 @@
 """Who picked a window's curves, by sigpipe's rule (masw.runs.origin): a picker, automatically
 (the assistant, from its QC log, or PAC's own automatic picking), or a person in PAC, by hand.
-PAC records each change a person makes to a mode's curve and each of its own automatic picks;
-the assistant's picks and checks are its QC log's picking attempts."""
+PAC records each change a person makes to a mode's curve and each automatic pick of each mode;
+the assistant's picks and checks are its QC log's picking attempts (a pick of the line's modes
+saying each mode it labelled)."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from datetime import datetime
 from pathlib import Path
+from typing import Any, cast
 
 from masw.io.quality.log import Attempt, QCLog
 from sigpipe.base.dispersion_curve import Mode
 from sigpipe.masw.runs.origin import JUDGED, M0, Origin, auto_at, checks_current, curve_origin
+
+# How PACo's attempt picked the line's modes (sigpipe.masw.modes), its inputs each mode's labels.
+MODES = "modes"
 
 
 def _done(window: Path, log: QCLog | None) -> list[Attempt]:
@@ -53,3 +58,34 @@ def pick_origin(window: Path, log: QCLog | None, modes: Collection[Mode]) -> Ori
     if M0 not in modes:
         return "hand"
     return curve_origin(window, M0, picked_at(window, log))
+
+
+def picked_modes(attempt: Attempt) -> tuple[str, ...]:
+    """The modes an assistant's pick picked, M0 first: its M0, and the higher modes the line's
+    labels gave it (not those a person picked)."""
+    if attempt.how != MODES:
+        return (M0.label,)
+    hand = set(cast(list[str], attempt.inputs.get("hand") or []))
+    said = labels_of(attempt)
+    return tuple(dict.fromkeys((M0.label, *(one for one in said if one not in hand))))
+
+
+def labels_of(attempt: Attempt) -> dict[str, Mapping[str, Any]]:
+    """What a pick of the line's modes said of each mode: its band and least margin."""
+    said = attempt.inputs.get("modes") if attempt.how == MODES else None
+    return cast(dict[str, Mapping[str, Any]], said) if isinstance(said, dict) else {}
+
+
+def assistant_pick(window: Path, log: QCLog | None, mode: Mode) -> Attempt | None:
+    """The assistant's last pick of `mode` in window folder `window`, when its curve is that
+    pick's: no automatic pick of PAC's came after it; None else."""
+    picks = [
+        attempt
+        for attempt in _done(window, log)
+        if attempt.triggered_by != JUDGED and mode.label in picked_modes(attempt)
+    ]
+    if not picks:
+        return None
+    own = auto_at(window, mode)
+    last = picks[-1]
+    return last if own is None or _ended(last) >= own else None
