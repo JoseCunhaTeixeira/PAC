@@ -19,7 +19,7 @@ from masw.io.paths import output_folder
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.masw.inversion import InversionParameters, ThicknessLayer, VsLayer
-from sigpipe.masw.modes import label_run, mode_curves
+from sigpipe.masw.modes import hand_curves, label_run, mode_curves
 from sigpipe.masw.runs.history import REPLACED_FOLDER, log_entries
 from sigpipe.masw.runs.writing import run_lock
 
@@ -212,10 +212,13 @@ def test_a_windows_m0_is_picked_automatically(run: str) -> None:
     auto = client.post(f"/dispersion_images/{folder}/5.5/pick/auto").json()
 
     # Its M0 replaced by the line's modes (sigpipe.masw.modes: the run's windows labelled
-    # together), its M1 a person picked kept; the window said picked automatically.
+    # together, the curves a person picked their anchors, but the window's own M0 asked again),
+    # its M1 a person picked kept; the window said picked automatically.
     window = output_folder(folder) / "xmid_5.50"
     folders = [output_folder(folder) / f"xmid_{x:.2f}" for x in (2.5, 5.5, 8.5)]
-    labels = label_run(folders, LineRules(), {one.name: {} for one in folders})
+    anchors = {one.name: hand_curves(one, None) for one in folders}
+    anchors[window.name] = {n: one for n, one in anchors[window.name].items() if n != 0}
+    labels = label_run(folders, LineRules(), anchors)
     expected = next(
         curve
         for curve in mode_curves(window, labels[window.name], PickingParameters().wavelength_step)
