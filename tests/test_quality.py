@@ -50,7 +50,6 @@ from sigpipe.base import (
 )
 from sigpipe.base.dispersion_curve import DispersionCurvesImage
 from sigpipe.dataio.stream.loading import load_stream
-from sigpipe.masw.composite import COMPOSITE_FILE, CompositeRules
 from sigpipe.masw.inversion.measuring import USEFUL_REFERENCE, InversionMeasures
 from sigpipe.masw.inversion.window import (
     VS_SPREAD_FILE,
@@ -1087,7 +1086,11 @@ def judged(run: str) -> str:
             "initial",
             {},
             {"masw": {"length": 6}},
-            ("masw length 6 for the whole line: trial windows G3 passed: 2/2 at 6.",),
+            (
+                "masw length 6 for the whole line, the images read clean at the most positions: "
+                "images read clean, each beside the other lengths' there, at the 2 positions every "
+                "length holds, 2/2 at 6.",
+            ),
             at=now,
         ),
         _attempt("xmid_2.50", "phase_shift", 1, "initial", {"G2": g2}, at=now),
@@ -1145,15 +1148,16 @@ def test_an_assistant_run_card_says_why_its_windows_are_what_they_are(judged: st
     assert card["made_by"] == "workflow"
     settings = {one["key"]: one for one in card["settings"]}
     windows = settings["windows"]
-    # The length trial's choice in a line, its trials in their table; one every 3 receivers, not
-    # the preset's 1: the request the assistant writes, the user's value or its own.
+    # The length's choice in a line, its lengths in their table; one every 3 receivers, not the
+    # preset's 1: the request the assistant writes, the user's value or its own.
     assert windows["origin"] == "workflow"
     assert windows["why"] == (
-        "the length trial kept it: 2 of its 2 test windows passed (1 length tried); one every 3 "
+        "the clearest images: 2 of its 2 windows read clean (1 length tried); one every 3 "
         "receivers (3 m): given in the request: by the user, or chosen by the workflow agent"
     )
     (lengths,) = card["tried"]
     assert (lengths["title"], lengths["by"]) == ("Window lengths tried", "workflow")
+    assert lengths["intro"] == ["Each length's windows along the line, imaged and read"]
     rows = [(row["name"], row["clear"], row["depth"], row["kept"]) for row in lengths["rows"]]
     assert rows == [("Option 1", "2 of 2", "6 m", True)]
     assert (lengths["columns"], lengths["rows"][0]["values"]) == (
@@ -1247,13 +1251,18 @@ def test_an_assistant_run_card_lists_what_its_line_tried(judged: str) -> None:
     )
     # And in what was done, with the length trial: each a step, its facts a line each.
     steps = {step["kind"]: step for step in card["history"]}
-    # Each by the workflow, by trials on sample windows: a badge each.
+    # Each by the workflow: the length by every window's image, the others by trials on sample
+    # windows; a badge each.
     assert {
         kind: (steps[kind]["by"], _how(steps[kind])) for kind in ("length", "mute", "line")
-    } == dict.fromkeys(("length", "mute", "line"), ("workflow", "trials"))
+    } == {
+        "length": ("workflow", "images"),
+        "mute": ("workflow", "trials"),
+        "line": ("workflow", "trials"),
+    }
     assert (steps["length"]["title"], steps["length"]["lines"]) == (
         "Chose the window length",
-        ["1 length tried on 2 sample windows", "Kept 6 receivers (5 m)"],
+        ["1 length tried, every window imaged", "Kept 6 receivers (5 m)"],
     )
     assert (steps["mute"]["title"], steps["mute"]["lines"]) == (
         "Chose the mute",
@@ -1363,15 +1372,15 @@ def test_a_line_loop_that_kept_no_change_says_so(tmp_path: Path) -> None:
     assert step.lines == ("1 change tried", "None kept")
 
 
-@pytest.mark.parametrize("trigger", ["line change", "composite mute"])
+@pytest.mark.parametrize("trigger", ["line change", "mute trial"])
 def test_a_record_made_again_by_a_change_of_the_lines_settings_is_the_lines(
     run: str, trigger: str
 ) -> None:
     manifest = read_manifest(OUTPUT_DIR / run)
     assert manifest is not None
     muting = {**MUTE, "width": 0.05}
-    # The line loop's mute, or the composite's to the cone: on the line's attempt, and as what
-    # each record ran with again.
+    # The line loop's mute, or the mute trial's: on the line's attempt, and as what each record
+    # ran with again.
     log = QCLog(
         [
             _retried(LINE, "phase_shift", "initial", {"muting": muting}),
@@ -2062,7 +2071,7 @@ def test_a_window_asked_twice_for_one_flag_is_counted_once() -> None:
     ("trigger", "words"),
     [
         ("line change", "with a change of the line's settings"),
-        ("composite mute", "with the mute to the surface waves' cone"),
+        ("mute trial", "with the mute trial's mute"),
     ],
 )
 def test_records_made_again_by_a_change_of_the_lines_settings_are_said_so(
@@ -2070,8 +2079,8 @@ def test_records_made_again_by_a_change_of_the_lines_settings_are_said_so(
 ) -> None:
     manifest = read_manifest(OUTPUT_DIR / run)
     assert manifest is not None
-    # The assistant's line loop, or the composite's mute: every record made again with the
-    # line's new settings, none of its own.
+    # The assistant's line loop, or the mute trial: every record made again with the line's new
+    # settings, none of its own.
     log = QCLog([_retried(name, "preprocessing", trigger, {}) for name in ("1.mseed", "2.mseed")])
 
     card = {one.key: one for one in processing_settings(manifest, log, None)}
@@ -2490,13 +2499,22 @@ def test_an_autonomous_run_card_says_what_the_agent_chose_tried_and_did(judged: 
     ]
 
 
-def _composite(folder: str) -> None:
-    """The run's windows made as a composite's: its ladder 3 and 5, each window's record."""
+# An old run's composite files, as the composite step wrote them before it was removed: its
+# ladder 3 and 5, each window's record.
+OLD_COMPOSITE = "composite.json"
+OLD_RULES = {
+    "max_share": 0.5, "beta": 6.0, "sigma": 0.35, "rho": 0.8, "coherent_level": 0.3,
+    "lateral_size": 5, "vmin": 30.0,
+}  # fmt: skip
+
+
+def _old_composite(folder: str) -> None:
+    """The run's windows marked as an old composite run's: its ladder 3 and 5, each window's
+    record."""
     target = OUTPUT_DIR / folder
-    rules = CompositeRules().model_dump(mode="json")
     tops = {"xmid_2.50": 5, "xmid_5.50": 3, "xmid_8.50": 5}
-    line = {"ladder": [3, 5], "rules": rules, "v_ref": 200.0, "tops": tops}
-    (target / COMPOSITE_FILE).write_text(json.dumps(line), encoding="utf-8")
+    line = {"ladder": [3, 5], "rules": OLD_RULES, "v_ref": 200.0, "tops": tops}
+    (target / OLD_COMPOSITE).write_text(json.dumps(line), encoding="utf-8")
     for unit, top, agreement in (("xmid_2.50", 5, 0.91), ("xmid_5.50", 3, 0.6)):
         bands = [{"rung": 5, "length_m": 4.0, "fmin": 0.0, "fmax": 30.0}] if top == 5 else []
         bands.append({"rung": 3, "length_m": 2.0, "fmin": 30.5 if top == 5 else 0.0, "fmax": 100.0})
@@ -2508,29 +2526,22 @@ def _composite(folder: str) -> None:
             "bands": bands,
             "v_ref": 200.0,
         }
-        (target / unit / COMPOSITE_FILE).write_text(json.dumps(window), encoding="utf-8")
+        (target / unit / OLD_COMPOSITE).write_text(json.dumps(window), encoding="utf-8")
 
 
-def test_a_composite_run_says_each_windows_lengths_and_why(judged: str) -> None:
+def test_an_old_composite_run_shows_as_a_plain_run(judged: str) -> None:
     folder = f"{judged}-composite"
     shutil.copytree(OUTPUT_DIR / judged, OUTPUT_DIR / folder)
-    _composite(folder)
+    _old_composite(folder)
 
-    # The run's windows: its ladder's shortest to the longest a position used.
-    card = client.get(f"/quality/run/{folder}").json()
-    windows = next(one for one in card["settings"] if one["key"] == "windows")
-    assert windows["value"] == f"3 to 5 receivers (2{DASH}4 m)"
-    # Each window: its longest, the band each one leads, and why it stops there.
-    longest = _window_setting(folder, 2.5)
-    assert (longest["label"], longest["value"]) == ("Windows", "5 receivers (4 m)")
-    assert longest["detail"] == f"5 at 0{DASH}30 Hz · 3 at 30.5{DASH}100 Hz"
-    assert longest["why"].startswith("each frequency imaged by the windows about 6 wavelengths")
-    assert longest["why"].endswith("(agreement at least 0.8; 5: 0.91): the ladder's longest")
-    shorter = _window_setting(folder, 5.5)
-    assert shorter["value"] == "3 receivers (2 m)"
-    assert shorter["why"].endswith(
-        "5 receivers' halves unalike (0.6 < 0.8): the ground changes along it"
-    )
+    # The run's windows and each window's, as the run's own: its composite files are not read.
+    def windows(run: str) -> dict[str, Any]:
+        card = client.get(f"/quality/run/{run}").json()
+        return next(one for one in card["settings"] if one["key"] == "windows")
+
+    assert windows(folder) == windows(judged)
+    for xmid in (2.5, 5.5):
+        assert _window_setting(folder, xmid) == _window_setting(judged, xmid)
 
 
 def _window_setting(folder: str, xmid: float) -> dict[str, Any]:

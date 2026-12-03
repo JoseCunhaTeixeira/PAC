@@ -54,19 +54,16 @@ STEP_ORDER = _pipeline_order()
 
 
 class LengthTrial(BaseModel):
-    """One window length the workflow tried on a few trial windows along the line."""
+    """One window length the workflow tried: every window of the line imaged and read at it."""
 
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     length: int  # receivers
     metres: float = 0.0
     xmids: tuple[float, ...] = ()
-    passed: int  # trial windows G3 passed
+    passed: int  # its windows whose images read clean
     windows: int = 0  # windows the line gets at this length
-    wavelengths_m: tuple[float, float] | None = None  # median shortest and longest passed
-    flags: tuple[str, ...] = ()
-    uncertainty: float | None = None  # the passed curves' median velocity uncertainty
-    compared: bool = False  # tried past the length kept, to compare
+    wavelengths_m: tuple[float, float] | None = None  # median shortest and longest read clean
     segment_s: float | None = None  # a passive line's segments for this length, s
 
 
@@ -565,7 +562,6 @@ def _compared(
 def _lengths(choice: LengthChoice | None, spacing: float) -> TriedTable | None:
     if choice is None or not choice.trials:
         return None
-    count = max(len(trial.xmids) for trial in choice.trials)
     # A passive line's lengths each with its own segments: the segments the line keeps with it.
     columns, values = _compared(
         [
@@ -591,7 +587,7 @@ def _lengths(choice: LengthChoice | None, spacing: float) -> TriedTable | None:
     ]
     return TriedTable(
         title="Window lengths tried",
-        intro=(f"Each on the same {plural(count, 'sample window')}",),
+        intro=("Each length's windows along the line, imaged and read",),
         columns=columns,
         rows=_options(rows),
         by="workflow",

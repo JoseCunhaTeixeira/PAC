@@ -22,8 +22,6 @@ from masw.io.quality.view import (
     receivers,
     span,
 )
-from sigpipe.masw.composite import LineComposite, WindowComposite
-from sigpipe.masw.composite.blend import top_rung
 from sigpipe.masw.presets import make_preset
 from sigpipe.masw.runs import RunManifest, xmid_of
 
@@ -240,11 +238,9 @@ def window_settings(
     manifest: RunManifest,
     log: QCLog | None,
     unit: str,
-    composite: tuple[WindowComposite, LineComposite] | None = None,
 ) -> tuple[Setting, ...]:
     """What was done to window `unit` to make its dispersion image, in the run card's words and
-    its steps' order: its receivers (a composite image's windows, `composite`: the window's and
-    the line's records), then per mode, the shots' images stacked (active), their correlations
+    its steps' order: its receivers, then per mode, the shots' images stacked (active), their correlations
     stacked (passive-active), or the noise's segments selected, whitened, normalized and stacked
     (passive); its dispersion image. A step off by default and left off is not said, as the run
     card says none."""
@@ -256,9 +252,7 @@ def window_settings(
     origin, why = origins.of("masw")
     spacing = manifest.profile.receiver_spacing_m
     settings = [
-        composite_windows(*composite, spacing, origin)
-        if composite is not None
-        else Setting(
+        Setting(
             key="window",
             label="Window",
             value=receivers(length, spacing),
@@ -271,41 +265,6 @@ def window_settings(
         if not (said.value == "none" and origins.untouched(name)):
             settings.append(said)
     return tuple(settings)
-
-
-def composite_windows(
-    window: WindowComposite, line: LineComposite, spacing: float, origin: Origin
-) -> Setting:
-    """A composite image's windows, as its card says them: the longest it used, the band each
-    one leads, and why it stops there (its two halves seen alike, or the line's median)."""
-    rho = line.rules.rho
-    own = top_rung(window.rungs, window.agreements, rho)
-    if window.top != own:
-        stop = f"the line's median of its neighbours' longest (its own halves allow {own})"
-    elif window.top == window.rungs[-1]:
-        stop = "the ladder's longest" if own == line.ladder[-1] else "the longest that fits here"
-    else:
-        longer = window.rungs[window.rungs.index(window.top) + 1]
-        value = window.agreements.get(longer)
-        stop = (
-            f"{longer} receivers' halves unalike ({number(value)} < {number(rho)}): the ground "
-            "changes along it"
-            if value is not None
-            else f"{longer} receivers' halves with nothing to compare"
-        )
-    agreed = ", ".join(f"{n}: {number(value)}" for n, value in sorted(window.agreements.items()))
-    return Setting(
-        key="window",
-        label="Windows",
-        value=receivers(window.top, spacing),
-        detail=SEP.join(
-            f"{band.rung} at {span(band.fmin, band.fmax, 'Hz', 4)}" for band in window.bands
-        ),
-        why=f"each frequency imaged by the windows about {number(line.rules.beta)} wavelengths "
-        f"long at {number(line.v_ref)} m/s, up to the longest whose two halves see alike "
-        f"(agreement at least {number(rho)}; {agreed}): {stop}",
-        origin=origin,
-    )
 
 
 def with_spreads(

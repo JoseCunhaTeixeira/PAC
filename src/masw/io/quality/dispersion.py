@@ -35,10 +35,8 @@ from masw.io.quality.done import (
 from masw.io.quality.files import (
     folder_path,
     fundamental,
-    line_composite,
     read_manifest,
     wavelengths,
-    window_composite,
 )
 from masw.io.quality.history import register_stage, unit_steps
 from masw.io.quality.log import (
@@ -716,16 +714,9 @@ def _settings(
 def _line_settings(
     run_folder: Path, manifest: RunManifest, log: QCLog | None
 ) -> dict[str, tuple[Setting, ...]]:
-    """Each window's settings: how its image was made (window_settings; a composite's windows
-    from its records). Who picked its curves and how: its "What was done"."""
-    line = line_composite(run_folder)
-    settings: dict[str, tuple[Setting, ...]] = {}
-    for unit in window_folders(run_folder):
-        own = window_composite(run_folder / unit) if line is not None else None
-        settings[unit] = window_settings(
-            manifest, log, unit, (own, line) if own is not None and line is not None else None
-        )
-    return settings
+    """Each window's settings: how its image was made (window_settings). Who picked its curves
+    and how: its "What was done"."""
+    return {unit: window_settings(manifest, log, unit) for unit in window_folders(run_folder)}
 
 
 def coherent_band(

@@ -19,7 +19,6 @@ from masw.io.folders import get_input_folders, get_output_folders
 from masw.io.paths import INPUT_DIR
 from masw.io.quality.files import (
     folder_path,
-    line_composite,
     line_geometry,
     preset_stage,
     read_manifest,
@@ -28,6 +27,7 @@ from masw.io.quality.files import (
 )
 from masw.io.quality.history import (
     ASKED,
+    IMAGES,
     JUDGING,
     SURVEYED,
     TRIALS,
@@ -88,7 +88,6 @@ from masw.io.quality.view import (
     number,
     plural,
     receivers,
-    span,
 )
 from sigpipe.masw.inversion.section import is_inverted
 from sigpipe.masw.petro.window import MODEL_FILE
@@ -354,15 +353,7 @@ def processing_settings(
         reasons.append(f"one every {receivers(step, spacing, length=False)}: {stepped[1]}")
     if missing > 0:
         reasons.append(f"{plural(missing, 'position')} without a shot to stack")
-    # A composite run's windows: its ladder's shortest to the longest any position used.
-    composite = line_composite(run_folder) if run_folder is not None else None
-    if composite is not None and composite.tops:
-        low, high = composite.ladder[0], max(composite.tops.values())
-        sizes = (
-            f"{low} to {high} receivers ({span((low - 1) * spacing, (high - 1) * spacing, 'm', 4)})"
-        )
-    else:
-        sizes = receivers(length, spacing)
+    sizes = receivers(length, spacing)
     settings = [
         Setting(
             key="windows",
@@ -482,7 +473,7 @@ def _length_rule(choice: LengthChoice) -> str:
     """Why the workflow kept `choice.length`, in a line: the trials are in their table."""
     kept = next(trial for trial in choice.trials if trial.length == choice.length)
     return (
-        f"the length trial kept it: {kept.passed} of its {len(kept.xmids)} test windows passed "
+        f"the clearest images: {kept.passed} of its {len(kept.xmids)} windows read clean "
         f"({plural(len(choice.trials), 'length')} tried)"
     )
 
@@ -1257,15 +1248,14 @@ def _trials(run_folder: Path, spacing: float) -> list[Step]:
     steps: list[Step] = []
     choice = length_choice(run_folder)
     if choice is not None and choice.trials:
-        count = max(len(trial.xmids) for trial in choice.trials)
         steps.append(
             Step(
                 kind="length",
                 by="workflow",
-                how=TRIALS,
+                how=IMAGES,
                 title="Chose the window length",
                 lines=(
-                    f"{plural(len(choice.trials), 'length')} tried on {plural(count, 'sample window')}",
+                    f"{plural(len(choice.trials), 'length')} tried, every window imaged",
                     f"Kept {receivers(choice.length, spacing)}",
                 ),
             )

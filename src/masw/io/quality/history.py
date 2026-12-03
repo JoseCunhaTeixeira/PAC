@@ -185,13 +185,19 @@ _WAYS = {
 _METHODS = {"inversion": How(label="MCMC"), "petro_inversion": How(label="Silex")}
 # How the run's own steps were done: the user's requests and settings, in the agent's chat; the
 # autonomous agent's survey of the records, measured before any setting is chosen; the
-# workflow's choices, by trials on sample windows; the autonomous agent's choice of the
+# workflow's choices, by every window's image (the length) or by trials on sample windows; the
+# autonomous agent's choice of the
 # settings, by its vision.
 ASKED = How(label="chat")
 SURVEYED = How(
     label="measured", tip="The raw records, as the signal check measures them, before any setting"
 )
 TRIALS = How(label="trials", tip="Tried on sample windows, the one most of them passed kept")
+IMAGES = How(
+    label="images",
+    tip="Every window imaged at each length, the one whose images read clean at the most "
+    "positions kept",
+)
 VISION = How(label="vision", tip="Dispersion images compared by the agent's vision")
 # A check's verdict, or the agent's on each curve, judged; a result no check judged, measured
 # against the agent's limits.
@@ -203,7 +209,6 @@ _BY_HAND = frozenset({"hand lasso", "box", "hand"})
 _CAUSES = {
     "mute trial": "with the mute trial's mute",
     "line change": "with a change of the line's settings",
-    "composite mute": "with the mute to the surface waves' cone",
     "asked": "asked by the user",
 }
 # Who made a result, in a sentence.
