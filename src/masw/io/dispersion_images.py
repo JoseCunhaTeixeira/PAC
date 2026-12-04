@@ -1,6 +1,5 @@
 import shutil
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -48,7 +47,7 @@ def load_dispersion_image(folder: str, xmid: float) -> DispersionImage:
     path = xmid_folder(folder, xmid)
     if not (path / IMAGE_FILE).exists():
         raise ValueError(f"No dispersion image for folder={folder}, xmid={xmid}")
-    return replace(load_image(path), dispersion_curves=load_curves(path))
+    return load_image(path).replace(dispersion_curves=load_curves(path))
 
 
 def pick_lasso(
@@ -124,7 +123,7 @@ def delete_curve(folder: str, xmid: float, label: str) -> DispersionImage:
                 shutil.rmtree(window / aside)
             raise
         _edited(window, mode, "delete", {}, remaining, aside)
-    return replace(image, dispersion_curves=remaining)
+    return image.replace(dispersion_curves=remaining)
 
 
 def _edited(
@@ -216,7 +215,7 @@ def auto_pick(folder: str, xmid: float) -> DispersionImage:
         if (xmid_folder(folder, one) / IMAGE_FILE).exists()
     ]
     anchors = {one.name: hand_curves(one, picked_at(one, log)) for one in folders}
-    hand = {Mode(WAVE, number) for number in anchors[window.name]}
+    hand = {Mode(wave=WAVE, number=number) for number in anchors[window.name]}  # pyright: ignore[reportUnhashable]
     # The window's own M0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
     labels = label_run(folders, LineRules(), anchors)
@@ -224,7 +223,7 @@ def auto_pick(folder: str, xmid: float) -> DispersionImage:
     if not curves:
         raise NoCurveFound(f"The automatic picking found no mode at xmid {xmid:g} m.")
     if any(curve.mode.number == 0 for curve in curves):
-        hand.discard(Mode(WAVE, 0))
+        hand.discard(Mode(wave=WAVE, number=0))
     with writing(run_folder):
         aside = set_aside(window, "picking", copy=True)
         saved = save_modes(window, curves, hand)

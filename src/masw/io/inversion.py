@@ -46,7 +46,7 @@ def sample_position(
     """The inversion of the window's curves of `labels` before its chains run (sigpipe's
     window_sampling): the job runs them on its workers, then sigpipe's finish_window writes
     PAC's files of their outputs."""
-    modes = {Mode.from_label(label) for label in labels}
+    modes = {Mode.from_label(label) for label in labels}  # pyright: ignore[reportUnhashable]
     return window_sampling(xmid_folder(folder, xmid), parameters, modes)
 
 

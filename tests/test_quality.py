@@ -8,7 +8,6 @@ import json
 import os
 import shutil
 import time
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -457,7 +456,7 @@ def test_a_muted_records_noise_is_measured_before_its_muting(run: str) -> None:
         offsets, np.asarray(stream.ts), thresholds.vg_min, thresholds.vg_max, thresholds.pad_s
     )
     assert windows is not None and windows.where.startswith("after the slowest arrival")
-    muted = replace(stream, xt=np.where(windows.noise, 0.0, stream.xt))
+    muted = stream.replace(xt=np.where(windows.noise, 0.0, stream.xt))
 
     def snr(unmuted: tuple[Stream, float] | None = None) -> float | None:
         metrics, _ = signal_metrics(muted, thresholds, active=True, unmuted=unmuted)
@@ -1889,13 +1888,13 @@ def test_a_curves_points_past_the_images_lines_are_measured() -> None:
     # Under λmin (two spacings, 2 m) the aliasing zone, over λmax (three window lengths, 15 m)
     # beyond the window's reach: where G3's flags start, measured on a curve no check judged. A
     # point on each, a hair past it in float32, is within it.
-    receivers = tuple(Coordinate(2.0 + k, 0.0, 0.0) for k in range(6))
+    receivers = tuple(Coordinate(x=2.0 + k, y=0.0, z=0.0) for k in range(6))
     curve = DispersionCurve(
         # 200 m, 15.0000004 m, 12 m, 3.2 m, 1.9999998 m, 1.5 m
         fs=np.array([1.0, 6.666666507720947, 10, 50, 75.00000762939453, 100], dtype=np.float32),
         vs=np.array([200.0, 100, 120, 160, 150, 150], dtype=np.float32),
-        mode=Mode("M", 0),
-        acquisition=LinearAcquisition(source=Coordinate(0.0, 0.0, 0.0), receivers=receivers),
+        mode=Mode(wave="M", number=0),
+        acquisition=LinearAcquisition(source=Coordinate(x=0.0, y=0.0, z=0.0), receivers=receivers),
         type=VelocityType.PHASE,
     )
 
@@ -2561,10 +2560,13 @@ def test_the_line_modes_say_who_picked_each_and_its_labels_margin(judged: str) -
     (m0,) = saved
     fs = np.linspace(30.0, 50.0, 11)
     m1 = DispersionCurve(
-        fs=fs, vs=np.full(fs.size, 380.0), mode=Mode("M", 1), acquisition=image.acquisition
+        fs=fs,
+        vs=np.full(fs.size, 380.0),
+        mode=Mode(wave="M", number=1),
+        acquisition=image.acquisition,
     )
     save_curves(window, image, DispersionCurvesImage(dispersion_curves=(m0, m1)))
-    mark_auto(window, [Mode("M", 0), Mode("M", 1)])
+    mark_auto(window, [Mode(wave="M", number=0), Mode(wave="M", number=1)])
     labels: dict[str, Any] = {
         "modes": {
             "M0": {"fmin": 8.0, "fmax": 50.0, "margin": 12.5},
@@ -2596,7 +2598,7 @@ def test_the_line_modes_say_who_picked_each_and_its_labels_margin(judged: str) -
     assert done["M1 picked"] == ("workflow", "labelled")
 
     # M1 changed by hand: the user's, no label of the line's said for it.
-    mark_edited(window, Mode("M", 1))
+    mark_edited(window, Mode(wave="M", number=1))
     card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
     texts = _texts(card)
     assert any(text.startswith("Also picked by the user, by hand: M1") for text in texts)

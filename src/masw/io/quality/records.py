@@ -7,7 +7,6 @@ record's shot: the records strip of Visualization, and the selected record's car
 
 import logging
 from collections import Counter
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -151,7 +150,7 @@ def measure_records(run_folder: Path) -> None:
 def single_precision(found: tuple[Stream, float]) -> tuple[Stream, float]:
     """A record before its muting in single precision: a line's records held at once."""
     stream, shot_s = found
-    return replace(stream, xt=np.asarray(stream.xt, dtype=np.float32)), shot_s
+    return stream.replace(xt=np.asarray(stream.xt, dtype=np.float32)), shot_s
 
 
 def _span(profile: Profile) -> float:
