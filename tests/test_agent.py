@@ -106,7 +106,7 @@ class ScriptedModel(FillsForms):
 def _events(session: str, after: int = 0) -> dict[str, Any]:
     # Five minutes at most: processing runs its trials (the window lengths, the mutes) first,
     # each in new worker processes, which Windows takes seconds to start.
-    for _ in range(3000):
+    for _ in range(3_000):
         body = client.get(f"/agent/sessions/{session}/events", params={"after": after}).json()
         if not body["busy"]:
             return body
@@ -398,9 +398,9 @@ class CountsTokens(FillsForms):
         return Reply(
             content="Nothing to process.",
             tool_calls=(),
-            prompt_tokens=1200,
+            prompt_tokens=1_200,
             completion_tokens=80,
-            cached_tokens=1000,
+            cached_tokens=1_000,
         )
 
 
@@ -416,10 +416,10 @@ def test_each_answer_and_its_conversation_say_the_tokens() -> None:
     agent.sessions.close(session)
 
     # Each answer its calls' tokens; the conversation's, all of them.
-    assert len(answers) == 2 and all(one["prompt"] >= 1200 for one in answers)
+    assert len(answers) == 2 and all(one["prompt"] >= 1_200 for one in answers)
     total = {
-        "prompt": 1200 * model.calls,
-        "cached": 1000 * model.calls,
+        "prompt": 1_200 * model.calls,
+        "cached": 1_000 * model.calls,
         "completion": 80 * model.calls,
     }
     assert listed["tokens"] == total

@@ -583,7 +583,7 @@ def stage_text(name: str, values: Mapping[str, Any]) -> str:
         return "trigger from each record's file"
     if name == "trigger" and isinstance(t0, int | float):
         return (
-            f"trigger at {number(t0 * 1000)} ms"
+            f"trigger at {number(t0 * 1_000)} ms"
             if 0 < abs(t0) < 1
             else f"trigger at {number(t0)} s"
         )

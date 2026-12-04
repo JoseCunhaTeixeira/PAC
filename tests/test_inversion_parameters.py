@@ -18,7 +18,7 @@ def _config(n_iterations: int, n_burnin_iterations: int) -> dict[str, object]:
         "labels": ["M0"],
         "parameters": {
             "n_layers": 2,
-            "vs_layers": [{"vs_min": 100, "vs_max": 1000, "vs_perturb_std": 20}] * 2,
+            "vs_layers": [{"vs_min": 100, "vs_max": 1_000, "vs_perturb_std": 20}] * 2,
             "thickness_layers": [
                 {"thickness_min": 1, "thickness_max": 10, "thickness_perturb_std": 1}
             ],

@@ -471,7 +471,7 @@ def test_a_muted_records_noise_is_measured_before_its_muting(run: str) -> None:
     # The record before its muting, from its input, for a muted preset only.
     profile = load_profile("shots", workspace())
     windowed = {"masw": {"length": 6, "step": 3}}
-    muting = {"muting": {"method": "mute", "vmin": 200.0, "vmax": 1500.0}}
+    muting = {"muting": {"method": "mute", "vmin": 200.0, "vmax": 1_500.0}}
     on = resolve_preset(make_preset("active", windowed | muting), profile)
     found = before_muting(on, profile, "1.mseed")
     assert found is not None and found[1] == 0.0  # no trigger in its file
@@ -1052,7 +1052,7 @@ def judged(run: str) -> str:
         "not_converged",
         "The chains do not agree: sample longer, 2000 iterations.",
         "inversion",
-        {"kind": "override", "stage": "inversion", "overrides": {"n_iterations": 2000}},
+        {"kind": "override", "stage": "inversion", "overrides": {"n_iterations": 2_000}},
     )
     g5_retry = _result("G5", "xmid_2.50", "retry", [_metric("rhat", 1.3, 1.1, "max")], [converged])
     g5_pass = _result("G5", "xmid_2.50", "pass", [_metric("rhat", 1.02, 1.1, "max")], [])
@@ -1065,7 +1065,7 @@ def judged(run: str) -> str:
     saved_path = target / "xmid_2.50" / "SeismicInversion_Parameters_0000.json"
     saved = json.loads(saved_path.read_text(encoding="utf-8"))
     first = saved["parameters"]
-    longer = {**first, "n_iterations": 2000, "n_burnin_iterations": 200}
+    longer = {**first, "n_iterations": 2_000, "n_burnin_iterations": 200}
     saved_path.write_text(json.dumps({**saved, "parameters": longer}), encoding="utf-8")
     lines = [
         _attempt("1.mseed", "preprocessing", 1, "initial", {}, at=now),
@@ -1173,7 +1173,7 @@ def test_an_assistant_run_card_says_why_its_windows_are_what_they_are(judged: st
 
 def test_an_assistant_run_card_lists_what_its_line_tried(judged: str) -> None:
     target = OUTPUT_DIR / judged
-    standard = {"method": "mute", "vmin": 80.0, "vmax": 1500.0, "width": 0.05}
+    standard = {"method": "mute", "vmin": 80.0, "vmax": 1_500.0, "width": 0.05}
     mutes = {
         "chosen": "none",
         "trigger": {"t0": 0.0016},
@@ -1633,7 +1633,7 @@ def test_a_window_inverted_again_in_pac_drops_the_assistants_verdict(judged: str
     folder = f"{judged}-again"
     shutil.copytree(OUTPUT_DIR / judged, OUTPUT_DIR / folder)
     window = OUTPUT_DIR / folder / "xmid_2.50"
-    later = time.time() + 3600
+    later = time.time() + 3_600
     for name in ("SeismicInversion_Samples_0000.npz", "SeismicInversion_Measures_0000.json"):
         os.utime(window / name, (later, later))
 
@@ -1661,7 +1661,7 @@ def test_a_soil_column_made_again_in_pac_drops_the_assistants_checks(judged: str
     folder = f"{judged}-soils"
     shutil.copytree(OUTPUT_DIR / judged, OUTPUT_DIR / folder)
     window = OUTPUT_DIR / folder / "xmid_2.50"
-    later = time.time() + 3600
+    later = time.time() + 3_600
     for path in window.glob("PetroInversion_*"):
         os.utime(path, (later, later))
 
@@ -1958,7 +1958,7 @@ def _retried(unit: str, stage: str, triggered_by: str, parameters: dict[str, Any
     )
 
 
-MUTE = {"method": "mute", "vmin": 80.0, "vmax": 1500.0}
+MUTE = {"method": "mute", "vmin": 80.0, "vmax": 1_500.0}
 
 
 def test_the_models_verdicts_are_the_logs_now_not_a_jobs_end() -> None:

@@ -8,7 +8,7 @@ import yaml
 from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
 
-SAMPLING = 1000.0  # Hz
+SAMPLING = 1_000.0  # Hz
 N_RECEIVERS = 12
 SPACING = 1.0  # m
 VELOCITY = 200.0  # m/s, the surface wave of the shots

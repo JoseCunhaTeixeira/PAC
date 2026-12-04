@@ -453,7 +453,7 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
 
 def _once(check: Callable[[dict[str, Any]], bool], job: dict[str, Any]) -> dict[str, Any]:
     """Job `job` once `check` holds of it."""
-    for _ in range(1200):
+    for _ in range(1_200):
         job = client.get(f"/jobs/{job['id']}").json()
         if check(job):
             return job

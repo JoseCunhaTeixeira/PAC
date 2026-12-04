@@ -349,7 +349,7 @@ def trigger_delay(values: Mapping[str, Any]) -> list[str]:
     if not isinstance(t0, int | float):
         return []
     return [
-        f"trigger delay {number(t0 * 1000)} ms" if 0 < t0 < 1 else f"trigger delay {number(t0)} s"
+        f"trigger delay {number(t0 * 1_000)} ms" if 0 < t0 < 1 else f"trigger delay {number(t0)} s"
     ]
 
 

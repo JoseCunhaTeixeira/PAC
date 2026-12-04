@@ -99,13 +99,13 @@ def trigger_words(t0: object, own: str = "its") -> str:
     """A record's trigger as its card says it: "delay 7 ms", or from `own` file."""
     if not isinstance(t0, int | float):
         return f"from {own} file"
-    return f"delay {number(t0 * 1000)} ms" if 0 < abs(t0) < 1 else f"delay {number(t0)} s"
+    return f"delay {number(t0 * 1_000)} ms" if 0 < abs(t0) < 1 else f"delay {number(t0)} s"
 
 
 def _field(key: str, value: object) -> str:
     """A field's value with its unit; a trigger's delay in ms."""
     if key == "t0" and isinstance(value, int | float) and 0 < abs(value) < 1:
-        return f"{number(value * 1000)} ms"
+        return f"{number(value * 1_000)} ms"
     unit = _UNITS.get(key)
     shown = number(value, 4) if isinstance(value, int | float) else str(value)
     return f"{shown} {unit}" if unit else shown
@@ -416,7 +416,7 @@ def _field_together(name: str, found: Sequence[object]) -> str:
         return _field(name, present[0])
     if len(numbers) == len(present):
         if name == "t0" and max(abs(one) for one in numbers) < 1:
-            return span(1000 * min(numbers), 1000 * max(numbers), "ms", 4)
+            return span(1_000 * min(numbers), 1_000 * max(numbers), "ms", 4)
         return span(min(numbers), max(numbers), _UNITS.get(name, ""), 4)
     return "varies"
 
