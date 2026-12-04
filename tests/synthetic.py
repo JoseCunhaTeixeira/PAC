@@ -24,7 +24,7 @@ def _write(path: Path, xt: np.ndarray) -> None:
         )
         for i, row in enumerate(xt)
     ]
-    ObspyStream(traces).write(str(path), format="MSEED")
+    ObspyStream(traces).write(str(path), format="MSEED")  # pyright: ignore[reportUnknownMemberType]
 
 
 def _shot(source_x: float, rng: np.random.Generator) -> np.ndarray:

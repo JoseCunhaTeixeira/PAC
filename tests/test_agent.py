@@ -32,7 +32,7 @@ from masw.io.private import is_private
 
 client = TestClient(app)
 # The scope of a request to process: that stage asked, nothing named.
-PROCESS = {
+PROCESS: dict[str, Any] = {
     "process": True,
     "pick": False,
     "invert": False,
@@ -607,7 +607,7 @@ def test_an_answer_that_asks_to_choose_is_said_to_the_menu() -> None:
         said += [event["text"][:300] for event in _events(session)["events"]]
 
     listed = {one["id"]: one for one in client.get("/agent/sessions").json()}
-    assert (listed[session]["answers"], listed[session]["asks"]) == (1, True), said
+    assert (listed[session]["answers"], listed[session]["asks"]) == (1, True), said  # pyright: ignore[reportPossiblyUnboundVariable]
 
 
 def test_either_mode_serves_the_workflows_tools() -> None:

@@ -238,7 +238,7 @@ def refused(provider: Provider, model: str, api_key: SecretStr, wait_s: float) -
 
 # How many times the settings PACo runs with changed since PAC started, counted while
 # masw.assistant.LOCK is held: a conversation made with older settings ends.
-_changes = 0
+_changes: int = 0
 
 
 def snapshot() -> tuple[int, Mode, AgentSettings]:

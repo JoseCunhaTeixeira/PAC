@@ -353,7 +353,11 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     (window / "SeismicInversion_Model_0000_old.csv").write_text(
         "an older run's model", encoding="utf-8"
     )
-    line = {"parameters": {}, "started_at": "2026-09-26T18:40:12Z", "status": "succeeded"}
+    line: dict[str, Any] = {
+        "parameters": {},
+        "started_at": "2026-09-26T18:40:12Z",
+        "status": "succeeded",
+    }
     lines = [
         {"unit": "xmid_2.50", "stage": "inversion", "attempt": 1, "triggered_by": "initial"},
         {"unit": "xmid_2.50", "stage": "inversion", "attempt": 2, "triggered_by": "G5:steps"},
