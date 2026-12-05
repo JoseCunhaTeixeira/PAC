@@ -99,7 +99,6 @@ from sigpipe.base.stream import Stream
 from sigpipe.dataio.selection_plotting import SelectionScores, load_selection
 from sigpipe.dataio.stream.loading import load_stream
 from sigpipe.masw.picks import load_curves
-from sigpipe.masw.pipelines import PREPROCESSED, window_correlations
 from sigpipe.masw.profiles import Profile, ProfileError, load_profile
 from sigpipe.masw.quality.curve import CurveLimits, measure_curve, pick_of
 from sigpipe.masw.quality.image import ImageLimits, coherent_columns, measure_image
@@ -109,6 +108,7 @@ from sigpipe.masw.runs.finding import IMAGE_FILE
 from sigpipe.masw.runs.history import read_changes
 from sigpipe.masw.runs.origin import M0, Origin, curve_origin
 from sigpipe.masw.windows import MASWWindow, nearest_offset
+from sigpipe.transformers.composites import PREPROCESSED, window_correlations
 
 logger = logging.getLogger(__name__)
 

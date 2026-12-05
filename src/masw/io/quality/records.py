@@ -48,16 +48,20 @@ from masw.io.quality.view import (
     verdict_status,
     warnings,
 )
+from sigpipe.algorithms.presets import Preset
 from sigpipe.base.stream import Stream
 from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra, stream_spectra
 from sigpipe.dataio.stream.loading import load_stream
-from sigpipe.masw.pipelines import shot_time_s, trigger_shift_s, unmuted_record
-from sigpipe.masw.pipelines.common import PREPROCESSED
-from sigpipe.masw.presets import Preset
 from sigpipe.masw.profiles import Profile, ProfileError, Record, load_profile
 from sigpipe.masw.quality.measures import SignalLimits, line_reach, measure_signal
 from sigpipe.masw.quality.spectra import save_record_spectra
 from sigpipe.masw.runs import RunManifest, xmid_of
+from sigpipe.transformers.composites import (
+    PREPROCESSED,
+    shot_time_s,
+    trigger_shift_s,
+    unmuted_record,
+)
 
 STAGE = "preprocessing"
 GATE = "G1"

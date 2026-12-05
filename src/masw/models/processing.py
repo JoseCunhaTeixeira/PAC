@@ -7,7 +7,7 @@ from sigpipe.masw.profiles import ProcessingMode
 
 class ProcessingRequest(BaseModel):
     """A profile processed in one of its modes, with the settings changed from the preset's
-    (sigpipe.masw.presets: the one schema of PAC's forms and PACo's agent)."""
+    (sigpipe.algorithms.presets: the one schema of PAC's forms and PACo's agent)."""
 
     profile: str
     mode: ProcessingMode

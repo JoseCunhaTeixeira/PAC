@@ -38,6 +38,7 @@ from masw.io.quality.view import (
     verdict_sentence,
     warnings,
 )
+from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.base import (
     Coordinate,
     DispersionCurve,
@@ -54,7 +55,6 @@ from sigpipe.masw.inversion.window import (
     VS_SPREAD_FILE,
 )
 from sigpipe.masw.picks import load_curves, save_curves
-from sigpipe.masw.presets import make_preset, resolve_preset
 from sigpipe.masw.profiles import load_profile
 from sigpipe.masw.quality.curve import CurveLimits
 from sigpipe.masw.quality.measures import SignalLimits, line_reach

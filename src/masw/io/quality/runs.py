@@ -89,10 +89,10 @@ from masw.io.quality.view import (
     plural,
     receivers,
 )
+from sigpipe.algorithms.presets.making import make_preset
 from sigpipe.masw.inversion.section import is_inverted
 from sigpipe.masw.petro.window import MODEL_FILE
 from sigpipe.masw.picks import CURVES_FILE, load_curves
-from sigpipe.masw.presets.making import make_preset
 from sigpipe.masw.runs import RunManifest, window_folders, xmid_of
 
 # Who made a run: PAC's pages, PACo's workflow, or its autonomous mode.

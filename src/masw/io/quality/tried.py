@@ -26,7 +26,7 @@ from masw.io.quality.journal import (
 )
 from masw.io.quality.log import COHERENCE_FILE, LINE_LOOP_FILE, MUTE_FILE, SEGMENTS_FILE, Chooser
 from masw.io.quality.view import number, plural, receivers, span
-from sigpipe.masw.presets.stages import ACTIVE_STAGES, PASSIVE_ACTIVE_STAGES, PASSIVE_STAGES
+from sigpipe.algorithms.presets import STAGES
 
 MUTE_NAMES = {
     "none": "none",
@@ -44,7 +44,7 @@ SEGMENTS_NEXT = 2
 def _pipeline_order() -> tuple[str, ...]:
     """Every method's steps in one order, each method's own: sigpipe's pipelines, merged."""
     before: dict[str, set[str]] = {}
-    for stages in (ACTIVE_STAGES, PASSIVE_STAGES, PASSIVE_ACTIVE_STAGES):
+    for stages in STAGES.values():
         for first, then in pairwise(stages):
             before.setdefault(then, set()).add(first)
     return tuple(TopologicalSorter(before).static_order())
