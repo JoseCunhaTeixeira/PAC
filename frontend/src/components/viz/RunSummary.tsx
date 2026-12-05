@@ -12,7 +12,7 @@ import { OriginTag, SEP } from "./ui";
 // the order its records went through them, each with who set it; its units saved without their
 // report, and the job that measures them.
 
-const EVERY_MS = 1000; // how often a measuring job is asked how it goes
+const EVERY_MS = 1_000; // how often a measuring job is asked how it goes
 
 function Tile({ setting }: { setting: Setting }) {
   return (
