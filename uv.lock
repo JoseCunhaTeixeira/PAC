@@ -1305,7 +1305,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "scipy" },
-    { name = "sigpipe", extra = ["santiludo", "silex"] },
+    { name = "sigpipe", extra = ["silex"] },
     { name = "torch", version = "2.14.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
 ]
@@ -1328,7 +1328,7 @@ requires-dist = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "scipy" },
-    { name = "sigpipe", extras = ["silex", "santiludo"], git = "https://github.com/JoseCunhaTeixeira/sigpipe" },
+    { name = "sigpipe", extras = ["silex"], git = "https://github.com/JoseCunhaTeixeira/sigpipe" },
     { name = "torch", marker = "sys_platform != 'linux'" },
     { name = "torch", marker = "sys_platform == 'linux'", index = "https://download.pytorch.org/whl/cpu" },
 ]
@@ -1910,22 +1910,6 @@ wheels = [
 ]
 
 [[package]]
-name = "santiludo"
-version = "0.2.0"
-source = { registry = "https://josecunhateixeira.github.io/santiludo/simple/" }
-dependencies = [
-    { name = "matplotlib" },
-    { name = "numpy" },
-    { name = "sigpipe-core" },
-]
-wheels = [
-    { url = "https://github.com/JoseCunhaTeixeira/santiludo/releases/download/v0.2.0/santiludo-0.2.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:9b1f288a9ec04d2f9624f01182f15a359698490c40a92c8fad9bcf56d6744116" },
-    { url = "https://github.com/JoseCunhaTeixeira/santiludo/releases/download/v0.2.0/santiludo-0.2.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:8cda414cd0b448b6eedfacd9cee7bd4b90ee4ca23b491a2c6da64090db99e0df" },
-    { url = "https://github.com/JoseCunhaTeixeira/santiludo/releases/download/v0.2.0/santiludo-0.2.0-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:625af59d626366ea7be3916380f7a45eda212d47ba39b550ae0f308de9a36f32" },
-    { url = "https://github.com/JoseCunhaTeixeira/santiludo/releases/download/v0.2.0/santiludo-0.2.0-cp314-cp314-win_amd64.whl", hash = "sha256:a782c52ec9e41e76fa2fe54e54fca312b2ad57c55305b3f8b73b2da27d9ef4c4" },
-]
-
-[[package]]
 name = "scipy"
 version = "1.18.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2017,9 +2001,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-santiludo = [
-    { name = "santiludo" },
-]
 silex = [
     { name = "keras" },
     { name = "keras-nlp", version = "0.19.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },

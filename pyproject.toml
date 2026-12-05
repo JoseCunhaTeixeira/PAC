@@ -14,7 +14,7 @@ dependencies = [
     "pydantic",
     "pyyaml",
     "fastapi[standard]",
-    "sigpipe[silex,santiludo] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
+    "sigpipe[silex] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
     # Named here only to take its CPU build (tool.uv.sources): sigpipe's Silex model runs on it.
     "torch",
     # The assistant: PACo, PAC's agent (its workflow or autonomous mode), run in PAC's process.
