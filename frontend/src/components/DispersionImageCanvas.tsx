@@ -9,15 +9,14 @@ import type { DragTool } from "./plotBox";
 import { ZoomSelection } from "./ZoomOverlay";
 import { HoverTooltip } from "./HoverTooltip";
 import type { Tip } from "./tips";
-import type { How, Origin } from "./viz/types";
 
 export interface DispersionCurve {
   label: string;
   fs: number[];
   vs: number[];
   vs_std?: number[] | null;
-  /** Who picked it and how, a badge each, as its window's "What was done" says them. */
-  made?: { by: Origin; how?: How | null } | null;
+  /** How it was picked: automatically ("auto") or by hand ("hand"). */
+  picked_by?: "auto" | "hand" | null;
 }
 
 export interface DispersionImage {

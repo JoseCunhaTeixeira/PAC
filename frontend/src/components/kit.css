@@ -1375,14 +1375,6 @@ button.rail-cell.note {
   background: color-mix(in srgb, var(--note) 42%, transparent);
 }
 
-button.rail-cell.warn {
-  background: color-mix(in srgb, var(--warn) 42%, transparent);
-}
-
-button.rail-cell.fail {
-  background: color-mix(in srgb, var(--bad) 40%, transparent);
-}
-
 button.rail-cell.hand {
   background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
@@ -1397,14 +1389,6 @@ button.rail-cell.pass:hover:not(:disabled) {
 
 button.rail-cell.note:hover:not(:disabled) {
   background: color-mix(in srgb, var(--note) 66%, transparent);
-}
-
-button.rail-cell.warn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--warn) 66%, transparent);
-}
-
-button.rail-cell.fail:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bad) 64%, transparent);
 }
 
 button.rail-cell.hand:hover:not(:disabled) {
@@ -1446,15 +1430,7 @@ button.rail-cell.note.active {
   background: color-mix(in srgb, var(--note) 80%, transparent);
 }
 
-button.rail-cell.warn.active {
-  background: color-mix(in srgb, var(--warn) 80%, transparent);
-}
-
-button.rail-cell.fail.active {
-  background: color-mix(in srgb, var(--bad) 78%, transparent);
-}
-
-/* A cell telling its checks apart (a window's image, its curve): a band each, top down, in the
+/* A cell telling its parts apart (a window's image, its curve): a band each, top down, in the
    tones' colours, stronger under the pointer and when selected. */
 button.rail-cell.split,
 button.rail-cell.split:hover:not(:disabled),
@@ -1497,14 +1473,6 @@ button.rail-cell.split > i.pass {
 
 button.rail-cell.split > i.note {
   --part: var(--note);
-}
-
-button.rail-cell.split > i.warn {
-  --part: var(--warn);
-}
-
-button.rail-cell.split > i.fail {
-  --part: var(--bad);
 }
 
 button.rail-cell.split > i.hand {
@@ -1595,14 +1563,6 @@ button.rail-cell:active {
 
 .rail-legend i.note {
   background: color-mix(in srgb, var(--note) 58%, transparent);
-}
-
-.rail-legend i.warn {
-  background: color-mix(in srgb, var(--warn) 58%, transparent);
-}
-
-.rail-legend i.fail {
-  background: color-mix(in srgb, var(--bad) 55%, transparent);
 }
 
 .rail-legend i.auto {
@@ -1715,7 +1675,6 @@ button.rail-cell:active {
   stroke-width: 2;
 }
 
-
 .mute-sketch .frame {
   fill: none;
   stroke: var(--border-strong);
@@ -1742,8 +1701,6 @@ button.rail-cell:active {
   stroke: var(--text-muted);
   stroke-dasharray: 1 3;
 }
-
-
 
 .mute-sketch text {
   fill: var(--text-muted);
@@ -1880,7 +1837,7 @@ button.pick-step:hover:not(:disabled) {
   background: var(--accent);
 }
 
-/* Who picked the curve and how, a badge each, on a line of its own under it, after its dot. */
+/* How the curve was picked, a badge on a line of its own under it, after its dot. */
 .curve-made {
   order: 1;
   flex-basis: 100%;

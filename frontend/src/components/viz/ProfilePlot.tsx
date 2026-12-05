@@ -18,7 +18,7 @@ import type { Tip } from "../tips";
 import { num } from "./format";
 import { lineExtent } from "./line";
 import { vizPalette } from "./palette";
-import type { Cell, RunCard, Shot, Status, WindowSources } from "./types";
+import type { Cell, RunCard, Shot, WindowSources } from "./types";
 
 // The line from above: every shot (a star) and receiver (an inverted triangle) along it, every
 // window as a cell coloured by the stage's state, and the selected window: its receivers, the
@@ -45,7 +45,6 @@ interface Hit {
 export function ProfilePlot({
   card,
   cells,
-  implies,
   mode,
   selected,
   sources,
@@ -57,8 +56,6 @@ export function ProfilePlot({
   card: RunCard;
   /** The stage's cells: windows at their middle, or records at their shot. */
   cells: Cell[] | null;
-  /** What each state implies, said on hover under the window's own lines. */
-  implies?: Partial<Record<Status, string>>;
   mode: Mode;
   /** The selected cell's key: a window's folder, or a record's name. */
   selected: string | null;
@@ -183,9 +180,8 @@ export function ProfilePlot({
     }
     const cell = windowCells.find((one) => one.key === window.key);
     if (!cell) return { title: `xmid ${num(window.xmid, 4)} m` };
-    const implied = implies?.[cell.status];
-    return cellTip(implied ? [...cell.hover, implied] : cell.hover);
-  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, card, stacked, windowCells, onShot, onWindow, implies]);
+    return cellTip(cell.hover);
+  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, card, stacked, windowCells, onShot, onWindow]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

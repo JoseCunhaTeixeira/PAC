@@ -11,9 +11,10 @@ from masw.io.dispersion_images import xmid_folder
 from masw.io.folders import get_xmid_folders
 from masw.io.history import redone, writing
 from masw.io.paths import output_folder
-from masw.io.quality.petro import MEASURES_FILE, thresholds_of
+from masw.io.quality.petro import CONFIG_FILE, MEASURES_FILE
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.computing import WindowError
+from sigpipe.algorithms.quality.soil import SoilLimits
 from sigpipe.dataio.petro_model.measuring import measure_petro
 from sigpipe.dataio.run import window_length
 from sigpipe.runs import Stopped
@@ -53,9 +54,7 @@ def _run_petro_inversion(
 
     out_dir = output_folder(config.folder)
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "petro_inversion_config.json").write_text(
-        config.model_dump_json(indent=2), encoding="utf-8"
-    )
+    (out_dir / CONFIG_FILE).write_text(config.model_dump_json(indent=2), encoding="utf-8")
 
     xmids = {xmid_folder(config.folder, xmid).name: xmid for xmid in config.positions}
     errors: dict[str, WindowError] = {}
@@ -108,7 +107,7 @@ def _measure(window: Path, model_name: str) -> None:
     """The soil column's measures (its fit to the pick), saved where the assistant saves its
     own: Visualization reads them and never measures."""
     try:
-        measures = measure_petro(window, model_name, (), thresholds_of(window.parent).n_bands)
+        measures = measure_petro(window, model_name, (), SoilLimits().n_bands)
     except ValueError:
         logger.warning("The soil column of %s was not measured", window.name, exc_info=True)
         return

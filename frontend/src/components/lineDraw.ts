@@ -33,14 +33,14 @@ export function lineSpan(xs: readonly number[]): [number, number] {
 // A window's cell, as the rails draw theirs (kit.css's .rail-cell), so that a window looks the
 // same on every page: as tall, 2 px from the next, rounded 4 px; a state's colour mixed into the
 // page, stronger under the pointer (and 12 % taller) and when selected (and edged); a cell telling
-// its checks apart, a band each, 1 px apart, rounded 2 px.
+// its parts apart, a band each, 1 px apart, rounded 2 px.
 export const CELL = { gap: 2, radius: 4, bandGap: 1, bandRadius: 2, edge: 1, maxW: 12 } as const;
 // A figure in a cell (how many modes were picked in it, when more than one), as the rails write
 // it: in a cell as wide as a digit at least.
 const CELL_FONT = canvasFont(9, 600);
 export const COUNT_MIN_W = 5;
 
-/** A cell's tone: a state, a part's (by hand), picked but not judged (auto), or a window as the
+/** A cell's tone: a state, a part's (by hand), picked but not measured (auto), or a window as the
  * computing pages show it (series). */
 export type CellTone = PartState | "auto" | "series";
 export type CellStrength = "rest" | "hover" | "active";
@@ -50,7 +50,6 @@ const TOKENS: Record<Theme, Record<string, string>> = {
   light: {
     ok: "#1a9e4b",
     note: "#a38600",
-    warn: "#d4660a",
     bad: "#d63c3c",
     accent: "#4f5bd5",
     muted: "#525d70",
@@ -62,7 +61,6 @@ const TOKENS: Record<Theme, Record<string, string>> = {
   dark: {
     ok: "#34c46a",
     note: "#e3c94b",
-    warn: "#f5964a",
     bad: "#f06a6a",
     accent: "#6671ec",
     muted: "#a1abbc",
@@ -76,7 +74,6 @@ const TOKENS: Record<Theme, Record<string, string>> = {
 const MIXES: Record<Exclude<CellTone, "none">, readonly [number, number, number]> = {
   pass: [34, 58, 72],
   note: [42, 66, 80],
-  warn: [42, 66, 80],
   fail: [40, 64, 78],
   hand: [45, 70, 80],
   auto: [34, 55, 72],
@@ -95,7 +92,6 @@ export function cellColour(theme: Theme, tone: CellTone, strength: CellStrength,
   const base = {
     pass: tokens.ok,
     note: tokens.note,
-    warn: tokens.warn,
     fail: tokens.bad,
     hand: tokens.accent,
     auto: tokens.muted,

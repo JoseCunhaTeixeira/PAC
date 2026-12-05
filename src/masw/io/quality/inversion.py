@@ -1,55 +1,35 @@
 """The quality of a run's seismic inversions: what sigpipe measures of each window's posterior
 (sigpipe.algorithms.inversion.measuring: fits by band, R-hat, effective samples, autocorrelation,
-acceptance, piling at the prior's bounds, the depth the data inform), the model itself and the
-curve it gives back, the chains, and for a run the agent made, its model checks (G5 on each
-window, G6 along the line) with the attempts and what each changed. Shown along the line at each
-window's middle: the inversion strip of Visualization, the selected window's card, and the
-parameters the line was inverted with. The measures of a window are read from the file the agent
-writes next to its inversion, and written there when PAC inverted it."""
+acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the
+model itself and the curve it gives back, the chains, and the parameters it was inverted with.
+Shown along the line at each window's middle: the inversion strip of Visualization, and the
+selected window's card. The measures of a window are read from the file PAC's job writes next to
+its inversion."""
 
 import logging
 import statistics
-from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
-from itertools import pairwise
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from masw.io.quality.done import trigger_text, with_spreads
 from masw.io.quality.files import folder_path
-from masw.io.quality.history import register_stage, unit_steps
-from masw.io.quality.log import (
-    GateResult,
-    Metric,
-    QCLog,
-    config_section,
-    read_log,
-)
-from masw.io.quality.makers import inversion_by_agent
 from masw.io.quality.view import (
     Card,
     Cell,
-    Origin,
     Overview,
     Sentence,
     Setting,
     States,
     Track,
-    by_whom,
-    gate_view,
     grouped,
-    line_gate,
     measured_status,
-    measured_warnings,
     number,
     plural,
     span,
     state_lines,
-    verdict_sentence,
-    verdict_status,
     warnings,
 )
 from sigpipe.algorithms.inversion.measuring import (
@@ -60,6 +40,7 @@ from sigpipe.algorithms.inversion.measuring import (
     informed_depth,
 )
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.quality.measures import Measure
 from sigpipe.algorithms.quality.model import ModelLimits, measure_model, model_depth
 from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.dataio.inversion.line import (
@@ -92,12 +73,9 @@ from sigpipe.dataio.run import window_folders, xmid_of
 
 logger = logging.getLogger(__name__)
 
-STAGE = "inversion"
-GATE = "G5"
 TRACE_POINTS = 400  # the most points a chain's trace keeps
 BINS = 40  # a marginal's bins between the prior's bounds
 PROFILE_POINTS = 400  # the most layers a profile keeps of a smooth model
-# An inversion done this long after the assistant's last attempt on the window was PAC's.
 BAND_NAMES = {3: ("short", "middle", "long")}
 # A model's name in a sentence.
 MODEL_WORDS: dict[str, str] = {
@@ -109,17 +87,6 @@ MODEL_WORDS: dict[str, str] = {
 }
 # The share of proposals the trial runs aimed at (%), for older runs.
 TRIAL_BAND = (20.0, 30.0)
-# How PACo's workflow chooses each window's inversion parameters, its rules in short.
-RULES = {
-    "layers": "4 at first, never fewer than 3",
-    "vs": "100 to 1000 m/s at first, the half-space up to 2000 m/s",
-    "thickness": "a third of the curve's shortest wavelength: thinner is not resolved",
-    "depth": "half the curve's longest wavelength at first",
-    "drop": "a fifth at most: below a much stiffer layer, the fundamental mode is trapped in the "
-    "soft one",
-    "effort": "the workflow's default",
-}
-
 type FigureName = Literal["marginals", "density_curves", "dispersion_image", "chains"]
 FIGURES: dict[FigureName, str] = {
     "marginals": MARGINALS_FIGURE,
@@ -247,15 +214,9 @@ class Chains(BaseModel):
     marginals: tuple[Marginal, ...]
 
 
-def thresholds_of(run_folder: Path) -> ModelLimits:
-    """G5's limits (sigpipe's ModelLimits): the assistant's defaults, or those the run's checks
-    used."""
-    return ModelLimits.model_validate(config_section(run_folder, "model"))
-
-
 def window_measures(folder: Path) -> tuple[WindowParameters, InversionMeasures | None] | None:
     """The parameters window `folder` was inverted with and the measures its inversion saved with
-    it (PAC's job or the assistant, never Visualization: sigpipe's saved_measures); None when it
+    it (PAC's job, never Visualization: sigpipe's saved_measures); None when it
     holds no inversion sigpipe saved its samples for. No measures when none are as new as its
     samples: an inversion from before they were saved with it, shown without them. Measures an
     older rule read the depth informed with are shown without it (informed_depth)."""
@@ -278,49 +239,36 @@ def step_factor(tuning: tuple[tuple[float, float], ...]) -> float | None:
 
 
 def model_metrics(
-    parameters: InversionParameters, measures: InversionMeasures, thresholds: ModelLimits
-) -> tuple[Metric, ...]:
-    """A window's model measured as G5 measures it (sigpipe's measure_model: one definition),
-    each saying what it covers: its fit by band, its chains, how deep the data inform it, its
-    layers' contrast."""
-    report = measure_model(
-        measures, thresholds, model_depth(parameters), parameters.layering == "free"
-    )
-    return tuple(Metric(**one.model_dump()) for one in report.measures)
+    parameters: InversionParameters, measures: InversionMeasures, limits: ModelLimits
+) -> tuple[Measure, ...]:
+    """A window's model measured (sigpipe's measure_model), each measure saying what it covers:
+    its fit by band, its chains, how deep the data inform it, its layers' contrast."""
+    free = parameters.layering == "free"
+    return measure_model(measures, limits, model_depth(parameters), free).measures
 
 
 def inversion_overview(folder: str) -> Overview:
-    """Each window at its middle: the checks' verdicts on its model, or its measures against
-    their limits, and how deep the data inform it of the depth modelled."""
+    """Each window at its middle: its measures against their limits, and how deep the data
+    inform its model of the depth modelled."""
     run_folder = folder_path(folder)
-    log = read_log(run_folder)
-    thresholds = thresholds_of(run_folder)
+    limits = ModelLimits()
     cells: list[Cell] = []
     informed: list[float] = []
     states = States(none="not inverted")
-    # Who inverted each window: the run's agent, or the user (PAC's inversion, after the
-    # agent's or alone).
-    makers: Counter[str] = Counter()
     for unit in window_folders(run_folder):
         x = xmid_of(unit)
         measured = window_measures(run_folder / unit)
         measures = measured[1] if measured is not None else None
         if measured is None or measures is None:
-            states.add("none", judged=False)
+            states.add("none")
             said = "Not inverted" if measured is None else "Inverted before its measures were saved"
             cells.append(Cell(key=unit, x=x, status="none", hover=(f"xmid {number(x, 4)} m", said)))
             continue
-        ran = measured[0]
-        ours = inversion_by_agent(log, unit, run_folder)
-        makers[by_whom(log, ours)] += 1
-        g5, g6 = _results(log, unit, run_folder)
-        metrics = model_metrics(ran.parameters, measures, thresholds)
-        status = states.add(
-            verdict_status(g5, g6) if g5 is not None else measured_status(metrics), g5 is not None
-        )
+        metrics = model_metrics(measured[0].parameters, measures, limits)
+        status = states.add(measured_status(metrics))
         bottom = measures.depth_max_m
         useful = informed_depth(measures)
-        hover = [f"xmid {number(x, 4)} m", *state_lines(status, g5, g6, metrics=metrics)]
+        hover = [f"xmid {number(x, 4)} m", *state_lines(status, metrics)]
         layers = _layers(len(measures.vs_layers))
         hover.append(f"{layers[:1].upper()}{layers[1:]}, modelled to {number(bottom)} m")
         if useful is not None:
@@ -335,68 +283,21 @@ def inversion_overview(folder: str) -> Overview:
         cells.append(
             Cell(key=unit, x=x, status=status, hover=tuple(hover), value=useful, total=bottom)
         )
-    paco = log is not None and any(attempt.stage == STAGE for attempt in log.attempts)
-    said = [
-        plural(len(cells), "window"),
-        *(f"{count} inverted {by}" for by, count in makers.items()),
-        *states.counts(),
-    ]
+    said = [plural(len(cells), "window"), *states.counts()]
     if informed:
         said.append(f"informed from {number(min(informed))} to {number(max(informed))} m deep")
     return Overview(
-        paco=paco,
         summary=" · ".join(said),
         legend=states.legend(),
         cells=tuple(cells),
         track=Track(
             label="Depth informed, of the depth modelled (m)", short="Depth informed", kind="depth"
         ),
-        gates=line_gate(log, "inversion", "G6"),
     )
 
 
-# The settings each parameter a retry of the checks changed shows in.
-_CHANGED_IN: dict[str, tuple[str, ...]] = {
-    "layering": ("layers",),
-    "n_layers": ("layers",),
-    "free": ("layers", "vs", "thickness", "depth"),
-    "vs_layers": ("vs",),
-    "thickness_layers": ("thickness", "depth"),
-    "max_vs_drop": ("drop",),
-    "n_iterations": ("effort",),
-    "n_burnin_iterations": ("effort",),
-    "n_chains": ("effort",),
-}
-
-
-def window_inversion_settings(
-    run_folder: Path, parameters: InversionParameters, log: QCLog | None, unit: str
-) -> tuple[Setting, ...]:
-    """What window `unit`'s inversion ran with (`parameters`), each with why: the workflow's
-    rule, and the checks' retries that changed it on this window; none when set by hand or
-    chosen by the agent (the run's card says why)."""
-    assistant = inversion_by_agent(log, unit, run_folder)
-    # Each setting a later attempt changed, with what asked it, each once: the window's first
-    # attempt changed nothing, whatever ran it.
-    changed: dict[str, list[str]] = {}
-    attempts = log.runs_of(unit, STAGE) if log is not None and assistant else ()
-    for before, attempt in pairwise(attempts):
-        for name, value in attempt.parameters.items():
-            if value == before.parameters.get(name):
-                continue
-            for key in _CHANGED_IN.get(name, ()):
-                asked = changed.setdefault(key, [])
-                if (text := trigger_text(attempt, log)) not in asked:
-                    asked.append(text)
-    rules = assistant and log is not None and log.chooser == "workflow"
-
-    def why(key: str) -> str:
-        said = [RULES[key]] if rules else []
-        if retried := changed.get(key):
-            said.append(f"changed for this window, {'; '.join(retried)}")
-        return "; ".join(said)
-
-    origin: Origin = log.chooser if assistant and log is not None else "you"
+def inversion_settings(parameters: InversionParameters) -> tuple[Setting, ...]:
+    """What a window's inversion ran with (`parameters`), as PAC's inversion page set it."""
     free = parameters.free if parameters.layering == "free" else None
     if free is not None:
         layers = ("chosen by the data", f"{free.max_layers} layers at most")
@@ -411,41 +312,30 @@ def window_inversion_settings(
         thinnest = min(layer.bounds[0] for layer in parameters.thickness_layers)
     return (
         Setting(
-            key="layers",
-            label="Layers",
-            value=layers[0],
-            detail=layers[1],
-            why=why("layers"),
-            origin=origin,
+            key="layers", label="Layers", value=layers[0], detail=layers[1], why="", origin="you"
         ),
-        Setting(
-            key="vs",
-            label="Vs bounds",
-            value=span(*vs, "m/s", 4),
-            why=why("vs"),
-            origin=origin,
-        ),
+        Setting(key="vs", label="Vs bounds", value=span(*vs, "m/s", 4), why="", origin="you"),
         Setting(
             key="thickness",
             label="Shallowest interface" if free is not None else "Thinnest layer",
             value=f"{number(thinnest)} m",
-            why=why("thickness"),
-            origin=origin,
+            why="",
+            origin="you",
         ),
         Setting(
             key="depth",
             label="Deepest interface",
             value=f"{number(model_depth(parameters))} m at most",
-            why=why("depth"),
-            origin=origin,
+            why="",
+            origin="you",
         ),
         Setting(
             key="drop",
             label="Vs drop",
             value=f"{number(100 * parameters.max_vs_drop)} % at most",
             detail="from a layer to the next",
-            why=why("drop"),
-            origin=origin,
+            why="",
+            origin="you",
         ),
         Setting(
             key="effort",
@@ -453,54 +343,10 @@ def window_inversion_settings(
             value=f"{grouped(parameters.n_iterations)} iterations",
             detail=f"{grouped(parameters.n_burnin_iterations)} burn-in · "
             f"{plural(parameters.n_chains, 'chain')}",
-            why=why("effort"),
-            origin=origin,
+            why="",
+            origin="you",
         ),
     )
-
-
-def _settings_along(run_folder: Path, log: QCLog | None, unit: str) -> tuple[Setting, ...]:
-    """Window `unit`'s inversion settings, each with how the line's other inverted windows
-    differ in it (with_spreads; their ranges when too many values to name)."""
-    runs = {
-        one: load_parameters(run_folder / one / PARAMETERS_FILE).parameters
-        for one in window_folders(run_folder)
-        if (run_folder / one / PARAMETERS_FILE).exists()
-        and (run_folder / one / SAMPLES_FILE).exists()
-    }
-    return with_spreads(
-        unit,
-        {one: window_inversion_settings(run_folder, runs[one], log, one) for one in runs},
-        "window",
-        ranges=line_ranges(tuple(runs.values())),
-    )
-
-
-def line_ranges(runs: Sequence[InversionParameters]) -> dict[str, str]:
-    """Each inversion setting's range over the windows' parameters (`runs`), as a spread says
-    it when the windows ran with too many values to name."""
-    free = [run.free for run in runs if run.layering == "free"]
-    given = [run for run in runs if run.layering == "fixed"]
-    lows = [bound.vs_min or 0.0 for bound in free] + [
-        layer.bounds[0] for run in given for layer in run.vs_layers
-    ]
-    highs = [bound.vs_max or 0.0 for bound in free] + [
-        layer.bounds[1] for run in given for layer in run.vs_layers
-    ]
-    thinnest = [bound.depth_min or 0.0 for bound in free] + [
-        min(layer.bounds[0] for layer in run.thickness_layers) for run in given
-    ]
-    layers = [f"{bound.max_layers} at most" for bound in free] + [
-        f"{run.n_layers - 1} over a half-space" for run in given
-    ]
-    return {
-        "layers": ", ".join(sorted(set(layers))),
-        "vs": span(min(lows), max(highs), "m/s", 4) if lows else "",
-        "thickness": f"{_range(thinnest)} m",
-        "depth": f"{_range(model_depth(run) for run in runs)} m",
-        "drop": f"{_range(100 * run.max_vs_drop for run in runs)} %",
-        "effort": f"{_range(run.n_iterations for run in runs)} iterations",
-    }
 
 
 def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -> InversionCard:
@@ -509,42 +355,30 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
     window = run_folder / unit
     if not window.is_dir():
         raise ValueError(f"No window for folder={folder}, xmid={xmid}")
-    thresholds = thresholds_of(run_folder)
-    log = read_log(run_folder)
+    limits = ModelLimits()
     measured = window_measures(window)
     measures = measured[1] if measured is not None else None
     title = f"xmid {number(xmid, 4)} m"
-    steps = unit_steps(run_folder, unit, log, None, (STAGE,))
     if measured is None or measures is None:
-        return _not_inverted(unit, title, log, measured is not None).model_copy(
-            update={"steps": steps}
-        )
+        return _not_inverted(unit, title, measured is not None)
     ran = measured[0]
     parameters = ran.parameters
-    # An inversion PAC made again leaves the assistant's checks and attempts behind: none of them
-    # is of the model now in the window.
-    ours = inversion_by_agent(log, unit, run_folder)
-    g5, g6 = _results(log, unit, run_folder)
-    metrics = model_metrics(parameters, measures, thresholds)
-    said = [Sentence(mark="info", text=f"Inverted {by_whom(log, ours)}.")]
-    verdict = verdict_sentence(g5, g6)
-    said += _depth_sentences(parameters, measures, thresholds)
-    said += _fit_sentences(measures, thresholds, model)
-    said.append(_convergence_sentence(measures, thresholds))
+    metrics = model_metrics(parameters, measures, limits)
+    said = _depth_sentences(parameters, measures, limits)
+    said += _fit_sentences(measures, limits, model)
+    said.append(_convergence_sentence(measures, limits))
     said += _run_sentences(parameters, ran.tuning)
-    said += warnings(g5, g6) if g5 is not None else measured_warnings(metrics)
+    said += warnings(metrics)
     return InversionCard(
         key=unit,
-        settings=_settings_along(run_folder, log, unit),
-        status=verdict_status(g5, g6) if g5 is not None else measured_status(metrics),
+        settings=inversion_settings(parameters),
+        status=measured_status(metrics),
         # The layers given: their count; chosen by the data, the ensemble has none of its own.
         title=f"{title} · {_layers(len(measures.vs_layers))}"
         if parameters.layering == "fixed"
         else title,
-        verdict=verdict,
         sentences=tuple(said),
-        gates=(gate_view(GATE, g5, metrics),) + ((gate_view("G6", g6),) if g6 is not None else ()),
-        steps=steps,
+        measures=metrics,
         inverted=True,
         parameters=parameters,
         tuning=ran.tuning,
@@ -603,27 +437,13 @@ def figure_path(folder: str, xmid: float, name: FigureName) -> Path:
     return path
 
 
-def _results(
-    log: QCLog | None, unit: str, run_folder: Path
-) -> tuple[GateResult | None, GateResult | None]:
-    """G5's and G6's latest results on the window; none once PAC inverted it again after
-    them."""
-    if log is None or not inversion_by_agent(log, unit, run_folder):
-        return None, None
-    return log.result(unit, STAGE, GATE), log.result(unit, STAGE, "G6")
-
-
-def _not_inverted(
-    unit: str, title: str, log: QCLog | None, unmeasured: bool = False
-) -> InversionCard:
+def _not_inverted(unit: str, title: str, unmeasured: bool = False) -> InversionCard:
     """The card of a window without an inversion, or `unmeasured`: inverted before its measures
     were saved with it."""
-    g3 = log.result(unit, "picking", "G3") if log is not None else None
-    rejected = g3 is not None and g3.verdict == "reject"
     said = (
         "Inverted before its measures were saved with it: invert it again to see them."
         if unmeasured
-        else "Not inverted" + (": its curve was rejected by the curve check." if rejected else ".")
+        else "Not inverted."
     )
     return InversionCard(
         key=unit,
@@ -646,7 +466,7 @@ def _not_inverted(
 
 
 def _depth_sentences(
-    parameters: InversionParameters, measures: InversionMeasures, thresholds: ModelLimits
+    parameters: InversionParameters, measures: InversionMeasures, limits: ModelLimits
 ) -> list[Sentence]:
     """How much of the model the data inform: down to where the kept models' relative
     uncertainty of Vs, U(z) = (P90 - P10) / (2 P50), gets above a limit, but at an interface they
@@ -656,7 +476,7 @@ def _depth_sentences(
         return []
     bottom = measures.depth_max_m
     useful = measures.useful_depth_m
-    enough = thresholds.min_useful_share * model_depth(parameters)
+    enough = limits.min_useful_share * model_depth(parameters)
     if useful is None:
         return [
             Sentence(
@@ -677,7 +497,7 @@ def _depth_sentences(
 
 
 def _fit_sentences(
-    measures: InversionMeasures, thresholds: ModelLimits, model: ModelName
+    measures: InversionMeasures, limits: ModelLimits, model: ModelName
 ) -> list[Sentence]:
     """How `model` fits its curve when measured, else the monitored model, named: its worst
     band against the limit."""
@@ -687,7 +507,7 @@ def _fit_sentences(
     known = [(band.misfit, i) for i, band in enumerate(fit.bands) if band.misfit is not None]
     if known:
         worst, at = max(known)
-        limit = number(thresholds.max_misfit)
+        limit = number(limits.max_misfit)
         who = MODEL_WORDS.get(fit.model, fit.model)
         where = f" at the {names[at]} wavelengths" if names else ""
         said.append(
@@ -695,7 +515,7 @@ def _fit_sentences(
                 mark="pass",
                 text=f"{who} fits its curve: misfit {worst:.2f} at worst, {limit} allowed.",
             )
-            if worst <= thresholds.max_misfit
+            if worst <= limits.max_misfit
             else Sentence(
                 mark="warn",
                 text=f"{who} misfits its curve: {worst:.2f}{where}, {limit} allowed.",
@@ -717,12 +537,12 @@ def _fit_sentences(
     return said
 
 
-def _convergence_sentence(measures: InversionMeasures, thresholds: ModelLimits) -> Sentence:
+def _convergence_sentence(measures: InversionMeasures, limits: ModelLimits) -> Sentence:
     """Whether the chains agree on Vs at the depths watched, and hold enough independent
     samples; their numbers in the measures."""
     rhat, ess, _ = _convergence(measures)
-    agree = rhat is not None and rhat <= thresholds.max_rhat
-    enough = ess is None or ess >= thresholds.min_ess
+    agree = rhat is not None and rhat <= limits.max_rhat
+    enough = ess is None or ess >= limits.min_ess
     watched = len(measures.watched)
     at = f" on Vs at the {plural(watched, 'depth')} watched" if watched else ""
     if not agree:
@@ -763,51 +583,6 @@ def _fixed(parameters: InversionParameters) -> str:
         if vs.vs_fixed is not None:
             said.append(f"{name} Vs {number(vs.vs_fixed)} m/s")
     return ", ".join(said)
-
-
-def _changed(
-    before: Mapping[str, object], after: Mapping[str, object], _spacing: float = 0.0
-) -> list[str]:
-    """What an inversion's parameters change on the one before, in words, a line each, the
-    settings' names first: "Sampling: 20 000 iterations, was 10 000"; no window's length in
-    them."""
-    try:
-        old = InversionParameters.model_validate(before)
-        new = InversionParameters.model_validate(after)
-    except ValueError:
-        return []
-    said: list[str] = []
-    if new.layering != old.layering:
-        said.append("Layers: chosen by the data" if new.layering == "free" else "Layers: given")
-    elif new.layering == "free" and new.free.max_layers != old.free.max_layers:
-        said.append(f"Layers: {new.free.max_layers} at most, was {old.free.max_layers}")
-    elif new.layering == "fixed" and new.n_layers != old.n_layers:
-        said.append(f"Layers: {_layers(new.n_layers)}, was {old.n_layers - 1}")
-    if model_depth(new) != model_depth(old):
-        said.append(
-            f"Deepest interface: {number(model_depth(new))} m at most, "
-            f"was {number(model_depth(old))} m"
-        )
-    if new.n_iterations != old.n_iterations:
-        said.append(
-            f"Sampling: {grouped(new.n_iterations)} iterations, was {grouped(old.n_iterations)}"
-        )
-    old_vs, new_vs = _highest_vs(old), _highest_vs(new)
-    if new_vs is not None and new_vs != old_vs:
-        said.append(f"Vs bounds: up to {number(new_vs)} m/s, was {number(old_vs or 0)} m/s")
-    if new.layering == "fixed" and old.layering == "fixed":
-        old_steps = [layer.vs_perturb_std for layer in old.vs_layers]
-        new_steps = [layer.vs_perturb_std for layer in new.vs_layers]
-        if len(old_steps) == len(new_steps) and old_steps != new_steps and not said:
-            said.append(f"Steps: scaled by {number(new_steps[0] / old_steps[0], 2)}")
-    return said
-
-
-def _highest_vs(parameters: InversionParameters) -> float | None:
-    """The fastest Vs the priors allow; None when the data's picks set it (not resolved)."""
-    if parameters.layering == "free":
-        return parameters.free.vs_max
-    return max(layer.bounds[1] for layer in parameters.vs_layers)
 
 
 def _profile(
@@ -904,12 +679,6 @@ def _layers(n_layers: int) -> str:
     if n_layers <= 1:
         return "a half-space alone"
     return f"{plural(n_layers - 1, 'layer')} over a half-space"
-
-
-def _range(values: Iterable[float]) -> str:
-    """The values' range in words: "4", or "3-5"."""
-    ordered = sorted(float(value) for value in values)
-    return span(ordered[0], ordered[-1], digits=4) if ordered else "n/a"
 
 
 def _chains(values: np.ndarray, n_chains: int) -> np.ndarray:
@@ -1027,14 +796,3 @@ def _marginals(
 def _histogram(values: np.ndarray, low: float, high: float) -> tuple[int, ...]:
     counts: np.ndarray = np.histogram(values, bins=BINS, range=(low, high))[0]
     return tuple(int(count) for count in counts)
-
-
-def _measured(run_folder: Path, unit: str) -> tuple[str, tuple[Metric, ...]] | None:
-    """A model no check judged, measured against G5's limits as G5 measures one."""
-    measured = window_measures(run_folder / unit)
-    if measured is None or measured[1] is None:
-        return None
-    return GATE, model_metrics(measured[0].parameters, measured[1], thresholds_of(run_folder))
-
-
-register_stage(STAGE, changes=_changed, measures=_measured)

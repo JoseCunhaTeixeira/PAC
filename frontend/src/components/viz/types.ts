@@ -1,19 +1,13 @@
 // What Visualization reads of a run (src/masw/io/quality): the runs, a run's card and line, each
 // stage's units along the line, and the selected unit's card.
 
-// A unit's state, one logic for every run: as a check judged it, passed, flagged (warn) or
-// rejected (fail); made by the user, within the agent's limits (pass) or beyond them (note);
-// without a result (none).
-export type Status = "pass" | "note" | "warn" | "fail" | "none";
-// A sentence's badge: passed, a warning (kept, information), flagged (asked and not done),
-// rejected; or what was done.
-export type Mark = "pass" | "warn" | "flag" | "fail" | "info";
-// Where a setting comes from: you (your request, or PAC's form), PACo's workflow, its autonomous
-// agent, PACo's checks (what they left out or made again), or the preset's default.
-export type Origin = "you" | "workflow" | "agent" | "checks" | "default";
-// Who made a run: PAC's pages, PACo's workflow, or its autonomous mode.
-export type Maker = "manual" | "workflow" | "autonomous";
-export type Verdict = "pass" | "retry" | "reject";
+// A unit's state, read from its measures against their limits (sigpipe's): within them (pass),
+// beyond one (note), failed or left out (fail), without a result (none).
+export type Status = "pass" | "note" | "fail" | "none";
+// A sentence's badge: within the limits, a warning, a failure, or what was done, unjudged.
+export type Mark = "pass" | "warn" | "fail" | "info";
+// Who set a setting: the user (PAC's form, or their request), or the preset's default.
+export type SetBy = "you" | "default";
 export type StageKey = "records" | "dispersion" | "inversion" | "petro";
 export type ModelName = "best" | "smooth_best" | "median" | "smooth_median" | "ensemble";
 
@@ -22,7 +16,6 @@ export interface RunEntry {
   run_id: string | null;
   started_at: string | null;
   mode: string | null;
-  made_by: Maker | null;
   windows: number;
   /** Receivers per window; null: not said (the older layout). */
   window_length: number | null;
@@ -40,68 +33,7 @@ export interface Setting {
   value: string; // what to read first: "6 m"
   detail: string; // what goes with it: "5 receivers"
   why: string;
-  origin: Origin | null; // null: nothing made yet, by no one
-  /** How the other units differ in it, their scope said ("along the line: …"); "" when alike. */
-  spread?: string;
-}
-
-// One option compared: its name, its settings (one for each of its table's columns, a setting's
-// parameters " · " apart), how many sample windows gave a curve the checks passed with it, how
-// deep its curves reach, whether it was kept; more on hover.
-export interface Tried {
-  name: string;
-  values: string[];
-  clear: string; // "10 of 12"; "" when none was judged on its own
-  depth: string; // "23.3 m"; "" when not measured
-  kept: boolean;
-  note: string;
-  // An option of the assistant's comparisons: its trial, the windows it was tried on, whether its
-  // dispersion images can be shown.
-  trial?: string;
-  windows?: number[];
-  images?: boolean;
-}
-
-// A window's dispersion image, small, as the agent compared it, no pick on it: each frequency
-// scaled 0 to 255, rows the velocities from the lowest, columns the frequencies; the frequencies
-// and velocities it spans.
-export interface OptionImage {
-  xmid: number;
-  image: number[][];
-  extent: [number, number, number, number];
-}
-
-// A comparison: what was done, then its settings and its options.
-export interface TriedTable {
-  title: string;
-  intro: string[];
-  columns: string[];
-  rows: Tried[];
-  by: "workflow" | "agent";
-}
-
-// Why a setting is what it is: the assistant's own reason, or the value the user set.
-export interface Reason {
-  setting: string;
-  text: string;
-  by: Origin;
-}
-
-// A step of what was done, in order: its title and its facts, a line each; by whom.
-/** How a step was done, on its badge beside who did it; its whole words on hover. */
-export interface How {
-  label: string;
-  tip?: string;
-}
-
-export interface Step {
-  kind: string;
-  by: Origin;
-  how?: How | null;
-  at: string | null;
-  title: string;
-  lines: string[];
-  detail: string; // more on hover
+  origin: SetBy | null; // null: no one to name (nothing made yet, or what a run left out)
 }
 
 export interface StageCount {
@@ -122,15 +54,10 @@ export interface RunCard {
   profile: string;
   run_id: string | null;
   mode: string | null;
-  made_by: Maker | null;
   started_at: string | null;
   finished_at: string | null;
   records: boolean;
   settings: Setting[];
-  // What was tried to choose them, and the run's history; absent from an older backend.
-  tried?: TriedTable[];
-  reasons?: Reason[];
-  history?: Step[];
   stages: StageCount[];
   receivers: number[];
   sources: Record<string, number>;
@@ -167,8 +94,7 @@ export interface WindowSources {
   sentences: Sentence[];
 }
 
-/** A check said apart from the others of its unit (a window's image, its curve): its state, or
- * by hand (the user's, which no check judges). */
+/** A part of a unit said apart (a window's image, its curve): its state, or picked by hand. */
 export type PartState = Status | "hand";
 
 export interface Cell {
@@ -178,13 +104,13 @@ export interface Cell {
   hover: string[];
   value: number | null;
   total: number | null;
-  /** Its checks said apart, top down, in the order of the overview's parts; none: `status`. */
-  parts?: PartState[];
+  /** Its parts' states, top down, in the order of the overview's parts; none: `status`. */
+  parts: PartState[];
   /** The modes picked in it (a window, the dispersion stage): M0, M1... */
-  modes?: string[];
+  modes: string[];
 }
 
-/** What one of the cells' parts says: what it checks, and each of its states present. */
+/** What one of the cells' parts says: what it is, and each of its states present. */
 export interface PartLegend {
   title: string;
   legend: Partial<Record<PartState, string>>;
@@ -199,56 +125,38 @@ export interface Track {
 }
 
 export interface Overview {
-  paco: boolean;
   summary: string;
   legend: Partial<Record<PartState, string>>;
   cells: Cell[];
+  /** The cells' parts, when they say them apart. */
+  parts: PartLegend[];
   track: Track | null;
-  /** The cells' parts, when they say their checks apart. */
-  parts?: PartLegend[];
-  /** The line check's measures of the whole line: G1's of its receivers, G4's of its curves,
-   * G6's of its models, G8's of its soil columns. */
-  gates?: GateView[];
 }
 
-export interface Metric {
+/** A measure against its limit (sigpipe's Measure). */
+export interface Measure {
   name: string;
   value: number | null;
   threshold: number | null;
   bound: "min" | "max" | null;
   passed: boolean;
   unit: string;
-  /** The object it describes: signal, spectrum, selection, image; none from older logs. */
-  of?: string;
+  /** The thing it describes: signal, spectrum, selection, image, curve, fit, chains, model, soil. */
+  of: string;
   /** What it covers: its traces, window, band. */
-  over?: string;
-}
-
-export interface GateView {
-  gate: string;
-  verdict: Verdict | null;
-  metrics: Metric[];
-  /** The curve was picked by hand: the curve's check passes it, the later ones leave it out. */
-  by_hand?: boolean;
-  /** The measures that made the check reject the unit; the others beyond their limits flag it. */
-  rejected_by?: string[];
-  /** The measures that made the check flag the unit. */
-  flagged_by?: string[];
+  over: string;
 }
 
 export interface Card {
   key: string;
   status: Status;
   title: string;
-  verdict: Sentence | null;
   sentences: Sentence[];
-  gates: GateView[];
-  /** Its checks said apart, as its cell's parts: for its badges. */
-  parts?: { label: string; state: PartState; judged?: boolean }[];
-  /** What was done to it: each step with the settings it ran with. */
-  settings?: Setting[];
-  /** What was done to it: what made its results that stand, and each check's verdict on them. */
-  steps?: Step[];
+  /** Its measures against their limits, each saying what it describes (`of`). */
+  measures: Measure[];
+  /** Its parts said apart, as its cell's: for its badges. */
+  parts: { label: string; state: PartState }[];
+  settings: Setting[];
 }
 
 export interface RecordCard extends Card {

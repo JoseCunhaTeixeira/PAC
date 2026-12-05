@@ -14,7 +14,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useStayPut } from "./components/stayPut";
 import { TipLayer } from "./components/TipLayer";
 import { runsAt, useRunning } from "./components/running";
-import { useAssistantNews, type News } from "./components/assistantNews";
+import { useAssistantNews } from "./components/assistantNews";
 import { SettingsPopupContext } from "./components/assistantSettings";
 import { applyTheme, getInitialTheme, ThemeContext, type Theme } from "./theme";
 import {
@@ -71,14 +71,9 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   },
 ];
 
-// The assistant's news on its menu row: a new answer, or one that asks the user to choose.
-const NEWS_SAID: Record<Exclude<News, null>, string> = {
-  answer: "New answer",
-  asks: "Asks you to choose",
-};
-
-function NewsMark({ news }: { news: Exclude<News, null> }) {
-  return <i className={`sidebar-news ${news}`} aria-label={NEWS_SAID[news]} data-tip={NEWS_SAID[news]} />;
+// The assistant's news on its menu row: a new answer.
+function NewsMark() {
+  return <i className="sidebar-news" aria-label="New answer" data-tip="New answer" />;
 }
 
 export default function App() {
@@ -87,7 +82,7 @@ export default function App() {
   // What runs, beside each page in the menu.
   const running = useRunning();
   const onAgentPage = location.pathname === "/assistant";
-  // What the assistant said while its page was not open: its menu row says so.
+  // Whether the assistant answered while its page was not open: its menu row says so.
   const news = useAssistantNews(running.conversations, onAgentPage);
   // The assistant's settings popup, on its page only (opened there, or by itself while the
   // settings are incomplete), and its saves, for the chat to read them again.
@@ -121,7 +116,7 @@ export default function App() {
                   {group.label && <div className="sidebar-group-label">{group.label}</div>}
                   {group.items.map((item) => {
                     const runs = runsAt(item.to, running);
-                    const told = item.to === "/assistant" && !runs ? news : null;
+                    const told = item.to === "/assistant" && !runs && news;
                     return (
                       <NavLink
                         key={item.to}
@@ -129,7 +124,7 @@ export default function App() {
                         end={item.to === "/" || item.to === "/assistant"}
                         title={item.label}
                         className={({ isActive }) =>
-                          "sidebar-link" + (isActive ? " active" : "") + (told ? ` news-${told}` : "")
+                          "sidebar-link" + (isActive ? " active" : "") + (told ? " news" : "")
                         }
                       >
                         {item.icon}
@@ -141,7 +136,7 @@ export default function App() {
                             data-tip={item.to === "/assistant" ? "Answering" : "Running"}
                           />
                         )}
-                        {told && <NewsMark news={told} />}
+                        {told && <NewsMark />}
                       </NavLink>
                     );
                   })}

@@ -203,77 +203,12 @@
   margin: 0.2rem 0;
 }
 
-.chat-answer code,
-.chat-changes code {
+.chat-answer code {
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--surface-hover);
   font-family: var(--font-mono);
   font-size: 0.85em;
-}
-
-/* The settings the gates changed, which PAC's host appends to every answer. */
-.chat-changes {
-  margin-top: 14px;
-  padding: 10px 14px 10px 16px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--info-text);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: var(--fs-small);
-  line-height: 1.5;
-}
-
-/* The parameters the stages ran with: the same box, in the neutral accent. */
-.chat-used {
-  border-left-color: var(--text-faint);
-}
-
-.chat-changes + .chat-changes {
-  margin-top: 8px;
-}
-
-.chat-changes-title {
-  margin-bottom: 4px;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.chat-changes ul {
-  margin: 0;
-  padding-left: 1.1rem;
-}
-
-.chat-changes li {
-  margin: 0.15rem 0;
-}
-
-/* The runs an answer worked on: each named, the time the answer took, and where PAC shows
-   them, as the computing pages link a run once done. */
-.chat-runs {
-  margin-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.chat-run {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-}
-
-.chat-run-name {
-  font-family: var(--font-mono);
-  font-size: var(--fs-small);
-  color: var(--text);
-}
-
-.chat-run-time {
-  font-size: var(--fs-small);
-  color: var(--text-faint);
 }
 
 /* An answer's tokens, under it. */
@@ -354,10 +289,6 @@
 
 .chat-step-count {
   font-variant-numeric: tabular-nums;
-}
-
-.chat-step-outcome {
-  color: var(--text-faint);
 }
 
 .chat-step-note {

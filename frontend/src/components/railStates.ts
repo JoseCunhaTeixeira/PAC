@@ -4,8 +4,8 @@ import { useJson } from "./viz/useJson";
 import type { RailTone } from "./PositionRail";
 import type { Cell, Overview, RunCard, StageKey } from "./viz/types";
 
-// Each window's state at a stage, as Visualization shows it (passed, flagged, rejected; none: no
-// curve, or not inverted), for the position rails of the picking and inversion pages.
+// Each window's state at a stage, as Visualization shows it (within or beyond its limits; none:
+// no curve, or not inverted), for the position rails of the picking and inversion pages.
 
 /** A position's key: its middle, to the millimetre. */
 export const xmidKey = (x: number) => x.toFixed(3);
@@ -34,10 +34,8 @@ export function useStageStates(folder: string, stage: StageKey, version: unknown
 
 // An inversion's states on its rail, in Visualization's words when its legend lacks them.
 export const INVERTED_TONES: [RailTone, string][] = [
-  ["pass", "passed, or within the agent's limits"],
-  ["note", "beyond the agent's limits"],
-  ["warn", "flagged"],
-  ["fail", "rejected"],
+  ["pass", "within limits"],
+  ["note", "beyond limits"],
 ];
 export const OTHER_TONES: [RailTone, string][] = [
   ["none", "not inverted"],
@@ -63,7 +61,7 @@ export function useReceivers(folder: string) {
   return { receivers: card.data?.receivers ?? NO_RECEIVERS, loading: card.loading };
 }
 
-/** A cell's verdict, or null when it has none (not picked, not inverted). */
-export function judged(cell: Cell | undefined): "pass" | "note" | "warn" | "fail" | null {
-  return cell && cell.status !== "none" ? cell.status : null;
+/** A cell's state against its limits, or null when it has none (not picked, not inverted). */
+export function judged(cell: Cell | undefined): "pass" | "note" | null {
+  return cell && (cell.status === "pass" || cell.status === "note") ? cell.status : null;
 }

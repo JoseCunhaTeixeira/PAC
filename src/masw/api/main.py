@@ -21,7 +21,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from masw import assistant
-from masw.agent import sessions, sweep
+from masw.agent import sessions
 from masw.api.routers import (
     acquisitions,
     agent,
@@ -38,8 +38,7 @@ from masw.logging_config import setup_logging
 from sigpipe.workers import one_thread_each
 
 logger = logging.getLogger(__name__)
-# How long PAC waits at shutdown for its conversations to end (their study tidied, the images'
-# cache emptied), in all.
+# How long PAC waits at shutdown for its conversations to end (their transcripts saved), in all.
 SHUTDOWN_S = 60.0
 
 # One thread in each process of PAC's jobs (numpy's BLAS, OpenMP, TensorFlow's pools), set
@@ -55,12 +54,9 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     # The assistant's settings its page saved, over compose's.
     assistant.load()
     logger.info("MASW API starting")
-    # No conversation outlives PAC: what none goes on with removed before any starts.
-    if freed := await anyio.to_thread.run_sync(sweep):
-        logger.info("Removed %.2f GB of working files the conversations before left", freed / 1e9)
     yield
     logger.info("MASW API shutting down")
-    # The assistant's conversations ended before the process: only their results stay.
+    # The assistant's conversations ended before the process, their transcripts saved.
     if left := await anyio.to_thread.run_sync(sessions.shut, SHUTDOWN_S):
         logger.warning("Conversations still ending at shutdown: %s", ", ".join(left))
 

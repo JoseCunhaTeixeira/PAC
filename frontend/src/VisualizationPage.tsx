@@ -8,7 +8,6 @@ import { PetroPanel } from "./components/viz/PetroPanel";
 import { ProfilePlot } from "./components/viz/ProfilePlot";
 import { Gather, RecordsPanel } from "./components/viz/RecordsPanel";
 import { RECORDS_ONLY, RunPicker } from "./components/viz/RunPicker";
-import { RunMaker } from "./components/viz/maker";
 import { RunSummary } from "./components/viz/RunSummary";
 import { StageHead, StepArrows } from "./components/viz/panel";
 import { Steady } from "./components/viz/Steady";
@@ -28,14 +27,14 @@ import { useJson } from "./components/viz/useJson";
 import { readStored, writeStored } from "./components/stored";
 import { EyeIcon, PulseIcon } from "./components/icons";
 import { Page, SelectField, Stat } from "./components/kit";
-import { STATE_MEANINGS, xmidOf } from "./components/viz/format";
+import { xmidOf } from "./components/viz/format";
 import { lineExtent } from "./components/viz/line";
 import { vizPalette } from "./components/viz/palette";
 import { useTheme } from "./theme";
 import type { Range } from "./components/useZoom";
 
-// Visualization: one run at a time. Its card (who made it, its windows' length and step, the
-// shots they stack, every setting and why), its line from above, and its stages as tabs: the
+// Visualization: one run at a time. Its card (its windows' length and step, the shots they
+// stack, every setting and who set it), its line from above, and its stages as tabs: the
 // selected window's (or record's) card with its plots, then the line's sections. What is shown
 // lives in the address (run, stage, window, record), so a reload or a link shows it again.
 
@@ -46,26 +45,9 @@ const TABS: { key: StageKey; label: string }[] = [
   { key: "petro", label: "Petrophysics" },
 ];
 
-const STATUSES: Status[] = ["pass", "note", "warn", "fail", "none"];
-// A part's states in the legend's order, and what each part checks, on its title's hover.
-const PART_STATES: PartState[] = ["pass", "note", "warn", "fail", "hand", "none"];
-const PART_TIPS: Record<string, string> = {
-  Image: "Image\nThe dispersion image check",
-  Curve: "Curve\nThe curve check, and the check against the neighbouring curves",
-};
-
-// What a window's (or record's) state implies for what comes after it, said on the line plot's
-// hover: the badges' meanings, in short. None for a window with nothing: its own line says so.
-const IMPLIES = Object.fromEntries(
-  Object.entries(STATE_MEANINGS).map(([stage, meanings]) => [
-    stage,
-    Object.fromEntries(
-      Object.entries(meanings)
-        .filter(([, one]) => one.short)
-        .map(([status, one]) => [status, one.short]),
-    ),
-  ]),
-) as Record<StageKey, Partial<Record<Status, string>>>;
+const STATUSES: Status[] = ["pass", "note", "fail", "none"];
+// A part's states in the legend's order.
+const PART_STATES: PartState[] = ["pass", "note", "fail", "hand", "none"];
 
 const at = (folder: string) => encodeURIComponent(folder);
 // Where the page was: its address's query, for this tab.
@@ -149,11 +131,11 @@ function LineLegend({
   return (
     <div className="viz-line-legend">
       {overview &&
-        (overview.parts?.length
+        (overview.parts.length
           ? // The cells' parts apart (a window's image, its curve): a titled group each.
             overview.parts.map((part) => (
               <span key={part.title} className="viz-legend-group">
-                <b data-tip={PART_TIPS[part.title]}>{part.title}</b>
+                <b>{part.title}</b>
                 {PART_STATES.filter((state) => part.legend[state]).map((state) => (
                   <span key={state}>
                     <i className={`viz-swatch ${state}`} />
@@ -168,7 +150,7 @@ function LineLegend({
                 {overview.legend[status]}
               </span>
             )))}
-      {windows && overview?.cells.some((cell) => (cell.modes?.length ?? 0) > 1) && (
+      {windows && overview?.cells.some((cell) => cell.modes.length > 1) && (
         <span>
           <i className="viz-swatch count">2</i>
           {"> 1 mode picked"}
@@ -441,7 +423,6 @@ export default function VisualizationPage() {
                   <ProfilePlot
                     card={run}
                     cells={overview.data?.cells ?? null}
-                    implies={IMPLIES[tab]}
                     mode={records ? "records" : "windows"}
                     selected={records ? recordKey : windowKey}
                     sources={records ? null : sources}
@@ -469,9 +450,7 @@ export default function VisualizationPage() {
             </section>
             {/* Stepping along the line, the page's end never rises (Steady). */}
             <div className="viz-section">
-              <Steady reset={`${folder}|${tab}`}>
-                <RunMaker.Provider value={run.made_by ?? null}>{panel}</RunMaker.Provider>
-              </Steady>
+              <Steady reset={`${folder}|${tab}`}>{panel}</Steady>
             </div>
           </>
         )}

@@ -1,9 +1,8 @@
 import { thousands } from "../numbers";
-import type { Maker, Metric, Origin, RunEntry, StageKey, Status } from "./types";
+import type { Measure, RunEntry, SetBy, StageKey, Status } from "./types";
 
-// How Visualization says things: the checks' measures (a name a geophysicist reads, what it is
-// on its hover, and the value in the unit it is judged in), numbers, dates, and where a setting
-// comes from.
+// How Visualization says things: the measures (a name a geophysicist reads, what it is on its
+// hover, and the value in the unit it is judged in), numbers, dates, and who set a setting.
 
 // Each measure's name, then what it is, a line each.
 const METRICS: Record<string, [string, string]> = {
@@ -31,36 +30,18 @@ const METRICS: Record<string, [string, string]> = {
   trigger_shift_s: [
     "Trigger error",
     "The shot time read from the first breaks, against the record's time zero",
-  ], // its name in older logs
+  ], // its name in older runs' saved measures
   trigger_scatter_s: [
     "Scatter of the first breaks",
     "How far the first breaks stray from a straight line\nLarge when the delay differs from trace to trace",
   ],
-  energy_removed: ["Energy the mute removed", "The share of the record's energy the mute took out"],
   pulse_s: ["Shot pulse length", "How long the shot's energy lasts after its first break\nOn the traces nearest the shot"],
   spectral_outliers: [
     "Traces with an unusual spectrum",
     "A spectrum unlike their neighbours': a gain, a response or a dead band of their own\nReported only: the receivers are judged over the whole line",
   ],
-  fast_arrivals: [
-    "Energy faster than the surface waves",
-    "The share of the surface-wave energy arriving faster than the gathers' cone\nBody waves or refractions",
-  ],
-  // The line's receivers
-  off_decay_receivers: [
-    "Receivers too weak or too loud",
-    "Amplitude off the decay with distance in most records reaching them\nLeft out of every window",
-  ],
-  spectral_receivers: [
-    "Receivers with an unusual spectrum",
-    "A spectrum unlike their neighbours' in most records reaching them\nKept, to look at",
-  ],
   // A dispersion image
   coherent_columns: ["Coherent frequencies", "The share of the image's frequencies whose peak stands over the background"],
-  virtual_shot_snr_db: [
-    "Median SNR",
-    "The stacked correlations' surface waves against the noise after them\nMeasured as a record's, from their virtual source",
-  ],
   ridge_at_vmin: [
     "Peaks at the lowest velocity",
     "The share of the coherent frequencies peaking at the image's lowest velocity\nIts velocities may start too high",
@@ -118,21 +99,6 @@ const METRICS: Record<string, [string, string]> = {
     "Nearest shot",
     "The distance from the window's receivers to its nearest shot\nNearer than half the longest wavelength, the long wavelengths may read slow (near field)",
   ],
-  // A curve, a model, a soil column against its neighbours
-  neighbour_misfit: [
-    "Difference from the neighbours",
-    "Against the neighbours on each side, the median relative difference\nThe worse side",
-  ],
-  misfit: ["Difference from the neighbours", "Against the neighbours on each side, the median relative difference\nThe worse side"],
-  sides_compared: ["Sides compared", "The sides whose neighbours agree with each other, and so could be compared"],
-  // The line's curves
-  curves: ["Curves compared", "The windows whose curve the curve check did not reject, each compared with its neighbours"],
-  without_curve: ["Windows without a curve", "The windows whose curve was rejected or never picked"],
-  depth_spread: [
-    "Spread of λmax",
-    "How much the curves' longest wavelength varies along the line\nThe median absolute deviation over the median",
-  ],
-  inverse_curves: ["Curves with an inverse trend", "The curves whose velocity falls as wavelength grows"],
   // A seismic model
   misfit_short: ["Misfit, short wavelengths", "The model's curve against the picked points at the shortest wavelengths\nIn uncertainties: under 1 within them"],
   misfit_middle: ["Misfit, middle wavelengths", "The model's curve against the picked points at the middle wavelengths\nIn uncertainties: under 1 within them"],
@@ -154,38 +120,13 @@ const METRICS: Record<string, [string, string]> = {
     "The share of a parameter's samples at the edge of its allowed range, the most over the parameters",
   ],
   depth_informed: ["Depth informed", ""],
-  useful_depth: ["Depth informed", ""], // its name in older logs
-  depth_informed_spread: [
-    "Spread of the depths informed",
-    "How much the depth informed varies along the line\nThe median absolute deviation over the median",
-  ],
-  // In older logs, the models were compared down to half their curve's longest wavelength.
-  useful_depth_spread: ["Spread of the depths of investigation", "How much the depth of investigation varies along the line"],
   contrast: [
     "Least contrast between layers",
     "The smallest Vs difference between adjacent layers of the layered median, over their mean",
   ],
-  // The line's models
-  models: ["Models compared", "The windows whose model the model check did not reject, each compared with its neighbours"],
-  without_model: ["Windows without a model", "The windows not inverted, or whose model was rejected"],
-  shallow_models: [
-    "Models informed too shallow",
-    "Informed above the depths the line's models are compared at\nNot compared with their neighbours",
-  ],
-  // A soil column, and the line's
+  // A soil column
   water_table: ["Water table", "The depth to water in the soil column"],
-  water_table_jump: ["Water table against the neighbours", "The difference from the neighbours' water tables, the worse side"],
-  water_table_min: ["Shallowest water table", "Over the line's soil columns"],
-  water_table_max: ["Deepest water table", "Over the line's soil columns"],
 };
-// ...where a measure's name says something else at another check.
-const GATE_METRICS: Record<string, Record<string, [string, string]>> = {
-  G8: {
-    models: ["Soil columns compared", "The windows whose soil column its check did not reject, each compared with its neighbours"],
-    without_model: ["Windows without a soil column", "The windows with no soil column, or whose soil column was rejected"],
-  },
-};
-
 // The inversion's models, as the figures name them.
 /** What the depth informed is, as its hovers say it (sigpipe's useful_depth). */
 export const DEPTH_INFORMED_TIP =
@@ -201,31 +142,8 @@ export const MODEL_LABELS: Record<string, string> = {
   smooth_best: "best, smooth",
 };
 
-// The checks, by what they judge: a unit's, and the line's (its measures "of" the line).
-const CHECK_NAMES: Record<string, string> = {
-  G1: "Signal check",
-  G2: "Dispersion image check",
-  G3: "Curve check",
-  G4: "Curve against its neighbours",
-  G5: "Model check",
-  G6: "Model against its neighbours",
-  G7: "Soil column check",
-  G8: "Soil column against its neighbours",
-};
-const LINE_CHECK_NAMES: Record<string, string> = {
-  G1: "The line's receivers",
-  G4: "The line's curves",
-  G6: "The line's models",
-  G8: "The line's soil columns",
-};
-
-/** A check's name, as its menu of measures is titled: the line's own (`line`) or a unit's. */
-export function checkName(gate: string, line = false): string {
-  return (line ? LINE_CHECK_NAMES[gate] : undefined) ?? CHECK_NAMES[gate] ?? gate;
-}
-
-// The things a check measures, titled within its menu when it measures several: a window's
-// signal is its stacked correlations (the virtual shot's).
+// The things measured, titled within a card's measures when it holds several; a window's signal
+// is its stacked correlations (the virtual shot's).
 const OBJECT_TITLES: Record<string, string> = {
   signal: "Signal",
   spectrum: "Spectrum",
@@ -237,27 +155,27 @@ const OBJECT_TITLES: Record<string, string> = {
   model: "Model",
   soil: "Soil column",
 };
-const GATE_OBJECTS: Record<string, Record<string, string>> = {
-  G2: { signal: "Stacked correlations", spectrum: "Their spectrum" },
+const STAGE_OBJECTS: Partial<Record<StageKey, Record<string, string>>> = {
+  dispersion: { signal: "Stacked correlations", spectrum: "Their spectrum" },
 };
 
-/** The title of the measures of one thing a check measures. */
-export function objectTitle(gate: string, of: string): string {
-  return GATE_OBJECTS[gate]?.[of] ?? OBJECT_TITLES[of] ?? capitalized(of);
+/** The title of the measures of one thing measured, at `stage`. */
+export function objectTitle(of: string, stage?: StageKey): string {
+  return (stage ? STAGE_OBJECTS[stage]?.[of] : undefined) ?? OBJECT_TITLES[of] ?? capitalized(of);
 }
 
-function metricWords(name: string, gate?: string): [string, string] {
-  return (gate ? GATE_METRICS[gate]?.[name] : undefined) ?? METRICS[name] ?? [name.replaceAll("_", " "), ""];
+function metricWords(name: string): [string, string] {
+  return METRICS[name] ?? [name.replaceAll("_", " "), ""];
 }
 
-export function metricLabel(name: string, gate?: string): string {
-  return metricWords(name, gate)[0];
+export function metricLabel(name: string): string {
+  return metricWords(name)[0];
 }
 
 /** What a measure is, on its name's hover, a line a fact: its name is said beside it. */
-export function metricTip(name: string, gate?: string): string {
-  if (name === "depth_informed" || name === "useful_depth") return DEPTH_INFORMED_TIP;
-  return metricWords(name, gate)[1];
+export function metricTip(name: string): string {
+  if (name === "depth_informed") return DEPTH_INFORMED_TIP;
+  return metricWords(name)[1];
 }
 
 // Shares shown as percentages; a boolean metric (1 or 0) as yes or no.
@@ -275,12 +193,6 @@ const SHARES = new Set([
   "air_wave_share",
   "uncertainty",
   "at_bound",
-  "depth_spread",
-  "misfit",
-  "neighbour_misfit",
-  "depth_informed_spread",
-  "useful_depth_spread",
-  "energy_removed",
 ]);
 const BOOLEANS = new Set(["band_at_fmin", "band_at_fmax"]);
 
@@ -305,15 +217,15 @@ export function range(r: [number, number] | null | undefined, unit: string, digi
 }
 
 // The measures whose value none says all of it: the depth informed, down to the model's bottom.
-const WHOLE = new Set(["depth_informed", "useful_depth"]);
+const WHOLE = new Set(["depth_informed"]);
 
-/** Whether a metric has a value to judge: measured, or all of it (WHOLE). */
-export function measured(metric: Metric): boolean {
+/** Whether a measure has a value to judge: measured, or all of it (WHOLE). */
+export function measured(metric: Measure): boolean {
   return metric.value != null || WHOLE.has(metric.name);
 }
 
-/** A metric's value (or threshold) as it is judged, with its unit. */
-export function metricValue(metric: Metric, value: number | null = metric.value): string {
+/** A measure's value (or threshold) as it is judged, with its unit. */
+export function metricValue(metric: Measure, value: number | null = metric.value): string {
   if (value == null) return WHOLE.has(metric.name) ? "the whole model" : "not measured";
   if (BOOLEANS.has(metric.name)) return value ? "yes" : "no";
   // A share in whole percents; a small one to two significant digits, never 0 when some are
@@ -330,7 +242,7 @@ const SIGNED = new Set(["trigger_error_s", "trigger_shift_s"]);
 
 /** The metric's limit in words: "at most 1.1", "at least 400 m/s", "at most 0", "within
  * ±10 ms"; "no limit" when it is reported only. */
-export function metricLimit(metric: Metric): string {
+export function metricLimit(metric: Measure): string {
   if (metric.threshold == null || metric.bound == null) return "no limit";
   if (BOOLEANS.has(metric.name)) return "not allowed";
   const limit = metricValue(metric, metric.threshold);
@@ -350,82 +262,15 @@ export function parameterLabel(name: string, unit = true): string {
   return name;
 }
 
-/** Where a setting comes from, in two words. */
-// Who set a setting, as the card tags it: the assistant whichever its way.
-export const ORIGIN_LABELS: Record<Origin, string> = {
-  you: "User",
-  workflow: "Workflow",
-  agent: "Autonomous",
-  checks: "Checks",
-  default: "Default",
-};
-
-// Who made a run, in the assistant's settings' words.
-export const MAKER_LABELS: Record<Maker, string> = {
-  manual: "Manual",
-  workflow: "Workflow",
-  autonomous: "Autonomous",
-};
-
-/** What a unit's state led to, stage by stage: `full` on its card's badge, `short` on the
- * line's hover; none where it led to nothing more than its badge says. */
-export const STATE_MEANINGS: Record<StageKey, Record<Status, { full: string; short: string }>> = {
-  records: {
-    pass: { full: "Used by its windows", short: "used by its windows" },
-    note: { full: "Used by its windows", short: "used by its windows" },
-    warn: { full: "Used by its windows", short: "used by its windows" },
-    fail: { full: "Left out of every window", short: "left out of every window" },
-    none: { full: "", short: "" },
-  },
-  dispersion: {
-    pass: { full: "Its curve went on to the inversion", short: "its curve went on to the inversion" },
-    note: { full: "Its curve went on to the inversion", short: "its curve went on to the inversion" },
-    warn: { full: "Its curve went on to the inversion", short: "its curve went on to the inversion" },
-    fail: { full: "Its curve was not inverted", short: "its curve was not inverted" },
-    none: { full: "", short: "" },
-  },
-  inversion: {
-    pass: { full: "", short: "" },
-    note: { full: "", short: "" },
-    warn: { full: "", short: "" },
-    fail: { full: "", short: "" },
-    none: { full: "", short: "" },
-  },
-  petro: {
-    pass: { full: "", short: "" },
-    note: { full: "", short: "" },
-    warn: { full: "", short: "" },
-    fail: { full: "", short: "" },
-    none: { full: "", short: "" },
-  },
-};
+// Who set a setting, as the card tags it.
+export const ORIGIN_LABELS: Record<SetBy, string> = { you: "User", default: "Default" };
 
 export const STATUS_LABELS: Record<Status, string> = {
-  pass: "passed",
+  pass: "within limits",
   note: "beyond limits",
-  warn: "flagged",
-  fail: "rejected",
+  fail: "not used",
   none: "—",
 };
-// ...a unit made by the user, which no check judged.
-export const MEASURED_LABELS: Partial<Record<Status, string>> = {
-  pass: "within limits",
-  fail: "not used",
-};
-
-// The measures whose limit the agent's checks only warn about (view.py's WARNED): beyond it, a
-// unit made by hand stays within the agent's limits, a warning said apart.
-export const WARNING_ONLY = new Set([
-  "band_at_fmin",
-  "band_at_fmax",
-  "band_share_of_usable",
-  "competing_ridges",
-  "aliased_points",
-  "beyond_reach_points",
-  "trend",
-  "trigger_error_s",
-  "acceptance",
-]);
 
 /** A run's start, as its selector and header show it: "26 Sep 2026, 15:13". */
 export function runDate(iso: string | null): string {
@@ -440,12 +285,11 @@ export function runDate(iso: string | null): string {
   });
 }
 
-/** A run in a selector: when, by whom, how many windows. */
+/** A run in a selector: when, how many windows. */
 export function runLabel(run: RunEntry): string {
   if (run.run_id === null) return `${run.folder} (older layout)`;
   const length = run.window_length ? ` of ${run.window_length} receivers` : "";
-  const by = run.made_by ? MAKER_LABELS[run.made_by] : null;
-  return [runDate(run.started_at), by, `${run.windows} windows${length}`].filter(Boolean).join(" · ");
+  return [runDate(run.started_at), `${run.windows} windows${length}`].filter(Boolean).join(" · ");
 }
 
 /** A window's folder as its position: "xmid_103.50" as 103.5. */

@@ -7,10 +7,7 @@ from masw.io.changes import record_pick
 from masw.io.folders import get_xmid_folders
 from masw.io.history import curve_changed, writing
 from masw.io.paths import output_folder
-from masw.io.pick_origin import pick_origin, picked_at
-from masw.io.quality.history import Maker, picked
-from masw.io.quality.log import read_log
-from masw.io.quality.view import How
+from masw.io.pick_origin import pick_origin
 from sigpipe.algorithms.picking.dispersion.curve import pick_curves
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso as lasso
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
@@ -35,7 +32,7 @@ from sigpipe.dataio.dispersion.picks import load_curves, remove_pick, save_curve
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import set_aside
-from sigpipe.dataio.run.origin import Origin, mark_edited
+from sigpipe.dataio.run.origin import Origin, curve_origin, mark_edited
 
 
 def xmid_folder(folder: str, xmid: float) -> Path:
@@ -146,10 +143,14 @@ def _curve_of(curves: DispersionCurves | None, mode: Mode) -> DispersionCurve | 
     return next((curve for curve in curves or () if curve.mode == mode), None)
 
 
-def picked_by(folder: str, xmid: float) -> dict[str, tuple[Maker, How | None]]:
-    """Who picked each of the window's curves and how, by its mode's label (quality.history)."""
-    run_folder = output_folder(folder)
-    return picked(run_folder, xmid_folder(folder, xmid).name, read_log(run_folder))
+def picked_by(folder: str, xmid: float) -> dict[str, Origin]:
+    """Who picked each of the window's curves, by its mode's label: automatically or by hand
+    (sigpipe's curve_origin)."""
+    window = xmid_folder(folder, xmid)
+    return {
+        curve.mode.label: curve_origin(window, curve.mode, None)
+        for curve in load_curves(window) or ()
+    }
 
 
 def list_labels(folder: str) -> dict[str, int]:
@@ -161,17 +162,14 @@ def list_labels(folder: str) -> dict[str, int]:
 
 
 def list_labels_by_position(folder: str) -> list[tuple[float, list[str], Origin | None]]:
-    """Each window's picked labels, and who picked them: PACo automatically, or by hand."""
-    log = read_log(output_folder(folder))
+    """Each window's picked labels, and who picked them: automatically, or by hand."""
     found: list[tuple[float, list[str], Origin | None]] = []
     for xmid in get_xmid_folders(folder):
         window = xmid_folder(folder, xmid)
         labels = sorted(
             (curve.mode.label for curve in load_curves(window) or ()), key=Mode.from_label
         )
-        found.append(
-            (xmid, labels, pick_origin(window, log, [Mode.from_label(one) for one in labels]))
-        )
+        found.append((xmid, labels, pick_origin(window, [Mode.from_label(one) for one in labels])))
     return found
 
 
@@ -208,13 +206,12 @@ def auto_pick(folder: str, xmid: float) -> DispersionImage:
     if not (window / IMAGE_FILE).exists():
         raise ValueError(f"No dispersion image for folder={folder}, xmid={xmid}")
     run_folder = output_folder(folder)
-    log = read_log(run_folder)
     folders = [
         xmid_folder(folder, one)
         for one in get_xmid_folders(folder)
         if (xmid_folder(folder, one) / IMAGE_FILE).exists()
     ]
-    anchors = {one.name: hand_curves(one, picked_at(one, log)) for one in folders}
+    anchors = {one.name: hand_curves(one, None) for one in folders}
     hand = {Mode(wave=WAVE, number=number) for number in anchors[window.name]}  # pyright: ignore[reportUnhashable]
     # The window's own M0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}

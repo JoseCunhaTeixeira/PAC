@@ -7,8 +7,6 @@ from pydantic import BaseModel, Field
 
 from masw.io import dispersion_images as io
 from masw.io.folders import get_output_folders, get_xmid_folders
-from masw.io.quality.history import Maker
-from masw.io.quality.view import How
 from sigpipe.algorithms.picking.dispersion.curve import (
     longest_reached_wavelength,
     min_resolvable_wavelength,
@@ -25,19 +23,12 @@ router = APIRouter(tags=["dispersion_images"])
 LABEL_PATTERN = r"^[A-Z]{1,3}[0-9]+$"
 
 
-class CurveMade(BaseModel):
-    """Who picked a curve and how, a badge each, as its window's "What was done" says them."""
-
-    by: Maker
-    how: How | None = None
-
-
 class DispersionCurveOut(BaseModel):
     label: str
     fs: list[float]
     vs: list[float]
     vs_std: list[float] | None = None
-    made: CurveMade | None = None
+    picked_by: Origin | None = None  # automatically ("auto") or by hand ("hand")
 
 
 class DispersionImageOut(BaseModel):
@@ -68,7 +59,7 @@ class BoxPickRequest(BaseModel):
 class PositionPicksOut(BaseModel):
     xmid: float
     labels: list[str]
-    picked_by: Origin | None = None  # PACo's picker ("auto") or a person in PAC ("hand")
+    picked_by: Origin | None = None  # automatically ("auto") or by hand ("hand")
 
 
 class PseudoSectionOut(BaseModel):
@@ -103,10 +94,8 @@ def nan_to_none(rows: np.ndarray, decimals: int | None = None) -> list[list[floa
     return result
 
 
-def _to_image_out(
-    image: DispersionImage, picked: Mapping[str, tuple[Maker, How | None]]
-) -> DispersionImageOut:
-    """The image, its curves each with who picked it and how (`picked`, by mode)."""
+def _to_image_out(image: DispersionImage, picked: Mapping[str, Origin]) -> DispersionImageOut:
+    """The image, its curves each with who picked it (`picked`, by mode)."""
     curves = (
         [
             DispersionCurveOut(
@@ -114,9 +103,7 @@ def _to_image_out(
                 fs=c.fs.tolist(),
                 vs=c.vs.tolist(),
                 vs_std=c.vs_err.tolist() if c.vs_err is not None else None,
-                made=CurveMade(by=picked[c.mode.label][0], how=picked[c.mode.label][1])
-                if c.mode.label in picked
-                else None,
+                picked_by=picked.get(c.mode.label),
             )
             for c in sorted(image.dispersion_curves, key=lambda c: c.mode)
         ]

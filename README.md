@@ -14,7 +14,7 @@ PAC runs entirely **on your own computer**. You start it once, then use it throu
 - **Seismic inversion:** turns dispersion curves into shear-wave velocity profiles by Bayesian inversion (sigpipe). The number of layers is chosen by the data, or set by you; each model's dispersion curve is computed by sigpipe's compiled core (surf96, in Rust).
 - **Petrophysical inversion:** computes soil profiles from dispersion data using the AI inversion model from [silex](https://github.com/JoseCunhaTeixeira/silex).
 - **User-friendly interface:** streamlined workflow with visualization capabilities.
-- **Agent:** PACo, an AI agent that processes profiles for you when you ask it in plain words, checking the quality of every step. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
+- **Agent:** PACo, an AI assistant you ask in plain words about MASW and PAC. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
 
 ## Overview
 <img width="1643" height="1738" alt="pac-home" src="https://github.com/user-attachments/assets/c060f45f-52aa-4c34-a6b5-7689c2f9b046" />
@@ -183,7 +183,7 @@ PAC looks for your recordings in `data/input/` and writes its results to `data/o
 
 The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualization pages list the runs, the most recent first, and open on it. Results computed by earlier versions of PAC, straight in `output/<profile>/`, are listed too.
 
-The **Visualization** page shows one run: how it was made (by hand, by the agent's workflow or by its autonomous mode; each setting with who set it, what was tried to choose it, and the run's history step by step), the line with its windows coloured by quality at each stage, and for the window you select its image, picks, velocity model and checks, with what was done to it step by step: who made each result, why and how, and what the checks said. On the **Dispersion Picking** page, each picked curve says who picked it and how. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder.
+The **Visualization** page shows one run: its settings, each with who set it (you, or the preset's default); the line with its windows coloured by their measures against their limits at each stage; and for the window you select its image, picks, velocity model and soils, with their measures and limits. On the **Dispersion Picking** page, each curve says whether it was picked automatically or by hand. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder.
 
 To process your own data, simply drop a profile folder like the above into `data/input/` — no restart needed.
 
@@ -200,43 +200,36 @@ To process your own data, simply drop a profile folder like the above into `data
 
 ## The agent
 
-The agent, **PACo**, works PAC for you. You ask it in plain words — *"Process active_test_profile and give me its dispersion curves"* — and it runs PAC's processing, checks the quality of every step (and retries what it can), picks the dispersion curves, inverts them into velocity models if you asked for them (or into soils and a water table, if you asked for those), then tells you what it did and which settings it changed. Its results are ordinary PAC runs: you open them in the other pages, to review or correct them.
-
-You can keep working in PAC's other pages while it answers: a run one side is writing is refused to the other until it ends. Nothing is deleted: results a step replaces are kept in the window's `replaced` folder. The AI agent entry of the menu shows when it is working, and when an answer waits for your choice.
+The agent, **PACo**, answers your questions in plain words: on MASW, and on where PAC does each step. It has no tools yet: it cannot see your profiles, runs or results, and sends you to the page where you do the work. PACo's new workflow, which will process your profiles for you, comes next.
 
 It needs a language model, which you choose in its settings (below): a provider's API (Claude, OpenAI, Gemini or Mistral, with your key), or your own server, any server speaking OpenAI's chat API (vLLM, Ollama, LM Studio, OpenRouter, a company's gateway). Running a model server is up to you: see its own documentation. Until a model is set, the rest of PAC works as usual.
 
 ### Talk to the agent
 
-Open the **AI agent** page, type your request and press Enter, for example:
-- *Which profiles can I process?*
-- *Process active_test_profile and give me its dispersion curves.*
-- *Process active_test_profile and invert it: I want its velocity section.*
-- *Process active_test_profile and give me the soil types and the water table.* The agent runs the petrophysical inversion (a Silex model) on the curves the model was trained for: the bundled one needs curves reaching 43 Hz, and the agent says how many of yours do.
+Open the **AI agent** page, type your question and press Enter, for example:
+- *How do I choose the window length of an active line?*
+- *Which page do I use to pick the dispersion curves?*
 
-While it works, the page shows its steps in small grey text: each kind of step on one line, with how many times it ran and what it did (the survey, the search's choice, the windows decided), the step under way last with its progress; once it answers, they fold under the answer. Under each answer, the tokens the model read and wrote for it; the list of conversations gives each one's total. Processing a profile takes a few minutes; an inversion, longer. When it has finished, open the **Dispersion Picking**, **Seismic Inversion**, **Petrophysical Inversion** or **Visualization** pages: they open on the latest run, the agent's.
+Under each answer, the tokens the model read and wrote for it; the list of conversations gives each one's total. The AI agent entry of the menu shows when it is answering, and when a new answer is in.
 
 ### The agent's settings
 
-On the **AI agent** page, a click on the agent's state (its mode and model, beside **Conversations**) opens its settings in a popup. The popup also opens by itself when PAC starts while the settings are incomplete, as when `.env` gives none. Nothing is chosen for you: the popup shows what you saved, or what `.env` sets.
+On the **AI agent** page, a click on the agent's state (its model, beside **Conversations**) opens its settings in a popup. The popup also opens by itself when PAC starts while the settings are incomplete, as when `.env` gives none. Nothing is chosen for you: the popup shows what you saved, or what `.env` sets.
 
-- **The mode.** *Workflow* is PACo's deterministic workflow: the model takes your requests, PACo leads it step by step with fixed rules, and its quality gates check each stage. A small model on your own GPU is enough. *Autonomous* is the same workflow with a bounded agent in its picking: the model checks every pick by eye beside its neighbours (about a cent a window), then works on the stretches of the line the workflow flags, imaging them again with other window lengths. A referee keeps a change only when the checks find it better, and the model chooses among those without knowing which is which, so it never makes a line worse. Its own calls stop at a budget a line you set (50 cents unless set), and every decision is on the window's history in **Visualization**. It needs a model that sees images.
-- **The model**, the same for both modes, in one of two places: *a provider's API* (Claude, OpenAI, Gemini or Mistral: the model's name and your key), or *your server*, any server speaking OpenAI's chat API (vLLM, Ollama, LM Studio, OpenRouter, a company's gateway: its address, the model's name, its context). **Test the connection** makes one short call to the model, and counts down the minute it may take. Each time the **AI agent** page opens, PAC checks the model without calling it, at no token's cost: that your server answers, or that the provider still takes your key and knows the model's name. A key revoked since you saved it shows the agent unavailable, with the provider's reason.
+The model is in one of two places: *a provider's API* (Claude, OpenAI, Gemini or Mistral: the model's name and your key), or *your server*, any server speaking OpenAI's chat API (vLLM, Ollama, LM Studio, OpenRouter, a company's gateway: its address, the model's name, its context). **Test the connection** makes one short call to the model, and counts down the minute it may take. Each time the **AI agent** page opens, PAC checks the model without calling it, at no token's cost: that your server answers, or that the provider still takes your key and knows the model's name. A key revoked since you saved it shows the agent unavailable, with the provider's reason.
 
 The popup keeps its settings in `data/settings/assistant.env`, the API key with them, readable by you alone (never share or commit it), and applies them over `.env`'s. The settings cannot change while an answer runs: let it finish, or stop it. Saving new settings clears the conversations (their transcripts stay in `data/output/agent_logs`), and your next message starts a new one with them. Unchanged settings cannot be saved: the button then reads *Current settings*.
 
 ### What the model's provider receives
 
-Your messages to the agent, the descriptions of PACo's tools, and what the tools return, that is the quality gates' summaries (profile and run names, settings, verdicts, velocities and depths). In the autonomous mode, the dispersion images go to the model too. With a provider's API, check that this suits your data's rules. Providers charge by use: one request, such as processing and picking a profile, takes a few tens of thousands of tokens in the workflow mode, and a few hundred thousand more in the autonomous mode (its check of every pick).
+Your messages to the agent and its answers, with PACo's instructions to the model. With a provider's API, check that this suits your data's rules. Providers charge by use: each answer shows the tokens it took.
 
 ### If something goes wrong
 
 | What you see | What to do |
 |---|---|
 | *The agent is not available: ...* | The message says what is wrong: a key the provider refuses (revoked or mistyped), a model's name it does not know, a server that does not answer. Open its settings (a click on its state, beside **Conversations**), fix it, and **Test the connection**. |
-| The settings popup opens at every start | The settings are incomplete: choose a mode and a model, and save. |
-| The agent is slow | That is normal: it runs PAC's processing, which takes minutes; the progress line under the conversation shows what it is doing. |
-| The agent made a choice you disagree with | Tell it, in the same conversation: *use windows of 24 receivers*, *invert with 3 layers*. **New conversation** starts afresh. |
+| The settings popup opens at every start | The settings are incomplete: choose a model, and save. |
 
 ### For developers (without Docker)
 With the source code and [uv](https://docs.astral.sh/uv/):
@@ -245,8 +238,6 @@ uv sync                                              # PAC, its agent included
 uv run uvicorn masw.api.main:app --host 127.0.0.1 --port 8000
 ```
 and the web app with `npm install && npm run dev` in `frontend/`. Set the agent's model in its settings popup, or in a `.env` file in the `PAC` folder, which the backend reads when started from there (`PACO_LLM_PROVIDER`, `PACO_LLM_MODEL`, `PACO_LLM_API_KEY` or `PACO_LLM_BASE_URL`, `PACO_LLM_CONTEXT`); the popup's settings win.
-
-The agent's processing uses half of the computer's cores (`PACO_WORKERS` to change it), and keeps the windows' images it makes in `data/output/.cache`, at most 2 GB, to take them again when a run makes the same ones (`PACO_CACHE_GB=0` keeps none). When a conversation ends, and when PAC starts (no conversation outlives it), the agent's working files are removed and that cache emptied: only the results stay.
 
 ## License
 Copyright (c) 2026 J. Cunha Teixeira. This project is under the GNU Affero General Public License v3.0 or later (see `LICENSE`).

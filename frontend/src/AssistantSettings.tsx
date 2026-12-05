@@ -6,12 +6,10 @@ import { thousands } from "./components/numbers";
 import type { AssistantSettings } from "./components/assistantSettings";
 import "./AssistantSettings.css";
 
-// The assistant's settings, in a popup over any page (GET/PUT /agent/settings): the mode (and the
-// autonomous mode's budget a line), the model and whether figures may reach it. Nothing is chosen
-// for the user: the popup starts from what is set (saved here, or in .env), and saves once a mode
-// and a model are chosen.
+// The assistant's settings, in a popup over any page (GET/PUT /agent/settings): its model. Nothing
+// is chosen for the user: the popup starts from what is set (saved here, or in .env), and saves
+// once a model is chosen.
 
-type Mode = "autonomous" | "workflow";
 // Where the model is: a provider's API, or the user's server.
 type Way = "api" | "server";
 type Api = "anthropic" | "openai" | "gemini" | "mistral";
@@ -21,17 +19,6 @@ interface Choice<T extends string> {
   label: string;
   note?: string;
 }
-
-const MODES: Choice<Mode>[] = [
-  {
-    value: "autonomous",
-    label: "Autonomous",
-    note: "The workflow, then a bounded agent: the model checks every pick by eye (about a cent a window) and reworks the stretches the workflow flags; a referee keeps only what is better. It needs a model that sees images.",
-  },
-  { value: "workflow", label: "Workflow", note: "PACo's workflow alone: the model takes your requests, no image is sent to it. A small model on your GPU is enough." },
-];
-// The autonomous mode's budget a line when none is set: PACo's (PACO_AGENT_BUDGET).
-const BUDGET = 0.5;
 
 const WAYS: Choice<Way>[] = [
   { value: "api", label: "A provider's API", note: "Claude, OpenAI, Gemini or Mistral, with your key" },
@@ -51,35 +38,30 @@ const TEST_S = 60;
 const SERVER_CONTEXT = 16_384;
 
 interface Form {
-  mode: Mode | null;
   way: Way | null;
   api: Api | null;
   model: string;
   baseUrl: string;
   context: string; // as typed; empty: none
-  budget: string; // dollars a line, as typed; empty: PACo's
 }
 
-const EMPTY: Form = { mode: null, way: null, api: null, model: "", baseUrl: "", context: "", budget: "" };
+const EMPTY: Form = { way: null, api: null, model: "", baseUrl: "", context: "" };
 
-// A connection test (POST /agent/settings/test): one short call, never a figure.
+// A connection test (POST /agent/settings/test): one short call.
 interface Tested {
   ok: boolean;
   seconds: number | null;
-  images: boolean | null;
   error: string | null;
 }
 
 function formOf(settings: AssistantSettings): Form {
   const api = APIS.find((one) => one.value === settings.provider)?.value ?? null;
   return {
-    mode: settings.mode,
     way: settings.provider === "server" ? "server" : api ? "api" : null,
     api,
     model: settings.model,
     baseUrl: settings.base_url,
     context: settings.context === null ? "" : String(settings.context),
-    budget: settings.budget === null ? "" : String(settings.budget),
   };
 }
 
@@ -87,25 +69,18 @@ function providerOf(way: Way | null, api: Api | null): string | null {
   return way === "server" ? "server" : way === "api" ? api : null;
 }
 
-
 function contextOf(form: Form): number | null {
   return form.context.trim() === "" ? null : Number(form.context);
-}
-
-function budgetOf(form: Form): number | null {
-  return form.mode !== "autonomous" || form.budget.trim() === "" ? null : Number(form.budget);
 }
 
 // The settings as the backend takes them, the key apart.
 function bodyOf(form: Form) {
   const atServer = form.way === "server";
   return {
-    mode: form.mode,
     provider: providerOf(form.way, form.api),
     model: form.model.trim(),
     base_url: atServer ? form.baseUrl.trim() : "",
     context: atServer ? contextOf(form) : null,
-    budget: budgetOf(form),
   };
 }
 
@@ -203,10 +178,6 @@ function SettingsForm({
     (!atServer || form.baseUrl.trim() !== "") &&
     (atServer || key.trim() !== "" || keyKept) &&
     contextOk;
-  const budget = budgetOf(form);
-  const budgetOk = budget === null || (Number.isFinite(budget) && budget >= 0);
-  // The tested model sees no images, which the autonomous mode's checks need.
-  const blind = form.mode === "autonomous" && tested?.images === false;
 
   // The settings as the backend takes them: the key typed, else the one set (null) for the same
   // provider, never another provider's ("").
@@ -217,8 +188,8 @@ function SettingsForm({
   // never while an answer runs.
   const unchanged =
     saved !== null && key.trim() === "" && JSON.stringify(bodyOf(form)) === JSON.stringify(bodyOf(formOf(saved)));
-  const current = unchanged && form.mode !== null && reachable;
-  const canSave = form.mode !== null && reachable && budgetOk && !unchanged && !answering && !saving;
+  const current = unchanged && reachable;
+  const canSave = reachable && !unchanged && !answering && !saving;
 
   function change(patch: Partial<Form>) {
     setForm((previous) => ({ ...previous, ...patch }));
@@ -246,7 +217,7 @@ function SettingsForm({
       if (!res.ok) throw new Error(await detail(res));
       setTested((await res.json()) as Tested);
     } catch (err) {
-      setTested({ ok: false, seconds: null, images: null, error: message(err) });
+      setTested({ ok: false, seconds: null, error: message(err) });
     } finally {
       setTesting(false);
     }
@@ -283,7 +254,7 @@ function SettingsForm({
       <header className="settings-head">
         <div>
           <h2 id="settings-title">Agent settings</h2>
-          <p>How the AI agent works, and its model.</p>
+          <p>The AI agent's model.</p>
         </div>
         <button type="button" className="ghost settings-close" aria-label="Close" onClick={onClose}>
           <CrossIcon size={16} />
@@ -294,30 +265,6 @@ function SettingsForm({
         {saved === null && !error && <p className="settings-note">Loading…</p>}
         {saved !== null && (
           <fieldset className="settings-sections" disabled={answering}>
-            <section>
-              <h3>Mode</h3>
-              <Choices name="mode" label="Mode" options={MODES} value={form.mode} onChange={(mode) => change({ mode })} />
-              {form.mode === "autonomous" && (
-                <div className="settings-fields">
-                  <Field
-                    label="Agent budget a line (optional)"
-                    hint={"Empty: $" + BUDGET.toFixed(2) + ". The model's own calls on the flagged stretches; the check of every pick apart."}
-                  >
-                    <input
-                      type="number"
-                      min={0}
-                      step={0.1}
-                      value={form.budget}
-                      className={budgetOk ? "" : "invalid"}
-                      onChange={(e) => change({ budget: e.target.value })}
-                    />
-                    <span className="field-unit">$</span>
-                  </Field>
-                </div>
-              )}
-            </section>
-
-
             <section>
               <h3>Model</h3>
               <Choices
@@ -405,15 +352,8 @@ function SettingsForm({
             {testing ? `Testing… ${left} s` : "Test the connection"}
           </button>
           {tested && (
-            <span className={tested.ok && !blind ? "settings-tested ok" : "settings-tested bad"} role="status">
-              {tested.ok
-                ? `Connected: the model answered in ${tested.seconds ?? "?"} s.` +
-                  (tested.images === null
-                    ? ""
-                    : tested.images
-                      ? " It can see images."
-                      : " It cannot see images: the autonomous mode, which checks every pick by eye, needs a model that does.")
-                : tested.error}
+            <span className={tested.ok ? "settings-tested ok" : "settings-tested bad"} role="status">
+              {tested.ok ? `Connected: the model answered in ${tested.seconds ?? "?"} s.` : tested.error}
             </span>
           )}
         </div>

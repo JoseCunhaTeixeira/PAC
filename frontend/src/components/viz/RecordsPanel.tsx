@@ -7,11 +7,11 @@ import { LineGather, type GatherData } from "./LineGather";
 import { UnitCard } from "./panel";
 import type { Overview, RecordCard } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
-import { Details, Empty, PlotHead, SavedFigures, Skeleton } from "./ui";
+import { Empty, PlotHead, SavedFigures, Skeleton } from "./ui";
 import { useJson, useShownUnit } from "./useJson";
 
-// The records: the selected record's card (its signal, what the checks said and redid, the
-// windows that stack it) and its traces along the line, under the line plot and aligned with it.
+// The records: the selected record's card (its signal against its limits, the windows that stack
+// it) and its traces along the line, under the line plot and aligned with it.
 
 /** A run's record as the windows used it, along the line. */
 function RunGather({
@@ -248,7 +248,7 @@ export function RecordsPanel({
   const place = card ? { record: card.key } : null;
   const figures = useRunFigures(folder, place);
   // Every record's card alike, a passive line's too: its badge, what it says, its settings, its
-  // measures and what was done to it.
+  // measures.
   return (
     <>
       <div className="viz-section">
@@ -261,12 +261,7 @@ export function RecordsPanel({
           cells={overview?.cells ?? []}
           onSelect={onSelect}
           details={
-            card && (
-              <>
-                <Details gates={card.gates} steps={card.steps} />
-                <SavedFigures figures={runFigures(folder, figures, "", place ?? {})} />
-              </>
-            )
+            card && <SavedFigures figures={runFigures(folder, figures, "", place ?? {})} />
           }
         >
           {card && (

@@ -6,12 +6,11 @@ import type { Job } from "./RunPanel";
 // mode) and the assistant's conversations still answering, with the answers each has given.
 // Asked every few seconds.
 
-/** A conversation of the assistant: its answers so far, and whether the last asks to choose. */
+/** A conversation of the assistant, and its answers so far. */
 export interface Conversation {
   id: string;
   busy: boolean;
   answers: number;
-  asks: boolean;
 }
 
 export interface Running {

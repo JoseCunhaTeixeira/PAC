@@ -13,12 +13,12 @@ import { UnitCard } from "./panel";
 import { CurveFitPlot, SoilColumnView, type CurveAxis } from "./plots";
 import type { Overview, PetroCard } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
-import { Details, Empty, ErrorBox, SavedFigures, Skeleton, SmoothingSwitch } from "./ui";
+import { Empty, ErrorBox, SavedFigures, Skeleton, SmoothingSwitch } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson } from "./useJson";
 
 // The petrophysical stage: the selected window's card (its soil column, its fit, whether the
-// Silex model covers its curve, the checks), and along the line, the soils and N values, the
+// Silex model covers its curve, its measures), and along the line, the soils and N values, the
 // rock physics' shear modulus and Vs, and the picked curves against the soil columns'.
 
 const at = (folder: string) => encodeURIComponent(folder);
@@ -91,8 +91,7 @@ export function PetroPanel({
       {overview && !inverted ? (
         <section className="viz-section viz-card">
           <Empty>
-            No window of this run has a soil column yet: invert it in the Petrophysical inversion page, or ask
-            the agent.
+            No window of this run has a soil column yet: invert it in the Petrophysical inversion page.
           </Empty>
         </section>
       ) : (
@@ -109,12 +108,9 @@ export function PetroPanel({
                 onSelect={onSelect}
                 details={
                   petroCard && (
-                    <>
-                      <Details gates={petroCard.gates} steps={petroCard.steps} />
-                      <SavedFigures
-                        figures={runFigures(folder, windowSaved, "PetroInversion_", xmid !== null ? { xmid } : {})}
-                      />
-                    </>
+                    <SavedFigures
+                      figures={runFigures(folder, windowSaved, "PetroInversion_", xmid !== null ? { xmid } : {})}
+                    />
                   )
                 }
               >

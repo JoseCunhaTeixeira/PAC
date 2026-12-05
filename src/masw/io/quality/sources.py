@@ -1,13 +1,13 @@
 """The shots a window stacks, and every other shot of the line with why the window leaves it out:
-left out by the agent's signal check (G1), failed to preprocess, within the window, too near or
-too far from its middle, or left with too few receivers once its bad traces were left out.
-From the window's window.json (the records it stacks, as the run built it), the run's manifest
-(its exclusions and distances) and, for a run the assistant made, its log (the reasons)."""
+left out of every window, failed to preprocess, within the window, too near or too far from its
+middle, or left with too few receivers once its bad traces were left out. From the window's
+window.json (the records it stacks, as the run built it) and the run's manifest (its exclusions
+and distances)."""
 
 import math
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -21,8 +21,7 @@ from masw.io.quality.files import (
     read_window,
     shot_distances,
 )
-from masw.io.quality.log import LINE, QCLog, line_receivers, read_log
-from masw.io.quality.view import REFUSALS, Sentence, flag_text, number, plural, span
+from masw.io.quality.view import Sentence, number, plural, span
 from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.run import RunManifest, window_folders
 
@@ -72,8 +71,7 @@ def window_sources(folder: str, xmid: float) -> WindowSources:
     ]
     first, last = (min(receivers), max(receivers)) if receivers else (xmid, xmid)
     passive = manifest.profile.kind == "passive"
-    log = read_log(run_folder)
-    shots = () if passive else _shots(manifest, window, line, log, first, last)
+    shots = () if passive else _shots(manifest, window, line, first, last)
     return WindowSources(
         key=unit,
         xmid=xmid,
@@ -83,7 +81,7 @@ def window_sources(folder: str, xmid: float) -> WindowSources:
         passive=passive,
         stacked=len(window.selected_files),
         shots=shots,
-        sentences=_sentences(manifest, window, shots, line, log),
+        sentences=_sentences(manifest, window, shots),
     )
 
 
@@ -91,7 +89,6 @@ def _shots(
     manifest: RunManifest,
     window: MASWWindow,
     line: Line,
-    log: QCLog | None,
     first: float,
     last: float,
 ) -> tuple[Shot, ...]:
@@ -100,9 +97,6 @@ def _shots(
     far = math.inf if farthest is None else farthest
     stacked = {path.name: index for index, path in enumerate(window.selected_files)}
     width = len(window.receiver_indices)
-    # The receivers left out of every window are the line's, not a shot's.
-    line_out, _ = line_receivers(log)
-    field = near_field(log)
     shots: list[Shot] = []
     for record in manifest.records:
         x = line.sources.get(record.name)
@@ -110,32 +104,21 @@ def _shots(
             continue
         distance = abs(x - window.xmid)
         away = f"{number(distance, 4)} m from its middle"
-        edge = max(first - x, x - last)  # from the nearest receiver
-        in_field = field is not None and 0 < edge < field
         if record.name in stacked:
             own = window.record_receivers[stacked[record.name]] if window.record_receivers else None
             given = len(own) if own is not None else width
-            dropped = sorted(set(window.receiver_indices) - set(own or ()) - line_out)
+            dropped = sorted(set(window.receiver_indices) - set(own or ()))
             if own is not None and dropped:
                 why = f"used with {given} of its {width} receivers, {away}: " + _traces_text(
-                    dropped, line, log, record.name
+                    dropped, line
                 )
                 shots.append(Shot(name=record.name, x=x, use="part", why=why, receivers=given))
             else:
-                why = f"used, {away}" + (
-                    ": in its near field, the window has no farther shot" if in_field else ""
-                )
+                why = f"used, {away}"
                 shots.append(Shot(name=record.name, x=x, use="used", why=why, receivers=given))
         elif record.name in manifest.exclusions.records:
-            why = "left out of every window by the signal check"
-            reasons = _record_reasons(log, record.name)
             shots.append(
-                Shot(
-                    name=record.name,
-                    x=x,
-                    use="excluded",
-                    why=why + (f": {reasons}" if reasons else ""),
-                )
+                Shot(name=record.name, x=x, use="excluded", why="left out of every window")
             )
         elif record.status == "failed":
             shots.append(
@@ -148,16 +131,6 @@ def _shots(
             )
         elif first < x < last:
             shots.append(Shot(name=record.name, x=x, use="inside", why="within the window"))
-        elif in_field and field is not None:
-            shots.append(
-                Shot(
-                    name=record.name,
-                    x=x,
-                    use="near",
-                    why=f"{number(edge, 4)} m from the window's nearest receiver: in its near "
-                    f"field (nearer than {number(field, 4)} m, half the longest wavelength)",
-                )
-            )
         elif distance <= near:
             shots.append(
                 Shot(
@@ -192,8 +165,6 @@ def _sentences(
     manifest: RunManifest,
     window: MASWWindow,
     shots: tuple[Shot, ...],
-    line: Line,
-    log: QCLog | None,
 ) -> tuple[Sentence, ...]:
     if manifest.profile.kind == "passive":
         return (
@@ -222,20 +193,6 @@ def _sentences(
                 f"{span(min(distances), max(distances), 'm', digits=4)} from its middle, {sides}.",
             )
         )
-    line_out, _ = line_receivers(log)
-    out = [index for index in window.receiver_indices if index in line_out]
-    if out:
-        where = ", ".join(
-            f"{number(line.receivers[index], 4)} m" for index in out if index < len(line.receivers)
-        )
-        its = "Its receiver" if len(out) == 1 else "Its receivers"
-        said.append(
-            Sentence(
-                mark="info",
-                text=f"{its} at {where} {'is' if len(out) == 1 else 'are'} left out, as from every "
-                "window: too weak or too loud in most of the line's records.",
-            )
-        )
     part = [shot for shot in used if shot.use == "part"]
     if part:
         gives = "gives" if len(part) == 1 else "give"
@@ -249,13 +206,9 @@ def _sentences(
     near, far = shot_distances(preset_stage(manifest, "masw"))
     reasons = {
         "far": f"farther than {number(far, 4)} m" if far is not None else "too far",
-        "near": (
-            f"nearer than {number(field, 4)} m to the window, in its near field"
-            if (field := near_field(log)) is not None
-            else f"within {number(near, 4)} m"
-        ),
+        "near": f"within {number(near, 4)} m",
         "inside": "within the window",
-        "excluded": "left out by the signal check",
+        "excluded": "left out of every window",
         "failed": "failed to preprocess",
         "traces": "left with too few receivers",
     }
@@ -271,40 +224,13 @@ def _sentences(
     return tuple(said)
 
 
-def near_field(log: QCLog | None) -> float | None:
-    """How near a window's receivers the assistant let no shot stand, where the window has a
-    farther one: half the longest wavelength of the line's trial curves; None when it set no
-    such distance."""
-    line = log.latest(LINE, "phase_shift") if log is not None else None
-    field = line.parameters.get("near_field") if line is not None else None
-    distance = cast(dict[str, object], field).get("distance_m") if isinstance(field, dict) else None
-    return float(distance) if isinstance(distance, int | float) else None
-
-
-def _record_reasons(log: QCLog | None, name: str) -> str:
-    """The flags G1 left record `name` out for, but the spent budget."""
-    result = log.result(name, "preprocessing", "G1") if log is not None else None
-    if result is None:
-        return ""
-    names = dict.fromkeys(flag.name for flag in result.flags if flag.name not in REFUSALS)
-    return ", ".join(flag_text(name) for name in names)
-
-
-def _traces_text(dropped: list[int], line: Line, log: QCLog | None, record: str) -> str:
-    """The receivers a record's traces were left out at, with the flag that left each out."""
-    why: dict[int, str] = {}
-    for flag in log.raised(record, "preprocessing") if log is not None else ():
-        if flag.action.kind == "exclude_traces":
-            for trace in flag.action.traces or ():
-                why.setdefault(trace, flag_text(flag.name))
+def _traces_text(dropped: list[int], line: Line) -> str:
+    """The receivers a record's traces were left out at."""
     said = [
         f"{number(line.receivers[index], 4)} m" if index < len(line.receivers) else f"#{index}"
         for index in dropped
     ]
-    reasons = dict.fromkeys(why[index] for index in dropped if index in why)
-    return f"{'its trace' if len(said) == 1 else 'its traces'} at {', '.join(said)} left out" + (
-        f": {', '.join(reasons)}" if reasons else ""
-    )
+    return f"{'its trace' if len(said) == 1 else 'its traces'} at {', '.join(said)} left out"
 
 
 def stacking_windows(run_folder: Path) -> dict[str, tuple[str, ...]]:

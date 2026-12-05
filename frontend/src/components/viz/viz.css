@@ -20,12 +20,6 @@
   margin: 0;
 }
 
-.viz-sub {
-  margin: 4px 0 0;
-  color: var(--text-muted);
-  font-size: var(--fs-body);
-}
-
 .viz-picker {
   display: flex;
   flex-wrap: wrap;
@@ -126,7 +120,6 @@
   white-space: nowrap;
 }
 
-
 /* The run's settings in one strip on one line, filling it: a setting a cell, as wide as its
    content asks, its words wrapping (never within one) when the line is short, its origin at its
    foot, aligned with the others'; two columns on a narrow screen. */
@@ -199,20 +192,10 @@
   color: var(--text-muted);
 }
 
-.viz-tile .viz-origin,
-.viz-step .viz-origin {
+.viz-tile .viz-origin {
   margin-top: auto;
   padding: 0 5px;
   font-size: 0.66rem;
-}
-
-.viz-step .viz-origin {
-  margin-top: 4px;
-}
-
-/* How a step was done, in grey beside who did it. */
-.viz-origin + .viz-origin.how {
-  margin-left: 4px;
 }
 
 .viz-origin {
@@ -228,21 +211,10 @@
   color: var(--text-muted);
 }
 
-/* Who set a setting, and who made a run, in one colour each: you (the app's indigo, as by hand),
-   PACo's workflow, its autonomous agent; the preset's default in grey. */
-.viz-origin.you,
-.viz-chip.manual {
+/* Who set a setting: the user in the app's indigo (as by hand), the preset's default in grey. */
+.viz-origin.you {
   background: var(--accent-soft);
   color: var(--accent-fg);
-}
-
-.viz-origin.workflow,
-.viz-origin.agent,
-.viz-origin.checks,
-.viz-chip.workflow,
-.viz-chip.autonomous {
-  background: var(--blue-soft);
-  color: var(--blue);
 }
 
 /* Folded content: settings, details. */
@@ -318,236 +290,11 @@
   font-size: var(--fs-small);
 }
 
-/* What was tried for a choice: its title with who tried it, on what, then each try; room
-   between one and the next. */
-.viz-tried {
-  margin-top: 32px;
-}
-
-.viz-fold > .viz-tried:first-of-type {
-  margin-top: 14px;
-}
-
-.viz-tried-title {
-  font-weight: 650;
-}
-
-.viz-tried-intro,
-.viz-step-lines {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-small);
-  line-height: 1.5;
-}
-
-.viz-kept {
-  display: inline-block;
-  width: 1.2em;
-  color: var(--ok);
-  font-weight: 700;
-}
-
-/* Options side by side, a column each and every column as wide, a setting a row: the settings'
-   names on the left, the option kept tinted, a setting's other parameters under its value; a
-   narrow screen scrolls it. */
-/* Room for each option's words, the card's width shared: past it, the table scrolls. */
-.viz table.viz-options {
-  table-layout: fixed;
-  width: 100%;
-  min-width: calc(150px + var(--options, 3) * 112px);
-}
-
-.viz table.viz-options thead th:first-child {
-  width: 150px;
-}
-
-.viz table.viz-options th[scope="row"] {
-  color: var(--text-muted);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* A symbol keeps its case: λ, not Λ. */
-.viz table.viz-options th.viz-symbol {
-  text-transform: none;
-}
-
-/* An option's name, its badge under it when the column is narrow; a value wraps, never runs
-   into its neighbour. */
-.viz table.viz-options thead th,
-.viz table.viz-options td {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.viz table.viz-options .kept {
-  background: var(--blue-soft);
-  color: var(--text);
-}
-
-.viz table.viz-options thead th.kept,
-.viz table.viz-options td.kept > div:first-child {
-  font-weight: 650;
-}
-
-.viz table.viz-options thead th.shown {
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-/* An option is a column a click shows the dispersion images of. */
-.viz table.viz-options .pickable {
-  cursor: pointer;
-}
-
-.viz table.viz-options .hovered:not(.kept) {
-  background: var(--surface-hover);
-}
-
-/* An option's name, a quiet button: `button.` outweighs the global button's rules. */
-button.viz-option {
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  color: inherit;
-  font: inherit;
-  text-transform: inherit;
-  letter-spacing: inherit;
-  cursor: pointer;
-}
-
-button.viz-option:hover {
-  background: none;
-  color: var(--accent-fg);
-  text-decoration: underline;
-}
-
-button.viz-option:active {
-  transform: none;
-}
-
 /* A gather's normalization, and under it, while its traces are scaled, the way back (as the
    box's tools hold their "Reset zoom"). */
 .viz-norm {
   position: relative;
   display: flex;
-}
-
-/* The chosen option's badge, beside its name, in the agents' blue: the table says which agent. */
-.viz-chosen {
-  display: inline-block;
-  white-space: nowrap;
-  margin-left: 6px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--blue-soft);
-  color: var(--blue);
-  font-size: 0.66rem;
-  font-weight: 650;
-  text-transform: none;
-  letter-spacing: 0;
-  line-height: 1.6;
-}
-
-.viz-option-images {
-  margin-top: 16px;
-}
-
-.viz-option-images-title {
-  font-size: var(--fs-small);
-  font-weight: 650;
-}
-
-/* Dispersion images along the line, a run's own as an option's: six a row, twelve places in two
-   rows; three a row on a narrow screen. */
-.viz-thumbs,
-.viz-option-thumbs {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 8px;
-}
-
-@media (max-width: 700px) {
-  .viz-thumbs,
-  .viz-option-thumbs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.viz-thumbs-loading {
-  margin-top: 6px;
-  color: var(--text-muted);
-  font-size: var(--fs-small);
-}
-
-.viz table.viz-options tr.viz-measure th,
-.viz table.viz-options tr.viz-measure td {
-  border-top: 1px solid var(--border);
-  font-variant-numeric: tabular-nums;
-}
-
-.viz-sub {
-  color: var(--text-muted);
-  font-size: var(--fs-caption);
-}
-
-/* A dispersion image, small, with where it is along the line. */
-.viz-thumb {
-  margin: 0;
-}
-
-.viz-thumb canvas,
-.viz-thumb-empty {
-  display: block;
-  width: 100%;
-  aspect-ratio: 22 / 15;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-}
-
-.viz-thumb-empty {
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-  font-size: var(--fs-small);
-}
-
-.viz-thumb figcaption {
-  margin-top: 3px;
-  color: var(--text-muted);
-  font-size: var(--fs-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Reasons, a setting each: its name, then its reason, aligned. */
-.viz-reasons {
-  margin-top: 32px;
-}
-
-.viz-reasons-title {
-  font-weight: 650;
-}
-
-.viz-reasons dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 14px;
-  margin: 6px 0 0;
-  font-size: var(--fs-small);
-  line-height: 1.5;
-}
-
-.viz-reasons dt {
-  color: var(--text-muted);
-}
-
-.viz-reasons dd {
-  margin: 0;
-  color: var(--text);
 }
 
 /* The stages: a segmented control. */
@@ -666,10 +413,6 @@ button.viz-option:active {
 
 .viz-swatch.note {
   background: color-mix(in srgb, var(--note) 58%, transparent);
-}
-
-.viz-swatch.warn {
-  background: color-mix(in srgb, var(--warn) 58%, transparent);
 }
 
 .viz-swatch.fail {
@@ -799,11 +542,6 @@ button.viz-option:active {
   color: var(--note);
 }
 
-.viz-badge.warn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
 .viz-badge.fail {
   background: var(--bad-soft);
   color: var(--bad);
@@ -852,11 +590,6 @@ button.viz-option:active {
 .viz-mark.warn {
   background: var(--note-soft);
   color: var(--note);
-}
-
-.viz-mark.flag {
-  background: var(--warn-soft);
-  color: var(--warn);
 }
 
 .viz-mark.fail {
@@ -1021,17 +754,8 @@ button.viz-option:active {
   text-align: right;
 }
 
-.viz table.viz-table tr.failed td {
-  color: var(--bad);
-}
-
-/* A measure beyond its limit: the reason its check flagged the unit (orange), or a warning
-   alone (yellow). */
-.viz table.viz-table tr.flagged td {
-  color: var(--warn);
-}
-
-.viz table.viz-table tr.warned td {
+/* A measure beyond its limit, in the colour of a unit beyond its limits. */
+.viz table.viz-table tr.beyond td {
   color: var(--note);
 }
 
@@ -1057,39 +781,13 @@ button.viz-option:active {
   cursor: help;
 }
 
-/* A check's measures of several things, a table each: room between them. */
-.viz-measure-menus .viz-table-wrap + .viz-table-wrap {
+/* A card's measures, a table for each thing they describe: room between them. */
+.viz-measure-tables {
   margin-top: 12px;
 }
 
-/* A card's measures: a submenu for each check, its verdict beside it. */
-.viz-measure-menus {
-  padding-left: 14px;
-}
-
-.viz-measure-menus > .viz-fold {
-  margin-top: 8px;
-  padding-top: 8px;
-}
-
-.viz-measure-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.viz-gates {
-  display: grid;
-  gap: 14px;
-  margin-top: 10px;
-}
-
-.viz-gate-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 650;
-  font-size: var(--fs-body);
+.viz-measure-tables .viz-table-wrap + .viz-table-wrap {
+  margin-top: 12px;
 }
 
 /* Display settings of a stage's line views. */

@@ -13,13 +13,13 @@ import { UnitCard } from "./panel";
 import { Normalization, SavedSpectrum } from "./RecordsPanel";
 import { runFigures, useRunFigures } from "./runFigures";
 import type { DispersionCard, Overview, WindowSources } from "./types";
-import { Details, Empty, ErrorBox, PlotHead, SavedFigures, Skeleton } from "./ui";
+import { Empty, ErrorBox, PlotHead, SavedFigures, Skeleton } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson, useShownUnit } from "./useJson";
 import { useTheme } from "../../theme";
 
 // The dispersion stage: the selected window's card (the shots its image stacks, its image and
-// picks, the checks), its image with the picks on it, and along the line, the pseudo-section
+// picks against their limits), its image with the picks on it, and along the line, the pseudo-section
 // of each mode's picked curves (M0, M1…), as the picking page shows them.
 
 const at = (folder: string) => encodeURIComponent(folder);
@@ -200,17 +200,14 @@ export function DispersionPanel({
             onSelect={onSelect}
             details={
               shown && (
-                <>
-                  <Details gates={shown.gates} steps={shown.steps} />
-                  <SavedFigures
-                    figures={runFigures(
-                      folder,
-                      figures,
-                      ["Selection_", "Stream_", "Spectrum_", "DispersionImage_"],
-                      place ?? {},
-                    )}
-                  />
-                </>
+                <SavedFigures
+                  figures={runFigures(
+                    folder,
+                    figures,
+                    ["Selection_", "Stream_", "Spectrum_", "DispersionImage_"],
+                    place ?? {},
+                  )}
+                />
               )
             }
           >

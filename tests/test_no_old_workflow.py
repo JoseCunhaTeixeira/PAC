@@ -1,0 +1,103 @@
+"""PAC without PACo's old workflow: PAC takes the chat alone from PACo, and a run the old agent
+made (its QC log, its study's journal) opens in Visualization as any run does."""
+
+import ast
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from masw.api.main import app
+from masw.io.paths import OUTPUT_DIR
+
+client = TestClient(app)
+SOURCE = Path(__file__).parents[1] / "src" / "masw"
+# What PAC takes from PACo: its chat.
+CHAT = frozenset({"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server"})
+
+
+def _imported(path: Path) -> set[str]:
+    """The modules `path` imports."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module)
+        elif isinstance(node, ast.Import):
+            found |= {alias.name for alias in node.names}
+    return found
+
+
+def test_pac_imports_only_the_chat_from_paco() -> None:
+    outside = sorted(
+        (name, str(path.relative_to(SOURCE)))
+        for path in SOURCE.rglob("*.py")
+        for name in _imported(path)
+        if name.split(".")[0] == "paco" and ".".join(name.split(".")[:2]) not in CHAT
+    )
+
+    assert outside == []
+
+
+def _wait(job: dict[str, Any]) -> dict[str, Any]:
+    for _ in range(600):
+        job = client.get(f"/jobs/{job['id']}").json()
+        if job["state"] != "running":
+            return job
+        time.sleep(0.5)
+    raise AssertionError("the job did not end")
+
+
+def test_a_run_the_old_agent_made_opens() -> None:
+    request = {
+        "profile": "shots",
+        "mode": "active",
+        "overrides": {"masw": {"length": 6, "step": 3}},
+    }
+    job = _wait(client.post("/run", json=request).json())
+    assert job["state"] == "succeeded"
+    folder: str = job["run"]
+    run_folder = OUTPUT_DIR / folder
+    # What the old agent left in its runs: its QC log, its gates' thresholds, its trials, and its
+    # study's journal beside the profile's runs.
+    attempt: dict[str, Any] = {
+        "unit": "line",
+        "stage": "preprocessing",
+        "attempt": 1,
+        "status": "succeeded",
+        "results": [{"gate": "G1", "verdict": "pass", "metrics": [], "flags": []}],
+    }
+    (run_folder / "qc_log.jsonl").write_text(json.dumps(attempt) + "\n", encoding="utf-8")
+    (run_folder / "qc_config.json").write_text('{"signal": {"min_snr_db": 99}}', encoding="utf-8")
+    (run_folder / "mute.json").write_text('{"kept": "standard"}', encoding="utf-8")
+    study = run_folder.parent / "studies" / run_folder.name
+    study.mkdir(parents=True)
+    (study / "journal.jsonl").write_text('{"kind": "decision", "text": "kept"}\n', encoding="utf-8")
+    manifest = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
+    record = manifest["records"][0]["name"]
+    xmid = client.get(f"/quality/dispersion/overview/{folder}").json()["cells"][0]["x"]
+
+    answers = {
+        path: client.get(path)
+        for path in (
+            "/quality/runs",
+            f"/quality/run/{folder}",
+            f"/quality/sources/{folder}/{xmid}",
+            f"/quality/records/overview/{folder}",
+            f"/quality/records/card/{folder}/{record}",
+            f"/quality/dispersion/overview/{folder}",
+            f"/quality/dispersion/card/{folder}/{xmid}",
+            f"/quality/inversion/overview/{folder}",
+            f"/quality/inversion/card/{folder}/{xmid}",
+            f"/quality/petro/overview/{folder}",
+            f"/quality/petro/card/{folder}/{xmid}",
+        )
+    }
+
+    # Each answers, as for any run, saying nothing of the old agent or its gates.
+    assert {path: answer.status_code for path, answer in answers.items()} == dict.fromkeys(
+        answers, 200
+    )
+    said = " ".join(answer.text for answer in answers.values()).lower()
+    assert "agent" not in said and '"g1"' not in said and "verdict" not in said

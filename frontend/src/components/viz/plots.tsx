@@ -68,7 +68,7 @@ export function VsProfilePlot({ profile }: { profile: VsProfile }) {
       axis: "y",
       at: informed,
       label: informed > 0 ? `informed to ${num(informed)} m` : "not informed",
-      color: palette.status.warn,
+      color: palette.warn,
     });
   }
   const series: PlotSeries[] = [

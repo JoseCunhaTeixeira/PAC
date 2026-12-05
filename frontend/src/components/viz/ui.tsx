@@ -2,99 +2,46 @@ import type { ReactNode } from "react";
 import { BoxTools, Callout, Segmented } from "../kit";
 import {
   capitalized,
-  checkName,
   measured,
   metricLabel,
   metricLimit,
   metricTip,
   metricValue,
-  MEASURED_LABELS,
   objectTitle,
   ORIGIN_LABELS,
-  runDate,
   STATUS_LABELS,
 } from "./format";
-import type {
-  GateView,
-  How,
-  Mark,
-  Metric,
-  Origin,
-  PartState,
-  Sentence,
-  Setting,
-  Status,
-  Step,
-  Verdict,
-} from "./types";
+import type { Mark, Measure, PartState, SetBy, Sentence, Setting, StageKey, Status } from "./types";
 import type { SavedFigure } from "./runFigures";
 import "./viz.css";
 
 // The pieces every panel of Visualization says things with: a state's badge, a card's
-// sentences, the settings a stage ran with, and folded under a card, each check's measures and
-// what was done, a step each.
+// sentences, the settings a stage ran with, and folded under a card, its measures against their
+// limits.
 
-const MARK_ICONS: Record<Mark, string> = { pass: "✓", warn: "!", flag: "!", fail: "✕", info: "i" };
-const VERDICT_STATUS: Record<Verdict, Status> = { pass: "pass", retry: "warn", reject: "fail" };
-// A check's verdict, as its badge says it.
-const VERDICT_WORDS: Record<Verdict, string> = { pass: "passed", retry: "flagged", reject: "rejected" };
+const MARK_ICONS: Record<Mark, string> = { pass: "✓", warn: "!", fail: "✕", info: "i" };
 // A setting's parameters apart, as the run card's tiles say them: a line each.
-const SEP = " · ";
+export const SEP = " · ";
 
-export function StatusBadge({ status, label, meaning }: { status: Status; label?: string; meaning?: string }) {
-  return (
-    <span className={`viz-badge ${status}`} data-tip={meaning || undefined}>
-      {label ?? STATUS_LABELS[status]}
-    </span>
-  );
+export function StatusBadge({ status }: { status: Status }) {
+  return <span className={`viz-badge ${status}`}>{STATUS_LABELS[status]}</span>;
 }
 
-// A part's state in words, and what each part checks (its badge's hover).
+// A part's state in words.
 const PART_WORDS: Record<PartState, string> = {
-  pass: "passed",
+  pass: "within limits",
   note: "beyond limits",
-  warn: "flagged",
-  fail: "rejected",
+  fail: "failed",
   hand: "picked by hand",
-  none: "not checked",
+  none: "not made",
 };
 const NONE_WORDS: Record<string, string> = { image: "not made", curve: "not picked" };
-const PART_GATES: Record<string, string> = {
-  image: "The dispersion image check",
-  curve: "The curve check, and the check against the neighbouring curves",
-};
 
-/** One of a unit's checks said apart (a window's image, its curve): what it checks, its state,
- * in its colour (indigo by hand); made by the user and judged by no check, against the agent's
- * limits. */
-export function PartBadge({ part }: { part: { label: string; state: PartState; judged?: boolean } }) {
-  const word =
-    (part.judged === false && part.state !== "hand" && MEASURED_LABELS[part.state]) || PART_WORDS[part.state];
-  const said = part.state === "none" ? `${part.label} ${NONE_WORDS[part.label] ?? "not made"}` : `${part.label} ${word}`;
-  const why = part.state === "hand" ? "" : (PART_GATES[part.label] ?? "");
-  return (
-    <span className={`viz-badge ${part.state}`} data-tip={why || undefined}>
-      {said}
-    </span>
-  );
-}
-
-/** A check's verdict, in a word; for a run made by hand, that it was measured, not judged. */
-export function GateBadge({ gate }: { gate: GateView }) {
-  if (gate.by_hand) {
-    const passed = gate.verdict === "pass";
-    return (
-      <span className={`viz-badge ${passed ? "hand" : "none"}`}>{passed ? "picked by hand" : "not checked"}</span>
-    );
-  }
-  if (gate.verdict === null) {
-    return (
-      <span className="viz-badge none" data-tip="Against the agent's limits, not judged: made by the user">
-        measured
-      </span>
-    );
-  }
-  return <span className={`viz-badge ${VERDICT_STATUS[gate.verdict]}`}>{VERDICT_WORDS[gate.verdict]}</span>;
+/** One of a unit's parts said apart (a window's image, its curve): its state, in its colour
+ * (indigo by hand). */
+export function PartBadge({ part }: { part: { label: string; state: PartState } }) {
+  const word = part.state === "none" ? (NONE_WORDS[part.label] ?? PART_WORDS.none) : PART_WORDS[part.state];
+  return <span className={`viz-badge ${part.state}`}>{`${part.label} ${word}`}</span>;
 }
 
 export function Sentences({ sentences }: { sentences: Sentence[] }) {
@@ -111,22 +58,12 @@ export function Sentences({ sentences }: { sentences: Sentence[] }) {
 }
 
 /** Who set a setting, a tag. */
-export function OriginTag({ origin }: { origin: Origin }) {
+export function OriginTag({ origin }: { origin: SetBy }) {
   return <span className={`viz-origin ${origin}`}>{ORIGIN_LABELS[origin]}</span>;
 }
 
-/** How a step was done, on a grey badge beside who did it ("automatic", "lasso"); its whole
- * words on hover when the badge says less. */
-export function HowTag({ how }: { how: How }) {
-  return (
-    <span className="viz-origin how" data-tip={how.tip || undefined}>
-      {how.label}
-    </span>
-  );
-}
-
 /** Settings as a definition list: each its value and who set it, its other parameters a line
- * each, why when its unit's own, then how the line's other units differ in it. */
+ * each, then why. */
 export function SettingsList({ settings }: { settings: Setting[] }) {
   return (
     <dl className="viz-settings">
@@ -145,38 +82,10 @@ export function SettingsList({ settings }: { settings: Setting[] }) {
                 </span>
               ))}
             {setting.why && <span className="viz-why">{capitalized(setting.why)}.</span>}
-            {setting.spread && <span className="viz-why viz-muted">{capitalized(setting.spread)}.</span>}
           </dd>
         </div>
       ))}
     </dl>
-  );
-}
-
-/** What was done: a step after another along a timeline, each its number on the line in the
- * colour of who did it (its date on hover), its title and who did it, then its facts, a line
- * each. */
-export function Timeline({ steps }: { steps: Step[] }) {
-  return (
-    <ol className="viz-timeline">
-      {steps.map((step, index) => (
-        <li key={index} className="viz-step" data-tip={step.detail || undefined}>
-          <span className={`viz-step-node ${step.by}`} data-tip={step.at ? runDate(step.at) : undefined}>
-            {index + 1}
-          </span>
-          <div className="viz-step-title">{step.title}</div>
-          <OriginTag origin={step.by} />
-          {step.how && <HowTag how={step.how} />}
-          {step.lines.length > 0 && (
-            <ul className="viz-step-lines">
-              {step.lines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          )}
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -225,31 +134,15 @@ interface MetricRow {
   tip: string;
   value: string;
   limit: string;
-  /** Against its limit: within it; beyond it and a warning alone, the reason the check flagged
-   * the unit, or the reason it rejected it; null when reported only, or not measured. */
-  state: "pass" | "warn" | "flag" | "fail" | null;
+  /** Against its limit: within it, or beyond it; null when reported only, or not measured. */
+  state: "pass" | "beyond" | null;
 }
 
-// A measure against its limit, its mark; one beyond it that did not reject its unit, its colour
-// alone.
-const STATE_MARKS = { pass: "✓", warn: "", flag: "", fail: "✕" };
-const STATE_ROWS = { pass: undefined, warn: "warned", flag: "flagged", fail: "failed" };
-
-/** A check's measures as rows, a measure held between a floor and a ceiling (the acceptance
- * between 20 and 30 %) in one row, its band as its limit; one beyond its limit the reason the
- * check rejected the unit when `rejected` names it, flagged it when `flagged` does, else a
- * warning. */
-function metricRows(gate: string, metrics: Metric[], rejected: string[], flagged: string[]): MetricRow[] {
-  const state = (judged: boolean, passed: boolean, name: string): MetricRow["state"] =>
-    !judged
-      ? null
-      : passed
-        ? "pass"
-        : rejected.includes(name)
-          ? "fail"
-          : flagged.includes(name)
-            ? "flag"
-            : "warn";
+/** Measures as rows, a measure held between a floor and a ceiling (the acceptance between 20
+ * and 30 %) in one row, its band as its limit. */
+function metricRows(metrics: Measure[]): MetricRow[] {
+  const state = (judged: boolean, passed: boolean): MetricRow["state"] =>
+    !judged ? null : passed ? "pass" : "beyond";
   const rows: MetricRow[] = [];
   const merged = new Set<number>();
   metrics.forEach((metric, i) => {
@@ -265,8 +158,8 @@ function metricRows(gate: string, metrics: Metric[], rejected: string[], flagged
         metric.bound != null &&
         other.bound !== metric.bound,
     );
-    const label = metricLabel(metric.name, gate);
-    const tip = metricTip(metric.name, gate);
+    const label = metricLabel(metric.name);
+    const tip = metricTip(metric.name);
     if (j >= 0) {
       merged.add(j);
       const [low, high] = metric.bound === "min" ? [metric, metrics[j]] : [metrics[j], metric];
@@ -275,7 +168,7 @@ function metricRows(gate: string, metrics: Metric[], rejected: string[], flagged
         tip,
         value: metricValue(metric),
         limit: band(low, high),
-        state: state(measured(metric), low.passed && high.passed, metric.name),
+        state: state(measured(metric), low.passed && high.passed),
       });
       return;
     }
@@ -284,47 +177,31 @@ function metricRows(gate: string, metrics: Metric[], rejected: string[], flagged
       tip,
       value: metricValue(metric),
       limit: metricLimit(metric),
-      state: state(metric.threshold != null && metric.bound != null && measured(metric), metric.passed, metric.name),
+      state: state(metric.threshold != null && metric.bound != null && measured(metric), metric.passed),
     });
   });
   return rows;
 }
 
 /** A floor and a ceiling as one band: "20 to 30 %". */
-function band(low: Metric, high: Metric): string {
+function band(low: Measure, high: Measure): string {
   const from = metricValue(low, low.threshold);
   const to = metricValue(high, high.threshold);
   const unit = / (\S+)$/.exec(to)?.[1];
   return `${unit && from.endsWith(` ${unit}`) ? from.slice(0, -unit.length - 1) : from} to ${to}`;
 }
 
-/** A check's measures by the thing they describe (a record's signal, its spectrum), in the order
+/** Measures by the thing they describe (a record's signal, its spectrum), in the order
  * measured. */
-function byObject(metrics: Metric[]): [string, Metric[]][] {
-  const objects = new Map<string, Metric[]>();
-  for (const metric of metrics) {
-    const of = metric.of ?? "";
-    objects.set(of, [...(objects.get(of) ?? []), metric]);
-  }
+function byObject(metrics: Measure[]): [string, Measure[]][] {
+  const objects = new Map<string, Measure[]>();
+  for (const metric of metrics) objects.set(metric.of, [...(objects.get(metric.of) ?? []), metric]);
   return [...objects];
 }
 
 /** Measures against their limits: each its name, what it is on the name's hover, its value
- * and its limit. */
-function MetricTable({
-  gate,
-  metrics,
-  rejected,
-  flagged,
-  title,
-}: {
-  gate: string;
-  metrics: Metric[];
-  rejected: string[];
-  flagged: string[];
-  title?: string;
-}) {
-  const rows = metricRows(gate, metrics, rejected, flagged);
+ * and its limit; one beyond its limit in the colour of a unit beyond its limits. */
+function MetricTable({ metrics, title }: { metrics: Measure[]; title?: string }) {
   // The same columns in every table, their values aligned from one to the next.
   return (
     <div className="viz-table-wrap">
@@ -342,15 +219,15 @@ function MetricTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} className={row.state ? STATE_ROWS[row.state] : undefined}>
+          {metricRows(metrics).map((row, i) => (
+            <tr key={i} className={row.state ?? undefined}>
               <td>
                 <span className={row.tip ? "viz-term" : undefined} data-tip={row.tip || undefined}>
                   {row.label}
                 </span>
               </td>
               <td className="num">
-                {row.value} {row.state ? STATE_MARKS[row.state] : ""}
+                {row.value} {row.state === "pass" ? "✓" : ""}
               </td>
               <td className="num">{row.limit}</td>
             </tr>
@@ -361,70 +238,19 @@ function MetricTable({
   );
 }
 
-/** A card's measures in one menu, like its settings: a submenu for each check, its verdict
- * beside it, its measures in a table for each thing it measures (a record's signal, its
- * spectrum), titled when it measures several. */
-export function GateTables({ gates }: { gates: GateView[] }) {
-  // A curve picked by hand is measured, not judged (its badge says so); nothing of it is compared
-  // along the line.
-  const measured = gates.filter((gate) => !gate.by_hand || gate.metrics.length > 0);
-  if (measured.length === 0) return null;
+/** A card's measures against their limits, folded: a table for each thing they describe (a
+ * record's signal, its spectrum), titled when there are several; nothing without any. */
+export function MeasureTables({ measures, stage }: { measures: Measure[]; stage?: StageKey }) {
+  if (measures.length === 0) return null;
+  const objects = byObject(measures);
   return (
     <Fold title="Measures and limits">
-      <div className="viz-measure-menus">
-        {measured.map((gate) => {
-          const objects = byObject(gate.metrics);
-          const line = objects.length > 0 && objects.every(([of]) => of === "line");
-          return (
-            <Fold
-              key={gate.gate}
-              title={
-                <span className="viz-measure-head">
-                  {checkName(gate.gate, line)}
-                  <GateBadge gate={gate} />
-                </span>
-              }
-            >
-              {objects.length === 0 ? (
-                <p className="viz-muted viz-small">Nothing measured.</p>
-              ) : (
-                objects.map(([of, metrics]) => (
-                  <MetricTable
-                    key={of}
-                    gate={gate.gate}
-                    metrics={metrics}
-                    rejected={gate.rejected_by ?? []}
-                    flagged={gate.flagged_by ?? []}
-                    title={objects.length > 1 ? objectTitle(gate.gate, of) : undefined}
-                  />
-                ))
-              )}
-            </Fold>
-          );
-        })}
+      <div className="viz-measure-tables">
+        {objects.map(([of, metrics]) => (
+          <MetricTable key={of} metrics={metrics} title={objects.length > 1 ? objectTitle(of, stage) : undefined} />
+        ))}
       </div>
     </Fold>
-  );
-}
-
-/** A card's details: each check's measures, then what was done to its unit, a step each,
- * folded. */
-export function Details({ gates, steps = [], children }: {
-  gates: GateView[];
-  steps?: Step[];
-  children?: ReactNode;
-}) {
-  if (gates.length === 0 && steps.length === 0 && !children) return null;
-  return (
-    <>
-      <GateTables gates={gates} />
-      {(steps.length > 0 || children) && (
-        <Fold title="What was done">
-          {steps.length > 0 && <Timeline steps={steps} />}
-          {children}
-        </Fold>
-      )}
-    </>
   );
 }
 

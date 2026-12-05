@@ -23,18 +23,16 @@ import {
   Empty,
   ErrorBox,
   Fold,
-  GateTables,
   PlotHead,
   SavedFigures,
   Skeleton,
   SmoothingSwitch,
-  Timeline,
 } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson } from "./useJson";
 
 // The seismic inversion stage: the display settings, the selected window's card (how deep its
-// data inform its model, its fit, its chains, what it ran with and what was done to it), its
+// data inform its model, its fit, its chains, what it ran with), its
 // model against depth beside its curve against the model's, and along the line, the Vs section
 // and its spread, and the picked curves against the models'.
 
@@ -45,7 +43,7 @@ const at = (folder: string) => encodeURIComponent(folder);
 const interfaceColours = (t: number) => purples(Math.sqrt(t));
 
 // The model shown, the only one: at each depth, the kept models' median Vs. The inversion saves
-// the others too (the assistant's checks read the layered median).
+// the others too (sigpipe's measures read the layered median).
 const MODEL: ModelName = "ensemble";
 
 interface VelocitySection {
@@ -357,7 +355,7 @@ export function InversionPanel({
     <>
       {overview && !inverted ? (
         <section className="viz-section viz-card">
-          <Empty>No window inverted yet: invert them in Seismic inversion, or ask the agent.</Empty>
+          <Empty>No window inverted yet: invert them in Seismic inversion.</Empty>
         </section>
       ) : (
         <>
@@ -374,15 +372,9 @@ export function InversionPanel({
                 details={
                   inversionCard?.inverted && (
                     <>
-                      <GateTables gates={inversionCard.gates} />
                       <Fold title="Model and sampling">
                         <ModelTable card={inversionCard} />
                       </Fold>
-                      {(inversionCard.steps?.length ?? 0) > 0 && (
-                        <Fold title="What was done">
-                          <Timeline steps={inversionCard.steps ?? []} />
-                        </Fold>
-                      )}
                       <Fold title="Chains and marginals" open={chainsOpen} onToggle={setChainsOpen}>
                         {chainsOpen && xmid !== null && <ChainsView folder={folder} xmid={xmid} />}
                       </Fold>

@@ -8,13 +8,12 @@ import {
   PulseIcon,
 } from "../icons";
 import { neighbours } from "./cells";
-import { MEASURED_LABELS, metricLabel, STATE_MEANINGS, WARNING_ONLY } from "./format";
-import type { Card, Cell, GateView, Overview, Sentence, StageKey } from "./types";
+import type { Card, Cell, Overview, Sentence, StageKey } from "./types";
 import {
   Empty,
   ErrorBox,
   Fold,
-  GateTables,
+  MeasureTables,
   PartBadge,
   Sentences,
   SettingsList,
@@ -23,37 +22,16 @@ import {
 } from "./ui";
 
 // What every stage's panel is made of: its summary, and the selected unit's card, with its
-// neighbours a click away. A card's badges say its verdict; it shows the unit, then, folded, what
-// it says (why it was rejected or flagged first) and everything its display was made with (its
-// settings; how the line's other units differ in each).
+// neighbours a click away. A card's badges say its state; it shows the unit, then, folded, what
+// it says, the settings it ran with and its measures against their limits.
 
-/** A unit no gate judged (a run made by hand), its measures beyond the assistant's limits
- * named in one warning, as a verdict would say them; none beyond, none said. */
-function beyondLimits(gates: GateView[]): Sentence | null {
-  const beyond = gates
-    .filter((gate) => gate.verdict === null && !gate.by_hand)
-    .flatMap((gate) => gate.metrics)
-    .filter(
-      (metric) =>
-        metric.threshold != null && metric.bound != null && !metric.passed && !WARNING_ONLY.has(metric.name),
-    );
-  if (beyond.length === 0) return null;
-  // Said within the sentence: lower case, but an acronym (SNR).
-  const names = [...new Set(beyond.map((metric) => metricLabel(metric.name)))].map((name) =>
-    /^.[a-z]/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name,
-  );
-  return { mark: "warn", text: `Beyond the agent's limits: ${names.join(", ")}.` };
-}
-
-/** The stage along the line in a line, and its line check's measures, in the same menu as a
- * unit's. */
+/** The stage along the line in a line. */
 export function StageHead({ overview, error }: { overview: Overview | null; error: string | null }) {
   if (error) return <ErrorBox message={error} />;
   if (!overview) return <Skeleton height={54} />;
   return (
     <div className="viz-stage-head">
       <p className="viz-summary">{overview.summary}</p>
-      <GateTables gates={overview.gates ?? []} />
     </div>
   );
 }
@@ -135,7 +113,7 @@ export function UnitCard({
   onSelect: (key: string) => void;
   children?: ReactNode;
   details?: ReactNode;
-  /** The stage the card is of: what its state means there. */
+  /** The stage the card is of: its icon, its measures' titles. */
   stage?: StageKey;
 }) {
   const { before, after } = neighbours(cells, selected ?? card?.key ?? null);
@@ -158,34 +136,20 @@ export function UnitCard({
       </section>
     );
   }
-  // The verdict is the badges': folded under the unit, why it was rejected or flagged first,
-  // then who made it (the card's first sentence), what it was made from, the rest the card says.
-  // The measures in their tables, the sentences say what they do not.
-  const verdict = card.verdict ?? beyondLimits(card.gates);
+  // Folded under the unit, what it says: its first sentence (how it was made), what it was made
+  // from (`lead`), then the rest; the measures in their tables, the sentences say what they do
+  // not.
   const [made, ...rest] = card.sentences;
-  const said = [
-    ...(verdict && verdict.mark !== "pass" ? [verdict] : []),
-    ...(made ? [made] : []),
-    ...lead,
-    ...rest,
-  ];
-  const judged = card.gates.some((gate) => gate.verdict !== null && !gate.by_hand);
+  const said = [...(made ? [made] : []), ...lead, ...rest];
   return (
     <section className={`viz-card${loading ? " viz-stale" : ""}`}>
       <div className="viz-unit-head">
         {stage && <span className="card-icon">{STAGE_ICONS[stage]}</span>}
         <strong>{card.title}</strong>
-        {card.parts?.length
-          ? // Its checks said apart (a window's image, its curve): a badge each.
+        {card.parts.length
+          ? // Its parts said apart (a window's image, its curve): a badge each.
             card.parts.map((part) => <PartBadge key={part.label} part={part} />)
-          : card.status !== "none" && (
-              <StatusBadge
-                status={card.status}
-                // Made by the user, no check judged it: against the agent's limits.
-                label={judged ? undefined : MEASURED_LABELS[card.status]}
-                meaning={stage ? STATE_MEANINGS[stage][card.status].full : undefined}
-              />
-            )}
+          : card.status !== "none" && <StatusBadge status={card.status} />}
         {arrows}
       </div>
       {children}
@@ -194,11 +158,12 @@ export function UnitCard({
           <Sentences sentences={said} />
         </Fold>
       )}
-      {card.settings && card.settings.length > 0 && (
+      {card.settings.length > 0 && (
         <Fold title="Settings">
           <SettingsList settings={card.settings} />
         </Fold>
       )}
+      <MeasureTables measures={card.measures} stage={stage} />
       {details}
     </section>
   );

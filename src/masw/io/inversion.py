@@ -12,8 +12,8 @@ import numpy as np
 from masw.io.dispersion_images import xmid_folder
 from masw.io.folders import get_xmid_folders
 from masw.io.paths import output_folder
-from masw.io.quality.inversion import thresholds_of
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.quality.model import ModelLimits
 from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.inversion.line import (
     DEFAULT_MODEL,
@@ -76,16 +76,16 @@ def measure_position(
     folder: str, xmid: float, parameters: InversionParameters, output_folder: Path | None = None
 ) -> None:
     """Save the measures of the window's inversion (its fit, its chains, how deep its data
-    inform it) beside its files, or in `output_folder` (a staging folder), where the assistant
-    saves its own: Visualization reads them and never measures."""
+    inform it) beside its files, or in `output_folder` (a staging folder): Visualization reads
+    them and never measures."""
     window = xmid_folder(folder, xmid)
-    thresholds = thresholds_of(window.parent)
+    limits = ModelLimits()
     measures = measure_inversion(
         window,
         parameters,
-        n_bands=thresholds.n_bands,
-        bound_edge=thresholds.bound_edge,
-        max_uncertainty=thresholds.useful_uncertainty,
+        n_bands=limits.n_bands,
+        bound_edge=limits.bound_edge,
+        max_uncertainty=limits.useful_uncertainty,
         output_folder=output_folder,
     )
     ((output_folder or window) / MEASURES_FILE).write_text(
@@ -109,10 +109,11 @@ def save_velocity_section_plot(folder: str, model: ModelName = DEFAULT_MODEL) ->
 def save_line_summary_plot(folder: str) -> Path | None:
     """Save the figure of the line's inversions at a glance in the output folder (sigpipe's
     save_line_summary: per window, the depth informed, the misfit, R-hat and the layers), with
-    the run's limits."""
-    run_folder = output_folder(folder)
-    thresholds = thresholds_of(run_folder)
-    return save_line_summary(run_folder, _units(folder), thresholds.max_misfit, thresholds.max_rhat)
+    the models' limits."""
+    limits = ModelLimits()
+    return save_line_summary(
+        output_folder(folder), _units(folder), limits.max_misfit, limits.max_rhat
+    )
 
 
 def save_velocity_xzv(folder: str) -> Path:

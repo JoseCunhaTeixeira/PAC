@@ -9,16 +9,15 @@ import { useContainerWidth } from "./useContainerWidth";
 // positions. The picking page selects one (a click); the inversion pages paint several: press on
 // a position and drag across the others, all set as the first one becomes.
 
-/** pass / warn / fail: the checks' verdict (passed, flagged, rejected); hand: picked by hand;
- * auto: picked automatically, not judged; none: not picked, or not inverted; off: cannot be
- * chosen. */
-export type RailTone = "pass" | "note" | "warn" | "fail" | "hand" | "auto" | "none" | "off";
+/** pass / note: within or beyond the limits of its measures; hand: picked by hand; auto: picked
+ * automatically, not measured; none: not picked, or not inverted; off: cannot be chosen. */
+export type RailTone = "pass" | "note" | "hand" | "auto" | "none" | "off";
 
 export interface RailCell {
   xmid: number;
   tone: RailTone;
   title: string;
-  /** Its checks said apart, top down (a window's image, its curve): a band each. */
+  /** Its parts said apart, top down (a window's image, its curve): a band each. */
   parts?: RailTone[];
   /** The modes picked in it: how many, written in its curve's band when more than one. */
   modes?: string[];

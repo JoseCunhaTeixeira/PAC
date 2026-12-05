@@ -15,18 +15,15 @@ services:
       - "8000:8000"
     environment:
       CORS_ORIGINS: ${PAC_WEB_URL:-http://localhost:5173}
-      # The mode the chat runs (autonomous or workflow) and its model, from .env (the settings
-      # popup wins over them): a provider's API, which needs no address, or a server's address.
-      PACO_AGENT_MODE: ${PACO_AGENT_MODE:-}
+      # The chat's model, from .env (the settings popup wins over it): a provider's API, which
+      # needs no address, or a server's address.
       PACO_LLM_PROVIDER: ${PACO_LLM_PROVIDER:-}
       PACO_LLM_BASE_URL: ${PACO_LLM_BASE_URL:-}
       PACO_LLM_MODEL: ${PACO_LLM_MODEL:-}
       PACO_LLM_API_KEY: ${PACO_LLM_API_KEY:-}
       PACO_LLM_CONTEXT: ${PACO_LLM_CONTEXT:-}
-      # Worker processes of the assistant's runs.
-      PACO_WORKERS: ${PACO_WORKERS:-4}
-      # Where the assistant's settings popup keeps its settings (the mode, the model, its key),
-      # applied over these.
+      # Where the assistant's settings popup keeps its settings (the model, its key), applied
+      # over these.
       PAC_SETTINGS_DIR: /app/data/settings
     volumes:
       - ./data/input:/app/data/input

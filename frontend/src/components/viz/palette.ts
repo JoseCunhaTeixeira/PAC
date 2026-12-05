@@ -2,20 +2,20 @@ import type { Theme } from "../../theme";
 import { afmhotR, purples } from "../colormaps";
 import type { PartState, Status, Use } from "./types";
 
-// Visualization's canvas colours, which cannot take CSS variables: the states (pass green,
-// warn orange, fail red, none grey, as the page's badges), one series (blue) for values and the
-// shots a window stacks, and the categorical colours of the chains in a fixed order. Both modes
-// are chosen for their own surface.
+// Visualization's canvas colours, which cannot take CSS variables: the states (pass green, note
+// yellow, fail red, none grey, as the page's badges), a warning's orange, one series (blue) for
+// values and the shots a window stacks, and the categorical colours of the chains in a fixed
+// order. Both modes are chosen for their own surface.
 export function vizPalette(theme: Theme) {
   const dark = theme === "dark";
   const status: Record<Status, string> = {
     pass: dark ? "#34c46a" : "#1a9e4b",
     note: dark ? "#e3c94b" : "#d1b000",
-    warn: dark ? "#f5964a" : "#e07012",
     fail: dark ? "#f06a6a" : "#d63c3c",
     none: dark ? "#4a4d55" : "#d5d6da",
   };
   const series = dark ? "#4f9cf5" : "#2a78d6";
+  const warn = dark ? "#f5964a" : "#e07012";
   // By hand: the app's indigo (index.css's --accent), as the rails and badges say it.
   const hand = dark ? "#6671ec" : "#4f5bd5";
   return {
@@ -36,9 +36,10 @@ export function vizPalette(theme: Theme) {
       inside: dark ? "#6b6f78" : "#a9abb2",
       near: dark ? "#6b6f78" : "#a9abb2",
       far: dark ? "#6b6f78" : "#a9abb2",
-      traces: status.warn,
+      traces: warn,
     } satisfies Record<Use, string>,
     fail: status.fail,
+    warn,
     band: dark ? "rgba(52, 196, 106, 0.16)" : "rgba(26, 158, 75, 0.1)",
     reach: dark ? "rgba(79, 156, 245, 0.12)" : "rgba(42, 120, 214, 0.08)",
     limit: dark ? "#9a988f" : "#898781",

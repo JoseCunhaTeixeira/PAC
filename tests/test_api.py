@@ -12,7 +12,6 @@ from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
-from paco.qc.log import log_entries
 
 from masw.api.main import app
 from masw.io import history
@@ -176,19 +175,19 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     assert section["positions"] == [2.5, 5.5, 8.5]
 
 
-def test_a_run_the_assistant_writes_is_refused_saying_so(
+def test_a_run_another_program_writes_is_refused_saying_so(
     run: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(history, "WAIT_S", 0.0)
     box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M2"}
     held, release = threading.Event(), threading.Event()
 
-    def assistant() -> None:
-        with run_lock(output_folder(run), "PACo (pick)"):
+    def writer() -> None:
+        with run_lock(output_folder(run), "a script"):
             held.set()
             release.wait(timeout=60)
 
-    thread = threading.Thread(target=assistant)
+    thread = threading.Thread(target=writer)
     thread.start()
     assert held.wait(timeout=10)
     try:
@@ -199,7 +198,7 @@ def test_a_run_the_assistant_writes_is_refused_saying_so(
 
     # Nothing saved; the page told who writes the run.
     assert refused.status_code == 409
-    assert "being written by PACo (pick)" in refused.json()["detail"]
+    assert "being written by a script" in refused.json()["detail"]
     image = client.get(f"/dispersion_images/{run}/8.5").json()
     assert "M2" not in [one["label"] for one in image["curves"]]
 
@@ -348,8 +347,8 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
 
 
 def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
-    # After the inversion above: 2.5 and 5.5 inverted with M0. 2.5 as the assistant leaves a
-    # window it retried: an attempt archived, its lines in the QC log, a file of its own.
+    # After the inversion above: 2.5 and 5.5 inverted with M0. 2.5 as an older run's window
+    # retried: an attempt archived (sigpipe's attempts/<n>_<stage>/), a file of its own.
     run_folder = output_folder(run)
     window = run_folder / "xmid_2.50"
     archive = window / "attempts" / "1_inversion"
@@ -358,18 +357,6 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     (window / "SeismicInversion_Model_0000_old.csv").write_text(
         "an older run's model", encoding="utf-8"
     )
-    line: dict[str, Any] = {
-        "parameters": {},
-        "started_at": "2026-09-26T18:40:12Z",
-        "status": "succeeded",
-    }
-    lines = [
-        {"unit": "xmid_2.50", "stage": "inversion", "attempt": 1, "triggered_by": "initial"},
-        {"unit": "xmid_2.50", "stage": "inversion", "attempt": 2, "triggered_by": "G5:steps"},
-        {"unit": "xmid_5.50", "stage": "inversion", "attempt": 1, "triggered_by": "initial"},
-    ]
-    log = run_folder / "qc_log.jsonl"
-    log.write_text("".join(json.dumps(line | one) + "\n" for one in lines), encoding="utf-8")
     config = {
         "folder": run,
         "positions": [2.5],
@@ -380,27 +367,19 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
 
     assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
 
-    # Inverted again by hand: the window's earlier attempts gone, its lines in the log with them
-    # (5.5's kept), no older file beside the new ones; its card, by hand.
+    # Inverted again by hand: the window's earlier attempts gone, no older file beside the new
+    # ones; its card, the new inversion's.
     assert not (window / "attempts").exists()
     assert not (window / "SeismicInversion_Model_0000_old.csv").exists()
     assert (window / "SeismicInversion_Samples_0000.npz").exists()
-    assert [one["unit"] for one in log_entries(run_folder) if "attempt" in one] == ["xmid_5.50"]
-    # Set aside, not deleted, in one folder: the models it replaced, the earlier attempt's, and
-    # their lines behind a reset.
+    # Set aside, not deleted, in one folder: the models it replaced and the earlier attempt's.
     (aside,) = [
         one for one in (window / REPLACED_FOLDER).iterdir() if one.name.endswith("_inversion")
     ]
     assert (aside / "SeismicInversion_Model_0000_old.csv").exists()
     assert (aside / "attempts" / "1_inversion" / "SeismicInversion_Samples_0000.npz").exists()
-    assert len(log.read_text(encoding="utf-8").splitlines()) == len(lines) + 1
     card = client.get(f"/quality/inversion/card/{run}/2.5").json()
-    assert any(one["text"] == "Inverted by the user." for one in card["sentences"])
-    # What was done: the user's inversion now, measured against the agent's limits as no check
-    # judged it; those it replaced, the agent's too, left out.
-    (inverted, measured) = [(one["title"], one["by"], one["how"]["label"]) for one in card["steps"]]
-    assert inverted == ("Inverted", "you", "MCMC")
-    assert measured[1:] == ("checks", "measured")
+    assert card["inverted"] is True and card["parameters"]["n_iterations"] == 1_000
     section = run_folder / "SeismicInversion_VelocitySection_0000.png"
     assert section.exists()
 
@@ -416,7 +395,6 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     assert (window / "DispersionCurves_0000.csv").exists()
     status = client.get(f"/inversion/status/{run}").json()
     assert [one["has_result"] for one in status] == [False, True, False]
-    log.unlink()
 
 
 def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:

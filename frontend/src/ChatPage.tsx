@@ -7,10 +7,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
 import { API } from "./api";
 import {
-  ArrowRightIcon,
   CheckIcon,
   ChevronIcon,
   CrossIcon,
@@ -26,31 +24,19 @@ import { complete, useSettingsPopup, type AssistantSettings } from "./components
 import { usePageTitle } from "./components/pageTitle";
 import "./ChatPage.css";
 
-// PACo's agent, in PAC's process (GET /agent/status says whether it can run, and if not why):
-// in its workflow or autonomous mode, as the assistant's settings say.
-type Mode = "workflow" | "autonomous";
-
+// PACo's agent, in PAC's process (GET /agent/status says whether it can run, and if not why).
 interface AgentStatus {
   available: boolean;
   reason: string | null;
   model: string | null;
-  mode?: Mode | null;
 }
 
-const MODE_NAMES: Record<Mode, string> = { workflow: "Workflow", autonomous: "Autonomous" };
 // How long the check of the agent may take, in seconds, as the backend's (CHECK_S): the badge
 // counts it down.
 const CHECK_S = 60;
 // What a conversation cleared under the page says: the settings changed elsewhere.
 const CLEARED =
   "The agent's settings changed: the conversations were cleared. Your next message starts a new one.";
-
-// A run an answer worked on, and what it did there, in order.
-interface RunResult {
-  run_id: string;
-  folder: string; // <profile>/<run_id>, as PAC's pages name a run
-  stages: ("processing" | "picking" | "inversion" | "petro")[];
-}
 
 // The model's tokens: read (cached: from its provider's cache) and written.
 interface Tokens {
@@ -63,10 +49,7 @@ interface ChatEvent {
   index: number;
   kind: "user" | "step" | "answer" | "error" | "stopped";
   text: string;
-  // An answer's: the runs it worked on, how long it took, and the model's tokens for it.
-  results?: RunResult[];
-  seconds?: number | null;
-  tokens?: Tokens | null;
+  tokens?: Tokens | null; // an answer's: the model's tokens for it
 }
 
 interface EventsOut {
@@ -117,15 +100,12 @@ function when(iso: string): string {
     : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
-// A tool call the agent made. PACo reports it as "-> name(arguments)", followed by
-// " refused: why" when PAC's host refused it; a line "failed: why" follows a call that failed,
-// and "<- name: what it did" one that changed the study.
+// A tool call the agent made. PACo's loop reports it as "-> name(arguments)", followed by
+// " refused: why" when it left the call unmade; a line "failed: why" follows a call that failed.
 interface Step {
   tool: string;
-  args: Record<string, unknown>;
   state: "done" | "refused" | "failed";
   note: string | null;
-  outcome: string | null;
 }
 
 // Steps that read the same, merged: how many, and the latest of them.
@@ -140,114 +120,33 @@ interface Turn {
   question: string | null;
   steps: Step[];
   answer: string | null;
-  results: RunResult[];
-  seconds: number | null;
   tokens: Tokens | null;
   error: string | null;
   stopped: string | null;
 }
 
-// A running tool's progress, e.g. "run_processing: 3 of 4 windows".
+// A running tool's progress, as PACo reports it: "<tool>: 3 of 4 windows".
 interface Progress {
   tool: string;
   text: string;
   fraction: number | null;
 }
 
-// Requests to start from, as each mode takes them.
-const EXAMPLES: Record<Mode, string[]> = {
-  workflow: [
-    "Which profiles can I process?",
-    "Process active_test_profile and give me its dispersion curves.",
-    "Process active_test_profile and invert it: I want its velocity section.",
-    "Process active_test_profile and give me the soil types and the water table.",
-  ],
-  autonomous: [
-    "Process active_test_profile and give me its dispersion curves.",
-    "Process passive_test_profile and give me its dispersion curves, as deep as the data allow.",
-    "Process active_test_profile and invert it: I want its velocity section.",
-    "Process active_test_profile and give me the soil types and the water table.",
-  ],
-};
+// Questions to start from.
+const EXAMPLES = [
+  "How do I choose the window length of an active line?",
+  "What is the difference between passive and passive-active processing?",
+  "Which page do I use to pick the dispersion curves?",
+  "How deep can a Vs profile go from its dispersion curve?",
+];
 
 const CALL = /^-> (\w+)\((.*)\)(?: refused: (.*))?$/s;
-const OUTCOME = /^<- (\w+): (.*)$/s;
 
-// Each tool's step when done, under way, and failed or refused; {name} stands for one of the
-// call's arguments.
-const LABELS: Record<string, [string, string, string]> = {
-  list_profiles: [
-    "Listed the profiles",
-    "Listing the profiles",
-    "List the profiles",
-  ],
-  inspect_profile: [
-    "Inspected {profile}",
-    "Inspecting {profile}",
-    "Inspect {profile}",
-  ],
-  preset_settings: [
-    "Read the processing settings",
-    "Reading the processing settings",
-    "Read the processing settings",
-  ],
-  run_processing: [
-    "Processed {profile}",
-    "Processing {profile}",
-    "Process {profile}",
-  ],
-  pick: ["Picked the curves", "Picking the curves", "Pick the curves"],
-  inversion_settings: [
-    "Read the inversion settings",
-    "Reading the inversion settings",
-    "Read the inversion settings",
-  ],
-  invert: [
-    "Started the inversion",
-    "Starting the inversion",
-    "Start the inversion",
-  ],
-  job_status: [
-    "Followed the inversion",
-    "Following the inversion",
-    "Follow the inversion",
-  ],
-  petro_models: [
-    "Compared the Silex models",
-    "Comparing the Silex models",
-    "Compare the Silex models",
-  ],
-  invert_petro: [
-    "Ran the petrophysical inversion",
-    "Running the petrophysical inversion",
-    "Run the petrophysical inversion",
-  ],
-  redo: ["Redid the {stage}", "Redoing the {stage}", "Redo the {stage}"],
-  inspect: ["Looked up the {what}", "Looking up the {what}", "Look up the {what}"],
-  // The former autonomous mode's own tools, for the conversations it left.
-  survey: ["Surveyed {profile}", "Surveying {profile}", "Survey {profile}"],
-  search: ["Searched the grid", "Searching the grid", "Search the grid"],
-  observe: ["Read the checks", "Reading the checks", "Read the checks"],
-  look: ["Looked at the {what}", "Looking at the {what}", "Look at the {what}"],
-  advise: ["Asked PACo about the {topic}", "Asking PACo about the {topic}", "Ask PACo about the {topic}"],
-  try_settings: ["Tried settings", "Trying settings", "Try settings"],
-  commit: ["Committed the line", "Committing the line", "Commit the line"],
-  decide: ["Decided", "Deciding", "Decide"],
-  freeze: ["Froze the curves", "Freezing the curves", "Freeze the curves"],
-  journal: ["Kept the journal", "Keeping the journal", "Keep the journal"],
-};
-
-// Why PACo's host left a call unmade, in the user's words.
+// Why PACo's loop left a call unmade, in the user's words.
 const NOT_RUN: Record<string, string> = {
-  "the user chooses first": "waiting for your choice",
-  "outside the scope": "your message did not ask for it",
   "made already": "made already in this answer",
   "the same call just failed": "it had just failed",
 };
-
-// PACo's answer lists, last, the parameters the stages ran with, the settings the gates changed
-// and the user's settings kept as given, each under its title line.
-const LISTS = ["Parameters used", "Settings the gates changed", "Settings kept as you gave them"];
 
 async function detail(res: Response): Promise<string> {
   const body = await res.json().catch(() => null);
@@ -577,7 +476,7 @@ export default function ChatPage() {
             <div>
               <h1>AI agent</h1>
               <p className="page-sub">
-                Ask PACo to process, pick and invert your profiles
+                Ask PACo about MASW and how PAC does each step
               </p>
             </div>
           </div>
@@ -702,7 +601,7 @@ export default function ChatPage() {
           </div>
         )}
         {status?.available && turns.length === 0 && (
-          <Welcome onPick={start} mode={status.mode ?? "workflow"} />
+          <Welcome onPick={start} />
         )}
         {turns.map((turn, i) => (
           <TurnView
@@ -736,7 +635,7 @@ export default function ChatPage() {
                   void send();
                 }
               }}
-              placeholder="Ask PACo to process a profile, pick its curves or invert them…"
+              placeholder="Ask PACo about MASW or PAC's pages…"
               aria-label="Your request"
             />
             {busy ? (
@@ -748,7 +647,7 @@ export default function ChatPage() {
                 data-tip={
                   stopping
                     ? "Stopping…"
-                    : "Stop now\nThe answer and the runs it started\nWhat finished is kept"
+                    : "Stop now\nThe answer, and all it started\nWhat finished is kept"
                 }
               >
                 {stopping ? (
@@ -778,7 +677,7 @@ export default function ChatPage() {
   );
 }
 
-// The assistant's state, its mode and model: a click opens its settings.
+// The assistant's state and its model: a click opens its settings.
 function StatusBadge({
   status,
   left,
@@ -789,25 +688,13 @@ function StatusBadge({
   onClick: () => void;
 }) {
   const ready = status?.available === true;
-  const mode = status?.mode ? `${MODE_NAMES[status.mode]} · ` : "";
-  const label =
-    status === null
-      ? `Checking… ${left} s`
-      : ready
-        ? `${mode}${status.model ?? "Ready"}`
-        : "Unavailable";
-  const said =
-    ready && status?.mode === "autonomous"
-      ? "Autonomous mode: the workflow, then a bounded agent checks every pick and reworks the flagged stretches\n"
-      : ready && status?.mode === "workflow"
-        ? "Workflow mode: PACo guides the model\n"
-        : "";
+  const label = status === null ? `Checking… ${left} s` : ready ? (status.model ?? "Ready") : "Unavailable";
   return (
     <button
       type="button"
       className="chat-status"
       aria-haspopup="dialog"
-      data-tip={`${said}Click for the agent's settings`}
+      data-tip="Click for the agent's settings"
       onClick={onClick}
     >
       <span className={ready ? "chat-status-dot ready" : "chat-status-dot"} />
@@ -817,24 +704,18 @@ function StatusBadge({
   );
 }
 
-function Welcome({
-  onPick,
-  mode,
-}: {
-  onPick: (example: string) => void;
-  mode: Mode;
-}) {
+function Welcome({ onPick }: { onPick: (example: string) => void }) {
   return (
     <div className="chat-welcome">
       <div className="chat-welcome-icon">
         <SparklesIcon size={26} />
       </div>
-      <h2 className="chat-welcome-title">What should PACo do?</h2>
+      <h2 className="chat-welcome-title">What would you like to know?</h2>
       <p className="chat-welcome-text">
         Ask in plain words, or start from one of these.
       </p>
       <div className="chat-chips">
-        {EXAMPLES[mode].map((example) => (
+        {EXAMPLES.map((example) => (
           <button
             key={example}
             className="chat-chip"
@@ -861,8 +742,6 @@ function TurnView({
   unfolded: boolean;
   onToggle: () => void;
 }) {
-  const [answer, lists] =
-    turn.answer === null ? ["", []] : splitLists(turn.answer);
   const count = turn.steps.length;
   const last = turn.steps[count - 1];
   // While the agent works, its latest call is under way; after a refused or failed one, it is
@@ -919,25 +798,7 @@ function TurnView({
       )}
       {turn.answer !== null && (
         <div className="chat-answer" data-kind="answer">
-          <Markdown text={answer} />
-          {lists.map((list) => (
-            <div
-              key={list.title}
-              className={
-                list.title === LISTS[0]
-                  ? "chat-changes chat-used"
-                  : "chat-changes"
-              }
-            >
-              <div className="chat-changes-title">{list.title}</div>
-              <ul>
-                {list.items.map((item, i) => (
-                  <li key={i}>{inline(item, `${list.title}-${i}`)}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          <RunLinks results={turn.results} seconds={turn.seconds} />
+          <Markdown text={turn.answer} />
           {turn.tokens && (
             <p className="chat-tokens" data-tip="The model's tokens for this answer: read (cached: from its provider's cache) and written">
               {tokensSaid(turn.tokens)}
@@ -973,64 +834,6 @@ function tokensSaid(tokens: Tokens): string {
   return `${counted(tokens.prompt)} tokens in${cached}, ${counted(tokens.completion)} out`;
 }
 
-/** How long an answer took: "3 min 12 s". */
-function took(seconds: number): string {
-  const whole = Math.round(seconds);
-  const minutes = Math.floor(whole / 60);
-  return minutes ? `${minutes} min ${whole % 60} s` : `${whole} s`;
-}
-
-/** The runs an answer worked on, each where PAC shows what was done, as the computing and
- * inversion pages link it; and how long the answer took. */
-function RunLinks({
-  results,
-  seconds,
-}: {
-  results: RunResult[];
-  seconds: number | null;
-}) {
-  if (results.length === 0) return null;
-  return (
-    <div className="chat-runs">
-      {results.map((result, i) => {
-        const run = encodeURIComponent(result.folder);
-        const did = new Set(result.stages);
-        const curves = did.has("processing") || did.has("picking");
-        return (
-          <div key={result.folder} className="chat-run">
-            <span className="chat-run-name">{result.folder}</span>
-            {i === 0 && seconds !== null && (
-              <span className="chat-run-time">{took(seconds)}</span>
-            )}
-            <span className="run-next">
-              {curves && (
-                <Link to={`/dispersion_picking?run=${run}`}>
-                  Pick the curves <ArrowRightIcon size={13} />
-                </Link>
-              )}
-              {curves && (
-                <Link to={`/visualization?run=${run}&tab=dispersion`}>
-                  Review <ArrowRightIcon size={13} />
-                </Link>
-              )}
-              {did.has("inversion") && (
-                <Link to={`/visualization?run=${run}&tab=inversion`}>
-                  See the models <ArrowRightIcon size={13} />
-                </Link>
-              )}
-              {did.has("petro") && (
-                <Link to={`/visualization?run=${run}&tab=petro`}>
-                  See the soils <ArrowRightIcon size={13} />
-                </Link>
-              )}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function StepRow({
   step,
   count,
@@ -1056,11 +859,8 @@ function StepRow({
     >
       <span className="chat-step-icon">{icon}</span>
       <span>
-        {stepLabel(step, underWay)}
+        {step.tool}
         {count > 1 && <span className="chat-step-count"> ×{count}</span>}
-        {step.outcome && !underWay && (
-          <span className="chat-step-outcome">: {step.outcome}</span>
-        )}
         {progress && (
           <span className="chat-step-progress"> · {progress.text}</span>
         )}
@@ -1090,8 +890,6 @@ function turnsOf(events: ChatEvent[]): Turn[] {
         question: event.kind === "user" ? event.text : null,
         steps: [],
         answer: null,
-        results: [],
-        seconds: null,
         tokens: null,
         error: null,
         stopped: null,
@@ -1102,26 +900,14 @@ function turnsOf(events: ChatEvent[]): Turn[] {
     if (event.kind === "step") {
       const call = CALL.exec(event.text);
       const last = turn.steps[turn.steps.length - 1];
-      const outcome = OUTCOME.exec(event.text);
       if (call) {
-        turn.steps.push({
-          tool: call[1],
-          args: parseArgs(call[2]),
-          state: call[3] ? "refused" : "done",
-          note: call[3] ?? null,
-          outcome: null,
-        });
-      } else if (outcome) {
-        const made = turn.steps.findLast((step) => step.tool === outcome[1]);
-        if (made) made.outcome = outcome[2];
+        turn.steps.push({ tool: call[1], state: call[3] ? "refused" : "done", note: call[3] ?? null });
       } else if (event.text.startsWith("failed:") && last) {
         last.state = "failed";
         last.note = event.text.slice("failed:".length).trim();
       }
     } else if (event.kind === "answer") {
       turn.answer = event.text;
-      turn.results = event.results ?? [];
-      turn.seconds = event.seconds ?? null;
       turn.tokens = event.tokens ?? null;
     } else if (event.kind === "stopped") {
       turn.stopped = event.text;
@@ -1132,43 +918,15 @@ function turnsOf(events: ChatEvent[]): Turn[] {
   return turns;
 }
 
-/** The steps that read the same merged, each with how many and the latest of them (its outcome
- * the latest said), in the order of their last call: the step under way comes last. */
+/** The steps that read the same merged, each with how many, in the order of their last call:
+ * the step under way comes last. */
 function grouped(steps: Step[]): StepGroup[] {
   const found = new Map<string, StepGroup & { at: number }>();
   steps.forEach((step, at) => {
-    const key = `${step.state}|${stepLabel(step, false)}`;
-    const before = found.get(key);
-    found.set(key, {
-      step: { ...step, outcome: step.outcome ?? before?.step.outcome ?? null },
-      count: (before?.count ?? 0) + 1,
-      at,
-    });
+    const key = `${step.state}|${step.tool}`;
+    found.set(key, { step, count: (found.get(key)?.count ?? 0) + 1, at });
   });
   return [...found.values()].sort((a, b) => a.at - b.at);
-}
-
-function parseArgs(text: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(text || "{}");
-    return typeof parsed === "object" && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function stepLabel(step: Step, underWay: boolean): string {
-  const labels = LABELS[step.tool];
-  if (!labels) return step.tool;
-  const form = underWay ? 1 : step.state === "done" ? 0 : 2;
-  return labels[form].replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = step.args[name];
-    if (typeof value !== "string" || !value)
-      return name === "profile" ? "a profile" : name === "stage" ? "stage" : "data";
-    return name === "profile" ? value : value.replaceAll("_", " ");
-  });
 }
 
 function progressOf(progress: string | null): Progress | null {
@@ -1181,32 +939,6 @@ function progressOf(progress: string | null): Progress | null {
       ? Math.min(1, Number(count[1]) / Number(count[2]))
       : null;
   return { tool, text, fraction };
-}
-
-interface AnswerList {
-  title: string;
-  items: string[];
-}
-
-// The answer, and the host's lists after it, in the order they come.
-function splitLists(answer: string): [string, AnswerList[]] {
-  const found = LISTS.map((title) => ({
-    title,
-    at: answer.lastIndexOf(`\n${title}:\n`),
-  }))
-    .filter((list) => list.at >= 0)
-    .sort((a, b) => a.at - b.at);
-  if (found.length === 0) return [answer, []];
-  const lists = found.map(({ title, at }, i) => {
-    const end = i + 1 < found.length ? found[i + 1].at : answer.length;
-    const items = answer
-      .slice(at + title.length + 3, end)
-      .split("\n")
-      .map((line) => line.replace(/^\s*[-*]\s+/, "").trim())
-      .filter(Boolean);
-    return { title, items };
-  });
-  return [answer.slice(0, found[0].at).trimEnd(), lists];
 }
 
 // The model writes Markdown: bold, code, headings and lists, drawn as elements (never as HTML).

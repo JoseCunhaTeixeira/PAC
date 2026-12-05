@@ -1,5 +1,5 @@
 """The chat page: conversations with PACo's agent (masw.agent), polled like PAC's jobs; and the
-assistant's settings popup: the mode, the model and its test (masw.assistant)."""
+assistant's settings popup: its model and the model's test (masw.assistant)."""
 
 import logging
 import time
@@ -114,12 +114,10 @@ def close_session(session_id: str) -> Response:
 
 
 class TestOut(BaseModel):
-    """A connection test: whether the model answered, how long it took, whether it takes images
-    (the autonomous mode needs them), or the error."""
+    """A connection test: whether the model answered and how long it took, or the error."""
 
     ok: bool
     seconds: float | None = None
-    images: bool | None = None
     error: str | None = None
 
 
@@ -134,8 +132,6 @@ def put_settings(given: assistant.AssistantSettingsIn) -> assistant.AssistantSet
     """The assistant's settings saved and applied, once PACo takes them: refused, saying what is
     missing or wrong, otherwise; refused while an answer runs (409). Changed, they clear the
     conversations (masw.agent.save_settings); the next ones take them."""
-    if given.mode is None:
-        raise HTTPException(status_code=422, detail="Choose a mode: autonomous or workflow.")
     _model_settings(given)
     try:
         return save_settings(given)
@@ -145,8 +141,8 @@ def put_settings(given: assistant.AssistantSettingsIn) -> assistant.AssistantSet
 
 @router.post("/agent/settings/test")
 async def test_settings(given: assistant.AssistantSettingsIn) -> TestOut:
-    """One short call to the model the popup's settings name (saved or not), and whether it takes
-    images: what the popup says of the connection. A few tokens, never a figure."""
+    """One short call to the model the popup's settings name (saved or not): what the popup says
+    of the connection. A few tokens."""
     from paco.llm.chat import chat_model, tried
 
     settings = _model_settings(given)
@@ -154,14 +150,12 @@ async def test_settings(given: assistant.AssistantSettingsIn) -> TestOut:
     try:
         # Asked once, within a minute: the popup counts it down.
         with anyio.fail_after(TEST_S):
-            chat = chat_model(settings, reconnect_s=0)
-            await tried(chat)
-            images = await chat.takes_images()
+            await tried(chat_model(settings, reconnect_s=0))
     except TimeoutError:
         return TestOut(ok=False, error=f"No answer within {TEST_S:g} s.")
     except Exception as exc:  # a key refused, a model not there, a server down: said as such
         return TestOut(ok=False, error=f"{type(exc).__name__}: {exc}")
-    return TestOut(ok=True, seconds=round(time.monotonic() - started, 2), images=images)
+    return TestOut(ok=True, seconds=round(time.monotonic() - started, 2))
 
 
 def _model_settings(given: assistant.AssistantSettingsIn) -> ModelSettings:

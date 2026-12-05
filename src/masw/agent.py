@@ -1,31 +1,23 @@
-"""PACo's agent in PAC: the chat page's conversations, each an agent in this process whose tools
-are PACo's workflow's, called in-process on PAC's own folders, so that its runs are PAC's runs. In
-one of two modes, as the assistant's settings say (masw.assistant, PACO_AGENT_MODE): workflow,
-PACo's deterministic workflow, the model taking the user's requests; or autonomous, the same
-workflow with PACo's bounded agent in its picking (paco.qc.bounded): the model checks every pick
-by eye and works on the stretches the workflow flags, a referee keeping only what is better,
-within a budget a line (PACO_AGENT_BUDGET); for a model that sees images. The same model either
-way, a provider's API or the user's server (PACO_LLM_*: PACo's paco.llm).
+"""PACo's agent in PAC: the chat page's conversations, each an agent in this process on PACo's
+server (paco.server), which has no tools until the workflow's come. Its model is a provider's API
+or the user's server (PACO_LLM_*: PACo's paco.llm), as the assistant's settings say
+(masw.assistant).
 
 Without a model, with a model server that does not answer, or with a key or a model the
-provider's API refuses, `status` says what is wrong and the rest of PAC is unaffected. With
-masw.assistant, the only module of PAC that knows PACo, which it imports once a conversation
-starts."""
+provider's API refuses, `status` says what is wrong and the rest of PAC is unaffected: PACo is
+imported once a conversation starts or its model is checked."""
 
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
-import os
 import queue
-import re
 import threading
 import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal
 
 import anyio
 import anyio.from_thread
@@ -34,13 +26,11 @@ import anyio.to_thread
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from masw import assistant
-from masw.assistant import Mode, dotenv
-from masw.io.paths import INPUT_DIR, OUTPUT_DIR
+from masw.io.paths import OUTPUT_DIR
 
 if TYPE_CHECKING:
-    from mcp.server import MCPServer
-    from paco.agent import Agent, AgentSettings, ChatModel
-    from paco.llm.settings import Provider
+    from paco.agent import Agent, ChatModel
+    from paco.llm.settings import ModelSettings, Provider
     from paco.stopping import Signal
 
 logger = logging.getLogger(__name__)
@@ -53,30 +43,9 @@ ANSWERING = "An answer is running: let it finish, or stop it, then change the se
 MAX_SESSIONS = 8
 
 type EventKind = Literal["user", "step", "answer", "error", "stopped"]
-# What an answer did on a run: PAC's pages show each.
-type RunStage = Literal["processing", "picking", "inversion", "petro"]
 
 # What a stopped answer says, in the conversation.
 STOPPED = "Stopped. What had finished is kept; the rest is as it was."
-# The tools that work on a run, and what each does there (redo: by the stage it goes back to).
-RUN_STAGES: dict[str, RunStage] = {
-    "run_processing": "processing",
-    "pick": "picking",
-    "judge": "picking",
-    "invert": "inversion",
-    "job_status": "inversion",
-    "invert_petro": "petro",
-}
-# A run's id, as PACo names runs; an inversion job's id (inv-<run's form>) is none.
-RUN_ID = re.compile(r"(?<![\w-])\d{8}-\d{6}-[0-9a-f]{4}(?![\w-])")
-
-
-class RunResult(BaseModel):
-    """A run an answer worked on, and what it did there, in order."""
-
-    run_id: str
-    folder: str  # <profile>/<run_id>, as PAC's pages name a run
-    stages: tuple[RunStage, ...]
 
 
 class Tokens(BaseModel):
@@ -100,9 +69,6 @@ class Event(BaseModel):
     # The user's message, a tool call (or its failure), the answer, an error, a stop.
     kind: EventKind
     text: str
-    # An answer's: the runs it worked on, and how long it took.
-    results: tuple[RunResult, ...] = ()
-    seconds: float | None = None
     # An answer's (or a failed or stopped one's): the model's tokens for it, when it told them.
     tokens: Tokens | None = None
 
@@ -116,10 +82,8 @@ class SessionInfo(BaseModel):
     closed: bool
     started_at: datetime
     updated_at: datetime
-    # The answers ended so far (failed or stopped ones too), for the menu to show a new one,
-    # and whether the last asks the user to choose among the options a tool offered.
+    # The answers ended so far (failed or stopped ones too), for the menu to show a new one.
     answers: int = 0
-    asks: bool = False
     # The model's tokens for its answers so far, when it told them.
     tokens: Tokens | None = None
 
@@ -151,9 +115,7 @@ class AgentStatus(BaseModel):
     available: bool
     reason: str | None = None  # what is missing, and how to fix it
     model: str | None = None
-    # The mode the chat runs (workflow, autonomous), and the model's provider.
-    mode: Mode | None = None
-    provider: str | None = None
+    provider: str | None = None  # the model's
 
 
 class AgentUnavailable(RuntimeError):
@@ -165,23 +127,21 @@ class SessionBusy(RuntimeError):
 
 
 def status() -> AgentStatus:
-    """Whether the chat can run: its model set, and the model's API taking it: a model server of the user's answering, a provider's taking the
-    key and knowing the model. Asked each time the chat page opens: a key revoked since it was
-    saved is found there, before any message."""
+    """Whether the chat can run: its model set, and the model's API taking it: a model server of
+    the user's answering, a provider's taking the key and knowing the model. Asked each time the
+    chat page opens: a key revoked since it was saved is found there, before any message."""
     try:
-        _, mode, settings = snapshot()
+        _, settings = snapshot()
     except AgentUnavailable as error:
-        return AgentStatus(available=False, reason=str(error), mode=_mode())
-    return _checked(mode, settings)
+        return AgentStatus(available=False, reason=str(error))
+    return _checked(settings)
 
 
-def _checked(mode: Mode, settings: AgentSettings) -> AgentStatus:
-    """Whether a conversation can run in `mode` with the model `settings` name: a model server of
-    the user's answering, as an address the settings give a provider's API (a proxy in front of
-    it); a provider's own API taking the key and knowing the model."""
-    found = AgentStatus(
-        available=False, model=settings.llm_model, mode=mode, provider=settings.llm_provider
-    )
+def _checked(settings: ModelSettings) -> AgentStatus:
+    """Whether a conversation can run with the model `settings` name: a model server of the
+    user's answering, as an address the settings give a provider's API (a proxy in front of it);
+    a provider's own API taking the key and knowing the model."""
+    found = AgentStatus(available=False, model=settings.llm_model, provider=settings.llm_provider)
     if settings.llm_base_url:
         from paco.llm.chat import unanswered
 
@@ -241,19 +201,19 @@ def refused(provider: Provider, model: str, api_key: SecretStr, wait_s: float) -
 _changes: int = 0
 
 
-def snapshot() -> tuple[int, Mode, AgentSettings]:
+def snapshot() -> tuple[int, ModelSettings]:
     """The settings a new conversation runs with, read at once, never half of a save: the changes
-    they follow, the mode, and the model's (AgentUnavailable while the model is not set)."""
+    they follow, and the model's (AgentUnavailable while the model is not set)."""
     with assistant.LOCK:
-        return _changes, _mode(), _settings()
+        return _changes, _settings()
 
 
 def save_settings(given: assistant.AssistantSettingsIn) -> assistant.AssistantSettings:
     """`given` saved and applied (masw.assistant), while no conversation answers (SessionBusy
-    otherwise, nothing saved). When they change what PACo runs with (the mode, the model, its
-    address, its key, its context), the conversations are cleared: each deleted, its
-    transcript saved, an answer that started meanwhile stopped first; the next message starts a
-    new conversation with them. Saved unchanged, the conversations go on."""
+    otherwise, nothing saved). When they change what PACo runs with (the model, its address, its
+    key, its context), the conversations are cleared: each deleted, its transcript saved, an
+    answer that started meanwhile stopped first; the next message starts a new conversation with
+    them. Saved unchanged, the conversations go on."""
     global _changes
     with assistant.LOCK:
         if sessions.answering():
@@ -268,64 +228,23 @@ def save_settings(given: assistant.AssistantSettingsIn) -> assistant.AssistantSe
     return saved
 
 
-def _in_force() -> tuple[Mode, AgentSettings | None]:
-    """The settings PACo runs with now: the mode, and the model's (None while not set)."""
+def _in_force() -> ModelSettings | None:
+    """The model's settings PACo runs with now; None while not set."""
     try:
-        return _mode(), _settings()
+        return _settings()
     except AgentUnavailable:
-        return _mode(), None
+        return None
 
 
-def _settings() -> AgentSettings:
-    from paco.agent import AgentSettings
-    from paco.llm.settings import missing
+def _settings() -> ModelSettings:
+    from paco.llm.settings import ModelSettings, missing
 
     try:
-        return AgentSettings()  # pyright: ignore[reportCallIssue]  # from the environment
+        return ModelSettings()  # pyright: ignore[reportCallIssue]  # from the environment
     except ValidationError as error:
         raise AgentUnavailable(
             f"The agent has no model yet: choose one in its settings ({missing(error)})."
         ) from error
-
-
-def _mode() -> Mode:
-    """The mode the chat runs, as the settings say: the workflow unless set."""
-    from paco.modes import ModeSettings
-
-    try:
-        return ModeSettings().agent_mode
-    except ValidationError:
-        return "workflow"
-
-
-def _use_pacs_folders() -> None:
-    """PACo's tools read PAC's profiles and write PAC's runs; its worker processes, half the
-    machine's cores unless PACO_WORKERS says otherwise (the environment, or .env)."""
-    from paco.settings import get_settings
-
-    os.environ["PACO_INPUT_DIR"] = str(INPUT_DIR)
-    os.environ["PACO_OUTPUT_DIR"] = str(OUTPUT_DIR)
-    if "PACO_WORKERS" not in os.environ and not dotenv(("PACO_WORKERS",)):
-        os.environ["PACO_WORKERS"] = str(max(1, (os.cpu_count() or 2) // 2))
-    get_settings.cache_clear()
-
-
-def sweep() -> int:
-    """At PAC's start, what no conversation goes on with removed: a conversation is its study,
-    and none outlives PAC. Every study's working files (those a stop too abrupt to tidy left)
-    and PACo's images' cache; the studies' results kept. The bytes freed."""
-    from paco.autonomous.tools.tidy import tidy
-    from paco.autonomous.tools.trials import STUDIES, STUDY_ID, Study
-    from paco.runs import clear_image_cache
-    from paco.settings import get_settings
-
-    _use_pacs_folders()
-    freed = sum(
-        tidy(Study(folder.parent.parent.name, folder))
-        for folder in OUTPUT_DIR.glob(f"*/{STUDIES}/*")
-        if folder.is_dir() and STUDY_ID.fullmatch(folder.name)
-    )
-    return freed + clear_image_cache(get_settings())
 
 
 class Session:
@@ -334,15 +253,12 @@ class Session:
     paco.stopping), what had finished kept, nothing half-written."""
 
     def __init__(
-        self,
-        model: ChatModel | None = None,
-        mode: Mode | None = None,
-        settings: AgentSettings | None = None,
+        self, model: ChatModel | None = None, settings: ModelSettings | None = None
     ) -> None:
         self.id = uuid.uuid4().hex
-        # The mode and the model it runs with, for its whole life: the settings when it was made
-        # (masw.agent.snapshot); a change of them clears it (save_settings).
-        self.mode: Mode = mode or _mode()
+        # The model it runs with, for its whole life: the settings when it was made
+        # (masw.agent.snapshot), a change of them clearing it (save_settings); none for a
+        # scripted `model`.
         self._settings = settings
         self.events: list[Event] = []
         self.busy = False
@@ -350,7 +266,6 @@ class Session:
         self.progress: str | None = None  # the running tool's latest progress, while busy
         self.closed = False
         self.answers = 0  # the answers ended so far
-        self.asks = False  # the last one asks the user to choose
         self.tokens: Tokens | None = None  # the model's, for those answers
         self.started_at = self.updated_at = datetime.now(UTC)
         self._model = model
@@ -388,7 +303,6 @@ class Session:
                 started_at=self.started_at,
                 updated_at=self.updated_at,
                 answers=self.answers,
-                asks=self.asks,
                 tokens=self.tokens,
             )
 
@@ -413,29 +327,12 @@ class Session:
         self._questions.put(None)
 
     def wait(self, seconds: float) -> bool:
-        """Whether the conversation ended (its transcript saved, its study tidied) within
-        `seconds`."""
+        """Whether the conversation ended (its transcript saved) within `seconds`."""
         self._thread.join(seconds)
         return not self._thread.is_alive()
 
-    def _add(
-        self,
-        kind: EventKind,
-        text: str,
-        results: tuple[RunResult, ...] = (),
-        seconds: float | None = None,
-        tokens: Tokens | None = None,
-    ) -> None:
-        self.events.append(
-            Event(
-                index=len(self.events),
-                kind=kind,
-                text=text,
-                results=results,
-                seconds=seconds,
-                tokens=tokens,
-            )
-        )
+    def _add(self, kind: EventKind, text: str, tokens: Tokens | None = None) -> None:
+        self.events.append(Event(index=len(self.events), kind=kind, text=text, tokens=tokens))
         self.updated_at = datetime.now(UTC)
 
     def _on_event(self, line: str) -> None:
@@ -448,23 +345,14 @@ class Session:
             else:
                 self._add("step", text)
 
-    def _finish(
-        self,
-        kind: EventKind,
-        text: str,
-        results: tuple[RunResult, ...] = (),
-        seconds: float | None = None,
-        asks: bool = False,
-        tokens: Tokens | None = None,
-    ) -> None:
-        """The answer ended (`kind`: answered, failed or stopped); `asks` when it asks the user
-        to choose among the options a tool offered; `tokens`, the model's for it."""
+    def _finish(self, kind: EventKind, text: str, tokens: Tokens | None = None) -> None:
+        """The answer ended (`kind`: answered, failed or stopped); `tokens`, the model's for
+        it."""
         with self._lock:
-            self._add(kind, text, results, seconds, tokens)
+            self._add(kind, text, tokens)
             if tokens is not None:
                 self.tokens = tokens if self.tokens is None else self.tokens + tokens
             self.answers += 1
-            self.asks = asks
             self.busy = False
             self.stopping = False
             self.progress = None
@@ -474,41 +362,37 @@ class Session:
 
     async def _converse(self) -> None:
         from mcp import Client
-        from paco import stopping
         from paco.agent import Agent, Limits, save_transcript
-        from paco.agent.record import ToolStep
-        from paco.llm.chat import blind, chat_model
+        from paco.llm.chat import chat_model
+        from paco.server import server
+        from paco.stopping import SIGNAL, Signal
 
         agent: Agent | None = None
         name = "scripted"
         try:
             settings = (self._settings or _settings()) if self._model is None else None
+            model: ChatModel
             if settings is not None:
                 name = settings.llm_model
-                chat = chat_model(settings)
-                # The autonomous mode's bounded agent checks every pick by eye: no model blind.
-                if self.mode == "autonomous" and (said := await blind(chat)) is not None:
-                    raise AgentUnavailable(said)
-                model: ChatModel = chat
+                model = chat_model(settings)
             else:
                 assert self._model is not None
                 model = self._model
-            _use_pacs_folders()
-            # PACo's stop for this conversation, set before its tools' server starts: their
-            # calls, run by the server's tasks, inherit it.
-            signal = stopping.Signal()
-            stopping.SIGNAL.set(signal)
+            # PACo's stop for this conversation, set before its server starts: the calls its
+            # tasks run inherit it.
+            signal = Signal()
+            SIGNAL.set(signal)
             with self._lock:
                 self._signal = signal
                 self._loop = anyio.lowlevel.current_token()
-            async with Client(_tools_server()) as tools:
+            async with Client(server) as tools:
                 limits = Limits.of(settings) if settings is not None else None
                 agent = await Agent.start(tools, model, on_event=self._on_event, limits=limits)
                 while (question := await anyio.to_thread.run_sync(self._questions.get)) is not None:
                     signal.renew()
                     answer: str | None = None
                     failed: Exception | None = None
-                    first, started = len(agent.steps), time.monotonic()
+                    first = len(agent.steps)
                     with anyio.CancelScope() as scope:
                         with self._lock:
                             self._scope = scope
@@ -524,23 +408,11 @@ class Session:
                         self._scope = None
                     spent = _tokens(agent.steps[first:])
                     if failed is not None:
-                        self._finish("error", f"{type(failed).__name__}: {failed}", tokens=spent)
+                        self._finish("error", f"{type(failed).__name__}: {failed}", spent)
                     elif answer is None:
-                        self._finish("stopped", STOPPED, tokens=spent)
+                        self._finish("stopped", STOPPED, spent)
                     else:
-                        done = [
-                            (step.name, step.arguments, step.result)
-                            for step in agent.steps[first:]
-                            if isinstance(step, ToolStep) and step.called and not step.is_error
-                        ]
-                        self._finish(
-                            "answer",
-                            answer,
-                            run_results(done),
-                            time.monotonic() - started,
-                            asks=bool(agent.offers),
-                            tokens=spent,
-                        )
+                        self._finish("answer", answer, spent)
         except AgentUnavailable as error:
             self._finish("error", str(error))
         except Exception as error:
@@ -554,16 +426,6 @@ class Session:
                     save_transcript(agent.transcript(name), LOG_DIR)
                 except Exception:
                     logger.exception("Could not save the conversation of session %s", self.id)
-            # Only the results stay after a session: its study's working files removed and,
-            # while no other conversation answers, PACo's images' cache emptied.
-            try:
-                if not sessions.answering():
-                    from paco.runs import clear_image_cache
-                    from paco.settings import get_settings
-
-                    clear_image_cache(get_settings())
-            except Exception:
-                logger.exception("Could not tidy after session %s", self.id)
 
 
 def _tokens(steps: Sequence[object]) -> Tokens | None:
@@ -581,39 +443,29 @@ def _tokens(steps: Sequence[object]) -> Tokens | None:
     )
 
 
-def _tools_server() -> MCPServer:
-    """The tools' server, the workflow's in either mode: the autonomous mode's bounded agent
-    works inside its picking."""
-    from paco import server
-
-    return server.server
-
-
 class Sessions:
     def __init__(self) -> None:
         self._sessions: dict[str, Session] = {}
         self._lock = threading.Lock()
 
-    def create(self, model: ChatModel | None = None, mode: Mode | None = None) -> Session:
-        """A new conversation, with the settings read at once (in the mode `mode` names, the
-        settings' when none); raises AgentUnavailable, with the reason, when the chat cannot run
-        (a scripted `model` needs no model server). Made while the settings changed, it is made
-        again, with them."""
-        session, changes = self._made(model, mode)
+    def create(self, model: ChatModel | None = None) -> Session:
+        """A new conversation, with the settings read at once; raises AgentUnavailable, with the
+        reason, when the chat cannot run (a scripted `model` needs no model server). Made while
+        the settings changed, it is made again, with them."""
+        session, changes = self._made(model)
         if changes != _changes:
             self.close(session.id)
-            session, _ = self._made(model, mode)
+            session, _ = self._made(model)
         return session
 
-    def _made(self, model: ChatModel | None, mode: Mode | None) -> tuple[Session, int]:
+    def _made(self, model: ChatModel | None) -> tuple[Session, int]:
         """A new conversation, kept, and the changes of the settings it follows."""
         changes, settings = _changes, None
         if model is None:
-            changes, chosen, settings = snapshot()
-            mode = mode or chosen
-            if not (found := _checked(mode, settings)).available:
+            changes, settings = snapshot()
+            if not (found := _checked(settings)).available:
                 raise AgentUnavailable(found.reason or "The agent is not available.")
-        session = Session(model, mode, settings)
+        session = Session(model, settings)
         with self._lock:
             idle = [one for one in self._sessions.values() if not one.busy]
             while len(self._sessions) >= MAX_SESSIONS and idle:
@@ -646,8 +498,7 @@ class Sessions:
 
     def shut(self, seconds: float) -> list[str]:
         """Every conversation closed as PAC stops, each one's end waited for, `seconds` at most
-        in all: its transcript saved, its study's working files removed, PACo's images' cache
-        emptied. Those that did not end in time, by id."""
+        in all: its transcript saved. Those that did not end in time, by id."""
         with self._lock:
             found = list(self._sessions.values())
             self._sessions.clear()
@@ -670,41 +521,3 @@ class Sessions:
 
 
 sessions = Sessions()
-
-
-def run_results(calls: Sequence[tuple[str, str, str]]) -> tuple[RunResult, ...]:
-    """The runs the tool calls of an answer worked on, each call its name, arguments and
-    result: those of a tool that works on a run, its result naming it; with what each did."""
-    done: dict[str, list[RunStage]] = {}
-    for name, arguments, result in calls:
-        stage = RUN_STAGES.get(name)
-        if name == "redo":
-            asked = _json(arguments)
-            stage = "inversion" if asked.get("stage") == "inversion" else "picking"
-        run_id = _json(result).get("run_id")
-        if stage is None or not isinstance(run_id, str):
-            continue
-        stages = done.setdefault(run_id, [])
-        if stage not in stages:
-            stages.append(stage)
-    return _found(done)
-
-
-def _found(done: dict[str, list[RunStage]]) -> tuple[RunResult, ...]:
-    """The runs of `done` found in PAC's output folder, with their stages."""
-    results: list[RunResult] = []
-    for run_id, stages in done.items():
-        found = sorted(OUTPUT_DIR.glob(f"*/{run_id}/run.json"))
-        if found:
-            folder = f"{found[0].parent.parent.name}/{run_id}"
-            results.append(RunResult(run_id=run_id, folder=folder, stages=tuple(stages)))
-    return tuple(results)
-
-
-def _json(text: str) -> dict[str, object]:
-    """`text` as a JSON object; empty when it is none."""
-    try:
-        value: object = json.loads(text or "{}")
-    except json.JSONDecodeError:
-        return {}
-    return cast(dict[str, object], value) if isinstance(value, dict) else {}

@@ -44,29 +44,27 @@ import {
 import { useStoredState } from "./components/stored";
 import { judged, railItems, useReceivers, useStageStates, xmidKey } from "./components/railStates";
 import { num } from "./components/viz/format";
-import { HowTag, OriginTag } from "./components/viz/ui";
+import type { PartState } from "./components/viz/types";
 
 const LABEL_PATTERN = /^[A-Z]{1,3}[0-9]+$/;
-// The rail's parts' states in words, in the legend's order: a window's image's (G2), its
-// curve's (G3, G4; or by hand).
+// The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
+// its measures against their limits, or by hand).
 const IMAGE_TONES: [RailTone, string][] = [
-  ["pass", "passed, or within the agent's limits"],
-  ["note", "beyond the agent's limits"],
-  ["warn", "flagged"],
-  ["fail", "rejected"],
+  ["pass", "within limits"],
+  ["note", "beyond limits"],
   ["none", "not made"],
 ];
 const CURVE_TONES: [RailTone, string][] = [
-  ["pass", "passed, or within the agent's limits"],
-  ["note", "beyond the agent's limits"],
-  ["warn", "flagged"],
-  ["fail", "rejected"],
-  ["auto", "not checked"],
+  ["pass", "within limits"],
+  ["note", "beyond limits"],
+  ["auto", "not measured"],
   ["hand", "picked by hand"],
   ["none", "not picked"],
 ];
+// How a curve was picked, its badge.
+const PICKED = { auto: "Automatic", hand: "By hand" } as const;
 const LABEL_PARTS = /^([A-Z]{1,3})([0-9]+)$/;
-// The line of the checks' hover naming the modes picked, which the page says as the picks are now.
+// The line of the hover naming the modes picked, which the page says as the picks are now.
 const MODES_LINE = /^\d+ modes? picked: /;
 
 function sanitizeLabel(raw: string): string {
@@ -397,23 +395,19 @@ export default function DispersionPickingPage() {
 
   const picked = positionPicks.filter((position) => position.labels.length > 0);
   // Each window's curve, as its picks are now: by hand the user's, an automatic one by its
-  // checks' verdict, none without a curve; and, the assistant having checked the images, its
-  // image apart, above (as Visualization's line); the hover as Visualization's.
+  // measures against their limits, none without a curve; and, its image measured, its image
+  // apart, above (as Visualization's line); the hover as Visualization's.
   const cells: RailCell[] = positionPicks.map((position) => {
     const state = states.get(xmidKey(position.xmid));
-    const verdict = judged(state);
+    const whole = judged(state);
     const hasCurve = position.labels.length > 0;
     const hand = hasCurve && position.picked_by === "hand";
-    const checked = state?.parts?.at(-1);
-    const curve: RailTone = !hasCurve
-      ? "none"
-      : hand
-        ? "hand"
-        : checked === "pass" || checked === "note" || checked === "warn" || checked === "fail"
-          ? checked
-          : "auto";
-    const image = state?.parts && state.parts.length > 1 ? state.parts[0] : undefined;
-    const tone: RailTone = image === undefined ? curve : hand ? "hand" : (verdict ?? curve);
+    // A part's state against its limits, else none.
+    const limits = (part: PartState | undefined) => (part === "pass" || part === "note" ? part : undefined);
+    const curve: RailTone = !hasCurve ? "none" : hand ? "hand" : (limits(state?.parts.at(-1)) ?? "auto");
+    const image: RailTone | undefined =
+      state && state.parts.length > 1 ? (limits(state.parts[0]) ?? "none") : undefined;
+    const tone: RailTone = image === undefined ? curve : hand ? "hand" : (whole ?? curve);
     // The hover as Visualization's (its image, then its curve, apart), its curve and its modes
     // as the picks are now.
     const lines = state
@@ -436,7 +430,7 @@ export default function DispersionPickingPage() {
       xmid: position.xmid,
       tone,
       title: lines.join("\n"),
-      parts: image === undefined ? undefined : [image === "hand" ? "none" : image, curve],
+      parts: image === undefined ? undefined : [image, curve],
       modes: position.labels,
     };
   });
@@ -638,10 +632,11 @@ export default function DispersionPickingPage() {
                         <span className="faint">
                           {curve.fs.length} point{curve.fs.length === 1 ? "" : "s"}
                         </span>
-                        {curve.made && (
+                        {curve.picked_by && (
                           <span className="curve-made">
-                            <OriginTag origin={curve.made.by} />
-                            {curve.made.how && <HowTag how={curve.made.how} />}
+                            <span className={`viz-origin ${curve.picked_by === "hand" ? "you" : "default"}`}>
+                              {PICKED[curve.picked_by]}
+                            </span>
                           </span>
                         )}
                         <button
