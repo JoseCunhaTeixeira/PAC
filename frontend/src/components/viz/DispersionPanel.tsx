@@ -12,7 +12,7 @@ import { vizPalette } from "./palette";
 import { UnitCard } from "./panel";
 import { Normalization, SavedSpectrum } from "./RecordsPanel";
 import { runFigures, useRunFigures } from "./runFigures";
-import type { DispersionCard, Overview, WindowSources } from "./types";
+import type { Card as WindowCard, Overview, WindowSources } from "./types";
 import { Empty, ErrorBox, PlotHead, SavedFigures, Skeleton } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson, useShownUnit } from "./useJson";
@@ -168,7 +168,7 @@ export function DispersionPanel({
   onSelect: (key: string) => void;
 }) {
   const xmid = selected ? xmidOf(selected) : null;
-  const card = useJson<DispersionCard>(xmid !== null ? `${API}/quality/dispersion/card/${at(folder)}/${xmid}` : null);
+  const card = useJson<WindowCard>(xmid !== null ? `${API}/quality/dispersion/card/${at(folder)}/${xmid}` : null);
   const image = useJson<DispersionImage>(xmid !== null ? `${API}/dispersion_images/${at(folder)}/${xmid}` : null);
   const shown = card.shown;
   // The image's own zoom, back to the whole image with the next window's.

@@ -59,6 +59,9 @@ export interface RunCard {
   records: boolean;
   settings: Setting[];
   stages: StageCount[];
+  // Its units saved without their report (a run from before its units' reports): the Measure
+  // job measures them.
+  unmeasured: number;
   receivers: number[];
   sources: Record<string, number>;
   windows: LineWindow[];
@@ -163,21 +166,6 @@ export interface RecordCard extends Card {
   x: number | null;
   windows: string[];
   excluded_traces: number[];
-}
-
-export interface CurveStats {
-  label: string;
-  n_points: number;
-  band_hz: [number, number];
-  wavelength_m: [number, number];
-  uncertainty: number | null;
-}
-
-export interface DispersionCard extends Card {
-  picked_by: "auto" | "hand" | null;
-  curves: CurveStats[];
-  band_hz: [number, number] | null;
-  wavelength_limits_m: [number | null, number | null];
 }
 
 export interface VsLayer {

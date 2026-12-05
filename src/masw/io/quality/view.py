@@ -116,6 +116,12 @@ class Sentence(BaseModel):
     detail: str = ""  # the whole of it, on hover, when the text is its short form
 
 
+# A unit saved without its report (a run from before its units' reports, or a unit written
+# again since): its state's words, and what its card says.
+NOT_MEASURED = "not measured"
+UNMEASURED = Sentence(mark="info", text="Not measured: Measure the run on its card, above.")
+
+
 class Overview(BaseModel):
     """A stage's units along the line."""
 
@@ -188,30 +194,42 @@ def state_lines(status: Status, measures: Iterable[Measure] = ()) -> list[str]:
 class States:
     """A stage's units' states (or one of their parts'), said alike on every run: its legend (the
     states on its line) and its summary's counts. `none`: the words of a unit without a result;
-    `failed`: of one that failed (a record failed to preprocess, or left out)."""
+    `failed`: of one that failed (a record failed to preprocess, or left out). A unit saved
+    without its report is none too, said not measured."""
 
     ORDER: tuple[PartState, ...] = ("pass", "note", "fail", "hand", "none")
 
     def __init__(self, none: str, failed: str = "failed") -> None:
         self.words: dict[PartState, str] = {**WORDS, "none": none, "fail": failed}
         self.found: list[PartState] = []
+        self.unmeasured = 0  # of the units none, those saved without their report
 
     def add[S: PartState](self, state: S) -> S:
         self.found.append(state)
         return state
 
+    def add_unmeasured(self) -> Literal["none"]:
+        """A unit saved without its report."""
+        self.unmeasured += 1
+        return self.add("none")
+
     def legend(self) -> dict[PartState, str]:
         """What each colour on the line says: the states its units are in."""
-        return {state: self.words[state] for state in self.ORDER if state in self.found}
+        words = dict(self.words)
+        if self.unmeasured:
+            alone = self.found.count("none") == self.unmeasured
+            words["none"] = NOT_MEASURED if alone else f"{words['none']} or {NOT_MEASURED}"
+        return {state: words[state] for state in self.ORDER if state in self.found}
 
     def counts(self) -> list[str]:
         """How many units are in each state, in the legend's words: "47 within limits"; a
         curve picked by hand left out, said by who picked it."""
-        return [
-            f"{count} {self.words[state]}"
-            for state in self.ORDER
-            if state != "hand" and (count := self.found.count(state))
-        ]
+        counts: dict[PartState, int] = {
+            state: self.found.count(state) for state in self.ORDER if state != "hand"
+        }
+        counts["none"] -= self.unmeasured
+        said = [f"{count} {self.words[state]}" for state, count in counts.items() if count]
+        return said + ([f"{self.unmeasured} {NOT_MEASURED}"] if self.unmeasured else [])
 
 
 def capitalized(text: str) -> str:

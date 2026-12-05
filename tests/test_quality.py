@@ -5,8 +5,9 @@ seismic and petrophysical inversions), each unit by its measures against sigpipe
 import json
 import os
 import shutil
+import sys
 import time
-from typing import Any
+from typing import Any, NoReturn
 
 import numpy as np
 import pytest
@@ -15,28 +16,35 @@ from fastapi.testclient import TestClient
 from masw.api.main import app
 from masw.io.changes import record_pick
 from masw.io.paths import OUTPUT_DIR
-from masw.io.quality.dispersion import curve_metrics
 from masw.io.quality.files import read_manifest
 from masw.io.quality.runs import processing_settings
 from masw.io.quality.view import DASH, measured_status, state_lines
 from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE
-from sigpipe.algorithms.quality.curve import CurveLimits
-from sigpipe.algorithms.quality.measures import Measure, SignalLimits, SignalReport
-from sigpipe.algorithms.quality.model import ModelReport
-from sigpipe.base import (
-    Coordinate,
-    DispersionCurve,
-    DispersionImage,
-    LinearAcquisition,
-    Mode,
-    VelocityType,
+from sigpipe.algorithms.quality.curve import CurveReport, measure_curve, pick_of
+from sigpipe.algorithms.quality.image import ImageReport, coherent_columns, measure_image
+from sigpipe.algorithms.quality.measures import (
+    Measure,
+    SignalLimits,
+    SignalReport,
+    line_reach,
+    measure_signal,
+    selection_measures,
 )
+from sigpipe.algorithms.quality.model import ModelReport, measure_model
+from sigpipe.algorithms.quality.pick import measure_pick
+from sigpipe.algorithms.quality.signal import trace_snrs
+from sigpipe.algorithms.quality.soil import measure_soil
+from sigpipe.base import DispersionCurve, Mode
 from sigpipe.base.dispersion_curve import DispersionCurvesImage
-from sigpipe.dataio.dispersion.picks import load_curves, save_curves
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves, save_curves
 from sigpipe.dataio.inversion.files import VS_SPREAD_FILE
+from sigpipe.dataio.inversion.measuring import measure_inversion
+from sigpipe.dataio.petro_model.measuring import measure_petro
 from sigpipe.dataio.run import load_image
+from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.reports import load_report
+from sigpipe.dataio.signal_plotting import stream_spectra
 from sigpipe.transformers.composites import PREPROCESSED
 
 client = TestClient(app)
@@ -50,6 +58,25 @@ PARAMETERS = {
     "n_burnin_iterations": 100,
     "n_chains": 2,
 }
+# What a unit's card says when it was saved without its report.
+UNMEASURED = "Not measured: Measure the run on its card, above."
+# sigpipe's measures: a view calling one measures what sigpipe saved.
+MEASURING = (
+    measure_signal,
+    selection_measures,
+    line_reach,
+    trace_snrs,
+    measure_image,
+    coherent_columns,
+    measure_pick,
+    measure_curve,
+    pick_of,
+    measure_inversion,
+    measure_model,
+    measure_petro,
+    measure_soil,
+    stream_spectra,
+)
 
 
 def _wait(job: dict[str, Any]) -> dict[str, Any]:
@@ -68,6 +95,30 @@ def _texts(card: dict[str, Any]) -> list[str]:
 def _measures(card: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """A card's measures by name."""
     return {one["name"]: one for one in card["measures"]}
+
+
+def _measuring_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """sigpipe's measures made to raise wherever they are bound (a module importing one holds
+    its own name for it): a view that measured fails."""
+
+    def measured(*_: object, **__: object) -> NoReturn:
+        raise AssertionError("A view measured")
+
+    for module in list(sys.modules.values()):
+        if not getattr(module, "__name__", "").startswith(("sigpipe", "masw")):
+            continue
+        for name, value in list(vars(module).items()):
+            if any(value is one for one in MEASURING):
+                monkeypatch.setattr(module, name, measured)
+
+
+def _reports(folder: str) -> dict[str, str]:
+    """Every report run `folder` holds, by its path in the run, as written."""
+    run_folder = OUTPUT_DIR / folder
+    return {
+        str(path.relative_to(run_folder)): path.read_text(encoding="utf-8")
+        for path in sorted(run_folder.rglob("*_Report_*.json"))
+    }
 
 
 def _copy(run: str, suffix: str) -> str:
@@ -363,21 +414,16 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     assert len(spectra["positions"]) == len(spectra["amplitude"]) == 12
     assert spectra["freqs"][0] == 0.0 and spectra["band_hz"] is not None
     assert client.get(f"/quality/records/spectrum/{run}/nope.mseed").status_code == 404
-    # A run from before the spectra were saved: computed from the saved record, alike.
+    # A run from before the spectra were saved: none drawn on view, said so.
     saved = OUTPUT_DIR / run / "records" / "2" / "Spectrum_0000.npz"
     kept = saved.read_bytes()
-    stored = client.get(f"/quality/records/spectrum/{run}/2.mseed").json()
     saved.unlink()
     try:
-        computed = client.get(f"/quality/records/spectrum/{run}/2.mseed").json()
+        missing = client.get(f"/quality/records/spectrum/{run}/2.mseed")
     finally:
         saved.write_bytes(kept)
-    assert computed["freqs"] == stored["freqs"] and computed["band_hz"] == stored["band_hz"]
-    assert all(
-        abs(a - b) <= 0.005
-        for one, other in zip(computed["amplitude"], stored["amplitude"], strict=True)
-        for a, b in zip(one, other, strict=True)
-    )
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "No spectra saved for record 2.mseed"
     assert client.get(f"/quality/dispersion/spectrum/{run}/2.5").status_code == 404  # active
 
 
@@ -423,12 +469,17 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
 
     card = client.get(f"/quality/dispersion/card/{run}/2.5").json()
 
-    assert card["picked_by"] == "hand" and [one["label"] for one in card["curves"]] == ["M0"]
     # The run's settings are its card's: a window has none of its own.
     assert card["settings"] == []
-    low, high = card["band_hz"]
-    assert low < 20 < high
-    # Its image's measures, and its curve's, measured as sigpipe measures a pick.
+    # Its image's measures, and its curve's, as sigpipe saved them beside them (their reports).
+    window = OUTPUT_DIR / run / "xmid_2.50"
+    image_report = load_report(window / IMAGE_FILE, ImageReport)
+    curve_report = load_report(window / CURVES_FILE, CurveReport)
+    assert image_report is not None and curve_report is not None
+    assert [one["name"] for one in card["measures"]] == [
+        one.name for one in (*image_report.measures, *curve_report.measures)
+    ]
+    assert image_report.band is not None and image_report.band[0] < 20 < image_report.band[1]
     measures = _measures(card)
     assert {"coherent_columns", "competing_ridges"} <= set(measures)
     assert {"sharpness", "on_data", "wavelength_ratio"} <= set(measures)
@@ -540,7 +591,6 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
     (curve,) = client.get(f"/dispersion_images/{folder}/2.5").json()["curves"]
     assert curve["picked_by"] == "auto"
     card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
-    assert card["picked_by"] == "auto"
     assert any(text.startswith("M0 picked automatically: ") for text in _texts(card))
     overview = client.get(f"/quality/dispersion/overview/{folder}").json()
     assert "1 picked automatically" in overview["summary"]
@@ -586,13 +636,8 @@ def test_an_inversion_newer_than_its_report_shows_none_of_it(run: str) -> None:
     card = client.get(f"/quality/inversion/card/{run}/5.5").json()
 
     cell = next(one for one in overview["cells"] if one["x"] == 5.5)
-    assert (cell["status"], cell["hover"][-1]) == (
-        "none",
-        "Inverted before its report was saved",
-    )
-    assert card["inverted"] is False and _texts(card) == [
-        "Inverted before its report was saved with it: invert it again to see it."
-    ]
+    assert (cell["status"], cell["hover"][-1]) == ("none", "Not measured")
+    assert card["inverted"] is False and _texts(card) == [UNMEASURED]
     assert (
         path.read_text(encoding="utf-8") == saved and path.stat().st_mtime_ns == older
     )  # never measured here
@@ -841,37 +886,6 @@ def test_an_unknown_folder_is_not_found() -> None:
         assert client.get(f"/quality/{path}").status_code == 404, path
 
 
-def test_a_curves_points_past_the_images_lines_are_measured() -> None:
-    # Under λmin (two spacings, 2 m) the aliasing zone, over λmax (three window lengths, 15 m)
-    # beyond the window's reach: measured on the curve. A point on each, a hair past it in
-    # float32, is within it.
-    receivers = tuple(Coordinate(x=2.0 + k, y=0.0, z=0.0) for k in range(6))
-    curve = DispersionCurve(
-        # 200 m, 15.0000004 m, 12 m, 3.2 m, 1.9999998 m, 1.5 m
-        fs=np.array([1.0, 6.666666507720947, 10, 50, 75.00000762939453, 100], dtype=np.float32),
-        vs=np.array([200.0, 100, 120, 160, 150, 150], dtype=np.float32),
-        mode=Mode(wave="M", number=0),
-        acquisition=LinearAcquisition(source=Coordinate(x=0.0, y=0.0, z=0.0), receivers=receivers),
-        type=VelocityType.PHASE,
-    )
-
-    # Its image's grid: the pick measured on it (sigpipe's measure_curve).
-    fs, vs = np.arange(1.0, 101.0), np.arange(50.0, 301.0)
-    image = DispersionImage(
-        fv_map=np.full((fs.size, vs.size), 0.5),
-        fs=fs,
-        vs=vs,
-        type=VelocityType.PHASE,
-        acquisition=curve.acquisition,
-    )
-
-    metrics = {one.name: one for one in curve_metrics(image, curve, CurveLimits())}
-
-    for name in ("aliased_points", "beyond_reach_points"):
-        assert metrics[name].value == 0.167 and not metrics[name].passed
-        assert metrics[name].of == "curve" and metrics[name].over.startswith("the curve's 6 points")
-
-
 def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run: str) -> None:
     # On a copy of the run, a window inverted again with the layers chosen by the data: each
     # move's acceptance and step, the exchanges between tempered copies, the rows' steps
@@ -925,3 +939,64 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
         f"5{DASH}50 Hz",
     )
     assert (card["mute"].origin, card["filtering"].origin) == ("you", "you")
+
+
+def test_every_view_reads_the_saved_reports_and_measures_nothing(
+    run: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _measuring_raises(monkeypatch)
+
+    for path in (
+        f"run/{run}",
+        f"sources/{run}/2.5",
+        f"records/overview/{run}",
+        f"records/card/{run}/1.mseed",
+        f"records/spectrum/{run}/1.mseed",
+        f"dispersion/overview/{run}",
+        *(f"dispersion/card/{run}/{xmid}" for xmid in (2.5, 5.5, 8.5)),
+        f"inversion/overview/{run}",
+        f"inversion/card/{run}/2.5",
+        f"petro/overview/{run}",
+        f"petro/card/{run}/2.5",
+    ):
+        assert client.get(f"/quality/{path}").status_code == 200, path
+
+
+def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) -> None:
+    folder = _copy(run, "unmeasured")
+    made = _reports(run)
+    for path in made:
+        (OUTPUT_DIR / folder / path).unlink()
+
+    # Its card counts its units saved without their report: 2 records, 3 images, 2 M0s, 2
+    # inversions and 2 soil columns.
+    assert client.get(f"/quality/run/{folder}").json()["unmeasured"] == len(made) == 11
+    # Each stage says so, and each unit's card how to measure it.
+    records = client.get(f"/quality/records/overview/{folder}").json()
+    assert records["summary"] == "2 records · 2 not measured"
+    windows = client.get(f"/quality/dispersion/overview/{folder}").json()
+    assert windows["summary"] == "3 windows · 2 picked by hand · 3 not measured"
+    for stage in ("inversion", "petro"):
+        overview = client.get(f"/quality/{stage}/overview/{folder}").json()
+        assert "2 not measured" in overview["summary"].split(" · "), stage
+    for stage, unit in (
+        ("records", "1.mseed"),
+        ("dispersion", "2.5"),
+        ("inversion", "2.5"),
+        ("petro", "2.5"),
+    ):
+        card = client.get(f"/quality/{stage}/card/{folder}/{unit}").json()
+        assert card["status"] == "none" and card["measures"] == [], stage
+        assert UNMEASURED in _texts(card), stage
+
+    job = _wait(client.post(f"/quality/measure/{folder}").json())
+
+    assert job["kind"] == "measuring" and job["state"] == "succeeded"
+    # Every report written again as the run's jobs wrote it.
+    assert _reports(folder) == made
+    assert client.get(f"/quality/run/{folder}").json()["unmeasured"] == 0
+    for stage in ("records", "dispersion", "inversion", "petro"):
+        assert (
+            client.get(f"/quality/{stage}/overview/{folder}").json()["summary"]
+            == client.get(f"/quality/{stage}/overview/{run}").json()["summary"]
+        ), stage

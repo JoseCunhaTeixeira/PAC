@@ -13,6 +13,8 @@ from pydantic import BaseModel, ConfigDict
 from masw.io.quality.files import folder_path, fundamental
 from masw.io.quality.inversion import FitCurve, fit_curve
 from masw.io.quality.view import (
+    NOT_MEASURED,
+    UNMEASURED,
     Card,
     Cell,
     Overview,
@@ -90,8 +92,12 @@ def petro_overview(folder: str) -> Overview:
         report = load_report(window / MODEL_FILE, SoilReport)
         hover = [f"xmid {number(x, 4)} m"]
         if report is None:
-            states.add("none")
-            hover.append(_unmeasured(window).capitalize())
+            if (window / MODEL_FILE).exists():
+                states.add_unmeasured()
+                hover.append(NOT_MEASURED.capitalize())
+            else:
+                states.add("none")
+                hover.append("Not inverted")
             cells.append(Cell(key=unit, x=x, status="none", hover=tuple(hover)))
             continue
         measures, measured = report.petro, report.measures
@@ -146,15 +152,8 @@ def petro_card(folder: str, xmid: float) -> PetroCard:
         said.append(_coverage(card, curve, gaps))
     metrics: tuple[Measure, ...] = ()
     if report is None or measures is None:
-        unmeasured = _unmeasured(window)
-        said.append(
-            Sentence(
-                mark="info",
-                text="Inverted before its report was saved with it: invert it again to see it."
-                if unmeasured != "not inverted"
-                else "Not inverted.",
-            )
-        )
+        inverted = (window / MODEL_FILE).exists()
+        said.append(UNMEASURED if inverted else Sentence(mark="info", text="Not inverted."))
     else:
         metrics = report.measures
         said += _column_sentences(measures)
@@ -192,13 +191,6 @@ def model_of(run_folder: Path) -> str | None:
         json.loads(path.read_text(encoding="utf-8")).get("model_name") if path.exists() else None
     )
     return found if isinstance(found, str) else None
-
-
-def _unmeasured(window: Path) -> str:
-    """Why a window shows no soil column."""
-    if (window / MODEL_FILE).exists():
-        return "inverted before its report was saved"
-    return "not inverted"
 
 
 def _card(model: str | None) -> SilexCard | None:

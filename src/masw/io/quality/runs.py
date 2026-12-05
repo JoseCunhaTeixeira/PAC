@@ -1,7 +1,7 @@
 """The runs Visualization offers, and each run's card: the settings its windows were built and
 imaged with, each with where it comes from (the user, or the preset's default), how far each
-stage went, and the line's geometry for the profile plot: every receiver, every shot, every
-window's receivers."""
+stage went, its units saved without their report, and the line's geometry for the profile plot:
+every receiver, every shot, every window's receivers."""
 
 import math
 from collections import Counter
@@ -30,6 +30,7 @@ from sigpipe.dataio.inversion.line import is_inverted
 from sigpipe.dataio.petro_model.files import MODEL_FILE
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
 from sigpipe.dataio.run.origin import Origin
+from sigpipe.runs.measuring import unmeasured
 
 type StageKey = Literal["records", "dispersion", "inversion", "petro"]
 
@@ -98,6 +99,9 @@ class RunCard(BaseModel):
     records: bool  # the profile's records are in the input folder: they can be shown
     settings: tuple[Setting, ...]
     stages: tuple[StageCount, ...]
+    # Its units saved without their report (a run from before its units' reports): the Measure
+    # job measures them.
+    unmeasured: int
     receivers: tuple[float, ...]  # every receiver's x
     sources: dict[str, float]  # each record's shot x, by file name; none on a passive line
     windows: tuple[LineWindow, ...]
@@ -147,6 +151,7 @@ def run_card(folder: str) -> RunCard:
         records=(INPUT_DIR / manifest.profile.name).is_dir(),
         settings=settings,
         stages=stages,
+        unmeasured=len(unmeasured(run_folder)),
         receivers=line.receivers,
         sources=line.sources,
         windows=_windows(manifest, line.receivers),
@@ -348,6 +353,7 @@ def _older_card(folder: str, run_folder: Path) -> RunCard:
         records=(INPUT_DIR / folder).is_dir(),
         settings=(),
         stages=_counts([run_folder / unit for unit in units]),
+        unmeasured=0,
         receivers=(),
         sources={},
         windows=tuple(

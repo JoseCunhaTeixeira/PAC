@@ -1,13 +1,11 @@
-"""The quality of a run's records: sigpipe's measures of each preprocessed record
-(sigpipe.algorithms.quality.signal: dead, clipped and NaN traces, the SNR and usable band from a
-surface-wave window against a noise window, the neighbouring traces' coherence, the trigger the
-first breaks point to), against their limits, and the records and traces the run left out. Shown
-along the line at each record's shot: the records strip of Visualization, and the selected
-record's card."""
+"""The quality of a run's records, as sigpipe measured each as it preprocessed it (its report,
+beside it: sigpipe.algorithms.quality.signal's dead, clipped and NaN traces, the SNR and usable
+band from a surface-wave window against a noise window, the neighbouring traces' coherence, the
+trigger the first breaks point to), against their limits, and the records and traces the run
+left out. Shown along the line at each record's shot: the records strip of Visualization, and
+the selected record's card."""
 
-import logging
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict
@@ -15,6 +13,8 @@ from pydantic import BaseModel, ConfigDict
 from masw.io.quality.files import folder_path, line_geometry, read_manifest
 from masw.io.quality.sources import stacking_windows
 from masw.io.quality.view import (
+    NOT_MEASURED,
+    UNMEASURED,
     Card,
     Cell,
     Overview,
@@ -29,63 +29,15 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.algorithms.presets import Preset
-from sigpipe.algorithms.quality.measures import Measure, SignalLimits, SignalReport
-from sigpipe.base.profile import Profile
+from sigpipe.algorithms.quality.measures import SignalLimits, SignalReport
 from sigpipe.base.stream import Stream
 from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.reports import load_report
-from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra, stream_spectra
+from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra
 from sigpipe.dataio.stream.loading import load_stream
-from sigpipe.transformers.composites import (
-    PREPROCESSED,
-    shot_time_s,
-    unmuted_record,
-)
+from sigpipe.transformers.composites import PREPROCESSED
 
-logger = logging.getLogger(__name__)
-
-MEASURES_FILE = "SignalMeasures_0000.json"  # beside a record's preprocessed file, PAC's job's
 GATHER_SAMPLES = 1_200  # the most samples a trace keeps for the wiggle plot
-
-
-class SignalMeasures(BaseModel):
-    """A preprocessed record's measures against their limits and its usable band, saved when
-    PAC's job processed it: Visualization reads them and never measures."""
-
-    model_config = ConfigDict(frozen=True)
-
-    metrics: tuple[Measure, ...]
-    band_hz: tuple[float, float] | None
-
-
-def single_precision(found: tuple[Stream, float]) -> tuple[Stream, float]:
-    """A record before its muting in single precision: a line's records held at once."""
-    stream, shot_s = found
-    return stream.replace(xt=np.asarray(stream.xt, dtype=np.float32)), shot_s
-
-
-def before_muting(
-    preset: Preset, profile: Profile | None, name: str
-) -> tuple[Stream, float] | None:
-    """Record `name` before its muting, and where its shot is on it (s): what its noise is
-    measured on (a muting zeroes the noise window after the slowest arrival; a trigger's shift,
-    part of the muting, drops the one before the trigger), preprocessed as `preset` has it from
-    its input file (sigpipe's unmuted_record: neither its trigger shifted nor muted, its shot
-    at shot_time_s). None when it is not muted (its saved record is the same), or its input is
-    not at hand."""
-    values: dict[str, Any] = preset.model_dump()
-    muting: dict[str, Any] = values.get("muting") or {}
-    records = profile.records if profile is not None else ()
-    found = next((one for one in records if one.path.name == name), None)
-    if (
-        profile is None
-        or found is None
-        or muting.get("method", "none") == "none"
-        or not found.path.exists()
-    ):
-        return None
-    return unmuted_record(preset, found, profile), shot_time_s(preset, found)
 
 
 class RecordCard(Card):
@@ -104,9 +56,11 @@ def records_overview(folder: str) -> Overview:
     excluded = set(manifest.exclusions.records)
     cells: list[Cell] = []
     # A record's red: failed to preprocess, or left out of every window.
-    states = States(none="not measured", failed="not used")
+    states = States(none=NOT_MEASURED, failed="not used")
     for record in manifest.records:
-        metrics, band = _measured(run_folder, manifest, record.name)
+        report = _report(run_folder, manifest, record.name)
+        metrics = report.measures if report is not None else ()
+        band = report.band if report is not None else None
         snr = next((one.value for one in metrics if one.name == "snr_db"), None)
         if record.status == "failed":
             status = states.add("fail")
@@ -114,6 +68,9 @@ def records_overview(folder: str) -> Overview:
         elif record.name in excluded:
             status = states.add("fail")
             said = ["Left out of every window"]
+        elif report is None:
+            status = states.add_unmeasured()
+            said = [NOT_MEASURED.capitalize()]
         else:
             status = states.add(measured_status(metrics))
             said = state_lines(status, metrics)
@@ -251,22 +208,15 @@ def _as_view(found: TraceSpectra) -> SavedSpectra:
 
 
 def record_spectra(folder: str, name: str) -> SavedSpectra:
-    """Record `name`'s spectra, preprocessed, as its job saved them; computed from its saved
-    record when it saved none (a run from before they were saved), with the usable band its
-    measures give."""
+    """Record `name`'s spectra, preprocessed, as sigpipe saved them as it measured it; a
+    ValueError when it saved none (a run from before they were saved: the run's Measure saves
+    them)."""
     run_folder = folder_path(folder)
     manifest = _manifest(run_folder, folder)
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         raise ValueError(f"No preprocessed record {name} in folder={folder}")
-    found = load_spectra(run_folder / record.folder)
-    if found is None:
-        path = run_folder / record.folder / PREPROCESSED
-        if not path.exists():
-            raise ValueError(f"No preprocessed file for record {name} in folder={folder}")
-        _, band = _measured(run_folder, manifest, name)
-        found = stream_spectra(load_stream([path])[0], band)
-    return _as_view(found)
+    return saved_spectra(run_folder / record.folder, f"record {name}")
 
 
 def record_card(folder: str, name: str) -> RecordCard:
@@ -275,7 +225,8 @@ def record_card(folder: str, name: str) -> RecordCard:
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None:
         raise ValueError(f"No record {name} in folder={folder}")
-    metrics, _ = _measured(run_folder, manifest, name)
+    report = _report(run_folder, manifest, name)
+    metrics = report.measures if report is not None else ()
     sources = line_geometry(run_folder, manifest).sources
     windows = stacking_windows(run_folder).get(name, ())
     excluded_traces = manifest.exclusions.traces.get(name, ())
@@ -285,6 +236,8 @@ def record_card(folder: str, name: str) -> RecordCard:
         said.append(Sentence(mark="fail", text=f"Failed to preprocess: {record.error}."))
     elif left_out:
         said.append(Sentence(mark="fail", text="Left out of every window."))
+    elif report is None:
+        said.append(UNMEASURED)
     if excluded_traces:
         said.append(_traces(excluded_traces, run_folder, manifest))
     said += warnings(metrics)
@@ -317,19 +270,13 @@ def record_card(folder: str, name: str) -> RecordCard:
     )
 
 
-def _measured(
-    run_folder: Path, manifest: RunManifest, name: str
-) -> tuple[tuple[Measure, ...], tuple[float, float] | None]:
-    """Record `name`'s measures and usable band, as sigpipe saved them beside its preprocessed
-    file (its report); none for a record not preprocessed, or not measured."""
+def _report(run_folder: Path, manifest: RunManifest, name: str) -> SignalReport | None:
+    """Record `name`'s report, sigpipe's beside its preprocessed file; None for a record not
+    preprocessed, or saved without it."""
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
-        return (), None
-    report = load_report(run_folder / record.folder / PREPROCESSED, SignalReport)
-    if report is None:
-        return (), None
-    band = report.band
-    return report.measures, None if band is None else (round(band[0], 2), round(band[1], 2))
+        return None
+    return load_report(run_folder / record.folder / PREPROCESSED, SignalReport)
 
 
 def _traces(traces: tuple[int, ...], run_folder: Path, manifest: RunManifest) -> Sentence:
@@ -342,26 +289,6 @@ def _traces(traces: tuple[int, ...], run_folder: Path, manifest: RunManifest) ->
         mark="info",
         text=f"Its {'trace' if len(traces) == 1 else 'traces'} at {where} left out of the windows.",
     )
-
-
-def image_band(preset: Preset) -> tuple[float, float] | None:
-    """The band the run's dispersion images use (its dispersion's fmin and fmax), what a
-    signal's SNR and coherence are measured in; None when either is not set."""
-    dispersion: dict[str, Any] = preset.model_dump().get("dispersion") or {}
-    fmin, fmax = dispersion.get("fmin"), dispersion.get("fmax")
-    if isinstance(fmin, int | float) and isinstance(fmax, int | float):
-        return float(fmin), float(fmax)
-    return None
-
-
-def saved_measures(path: Path) -> tuple[tuple[Measure, ...], tuple[float, float] | None]:
-    """The measures of the preprocessed record in `path` as PAC's job saved them; none when it
-    saved none as new as the record (a run processed before they were saved)."""
-    saved = path.parent / MEASURES_FILE
-    if not path.exists() or not saved.exists() or saved.stat().st_mtime < path.stat().st_mtime:
-        return (), None
-    measures = SignalMeasures.model_validate_json(saved.read_text(encoding="utf-8"))
-    return measures.metrics, measures.band_hz
 
 
 def _manifest(run_folder: Path, folder: str) -> RunManifest:

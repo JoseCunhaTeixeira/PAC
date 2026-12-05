@@ -17,6 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from masw.io.quality.files import folder_path
 from masw.io.quality.view import (
+    NOT_MEASURED,
+    UNMEASURED,
     Card,
     Cell,
     Overview,
@@ -218,8 +220,8 @@ class Chains(BaseModel):
 def window_report(folder: Path) -> tuple[WindowParameters, ModelReport | None] | None:
     """The parameters window `folder` was inverted with and its inversion's report (sigpipe's,
     beside its samples); None when it holds no inversion sigpipe saved its samples for. No
-    report when none is as new as its samples: an inversion from before its report, shown
-    without it. Measures an older rule read the depth informed with are shown without it
+    report when none is as new as its samples: an inversion saved without its report, not
+    measured. Measures an older rule read the depth informed with are shown without it
     (informed_depth)."""
     if not (folder / PARAMETERS_FILE).exists() or not (folder / SAMPLES_FILE).exists():
         return None
@@ -253,8 +255,12 @@ def inversion_overview(folder: str) -> Overview:
         measured = window_report(run_folder / unit)
         report = measured[1] if measured is not None else None
         if measured is None or report is None:
-            states.add("none")
-            said = "Not inverted" if measured is None else "Inverted before its report was saved"
+            if measured is None:
+                states.add("none")
+                said = "Not inverted"
+            else:
+                states.add_unmeasured()
+                said = NOT_MEASURED.capitalize()
             cells.append(Cell(key=unit, x=x, status="none", hover=(f"xmid {number(x, 4)} m", said)))
             continue
         measures, metrics = report.inversion, report.measures
@@ -422,18 +428,13 @@ def figure_path(folder: str, xmid: float, name: FigureName) -> Path:
 
 
 def _not_inverted(unit: str, title: str, unmeasured: bool = False) -> InversionCard:
-    """The card of a window without an inversion, or `unmeasured`: inverted before its report
-    was saved with it."""
-    said = (
-        "Inverted before its report was saved with it: invert it again to see it."
-        if unmeasured
-        else "Not inverted."
-    )
+    """The card of a window without an inversion, or `unmeasured`: its inversion saved without
+    its report."""
     return InversionCard(
         key=unit,
         status="none",
         title=title,
-        sentences=(Sentence(mark="info", text=said),),
+        sentences=(UNMEASURED if unmeasured else Sentence(mark="info", text="Not inverted."),),
         inverted=False,
         parameters=None,
         tuning=(),

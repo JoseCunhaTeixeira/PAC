@@ -1102,3 +1102,16 @@
     margin-top: 2px;
   }
 }
+
+/* The run's units saved without their report, and the button measuring them. */
+.viz-measure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.viz-measure-error {
+  margin-top: 6px;
+  color: var(--danger-text);
+}

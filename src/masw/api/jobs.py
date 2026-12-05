@@ -14,13 +14,14 @@ from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.models.processing import ProcessingRequest
 from masw.runners.computing import WindowError, run_compute
 from masw.runners.inversion import run_inversion
+from masw.runners.measuring import run_measuring
 from masw.runners.petro_inversion import run_petro_inversion
 from sigpipe.dataio.run import RunManifest
 from sigpipe.runs import Stopped
 
 logger = logging.getLogger(__name__)
 
-type JobKind = Literal["processing", "inversion", "petro_inversion"]
+type JobKind = Literal["processing", "inversion", "petro_inversion", "measuring"]
 
 
 class JobState(StrEnum):
@@ -34,7 +35,8 @@ class Job(BaseModel):
     id: str
     kind: JobKind
     mode: str | None = None  # a processing job's mode
-    target: str  # what it runs on: a processing job's profile, an inversion's run folder
+    # What it runs on: a processing job's profile, an inversion's or a measuring's run folder.
+    target: str
     state: JobState = JobState.RUNNING
     stopping: bool = False  # a stop was asked, and the job has not ended yet
     completed: int = 0
@@ -81,6 +83,10 @@ class JobManager:
         job = self._new_job("petro_inversion", config.folder)
         stop = self._stops[job.id]
         return self._launch(job, lambda: run_petro_inversion(config, self._progress(job), stop))
+
+    def submit_measuring(self, folder: str) -> Job:
+        """Run `folder` measured again: not stopped once started, a measuring being short."""
+        return self._launch(self._new_job("measuring", folder), lambda: run_measuring(folder))
 
     def stop(self, job_id: str) -> Job | None:
         """Ask job `job_id` to stop: at once, what had finished kept; one not started yet never

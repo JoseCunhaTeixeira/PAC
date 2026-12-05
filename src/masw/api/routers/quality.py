@@ -1,6 +1,6 @@
 """What Visualization reads of a run: the runs, a run's card (its settings and where each comes
-from, how far each stage went, its line), each stage's units along the line, and the selected
-unit's card."""
+from, how far each stage went, its units without their report, its line), each stage's units
+along the line, and the selected unit's card; and the job measuring a run again."""
 
 from collections.abc import Callable
 from typing import Literal
@@ -8,14 +8,15 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from masw.api.jobs import Job, job_manager
 from masw.io.quality import dispersion, figures, inversion, petro, records, runs, sources
-from masw.io.quality.dispersion import DispersionCard
+from masw.io.quality.files import folder_path
 from masw.io.quality.inversion import Chains, FigureName, InversionCard
 from masw.io.quality.petro import PetroCard
 from masw.io.quality.records import RecordCard, RecordGather, SavedSpectra
 from masw.io.quality.runs import ProfileRuns, RunCard
 from masw.io.quality.sources import WindowSources
-from masw.io.quality.view import Overview
+from masw.io.quality.view import Card, Overview
 from sigpipe.algorithms.selection.scores import SelectionScores
 from sigpipe.dataio.inversion.line import DEFAULT_MODEL, ModelName
 
@@ -41,6 +42,14 @@ def get_run(folder: str) -> RunCard:
     """What the run's windows and stages ran with and where each comes from, how far each stage
     went, and its line."""
     return _found(lambda: runs.run_card(folder))
+
+
+@router.post("/quality/measure/{folder:path}", status_code=202)
+def measure_run(folder: str) -> Job:
+    """The run measured again (a run saved before its units' reports), each unit's report saved
+    beside it: a job."""
+    _found(lambda: folder_path(folder))
+    return job_manager.submit_measuring(folder)
 
 
 @router.get("/quality/sources/{folder:path}/{xmid}")
@@ -79,7 +88,7 @@ def get_dispersion_overview(folder: str) -> Overview:
 
 
 @router.get("/quality/dispersion/card/{folder:path}/{xmid}")
-def get_dispersion_card(folder: str, xmid: float) -> DispersionCard:
+def get_dispersion_card(folder: str, xmid: float) -> Card:
     return _found(lambda: dispersion.dispersion_card(folder, xmid))
 
 

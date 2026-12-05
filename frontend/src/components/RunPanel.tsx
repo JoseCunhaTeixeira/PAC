@@ -14,9 +14,9 @@ interface WindowError {
 
 export interface Job {
   id: string;
-  kind: "processing" | "inversion" | "petro_inversion";
+  kind: "processing" | "inversion" | "petro_inversion" | "measuring";
   mode?: string | null; // a processing job's mode
-  target: string; // a processing job's profile, an inversion's run folder
+  target: string; // a processing job's profile, an inversion's or a measuring's run folder
   state: string; // running, succeeded, failed, stopped
   stopping?: boolean; // a stop was asked, and the job has not ended yet
   completed: number;

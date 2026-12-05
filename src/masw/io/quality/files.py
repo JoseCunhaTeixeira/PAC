@@ -9,7 +9,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, cast
 
-import numpy as np
 import yaml
 
 from masw.io.paths import INPUT_DIR, output_folder
@@ -89,10 +88,6 @@ def fundamental(window: Path) -> DispersionCurve | None:
     if curves is None:
         return None
     return next((curve for curve in curves.dispersion_curves if curve.mode.number == 0), None)
-
-
-def wavelengths(curve: DispersionCurve) -> np.ndarray:
-    return np.asarray(curve.vs, dtype=float) / np.asarray(curve.fs, dtype=float)
 
 
 def read_window(window: Path) -> MASWWindow | None:

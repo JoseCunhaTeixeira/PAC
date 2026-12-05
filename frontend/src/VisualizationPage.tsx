@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { API, type Acquisition } from "./api";
 import { DispersionPanel } from "./components/viz/DispersionPanel";
@@ -227,8 +227,13 @@ export default function VisualizationPage() {
     );
   }
 
+  // Bumped once the run is measured again: its card, its overview and its unit's card read
+  // again.
+  const [measured, setMeasured] = useState(0);
+  const onMeasured = useCallback(() => setMeasured((count) => count + 1), []);
   const card = useJson<RunCard>(
     folder ? `${API}/quality/run/${at(folder)}` : null,
+    measured,
   );
   const run = card.data;
   const stages = run?.stages ?? [];
@@ -244,6 +249,7 @@ export default function VisualizationPage() {
       : furthest;
   const overview = useJson<Overview>(
     run ? `${API}/quality/${tab}/overview/${at(folder)}` : null,
+    measured,
   );
   const cells = useMemo(() => overview.data?.cells ?? [], [overview.data]);
   const records = tab === "records";
@@ -267,6 +273,7 @@ export default function VisualizationPage() {
     records && recordKey
       ? `${API}/quality/records/card/${at(folder)}/${encodeURIComponent(recordKey)}`
       : null,
+    measured,
   );
 
   const select = (key: string) => update(records ? { rec: key } : { x: key });
@@ -390,9 +397,9 @@ export default function VisualizationPage() {
         )}
         {run && (
           <>
-            <RunSummary card={run} />
+            <RunSummary card={run} onMeasured={onMeasured} />
             {/* The stages' tabs, the line, and the stage along it in a line, in one card. */}
-            <section className="viz-card viz-stage">
+            <section key={measured} className="viz-card viz-stage">
               <nav className="viz-tabs" aria-label="Stages">
                 {TABS.filter((one) =>
                   stages.some((stage) => stage.key === one.key),
