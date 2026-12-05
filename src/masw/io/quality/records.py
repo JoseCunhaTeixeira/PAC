@@ -12,7 +12,6 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel, ConfigDict
 
-from masw.io.paths import workspace
 from masw.io.quality.files import folder_path, line_geometry, read_manifest
 from masw.io.quality.sources import stacking_windows
 from masw.io.quality.view import (
@@ -31,17 +30,16 @@ from masw.io.quality.view import (
     warnings,
 )
 from sigpipe.algorithms.presets import Preset
-from sigpipe.algorithms.quality.measures import Measure, SignalLimits, line_reach, measure_signal
-from sigpipe.base.profile import Profile, Record
+from sigpipe.algorithms.quality.measures import Measure, SignalLimits, SignalReport
+from sigpipe.base.profile import Profile
 from sigpipe.base.stream import Stream
-from sigpipe.dataio.profile import ProfileError, load_profile
 from sigpipe.dataio.run import RunManifest, xmid_of
-from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra, save_spectra, stream_spectra
+from sigpipe.dataio.run.reports import load_report
+from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra, stream_spectra
 from sigpipe.dataio.stream.loading import load_stream
 from sigpipe.transformers.composites import (
     PREPROCESSED,
     shot_time_s,
-    trigger_shift_s,
     unmuted_record,
 )
 
@@ -61,83 +59,10 @@ class SignalMeasures(BaseModel):
     band_hz: tuple[float, float] | None
 
 
-def measure_records(run_folder: Path) -> None:
-    """Save the measures of every record run `run_folder` preprocessed, beside it, and its
-    spectra's figure (the preprocessed record's): its noise measured before its muting
-    (before_muting), within the line's reach (sigpipe's line_reach: where the traces' SNR, by
-    distance from the shots, falls under its limit; an active line's)."""
-    manifest = read_manifest(run_folder)
-    if manifest is None:
-        return
-    limits = SignalLimits()
-    active = manifest.profile.kind == "active"
-    try:
-        profile: Profile | None = load_profile(manifest.profile.name, workspace())
-    except ProfileError:
-        profile = None
-    records = {one.path.name: one for one in profile.records} if profile is not None else {}
-    done = [
-        (record, path)
-        for record in manifest.records
-        if record.status == "succeeded"
-        and (path := run_folder / record.folder / PREPROCESSED).exists()
-    ]
-    # Each record before its muting and where its shot is on it: what its noise is measured on.
-    unmuted = {
-        record.name: single_precision(found)
-        for record, _ in done
-        if (found := before_muting(manifest.preset, profile, record.name)) is not None
-    }
-    reach_m = (
-        line_reach(
-            (
-                unmuted.get(record.name)
-                or (
-                    load_stream([path])[0],
-                    shot_context(manifest.preset, records.get(record.name))[0],
-                )
-                for record, path in done
-            ),
-            limits,
-            _span(profile),
-        )
-        if active and profile is not None
-        else None
-    )
-    for record, path in done:
-        stream = load_stream([path])[0]
-        shot_s, applied_s = shot_context(manifest.preset, records.get(record.name))
-        metrics, band = signal_metrics(
-            stream,
-            limits,
-            active=active,
-            shot_s=shot_s,
-            applied_s=applied_s,
-            excluded=manifest.exclusions.traces.get(record.name, ()),
-            reach_m=reach_m,
-            unmuted=unmuted.get(record.name),
-            spectra=True,
-            image_band=image_band(manifest.preset),
-        )
-        measures = SignalMeasures(metrics=metrics, band_hz=band)
-        (path.parent / MEASURES_FILE).write_text(
-            measures.model_dump_json(indent=2), encoding="utf-8"
-        )
-        try:
-            save_spectra(stream, path.parent, band)
-        except Exception:  # a figure must not lose the measures
-            logger.exception("Could not draw the spectra of %s", path.parent)
-
-
 def single_precision(found: tuple[Stream, float]) -> tuple[Stream, float]:
     """A record before its muting in single precision: a line's records held at once."""
     stream, shot_s = found
     return stream.replace(xt=np.asarray(stream.xt, dtype=np.float32)), shot_s
-
-
-def _span(profile: Profile) -> float:
-    positions = [receiver.x for receiver in profile.receivers]
-    return max(positions) - min(positions) if positions else 0.0
 
 
 def before_muting(
@@ -395,12 +320,16 @@ def record_card(folder: str, name: str) -> RecordCard:
 def _measured(
     run_folder: Path, manifest: RunManifest, name: str
 ) -> tuple[tuple[Measure, ...], tuple[float, float] | None]:
-    """Record `name`'s measures and usable band, as PAC's job saved them beside its preprocessed
-    file; none for a record not preprocessed."""
+    """Record `name`'s measures and usable band, as sigpipe saved them beside its preprocessed
+    file (its report); none for a record not preprocessed, or not measured."""
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         return (), None
-    return saved_measures(run_folder / record.folder / PREPROCESSED)
+    report = load_report(run_folder / record.folder / PREPROCESSED, SignalReport)
+    if report is None:
+        return (), None
+    band = report.band
+    return report.measures, None if band is None else (round(band[0], 2), round(band[1], 2))
 
 
 def _traces(traces: tuple[int, ...], run_folder: Path, manifest: RunManifest) -> Sentence:
@@ -415,42 +344,6 @@ def _traces(traces: tuple[int, ...], run_folder: Path, manifest: RunManifest) ->
     )
 
 
-def signal_metrics(
-    stream: Stream,
-    limits: SignalLimits,
-    *,
-    active: bool,
-    shot_s: float = 0.0,
-    applied_s: float | None = None,
-    excluded: tuple[int, ...] = (),
-    reach_m: float | None = None,
-    unmuted: tuple[Stream, float] | None = None,
-    spectra: bool = False,
-    image_band: tuple[float, float] | None = None,
-) -> tuple[tuple[Measure, ...], tuple[float, float] | None]:
-    """Preprocessed record `stream`'s measures (sigpipe's measure_signal): its traces `excluded`
-    left out, those within `reach_m` of the shot (the line's reach) measured, its times from the
-    shot at `shot_s` (`applied_s`: the shift its muting applied), its noise on the record before
-    its muting (`unmuted`), its traces against their neighbours' spectra with `spectra`, its SNR
-    and coherence in the part of its usable band the dispersion images use (`image_band`).
-    Returns the measures, each with what it covers, and the usable band itself."""
-    report = measure_signal(
-        stream,
-        limits,
-        source="shot" if active else "none",
-        shot_s=shot_s,
-        applied_s=applied_s,
-        excluded=excluded,
-        reach_m=reach_m,
-        before_muting=unmuted,
-        spectra=spectra,
-        image_band=image_band,
-    )
-    band = report.band
-    rounded = None if band is None else (round(band[0], 2), round(band[1], 2))
-    return report.measures, rounded
-
-
 def image_band(preset: Preset) -> tuple[float, float] | None:
     """The band the run's dispersion images use (its dispersion's fmin and fmax), what a
     signal's SNR and coherence are measured in; None when either is not set."""
@@ -459,18 +352,6 @@ def image_band(preset: Preset) -> tuple[float, float] | None:
     if isinstance(fmin, int | float) and isinstance(fmax, int | float):
         return float(fmin), float(fmax)
     return None
-
-
-def shot_context(preset: Preset, found: Record | None) -> tuple[float, float | None]:
-    """Where record `found`'s shot is on its preprocessed file, and the shift its muting applied
-    (None: off): with its muting on, at 0 once moved by the trigger; off, where its file puts it
-    (0 when it says nothing)."""
-    if found is None:
-        return 0.0, None
-    shift = trigger_shift_s(preset, found)
-    muting: dict[str, Any] = preset.model_dump().get("muting") or {}
-    muted = muting.get("method", "none") != "none" and "trigger" in type(preset).model_fields
-    return shot_time_s(preset, found) - shift, shift if muted else None
 
 
 def saved_measures(path: Path) -> tuple[tuple[Measure, ...], tuple[float, float] | None]:

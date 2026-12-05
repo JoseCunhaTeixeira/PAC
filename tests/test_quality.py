@@ -14,33 +14,29 @@ from fastapi.testclient import TestClient
 
 from masw.api.main import app
 from masw.io.changes import record_pick
-from masw.io.paths import OUTPUT_DIR, workspace
+from masw.io.paths import OUTPUT_DIR
 from masw.io.quality.dispersion import curve_metrics
 from masw.io.quality.files import read_manifest
-from masw.io.quality.records import before_muting, signal_metrics
 from masw.io.quality.runs import processing_settings
 from masw.io.quality.view import DASH, measured_status, state_lines
 from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE, InversionMeasures
-from sigpipe.algorithms.presets import make_preset, resolve_preset
 from sigpipe.algorithms.quality.curve import CurveLimits
-from sigpipe.algorithms.quality.measures import Measure, SignalLimits, line_reach, measure_signal
-from sigpipe.algorithms.quality.signal import signal_windows
+from sigpipe.algorithms.quality.measures import Measure, SignalLimits, SignalReport
 from sigpipe.base import (
     Coordinate,
     DispersionCurve,
     DispersionImage,
     LinearAcquisition,
     Mode,
-    Stream,
     VelocityType,
 )
 from sigpipe.base.dispersion_curve import DispersionCurvesImage
 from sigpipe.dataio.dispersion.picks import load_curves, save_curves
 from sigpipe.dataio.inversion.window import VS_SPREAD_FILE
-from sigpipe.dataio.profile import load_profile
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.origin import mark_auto, mark_edited
-from sigpipe.dataio.stream.loading import load_stream
+from sigpipe.dataio.run.reports import load_report
+from sigpipe.transformers.composites import PREPROCESSED
 
 client = TestClient(app)
 
@@ -337,8 +333,8 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     overview = client.get(f"/quality/records/overview/{run}").json()
 
     assert overview["summary"] == "2 records · 2 within limits"
-    # Measured by the job, beside each preprocessed record.
-    assert len(list((OUTPUT_DIR / run).glob("records/*/SignalMeasures_0000.json"))) == 2
+    # Measured by sigpipe as it preprocessed them, each report beside its record.
+    assert len(list((OUTPUT_DIR / run).glob("records/*/Stream_Report_0000.json"))) == 2
     cells = overview["cells"]
     assert [(one["key"], one["x"]) for one in cells] == [("1.mseed", -2.0), ("2.mseed", 13.0)]
     # The synthetic wavelet stands far above its noise.
@@ -384,70 +380,18 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     assert client.get(f"/quality/dispersion/spectrum/{run}/2.5").status_code == 404  # active
 
 
-def test_a_records_saved_measures_are_sigpipes(run: str) -> None:
-    # One definition (sigpipe's measure_signal): the job's saved measures, value for value, each
-    # saying what it covers, within the line's reach (line_reach).
-    folder = OUTPUT_DIR / run / "records" / "1"
-    saved = json.loads((folder / "SignalMeasures_0000.json").read_text(encoding="utf-8"))["metrics"]
-    streams = [
-        load_stream([path])[0]
-        for path in sorted((OUTPUT_DIR / run).glob("records/*/Stream_0000.hdf5"))
-    ]
-    positions = [receiver.x for receiver in load_profile("shots", workspace()).receivers]
-    reach = line_reach(
-        ((one, 0.0) for one in streams), SignalLimits(), max(positions) - min(positions)
-    )
-    dispersion = json.loads((OUTPUT_DIR / run / "run.json").read_text(encoding="utf-8"))["preset"][
-        "dispersion"
-    ]
-    report = measure_signal(
-        load_stream([folder / "Stream_0000.hdf5"])[0],
-        SignalLimits(),
-        source="shot",
-        reach_m=reach,
-        spectra=True,
-        image_band=(dispersion["fmin"], dispersion["fmax"]),
-    )
+def test_a_records_card_shows_its_report(run: str) -> None:
+    # Measured by sigpipe as it preprocessed the record (one definition, saved beside it): the
+    # card shows its report's measures, value for value, each saying what it covers.
+    report = load_report(OUTPUT_DIR / run / "records" / "1" / PREPROCESSED, SignalReport)
+    assert report is not None and report.snrs is not None  # an active line's
 
-    measured = [(one["name"], one["value"], one["passed"], one["of"], one["over"]) for one in saved]
-    assert measured == [(m.name, m.value, m.passed, m.of, m.over) for m in report.measures]
-    snr = next(one for one in saved if one["name"] == "snr_db")
-    assert snr["of"] == "signal" and "; in its usable band within the images', " in snr["over"]
+    card = client.get(f"/quality/records/card/{run}/1.mseed").json()
 
-
-def test_a_muted_records_noise_is_measured_before_its_muting(run: str) -> None:
-    (path,) = (OUTPUT_DIR / run).glob("records/1/Stream_0000.hdf5")
-    stream = load_stream([path])[0]
-    limits = SignalLimits()
-    # As a muting leaves it: nothing after the slowest arrival, where its noise is measured.
-    offsets = np.asarray(stream.acquisition.offsets, dtype=float)
-    windows = signal_windows(
-        offsets, np.asarray(stream.ts), limits.vg_min, limits.vg_max, limits.pad_s
-    )
-    assert windows is not None and windows.where.startswith("after the slowest arrival")
-    muted = stream.replace(xt=np.where(windows.noise, 0.0, stream.xt))
-
-    def snr(unmuted: tuple[Stream, float] | None = None) -> float | None:
-        metrics, _ = signal_metrics(muted, limits, active=True, unmuted=unmuted)
-        return next(one.value for one in metrics if one.name == "snr_db")
-
-    own, _ = signal_metrics(stream, limits, active=True)
-    # Its noise zeroed, the SNR reads far over the record's own.
-    own_snr = next(one.value for one in own if one.name == "snr_db") or 0.0
-    assert (snr() or 0.0) > own_snr + 20
-    assert snr((stream, 0.0)) == next(one.value for one in own if one.name == "snr_db")
-    # The record before its muting, from its input, for a muted preset only.
-    profile = load_profile("shots", workspace())
-    windowed = {"masw": {"length": 6, "step": 3}}
-    muting = {"muting": {"method": "mute", "vmin": 200.0, "vmax": 1_500.0}}
-    on = resolve_preset(make_preset("active", windowed | muting), profile)
-    found = before_muting(on, profile, "1.mseed")
-    assert found is not None and found[1] == 0.0  # no trigger in its file
-    assert found[0].xt.shape == stream.xt.shape
-    assert (
-        before_muting(resolve_preset(make_preset("active", windowed), profile), profile, "1.mseed")
-        is None
-    )
+    shown = [(one["name"], one["value"], one["passed"], one["over"]) for one in card["measures"]]
+    assert shown == [(m.name, m.value, m.passed, m.over) for m in report.measures]
+    snr = next(one for one in report.measures if one.name == "snr_db")
+    assert snr.of == "signal" and "; in its usable band within the images', " in snr.over
 
 
 def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:

@@ -59,6 +59,7 @@ from sigpipe.algorithms.quality.image import ImageLimits, coherent_columns, meas
 from sigpipe.algorithms.quality.measures import (
     Measure,
     SignalLimits,
+    SignalReport,
     measure_signal,
     selection_measures,
 )
@@ -74,6 +75,7 @@ from sigpipe.dataio.run import RunManifest, load_image, window_folders, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import Origin
+from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.dataio.stream.loading import load_stream
 from sigpipe.transformers.composites import PREPROCESSED, window_correlations
@@ -444,8 +446,8 @@ def image_metrics(
 def records_band(
     run_folder: Path, manifest: RunManifest | None, window: Path
 ) -> tuple[float, float] | None:
-    """The band every record of `window` keeps usable, as PAC's job measured them: the highest
-    low edge, the lowest high edge; None when none says one."""
+    """The band every record of `window` keeps usable, as sigpipe measured them (their reports):
+    the highest low edge, the lowest high edge; None when none says one."""
     path = window / "window.json"
     if manifest is None or not path.exists():
         return None
@@ -455,7 +457,9 @@ def records_band(
         band
         for one in selected
         if one.name in folders
-        and (band := saved_measures(run_folder / folders[one.name] / PREPROCESSED)[1]) is not None
+        and (report := load_report(run_folder / folders[one.name] / PREPROCESSED, SignalReport))
+        is not None
+        and (band := report.band) is not None
     ]
     if not bands:
         return None
