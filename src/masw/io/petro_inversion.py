@@ -8,10 +8,9 @@ from masw.io.dispersion_images import xmid_folder
 from masw.io.folders import get_xmid_folders
 from masw.io.paths import output_folder
 from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import list_bundled_silex_models
-from sigpipe.base.petro_model import PetroModel
+from sigpipe.base.petro_model import PetroGrid, PetroModel
 from sigpipe.dataio.inversion.line import ComparisonGrids
 from sigpipe.dataio.petro_model.line import (
-    PetroGrid,
     RockPhysicsGrid,
     comparison_grids,
     petro_grid,

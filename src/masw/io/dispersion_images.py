@@ -15,7 +15,13 @@ from sigpipe.algorithms.picking.dispersion.curve import pick_curves
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso as lasso
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurves, Mode
+from sigpipe.base.dispersion_curve import (
+    DispersionCurve,
+    DispersionCurves,
+    Mode,
+    PseudoSection,
+    pseudo_section,
+)
 from sigpipe.base.dispersion_image import DispersionImage
 from sigpipe.dataio.dispersion.modes import (
     WAVE,
@@ -25,13 +31,7 @@ from sigpipe.dataio.dispersion.modes import (
     mode_curves,
     save_modes,
 )
-from sigpipe.dataio.dispersion.picks import (
-    PseudoSection,
-    load_curves,
-    pseudo_section,
-    remove_pick,
-    save_curves,
-)
+from sigpipe.dataio.dispersion.picks import load_curves, remove_pick, save_curves
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import set_aside
