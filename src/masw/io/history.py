@@ -10,11 +10,13 @@ import threading
 from contextlib import AbstractContextManager
 from pathlib import Path
 
+from paco.qc.log import forget
+
 from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.dispersion.loading import load_dispersion_curves
 from sigpipe.dataio.dispersion.picks import save_picks_figures
 from sigpipe.dataio.run import window_folders
-from sigpipe.dataio.run.history import Stage, forget
+from sigpipe.dataio.run.history import Stage
 from sigpipe.dataio.run.writing import RunBusy, run_lock
 
 logger = logging.getLogger(__name__)

@@ -9,9 +9,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
+from paco.qc.log import JUDGED
+from paco.qc.origin import checks_current
+
 from masw.io.quality.log import Attempt, QCLog
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.dataio.run.origin import JUDGED, M0, Origin, auto_at, checks_current, curve_origin
+from sigpipe.dataio.run.origin import M0, Origin, auto_at, curve_origin
 
 # How PACo's attempt picked the line's modes (sigpipe.dataio.dispersion.modes), its inputs each mode's labels.
 MODES = "modes"

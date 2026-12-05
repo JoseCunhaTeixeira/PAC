@@ -24,6 +24,8 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from paco.qc.log import JUDGED
+
 from masw.io.pick_origin import MODES, picked_modes
 from masw.io.quality.files import read_manifest
 from masw.io.quality.journal import PICKS_FILE, study_of
@@ -55,7 +57,7 @@ from sigpipe.dataio.petro_model.window import MODEL_FILE
 from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import Change, read_changes
-from sigpipe.dataio.run.origin import AUTO_FILE, EDITS_FILE, EVERY_MODE, JUDGED
+from sigpipe.dataio.run.origin import AUTO_FILE, EDITS_FILE, EVERY_MODE
 
 # Who made a result: the user in PAC, the workflow agent, the autonomous agent.
 type Maker = Literal["you", "workflow", "agent"]

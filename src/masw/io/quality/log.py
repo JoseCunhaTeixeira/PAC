@@ -12,12 +12,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from paco.qc.log import LOG_FILE, log_entries
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from masw.io.quality.journal import study_of
-from sigpipe.dataio.run.history import log_entries
 
-LOG_FILE = "qc_log.jsonl"
 CONFIG_FILE = "qc_config.json"
 COHERENCE_FILE = "coherence.json"
 MUTE_FILE = "mute.json"  # the mute trial's candidates and the one kept
@@ -227,7 +226,7 @@ def summarize(attempt: Attempt) -> AttemptSummary:
 
 def read_log(run_folder: Path) -> QCLog | None:
     """The run's QC log; None for a run PACo never judged. The attempts as the run stands:
-    those of a window's stage done afresh since (sigpipe's `log_entries`: a reset in the log)
+    those of a window's stage done afresh since (PACo's `log_entries`: a reset in the log)
     left out, as are the log's other events; every run, those too."""
     if not (run_folder / LOG_FILE).exists():
         return None

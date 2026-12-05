@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
+from paco.qc.log import log_entries
 
 from masw.api.main import app
 from masw.io import history
@@ -24,7 +25,7 @@ from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.dataio.dispersion.modes import hand_curves, label_run, mode_curves
-from sigpipe.dataio.run.history import REPLACED_FOLDER, log_entries
+from sigpipe.dataio.run.history import REPLACED_FOLDER
 from sigpipe.dataio.run.writing import run_lock
 
 from .synthetic import N_RECEIVERS, SAMPLING, SOURCES
