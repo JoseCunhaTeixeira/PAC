@@ -27,7 +27,7 @@ from masw.io.quality.view import SetBy, Setting, plural, receivers
 from sigpipe.algorithms.presets.making import make_preset
 from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
 from sigpipe.dataio.inversion.line import is_inverted
-from sigpipe.dataio.petro_model.window import MODEL_FILE
+from sigpipe.dataio.petro_model.files import MODEL_FILE
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
 from sigpipe.dataio.run.origin import Origin
 

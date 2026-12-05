@@ -29,7 +29,6 @@ from sigpipe.dataio.inversion.line import (
     save_section,
     save_sections_file,
 )
-from sigpipe.dataio.inversion.measuring import MEASURES_FILE, measure_inversion
 from sigpipe.dataio.inversion.summary import save_line_summary
 from sigpipe.dataio.inversion.window import WindowSampling, window_sampling
 from sigpipe.dataio.run import window_length
@@ -70,27 +69,6 @@ def get_velocity_section(
             f"At least two inverted positions are required to build a section in folder={folder}"
         )
     return section
-
-
-def measure_position(
-    folder: str, xmid: float, parameters: InversionParameters, output_folder: Path | None = None
-) -> None:
-    """Save the measures of the window's inversion (its fit, its chains, how deep its data
-    inform it) beside its files, or in `output_folder` (a staging folder): Visualization reads
-    them and never measures."""
-    window = xmid_folder(folder, xmid)
-    limits = ModelLimits()
-    measures = measure_inversion(
-        window,
-        parameters,
-        n_bands=limits.n_bands,
-        bound_edge=limits.bound_edge,
-        max_uncertainty=limits.useful_uncertainty,
-        output_folder=output_folder,
-    )
-    ((output_folder or window) / MEASURES_FILE).write_text(
-        measures.model_dump_json(indent=2), encoding="utf-8"
-    )
 
 
 def save_velocity_section_plot(folder: str, model: ModelName = DEFAULT_MODEL) -> Path:

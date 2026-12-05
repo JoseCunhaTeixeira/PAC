@@ -3,8 +3,8 @@
 acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the
 model itself and the curve it gives back, the chains, and the parameters it was inverted with.
 Shown along the line at each window's middle: the inversion strip of Visualization, and the
-selected window's card. The measures of a window are read from the file PAC's job writes next to
-its inversion."""
+selected window's card. A window's measures are read from the report sigpipe saves beside its
+inversion (its ModelReport)."""
 
 import logging
 import statistics
@@ -40,9 +40,19 @@ from sigpipe.algorithms.inversion.measuring import (
     informed_depth,
 )
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
-from sigpipe.algorithms.quality.measures import Measure
-from sigpipe.algorithms.quality.model import ModelLimits, measure_model, model_depth
+from sigpipe.algorithms.quality.model import ModelLimits, ModelReport, model_depth
 from sigpipe.base.dispersion_curve import DispersionCurve
+from sigpipe.dataio.inversion.files import (
+    PARAMETERS_FILE,
+    SAMPLES_FILE,
+    Spread,
+    WindowParameters,
+    load_parameters,
+    load_profiles,
+    load_samples,
+    load_spread,
+    load_vs_spread,
+)
 from sigpipe.dataio.inversion.line import (
     DEFAULT_MODEL,
     ModelName,
@@ -50,26 +60,17 @@ from sigpipe.dataio.inversion.line import (
     predicted_curve,
     window_model,
 )
-from sigpipe.dataio.inversion.measuring import MEASURES_FILE, saved_measures
 from sigpipe.dataio.inversion.window import (
     CHAINS_FIGURE,
     IMAGE_FIGURE,
     MARGINALS_FIGURE,
-    PARAMETERS_FILE,
-    SAMPLES_FILE,
     WINDOW_FIGURE,
-    Spread,
-    WindowParameters,
     chain_series,
-    load_parameters,
-    load_profiles,
-    load_samples,
-    load_spread,
-    load_vs_spread,
     series_order,
     series_priors,
 )
 from sigpipe.dataio.run import window_folders, xmid_of
+from sigpipe.dataio.run.reports import load_report
 
 logger = logging.getLogger(__name__)
 
@@ -214,15 +215,17 @@ class Chains(BaseModel):
     marginals: tuple[Marginal, ...]
 
 
-def window_measures(folder: Path) -> tuple[WindowParameters, InversionMeasures | None] | None:
-    """The parameters window `folder` was inverted with and the measures its inversion saved with
-    it (PAC's job, never Visualization: sigpipe's saved_measures); None when it
-    holds no inversion sigpipe saved its samples for. No measures when none are as new as its
-    samples: an inversion from before they were saved with it, shown without them. Measures an
-    older rule read the depth informed with are shown without it (informed_depth)."""
+def window_report(folder: Path) -> tuple[WindowParameters, ModelReport | None] | None:
+    """The parameters window `folder` was inverted with and its inversion's report (sigpipe's,
+    beside its samples); None when it holds no inversion sigpipe saved its samples for. No
+    report when none is as new as its samples: an inversion from before its report, shown
+    without it. Measures an older rule read the depth informed with are shown without it
+    (informed_depth)."""
     if not (folder / PARAMETERS_FILE).exists() or not (folder / SAMPLES_FILE).exists():
         return None
-    return load_parameters(folder / PARAMETERS_FILE), saved_measures(folder)
+    return load_parameters(folder / PARAMETERS_FILE), load_report(
+        folder / SAMPLES_FILE, ModelReport
+    )
 
 
 def step_factor(tuning: tuple[tuple[float, float], ...]) -> float | None:
@@ -238,33 +241,23 @@ def step_factor(tuning: tuple[tuple[float, float], ...]) -> float | None:
     return min(tuning, key=lambda trial: abs(trial[1] - middle))[0]
 
 
-def model_metrics(
-    parameters: InversionParameters, measures: InversionMeasures, limits: ModelLimits
-) -> tuple[Measure, ...]:
-    """A window's model measured (sigpipe's measure_model), each measure saying what it covers:
-    its fit by band, its chains, how deep the data inform it, its layers' contrast."""
-    free = parameters.layering == "free"
-    return measure_model(measures, limits, model_depth(parameters), free).measures
-
-
 def inversion_overview(folder: str) -> Overview:
     """Each window at its middle: its measures against their limits, and how deep the data
     inform its model of the depth modelled."""
     run_folder = folder_path(folder)
-    limits = ModelLimits()
     cells: list[Cell] = []
     informed: list[float] = []
     states = States(none="not inverted")
     for unit in window_folders(run_folder):
         x = xmid_of(unit)
-        measured = window_measures(run_folder / unit)
-        measures = measured[1] if measured is not None else None
-        if measured is None or measures is None:
+        measured = window_report(run_folder / unit)
+        report = measured[1] if measured is not None else None
+        if measured is None or report is None:
             states.add("none")
-            said = "Not inverted" if measured is None else "Inverted before its measures were saved"
+            said = "Not inverted" if measured is None else "Inverted before its report was saved"
             cells.append(Cell(key=unit, x=x, status="none", hover=(f"xmid {number(x, 4)} m", said)))
             continue
-        metrics = model_metrics(measured[0].parameters, measures, limits)
+        measures, metrics = report.inversion, report.measures
         status = states.add(measured_status(metrics))
         bottom = measures.depth_max_m
         useful = informed_depth(measures)
@@ -356,14 +349,14 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
     if not window.is_dir():
         raise ValueError(f"No window for folder={folder}, xmid={xmid}")
     limits = ModelLimits()
-    measured = window_measures(window)
-    measures = measured[1] if measured is not None else None
+    measured = window_report(window)
+    report = measured[1] if measured is not None else None
     title = f"xmid {number(xmid, 4)} m"
-    if measured is None or measures is None:
+    if measured is None or report is None:
         return _not_inverted(unit, title, measured is not None)
     ran = measured[0]
     parameters = ran.parameters
-    metrics = model_metrics(parameters, measures, limits)
+    measures, metrics = report.inversion, report.measures
     said = _depth_sentences(parameters, measures, limits)
     said += _fit_sentences(measures, limits, model)
     said.append(_convergence_sentence(measures, limits))
@@ -402,20 +395,11 @@ def inversion_chains(folder: str, xmid: float) -> Chains:
     if not (window / SAMPLES_FILE).exists() or not (window / PARAMETERS_FILE).exists():
         raise ValueError(f"No inversion with its samples for folder={folder}, xmid={xmid}")
     parameters = load_parameters(window / PARAMETERS_FILE).parameters
-    measures = _measures_of(window)
-    series, n_chains = _series(window, parameters, measures.watched if measures else ())
+    report = load_report(window / SAMPLES_FILE, ModelReport)
+    series, n_chains = _series(window, parameters, report.inversion.watched if report else ())
     return Chains(
         traces=_traces(series, n_chains),
         marginals=_marginals(series, n_chains, parameters),
-    )
-
-
-def _measures_of(window: Path) -> InversionMeasures | None:
-    path = window / MEASURES_FILE
-    return (
-        InversionMeasures.model_validate_json(path.read_text(encoding="utf-8"))
-        if path.exists()
-        else None
     )
 
 
@@ -438,10 +422,10 @@ def figure_path(folder: str, xmid: float, name: FigureName) -> Path:
 
 
 def _not_inverted(unit: str, title: str, unmeasured: bool = False) -> InversionCard:
-    """The card of a window without an inversion, or `unmeasured`: inverted before its measures
-    were saved with it."""
+    """The card of a window without an inversion, or `unmeasured`: inverted before its report
+    was saved with it."""
     said = (
-        "Inverted before its measures were saved with it: invert it again to see them."
+        "Inverted before its report was saved with it: invert it again to see it."
         if unmeasured
         else "Not inverted."
     )

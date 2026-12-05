@@ -11,13 +11,15 @@ from typing import Any
 
 import numpy as np
 
-from masw.io.quality.petro import MEASURES_FILE as PETRO_MEASURES
 from sigpipe.algorithms.inversion.measuring import informed_depth
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
-from sigpipe.algorithms.quality.soil import PetroMeasures
+from sigpipe.algorithms.quality.model import ModelReport
+from sigpipe.algorithms.quality.soil import SoilReport
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
-from sigpipe.dataio.inversion.measuring import saved_measures
+from sigpipe.dataio.inversion.files import SAMPLES_FILE
+from sigpipe.dataio.petro_model.files import MODEL_FILE
 from sigpipe.dataio.run.history import Change, Stage, record_change
+from sigpipe.dataio.run.reports import load_report
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
@@ -80,10 +82,11 @@ def record_inversion(
 
 def model_result(window: Path) -> dict[str, Any]:
     """A model's summary, as its history says it: its layers, the depth it was modelled to and
-    informed to, its worst misfit; empty without its measures."""
-    measures = saved_measures(window)
-    if measures is None:
+    informed to, its worst misfit; empty without its report."""
+    report = load_report(window / SAMPLES_FILE, ModelReport)
+    if report is None:
         return {}
+    measures = report.inversion
     informed = informed_depth(measures)
     misfits = [band.misfit for band in measures.fits[0].bands if band.misfit is not None]
     return {
@@ -112,9 +115,9 @@ def record_soils(window: Path, model_name: str, aside: str | None) -> None:
 
 def soils_result(window: Path) -> dict[str, Any]:
     """A soil column's summary: its soils, top down, and the water table's depth; empty
-    without its measures."""
-    path = window / PETRO_MEASURES
-    if not path.exists():
+    without its report."""
+    report = load_report(window / MODEL_FILE, SoilReport)
+    if report is None:
         return {}
-    measures = PetroMeasures.model_validate_json(path.read_text(encoding="utf-8"))
-    return {"soils": list(measures.soils), "water_table_m": round(measures.water_table_m, 2)}
+    column = report.petro
+    return {"soils": list(column.soils), "water_table_m": round(column.water_table_m, 2)}

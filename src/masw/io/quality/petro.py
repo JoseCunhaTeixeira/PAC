@@ -37,12 +37,12 @@ from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
     range_gaps,
 )
 from sigpipe.algorithms.quality.measures import Measure
-from sigpipe.algorithms.quality.soil import PetroMeasures, SoilLimits, measure_soil
+from sigpipe.algorithms.quality.soil import PetroMeasures, SoilLimits, SoilReport
 from sigpipe.base.dispersion_curve import DispersionCurve
-from sigpipe.dataio.petro_model.window import MODEL_FILE, load_modeled_curve
+from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve
 from sigpipe.dataio.run import window_folders, xmid_of
+from sigpipe.dataio.run.reports import load_report
 
-MEASURES_FILE = "PetroInversion_Measures_0000.json"  # PAC's job's, beside the soil column
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 BAND_NAMES = {3: ("short", "middle", "long")}
 # How a curve falls outside a model's range, in words.
@@ -75,16 +75,9 @@ class PetroCard(Card):
     gaps: tuple[RangeGap, ...]  # how its curve falls outside the model's range
 
 
-def fit_metrics(measures: PetroMeasures, limits: SoilLimits) -> tuple[Measure, ...]:
-    """A soil column measured (sigpipe's measure_soil), each measure saying what it covers: its
-    curve's fit by band, their residuals, its water table."""
-    return measure_soil(measures, limits).measures
-
-
 def petro_overview(folder: str) -> Overview:
     """Each window at its middle: its fit against the limit, and its water table's depth."""
     run_folder = folder_path(folder)
-    limits = SoilLimits()
     model = model_of(run_folder)
     card = _card(model)
     cells: list[Cell] = []
@@ -94,14 +87,14 @@ def petro_overview(folder: str) -> Overview:
         x = xmid_of(unit)
         curve = fundamental(window)
         gaps = range_gaps(card, curve) if card is not None and curve is not None else ()
-        measures = _measures(window)
+        report = load_report(window / MODEL_FILE, SoilReport)
         hover = [f"xmid {number(x, 4)} m"]
-        if measures is None:
+        if report is None:
             states.add("none")
             hover.append(_unmeasured(window).capitalize())
             cells.append(Cell(key=unit, x=x, status="none", hover=tuple(hover)))
             continue
-        measured = fit_metrics(measures, limits)
+        measures, measured = report.petro, report.measures
         status = states.add(measured_status(measured))
         hover += state_lines(status, measured)
         if gaps and card is not None:
@@ -146,23 +139,24 @@ def petro_card(folder: str, xmid: float) -> PetroCard:
     card = _card(model)
     curve = fundamental(window)
     gaps = range_gaps(card, curve) if card is not None and curve is not None else ()
-    measures = _measures(window)
+    report = load_report(window / MODEL_FILE, SoilReport)
+    measures = report.petro if report is not None else None
     said: list[Sentence] = []
     if card is not None and curve is not None:
         said.append(_coverage(card, curve, gaps))
     metrics: tuple[Measure, ...] = ()
-    if measures is None:
+    if report is None or measures is None:
         unmeasured = _unmeasured(window)
         said.append(
             Sentence(
                 mark="info",
-                text="Inverted before its measures were saved with it: invert it again to see them."
+                text="Inverted before its report was saved with it: invert it again to see it."
                 if unmeasured != "not inverted"
                 else "Not inverted.",
             )
         )
     else:
-        metrics = fit_metrics(measures, limits)
+        metrics = report.measures
         said += _column_sentences(measures)
         said += _fit_sentences(measures.fit, limits)
         said += warnings(metrics)
@@ -200,22 +194,10 @@ def model_of(run_folder: Path) -> str | None:
     return found if isinstance(found, str) else None
 
 
-def _measures(window: Path) -> PetroMeasures | None:
-    """The window's petrophysical inversion as measured when it ran (PAC's job), none older than
-    its model: Visualization never measures."""
-    path = window / MEASURES_FILE
-    model_file = window / MODEL_FILE
-    if not path.exists() or (
-        model_file.exists() and path.stat().st_mtime < model_file.stat().st_mtime
-    ):
-        return None
-    return PetroMeasures.model_validate_json(path.read_text(encoding="utf-8"))
-
-
 def _unmeasured(window: Path) -> str:
     """Why a window shows no soil column."""
     if (window / MODEL_FILE).exists():
-        return "inverted before its measures were saved"
+        return "inverted before its report was saved"
     return "not inverted"
 
 

@@ -10,6 +10,12 @@ from masw.io.paths import output_folder
 from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import list_bundled_silex_models
 from sigpipe.base.petro_model import PetroGrid, PetroModel
 from sigpipe.dataio.inversion.line import ComparisonGrids
+from sigpipe.dataio.petro_model.files import (
+    Quantity,
+    fundamental_curve,
+    load_modeled_curve,
+    load_petro_model,
+)
 from sigpipe.dataio.petro_model.line import (
     RockPhysicsGrid,
     comparison_grids,
@@ -17,13 +23,7 @@ from sigpipe.dataio.petro_model.line import (
     petro_models,
     rock_physics_grid,
 )
-from sigpipe.dataio.petro_model.window import (
-    Quantity,
-    fundamental_curve,
-    invert_window_petro,
-    load_modeled_curve,
-    load_petro_model,
-)
+from sigpipe.dataio.petro_model.window import invert_window_petro
 from sigpipe.dataio.run import window_length
 
 

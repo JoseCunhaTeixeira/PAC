@@ -19,9 +19,10 @@ from masw.io.quality.dispersion import curve_metrics
 from masw.io.quality.files import read_manifest
 from masw.io.quality.runs import processing_settings
 from masw.io.quality.view import DASH, measured_status, state_lines
-from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE, InversionMeasures
+from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE
 from sigpipe.algorithms.quality.curve import CurveLimits
 from sigpipe.algorithms.quality.measures import Measure, SignalLimits, SignalReport
+from sigpipe.algorithms.quality.model import ModelReport
 from sigpipe.base import (
     Coordinate,
     DispersionCurve,
@@ -32,7 +33,7 @@ from sigpipe.base import (
 )
 from sigpipe.base.dispersion_curve import DispersionCurvesImage
 from sigpipe.dataio.dispersion.picks import load_curves, save_curves
-from sigpipe.dataio.inversion.window import VS_SPREAD_FILE
+from sigpipe.dataio.inversion.files import VS_SPREAD_FILE
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.reports import load_report
@@ -550,10 +551,10 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
     assert client.get(f"/dispersion_picks_by_position/{folder}").json()[0]["picked_by"] == "hand"
 
 
-def test_an_inversion_saves_its_measures_beside_it(run: str) -> None:
-    # The job saved them beside the window's inversion; Visualization only reads them.
-    path = OUTPUT_DIR / run / "xmid_2.50" / "SeismicInversion_Measures_0000.json"
-    measures = InversionMeasures.model_validate_json(path.read_text(encoding="utf-8"))
+def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
+    # sigpipe saved it beside the window's inversion; Visualization only reads it.
+    path = OUTPUT_DIR / run / "xmid_2.50" / "SeismicInversion_Report_0000.json"
+    measures = ModelReport.model_validate_json(path.read_text(encoding="utf-8")).inversion
     assert measures.samples_per_chain > 0 and measures.useful_reference == USEFUL_REFERENCE
     saved = path.stat().st_mtime_ns
 
@@ -573,9 +574,9 @@ def test_an_inversion_saves_its_measures_beside_it(run: str) -> None:
     assert path.stat().st_mtime_ns == saved
 
 
-def test_an_inversion_newer_than_its_measures_shows_none_of_them(run: str) -> None:
+def test_an_inversion_newer_than_its_report_shows_none_of_it(run: str) -> None:
     window = OUTPUT_DIR / run / "xmid_5.50"
-    path = window / "SeismicInversion_Measures_0000.json"
+    path = window / "SeismicInversion_Report_0000.json"
     saved = path.read_text(encoding="utf-8")
     samples = window / "SeismicInversion_Samples_0000.npz"
     older = samples.stat().st_mtime_ns - 10**9
@@ -587,10 +588,10 @@ def test_an_inversion_newer_than_its_measures_shows_none_of_them(run: str) -> No
     cell = next(one for one in overview["cells"] if one["x"] == 5.5)
     assert (cell["status"], cell["hover"][-1]) == (
         "none",
-        "Inverted before its measures were saved",
+        "Inverted before its report was saved",
     )
     assert card["inverted"] is False and _texts(card) == [
-        "Inverted before its measures were saved with it: invert it again to see them."
+        "Inverted before its report was saved with it: invert it again to see it."
     ]
     assert (
         path.read_text(encoding="utf-8") == saved and path.stat().st_mtime_ns == older
@@ -600,16 +601,20 @@ def test_an_inversion_newer_than_its_measures_shows_none_of_them(run: str) -> No
 
 def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> None:
     window = OUTPUT_DIR / run / "xmid_5.50"
-    path = window / "SeismicInversion_Measures_0000.json"
+    path = window / "SeismicInversion_Report_0000.json"
     saved, band = (
         path.read_text(encoding="utf-8"),
         (window / VS_SPREAD_FILE).read_text(encoding="utf-8"),
     )
-    # As an older inversion saved its measures: the depth read against a prior, neither the
+    # As an older inversion was measured: the depth read against a prior, neither the
     # interfaces nor the band of the models' Vs.
-    older = json.dumps(
-        json.loads(saved) | {"useful_reference": "curve", "useful_depth_m": 0.123, "interfaces": []}
-    )
+    measured = json.loads(saved)
+    measured["inversion"] |= {
+        "useful_reference": "curve",
+        "useful_depth_m": 0.123,
+        "interfaces": [],
+    }
+    older = json.dumps(measured)
     path.write_text(older, encoding="utf-8")
     (window / VS_SPREAD_FILE).unlink()
 

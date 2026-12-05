@@ -25,7 +25,6 @@ from masw.logging_config import setup_logging
 from masw.models.inversion import InversionRunConfig
 from masw.runners.computing import WindowError
 from sigpipe.algorithms.inversion.rayleigh.seismic.mcmc import Ran
-from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 from sigpipe.dataio.inversion.window import WindowSampling, finish_window
 from sigpipe.dataio.run.history import STAGE_FILES
 from sigpipe.runs.scheduling import Scheduler, Split
@@ -46,23 +45,13 @@ def _timed(part: Callable[[], Ran]) -> tuple[Ran, float]:
 
 
 def _finish_position(
-    window: WindowSampling,
-    folder: str,
-    xmid: float,
-    parameters: InversionParameters,
-    output: Path,
-    ran: Sequence[tuple[Ran, float]],
+    window: WindowSampling, output: Path, ran: Sequence[tuple[Ran, float]]
 ) -> float:
-    """Runs in a worker: the window's inversion made of its chains' outputs, then its measures
-    (how deep its data inform it among them), saved with it: Visualization only reads them. The
-    time the window took in the workers, its chains' and this."""
+    """Runs in a worker: the window's inversion made of its chains' outputs, in `output` (its
+    staging folder), with its report (sigpipe's finish_window): Visualization only reads them.
+    The time the window took in the workers, its chains' and this."""
     start = time.perf_counter()
     finish_window(window, [chain for chain, _ in ran], output)
-    try:
-        io.measure_position(folder, xmid, parameters, output)
-    except StopIteration, OSError, ValueError:
-        # Its model stands, shown without its measures (no fundamental mode picked, say).
-        logger.warning("The inversion of xmid=%.2f was not measured", xmid, exc_info=True)
     return sum(seconds for _, seconds in ran) + time.perf_counter() - start
 
 
@@ -133,9 +122,7 @@ def _run_inversion(
             output = staging(xmid_folder(config.folder, xmid))
             split = Split(
                 parts=[partial(_timed, part) for part in window.sampling.parts],
-                finish=partial(
-                    _finish_position, window, config.folder, xmid, config.parameters, output
-                ),
+                finish=partial(_finish_position, window, output),
                 cost=window.sampling.cost,
             )
             futures[scheduler.submit(split)] = xmid
