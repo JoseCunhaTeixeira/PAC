@@ -74,14 +74,17 @@ export function SavedSpectrum({
   title,
   outside,
   extent,
+  measured = 0,
 }: {
   url: string;
   title: string;
   /** What the hover says outside the band drawn. */
   outside: string;
   extent: Range;
+  /** Bumped once the run is measured again, which saves a record's spectra: read again. */
+  measured?: number;
 }) {
-  const spectra = useJson<Spectra>(url);
+  const spectra = useJson<Spectra>(url, measured);
   const shown = useShownUnit(url, spectra.loading);
   if (!spectra.shown) return null;
   return (
@@ -227,6 +230,7 @@ export function RecordsPanel({
   card,
   loading,
   cardError,
+  measured,
   overview,
   onSelect,
   extent,
@@ -239,6 +243,8 @@ export function RecordsPanel({
   card: RecordCard | null;
   loading: boolean;
   cardError: string | null;
+  /** Bumped once the run is measured again: its spectra read again. */
+  measured: number;
   overview: Overview | null;
   onSelect: (key: string) => void;
   extent: Range;
@@ -272,6 +278,7 @@ export function RecordsPanel({
                 title={`${card.key} · its spectrum, preprocessed`}
                 outside="outside its usable band"
                 extent={extent}
+                measured={measured}
               />
             </>
           )}

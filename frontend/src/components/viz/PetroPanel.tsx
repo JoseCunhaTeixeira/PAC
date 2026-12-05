@@ -39,11 +39,14 @@ interface Continuous {
 export function PetroPanel({
   folder,
   selected,
+  measured,
   overview,
   onSelect,
 }: {
   folder: string;
   selected: string | null;
+  /** Bumped once the run is measured again: its card reads its report again. */
+  measured: number;
   overview: Overview | null;
   onSelect: (key: string) => void;
 }) {
@@ -57,7 +60,10 @@ export function PetroPanel({
   const [soilSmoothing, setSoilSmoothing] = useState(true);
   const [rockSmoothing, setRockSmoothing] = useState(true);
   const xmid = selected ? xmidOf(selected) : null;
-  const card = useJson<PetroCard>(xmid !== null ? `${API}/quality/petro/card/${at(folder)}/${xmid}` : null);
+  const card = useJson<PetroCard>(
+    xmid !== null ? `${API}/quality/petro/card/${at(folder)}/${xmid}` : null,
+    measured,
+  );
   const columns = (overview?.cells ?? []).filter((cell) => cell.status !== "none").length;
   const inverted = columns > 0;
   // The line's views take two columns at least.

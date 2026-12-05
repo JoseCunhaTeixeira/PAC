@@ -157,18 +157,24 @@ function WindowSelection({ folder, xmid }: { folder: string; xmid: number }) {
 export function DispersionPanel({
   folder,
   selected,
+  measured,
   overview,
   sources,
   onSelect,
 }: {
   folder: string;
   selected: string | null;
+  /** Bumped once the run is measured again: its card reads its report again. */
+  measured: number;
   overview: Overview | null;
   sources: WindowSources | null;
   onSelect: (key: string) => void;
 }) {
   const xmid = selected ? xmidOf(selected) : null;
-  const card = useJson<WindowCard>(xmid !== null ? `${API}/quality/dispersion/card/${at(folder)}/${xmid}` : null);
+  const card = useJson<WindowCard>(
+    xmid !== null ? `${API}/quality/dispersion/card/${at(folder)}/${xmid}` : null,
+    measured,
+  );
   const image = useJson<DispersionImage>(xmid !== null ? `${API}/dispersion_images/${at(folder)}/${xmid}` : null);
   const shown = card.shown;
   // The image's own zoom, back to the whole image with the next window's.

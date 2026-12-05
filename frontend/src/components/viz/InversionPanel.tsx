@@ -302,11 +302,14 @@ function ChainsView({ folder, xmid }: { folder: string; xmid: number }) {
 export function InversionPanel({
   folder,
   selected,
+  measured,
   overview,
   onSelect,
 }: {
   folder: string;
   selected: string | null;
+  /** Bumped once the run is measured again: its card reads its report again. */
+  measured: number;
   overview: Overview | null;
   onSelect: (key: string) => void;
 }) {
@@ -326,6 +329,7 @@ export function InversionPanel({
   const xmid = selected ? xmidOf(selected) : null;
   const card = useJson<InversionCard>(
     xmid !== null ? `${API}/quality/inversion/card/${at(folder)}/${xmid}?model=${model}` : null,
+    measured,
   );
   const section = useJson<VelocitySection>(
     `${API}/inversion/velocity_section/${at(folder)}?model=${model}&lateral_smoothing=${smoothing}`,

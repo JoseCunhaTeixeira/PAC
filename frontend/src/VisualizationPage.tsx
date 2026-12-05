@@ -227,8 +227,9 @@ export default function VisualizationPage() {
     );
   }
 
-  // Bumped once the run is measured again: its card, its overview and its unit's card read
-  // again.
+  // Bumped once the run is measured again: what reads its units' reports reads them again (its
+  // card, its overview, the unit's card, a record's spectra), what was shown staying until the
+  // answer replaces it.
   const [measured, setMeasured] = useState(0);
   const onMeasured = useCallback(() => setMeasured((count) => count + 1), []);
   const card = useJson<RunCard>(
@@ -316,6 +317,7 @@ export default function VisualizationPage() {
       card={recordCard.shown}
       loading={recordCard.loading}
       cardError={recordCard.error}
+      measured={measured}
       overview={overview.data}
       onSelect={select}
       extent={extent}
@@ -326,6 +328,7 @@ export default function VisualizationPage() {
     <DispersionPanel
       folder={folder}
       selected={windowKey}
+      measured={measured}
       overview={overview.data}
       sources={sources}
       onSelect={select}
@@ -334,6 +337,7 @@ export default function VisualizationPage() {
     <InversionPanel
       folder={folder}
       selected={windowKey}
+      measured={measured}
       overview={overview.data}
       onSelect={select}
     />
@@ -341,6 +345,7 @@ export default function VisualizationPage() {
     <PetroPanel
       folder={folder}
       selected={windowKey}
+      measured={measured}
       overview={overview.data}
       onSelect={select}
     />
@@ -398,8 +403,9 @@ export default function VisualizationPage() {
         {run && (
           <>
             <RunSummary card={run} onMeasured={onMeasured} />
-            {/* The stages' tabs, the line, and the stage along it in a line, in one card. */}
-            <section key={measured} className="viz-card viz-stage">
+            {/* The stages' tabs, the line, and the stage along it in a line, in one card; while
+                another stage's loads, the last one's, dimmed. */}
+            <section className={`viz-card viz-stage${overview.loading ? " viz-stale" : ""}`}>
               <nav className="viz-tabs" aria-label="Stages">
                 {TABS.filter((one) =>
                   stages.some((stage) => stage.key === one.key),
@@ -429,7 +435,7 @@ export default function VisualizationPage() {
                 <>
                   <ProfilePlot
                     card={run}
-                    cells={overview.data?.cells ?? null}
+                    cells={overview.shown?.cells ?? null}
                     mode={records ? "records" : "windows"}
                     selected={records ? recordKey : windowKey}
                     sources={records ? null : sources}
@@ -443,7 +449,7 @@ export default function VisualizationPage() {
                     onWindow={(key) => update({ tab: "dispersion", x: key })}
                   />
                   <LineLegend
-                    overview={overview.data}
+                    overview={overview.shown}
                     windows={!records}
                     uses={
                       !records && sources?.shots.length
@@ -453,7 +459,7 @@ export default function VisualizationPage() {
                   />
                 </>
               )}
-              <StageHead overview={overview.data} error={overview.error} />
+              <StageHead overview={overview.shown} error={overview.error} />
             </section>
             {/* Stepping along the line, the page's end never rises (Steady). */}
             <div className="viz-section">
