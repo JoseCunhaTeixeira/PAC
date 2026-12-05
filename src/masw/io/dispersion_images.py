@@ -7,7 +7,7 @@ from masw.io.changes import record_pick
 from masw.io.folders import get_xmid_folders
 from masw.io.history import curve_changed, writing
 from masw.io.paths import output_folder
-from masw.io.pick_origin import pick_origin
+from masw.io.pick_origin import agent_picks, mode_origin, pick_origin
 from sigpipe.algorithms.picking.dispersion.curve import pick_curves
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso as lasso
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
@@ -32,7 +32,7 @@ from sigpipe.dataio.dispersion.picks import load_curves, remove_pick, save_curve
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import set_aside
-from sigpipe.dataio.run.origin import Origin, curve_origin, mark_edited
+from sigpipe.dataio.run.origin import Origin, mark_edited
 
 
 def xmid_folder(folder: str, xmid: float) -> Path:
@@ -145,10 +145,11 @@ def _curve_of(curves: DispersionCurves | None, mode: Mode) -> DispersionCurve | 
 
 def picked_by(folder: str, xmid: float) -> dict[str, Origin]:
     """Who picked each of the window's curves, by its mode's label: automatically or by hand
-    (sigpipe's curve_origin)."""
+    (masw.io.pick_origin)."""
     window = xmid_folder(folder, xmid)
+    agent = agent_picks(window.parent)
     return {
-        curve.mode.label: curve_origin(window, curve.mode, None)
+        curve.mode.label: mode_origin(window, curve.mode, agent)
         for curve in load_curves(window) or ()
     }
 
@@ -164,12 +165,14 @@ def list_labels(folder: str) -> dict[str, int]:
 def list_labels_by_position(folder: str) -> list[tuple[float, list[str], Origin | None]]:
     """Each window's picked labels, and who picked them: automatically, or by hand."""
     found: list[tuple[float, list[str], Origin | None]] = []
+    agent = agent_picks(output_folder(folder))
     for xmid in get_xmid_folders(folder):
         window = xmid_folder(folder, xmid)
         labels = sorted(
             (curve.mode.label for curve in load_curves(window) or ()), key=Mode.from_label
         )
-        found.append((xmid, labels, pick_origin(window, [Mode.from_label(one) for one in labels])))
+        modes = [Mode.from_label(one) for one in labels]
+        found.append((xmid, labels, pick_origin(window, modes, agent)))
     return found
 
 

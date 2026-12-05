@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 
 from masw.io.folders import get_input_folders, get_output_folders
 from masw.io.paths import INPUT_DIR
-from masw.io.pick_origin import PICKED, pick_origin
+from masw.io.pick_origin import PICKED, agent_picks, pick_origin
 from masw.io.quality.files import (
     folder_path,
     line_geometry,
@@ -376,12 +376,15 @@ def _curves(run_folder: Path, stages: Iterable[StageCount], higher: str = "") ->
     """The curves tile: the windows picked, how (automatically or by hand: their M0's), the
     windows holding higher modes (`higher`)."""
     picked = next(count for count in stages if count.key == "dispersion")
+    agent = agent_picks(run_folder)
     pickers: Counter[Origin] = Counter(
         origin
         for unit in window_folders(run_folder)
         if (
             origin := pick_origin(
-                run_folder / unit, [curve.mode for curve in load_curves(run_folder / unit) or ()]
+                run_folder / unit,
+                [curve.mode for curve in load_curves(run_folder / unit) or ()],
+                agent,
             )
         )
         is not None

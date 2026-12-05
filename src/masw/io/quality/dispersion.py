@@ -15,7 +15,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict
 
 from masw.io.paths import workspace
-from masw.io.pick_origin import PICKED, pick_origin
+from masw.io.pick_origin import PICKED, agent_picks, mode_origin, pick_origin
 from masw.io.quality.files import folder_path, fundamental, read_manifest, wavelengths
 from masw.io.quality.records import (
     MEASURES_FILE,
@@ -73,7 +73,7 @@ from sigpipe.dataio.profile import ProfileError, load_profile
 from sigpipe.dataio.run import RunManifest, load_image, window_folders, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import read_changes
-from sigpipe.dataio.run.origin import Origin, curve_origin
+from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.dataio.stream.loading import load_stream
 from sigpipe.transformers.composites import PREPROCESSED, window_correlations
@@ -122,6 +122,7 @@ def dispersion_overview(folder: str) -> Overview:
     curves = States(none="not picked")
     windows = States(none="not picked")
     pickers: Counter[Origin] = Counter()
+    agent = agent_picks(run_folder)
     for unit in window_folders(run_folder):
         window = run_folder / unit
         curve = fundamental(window)
@@ -131,7 +132,7 @@ def dispersion_overview(folder: str) -> Overview:
             one.mode.label
             for one in sorted(found, key=lambda one: (one.mode.number, one.mode.label))
         )
-        picked_by = pick_origin(window, [one.mode for one in found])
+        picked_by = pick_origin(window, [one.mode for one in found], agent)
         if picked_by is not None:
             pickers[picked_by] += 1
         stats = curve_stats(curve) if curve is not None else None
@@ -260,7 +261,8 @@ def dispersion_card(folder: str, xmid: float) -> DispersionCard:
     saved = load_curves(window)
     curves = saved.dispersion_curves if saved is not None else ()
     m0 = fundamental(window)
-    picked_by = pick_origin(window, [one.mode for one in curves])
+    agent = agent_picks(run_folder)
+    picked_by = pick_origin(window, [one.mode for one in curves], agent)
     lambda_min = min_resolvable_wavelength(image.acquisition) if image is not None else None
     lambda_max = longest_reached_wavelength(image.acquisition) if image is not None else None
     image_measures = (
@@ -288,7 +290,7 @@ def dispersion_card(folder: str, xmid: float) -> DispersionCard:
         )
     stats = [curve_stats(curve) for curve in curves]
     origins: dict[str, Origin] = {
-        curve.mode.label: curve_origin(window, curve.mode, None) for curve in curves
+        curve.mode.label: mode_origin(window, curve.mode, agent) for curve in curves
     }
     said += _picks(stats, picked_by, curve_measures, lambda_min, origins)
     said += _labels(

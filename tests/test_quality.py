@@ -550,6 +550,62 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     assert not any("leave open" in text for text in texts)
 
 
+def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
+    # PACo's first workflow recorded its picks in the run's QC log alone, an attempt's last line
+    # its state: a window it picked is automatic until a person changes it; its judgements of a
+    # curve it did not pick, and its picks before a reset of the window's picking, are none.
+    folder = _copy(run, "agent")
+    windows = OUTPUT_DIR / folder
+    for record in [
+        *windows.glob("xmid_*/picks_edited.json"),
+        *windows.glob("xmid_*/picks_auto.json"),
+    ]:
+        record.unlink()
+
+    def attempt(unit: str, status: str, at: str, triggered_by: str = "initial") -> str:
+        line = {
+            "version": 2,
+            "event": "stage",
+            "unit": unit,
+            "stage": "picking",
+            "attempt": 1,
+            "triggered_by": triggered_by,
+            "started_at": at,
+            "finished_at": at,
+            "status": status,
+            "how": "tracker",
+        }
+        return json.dumps(line) + "\n"
+
+    reset = {"version": 2, "event": "reset", "unit": "xmid_5.50", "stages": ["picking"]}
+    (windows / "qc_log.jsonl").write_text(
+        attempt("xmid_2.50", "running", "2026-11-30T21:10:00Z")
+        + attempt("xmid_2.50", "succeeded", "2026-11-30T21:11:00Z")
+        + attempt("xmid_5.50", "succeeded", "2026-11-30T21:12:00Z")
+        + json.dumps(reset | {"at": "2026-11-30T21:13:00Z"})
+        + "\n"
+        + attempt("xmid_5.50", "succeeded", "2026-11-30T21:14:00Z", triggered_by="judge")
+        # The last line, half written.
+        + '{"version": 2, "event": "sta',
+        encoding="utf-8",
+    )
+
+    by_position = client.get(f"/dispersion_picks_by_position/{folder}").json()
+    assert [one["picked_by"] for one in by_position] == ["auto", "hand", None]
+    (curve,) = client.get(f"/dispersion_images/{folder}/2.5").json()["curves"]
+    assert curve["picked_by"] == "auto"
+    card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
+    assert card["picked_by"] == "auto"
+    assert any(text.startswith("M0 picked automatically: ") for text in _texts(card))
+    overview = client.get(f"/quality/dispersion/overview/{folder}").json()
+    assert "1 picked automatically" in overview["summary"]
+    settings = {one["key"]: one for one in client.get(f"/quality/run/{folder}").json()["settings"]}
+    assert settings["curves"]["why"] == "picked 1 automatically, 1 by hand"
+    # Changed by a person after the agent's pick: theirs.
+    mark_edited(windows / "xmid_2.50", Mode(wave="M", number=0))
+    assert client.get(f"/dispersion_picks_by_position/{folder}").json()[0]["picked_by"] == "hand"
+
+
 def test_an_inversion_saves_its_measures_beside_it(run: str) -> None:
     # The job saved them beside the window's inversion; Visualization only reads them.
     path = OUTPUT_DIR / run / "xmid_2.50" / "SeismicInversion_Measures_0000.json"
