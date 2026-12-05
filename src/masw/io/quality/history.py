@@ -49,13 +49,13 @@ from masw.io.quality.view import (
     warned_flags,
 )
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.masw.inversion.window import SAMPLES_FILE
-from sigpipe.masw.petro.window import MODEL_FILE
-from sigpipe.masw.picks import CURVES_FILE, load_curves
-from sigpipe.masw.runs import RunManifest, xmid_of
-from sigpipe.masw.runs.finding import IMAGE_FILE
-from sigpipe.masw.runs.history import Change, read_changes
-from sigpipe.masw.runs.origin import AUTO_FILE, EDITS_FILE, EVERY_MODE, JUDGED
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
+from sigpipe.dataio.inversion.window import SAMPLES_FILE
+from sigpipe.dataio.petro_model.window import MODEL_FILE
+from sigpipe.dataio.run import RunManifest, xmid_of
+from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.dataio.run.history import Change, read_changes
+from sigpipe.dataio.run.origin import AUTO_FILE, EDITS_FILE, EVERY_MODE, JUDGED
 
 # Who made a result: the user in PAC, the workflow agent, the autonomous agent.
 type Maker = Literal["you", "workflow", "agent"]

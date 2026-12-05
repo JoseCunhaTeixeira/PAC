@@ -6,7 +6,8 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from masw.io.paths import workspace
-from sigpipe.masw.profiles import MODES, load_profile
+from sigpipe.base.profile import MODES
+from sigpipe.dataio.profile import load_profile
 
 type PositionXZ = tuple[float, float]
 

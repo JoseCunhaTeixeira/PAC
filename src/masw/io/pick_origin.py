@@ -11,9 +11,9 @@ from typing import Any, cast
 
 from masw.io.quality.log import Attempt, QCLog
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.masw.runs.origin import JUDGED, M0, Origin, auto_at, checks_current, curve_origin
+from sigpipe.dataio.run.origin import JUDGED, M0, Origin, auto_at, checks_current, curve_origin
 
-# How PACo's attempt picked the line's modes (sigpipe.masw.modes), its inputs each mode's labels.
+# How PACo's attempt picked the line's modes (sigpipe.dataio.dispersion.modes), its inputs each mode's labels.
 MODES = "modes"
 
 

@@ -1,5 +1,5 @@
 """The petrophysical inversions of an output folder (a run), as PAC's pages read them: sigpipe's
-inversion of a window (sigpipe.masw.petro), and the line's views (sigpipe.masw.petro.section)
+inversion of a window (sigpipe.dataio.petro_model.window), and the line's views (sigpipe.dataio.petro_model.line)
 over the folder's windows."""
 
 from dataclasses import dataclass
@@ -9,15 +9,8 @@ from masw.io.folders import get_xmid_folders
 from masw.io.paths import output_folder
 from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import list_bundled_silex_models
 from sigpipe.base.petro_model import PetroModel
-from sigpipe.masw.inversion.section import ComparisonGrids
-from sigpipe.masw.petro import (
-    Quantity,
-    fundamental_curve,
-    invert_window_petro,
-    load_modeled_curve,
-    load_petro_model,
-)
-from sigpipe.masw.petro.section import (
+from sigpipe.dataio.inversion.line import ComparisonGrids
+from sigpipe.dataio.petro_model.line import (
     PetroGrid,
     RockPhysicsGrid,
     comparison_grids,
@@ -25,7 +18,14 @@ from sigpipe.masw.petro.section import (
     petro_models,
     rock_physics_grid,
 )
-from sigpipe.masw.runs import window_length
+from sigpipe.dataio.petro_model.window import (
+    Quantity,
+    fundamental_curve,
+    invert_window_petro,
+    load_modeled_curve,
+    load_petro_model,
+)
+from sigpipe.dataio.run import window_length
 
 
 def _units(folder: str) -> list[str]:

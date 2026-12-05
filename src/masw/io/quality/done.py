@@ -23,7 +23,7 @@ from masw.io.quality.view import (
     span,
 )
 from sigpipe.algorithms.presets import make_preset
-from sigpipe.masw.runs import RunManifest, xmid_of
+from sigpipe.dataio.run import RunManifest, xmid_of
 
 # The stages as the run card names them, where its steps say none (a step off).
 _NAMES = {

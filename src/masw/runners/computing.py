@@ -1,6 +1,6 @@
-"""A profile processed, as PAC's run job does it: sigpipe's run (sigpipe.masw.runs), and its
+"""A profile processed, as PAC's run job does it: sigpipe's run (sigpipe.runs), and its
 failed windows as the job's errors, each with its traceback. Stoppable: see
-sigpipe.masw.runs.stopping."""
+sigpipe.runs.stopping."""
 
 import logging
 import threading
@@ -12,7 +12,8 @@ from masw.io.paths import OUTPUT_DIR, PACKAGES, workspace
 from masw.io.quality.dispersion import measure_windows
 from masw.io.quality.records import measure_records
 from masw.models.processing import ProcessingRequest
-from sigpipe.masw.runs import RunManifest, Stopped, WindowOutcome, run_processing
+from sigpipe.dataio.run import RunManifest, WindowOutcome
+from sigpipe.runs import Stopped, run_processing
 
 logger = logging.getLogger(__name__)
 

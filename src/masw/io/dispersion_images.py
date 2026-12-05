@@ -17,7 +17,7 @@ from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.base.dispersion_curve import DispersionCurve, DispersionCurves, Mode
 from sigpipe.base.dispersion_image import DispersionImage
-from sigpipe.masw.modes import (
+from sigpipe.dataio.dispersion.modes import (
     WAVE,
     hand_curves,
     label_run,
@@ -25,17 +25,17 @@ from sigpipe.masw.modes import (
     mode_curves,
     save_modes,
 )
-from sigpipe.masw.picks import (
+from sigpipe.dataio.dispersion.picks import (
     PseudoSection,
     load_curves,
     pseudo_section,
     remove_pick,
     save_curves,
 )
-from sigpipe.masw.runs import load_image
-from sigpipe.masw.runs.finding import IMAGE_FILE
-from sigpipe.masw.runs.history import set_aside
-from sigpipe.masw.runs.origin import Origin, mark_edited
+from sigpipe.dataio.run import load_image
+from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.dataio.run.history import set_aside
+from sigpipe.dataio.run.origin import Origin, mark_edited
 
 
 def xmid_folder(folder: str, xmid: float) -> Path:
@@ -198,7 +198,7 @@ class NoCurveFound(ValueError):
 
 def auto_pick(folder: str, xmid: float) -> DispersionImage:
     """The window's modes picked automatically, as PACo picks them: the run's windows labelled
-    together (sigpipe.masw.modes: M0, M1, M2 where the images hold them, read from the
+    together (sigpipe.dataio.dispersion.modes: M0, M1, M2 where the images hold them, read from the
     neighbouring images too), the curves a person picked in the others the labels' anchors. The
     window's M0 is replaced when the labels give it one (the user asked it); its other curves a
     person picked stay as they are; each automatic curve's mode marked picked automatically, and

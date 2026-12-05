@@ -14,9 +14,10 @@ from masw.io.paths import output_folder
 from masw.io.quality.petro import MEASURES_FILE, thresholds_of
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.computing import WindowError
-from sigpipe.masw.petro import PetroOutcome, invert_line_petro, save_line_sections
-from sigpipe.masw.petro.measuring import measure_petro
-from sigpipe.masw.runs import Stopped, window_length
+from sigpipe.dataio.petro_model.measuring import measure_petro
+from sigpipe.dataio.run import window_length
+from sigpipe.runs import Stopped
+from sigpipe.runs.petro import PetroOutcome, invert_line_petro, save_line_sections
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ def run_petro_inversion(
     on_progress: ProgressCallback | None = None,
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
-    """sigpipe's petrophysical inversion of the selected positions (sigpipe.masw.petro), with
+    """sigpipe's petrophysical inversion of the selected positions (sigpipe.runs.petro), with
     PAC's config and outcome files, then the line's sections. Stopped once `stop` is set: the
     positions that finished kept, the others as they were, the sections left as they were. The
     job holds the run while it writes it, shared with PAC's pages (the assistant kept out

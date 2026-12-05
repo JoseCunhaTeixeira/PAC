@@ -1,7 +1,7 @@
 """A window's seismic or petrophysical inversion done again by hand in PAC replaces all it had
 of it: the assistant's earlier attempts (their archived results, the QC log's lines of them) are
 erased with sigpipe's `forget`. A curve changed in PAC keeps the assistant's picks and checks of the window, its
-history (sigpipe's masw.runs.origin tells whose each curve is now), and erases what was made of
+history (sigpipe.dataio.run.origin tells whose each curve is now), and erases what was made of
 the older curve, which the new one makes wrong: the seismic inversion that inverted it and, the
 fundamental mode's, the soil column."""
 
@@ -12,10 +12,10 @@ from pathlib import Path
 
 from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.dispersion.loading import load_dispersion_curves
-from sigpipe.masw.picks import save_picks_figures
-from sigpipe.masw.runs import window_folders
-from sigpipe.masw.runs.history import Stage, forget
-from sigpipe.masw.runs.writing import RunBusy, run_lock
+from sigpipe.dataio.dispersion.picks import save_picks_figures
+from sigpipe.dataio.run import window_folders
+from sigpipe.dataio.run.history import Stage, forget
+from sigpipe.dataio.run.writing import RunBusy, run_lock
 
 logger = logging.getLogger(__name__)
 

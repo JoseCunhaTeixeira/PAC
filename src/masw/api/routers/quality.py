@@ -17,8 +17,8 @@ from masw.io.quality.records import RecordCard, RecordGather, SavedSpectra
 from masw.io.quality.runs import ProfileRuns, RunCard
 from masw.io.quality.sources import WindowSources
 from masw.io.quality.view import Overview
-from sigpipe.dataio.selection_plotting import SelectionScores
-from sigpipe.masw.inversion.section import DEFAULT_MODEL, ModelName
+from sigpipe.algorithms.selection.scores import SelectionScores
+from sigpipe.dataio.inversion.line import DEFAULT_MODEL, ModelName
 
 router = APIRouter(tags=["quality"])
 

@@ -8,9 +8,13 @@ from masw.api.routers.dispersion_images import nan_to_none, rounded
 from masw.io import inversion as io
 from masw.io.inversion import ModelName
 from masw.models.inversion import InversionRunConfig
-from sigpipe.masw.inversion import InversionParameters, ThicknessLayer, VsLayer
-from sigpipe.masw.inversion.priors import PriorRules
-from sigpipe.masw.inversion.section import DEFAULT_MODEL
+from sigpipe.algorithms.inversion.priors import PriorRules
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
+    InversionParameters,
+    ThicknessLayer,
+    VsLayer,
+)
+from sigpipe.dataio.inversion.line import DEFAULT_MODEL
 
 logger = logging.getLogger(__name__)
 

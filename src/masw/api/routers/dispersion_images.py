@@ -14,8 +14,8 @@ from sigpipe.algorithms.picking.dispersion.curve import (
     min_resolvable_wavelength,
 )
 from sigpipe.base.dispersion_image import DispersionImage
-from sigpipe.masw.runs.origin import Origin
-from sigpipe.masw.runs.writing import RunBusy
+from sigpipe.dataio.run.origin import Origin
+from sigpipe.dataio.run.writing import RunBusy
 
 logger = logging.getLogger(__name__)
 

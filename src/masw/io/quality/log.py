@@ -15,7 +15,7 @@ from typing import Any, Literal, cast
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from masw.io.quality.journal import study_of
-from sigpipe.masw.runs.history import log_entries
+from sigpipe.dataio.run.history import log_entries
 
 LOG_FILE = "qc_log.jsonl"
 CONFIG_FILE = "qc_config.json"

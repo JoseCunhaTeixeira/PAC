@@ -1,5 +1,5 @@
 """The inversions of an output folder (a run), as PAC's pages read them: sigpipe's inversion of a
-window (sigpipe.masw.inversion), and the line's views (sigpipe.masw.inversion.section) over the
+window (sigpipe.dataio.inversion.window), and the line's views (sigpipe.dataio.inversion.line) over the
 folder's windows."""
 
 import logging
@@ -13,10 +13,9 @@ from masw.io.dispersion_images import xmid_folder
 from masw.io.folders import get_xmid_folders
 from masw.io.paths import output_folder
 from masw.io.quality.inversion import thresholds_of
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 from sigpipe.base.dispersion_curve import Mode
-from sigpipe.masw.inversion import InversionParameters, WindowSampling, window_sampling
-from sigpipe.masw.inversion.measuring import MEASURES_FILE, measure_inversion
-from sigpipe.masw.inversion.section import (
+from sigpipe.dataio.inversion.line import (
     DEFAULT_MODEL,
     ComparisonGrids,
     ModelName,
@@ -30,8 +29,10 @@ from sigpipe.masw.inversion.section import (
     save_section,
     save_sections_file,
 )
-from sigpipe.masw.inversion.summary import save_line_summary
-from sigpipe.masw.runs import window_length
+from sigpipe.dataio.inversion.measuring import MEASURES_FILE, measure_inversion
+from sigpipe.dataio.inversion.summary import save_line_summary
+from sigpipe.dataio.inversion.window import WindowSampling, window_sampling
+from sigpipe.dataio.run import window_length
 
 logger = logging.getLogger(__name__)
 

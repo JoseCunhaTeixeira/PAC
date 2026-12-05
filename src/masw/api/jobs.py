@@ -15,7 +15,8 @@ from masw.models.processing import ProcessingRequest
 from masw.runners.computing import WindowError, run_compute
 from masw.runners.inversion import run_inversion
 from masw.runners.petro_inversion import run_petro_inversion
-from sigpipe.masw.runs import RunManifest, Stopped
+from sigpipe.dataio.run import RunManifest
+from sigpipe.runs import Stopped
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ class Job(BaseModel):
 
 class JobManager:
     """PAC's jobs, one at a time in a background thread: each can be stopped (see
-    sigpipe.masw.runs.stopping), a job not started yet cancelled outright."""
+    sigpipe.runs.stopping), a job not started yet cancelled outright."""
 
     def __init__(self) -> None:
         self._executor = ThreadPoolExecutor(max_workers=1)

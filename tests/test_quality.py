@@ -38,7 +38,11 @@ from masw.io.quality.view import (
     verdict_sentence,
     warnings,
 )
+from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE, InversionMeasures
 from sigpipe.algorithms.presets import make_preset, resolve_preset
+from sigpipe.algorithms.quality.curve import CurveLimits
+from sigpipe.algorithms.quality.measures import SignalLimits, line_reach
+from sigpipe.algorithms.quality.signal import signal_windows
 from sigpipe.base import (
     Coordinate,
     DispersionCurve,
@@ -49,18 +53,12 @@ from sigpipe.base import (
     VelocityType,
 )
 from sigpipe.base.dispersion_curve import DispersionCurvesImage
+from sigpipe.dataio.dispersion.picks import load_curves, save_curves
+from sigpipe.dataio.inversion.window import VS_SPREAD_FILE
+from sigpipe.dataio.profile import load_profile
+from sigpipe.dataio.run import load_image
+from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.stream.loading import load_stream
-from sigpipe.masw.inversion.measuring import USEFUL_REFERENCE, InversionMeasures
-from sigpipe.masw.inversion.window import (
-    VS_SPREAD_FILE,
-)
-from sigpipe.masw.picks import load_curves, save_curves
-from sigpipe.masw.profiles import load_profile
-from sigpipe.masw.quality.curve import CurveLimits
-from sigpipe.masw.quality.measures import SignalLimits, line_reach
-from sigpipe.masw.quality.signal import signal_windows
-from sigpipe.masw.runs import load_image
-from sigpipe.masw.runs.origin import mark_auto, mark_edited
 
 client = TestClient(app)
 LABELLED_TIP = "The line's windows labelled together: M0, M1, M2 where the images hold them"

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from masw.api.main import app
-from sigpipe.masw.inversion import InversionParameters
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 
 client = TestClient(app)
 

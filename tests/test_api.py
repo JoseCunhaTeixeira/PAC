@@ -16,12 +16,16 @@ from fastapi.testclient import TestClient
 from masw.api.main import app
 from masw.io import history
 from masw.io.paths import output_folder
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
+    InversionParameters,
+    ThicknessLayer,
+    VsLayer,
+)
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
-from sigpipe.masw.inversion import InversionParameters, ThicknessLayer, VsLayer
-from sigpipe.masw.modes import hand_curves, label_run, mode_curves
-from sigpipe.masw.runs.history import REPLACED_FOLDER, log_entries
-from sigpipe.masw.runs.writing import run_lock
+from sigpipe.dataio.dispersion.modes import hand_curves, label_run, mode_curves
+from sigpipe.dataio.run.history import REPLACED_FOLDER, log_entries
+from sigpipe.dataio.run.writing import run_lock
 
 from .synthetic import N_RECEIVERS, SAMPLING, SOURCES
 
@@ -211,7 +215,7 @@ def test_a_windows_m0_is_picked_automatically(run: str) -> None:
 
     auto = client.post(f"/dispersion_images/{folder}/5.5/pick/auto").json()
 
-    # Its M0 replaced by the line's modes (sigpipe.masw.modes: the run's windows labelled
+    # Its M0 replaced by the line's modes (sigpipe.dataio.dispersion.modes: the run's windows labelled
     # together, the curves a person picked their anchors, but the window's own M0 asked again),
     # its M1 a person picked kept; the window said picked automatically.
     window = output_folder(folder) / "xmid_5.50"
@@ -452,7 +456,7 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     assert comparison["positions"] == [2.5, 5.5]
 
 
-# Stopping: at once, what finished kept, nothing half-written (sigpipe.masw.runs.stopping).
+# Stopping: at once, what finished kept, nothing half-written (sigpipe.runs.stopping).
 
 
 def _once(check: Callable[[dict[str, Any]], bool], job: dict[str, Any]) -> dict[str, Any]:

@@ -2,7 +2,7 @@
 chains share the job's workers, each on whichever is free, the costliest first (sigpipe's
 Scheduler); once a position's chains are in, its files and measures are made in a worker too,
 into a staging folder whose files replace the window's only once it succeeded; then the line's
-section and comparison figures. Stoppable: see sigpipe.masw.runs.stopping."""
+section and comparison figures. Stoppable: see sigpipe.runs.stopping."""
 
 import json
 import logging
@@ -25,10 +25,11 @@ from masw.logging_config import setup_logging
 from masw.models.inversion import InversionRunConfig
 from masw.runners.computing import WindowError
 from sigpipe.algorithms.inversion.rayleigh.seismic.mcmc import Ran
-from sigpipe.masw.inversion import InversionParameters, WindowSampling, finish_window
-from sigpipe.masw.runs.history import STAGE_FILES
-from sigpipe.masw.runs.scheduling import Scheduler, Split
-from sigpipe.masw.runs.stopping import Stopped, commit, staging, undo
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.dataio.inversion.window import WindowSampling, finish_window
+from sigpipe.dataio.run.history import STAGE_FILES
+from sigpipe.runs.scheduling import Scheduler, Split
+from sigpipe.runs.stopping import Stopped, commit, staging, undo
 from sigpipe.workers import one_thread_each
 
 logger = logging.getLogger(__name__)

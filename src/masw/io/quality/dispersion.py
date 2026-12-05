@@ -1,5 +1,5 @@
 """The quality of a run's dispersion images and picks: sigpipe's measures of each window's image
-(sigpipe.masw.quality.image: the coherent band, peaks on the grid's edges, competing ridges) and
+(sigpipe.algorithms.quality.image: the coherent band, peaks on the grid's edges, competing ridges) and
 what the picked curve's file gives (its points, band, wavelengths and uncertainties); for a run
 the agent made, its image and curve checks (G2 on the image, G3 on the M0 pick, G4 along the
 line), with the attempts of the phase shift and of the picking, and who picked each window: the
@@ -93,21 +93,23 @@ from sigpipe.algorithms.picking.dispersion.curve import (
     longest_reached_wavelength,
     min_resolvable_wavelength,
 )
+from sigpipe.algorithms.quality.curve import CurveLimits, measure_curve, pick_of
+from sigpipe.algorithms.quality.image import ImageLimits, coherent_columns, measure_image
+from sigpipe.algorithms.quality.measures import SignalLimits, measure_signal, selection_measures
+from sigpipe.algorithms.selection.scores import SelectionScores
 from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.base.dispersion_image import DispersionImage
+from sigpipe.base.profile import Profile
 from sigpipe.base.stream import Stream
-from sigpipe.dataio.selection_plotting import SelectionScores, load_selection
+from sigpipe.base.window import MASWWindow, nearest_offset
+from sigpipe.dataio.dispersion.picks import load_curves
+from sigpipe.dataio.profile import ProfileError, load_profile
+from sigpipe.dataio.run import RunManifest, load_image, window_folders, xmid_of
+from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.dataio.run.history import read_changes
+from sigpipe.dataio.run.origin import M0, Origin, curve_origin
+from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.dataio.stream.loading import load_stream
-from sigpipe.masw.picks import load_curves
-from sigpipe.masw.profiles import Profile, ProfileError, load_profile
-from sigpipe.masw.quality.curve import CurveLimits, measure_curve, pick_of
-from sigpipe.masw.quality.image import ImageLimits, coherent_columns, measure_image
-from sigpipe.masw.quality.measures import SignalLimits, measure_signal, selection_measures
-from sigpipe.masw.runs import RunManifest, load_image, window_folders, xmid_of
-from sigpipe.masw.runs.finding import IMAGE_FILE
-from sigpipe.masw.runs.history import read_changes
-from sigpipe.masw.runs.origin import M0, Origin, curve_origin
-from sigpipe.masw.windows import MASWWindow, nearest_offset
 from sigpipe.transformers.composites import PREPROCESSED, window_correlations
 
 logger = logging.getLogger(__name__)

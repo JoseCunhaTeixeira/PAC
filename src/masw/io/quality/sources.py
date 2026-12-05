@@ -23,8 +23,8 @@ from masw.io.quality.files import (
 )
 from masw.io.quality.log import LINE, QCLog, line_receivers, read_log
 from masw.io.quality.view import REFUSALS, Sentence, flag_text, number, plural, span
-from sigpipe.masw.runs import RunManifest, window_folders
-from sigpipe.masw.windows import MASWWindow
+from sigpipe.base.window import MASWWindow
+from sigpipe.dataio.run import RunManifest, window_folders
 
 # How a window uses a shot: stacks it (with all its receivers, or with some left out), or not,
 # and why.

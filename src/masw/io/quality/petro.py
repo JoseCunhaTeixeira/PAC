@@ -1,6 +1,6 @@
 """The quality of a run's petrophysical inversions: which picked curves the Silex model covers
 (sigpipe's catalog: its trained band and velocities), each window's soil column and the fit of
-the curve it gives back to the pick by band of wavelength (sigpipe.masw.petro.measuring, as for
+the curve it gives back to the pick by band of wavelength (sigpipe.dataio.petro_model.measuring, as for
 the seismic models), and for a run the assistant made, its checks (G7 on each window, G8 against
 its neighbours along the line) and the attempts. Shown along the line at each window's middle:
 the petrophysics strip of Visualization, and the selected window's card."""
@@ -45,6 +45,7 @@ from masw.io.quality.view import (
     verdict_status,
     warnings,
 )
+from sigpipe.algorithms.inversion.measuring import ModelFit
 from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
     RangeGap,
     SilexCard,
@@ -53,13 +54,11 @@ from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
     load_silex_card,
     range_gaps,
 )
+from sigpipe.algorithms.quality.soil import SoilLimits, measure_soil
 from sigpipe.base.dispersion_curve import DispersionCurve
-from sigpipe.masw.inversion.measuring import ModelFit
-from sigpipe.masw.petro import load_modeled_curve
-from sigpipe.masw.petro.measuring import PetroMeasures
-from sigpipe.masw.petro.window import MODEL_FILE
-from sigpipe.masw.quality.soil import SoilLimits, measure_soil
-from sigpipe.masw.runs import window_folders, xmid_of
+from sigpipe.dataio.petro_model.measuring import PetroMeasures
+from sigpipe.dataio.petro_model.window import MODEL_FILE, load_modeled_curve
+from sigpipe.dataio.run import window_folders, xmid_of
 
 MEASURES_FILE = "PetroInversion_Measures_0000.json"  # the assistant's
 STAGE = "petro_inversion"

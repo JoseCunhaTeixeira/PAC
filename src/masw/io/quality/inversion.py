@@ -1,5 +1,5 @@
 """The quality of a run's seismic inversions: what sigpipe measures of each window's posterior
-(sigpipe.masw.inversion.measuring: fits by band, R-hat, effective samples, autocorrelation,
+(sigpipe.algorithms.inversion.measuring: fits by band, R-hat, effective samples, autocorrelation,
 acceptance, piling at the prior's bounds, the depth the data inform), the model itself and the
 curve it gives back, the chains, and for a run the agent made, its model checks (G5 on each
 window, G6 along the line) with the attempts and what each changed. Shown along the line at each
@@ -52,37 +52,35 @@ from masw.io.quality.view import (
     verdict_status,
     warnings,
 )
-from sigpipe.base.dispersion_curve import DispersionCurve
-from sigpipe.masw.inversion import (
-    PARAMETERS_FILE,
-    InversionParameters,
-    WindowParameters,
-    load_parameters,
-)
-from sigpipe.masw.inversion.measuring import (
+from sigpipe.algorithms.inversion.measuring import (
     INTERFACE_DZ,
-    MEASURES_FILE,
     BoundShare,
     InversionMeasures,
     ModelFit,
     informed_depth,
-    saved_measures,
 )
-from sigpipe.masw.inversion.section import (
+from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.quality.model import ModelLimits, measure_model, model_depth
+from sigpipe.base.dispersion_curve import DispersionCurve
+from sigpipe.dataio.inversion.line import (
     DEFAULT_MODEL,
     ModelName,
     picked_curve,
     predicted_curve,
     window_model,
 )
-from sigpipe.masw.inversion.window import (
+from sigpipe.dataio.inversion.measuring import MEASURES_FILE, saved_measures
+from sigpipe.dataio.inversion.window import (
     CHAINS_FIGURE,
     IMAGE_FIGURE,
     MARGINALS_FIGURE,
+    PARAMETERS_FILE,
     SAMPLES_FILE,
     WINDOW_FIGURE,
     Spread,
+    WindowParameters,
     chain_series,
+    load_parameters,
     load_profiles,
     load_samples,
     load_spread,
@@ -90,8 +88,7 @@ from sigpipe.masw.inversion.window import (
     series_order,
     series_priors,
 )
-from sigpipe.masw.quality.model import ModelLimits, measure_model, model_depth
-from sigpipe.masw.runs import window_folders, xmid_of
+from sigpipe.dataio.run import window_folders, xmid_of
 
 logger = logging.getLogger(__name__)
 

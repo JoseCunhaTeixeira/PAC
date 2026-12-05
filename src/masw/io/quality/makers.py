@@ -10,8 +10,8 @@ from typing import Any, cast
 
 from masw.io.quality.files import pac_inverted
 from masw.io.quality.log import QCLog
-from sigpipe.masw.inversion.window import PARAMETERS_FILE, SAMPLES_FILE
-from sigpipe.masw.petro.window import MODEL_FILE
+from sigpipe.dataio.inversion.window import PARAMETERS_FILE, SAMPLES_FILE
+from sigpipe.dataio.petro_model.window import MODEL_FILE
 
 PAC_INVERSION_CONFIG = "seismic_inversion_config.json"  # what PAC's page inverted with
 PAC_PETRO_CONFIG = "petro_inversion_config.json"

@@ -5,8 +5,8 @@ straight in <profile>/)."""
 import logging
 
 from masw.io.paths import INPUT_DIR, OUTPUT_DIR, output_folder, workspace
-from sigpipe.masw.profiles import list_profiles
-from sigpipe.masw.runs import list_runs, window_folders, xmid_of
+from sigpipe.dataio.profile import list_profiles
+from sigpipe.dataio.run import list_runs, window_folders, xmid_of
 
 logger = logging.getLogger(__name__)
 

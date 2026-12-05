@@ -4,7 +4,7 @@ folders MASW_INPUT_DIR and MASW_OUTPUT_DIR name."""
 import os
 from pathlib import Path
 
-from sigpipe.masw.workspace import Folders
+from sigpipe.base.workspace import Folders
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 

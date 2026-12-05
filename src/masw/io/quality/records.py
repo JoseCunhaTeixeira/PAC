@@ -1,5 +1,5 @@
 """The quality of a run's records: sigpipe's measures of each preprocessed record
-(sigpipe.masw.quality.signal: dead, clipped and NaN traces, the SNR and usable band from a
+(sigpipe.algorithms.quality.signal: dead, clipped and NaN traces, the SNR and usable band from a
 surface-wave window against a noise window, the neighbouring traces' coherence, the trigger the
 first breaks point to), the records and traces the run left out, and for a run the agent made,
 its signal check's verdicts (G1) and the preprocessing's attempts. Shown along the line at each
@@ -49,13 +49,13 @@ from masw.io.quality.view import (
     warnings,
 )
 from sigpipe.algorithms.presets import Preset
+from sigpipe.algorithms.quality.measures import SignalLimits, line_reach, measure_signal
+from sigpipe.base.profile import Profile, Record
 from sigpipe.base.stream import Stream
-from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra, stream_spectra
+from sigpipe.dataio.profile import ProfileError, load_profile
+from sigpipe.dataio.run import RunManifest, xmid_of
+from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra, save_spectra, stream_spectra
 from sigpipe.dataio.stream.loading import load_stream
-from sigpipe.masw.profiles import Profile, ProfileError, Record, load_profile
-from sigpipe.masw.quality.measures import SignalLimits, line_reach, measure_signal
-from sigpipe.masw.quality.spectra import save_record_spectra
-from sigpipe.masw.runs import RunManifest, xmid_of
 from sigpipe.transformers.composites import (
     PREPROCESSED,
     shot_time_s,
@@ -146,7 +146,7 @@ def measure_records(run_folder: Path) -> None:
             measures.model_dump_json(indent=2), encoding="utf-8"
         )
         try:
-            save_record_spectra(stream, path.parent, band)
+            save_spectra(stream, path.parent, band)
         except Exception:  # a figure must not lose the measures
             logger.exception("Could not draw the spectra of %s", path.parent)
 
