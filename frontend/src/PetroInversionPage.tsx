@@ -163,10 +163,10 @@ export default function PetroInversionPage() {
   const cells: RailCell[] = xmids.map((xmid) => {
     const can = eligible.includes(xmid);
     const state = states.get(xmidKey(xmid));
-    const verdict = judged(state);
+    const measured = judged(state);
     const lines = !can
       ? [`xmid ${num(xmid, 4)} m`, "No fundamental mode picked"]
-      : state && verdict
+      : state && measured
         ? state.hover
         : [
             `xmid ${num(xmid, 4)} m`,
@@ -174,7 +174,7 @@ export default function PetroInversionPage() {
           ];
     return {
       xmid,
-      tone: !can ? "off" : (verdict ?? "none"),
+      tone: !can ? "off" : (measured ?? "none"),
       title: lines.join("\n"),
     };
   });

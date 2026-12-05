@@ -45,8 +45,8 @@
   --page-w: 1280px;
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
 
-  /* The states' colours, on every page: passed, flagged, rejected, not judged, and the
-     assistant's (the canvases' too, palette.ts); a warning alone, kept as information. */
+  /* The states' colours, on every page (the canvases' too, palette.ts): within limits, beyond
+     limits, failed, not made; a warning alone, kept as information. */
   --ok: #1a9e4b;
   --ok-soft: rgba(26, 158, 75, 0.12);
   --warn: #d4660a;

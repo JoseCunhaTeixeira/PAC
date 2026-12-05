@@ -343,10 +343,10 @@ export default function InversionPage() {
     const picks = positionPicks.find((one) => one.xmid === xmid);
     const can = eligible.includes(xmid);
     const state = states.get(xmidKey(xmid));
-    const verdict = judged(state);
+    const measured = judged(state);
     const lines = !can
       ? [`xmid ${num(xmid, 4)} m`, "No curve of the modes chosen"]
-      : state && verdict
+      : state && measured
         ? state.hover
         : [
             `xmid ${num(xmid, 4)} m`,
@@ -355,7 +355,7 @@ export default function InversionPage() {
           ];
     return {
       xmid,
-      tone: !can ? "off" : (verdict ?? "none"),
+      tone: !can ? "off" : (measured ?? "none"),
       title: lines.join("\n"),
     };
   });

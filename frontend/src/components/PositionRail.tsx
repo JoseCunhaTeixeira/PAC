@@ -23,8 +23,8 @@ export interface RailCell {
   modes?: string[];
 }
 
-/** What the rail's colours mean: groups of swatches, a titled group outlined ("Automatic":
- * passed, flagged, rejected), the others standing alone. */
+/** What the rail's colours mean: groups of swatches, a titled group outlined (a window's
+ * "Image" or "Curve": its states), the others standing alone. */
 export function RailLegend({
   groups,
   modes = false,

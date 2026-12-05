@@ -146,7 +146,7 @@ def _run_inversion(
                 try:
                     duration_s = future.result()
                     # Its new results replace all its old ones, set aside, and its earlier
-                    # attempts' (the assistant's) are forgotten; the change in its history.
+                    # attempts' (an older agent's) are forgotten; the change in its history.
                     folder = xmid_folder(config.folder, xmid)
                     aside = commit(folder, replacing=STAGE_FILES["inversion"], aside="inversion")
                     redone(folder, "inversion", aside)

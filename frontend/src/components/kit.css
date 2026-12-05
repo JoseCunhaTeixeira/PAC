@@ -1366,7 +1366,7 @@ button.rail-cell:hover:not(:disabled) {
   background: var(--border-strong);
 }
 
-/* The checks' verdicts (passed, flagged, rejected), a pick made by hand, one not judged. */
+/* A unit within its limits, beyond one, picked by hand, picked automatically and not measured. */
 button.rail-cell.pass {
   background: color-mix(in srgb, var(--ok) 34%, transparent);
 }

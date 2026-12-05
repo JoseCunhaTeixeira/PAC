@@ -3,6 +3,7 @@ made (its QC log, its study's journal) opens in Visualization as any run does.""
 
 import ast
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,10 @@ from masw.io.paths import OUTPUT_DIR
 
 client = TestClient(app)
 SOURCE = Path(__file__).parents[1] / "src" / "masw"
+FRONTEND = Path(__file__).parents[1] / "frontend" / "src"
+# The old agent's words: its gates, their verdicts and the states they gave (passed, flagged,
+# rejected).
+OLD_WORDS = re.compile(r"\b(?:gates?|verdicts?|G[1-8])\b|flagged, rejected", re.IGNORECASE)
 # What PAC takes from PACo: its chat.
 CHAT = frozenset({"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server"})
 
@@ -38,6 +43,21 @@ def test_pac_imports_only_the_chat_from_paco() -> None:
     )
 
     assert outside == []
+
+
+def test_pac_says_nothing_of_the_old_agents_gates() -> None:
+    files = [
+        *SOURCE.rglob("*.py"),
+        *(path for path in FRONTEND.rglob("*") if path.suffix in (".ts", ".tsx", ".css")),
+    ]
+    found = sorted(
+        f"{path.name}:{number}: {line.strip()}"
+        for path in files
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if OLD_WORDS.search(line)
+    )
+
+    assert found == []
 
 
 def _wait(job: dict[str, Any]) -> dict[str, Any]:

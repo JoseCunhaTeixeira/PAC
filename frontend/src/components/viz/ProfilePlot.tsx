@@ -237,8 +237,8 @@ export function ProfilePlot({
     const { starR, triangleR } = symbolSizes(shots.map((shot) => shot.x), card.receivers, [x0, x1], plotW);
 
     // Shots: stars. How the selected window uses each, by colour: stacked (blue), some of its
-    // traces left out (hollow blue), rejected (red), left with too few receivers (amber), out of
-    // its reach or inside it (grey). On the records' stage, each record's state.
+    // traces left out (hollow blue), left out or failed (red), left with too few receivers
+    // (amber), out of its reach or inside it (grey). On the records' stage, each record's state.
     shots.forEach((shot, i) => {
       const x = X(shot.x);
       let fill: string | null = palette.status.none;
