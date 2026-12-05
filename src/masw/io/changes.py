@@ -14,9 +14,9 @@ import numpy as np
 from masw.io.quality.petro import MEASURES_FILE as PETRO_MEASURES
 from sigpipe.algorithms.inversion.measuring import informed_depth
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.quality.soil import PetroMeasures
 from sigpipe.base.dispersion_curve import DispersionCurve, Mode
 from sigpipe.dataio.inversion.measuring import saved_measures
-from sigpipe.dataio.petro_model.measuring import PetroMeasures
 from sigpipe.dataio.run.history import Change, Stage, record_change
 
 

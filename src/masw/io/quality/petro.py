@@ -37,9 +37,8 @@ from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
     range_gaps,
 )
 from sigpipe.algorithms.quality.measures import Measure
-from sigpipe.algorithms.quality.soil import SoilLimits, measure_soil
+from sigpipe.algorithms.quality.soil import PetroMeasures, SoilLimits, measure_soil
 from sigpipe.base.dispersion_curve import DispersionCurve
-from sigpipe.dataio.petro_model.measuring import PetroMeasures
 from sigpipe.dataio.petro_model.window import MODEL_FILE, load_modeled_curve
 from sigpipe.dataio.run import window_folders, xmid_of
 
@@ -79,7 +78,7 @@ class PetroCard(Card):
 def fit_metrics(measures: PetroMeasures, limits: SoilLimits) -> tuple[Measure, ...]:
     """A soil column measured (sigpipe's measure_soil), each measure saying what it covers: its
     curve's fit by band, their residuals, its water table."""
-    return measure_soil(measures.fit, measures.water_table_m, limits)
+    return measure_soil(measures, limits).measures
 
 
 def petro_overview(folder: str) -> Overview:
