@@ -16,9 +16,11 @@ from masw.io.paths import OUTPUT_DIR
 client = TestClient(app)
 SOURCE = Path(__file__).parents[1] / "src" / "masw"
 FRONTEND = Path(__file__).parents[1] / "frontend" / "src"
-# The old agent's words: its gates, their verdicts and the states they gave (passed, flagged,
-# rejected).
-OLD_WORDS = re.compile(r"\b(?:gates?|verdicts?|G[1-8])\b|flagged, rejected", re.IGNORECASE)
+# The old agent's words: its gates (the signal check, G1...), their verdicts and the states they
+# gave (passed, flagged, rejected).
+OLD_WORDS = re.compile(
+    r"\b(?:gates?|verdicts?|G[1-8]|signal check)\b|flagged, rejected", re.IGNORECASE
+)
 # What PAC takes from PACo: its chat.
 CHAT = frozenset({"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server"})
 

@@ -110,7 +110,7 @@ function RecordsOnly({
 const SHOT_KEYS: { uses: Use[]; label: string; hollow?: boolean }[] = [
   { uses: ["used"], label: "used" },
   { uses: ["part"], label: "used, some traces left out", hollow: true },
-  { uses: ["excluded"], label: "left out by the signal check" },
+  { uses: ["excluded"], label: "left out of every window" },
   { uses: ["failed"], label: "failed to preprocess" },
   { uses: ["traces"], label: "too few receivers" },
 ];
