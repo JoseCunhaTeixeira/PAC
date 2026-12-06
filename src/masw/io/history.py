@@ -10,11 +10,11 @@ import threading
 from contextlib import AbstractContextManager
 from pathlib import Path
 
-from sigpipe.base.dispersion_curve import Mode
-from sigpipe.dataio.dispersion.loading import load_dispersion_curves
+from sigpipe.dataio.inversion.files import predicted_path
 from sigpipe.dataio.run.history import Stage, forget
 from sigpipe.dataio.run.products import LineProduct
 from sigpipe.dataio.run.writing import RunBusy, run_lock
+from sigpipe.objects.dispersion import DispersionCurves, Mode
 from sigpipe.runs.line import save_line, save_line_figures
 
 logger = logging.getLogger(__name__)
@@ -89,14 +89,14 @@ def _draw(run_folder: Path, kinds: tuple[type[LineProduct], ...]) -> None:
 
 
 def _inverted(window: Path, mode: Mode) -> bool:
-    """Whether `window`'s seismic inversion inverted `mode`'s curve: its models' curves hold that
-    mode (the forward model labels them by number); an inversion whose curves cannot tell, as if
-    it did."""
+    """Whether `window`'s seismic inversion inverted `mode`'s curve: the curves its models predict
+    hold that mode (the forward model labels them by number); an inversion whose curves cannot
+    tell, as if it did."""
     if not any(window.glob("SeismicInversion_*")):
         return False
-    for path in sorted(window.glob("SeismicInversion_DispersionCurves_0000_*.csv")):
+    for path in sorted(window.glob(predicted_path(window, "*").name)):
         try:
-            (curves,) = load_dispersion_curves([path])
+            curves = DispersionCurves.load(path).curves
         except OSError, ValueError:
             continue
         return any(curve.mode.number == mode.number for curve in curves)

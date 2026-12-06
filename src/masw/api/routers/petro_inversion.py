@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from masw.api.jobs import Job, job_manager
 from masw.api.routers.dispersion_images import nan_to_none
-from masw.api.routers.inversion import PseudoSectionComparisonOut
+from masw.api.routers.inversion import PseudoSectionComparisonOut, comparison_out
 from masw.io import petro_inversion as io
 from masw.models.petro_inversion import PetroInversionRunConfig
 from sigpipe.dataio.petro_model.files import Quantity
@@ -85,14 +85,4 @@ def get_pseudo_section_comparison(folder: str) -> PseudoSectionComparisonOut:
         comparison = io.get_pseudo_section_comparison(folder)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return PseudoSectionComparisonOut(
-        positions=comparison.positions.tolist(),
-        fs=comparison.fs.tolist(),
-        observed_grid=nan_to_none(comparison.observed),
-        predicted_grid=nan_to_none(comparison.predicted),
-        residual_grid=nan_to_none(comparison.residual),
-        lambdas=comparison.lambdas.tolist(),
-        observed_by_wavelength_grid=nan_to_none(comparison.observed_by_wavelength),
-        predicted_by_wavelength_grid=nan_to_none(comparison.predicted_by_wavelength),
-        residual_by_wavelength_grid=nan_to_none(comparison.residual_by_wavelength),
-    )
+    return comparison_out(comparison)

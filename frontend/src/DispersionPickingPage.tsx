@@ -630,7 +630,7 @@ export default function DispersionPickingPage() {
                         <span className="curve-dot" />
                         <strong>{curve.label}</strong>
                         <span className="faint">
-                          {curve.fs.length} point{curve.fs.length === 1 ? "" : "s"}
+                          {curve.frequencies.length} point{curve.frequencies.length === 1 ? "" : "s"}
                         </span>
                         {curve.picked_by && (
                           <span className="curve-made">

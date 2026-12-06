@@ -13,6 +13,7 @@ from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
     ThicknessLayer,
     VsLayer,
 )
+from sigpipe.dataio.inversion.line import ComparisonGrids
 
 logger = logging.getLogger(__name__)
 
@@ -56,18 +57,46 @@ class VelocitySectionOut(BaseModel):
 
 
 class PseudoSectionComparisonOut(BaseModel):
-    """Picked, modelled and their residual by position and frequency, and by position and
-    wavelength."""
+    """Picked, modelled and their residual (%, of the modelled) by position and frequency, and
+    by position and wavelength (sigpipe's ComparisonGrids)."""
 
     positions: list[float]
-    fs: list[float]
-    observed_grid: list[list[float | None]]
-    predicted_grid: list[list[float | None]]
-    residual_grid: list[list[float | None]]
-    lambdas: list[float]
-    observed_by_wavelength_grid: list[list[float | None]]
-    predicted_by_wavelength_grid: list[list[float | None]]
-    residual_by_wavelength_grid: list[list[float | None]]
+    frequencies: list[float]
+    wavelengths: list[float]
+    observed_phase_velocities_by_frequency: list[list[float | None]]
+    predicted_phase_velocities_by_frequency: list[list[float | None]]
+    phase_velocity_residuals_by_frequency: list[list[float | None]]
+    observed_phase_velocities_by_wavelength: list[list[float | None]]
+    predicted_phase_velocities_by_wavelength: list[list[float | None]]
+    phase_velocity_residuals_by_wavelength: list[list[float | None]]
+
+
+def comparison_out(comparison: ComparisonGrids) -> PseudoSectionComparisonOut:
+    """`comparison` as the pages read it, the seismic inversion's and the soil columns' alike:
+    velocities to 0.1 m/s, residuals to 0.01 %."""
+    return PseudoSectionComparisonOut(
+        positions=rounded(comparison.positions, 3),
+        frequencies=rounded(comparison.frequencies, 3),
+        wavelengths=rounded(comparison.wavelengths, 3),
+        observed_phase_velocities_by_frequency=nan_to_none(
+            comparison.observed_phase_velocities_by_frequency, 1
+        ),
+        predicted_phase_velocities_by_frequency=nan_to_none(
+            comparison.predicted_phase_velocities_by_frequency, 1
+        ),
+        phase_velocity_residuals_by_frequency=nan_to_none(
+            comparison.phase_velocity_residuals_by_frequency, 2
+        ),
+        observed_phase_velocities_by_wavelength=nan_to_none(
+            comparison.observed_phase_velocities_by_wavelength, 1
+        ),
+        predicted_phase_velocities_by_wavelength=nan_to_none(
+            comparison.predicted_phase_velocities_by_wavelength, 1
+        ),
+        phase_velocity_residuals_by_wavelength=nan_to_none(
+            comparison.phase_velocity_residuals_by_wavelength, 2
+        ),
+    )
 
 
 @router.get("/inversion/defaults")
@@ -118,14 +147,4 @@ def get_pseudo_section_comparison(folder: str, label: str) -> PseudoSectionCompa
         comparison = io.get_pseudo_section_comparison(folder, label)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return PseudoSectionComparisonOut(
-        positions=comparison.positions.tolist(),
-        fs=comparison.fs.tolist(),
-        observed_grid=nan_to_none(comparison.observed, 1),
-        predicted_grid=nan_to_none(comparison.predicted, 1),
-        residual_grid=nan_to_none(comparison.residual, 2),  # %
-        lambdas=comparison.lambdas.tolist(),
-        observed_by_wavelength_grid=nan_to_none(comparison.observed_by_wavelength, 1),
-        predicted_by_wavelength_grid=nan_to_none(comparison.predicted_by_wavelength, 1),
-        residual_by_wavelength_grid=nan_to_none(comparison.residual_by_wavelength, 2),
-    )
+    return comparison_out(comparison)

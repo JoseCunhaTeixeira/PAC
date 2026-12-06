@@ -10,6 +10,8 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
 
+import h5py
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -24,6 +26,8 @@ from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.dataio.dispersion.modes import hand_curves, label_run, mode_curves
+from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import REPLACED_FOLDER
 from sigpipe.dataio.run.writing import run_lock
 
@@ -148,13 +152,14 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     image = client.get(f"/dispersion_images/{run}/2.5").json()
     # Where the checks' flags start: two spacings, and three window lengths (6 receivers 1 m
     # apart, 5 m long).
-    assert image["curves"] == [] and (image["lambda_min"], image["lambda_max"]) == (2.0, 15.0)
+    assert image["curves"] == []
+    assert (image["min_wavelength"], image["max_wavelength"]) == (2.0, 15.0)
 
     box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
     picked = client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).json()
     (curve,) = picked["curves"]
     assert curve["label"] == "M0"
-    assert 150 < sorted(curve["vs"])[len(curve["vs"]) // 2] < 250
+    assert 150 < sorted(curve["velocities"])[len(curve["velocities"]) // 2] < 250
     # Picked again with the lasso, M0 is replaced; M1 comes beside it.
     polygon = [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)]
     lasso = {"polygon": polygon, "label": "M0"}
@@ -181,6 +186,79 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     # Picked in one window: its pseudo-section needs two, as the page says.
     section = client.get(f"/dispersion_pseudo_section/{run}/M0")
     assert (section.status_code, section.json()) == (404, {"detail": "Needs 2 picked windows."})
+
+
+def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
+    folder = f"{run}-fields"
+    shutil.copytree(output_folder(run), output_folder(folder))
+    image = client.get(f"/dispersion_images/{folder}/2.5").json()
+    assert set(image) == {
+        "energies",
+        "frequencies",
+        "velocities",
+        "velocity_type",
+        "curves",
+        "min_wavelength",
+        "max_wavelength",
+    }
+    assert image["velocity_type"] == "phase"
+    assert len(image["energies"]) == len(image["frequencies"])
+    assert len(image["energies"][0]) == len(image["velocities"])
+
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    (curve,) = client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).json()["curves"]
+    assert set(curve) == {
+        "label",
+        "frequencies",
+        "velocities",
+        "velocity_stds",
+        "velocity_type",
+        "picked_by",
+    }
+    assert curve["velocity_type"] == "phase"
+    assert len(curve["velocities"]) == len(curve["velocity_stds"]) == len(curve["frequencies"])
+
+
+def test_a_box_pick_keeps_the_windows_other_modes(run: str) -> None:
+    folder = f"{run}-modes"
+    shutil.copytree(output_folder(run), output_folder(folder))
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    (m0,) = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
+    box |= {"fmin": 30, "label": "M1"}
+    client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box)
+
+    # M1 picked again, in a narrower box: M0 as it was.
+    box["fmax"] = 50
+    both = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
+
+    assert [one["label"] for one in both] == ["M0", "M1"]
+    assert both[0] == m0
+    assert max(both[1]["frequencies"]) <= 50
+
+
+def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) -> None:
+    folder = f"{run}-before"
+    shutil.copytree(output_folder(run), output_folder(folder))
+    # The image as sigpipe saved it before its objects: its map and axes, its geometry apart.
+    before = {
+        "fv_map": np.zeros((4, 6), dtype=np.float32),
+        "fs": np.linspace(5.0, 50.0, 4, dtype=np.float32),
+        "vs": np.linspace(100.0, 600.0, 6, dtype=np.float32),
+        "type": "phase",
+        "source": (1.0, 0.0, 0.0),
+        "receivers": [(2.5 + i, 0.0, 0.0) for i in range(4)],
+        "acquisition_kind": "linear",
+    }
+    with h5py.File(output_folder(folder) / "xmid_2.50" / IMAGE_FILE, "w") as file:
+        for name, data in before.items():
+            file.create_dataset(name, data=data)  # pyright: ignore[reportUnknownMemberType]
+
+    answer = client.get(f"/dispersion_images/{folder}/2.5")
+
+    assert answer.status_code == 409
+    assert IMAGE_FILE in answer.json()["detail"]
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    assert client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).status_code == 409
 
 
 def test_a_run_another_program_writes_is_refused_saying_so(
@@ -237,8 +315,9 @@ def test_a_windows_m0_is_picked_automatically(run: str) -> None:
         if curve.mode.number == 0
     )
     m0, m1 = auto["curves"]
-    assert m0["label"] == "M0" and m0["fs"] == pytest.approx(expected.fs.tolist())
-    assert m0["fs"] != hand["curves"][0]["fs"]
+    assert m0["label"] == "M0"
+    assert m0["frequencies"] == pytest.approx(expected.frequencies.tolist(), abs=1e-3)
+    assert m0["frequencies"] != hand["curves"][0]["frequencies"]
     assert m1 == hand["curves"][1]
     by_position = client.get(f"/dispersion_picks_by_position/{folder}").json()
     assert by_position[1] == {"xmid": 5.5, "labels": ["M0", "M1"], "picked_by": "auto"}
@@ -315,9 +394,9 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     comparison = client.get(f"/inversion/pseudo_section_comparison/{run}/M0").json()
     assert comparison["positions"] == [2.5, 5.5]
     # Along wavelength too, as many rows.
-    lambdas = comparison["lambdas"]
-    assert len(lambdas) == len(comparison["fs"]) and lambdas == sorted(lambdas)
-    assert len(comparison["observed_by_wavelength_grid"][0]) == len(lambdas)
+    wavelengths = comparison["wavelengths"]
+    assert len(wavelengths) == len(comparison["frequencies"]) and wavelengths == sorted(wavelengths)
+    assert len(comparison["observed_phase_velocities_by_wavelength"][0]) == len(wavelengths)
 
 
 def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
@@ -397,7 +476,7 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     box.update({"fmin": 10, "label": "M0"})
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert not any(window.glob("SeismicInversion_*"))
-    assert (window / "DispersionCurves_0000.csv").exists()
+    assert (window / CURVES_FILE).exists()
     assert _inverted(run, "inversion") == [False, True, False]
 
 

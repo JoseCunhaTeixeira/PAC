@@ -34,12 +34,12 @@ from sigpipe.algorithms.inversion.measuring import ModelFit
 from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import RangeGap, SilexCard
 from sigpipe.algorithms.quality.measures import Measure
 from sigpipe.algorithms.quality.soil import PetroMeasures, SoilLimits, SoilReport
-from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve
 from sigpipe.dataio.petro_model.line import PetroComparison
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
+from sigpipe.objects.dispersion import DispersionCurve
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 BAND_NAMES = {3: ("short", "middle", "long")}
@@ -227,7 +227,7 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
 
 
 def _coverage(card: SilexCard, curve: DispersionCurve, gaps: tuple[RangeGap, ...]) -> Sentence:
-    low, high = float(min(curve.fs)), float(max(curve.fs))
+    low, high = float(curve.frequencies.min()), float(curve.frequencies.max())
     if not gaps:
         return Sentence(
             mark="pass",

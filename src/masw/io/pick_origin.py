@@ -9,8 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.run.origin import M0, Origin, curve_origin
+from sigpipe.objects.dispersion import Mode
 
 # How a curve was picked, in words.
 PICKED: dict[Origin, str] = {"auto": "automatically", "hand": "by hand"}

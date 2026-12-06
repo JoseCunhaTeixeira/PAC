@@ -244,16 +244,17 @@ export interface VsProfile {
 
 export interface FitCurve {
   label: string;
-  observed_fs: number[];
-  observed_vs: number[];
-  observed_err: number[];
-  predicted_fs: number[];
-  predicted_vs: number[];
+  observed_frequencies: number[];
+  observed_velocities: number[];
+  /** Empty without them. */
+  observed_velocity_stds: number[];
+  predicted_frequencies: number[];
+  predicted_velocities: number[];
   /** The kept models' curves at the picked frequencies: their 10th and 90th percentiles. Empty for an
    * older inversion, or a petrophysical one. */
-  spread_fs?: number[];
-  spread_low?: number[];
-  spread_high?: number[];
+  spread_frequencies?: number[];
+  spread_low_velocities?: number[];
+  spread_high_velocities?: number[];
 }
 
 export interface Convergence {

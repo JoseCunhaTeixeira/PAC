@@ -15,24 +15,24 @@ from sigpipe.algorithms.inversion.measuring import informed_depth
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 from sigpipe.algorithms.quality.model import ModelReport
 from sigpipe.algorithms.quality.soil import SoilReport
-from sigpipe.base.dispersion_curve import DispersionCurve, Mode
 from sigpipe.dataio.inversion.files import SAMPLES_FILE
 from sigpipe.dataio.petro_model.files import MODEL_FILE
 from sigpipe.dataio.run.history import Change, Stage, record_change
 from sigpipe.dataio.run.reports import load_report
+from sigpipe.objects.dispersion import DispersionCurve, Mode
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
     """What a pick made, as its history says it: its points, band and wavelengths; empty for
     none (a curve deleted)."""
-    if curve is None or len(curve.fs) == 0:
+    if curve is None or len(curve.frequencies) == 0:
         return {}
-    fs = np.asarray(curve.fs, dtype=float)
-    lengths = np.asarray(curve.vs, dtype=float) / fs
+    frequencies = np.asarray(curve.frequencies, dtype=float)
+    wavelengths = np.asarray(curve.velocities, dtype=float) / frequencies
     return {
-        "n_points": int(fs.size),
-        "band_hz": [round(float(fs.min()), 3), round(float(fs.max()), 3)],
-        "wavelength_m": [round(float(lengths.min()), 2), round(float(lengths.max()), 2)],
+        "n_points": int(frequencies.size),
+        "band_hz": [round(float(frequencies.min()), 3), round(float(frequencies.max()), 3)],
+        "wavelength_m": [round(float(wavelengths.min()), 2), round(float(wavelengths.max()), 2)],
     }
 
 

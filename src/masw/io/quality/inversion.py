@@ -43,7 +43,6 @@ from sigpipe.algorithms.inversion.measuring import (
 )
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
 from sigpipe.algorithms.quality.model import ModelLimits, ModelReport, model_depth
-from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.dataio.inversion.files import (
     PARAMETERS_FILE,
     SAMPLES_FILE,
@@ -72,6 +71,7 @@ from sigpipe.dataio.inversion.window import (
 )
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.reports import load_report
+from sigpipe.objects.dispersion import DispersionCurve
 
 logger = logging.getLogger(__name__)
 
@@ -126,16 +126,16 @@ class FitCurve(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     label: str
-    observed_fs: tuple[float, ...]
-    observed_vs: tuple[float, ...]
-    observed_err: tuple[float, ...]  # empty without uncertainties
-    predicted_fs: tuple[float, ...]
-    predicted_vs: tuple[float, ...]
+    observed_frequencies: tuple[float, ...]
+    observed_velocities: tuple[float, ...]
+    observed_velocity_stds: tuple[float, ...]  # empty without them
+    predicted_frequencies: tuple[float, ...]
+    predicted_velocities: tuple[float, ...]
     # The kept models' curves at the picked frequencies, their 10th and 90th percentiles (the
     # density figure's band); empty for an older inversion, or a petrophysical one.
-    spread_fs: tuple[float, ...] = ()
-    spread_low: tuple[float, ...] = ()
-    spread_high: tuple[float, ...] = ()
+    spread_frequencies: tuple[float, ...] = ()
+    spread_low_velocities: tuple[float, ...] = ()
+    spread_high_velocities: tuple[float, ...] = ()
 
 
 class Convergence(BaseModel):
@@ -576,21 +576,21 @@ def fit_curve(
 ) -> FitCurve:
     """The picked curve and the one a model gives back, for the fit plot, with the kept models'
     spread around it when saved (where some models have the mode)."""
-    errors = observed.vs_err
+    stds = observed.velocity_stds
     band: tuple[tuple[float, ...], ...] = ((), (), ())
     if spread is not None:
         known = np.isfinite(spread.low) & np.isfinite(spread.high)
         band = tuple(_rounded(values[known]) for values in (spread.fs, spread.low, spread.high))
     return FitCurve(
         label=observed.mode.label,
-        observed_fs=_rounded(observed.fs),
-        observed_vs=_rounded(observed.vs),
-        observed_err=_rounded(errors) if errors is not None else (),
-        predicted_fs=_rounded(predicted.fs) if predicted is not None else (),
-        predicted_vs=_rounded(predicted.vs) if predicted is not None else (),
-        spread_fs=band[0],
-        spread_low=band[1],
-        spread_high=band[2],
+        observed_frequencies=_rounded(observed.frequencies),
+        observed_velocities=_rounded(observed.velocities),
+        observed_velocity_stds=_rounded(stds) if stds is not None else (),
+        predicted_frequencies=_rounded(predicted.frequencies) if predicted is not None else (),
+        predicted_velocities=_rounded(predicted.velocities) if predicted is not None else (),
+        spread_frequencies=band[0],
+        spread_low_velocities=band[1],
+        spread_high_velocities=band[2],
     )
 
 

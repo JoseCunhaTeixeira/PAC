@@ -19,10 +19,10 @@ import { ZoomSelection } from "./ZoomOverlay";
 
 export interface PseudoSection {
   positions: number[];
-  fs_grid: number[];
-  velocities_by_frequency: (number | null)[][];
-  lambdas_grid: number[];
-  velocities_by_wavelength: (number | null)[][];
+  frequencies: number[];
+  phase_velocities_by_frequency: (number | null)[][];
+  wavelengths: number[];
+  phase_velocities_by_wavelength: (number | null)[][];
 }
 
 const ML = 60, MR = 120, MT = 16, MB = 40;
@@ -85,7 +85,7 @@ export function PseudoSectionCanvas({
   // switch between the two starts from the full view again.
   const xFirst = section.positions[0];
   const xExtent = section.positions[section.positions.length - 1] - xFirst || 1;
-  const yAxisGrid = mode === "frequency" ? section.fs_grid : section.lambdas_grid;
+  const yAxisGrid = mode === "frequency" ? section.frequencies : section.wavelengths;
   const yFirst = yAxisGrid[0];
   const yExtent = yAxisGrid[yAxisGrid.length - 1] - yFirst || 1;
   const zoom = useZoom({
@@ -110,8 +110,8 @@ export function PseudoSectionCanvas({
       return null;
     }
 
-    const yGrid = mode === "frequency" ? section.fs_grid : section.lambdas_grid;
-    const velocities = mode === "frequency" ? section.velocities_by_frequency : section.velocities_by_wavelength;
+    const yGrid = mode === "frequency" ? section.frequencies : section.wavelengths;
+    const velocities = mode === "frequency" ? section.phase_velocities_by_frequency : section.phase_velocities_by_wavelength;
     const yUnit = mode === "frequency" ? "Hz" : "m";
     const invertY = mode === "wavelength";
     const positions = section.positions;
@@ -149,8 +149,8 @@ export function PseudoSectionCanvas({
     ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
     ctx.clearRect(0, 0, TOTAL_W, TOTAL_H);
 
-    const yGrid = mode === "frequency" ? section.fs_grid : section.lambdas_grid;
-    const velocities = mode === "frequency" ? section.velocities_by_frequency : section.velocities_by_wavelength;
+    const yGrid = mode === "frequency" ? section.frequencies : section.wavelengths;
+    const velocities = mode === "frequency" ? section.phase_velocities_by_frequency : section.phase_velocities_by_wavelength;
     const yLabel = mode === "frequency" ? "Frequency (Hz)" : "Wavelength (m)";
     const positions = section.positions;
     const np = positions.length;

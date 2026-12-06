@@ -43,7 +43,6 @@ from sigpipe.algorithms.quality.curve import CurveReport
 from sigpipe.algorithms.quality.image import ImageReport
 from sigpipe.algorithms.quality.measures import Measure, SignalReport
 from sigpipe.algorithms.selection.scores import SelectionScores
-from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
@@ -52,6 +51,7 @@ from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.dataio.stream.loading import load_stream
+from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.transformers.composites import PREPROCESSED
 
 # A mode's label the images leave open: the next best labelling of the line costs less than this
@@ -160,9 +160,7 @@ def dispersion_overview(folder: str) -> Overview:
 
 def _curves(window: Path) -> tuple[DispersionCurve, ...]:
     """A window's picked curves, M0 first, then the higher modes in order."""
-    saved = load_curves(window)
-    found = saved.dispersion_curves if saved is not None else ()
-    return tuple(sorted(found, key=lambda one: (one.mode.number, one.mode.label)))
+    return tuple(sorted(load_curves(window), key=lambda one: (one.mode.number, one.mode.label)))
 
 
 def _part_lines(part: str, state: PartState, measures: Iterable[Measure] = ()) -> list[str]:
@@ -265,8 +263,11 @@ def dispersion_card(folder: str, xmid: float) -> Card:
 
 def _points(curve: DispersionCurve) -> str:
     """A curve's points and band, as its file holds them: "53 points, 6-41.5 Hz"."""
-    fs = curve.fs
-    return f"{plural(len(fs), 'point')}, {span(float(fs.min()), float(fs.max()), 'Hz')}"
+    frequencies = curve.frequencies
+    return (
+        f"{plural(len(frequencies), 'point')}, "
+        f"{span(float(frequencies.min()), float(frequencies.max()), 'Hz')}"
+    )
 
 
 def _picks(

@@ -43,12 +43,6 @@ from sigpipe.algorithms.quality.model import ModelReport, measure_model
 from sigpipe.algorithms.quality.pick import measure_pick
 from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.quality.soil import measure_soil
-from sigpipe.base.dispersion_curve import (
-    DispersionCurve,
-    DispersionCurvesImage,
-    Mode,
-    pseudo_section,
-)
 from sigpipe.dataio.dispersion.picks import (
     CURVES_FILE,
     PseudoSections,
@@ -83,13 +77,18 @@ from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.signal_plotting import stream_spectra
+from sigpipe.objects.dispersion import (
+    DispersionCurve,
+    Mode,
+    pseudo_section,
+)
 from sigpipe.runs import Stopped
 from sigpipe.runs.line import PRODUCTS, save_line, unsaved
 from sigpipe.transformers.composites import PREPROCESSED
 
 client = TestClient(app)
 
-BOX = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+BOX: dict[str, Any] = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
 PARAMETERS = {
     "n_layers": 2,
     "vs_layers": [{"vs_min": 100, "vs_max": 400, "vs_perturb_std": 20}] * 2,
@@ -575,17 +574,15 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     # PAC's Auto-pick of the line's modes: M0 and M1 saved, both marked automatic, its history
     # saying each mode's labels.
     image = load_image(window)
-    saved = load_curves(window)
-    assert saved is not None
-    (m0,) = saved
-    fs = np.linspace(30.0, 50.0, 11)
+    (m0,) = load_curves(window)
+    frequencies = np.linspace(30.0, 50.0, 11)
     m1 = DispersionCurve(
-        fs=fs,
-        vs=np.full(fs.size, 380.0),
+        frequencies=frequencies,
+        velocities=np.full(frequencies.size, 380.0),
         mode=Mode(wave="M", number=1),
         acquisition=image.acquisition,
     )
-    save_curves(window, image, DispersionCurvesImage(dispersion_curves=(m0, m1)))
+    save_curves(window, image, (m0, m1))
     mark_auto(window, [m0.mode, m1.mode])
     labels: dict[str, Any] = {
         "modes": {
@@ -858,14 +855,15 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert all(0 <= one <= 100 for one in profile["interfaces"])
     assert profile["deepest_top"] == 5.0 and profile["bottom"] > 0
     curve = card["curve"]
-    assert curve["label"] == "M0" and len(curve["observed_fs"]) == len(curve["observed_vs"]) > 0
-    assert len(curve["predicted_fs"]) > 0
+    assert curve["label"] == "M0"
+    assert len(curve["observed_frequencies"]) == len(curve["observed_velocities"]) > 0
+    assert len(curve["observed_velocity_stds"]) == len(curve["observed_frequencies"])
+    assert len(curve["predicted_frequencies"]) == len(curve["predicted_velocities"]) > 0
     # The kept models' spread around it, as the saved density figure draws it: their 10th and
     # 90th percentiles at the picked frequencies.
-    assert 0 < len(curve["spread_fs"]) == len(curve["spread_low"]) == len(curve["spread_high"])
-    assert all(
-        low <= high for low, high in zip(curve["spread_low"], curve["spread_high"], strict=True)
-    )
+    lows, highs = curve["spread_low_velocities"], curve["spread_high_velocities"]
+    assert 0 < len(curve["spread_frequencies"]) == len(lows) == len(highs)
+    assert all(low <= high for low, high in zip(lows, highs, strict=True))
     rows = [row["parameter"] for row in card["convergence"]]
     # Vs at the depths the curve resolves first, where the chains are judged; then the layers'
     # own values, the noise factor.
@@ -918,7 +916,7 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     column = card["column"]
     assert len(column["soils"]) == len(column["thicknesses_m"]) == len(column["ns"])
     assert column["water_table_m"] > 0
-    assert card["curve"]["label"] == "M0" and len(card["curve"]["predicted_fs"]) > 0
+    assert card["curve"]["label"] == "M0" and len(card["curve"]["predicted_frequencies"]) > 0
     # Its fit and its water table against sigpipe's soil limits.
     assert card["measures"] and card["status"] in ("pass", "note")
     sentence = next(text for text in _texts(card) if text.startswith("Soil column, top down: "))
@@ -1174,10 +1172,13 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
 
 def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
     folder = _copy(run, "two-picks")
-    box = {**BOX, "fmin": 12, "lbdmin": None, "lbdmax": None}
+    box: dict[str, Any] = {**BOX, "fmin": 12, "lbdmin": None, "lbdmax": None}
+
+    def pick(xmid: float) -> DispersionCurve:
+        return pick_box(folder, xmid, **box)
 
     with ThreadPoolExecutor(2) as pool:
-        list(pool.map(lambda xmid: pick_box(folder, xmid, **box), (2.5, 8.5)))
+        list(pool.map(pick, (2.5, 8.5)))
 
     assert unsaved(OUTPUT_DIR / folder) == ()
 

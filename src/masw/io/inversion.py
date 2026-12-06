@@ -7,7 +7,6 @@ from collections.abc import Sequence
 from masw.io.dispersion_images import xmid_folder
 from masw.io.quality.files import line_product
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
-from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.inversion.line import (
     ComparisonGrids,
     InversionComparisons,
@@ -15,6 +14,7 @@ from sigpipe.dataio.inversion.line import (
     LineSection,
 )
 from sigpipe.dataio.inversion.window import WindowSampling, window_sampling
+from sigpipe.objects.dispersion import Mode
 
 
 def sample_position(

@@ -212,31 +212,37 @@ export function CurveFitPlot({
   const observed: PlotSeries = {
     label: `Picked ${curve.label}`,
     color: palette.series,
-    points: curve.observed_fs.map((f, i) => [along(f, curve.observed_vs[i]), curve.observed_vs[i]]),
-    errors: curve.observed_err.length ? curve.observed_err : undefined,
+    points: curve.observed_frequencies.map((f, i) => [
+      along(f, curve.observed_velocities[i]),
+      curve.observed_velocities[i],
+    ]),
+    errors: curve.observed_velocity_stds.length ? curve.observed_velocity_stds : undefined,
     dots: true,
     line: false,
   };
   const predicted: PlotSeries = {
     label: modelled,
     color: palette.status.fail,
-    points: curve.predicted_fs.map((f, i) => [along(f, curve.predicted_vs[i]), curve.predicted_vs[i]]),
+    points: curve.predicted_frequencies.map((f, i) => [
+      along(f, curve.predicted_velocities[i]),
+      curve.predicted_velocities[i],
+    ]),
     dash: [6, 4],
     width: 2,
   };
   // The kept models' spread, as the saved density figure draws it: up along their 90th percentile,
   // back along their 10th.
-  const spreadFs = curve.spread_fs ?? [];
-  const low = curve.spread_low ?? [];
-  const high = curve.spread_high ?? [];
-  const order = spreadFs.map((_, i) => i).sort((a, b) => spreadFs[a] - spreadFs[b]);
+  const frequencies = curve.spread_frequencies ?? [];
+  const low = curve.spread_low_velocities ?? [];
+  const high = curve.spread_high_velocities ?? [];
+  const order = frequencies.map((_, i) => i).sort((a, b) => frequencies[a] - frequencies[b]);
   const areas: PlotArea[] = order.length
     ? [
         {
           color: palette.modelledSoft,
           polygon: [
-            ...order.map((i): [number, number] => [along(spreadFs[i], high[i]), high[i]]),
-            ...[...order].reverse().map((i): [number, number] => [along(spreadFs[i], low[i]), low[i]]),
+            ...order.map((i): [number, number] => [along(frequencies[i], high[i]), high[i]]),
+            ...[...order].reverse().map((i): [number, number] => [along(frequencies[i], low[i]), low[i]]),
           ],
         },
       ]

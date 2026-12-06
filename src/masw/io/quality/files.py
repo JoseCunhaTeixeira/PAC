@@ -13,13 +13,13 @@ from typing import Any, cast
 import yaml
 
 from masw.io.paths import INPUT_DIR, output_folder
-from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.profile.loading import RECEIVER_POSITIONS_FILE, SOURCE_POSITIONS_FILE
 from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.products import LineProduct, load_product
 from sigpipe.dataio.stream.loading import load_stream
+from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.text import read_hand_written
 from sigpipe.transformers.composites import PREPROCESSED
 
@@ -98,10 +98,7 @@ def merged(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
 def fundamental(window: Path) -> DispersionCurve | None:
     """The window's picked fundamental mode (M0, or another wave's mode 0); None when none is
     picked."""
-    curves = load_curves(window)
-    if curves is None:
-        return None
-    return next((curve for curve in curves.dispersion_curves if curve.mode.number == 0), None)
+    return next((curve for curve in load_curves(window) if curve.mode.number == 0), None)
 
 
 def read_window(window: Path) -> MASWWindow | None:

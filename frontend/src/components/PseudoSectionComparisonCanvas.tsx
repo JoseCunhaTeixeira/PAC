@@ -18,32 +18,34 @@ import {
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 
+/** Picked, modelled and their residual (%, of the modelled) by position and frequency, and by
+ * position and wavelength (sigpipe's ComparisonGrids). */
 export interface PseudoSectionComparisonData {
   positions: number[];
-  fs: number[];
-  observed_grid: (number | null)[][];
-  predicted_grid: (number | null)[][];
-  residual_grid: (number | null)[][];
-  lambdas: number[];
-  observed_by_wavelength_grid: (number | null)[][];
-  predicted_by_wavelength_grid: (number | null)[][];
-  residual_by_wavelength_grid: (number | null)[][];
+  frequencies: number[];
+  wavelengths: number[];
+  observed_phase_velocities_by_frequency: (number | null)[][];
+  predicted_phase_velocities_by_frequency: (number | null)[][];
+  phase_velocity_residuals_by_frequency: (number | null)[][];
+  observed_phase_velocities_by_wavelength: (number | null)[][];
+  predicted_phase_velocities_by_wavelength: (number | null)[][];
+  phase_velocity_residuals_by_wavelength: (number | null)[][];
 }
 
 /** The comparison along `mode`'s axis: its values, and the three grids on them. */
 function along(comparison: PseudoSectionComparisonData, mode: "frequency" | "wavelength") {
   return mode === "frequency"
     ? {
-        ys: comparison.fs,
-        observed: comparison.observed_grid,
-        predicted: comparison.predicted_grid,
-        residual: comparison.residual_grid,
+        ys: comparison.frequencies,
+        observed: comparison.observed_phase_velocities_by_frequency,
+        predicted: comparison.predicted_phase_velocities_by_frequency,
+        residual: comparison.phase_velocity_residuals_by_frequency,
       }
     : {
-        ys: comparison.lambdas,
-        observed: comparison.observed_by_wavelength_grid,
-        predicted: comparison.predicted_by_wavelength_grid,
-        residual: comparison.residual_by_wavelength_grid,
+        ys: comparison.wavelengths,
+        observed: comparison.observed_phase_velocities_by_wavelength,
+        predicted: comparison.predicted_phase_velocities_by_wavelength,
+        residual: comparison.phase_velocity_residuals_by_wavelength,
       };
 }
 
@@ -144,7 +146,7 @@ export function PseudoSectionComparisonCanvas({
     if (hoverPos.x < ML || hoverPos.x > ML + PLOT_W) return null;
 
     const { positions } = comparison;
-    const { ys: fs, observed: observed_grid, predicted: predicted_grid, residual: residual_grid } = along(
+    const { ys, observed, predicted, residual } = along(
       comparison,
       mode,
     );
@@ -158,15 +160,15 @@ export function PseudoSectionComparisonCanvas({
     let label: string;
     if (hoverPos.y >= top1 && hoverPos.y <= top1 + PLOT_H) {
       top = top1;
-      grid = observed_grid;
+      grid = observed;
       label = `Picked ${velocityLabel.toLowerCase()}`;
     } else if (hoverPos.y >= top2 && hoverPos.y <= top2 + PLOT_H) {
       top = top2;
-      grid = predicted_grid;
+      grid = predicted;
       label = `Modelled ${velocityLabel.toLowerCase()}`;
     } else if (hoverPos.y >= top3 && hoverPos.y <= top3 + PLOT_H) {
       top = top3;
-      grid = residual_grid;
+      grid = residual;
       label = "Residual (%)";
     } else {
       return null;
@@ -178,7 +180,7 @@ export function PseudoSectionComparisonCanvas({
       : f0 + ((top + PLOT_H - hoverPos.y) / PLOT_H) * (f1 - f0);
 
     const posIdx = nearestIndex(positions, position);
-    const fIdx = nearestIndex(fs, freq);
+    const fIdx = nearestIndex(ys, freq);
     const value = grid[posIdx]?.[fIdx] ?? null;
 
     return {
@@ -186,7 +188,7 @@ export function PseudoSectionComparisonCanvas({
       py: hoverPos.y * scale,
       tip: {
         title: `xmid ${positions[posIdx].toFixed(2)} m`,
-        values: `${fs[fIdx].toFixed(2)} ${invertY ? "m" : "Hz"}; ${
+        values: `${ys[fIdx].toFixed(2)} ${invertY ? "m" : "Hz"}; ${
           value === null ? "—" : withUnit(label, value.toFixed(1))
         }`,
       },
@@ -209,14 +211,14 @@ export function PseudoSectionComparisonCanvas({
     ctx.font = FONT;
 
     const { positions } = comparison;
-    const { ys: fs, observed: observed_grid, predicted: predicted_grid, residual: residual_grid } = along(
+    const { ys, observed, predicted, residual } = along(
       comparison,
       mode,
     );
     const np = positions.length;
-    const nf = fs.length;
-    const fMin = fs[0];
-    const fMax = fs[fs.length - 1];
+    const nf = ys.length;
+    const fMin = ys[0];
+    const fMax = ys[ys.length - 1];
     const fSpan = fMax - fMin || 1;
 
     const xMin = positions[0];
@@ -252,11 +254,11 @@ export function PseudoSectionComparisonCanvas({
       a && b ? [Math.min(a[0], b[0]), Math.max(a[1], b[1])] : (a ?? b);
     // Obs and pred share one color scale so the two panels are directly comparable.
     const [zMin, zMax] =
-      merge(valueRange(observed_grid, i0, i1, j0, j1), valueRange(predicted_grid, i0, i1, j0, j1)) ??
-      merge(valueRange(observed_grid, 0, np, 0, nf), valueRange(predicted_grid, 0, np, 0, nf)) ??
+      merge(valueRange(observed, i0, i1, j0, j1), valueRange(predicted, i0, i1, j0, j1)) ??
+      merge(valueRange(observed, 0, np, 0, nf), valueRange(predicted, 0, np, 0, nf)) ??
       [0, 1];
     // The residuals' scale stays symmetric about zero.
-    const residuals = valueRange(residual_grid, i0, i1, j0, j1) ?? valueRange(residual_grid, 0, np, 0, nf);
+    const residuals = valueRange(residual, i0, i1, j0, j1) ?? valueRange(residual, 0, np, 0, nf);
     const resLim = (residuals && Math.max(Math.abs(residuals[0]), Math.abs(residuals[1]))) || 1;
 
     function drawPanel(
@@ -382,9 +384,9 @@ export function PseudoSectionComparisonCanvas({
     const top2 = top1 + PLOT_H + PANEL_GAP;
     const top3 = top2 + PLOT_H + PANEL_GAP;
 
-    drawPanel(ctx, top1, observed_grid, zMin, zMax, cividis, `Picked ${velocityLabel.toLowerCase()}`, 0);
-    drawPanel(ctx, top2, predicted_grid, zMin, zMax, cividis, `Modelled ${velocityLabel.toLowerCase()}`, 0);
-    drawPanel(ctx, top3, residual_grid, -resLim, resLim, bwr, "Residual (%)", 1);
+    drawPanel(ctx, top1, observed, zMin, zMax, cividis, `Picked ${velocityLabel.toLowerCase()}`, 0);
+    drawPanel(ctx, top2, predicted, zMin, zMax, cividis, `Modelled ${velocityLabel.toLowerCase()}`, 0);
+    drawPanel(ctx, top3, residual, -resLim, resLim, bwr, "Residual (%)", 1);
 
     ctx.fillStyle = palette.title;
     ctx.textAlign = "center";
