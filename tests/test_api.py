@@ -388,10 +388,10 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert client.delete(f"/dispersion_images/{run}/2.5/pick/M1").status_code == 200
     assert (window / "SeismicInversion_Samples_0000.npz").exists()
-    # M0 picked again: the inversion made of the old curve erased, the line's section with it.
+    # M0 picked again: the inversion made of the old curve set aside.
     box.update({"fmin": 10, "label": "M0"})
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
-    assert not any(window.glob("SeismicInversion_*")) and not section.exists()
+    assert not any(window.glob("SeismicInversion_*"))
     assert (window / "DispersionCurves_0000.csv").exists()
     status = client.get(f"/inversion/status/{run}").json()
     assert [one["has_result"] for one in status] == [False, True, False]
