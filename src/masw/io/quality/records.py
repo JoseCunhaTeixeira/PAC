@@ -165,7 +165,7 @@ def gather_of(
     )
     kept = kept / np.where(scale > 0, scale, 1.0)
     source = stream.acquisition.source
-    ts = np.asarray(stream.ts, dtype=float)
+    ts = stream.ts
     return RecordGather(
         name=name,
         positions=tuple(round(float(receiver.x), 3) for receiver in stream.acquisition.receivers),

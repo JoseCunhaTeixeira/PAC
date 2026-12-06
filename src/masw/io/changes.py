@@ -9,8 +9,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 from sigpipe.algorithms.inversion.measuring import informed_depth
 from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 from sigpipe.algorithms.quality.model import ModelReport
@@ -27,8 +25,8 @@ def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
     none (a curve deleted)."""
     if curve is None or len(curve.frequencies) == 0:
         return {}
-    frequencies = np.asarray(curve.frequencies, dtype=float)
-    wavelengths = np.asarray(curve.velocities, dtype=float) / frequencies
+    frequencies = curve.frequencies
+    wavelengths = curve.velocities / frequencies
     return {
         "n_points": int(frequencies.size),
         "band_hz": [round(float(frequencies.min()), 3), round(float(frequencies.max()), 3)],
