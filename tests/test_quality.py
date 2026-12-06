@@ -43,8 +43,12 @@ from sigpipe.algorithms.quality.model import ModelReport, measure_model
 from sigpipe.algorithms.quality.pick import measure_pick
 from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.quality.soil import measure_soil
-from sigpipe.base import DispersionCurve, Mode
-from sigpipe.base.dispersion_curve import DispersionCurvesImage, pseudo_section
+from sigpipe.base.dispersion_curve import (
+    DispersionCurve,
+    DispersionCurvesImage,
+    Mode,
+    pseudo_section,
+)
 from sigpipe.dataio.dispersion.picks import (
     CURVES_FILE,
     PseudoSections,
