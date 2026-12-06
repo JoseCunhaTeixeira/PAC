@@ -310,6 +310,8 @@ export default function VisualizationPage() {
     if (next) select(next.key);
   });
 
+  // The windows holding the tab's stage's result, measured or not: what the run card counts.
+  const done = stages.find((stage) => stage.key === tab)?.done ?? 0;
   const panel = !run ? null : tab === "records" ? (
     <RecordsPanel
       folder={folder}
@@ -338,6 +340,7 @@ export default function VisualizationPage() {
       folder={folder}
       selected={windowKey}
       measured={measured}
+      done={done}
       overview={overview.data}
       onSelect={select}
     />
@@ -346,6 +349,7 @@ export default function VisualizationPage() {
       folder={folder}
       selected={windowKey}
       measured={measured}
+      done={done}
       overview={overview.data}
       onSelect={select}
     />

@@ -304,6 +304,7 @@ export function InversionPanel({
   folder,
   selected,
   measured,
+  done,
   overview,
   onSelect,
 }: {
@@ -312,6 +313,8 @@ export function InversionPanel({
   /** Bumped once the run is measured again: its card reads its report again, the line its
    * section and comparisons, the window its chains. */
   measured: number;
+  /** The windows holding an inversion, measured or not (the run card's count). */
+  done: number;
   overview: Overview | null;
   onSelect: (key: string) => void;
 }) {
@@ -347,7 +350,7 @@ export function InversionPanel({
   const modes = Object.keys(labels.data ?? {});
   const saved = useRunFigures(folder);
   const modelLabel = MODEL_LABELS[model] ?? model;
-  const inverted = (overview?.cells ?? []).some((cell) => cell.status !== "none");
+  const inverted = done > 0;
   const pick = (position: number) => {
     const cell = nearestCell(overview?.cells ?? [], position);
     if (cell) onSelect(cell.key);
@@ -360,7 +363,7 @@ export function InversionPanel({
   const inversionCard = card.shown;
   return (
     <>
-      {overview && !inverted ? (
+      {!inverted ? (
         <section className="viz-section viz-card">
           <Empty>No window inverted yet: invert them in Seismic inversion.</Empty>
         </section>

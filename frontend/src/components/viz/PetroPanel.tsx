@@ -40,6 +40,7 @@ export function PetroPanel({
   folder,
   selected,
   measured,
+  done,
   overview,
   onSelect,
 }: {
@@ -48,6 +49,8 @@ export function PetroPanel({
   /** Bumped once the run is measured again: its card reads its report again, the line its
    * sections and comparison. */
   measured: number;
+  /** The windows holding a soil column, measured or not (the run card's count). */
+  done: number;
   overview: Overview | null;
   onSelect: (key: string) => void;
 }) {
@@ -65,10 +68,9 @@ export function PetroPanel({
     xmid !== null ? `${API}/quality/petro/card/${at(folder)}/${xmid}` : null,
     measured,
   );
-  const columns = (overview?.cells ?? []).filter((cell) => cell.status !== "none").length;
-  const inverted = columns > 0;
+  const inverted = done > 0;
   // The line's views take two columns at least.
-  const line = columns >= 2;
+  const line = done >= 2;
   const saved = useRunFigures(folder);
   const windowSaved = useRunFigures(folder, xmid !== null ? { xmid } : null);
   // The line's sections and comparison as it was saved, read again once the run is measured.
@@ -100,7 +102,7 @@ export function PetroPanel({
 
   return (
     <>
-      {overview && !inverted ? (
+      {!inverted ? (
         <section className="viz-section viz-card">
           <Empty>
             No window of this run has a soil column yet: invert it in the Petrophysical inversion page.
