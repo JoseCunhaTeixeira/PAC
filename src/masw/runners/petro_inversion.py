@@ -8,15 +8,20 @@ from typing import cast
 
 from masw.io.changes import record_soils
 from masw.io.dispersion_images import xmid_folder
-from masw.io.folders import get_xmid_folders
 from masw.io.history import redone, writing
 from masw.io.paths import output_folder
 from masw.io.quality.petro import CONFIG_FILE
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.computing import WindowError
-from sigpipe.dataio.run import window_length
+from sigpipe.dataio.petro_model.line import (
+    petro_comparison,
+    petro_sections,
+    save_petro_comparison,
+    save_petro_figures,
+)
+from sigpipe.dataio.run.products import save_product
 from sigpipe.runs import Stopped
-from sigpipe.runs.petro import PetroOutcome, invert_line_petro, save_line_sections
+from sigpipe.runs.petro import PetroOutcome, invert_line_petro
 
 logger = logging.getLogger(__name__)
 
@@ -93,9 +98,17 @@ def _run_petro_inversion(
     _write_outcome(out_dir, outcomes, xmids, errors)
     logger.info("%d/%d succeeded, %d failed", total - len(errors), total, len(errors))
 
-    # Over every window of the folder holding a model, those inverted before included.
-    units = [xmid_folder(config.folder, xmid).name for xmid in get_xmid_folders(config.folder)]
-    save_line_sections(out_dir, units, window_length(out_dir))
+    # Over every window of the folder holding a model, those inverted before included; the
+    # model's coverage of each window's curve, those that failed included.
+    try:
+        sections = petro_sections(out_dir)
+        save_product(out_dir, sections)
+        save_petro_figures(out_dir, sections)
+        comparison = petro_comparison(out_dir, config.model_name)
+        save_product(out_dir, comparison)
+        save_petro_comparison(out_dir, comparison)
+    except Exception:
+        logger.exception("Failed to save the line of folder=%s", config.folder)
 
     return list(errors.values())
 
