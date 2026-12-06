@@ -4,10 +4,10 @@ models sigpipe bundles, and the line's sections and comparison as sigpipe saved 
 
 from masw.io.quality.files import line_product
 from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import list_bundled_silex_models
-from sigpipe.base.petro_model import PetroGrid
 from sigpipe.dataio.inversion.line import ComparisonGrids
 from sigpipe.dataio.petro_model.files import Quantity
 from sigpipe.dataio.petro_model.line import PetroComparison, PetroSections, RockPhysicsGrid
+from sigpipe.objects.petro_model import PetroGrid
 
 # What a section says with fewer than two windows holding a soil column.
 TOO_FEW = "Needs 2 windows with a soil column."

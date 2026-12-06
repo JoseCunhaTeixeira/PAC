@@ -921,7 +921,9 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     assert card["curve"]["label"] == "M0" and len(card["curve"]["predicted_fs"]) > 0
     # Its fit and its water table against sigpipe's soil limits.
     assert card["measures"] and card["status"] in ("pass", "note")
-    assert any(text.startswith("Soil column, top down: ") for text in _texts(card))
+    sentence = next(text for text in _texts(card) if text.startswith("Soil column, top down: "))
+    # Each layer's N as a number is written: a whole one without decimals.
+    assert all(f"(N {n:g})" in sentence for n in column["ns"])
 
 
 def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> None:

@@ -16,11 +16,13 @@ router = APIRouter(tags=["petro_inversion"])
 
 
 class PetroSectionOut(BaseModel):
+    """sigpipe's PetroGrid in JSON: a cell outside a column None."""
+
     positions: list[float]
     elevations: list[float]
-    soil_grid: list[list[str | None]]
-    n_grid: list[list[float | None]]
-    water_table_elevations: list[float]
+    soil: list[list[str | None]]
+    n: list[list[float | None]]
+    water_table: list[float]
 
 
 class ContinuousSectionOut(BaseModel):
@@ -49,9 +51,9 @@ def get_petro_section(folder: str, lateral_smoothing: bool = False) -> PetroSect
         positions=section.positions.tolist(),
         elevations=section.elevations.tolist(),
         # A cell outside a column: SoilType.NONE, whose name is "".
-        soil_grid=[[str(s) or None for s in row] for row in section.soil_grid],
-        n_grid=nan_to_none(section.n_grid),
-        water_table_elevations=section.water_table_elevations.tolist(),
+        soil=[[str(s) or None for s in row] for row in section.soil],
+        n=nan_to_none(section.n),
+        water_table=section.water_table.tolist(),
     )
 
 

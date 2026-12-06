@@ -12,7 +12,7 @@ from sigpipe.dataio.inversion.line import (
     ComparisonGrids,
     InversionComparisons,
     InversionSection,
-    VelocitySection,
+    LineSection,
 )
 from sigpipe.dataio.inversion.window import WindowSampling, window_sampling
 
@@ -27,7 +27,7 @@ def sample_position(
     return window_sampling(xmid_folder(folder, xmid), parameters, modes)
 
 
-def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> VelocitySection:
+def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSection:
     """The line's section of the windows' models as sigpipe saved it (InversionSection), smoothed
     along the line or as the windows' columns."""
     saved = line_product(folder, InversionSection)

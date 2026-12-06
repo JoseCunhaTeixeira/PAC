@@ -59,7 +59,7 @@ class SoilColumn(BaseModel):
 
     soils: tuple[str, ...]
     thicknesses_m: tuple[float, ...]
-    ns: tuple[int, ...]  # SPT N values
+    ns: tuple[float, ...]  # the grains' coordination numbers
     water_table_m: float | None
 
 
@@ -251,7 +251,7 @@ def _gaps_text(card: SilexCard, gaps: tuple[RangeGap, ...]) -> str:
 def _column_sentences(measures: PetroMeasures) -> list[Sentence]:
     """The soil column top down, each layer with its thickness and N; its water table."""
     layers = [
-        f"{soil} {number(thickness)} m (N {n})"
+        f"{soil} {number(thickness)} m (N {number(n)})"
         for soil, thickness, n in zip(
             measures.soils, measures.thicknesses_m, measures.ns, strict=False
         )

@@ -10,9 +10,9 @@ import { drawMarker, useClick } from "./sectionPick";
 export interface PetroSectionData {
   positions: number[];
   elevations: number[];
-  soil_grid: (string | null)[][];
-  n_grid: (number | null)[][];
-  water_table_elevations: number[];
+  soil: (string | null)[][];
+  n: (number | null)[][];
+  water_table: number[];
 }
 
 // Fixed order/colors shared by every soil-type plot, matching sigpipe's
@@ -118,15 +118,15 @@ export function PetroSectionCanvas({
   const [z0, z1] = zoom.view.y;
 
   const nColors = useMemo(() => {
-    const values = section.n_grid.flatMap((row) => row.filter((v): v is number => v !== null));
+    const values = section.n.flatMap((row) => row.filter((v): v is number => v !== null));
     return nValueColors(values);
-  }, [section.n_grid]);
+  }, [section.n]);
 
   const hover = useMemo(() => {
     if (!hoverPos) return null;
     if (hoverPos.x < ML || hoverPos.x > ML + PLOT_W) return null;
 
-    const { positions, elevations, soil_grid, n_grid } = section;
+    const { positions, elevations } = section;
 
     const top1 = MT;
     const top2 = top1 + PLOT_H + PANEL_GAP;
@@ -150,7 +150,9 @@ export function PetroSectionCanvas({
     const zIdx = nearestIndex(elevations, elevation);
 
     const value =
-      panel === "soil" ? `${soil_grid[posIdx]?.[zIdx] ?? "—"}` : `N ${nText(n_grid[posIdx]?.[zIdx] ?? null)}`;
+      panel === "soil"
+        ? `${section.soil[posIdx]?.[zIdx] ?? "—"}`
+        : `N ${nText(section.n[posIdx]?.[zIdx] ?? null)}`;
 
     return {
       px: hoverPos.x * scale,
@@ -177,7 +179,7 @@ export function PetroSectionCanvas({
     ctx.clearRect(0, 0, TOTAL_W, TOTAL_H);
     ctx.font = FONT;
 
-    const { positions, elevations, soil_grid, n_grid, water_table_elevations } = section;
+    const { positions, elevations } = section;
     const np = positions.length;
     const nz = elevations.length;
 
@@ -286,7 +288,7 @@ export function PetroSectionCanvas({
       for (let i = 0; i < np; i++) {
         const xLeft = xOf(cellEdges[i]);
         const xRight = xOf(cellEdges[i + 1]);
-        const y = yOf(water_table_elevations[i]);
+        const y = yOf(section.water_table[i]);
         ctx!.moveTo(xLeft, y);
         ctx!.lineTo(xRight, y);
       }
@@ -315,8 +317,8 @@ export function PetroSectionCanvas({
     const top1 = MT;
     const top2 = top1 + PLOT_H + PANEL_GAP;
 
-    drawWaterTable(drawCategoricalPanel(top1, soil_grid, (s) => SOIL_COLORS[s] ?? "#999999"));
-    drawWaterTable(drawCategoricalPanel(top2, n_grid, (n) => nColors[Math.round(n)] ?? "#999999"));
+    drawWaterTable(drawCategoricalPanel(top1, section.soil, (s) => SOIL_COLORS[s] ?? "#999999"));
+    drawWaterTable(drawCategoricalPanel(top2, section.n, (n) => nColors[Math.round(n)] ?? "#999999"));
     if (marker !== undefined && marker >= x0 && marker <= x1) {
       for (const top of [top1, top2]) drawMarker(ctx, xOf(marker), top, top + PLOT_H);
     }

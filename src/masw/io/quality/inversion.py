@@ -531,9 +531,8 @@ def _profile(
     velocity = window_model(window, model)
     if velocity is None:
         return None
-    thicknesses = np.asarray(velocity.thicknesses, dtype=float)
-    tops = np.concatenate(([0.0], np.cumsum(thicknesses)[:-1]))
-    vs = np.asarray(velocity.vs_s, dtype=float)
+    tops = np.concatenate(([0.0], np.cumsum(velocity.thickness)[:-1]))
+    vs = velocity.vs
     stride = max(1, -(-tops.size // PROFILE_POINTS))
     keep = np.unique(np.concatenate((np.arange(0, tops.size, stride), [tops.size - 1])))
     depths, low, high, uncertain = _models_spread(window)

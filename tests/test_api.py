@@ -413,8 +413,10 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     assert job["state"] == "succeeded" and job["errors"] == []
     assert _inverted(run, "petro") == [True, True, False]
     section = client.get(f"/petro_inversion/section/{run}").json()
+    # The soil grid's own fields (sigpipe's PetroGrid).
+    assert set(section) == {"positions", "elevations", "soil", "n", "water_table"}
     assert section["positions"] == [2.5, 5.5]
-    soils = {soil for row in section["soil_grid"] for soil in row if soil is not None}
+    soils = {soil for row in section["soil"] for soil in row if soil is not None}
     assert soils and soils <= {"clay", "loam", "silt", "sand"}
     for quantity in ("shear_modulus_section", "vs_section"):
         grid = client.get(f"/petro_inversion/{quantity}/{run}").json()
@@ -425,8 +427,8 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
         f"/petro_inversion/section/{run}", params={"lateral_smoothing": True}
     ).json()
     assert smoothed["positions"][0] == 2.5 and smoothed["positions"][-1] == 5.5
-    assert len(smoothed["positions"]) == len(smoothed["soil_grid"]) > 2
-    assert {soil for row in smoothed["soil_grid"] for soil in row if soil is not None} <= soils
+    assert len(smoothed["positions"]) == len(smoothed["soil"]) > 2
+    assert {soil for row in smoothed["soil"] for soil in row if soil is not None} <= soils
     for quantity in ("shear_modulus_section", "vs_section"):
         grid = client.get(
             f"/petro_inversion/{quantity}/{run}", params={"lateral_smoothing": True}
