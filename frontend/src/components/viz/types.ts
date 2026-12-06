@@ -161,6 +161,9 @@ export interface Card {
   /** Its parts said apart, as its cell's: for its badges. */
   parts: { label: string; state: PartState }[];
   settings: Setting[];
+  /** Saved without its report: what its files hold shown, what only its report holds not (the
+   * run's Measure saves it). */
+  no_report: boolean;
 }
 
 export interface RecordCard extends Card {
@@ -315,7 +318,7 @@ export interface SoilColumn {
   soils: string[];
   thicknesses_m: number[];
   ns: number[];
-  water_table_m: number | null;
+  water_table_m: number;
 }
 
 export interface PetroCard extends Card {

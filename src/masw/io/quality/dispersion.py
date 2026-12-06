@@ -17,8 +17,7 @@ from masw.io.pick_origin import PICKED, agent_picks, mode_origin, pick_origin
 from masw.io.quality.files import folder_path
 from masw.io.quality.records import RecordGather, SavedSpectra, gather_of, saved_spectra
 from masw.io.quality.view import (
-    NOT_MEASURED,
-    UNMEASURED,
+    NO_REPORT,
     WORDS,
     Card,
     Cell,
@@ -69,7 +68,7 @@ class WindowReports(BaseModel):
     image: ImageReport | None  # None: no image, or saved without its report
     correlations: SignalReport | None
     m0: CurveReport | None  # None: no M0, or saved without its report
-    unmeasured: bool  # one of its units saved without its report
+    no_report: bool  # one of its units saved without its report
 
     @property
     def image_measures(self) -> tuple[Measure, ...]:
@@ -87,7 +86,7 @@ def _window_reports(window: Path, picked: bool) -> WindowReports:
         image=image,
         correlations=correlations,
         m0=m0,
-        unmeasured=(image is None and (window / IMAGE_FILE).exists())
+        no_report=(image is None and (window / IMAGE_FILE).exists())
         or (correlations is None and (window / PREPROCESSED).exists())
         or (m0 is None and picked),
     )
@@ -115,9 +114,9 @@ def dispersion_overview(folder: str) -> Overview:
         reports = _window_reports(window, m0 is not None)
         hover = [f"xmid {number(xmid_of(unit), 4)} m"]
         parts: tuple[PartState, ...] = ()
-        if reports.unmeasured:
-            status = windows.add_unmeasured()
-            hover.append(NOT_MEASURED.capitalize())
+        if reports.no_report:
+            status = windows.add_no_report()
+            hover.append(NO_REPORT.capitalize())
         else:
             image, picks = _parts(reports, m0, picked_by)
             parts = (images.add(image), curves.add(picks))
@@ -204,6 +203,22 @@ def _status(image: PartState, curve: PartState) -> Status:
     return worst(cast(Status, image), cast(Status, curve))
 
 
+def _image_sentences(image: ImageReport | None) -> list[Sentence]:
+    """What a window's image report says of it: the band where it is coherent (its measures,
+    the share of its columns coherent, in its table)."""
+    if image is None:
+        return [Sentence(mark="fail", text="No dispersion image.")]
+    if image.band is None:
+        return [Sentence(mark="warn", text="No coherent band in its dispersion image.")]
+    return [
+        Sentence(
+            mark="info",
+            text=f"Its dispersion image is coherent from {number(image.band[0])} to "
+            f"{number(image.band[1])} Hz.",
+        )
+    ]
+
+
 def _wavelengths(m0: CurveReport) -> tuple[float, float]:
     """The shortest and the longest wavelength of a window's M0, as sigpipe measured it (its
     points by wavelength)."""
@@ -225,28 +240,14 @@ def dispersion_card(folder: str, xmid: float) -> Card:
     }
     reports = _window_reports(window, m0 is not None)
     title = f"xmid {number(xmid, 4)} m"
-    picks = _picks(curves, picked_by, None if reports.unmeasured else reports.m0, origins)
-    if reports.unmeasured:
-        return Card(key=unit, status="none", title=title, sentences=(UNMEASURED, *picks))
-    said: list[Sentence] = []
-    image = reports.image
-    if image is None:
-        said.append(Sentence(mark="fail", text="No dispersion image."))
-    elif image.band is None:
-        said.append(Sentence(mark="warn", text="No coherent band in its dispersion image."))
-    else:
-        # Its measures (the share of its columns coherent) in its table.
-        said.append(
-            Sentence(
-                mark="info",
-                text=f"Its dispersion image is coherent from {number(image.band[0])} to "
-                f"{number(image.band[1])} Hz.",
-            )
-        )
-    said += picks
+    # What its files hold, shown; what only its reports hold, none without them.
+    said = [] if reports.no_report else _image_sentences(reports.image)
+    said += _picks(curves, picked_by, None if reports.no_report else reports.m0, origins)
     said += _labels(
         _latest_labels(window, [label for label, by in origins.items() if by == "auto"])
     )
+    if reports.no_report:
+        return Card(key=unit, status="none", title=title, sentences=tuple(said), no_report=True)
     said += warnings(reports.image_measures)
     said += warnings(_judged(reports.m0, picked_by))
     # Its image and its curve apart, as its cell's parts.

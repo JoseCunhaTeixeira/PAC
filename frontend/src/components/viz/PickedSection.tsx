@@ -1,12 +1,13 @@
 import { API } from "../../api";
 import { ModeHead, PseudoSectionCanvas, type PseudoSection } from "../PseudoSectionCanvas";
+import { MeasureCallout } from "./Measure";
 import { Empty, ErrorBox, Skeleton } from "./ui";
 import { useJson } from "./useJson";
 
 /** One mode's picked curves along the line, as Visualization and the picking page show them: its
  * head, then its pseudo-section as the line was saved, read again at each `version` (a run
  * measured, a pick saved); `notSaved` the words for a line whose pseudo-sections are not saved,
- * the route's own (Visualization's) when not given. */
+ * else the run's Measure in their place (Visualization's). */
 export function PickedSection({
   folder,
   label,
@@ -41,8 +42,10 @@ export function PickedSection({
         <p className="faint">Needs 2 picked windows.</p>
       ) : section.data ? (
         <PseudoSectionCanvas section={section.data} mode={axis} height={220} marker={marker} onPick={onPick} />
+      ) : section.needsMeasuring ? (
+        notSaved !== undefined ? <Empty>{notSaved}</Empty> : <MeasureCallout>{section.error}</MeasureCallout>
       ) : section.missing ? (
-        <Empty>{notSaved ?? section.error}</Empty>
+        <Empty>{section.error}</Empty>
       ) : section.error ? (
         <ErrorBox message={`Not loaded: ${section.error}`} />
       ) : (

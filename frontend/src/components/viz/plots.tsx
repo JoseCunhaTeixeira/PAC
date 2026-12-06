@@ -316,17 +316,15 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
   const tops = boxes.map((_, i) => boxes.slice(0, i).reduce((a, b) => a + b, 0));
   // The water table in the box of the layer it lies in.
   let water: number | null = null;
-  if (column.water_table_m !== null) {
-    let depth = 0;
-    for (let i = 0; i < column.soils.length; i++) {
-      const thickness = column.thicknesses_m[i] ?? Infinity;
-      if (column.water_table_m <= depth + thickness || i === column.soils.length - 1) {
-        const within = Number.isFinite(thickness) ? (column.water_table_m - depth) / thickness : 0;
-        water = tops[i] + Math.min(1, Math.max(0, within)) * boxes[i];
-        break;
-      }
-      depth += thickness;
+  let depth = 0;
+  for (let i = 0; i < column.soils.length; i++) {
+    const thickness = column.thicknesses_m[i] ?? Infinity;
+    if (column.water_table_m <= depth + thickness || i === column.soils.length - 1) {
+      const within = Number.isFinite(thickness) ? (column.water_table_m - depth) / thickness : 0;
+      water = tops[i] + Math.min(1, Math.max(0, within)) * boxes[i];
+      break;
     }
+    depth += thickness;
   }
   return (
     <div>
@@ -345,7 +343,7 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
             </div>
           ))}
         </div>
-        {water !== null && column.water_table_m !== null && (
+        {water !== null && (
           <div className="viz-water" style={{ top: water }}>
             <span>water table {num(column.water_table_m)} m</span>
           </div>

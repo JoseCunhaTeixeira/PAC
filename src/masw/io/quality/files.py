@@ -25,9 +25,17 @@ from sigpipe.transformers.composites import PREPROCESSED
 
 MANIFEST_FILE = "run.json"
 WINDOW_FILE = "window.json"
-# What a line view answers when the product it reads is not saved since the run's windows changed
-# (a run from before its line's products, or one another program wrote since).
-NOT_SAVED = "Not saved: Measure the run on its card, above."
+NOT_SAVED = "Not saved: the run's Measure saves it."
+
+
+class NeedsMeasuring(Exception):
+    """What a view reads, not saved, that only the run's Measure saves: a line's product not saved
+    since the run's windows changed (a run from before its line's products, or one another
+    program wrote since), a window's chains or a record's spectra saved before they were. Not a
+    ValueError: the API answers it as itself (masw.api.main), not as a run or a unit missing."""
+
+    def __init__(self) -> None:
+        super().__init__(NOT_SAVED)
 
 
 def pac_inverted(config: Path, unit: str) -> bool:
@@ -49,10 +57,10 @@ def folder_path(folder: str) -> Path:
 
 def line_product[P: LineProduct](folder: str, kind: type[P]) -> P:
     """Run `folder`'s `kind` as sigpipe saved it (load_product); raises ValueError when there is
-    no such run, or NOT_SAVED when its windows changed since."""
+    no such run, NeedsMeasuring when its windows changed since."""
     product = load_product(folder_path(folder), kind)
     if product is None:
-        raise ValueError(NOT_SAVED)
+        raise NeedsMeasuring
     return product
 
 

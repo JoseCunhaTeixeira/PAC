@@ -9,13 +9,13 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from masw.io.paths import FileUnreadable
 from masw.io.quality.files import folder_path, fundamental
 from masw.io.quality.inversion import FitCurve, fit_curve
 from masw.io.quality.view import (
-    NOT_MEASURED,
-    UNMEASURED,
+    NO_REPORT,
     Card,
     Cell,
     Overview,
@@ -32,14 +32,14 @@ from masw.io.quality.view import (
 )
 from sigpipe.algorithms.inversion.measuring import ModelFit
 from sigpipe.algorithms.inversion.petro.silex_catalog import RangeGap, SilexCard
-from sigpipe.algorithms.quality.measures import Measure
-from sigpipe.algorithms.quality.soil import PetroMeasures, SoilLimits, SoilReport
-from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve
+from sigpipe.algorithms.quality.soil import SoilLimits, SoilReport
+from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve, load_petro_model
 from sigpipe.dataio.petro_model.line import PetroComparison
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.objects.dispersion import DispersionCurve
+from sigpipe.objects.petro_model import soil_name
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 BAND_NAMES = {3: ("short", "middle", "long")}
@@ -60,7 +60,7 @@ class SoilColumn(BaseModel):
     soils: tuple[str, ...]
     thicknesses_m: tuple[float, ...]
     ns: tuple[float, ...]  # the grains' coordination numbers
-    water_table_m: float | None
+    water_table_m: float
 
 
 class PetroCard(Card):
@@ -84,25 +84,28 @@ def petro_overview(folder: str) -> Overview:
         window = run_folder / unit
         x = xmid_of(unit)
         gaps = comparison.coverage.get(unit, ())
+        column = _column(window)
         report = load_report(window / MODEL_FILE, SoilReport)
         hover = [f"xmid {number(x, 4)} m"]
-        if report is None:
-            if (window / MODEL_FILE).exists():
-                states.add_unmeasured()
-                hover.append(NOT_MEASURED.capitalize())
-            else:
-                states.add("none")
-                hover.append("Not inverted")
-            cells.append(Cell(key=unit, x=x, status="none", hover=tuple(hover)))
+        if column is None:
+            states.add("none")
+            cells.append(Cell(key=unit, x=x, status="none", hover=(*hover, "Not inverted")))
             continue
-        measures, measured = report.petro, report.measures
-        status = states.add(measured_status(measured))
-        hover += state_lines(status, measured)
+        if report is None:
+            status = states.add_no_report()
+            hover.append(NO_REPORT.capitalize())
+        else:
+            status = states.add(measured_status(report.measures))
+            hover += state_lines(status, report.measures)
         if gaps and card is not None:
             hover.append("Outside the model's range: " + _gaps_text(card, gaps))
-        hover.append(" / ".join(measures.soils) + ", top down")
-        hover.append(f"Water table at {number(measures.water_table_m)} m")
-        misfits = [band.misfit for band in measures.fit.bands if band.misfit is not None]
+        hover.append(" / ".join(column.soils) + ", top down")
+        hover.append(f"Water table at {number(column.water_table_m)} m")
+        misfits = (
+            [band.misfit for band in report.petro.fit.bands if band.misfit is not None]
+            if report is not None
+            else []
+        )
         if misfits:
             hover.append(f"Misfit {max(misfits):.2f} at worst")
         cells.append(
@@ -111,8 +114,8 @@ def petro_overview(folder: str) -> Overview:
                 x=x,
                 status=status,
                 hover=tuple(hover),
-                value=measures.water_table_m,
-                total=sum(measures.thicknesses_m) or None,
+                value=column.water_table_m,
+                total=sum(column.thicknesses_m) or None,
             )
         )
     inverted = sum(state != "none" for state in states.found)
@@ -140,41 +143,50 @@ def petro_card(folder: str, xmid: float) -> PetroCard:
     model, card = comparison.silex_model, comparison.card
     curve = fundamental(window)
     gaps = comparison.coverage.get(unit, ())
+    # What its files hold, shown; what only its report holds, none without it.
+    column = _column(window)
     report = load_report(window / MODEL_FILE, SoilReport)
-    measures = report.petro if report is not None else None
+    metrics = report.measures if report is not None else ()
     said: list[Sentence] = []
     if card is not None and curve is not None:
         said.append(_coverage(card, curve, gaps))
-    metrics: tuple[Measure, ...] = ()
-    if report is None or measures is None:
-        inverted = (window / MODEL_FILE).exists()
-        said.append(UNMEASURED if inverted else Sentence(mark="info", text="Not inverted."))
+    if column is None:
+        said.append(Sentence(mark="info", text="Not inverted."))
     else:
-        metrics = report.measures
-        said += _column_sentences(measures)
-        said += _fit_sentences(measures.fit, limits)
+        said += _column_sentences(column)
+    if report is not None:
+        said += _fit_sentences(report.petro.fit, limits)
         said += warnings(metrics)
     return PetroCard(
         key=unit,
-        settings=_model_setting(comparison) if measures is not None else (),
-        status="none" if measures is None else measured_status(metrics),
+        settings=_model_setting(comparison) if column is not None else (),
+        status=measured_status(metrics) if report is not None else "none",
         title=f"xmid {number(xmid, 4)} m",
         sentences=tuple(said),
         measures=metrics,
+        no_report=column is not None and report is None,
         model=model,
-        column=(
-            SoilColumn(
-                soils=measures.soils,
-                thicknesses_m=measures.thicknesses_m,
-                ns=measures.ns,
-                water_table_m=measures.water_table_m,
-            )
-            if measures is not None
-            else None
-        ),
+        column=column,
         curve=_curve(window, curve),
-        fit=measures.fit if measures is not None else None,
+        fit=report.petro.fit if report is not None else None,
         gaps=gaps,
+    )
+
+
+def _column(window: Path) -> SoilColumn | None:
+    """Window `window`'s soil column as its inversion saved it (as sigpipe's measures copy it);
+    None when it holds none."""
+    try:
+        model = load_petro_model(window)
+    except ValidationError as exc:
+        raise FileUnreadable(f"{window.name}/{MODEL_FILE}") from exc
+    if model is None:
+        return None
+    return SoilColumn(
+        soils=tuple(soil_name(soil) for soil in model.soils),
+        thicknesses_m=tuple(model.thicknesses.tolist()),
+        ns=tuple(model.coordination_numbers.tolist()),
+        water_table_m=model.water_table_depth,
     )
 
 
@@ -248,19 +260,17 @@ def _gaps_text(card: SilexCard, gaps: tuple[RangeGap, ...]) -> str:
     )
 
 
-def _column_sentences(measures: PetroMeasures) -> list[Sentence]:
+def _column_sentences(column: SoilColumn) -> list[Sentence]:
     """The soil column top down, each layer with its thickness and N; its water table."""
     layers = [
         f"{soil} {number(thickness)} m (N {number(n)})"
-        for soil, thickness, n in zip(
-            measures.soils, measures.thicknesses_m, measures.ns, strict=False
-        )
+        for soil, thickness, n in zip(column.soils, column.thicknesses_m, column.ns, strict=False)
     ]
-    if len(measures.soils) > len(measures.thicknesses_m):
-        layers.append(f"{measures.soils[-1]} below")
+    if len(column.soils) > len(column.thicknesses_m):
+        layers.append(f"{column.soils[-1]} below")
     return [
         Sentence(mark="info", text=f"Soil column, top down: {', '.join(layers)}."),
-        Sentence(mark="info", text=f"Water table at {number(measures.water_table_m)} m."),
+        Sentence(mark="info", text=f"Water table at {number(column.water_table_m)} m."),
     ]
 
 

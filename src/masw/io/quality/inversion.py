@@ -16,10 +16,9 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from masw.io.paths import FileUnreadable
-from masw.io.quality.files import folder_path
+from masw.io.quality.files import NeedsMeasuring, folder_path
 from masw.io.quality.view import (
-    NOT_MEASURED,
-    UNMEASURED,
+    NO_REPORT,
     Card,
     Cell,
     Overview,
@@ -229,8 +228,8 @@ def inversion_overview(folder: str) -> Overview:
                 states.add("none")
                 said = "Not inverted"
             else:
-                states.add_unmeasured()
-                said = NOT_MEASURED.capitalize()
+                states.add_no_report()
+                said = NO_REPORT.capitalize()
             cells.append(Cell(key=unit, x=x, status="none", hover=(f"xmid {number(x, 4)} m", said)))
             continue
         measures, metrics = report.inversion, report.measures
@@ -326,40 +325,46 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
         raise ValueError(f"No window for folder={folder}, xmid={xmid}")
     limits = ModelLimits()
     measured = window_report(window)
-    report = measured[1] if measured is not None else None
     title = f"xmid {number(xmid, 4)} m"
-    if measured is None or report is None:
-        return _not_inverted(unit, title, measured is not None)
-    ran = measured[0]
+    if measured is None:
+        return _not_inverted(unit, title)
+    ran, report = measured
     parameters = ran.parameters
-    measures, metrics = report.inversion, report.measures
-    said = _depth_sentences(parameters, measures, limits)
-    said += _fit_sentences(measures, limits, model)
-    said.append(_convergence_sentence(measures, limits))
+    # What its files hold, shown; what only its report holds, none without it.
+    measures = report.inversion if report is not None else None
+    metrics = report.measures if report is not None else ()
+    said: list[Sentence] = []
+    if measures is not None:
+        said += _depth_sentences(parameters, measures, limits)
+        said += _fit_sentences(measures, limits, model)
+        said.append(_convergence_sentence(measures, limits))
     said += _run_sentences(parameters, ran.tuning)
     said += warnings(metrics)
     return InversionCard(
         key=unit,
         settings=inversion_settings(parameters),
-        status=measured_status(metrics),
+        status=measured_status(metrics) if report is not None else "none",
         # The layers given: their count; chosen by the data, the ensemble has none of its own.
-        title=f"{title} · {_layers(len(measures.vs_layers))}"
+        title=f"{title} · {_layers(len(parameters.vs_layers))}"
         if parameters.layering == "fixed"
         else title,
         sentences=tuple(said),
         measures=metrics,
+        no_report=report is None,
         inverted=True,
         parameters=parameters,
         tuning=ran.tuning,
         step_factor=step_factor(ran.tuning),
-        acceptance=measures.acceptance,
+        acceptance=measures.acceptance if measures is not None else (),
         moves=ran.moves,
-        move_steps=_relative_steps(measures.steps) if parameters.layering == "free" else {},
+        move_steps=_relative_steps(measures.steps)
+        if measures is not None and parameters.layering == "free"
+        else {},
         exchanges=ran.exchanges,
-        samples_per_chain=measures.samples_per_chain,
-        convergence=_rows(parameters, measures),
-        fits=measures.fits,
-        at_bounds=measures.at_bounds,
+        samples_per_chain=measures.samples_per_chain if measures is not None else 0,
+        convergence=_rows(parameters, measures) if measures is not None else (),
+        fits=measures.fits if measures is not None else (),
+        at_bounds=measures.at_bounds if measures is not None else (),
         profile=_profile(window, model, parameters, measures),
         curve=_curve(window, model),
         figures=tuple(name for name, file in FIGURES.items() if (window / file).exists()),
@@ -374,7 +379,7 @@ def inversion_chains(folder: str, xmid: float) -> Chains:
         raise ValueError(f"No inversion with its samples for folder={folder}, xmid={xmid}")
     chains = load_chains(window)
     if chains is None:
-        raise ValueError(UNMEASURED.text)
+        raise NeedsMeasuring
     return chains
 
 
@@ -385,14 +390,13 @@ def figure_path(folder: str, xmid: float, name: FigureName) -> Path:
     return path
 
 
-def _not_inverted(unit: str, title: str, unmeasured: bool = False) -> InversionCard:
-    """The card of a window without an inversion, or `unmeasured`: its inversion saved without
-    its report."""
+def _not_inverted(unit: str, title: str) -> InversionCard:
+    """The card of a window without an inversion."""
     return InversionCard(
         key=unit,
         status="none",
         title=title,
-        sentences=(UNMEASURED if unmeasured else Sentence(mark="info", text="Not inverted."),),
+        sentences=(Sentence(mark="info", text="Not inverted."),),
         inverted=False,
         parameters=None,
         tuning=(),
@@ -529,8 +533,13 @@ def _fixed(parameters: InversionParameters) -> str:
 
 
 def _profile(
-    window: Path, model: ModelName, parameters: InversionParameters, measures: InversionMeasures
+    window: Path,
+    model: ModelName,
+    parameters: InversionParameters,
+    measures: InversionMeasures | None,
 ) -> ShearVelocityProfile | None:
+    """Window `window`'s `model` against depth, the kept models' spread about it; its measures'
+    interfaces and the depth informed with them (`measures`, its report's: none without it)."""
     try:
         velocity = window_model(window, model)
     except ValidationError as exc:
@@ -549,9 +558,13 @@ def _profile(
         spread_low_shear_velocities=tuple(round(float(value), 1) for value in lows),
         spread_high_shear_velocities=tuple(round(float(value), 1) for value in highs),
         shear_velocity_uncertainties=tuple(round(100 * float(value), 1) for value in uncertainties),
-        interface_shares=tuple(round(100 * share, 1) for share in measures.interfaces),
-        max_depth=measures.depth_max_m,
-        informed_depth=measures.useful_depth_m if informed_depth(measures) is not None else None,
+        interface_shares=tuple(round(100 * share, 1) for share in measures.interfaces)
+        if measures is not None
+        else (),
+        max_depth=measures.depth_max_m if measures is not None else parameters.bottom,
+        informed_depth=measures.useful_depth_m
+        if measures is not None and informed_depth(measures) is not None
+        else None,
         max_half_space_depth=model_depth(parameters),
     )
 

@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { API, type Acquisition } from "./api";
 import { DispersionPanel } from "./components/viz/DispersionPanel";
 import { InversionPanel } from "./components/viz/InversionPanel";
+import { MeasureProvider } from "./components/viz/Measure";
 import { neighbours, useArrowKeys } from "./components/viz/cells";
 import { PetroPanel } from "./components/viz/PetroPanel";
 import { ProfilePlot } from "./components/viz/ProfilePlot";
@@ -404,9 +405,10 @@ export default function VisualizationPage() {
         {folder !== RECORDS_ONLY && !run && !card.error && (
           <Skeleton height={190} />
         )}
+        {/* The run's Measure job, its button wherever what only Measure saves is missing. */}
         {run && (
-          <>
-            <RunSummary card={run} onMeasured={onMeasured} />
+          <MeasureProvider key={folder} folder={folder} onMeasured={onMeasured}>
+            <RunSummary card={run} />
             {/* The stages' tabs, the line, and the stage along it in a line, in one card; while
                 another stage's loads, the last one's, dimmed. */}
             <section className={`viz-card viz-stage${overview.loading ? " viz-stale" : ""}`}>
@@ -469,7 +471,7 @@ export default function VisualizationPage() {
             <div className="viz-section">
               <Steady reset={`${folder}|${tab}`}>{panel}</Steady>
             </div>
-          </>
+          </MeasureProvider>
         )}
       </Page>
     </div>

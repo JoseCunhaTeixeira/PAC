@@ -15,6 +15,7 @@ import {
 } from "../VelocitySectionCanvas";
 import { ChainLegend, ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
 import { DEPTH_INFORMED_TIP, MODEL_LABELS, num, parameterLabel, xmidOf } from "./format";
+import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, ShearVelocityProfilePlot, type CurveAxis } from "./plots";
 import type { Chains, InversionCard, ModelName, Overview } from "./types";
@@ -68,6 +69,8 @@ function veiled(veil: string): string {
   return `linear-gradient(${veil}, ${veil}), linear-gradient(90deg, ${stops.join(", ")})`;
 }
 
+// The chains as their files hold them (their count, tuning, exchanges, moves); what their report
+// measured (samples kept, acceptance, convergence, steps, bounds, fits) only with it.
 function ModelTable({ card }: { card: InversionCard }) {
   // The half-space's own row, when the layers were given.
   const n = card.parameters?.layering === "free" ? 0 : (card.parameters?.vs_layers.length ?? 0);
@@ -75,9 +78,12 @@ function ModelTable({ card }: { card: InversionCard }) {
     <div className="viz-section">
       <ul className="viz-step-lines viz-model-facts">
         <li>
-          {card.parameters?.n_chains} chains, {written(card.samples_per_chain)} samples each kept
+          {card.parameters?.n_chains} chains
+          {card.samples_per_chain > 0 && `, ${written(card.samples_per_chain)} samples each kept`}
         </li>
-        <li>Moves accepted by each chain: {card.acceptance.map((rate) => `${num(rate)} %`).join(" · ")}</li>
+        {card.acceptance.length > 0 && (
+          <li>Moves accepted by each chain: {card.acceptance.map((rate) => `${num(rate)} %`).join(" · ")}</li>
+        )}
         {card.tuning.length > 0 && (
           <li>
             Steps tuned in {card.tuning.length} trial run{card.tuning.length > 1 ? "s" : ""}:{" "}
@@ -86,54 +92,56 @@ function ModelTable({ card }: { card: InversionCard }) {
         )}
         {card.exchanges != null && <li>Exchanges between tempered copies: {num(card.exchanges)} %</li>}
       </ul>
-      <div className="viz-table-wrap">
-        <table className="viz-table">
-          <thead>
-            <tr>
-              <th>Parameter</th>
-              <th className="num" data-tip={"Prior\nThe range the chains could sample"}>Prior</th>
-              <th className="num" data-tip={"Median\nOf every chain's models"}>Median</th>
-              <th className="num" data-tip={"10–90 %\nWhere 80 % of the models lie"}>10–90 %</th>
-              <th className="num" data-tip={"R-hat\nHow well the chains agree: 1 when they agree"}>R-hat</th>
-              <th className="num" data-tip={"Effective samples\nThe independent samples the chains hold"}>Effective samples</th>
-              <th className="num" data-tip={"Lag-1 autocorrelation\nHow much each sample repeats the one before it"}>Lag-1 autocorrelation</th>
-              <th className="num" data-tip={"Step\nThe sampler's typical move"}>Step</th>
-            </tr>
-          </thead>
-          <tbody>
-            {card.convergence.map((row) => (
-              <tr key={row.parameter}>
-                <td>
-                  {parameterLabel(row.parameter)}
-                  {row.parameter === `vs${n}` ? " (half-space)" : ""}
-                </td>
-                <td className="num">
-                  {row.fixed != null ? (
-                    <span className="faint" data-tip="Not sampled">
-                      fixed
-                    </span>
-                  ) : row.prior ? (
-                    `${num(row.prior[0])}–${num(row.prior[1])}`
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td className="num">
-                  <b>{num(row.median)}</b>
-                </td>
-                <td className="num">{row.low !== null && row.high !== null ? `${num(row.low)}–${num(row.high)}` : "—"}</td>
-                <td className="num">{num(row.rhat)}</td>
-                <td className="num">{num(row.ess)}</td>
-                <td className="num">{num(row.autocorrelation)}</td>
-                <td className="num">
-                  {num(row.step)}
-                  {row.step != null && row.step_unit ? ` ${row.step_unit}` : ""}
-                </td>
+      {card.convergence.length > 0 && (
+        <div className="viz-table-wrap">
+          <table className="viz-table">
+            <thead>
+              <tr>
+                <th>Parameter</th>
+                <th className="num" data-tip={"Prior\nThe range the chains could sample"}>Prior</th>
+                <th className="num" data-tip={"Median\nOf every chain's models"}>Median</th>
+                <th className="num" data-tip={"10–90 %\nWhere 80 % of the models lie"}>10–90 %</th>
+                <th className="num" data-tip={"R-hat\nHow well the chains agree: 1 when they agree"}>R-hat</th>
+                <th className="num" data-tip={"Effective samples\nThe independent samples the chains hold"}>Effective samples</th>
+                <th className="num" data-tip={"Lag-1 autocorrelation\nHow much each sample repeats the one before it"}>Lag-1 autocorrelation</th>
+                <th className="num" data-tip={"Step\nThe sampler's typical move"}>Step</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {card.convergence.map((row) => (
+                <tr key={row.parameter}>
+                  <td>
+                    {parameterLabel(row.parameter)}
+                    {row.parameter === `vs${n}` ? " (half-space)" : ""}
+                  </td>
+                  <td className="num">
+                    {row.fixed != null ? (
+                      <span className="faint" data-tip="Not sampled">
+                        fixed
+                      </span>
+                    ) : row.prior ? (
+                      `${num(row.prior[0])}–${num(row.prior[1])}`
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="num">
+                    <b>{num(row.median)}</b>
+                  </td>
+                  <td className="num">{row.low !== null && row.high !== null ? `${num(row.low)}–${num(row.high)}` : "—"}</td>
+                  <td className="num">{num(row.rhat)}</td>
+                  <td className="num">{num(row.ess)}</td>
+                  <td className="num">{num(row.autocorrelation)}</td>
+                  <td className="num">
+                    {num(row.step)}
+                    {row.step != null && row.step_unit ? ` ${row.step_unit}` : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <MovesTable card={card} />
       <BoundsTable card={card} />
       <FitsTable card={card} />
@@ -265,6 +273,7 @@ function ChainsView({ folder, xmid, measured }: { folder: string; xmid: number; 
   const chains = useJson<Chains>(`${API}/quality/inversion/chains/${at(folder)}/${xmid}`, measured);
   const [parameter, setParameter] = useState<string | null>(null);
   const data = chains.shown;
+  if (chains.needsMeasuring) return <MeasureCallout>{chains.error}</MeasureCallout>;
   if (chains.error) return <Empty>{chains.error}</Empty>;
   if (!data) return <Skeleton height={200} />;
   const traces = data.traces.find((one) => one.parameter === parameter) ?? data.traces[0];
@@ -534,6 +543,8 @@ export function InversionPanel({
                   </div>
                 )}
               </>
+            ) : section.needsMeasuring ? (
+              <MeasureCallout>{section.error}</MeasureCallout>
             ) : section.missing ? (
               <Empty>{section.error}</Empty>
             ) : section.error ? (
@@ -622,6 +633,8 @@ function ComparedSection({
           marker={marker}
           onPick={onPick}
         />
+      ) : comparison.needsMeasuring ? (
+        <MeasureCallout>{comparison.error}</MeasureCallout>
       ) : comparison.missing ? (
         <p className="faint">{comparison.error}</p>
       ) : comparison.error ? (

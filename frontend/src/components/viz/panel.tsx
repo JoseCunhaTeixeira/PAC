@@ -8,6 +8,7 @@ import {
   PulseIcon,
 } from "../icons";
 import { neighbours } from "./cells";
+import { MeasureCallout } from "./Measure";
 import type { Card, Cell, Overview, Sentence, StageKey } from "./types";
 import {
   Empty,
@@ -163,7 +164,14 @@ export function UnitCard({
           <SettingsList settings={card.settings} />
         </Fold>
       )}
-      <MeasureTables measures={card.measures} stage={stage} />
+      {/* Its measures, or in their place, without its report, the run's Measure. */}
+      {card.no_report ? (
+        <MeasureCallout>
+          <strong>No report</strong>
+        </MeasureCallout>
+      ) : (
+        <MeasureTables measures={card.measures} stage={stage} />
+      )}
       {details}
     </section>
   );

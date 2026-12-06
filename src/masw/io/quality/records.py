@@ -10,11 +10,10 @@ from pathlib import Path
 import numpy as np
 from pydantic import BaseModel, ConfigDict
 
-from masw.io.quality.files import folder_path, line_geometry, read_manifest
+from masw.io.quality.files import NeedsMeasuring, folder_path, line_geometry, read_manifest
 from masw.io.quality.sources import stacking_windows
 from masw.io.quality.view import (
-    NOT_MEASURED,
-    UNMEASURED,
+    NO_REPORT,
     Card,
     Cell,
     Overview,
@@ -56,7 +55,7 @@ def records_overview(folder: str) -> Overview:
     excluded = set(manifest.exclusions.records)
     cells: list[Cell] = []
     # A record's red: failed to preprocess, or left out of every window.
-    states = States(none=NOT_MEASURED, failed="not used")
+    states = States(none=NO_REPORT, failed="not used")
     for record in manifest.records:
         report = _report(run_folder, manifest, record.name)
         metrics = report.measures if report is not None else ()
@@ -69,8 +68,8 @@ def records_overview(folder: str) -> Overview:
             status = states.add("fail")
             said = ["Left out of every window"]
         elif report is None:
-            status = states.add_unmeasured()
-            said = [NOT_MEASURED.capitalize()]
+            status = states.add_no_report()
+            said = [NO_REPORT.capitalize()]
         else:
             status = states.add(measured_status(metrics))
             said = state_lines(status, metrics)
@@ -208,15 +207,18 @@ def _as_view(found: TraceSpectra) -> SavedSpectra:
 
 
 def record_spectra(folder: str, name: str) -> SavedSpectra:
-    """Record `name`'s spectra, preprocessed, as sigpipe saved them as it measured it; a
-    ValueError when it saved none (a run from before they were saved: the run's Measure saves
+    """Record `name`'s spectra, preprocessed, as sigpipe saved them as it measured it;
+    NeedsMeasuring when it saved none (a run from before they were saved: the run's Measure saves
     them)."""
     run_folder = folder_path(folder)
     manifest = _manifest(run_folder, folder)
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         raise ValueError(f"No preprocessed record {name} in folder={folder}")
-    return saved_spectra(run_folder / record.folder, f"record {name}")
+    found = load_spectra(run_folder / record.folder)
+    if found is None:
+        raise NeedsMeasuring
+    return _as_view(found)
 
 
 def record_card(folder: str, name: str) -> RecordCard:
@@ -236,8 +238,6 @@ def record_card(folder: str, name: str) -> RecordCard:
         said.append(Sentence(mark="fail", text=f"Failed to preprocess: {record.error}."))
     elif left_out:
         said.append(Sentence(mark="fail", text="Left out of every window."))
-    elif report is None:
-        said.append(UNMEASURED)
     if excluded_traces:
         said.append(_traces(excluded_traces, run_folder, manifest))
     said += warnings(metrics)
@@ -264,6 +264,7 @@ def record_card(folder: str, name: str) -> RecordCard:
         title=name + (f" · shot at {number(x, 4)} m" if x is not None else ""),
         sentences=tuple(said),
         measures=metrics,
+        no_report=record.status == "succeeded" and not left_out and report is None,
         x=x,
         windows=windows,
         excluded_traces=excluded_traces,

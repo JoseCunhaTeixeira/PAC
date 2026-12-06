@@ -17,8 +17,9 @@ import matplotlib
 matplotlib.use("Agg")
 
 import anyio.to_thread
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from masw import assistant
 from masw.agent import sessions
@@ -34,6 +35,7 @@ from masw.api.routers import (
     run,
     windows,
 )
+from masw.io.quality.files import NeedsMeasuring
 from masw.logging_config import setup_logging
 from sigpipe.workers import one_thread_each
 
@@ -90,6 +92,13 @@ app.include_router(inversion.router)
 app.include_router(petro_inversion.router)
 app.include_router(quality.router)
 app.include_router(agent.router)
+
+
+@app.exception_handler(NeedsMeasuring)
+def needs_measuring(_request: Request, exc: NeedsMeasuring) -> JSONResponse:
+    """What a view reads, not saved, that only the run's Measure saves: not found, said so, for
+    the view to show the Measure button in its place."""
+    return JSONResponse(status_code=404, content={"detail": str(exc), "needs_measuring": True})
 
 
 @app.get("/health")

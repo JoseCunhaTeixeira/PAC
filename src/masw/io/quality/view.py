@@ -117,9 +117,8 @@ class Sentence(BaseModel):
 
 
 # A unit saved without its report (a run from before its units' reports, or a unit written
-# again since): its state's words, and what its card says.
-NOT_MEASURED = "not measured"
-UNMEASURED = Sentence(mark="info", text="Not measured: Measure the run on its card, above.")
+# again since): its state's words.
+NO_REPORT = "no report"
 
 
 class Overview(BaseModel):
@@ -146,6 +145,9 @@ class Card(BaseModel):
     sentences: tuple[Sentence, ...]
     # Its measures against their limits (sigpipe's), each saying what it describes (`of`).
     measures: tuple[Measure, ...] = ()
+    # Saved without its report: what its files hold shown, what only its report holds not (the
+    # run's Measure saves it).
+    no_report: bool = False
     parts: tuple[Part, ...] = ()  # its parts said apart, as its cell's: for its badges
     settings: tuple[Setting, ...] = ()
 
@@ -195,30 +197,30 @@ class States:
     """A stage's units' states (or one of their parts'), said alike on every run: its legend (the
     states on its line) and its summary's counts. `none`: the words of a unit without a result;
     `failed`: of one that failed (a record failed to preprocess, or left out). A unit saved
-    without its report is none too, said not measured."""
+    without its report is none too, said so (NO_REPORT)."""
 
     ORDER: tuple[PartState, ...] = ("pass", "note", "fail", "hand", "none")
 
     def __init__(self, none: str, failed: str = "failed") -> None:
         self.words: dict[PartState, str] = {**WORDS, "none": none, "fail": failed}
         self.found: list[PartState] = []
-        self.unmeasured = 0  # of the units none, those saved without their report
+        self.no_report = 0  # of the units none, those saved without their report
 
     def add[S: PartState](self, state: S) -> S:
         self.found.append(state)
         return state
 
-    def add_unmeasured(self) -> Literal["none"]:
+    def add_no_report(self) -> Literal["none"]:
         """A unit saved without its report."""
-        self.unmeasured += 1
+        self.no_report += 1
         return self.add("none")
 
     def legend(self) -> dict[PartState, str]:
         """What each colour on the line says: the states its units are in."""
         words = dict(self.words)
-        if self.unmeasured:
-            alone = self.found.count("none") == self.unmeasured
-            words["none"] = NOT_MEASURED if alone else f"{words['none']} or {NOT_MEASURED}"
+        if self.no_report:
+            alone = self.found.count("none") == self.no_report
+            words["none"] = NO_REPORT if alone else f"{words['none']} or {NO_REPORT}"
         return {state: words[state] for state in self.ORDER if state in self.found}
 
     def counts(self) -> list[str]:
@@ -227,9 +229,9 @@ class States:
         counts: dict[PartState, int] = {
             state: self.found.count(state) for state in self.ORDER if state != "hand"
         }
-        counts["none"] -= self.unmeasured
+        counts["none"] -= self.no_report
         said = [f"{count} {self.words[state]}" for state, count in counts.items() if count]
-        return said + ([f"{self.unmeasured} {NOT_MEASURED}"] if self.unmeasured else [])
+        return said + ([f"{self.no_report} without a report"] if self.no_report else [])
 
 
 def capitalized(text: str) -> str:

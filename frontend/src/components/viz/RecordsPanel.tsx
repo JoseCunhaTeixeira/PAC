@@ -4,6 +4,7 @@ import { PlotBox, Segmented } from "../kit";
 import { SpectrumCanvas, type TraceSpectra } from "../SpectrumCanvas";
 import type { Range } from "../useZoom";
 import { LineGather, type GatherData } from "./LineGather";
+import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import type { Overview, RecordCard } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
@@ -67,8 +68,8 @@ interface Spectra {
 }
 
 /** The spectra a job saved beside a record or a window's stacked correlations, under their
- * gather, on its extent, zoomed apart from it; nothing when none were saved (a run from
- * before). */
+ * gather, on its extent, zoomed apart from it. A record's saved before them: said so, the run's
+ * Measure beside it (it saves them); a window's: nothing (its imaging saves them). */
 export function SavedSpectrum({
   url,
   title,
@@ -86,6 +87,14 @@ export function SavedSpectrum({
 }) {
   const spectra = useJson<Spectra>(url, measured);
   const shown = useShownUnit(url, spectra.loading);
+  if (spectra.needsMeasuring)
+    return (
+      <div style={{ marginTop: 16 }}>
+        <MeasureCallout>
+          <strong>{title}</strong>: {spectra.error}
+        </MeasureCallout>
+      </div>
+    );
   if (!spectra.shown) return null;
   return (
     <PlotBox>

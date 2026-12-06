@@ -98,10 +98,9 @@ PARAMETERS = {
     "n_burnin_iterations": 100,
     "n_chains": 2,
 }
-# What a unit's card says when it was saved without its report.
-UNMEASURED = "Not measured: Measure the run on its card, above."
-# What a line view says when the line's product it reads is not saved since its windows changed.
-NOT_SAVED = "Not saved: Measure the run on its card, above."
+# What a view answers where only the run's Measure saves what it reads: a line's product not saved
+# since its windows changed, a window's chains or a record's spectra saved before they were.
+NOT_SAVED = {"detail": "Not saved: the run's Measure saves it.", "needs_measuring": True}
 # The line's views, each read from one of the line's products.
 LINE_ROUTES = (
     "/dispersion_pseudo_section/{folder}/M0",
@@ -485,7 +484,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     assert len(spectra["positions"]) == len(spectra["amplitude"]) == 12
     assert spectra["freqs"][0] == 0.0 and spectra["band_hz"] is not None
     assert client.get(f"/quality/records/spectrum/{run}/nope.mseed").status_code == 404
-    # A run from before the spectra were saved: none drawn on view, said so.
+    # A run from before the spectra were saved: the run's Measure saves them.
     saved = OUTPUT_DIR / run / "records" / "2" / "Spectrum_0000.npz"
     kept = saved.read_bytes()
     saved.unlink()
@@ -493,8 +492,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
         missing = client.get(f"/quality/records/spectrum/{run}/2.mseed")
     finally:
         saved.write_bytes(kept)
-    assert missing.status_code == 404
-    assert missing.json()["detail"] == "No spectra saved for record 2.mseed"
+    assert (missing.status_code, missing.json()) == (404, NOT_SAVED)
     assert client.get(f"/quality/dispersion/spectrum/{run}/2.5").status_code == 404  # active
 
 
@@ -693,7 +691,7 @@ def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
     assert path.stat().st_mtime_ns == saved
 
 
-def test_an_inversion_newer_than_its_report_shows_none_of_it(run: str) -> None:
+def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: str) -> None:
     folder = _copy(run, "older-report")
     window = OUTPUT_DIR / folder / "xmid_5.50"
     path = window / "SeismicInversion_Report_0000.json"
@@ -704,10 +702,25 @@ def test_an_inversion_newer_than_its_report_shows_none_of_it(run: str) -> None:
 
     overview = client.get(f"/quality/inversion/overview/{folder}").json()
     card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
+    measured = client.get(f"/quality/inversion/card/{run}/5.5").json()
 
     cell = next(one for one in overview["cells"] if one["x"] == 5.5)
-    assert (cell["status"], cell["hover"][-1]) == ("none", "Not measured")
-    assert card["inverted"] is False and _texts(card) == [UNMEASURED]
+    assert (cell["status"], cell["hover"][-1]) == ("none", "No report")
+    assert "1 without a report" in overview["summary"].split(" · ")
+    assert overview["legend"]["none"] == "not inverted or no report"
+    # What its files hold, as its measured card shows it; what only its report holds, not shown.
+    assert card["inverted"] is True and card["no_report"] is True and card["status"] == "none"
+    assert measured["no_report"] is False
+    for key in ("title", "settings", "parameters", "tuning", "step_factor", "moves", "curve"):
+        assert card[key] == measured[key], key
+    assert card["figures"] == measured["figures"] and card["figures"]
+    from_report = ("interface_shares", "informed_depth")
+    assert {key: value for key, value in card["profile"].items() if key not in from_report} == {
+        key: value for key, value in measured["profile"].items() if key not in from_report
+    }
+    assert card["profile"]["interface_shares"] == [] and card["profile"]["informed_depth"] is None
+    assert card["measures"] == card["convergence"] == card["fits"] == card["acceptance"] == []
+    assert set(_texts(card)) < set(_texts(measured))  # how it ran: here, nothing tuned or fixed
     assert (
         path.read_text(encoding="utf-8") == saved and path.stat().st_mtime_ns == older
     )  # never measured here
@@ -733,7 +746,7 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
     # The line's section made of the inversion as it was: not saved until the line is saved
     # again of the older one (as a pick or the Measure job save it).
-    assert client.get(f"/inversion/velocity_section/{folder}").json() == {"detail": NOT_SAVED}
+    assert client.get(f"/inversion/velocity_section/{folder}").json() == NOT_SAVED
     save_line(OUTPUT_DIR / folder)
     section = client.get(f"/inversion/velocity_section/{folder}").json()
 
@@ -1039,6 +1052,29 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     assert all(f"(N {n:g})" in sentence for n in column["ns"])
 
 
+def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
+    folder = _copy(run, "soil-no-report")
+    (OUTPUT_DIR / folder / "xmid_2.50" / "PetroInversion_Report_0000.json").unlink()
+    save_line(OUTPUT_DIR / folder)  # as upgrade_runs.py saves an older run's line
+
+    overview = client.get(f"/quality/petro/overview/{folder}").json()
+    card = client.get(f"/quality/petro/card/{folder}/2.5").json()
+    measured = client.get(f"/quality/petro/card/{run}/2.5").json()
+
+    # Its cell: no report, its column's water table and soils as its file holds them.
+    cell = next(one for one in overview["cells"] if one["x"] == 2.5)
+    assert (cell["status"], cell["hover"][1]) == ("none", "No report")
+    assert cell["value"] == card["column"]["water_table_m"] > 0
+    # What its files hold, as its measured card shows it; what only its report holds, not shown.
+    assert card["no_report"] is True and card["status"] == "none"
+    assert measured["no_report"] is False
+    for key in ("column", "curve", "model", "settings", "gaps"):
+        assert card[key] == measured[key], key
+    assert card["fit"] is None and card["measures"] == []
+    assert _texts(card) and set(_texts(card)) < set(_texts(measured))
+    assert any(text.startswith("Soil column, top down: ") for text in _texts(card))
+
+
 def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> None:
     def measure(name: str, value: float, threshold: float) -> Measure:
         return Measure(name=name, value=value, threshold=threshold, bound="max", passed=False)
@@ -1163,23 +1199,27 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
     # Its card counts its units saved without their report: 2 records, 3 images, 2 M0s, 2
     # inversions and 2 soil columns.
     assert client.get(f"/quality/run/{folder}").json()["unmeasured"] == len(made) == 11
-    # Each stage says so, and each unit's card how to measure it.
+    # Each stage says so, and each unit's card: no report, what its files hold shown.
     records = client.get(f"/quality/records/overview/{folder}").json()
-    assert records["summary"] == "2 records · 2 not measured"
+    assert records["summary"] == "2 records · 2 without a report"
+    assert records["legend"] == {"none": "no report"}
     windows = client.get(f"/quality/dispersion/overview/{folder}").json()
-    assert windows["summary"] == "3 windows · 2 picked by hand · 3 not measured"
+    assert windows["summary"] == "3 windows · 2 picked by hand · 3 without a report"
     for stage in ("inversion", "petro"):
         overview = client.get(f"/quality/{stage}/overview/{folder}").json()
-        assert "2 not measured" in overview["summary"].split(" · "), stage
-    for stage, unit in (
-        ("records", "1.mseed"),
-        ("dispersion", "2.5"),
-        ("inversion", "2.5"),
-        ("petro", "2.5"),
-    ):
-        card = client.get(f"/quality/{stage}/card/{folder}/{unit}").json()
+        assert "2 without a report" in overview["summary"].split(" · "), stage
+    units = {"records": "1.mseed", "dispersion": "2.5", "inversion": "2.5", "petro": "2.5"}
+    cards = {
+        stage: client.get(f"/quality/{stage}/card/{folder}/{unit}").json()
+        for stage, unit in units.items()
+    }
+    for stage, card in cards.items():
         assert card["status"] == "none" and card["measures"] == [], stage
-        assert UNMEASURED in _texts(card), stage
+        assert card["no_report"] is True, stage
+    assert cards["records"]["windows"] == ["xmid_2.50", "xmid_5.50", "xmid_8.50"]
+    assert _texts(cards["dispersion"])[0].startswith("M0 picked by hand: ")
+    assert cards["inversion"]["profile"] and cards["inversion"]["curve"]
+    assert cards["petro"]["column"] and cards["petro"]["curve"]
 
     job = _wait(client.post(f"/quality/measure/{folder}").json())
 
@@ -1187,11 +1227,13 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
     # Every report written again as the run's jobs wrote it.
     assert _reports(folder) == made
     assert client.get(f"/quality/run/{folder}").json()["unmeasured"] == 0
-    for stage in ("records", "dispersion", "inversion", "petro"):
+    for stage, unit in units.items():
         assert (
             client.get(f"/quality/{stage}/overview/{folder}").json()["summary"]
             == client.get(f"/quality/{stage}/overview/{run}").json()["summary"]
         ), stage
+        card = client.get(f"/quality/{stage}/card/{folder}/{unit}").json()
+        assert card["no_report"] is False and card["measures"], stage
 
 
 def test_the_runs_jobs_leave_its_line_saved(run: str) -> None:
@@ -1312,12 +1354,13 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
         (run_folder / kind.FILE).unlink()
     (run_folder / "xmid_2.50" / CHAINS_FILE).unlink()
 
-    # Each line view says so, the chains as a card does, and the run's card what it lacks.
+    # Each line view and the chains say what only the run's Measure saves, and the run's card
+    # what it lacks.
     for path in (route.format(folder=folder) for route in LINE_ROUTES):
         answer = client.get(path)
-        assert (answer.status_code, answer.json()) == (404, {"detail": NOT_SAVED}), path
+        assert (answer.status_code, answer.json()) == (404, NOT_SAVED), path
     chains = client.get(f"/quality/inversion/chains/{folder}/2.5")
-    assert (chains.status_code, chains.json()) == (404, {"detail": UNMEASURED})
+    assert (chains.status_code, chains.json()) == (404, NOT_SAVED)
     card = client.get(f"/quality/run/{folder}").json()
     assert card["unmeasured"] == 1
     assert card["unsaved"] == [

@@ -9,6 +9,7 @@ import { PseudoSectionComparisonCanvas, type PseudoSectionComparisonData } from 
 import { useZoomLink } from "../useZoom";
 import { VelocitySectionCanvas } from "../VelocitySectionCanvas";
 import { xmidOf } from "./format";
+import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, SoilColumnView, type CurveAxis } from "./plots";
 import type { Overview, PetroCard } from "./types";
@@ -99,6 +100,8 @@ export function PetroPanel({
   const soils = section.shown;
   const moduli = modulus.shown;
   const shearVelocities = shearVelocity.shown;
+  // The rock physics' sections not saved: only the run's Measure saves them.
+  const rockUnsaved = modulus.needsMeasuring || shearVelocity.needsMeasuring;
 
   return (
     <>
@@ -169,6 +172,8 @@ export function PetroPanel({
               <PetroSectionCanvas section={soils} marker={xmid ?? undefined} onPick={pick} />
             ) : !line ? (
               <Empty>Needs 2 windows with a soil column.</Empty>
+            ) : section.needsMeasuring ? (
+              <MeasureCallout>{section.error}</MeasureCallout>
             ) : section.missing ? (
               <Empty>{section.error}</Empty>
             ) : section.error ? (
@@ -178,7 +183,7 @@ export function PetroPanel({
             )}
             <SavedFigures figures={runFigures(folder, saved, "PetroInversion_Section")} />
           </Card>
-          {(moduli || shearVelocities || failed(modulus) || failed(shearVelocity)) && (
+          {(moduli || shearVelocities || failed(modulus) || failed(shearVelocity) || rockUnsaved) && (
             <Card
               className="viz-section"
               icon={<LayersIcon size={17} />}
@@ -187,6 +192,7 @@ export function PetroPanel({
               hint="Computed from the soil columns (Hertz-Mindlin)"
               aside={<SmoothingSwitch on={rockSmoothing} onChange={setRockSmoothing} />}
             >
+              {rockUnsaved && <MeasureCallout>{modulus.error ?? shearVelocity.error}</MeasureCallout>}
               {failed(modulus) && <ErrorBox message={`Shear modulus not loaded: ${modulus.error}`} />}
               {failed(shearVelocity) && <ErrorBox message={`Vs not loaded: ${shearVelocity.error}`} />}
               {moduli && (
@@ -219,7 +225,7 @@ export function PetroPanel({
               <SavedFigures figures={runFigures(folder, saved, "PetroInversion_RockPhysicsSection")} />
             </Card>
           )}
-          {comparison.data && (
+          {(comparison.data || comparison.needsMeasuring) && (
             <Card
               className="viz-section"
               icon={<StrataIcon size={17} />}
@@ -238,14 +244,25 @@ export function PetroPanel({
                 />
               }
             >
-              <ModeHead label="M0" count={comparison.data.positions.length} total={overview?.cells.length ?? 0} unit="windows" />
-              <PseudoSectionComparisonCanvas
-                comparison={comparison.data}
-                velocityLabel="Phase velocity (m/s)"
-                mode={comparisonAxis}
-                marker={xmid ?? undefined}
-                onPick={pick}
-              />
+              {comparison.data ? (
+                <>
+                  <ModeHead
+                    label="M0"
+                    count={comparison.data.positions.length}
+                    total={overview?.cells.length ?? 0}
+                    unit="windows"
+                  />
+                  <PseudoSectionComparisonCanvas
+                    comparison={comparison.data}
+                    velocityLabel="Phase velocity (m/s)"
+                    mode={comparisonAxis}
+                    marker={xmid ?? undefined}
+                    onPick={pick}
+                  />
+                </>
+              ) : (
+                <MeasureCallout>{comparison.error}</MeasureCallout>
+              )}
               <SavedFigures figures={runFigures(folder, saved, "PetroInversion_PseudoSectionComparison")} />
             </Card>
           )}
