@@ -23,6 +23,10 @@ from masw.io.paths import OUTPUT_DIR
 from masw.io.quality.files import read_manifest
 from masw.io.quality.runs import processing_settings
 from masw.io.quality.view import DASH, measured_status, state_lines
+from masw.models.inversion import InversionRunConfig
+from masw.models.petro_inversion import PetroInversionRunConfig
+from masw.runners.inversion import run_inversion
+from masw.runners.petro_inversion import run_petro_inversion
 from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE
 from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import range_gaps
 from sigpipe.algorithms.quality.curve import CurveReport, measure_curve, pick_of
@@ -75,6 +79,7 @@ from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.signal_plotting import stream_spectra
+from sigpipe.runs import Stopped
 from sigpipe.runs.line import PRODUCTS, save_line, unsaved
 from sigpipe.transformers.composites import PREPROCESSED
 
@@ -1079,6 +1084,45 @@ def test_the_runs_jobs_leave_its_line_saved(run: str) -> None:
     assert all((run_folder / kind.FILE).exists() for kind in PRODUCTS)
     comparison = load_product(run_folder, PetroComparison)
     assert comparison is not None and comparison.silex_model == model
+
+
+@pytest.mark.parametrize("petro", [False, True], ids=["seismic", "petrophysical"])
+def test_a_stopped_job_leaves_the_line_made_of_the_window_that_finished(
+    run: str, petro: bool
+) -> None:
+    folder = _copy(run, f"stopped-{petro}")
+    stop = threading.Event()
+
+    def on_progress(done: int, _total: int, _error: object) -> None:
+        # Stopped once its first window finished, the other's under way.
+        if done >= 1:
+            stop.set()
+
+    with pytest.raises(Stopped):
+        if petro:
+            (model,) = client.get("/petro_inversion/models").json()
+            config = {
+                "folder": folder,
+                "positions": [2.5, 5.5],
+                "model_name": model,
+                "n_workers": 1,
+            }
+            run_petro_inversion(PetroInversionRunConfig.model_validate(config), on_progress, stop)
+        else:
+            config = {
+                "folder": folder,
+                "positions": [2.5, 5.5],
+                "labels": ["M0"],
+                "parameters": PARAMETERS,
+                "n_workers": 1,
+            }
+            run_inversion(InversionRunConfig.model_validate(config), on_progress, stop)
+
+    outcome = "petro_inversion_outcome.json" if petro else "seismic_inversion_outcome.json"
+    finished = json.loads((OUTPUT_DIR / folder / outcome).read_text(encoding="utf-8"))
+    assert [one["status"] for one in finished] == ["success"]
+    # The line made of the windows as the job left them.
+    assert unsaved(OUTPUT_DIR / folder) == ()
 
 
 def test_a_pick_saves_the_line_before_its_answer(run: str) -> None:

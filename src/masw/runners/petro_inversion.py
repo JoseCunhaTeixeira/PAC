@@ -28,13 +28,22 @@ def run_petro_inversion(
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
     """sigpipe's petrophysical inversion of the selected positions (sigpipe.runs.petro), with
-    PAC's config and outcome files, then the line saved again with its figures (sigpipe's
-    save_line, with the job's model). Stopped once `stop` is set: the positions that finished
-    kept, the others as they were, the line left as it was. The
-    job holds the run while it writes it, shared with PAC's pages (the assistant kept out
-    meanwhile); one the assistant writes fails the job, saying so."""
-    with writing(output_folder(config.folder)):
-        return _run_petro_inversion(config, on_progress, stop)
+    PAC's config and outcome files. Stopped once `stop` is set: the positions that finished
+    kept, the others as they were. Stopped or not, the line saved again with its figures
+    (sigpipe's save_line, with the job's model): the soil sections over every window holding a
+    model, those inverted before included, and the model's coverage of each window's curve,
+    those that failed included. The job holds the run while it writes it, shared with PAC's
+    pages (the assistant kept out meanwhile); one the assistant writes fails the job, saying
+    so."""
+    out_dir = output_folder(config.folder)
+    with writing(out_dir):
+        try:
+            return _run_petro_inversion(config, on_progress, stop)
+        finally:
+            try:
+                save_line_figures(out_dir, save_line(out_dir, config.model_name))
+            except Exception:
+                logger.exception("Failed to save the line of folder=%s", config.folder)
 
 
 def _run_petro_inversion(
@@ -92,14 +101,6 @@ def _run_petro_inversion(
 
     _write_outcome(out_dir, outcomes, xmids, errors)
     logger.info("%d/%d succeeded, %d failed", total - len(errors), total, len(errors))
-
-    # The soil sections over every window holding a model, those inverted before included; the
-    # job's model's coverage of each window's curve, those that failed included.
-    try:
-        save_line_figures(out_dir, save_line(out_dir, config.model_name))
-    except Exception:
-        logger.exception("Failed to save the line of folder=%s", config.folder)
-
     return list(errors.values())
 
 

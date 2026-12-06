@@ -1,8 +1,9 @@
 """Seismic inversions of a run's positions, as PAC's inversion job does them: every position's
 chains share the job's workers, each on whichever is free, the costliest first (sigpipe's
 Scheduler); once a position's chains are in, its files and measures are made in a worker too,
-into a staging folder whose files replace the window's only once it succeeded; then the line
-saved again with its figures (sigpipe's save_line). Stoppable: see sigpipe.runs.stopping."""
+into a staging folder whose files replace the window's only once it succeeded; then, stopped
+or not, the line saved again with its figures (sigpipe's save_line). Stoppable: see
+sigpipe.runs.stopping."""
 
 import json
 import logging
@@ -62,11 +63,19 @@ def run_inversion(
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
     """The failed positions; Stopped once `stop` is set: the positions that finished kept, the
-    others as they were, the line's figures left as they were. The job holds the
-    run while it writes it, shared with PAC's pages (the assistant kept out meanwhile); one the
-    assistant writes fails the job, saying so."""
-    with writing(output_folder(config.folder)):
-        return _run_inversion(config, on_progress, stop)
+    others as they were. Stopped or not, the line saved again with its figures, made of the
+    windows as the job leaves them. The job holds the run while it writes it, shared with PAC's
+    pages (the assistant kept out meanwhile); one the assistant writes fails the job, saying
+    so."""
+    out_dir = output_folder(config.folder)
+    with writing(out_dir):
+        try:
+            return _run_inversion(config, on_progress, stop)
+        finally:
+            try:
+                save_line_figures(out_dir, save_line(out_dir))
+            except Exception:
+                logger.exception("Failed to save the line of folder=%s", config.folder)
 
 
 def _run_inversion(
@@ -162,12 +171,6 @@ def _run_inversion(
 
     n_failed = len(errors)
     logger.info("%d/%d succeeded, %d failed", total - n_failed, total, n_failed)
-
-    try:
-        save_line_figures(out_dir, save_line(out_dir))
-    except Exception:
-        logger.exception("Failed to save the line of folder=%s", config.folder)
-
     return errors
 
 
