@@ -247,7 +247,7 @@ export function PetroPanel({
               {comparison.data ? (
                 <>
                   <ModeHead
-                    label="M0"
+                    mode={comparison.data.mode}
                     count={comparison.data.positions.length}
                     total={overview?.cells.length ?? 0}
                     unit="windows"

@@ -143,7 +143,7 @@ def test_a_run_is_listed_first_and_holds_its_windows(run: str) -> None:
     assert client.get(f"/xmids/{quote(run, safe='')}").json() == [2.5, 5.5, 8.5]
     assert client.get("/xmids/..%2F..%2Fetc").status_code == 404
     # Nor does a pick write outside the output folder.
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
     escape = client.post("/dispersion_images/..%2F..%2Ftmp/2.5/pick/box", json=box)
     assert escape.status_code == 404
 
@@ -155,37 +155,60 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     assert image["curves"] == []
     assert (image["min_wavelength"], image["max_wavelength"]) == (2.0, 15.0)
 
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
     picked = client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).json()
     (curve,) = picked["curves"]
-    assert curve["label"] == "M0"
+    assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
     assert 150 < sorted(curve["velocities"])[len(curve["velocities"]) // 2] < 250
-    # Picked again with the lasso, M0 is replaced; M1 comes beside it.
+    # Picked again with the lasso, mode 0 is replaced; mode 1 comes beside it.
     polygon = [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)]
-    lasso = {"polygon": polygon, "label": "M0"}
+    lasso = {"polygon": polygon, "mode": 0}
     assert (
         len(client.post(f"/dispersion_images/{run}/2.5/pick/lasso", json=lasso).json()["curves"])
         == 1
     )
-    # The shots hold one wave: M1 picked on its ridge too, from 30 Hz (a box on its flank alone,
+    # The shots hold one wave: mode 1 picked on its ridge too, from 30 Hz (a box on its flank alone,
     # where the image has no peak, picks nothing).
-    box["label"], box["fmin"] = "M1", 30
+    box["mode"], box["fmin"] = 1, 30
     both = client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).json()
-    assert [one["label"] for one in both["curves"]] == ["M0", "M1"]
+    assert [one["mode"] for one in both["curves"]] == [0, 1]
 
-    assert client.get(f"/dispersion_image_labels/{run}").json() == {"M0": 1, "M1": 1}
-    left = client.delete(f"/dispersion_images/{run}/2.5/pick/M1").json()
-    assert [one["label"] for one in left["curves"]] == ["M0"]
-    assert client.delete(f"/dispersion_images/{run}/2.5/pick/M1").status_code == 404
+    assert client.get(f"/dispersion_image_modes/{run}").json() == [
+        {"mode": 0, "window_count": 1},
+        {"mode": 1, "window_count": 1},
+    ]
+    left = client.delete(f"/dispersion_images/{run}/2.5/pick/1").json()
+    assert [one["mode"] for one in left["curves"]] == [0]
+    assert client.delete(f"/dispersion_images/{run}/2.5/pick/1").status_code == 404
     # Picked in PAC, by hand: the picking page says so.
     assert client.get(f"/dispersion_picks_by_position/{run}").json()[0] == {
         "xmid": 2.5,
-        "labels": ["M0"],
+        "modes": [0],
         "picked_by": "hand",
     }
     # Picked in one window: its pseudo-section needs two, as the page says.
-    section = client.get(f"/dispersion_pseudo_section/{run}/M0")
+    section = client.get(f"/dispersion_pseudo_section/{run}/0")
     assert (section.status_code, section.json()) == (404, {"detail": "Needs 2 picked windows."})
+
+
+def test_a_lasso_pick_takes_a_mode_number(run: str) -> None:
+    folder = f"{run}-lasso"
+    shutil.copytree(output_folder(run), output_folder(folder))
+    polygon = [(30.0, 120.0), (60.0, 120.0), (60.0, 300.0), (30.0, 300.0)]
+    for refused in ({"polygon": polygon, "label": "R0"}, {"polygon": polygon, "mode": -1}):
+        lasso = client.post(f"/dispersion_images/{folder}/2.5/pick/lasso", json=refused)
+        assert lasso.status_code == 422
+    assert client.delete(f"/dispersion_images/{folder}/2.5/pick/M0").status_code == 422
+
+    picked = client.post(
+        f"/dispersion_images/{folder}/2.5/pick/lasso", json={"polygon": polygon, "mode": 1}
+    ).json()
+
+    # Beside the run's mode 0, picked before the copy.
+    mode_0, mode_1 = picked["curves"]
+    assert (mode_0["mode"], mode_1["mode"]) == (0, 1)
+    assert (mode_1["wave_type"], mode_1["velocity_type"]) == ("rayleigh", "phase")
+    assert picked["wave_type"] == "rayleigh"
 
 
 def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
@@ -196,6 +219,7 @@ def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
         "energies",
         "frequencies",
         "velocities",
+        "wave_type",
         "velocity_type",
         "curves",
         "min_wavelength",
@@ -205,14 +229,15 @@ def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
     assert len(image["energies"]) == len(image["frequencies"])
     assert len(image["energies"][0]) == len(image["velocities"])
 
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
     (curve,) = client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).json()["curves"]
     assert set(curve) == {
-        "label",
+        "wave_type",
+        "velocity_type",
+        "mode",
         "frequencies",
         "velocities",
         "velocity_stds",
-        "velocity_type",
         "picked_by",
     }
     assert curve["velocity_type"] == "phase"
@@ -222,17 +247,17 @@ def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
 def test_a_box_pick_keeps_the_windows_other_modes(run: str) -> None:
     folder = f"{run}-modes"
     shutil.copytree(output_folder(run), output_folder(folder))
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
-    (m0,) = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
-    box |= {"fmin": 30, "label": "M1"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    (mode_0,) = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
+    box |= {"fmin": 30, "mode": 1}
     client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box)
 
-    # M1 picked again, in a narrower box: M0 as it was.
+    # Mode 1 picked again, in a narrower box: mode 0 as it was.
     box["fmax"] = 50
     both = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
 
-    assert [one["label"] for one in both] == ["M0", "M1"]
-    assert both[0] == m0
+    assert [one["mode"] for one in both] == [0, 1]
+    assert both[0] == mode_0
     assert max(both[1]["frequencies"]) <= 50
 
 
@@ -257,7 +282,7 @@ def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) 
 
     assert answer.status_code == 409
     assert IMAGE_FILE in answer.json()["detail"]
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
     assert client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).status_code == 409
 
 
@@ -265,7 +290,7 @@ def test_a_run_another_program_writes_is_refused_saying_so(
     run: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(history, "WAIT_S", 0.0)
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M2"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 2}
     held, release = threading.Event(), threading.Event()
 
     def writer() -> None:
@@ -286,24 +311,24 @@ def test_a_run_another_program_writes_is_refused_saying_so(
     assert refused.status_code == 409
     assert "being written by a script" in refused.json()["detail"]
     image = client.get(f"/dispersion_images/{run}/8.5").json()
-    assert "M2" not in [one["label"] for one in image["curves"]]
+    assert 2 not in [one["mode"] for one in image["curves"]]
 
 
-def test_a_windows_m0_is_picked_automatically(run: str) -> None:
-    # A copy of the run, not to change the others' windows; its window 5.5 given an M0 and an M1
-    # by hand.
+def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
+    # A copy of the run, not to change the others' windows; its window 5.5 given a mode 0 and a mode
+    # 1 by hand.
     folder = f"{run}-auto"
     shutil.copytree(output_folder(run), output_folder(folder))
-    box = {"fmin": 30, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M1"}
+    box = {"fmin": 30, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 1}
     client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box)
-    box |= {"fmin": 10, "label": "M0"}
+    box |= {"fmin": 10, "mode": 0}
     hand = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()
 
     auto = client.post(f"/dispersion_images/{folder}/5.5/pick/auto").json()
 
-    # Its M0 replaced by the line's modes (sigpipe.dataio.dispersion.modes: the run's windows labelled
-    # together, the curves a person picked their anchors, but the window's own M0 asked again),
-    # its M1 a person picked kept; the window said picked automatically.
+    # Its mode 0 replaced by the line's modes (sigpipe.dataio.dispersion.modes: the run's windows
+    # labelled together, the curves a person picked their anchors, but the window's own mode 0 asked
+    # again), its mode 1 a person picked kept; the window said picked automatically.
     window = output_folder(folder) / "xmid_5.50"
     folders = [output_folder(folder) / f"xmid_{x:.2f}" for x in (2.5, 5.5, 8.5)]
     anchors = {one.name: hand_curves(one, None) for one in folders}
@@ -312,18 +337,18 @@ def test_a_windows_m0_is_picked_automatically(run: str) -> None:
     expected = next(
         curve
         for curve in mode_curves(window, labels[window.name], PickingParameters().wavelength_step)
-        if curve.mode.number == 0
+        if curve.mode == 0
     )
-    m0, m1 = auto["curves"]
-    assert m0["label"] == "M0"
-    assert m0["frequencies"] == pytest.approx(expected.frequencies.tolist(), abs=1e-3)
-    assert m0["frequencies"] != hand["curves"][0]["frequencies"]
-    assert m1 == hand["curves"][1]
+    mode_0, mode_1 = auto["curves"]
+    assert mode_0["mode"] == 0
+    assert mode_0["frequencies"] == pytest.approx(expected.frequencies.tolist(), abs=1e-3)
+    assert mode_0["frequencies"] != hand["curves"][0]["frequencies"]
+    assert mode_1 == hand["curves"][1]
     by_position = client.get(f"/dispersion_picks_by_position/{folder}").json()
-    assert by_position[1] == {"xmid": 5.5, "labels": ["M0", "M1"], "picked_by": "auto"}
-    # Each mode apart: M1 deleted by hand leaves the automatic M0 as it was; M0 changed by hand
-    # afterwards is the user's.
-    client.delete(f"/dispersion_images/{folder}/5.5/pick/M1")
+    assert by_position[1] == {"xmid": 5.5, "modes": [0, 1], "picked_by": "auto"}
+    # Each mode apart: mode 1 deleted by hand leaves the automatic mode 0 as it was; mode 0 changed
+    # by hand afterwards is the user's.
+    client.delete(f"/dispersion_images/{folder}/5.5/pick/1")
     assert client.get(f"/dispersion_picks_by_position/{folder}").json()[1]["picked_by"] == "auto"
     client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box)
     assert client.get(f"/dispersion_picks_by_position/{folder}").json()[1]["picked_by"] == "hand"
@@ -347,13 +372,17 @@ def test_the_inversion_form_starts_from_sigpipes_defaults() -> None:
 
 
 def test_an_inversion_gives_a_section(run: str) -> None:
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
     for xmid in (2.5, 5.5):
         assert client.post(f"/dispersion_images/{run}/{xmid}/pick/box", json=box).status_code == 200
+    # The picks' pseudo-section, of one wave's mode, as it says: along the line's windows.
+    pseudo = client.get(f"/dispersion_pseudo_section/{run}/0").json()
+    assert (pseudo["wave_type"], pseudo["mode"]) == ("rayleigh", 0)
+    assert pseudo["positions"] == [2.5, 5.5, 8.5]
     config = {
         "folder": run,
         "positions": [2.5, 5.5],
-        "labels": ["M0"],
+        "modes": [0],
         "parameters": {
             "n_layers": 2,
             "vs_layers": [{"vs_min": 100, "vs_max": 400, "vs_perturb_std": 20}] * 2,
@@ -394,7 +423,8 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     # Smoothed as the section: a level per column of its finer grid.
     assert len(smoothed.json()["informed_elevations"]) == len(smoothed.json()["positions"]) > 2
     # The picked curves against the models' where both are: the two windows inverted.
-    comparison = client.get(f"/inversion/pseudo_section_comparison/{run}/M0").json()
+    comparison = client.get(f"/inversion/pseudo_section_comparison/{run}/0").json()
+    assert (comparison["wave_type"], comparison["mode"]) == ("rayleigh", 0)
     assert comparison["positions"] == [2.5, 5.5]
     # Along wavelength too, as many rows.
     wavelengths = comparison["wavelengths"]
@@ -409,7 +439,7 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     config = {
         "folder": folder,
         "positions": [2.5, 5.5, 8.5],
-        "labels": ["M0"],
+        "modes": [0],
         "parameters": {"n_iterations": 1_000, "n_burnin_iterations": 100, "n_chains": 3},
         "n_workers": 4,
     }
@@ -419,7 +449,7 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     # 8.5 refused before any worker started; the six chains of the two others on four workers.
     assert (job["state"], job["completed"], job["total"]) == ("succeeded", 3, 3)
     (error,) = job["errors"]
-    assert error["xmid"] == 8.5 and "No M0 curve in xmid_8.50" in error["message"]
+    assert error["xmid"] == 8.5 and "No curve of mode 0 in xmid_8.50" in error["message"]
     assert _inverted(folder, "inversion") == [True, True, False]
     outcome = json.loads(
         (output_folder(folder) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
@@ -434,7 +464,7 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
 
 
 def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
-    # After the inversion above: 2.5 and 5.5 inverted with M0. 2.5 as an older run's window
+    # After the inversion above: 2.5 and 5.5 inverted with mode 0. 2.5 as an older run's window
     # retried: an attempt archived (sigpipe's attempts/<n>_<stage>/), a file of its own.
     run_folder = output_folder(run)
     window = run_folder / "xmid_2.50"
@@ -447,7 +477,7 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     config = {
         "folder": run,
         "positions": [2.5],
-        "labels": ["M0"],
+        "modes": [0],
         "parameters": {"n_iterations": 1_000, "n_burnin_iterations": 100, "n_chains": 2},
         "n_workers": 1,
     }
@@ -470,13 +500,13 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     section = run_folder / "SeismicInversion_VelocitySection_0000.png"
     assert section.exists()
 
-    # Another mode picked, then deleted: the inversion, of M0, kept.
-    box = {"fmin": 30, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M1"}
+    # Another mode picked, then deleted: the inversion, of mode 0, kept.
+    box = {"fmin": 30, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 1}
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
-    assert client.delete(f"/dispersion_images/{run}/2.5/pick/M1").status_code == 200
+    assert client.delete(f"/dispersion_images/{run}/2.5/pick/1").status_code == 200
     assert (window / "SeismicInversion_Samples_0000.npz").exists()
-    # M0 picked again: the inversion made of the old curve set aside.
-    box.update({"fmin": 10, "label": "M0"})
+    # Mode 0 picked again: the inversion made of the old curve set aside.
+    box.update({"fmin": 10, "mode": 0})
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert not any(window.glob("SeismicInversion_*"))
     assert (window / CURVES_FILE).exists()
@@ -484,7 +514,7 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
 
 
 def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
     for xmid in (2.5, 5.5):
         assert client.post(f"/dispersion_images/{run}/{xmid}/pick/box", json=box).status_code == 200
     (model,) = client.get("/petro_inversion/models").json()
@@ -582,7 +612,7 @@ def test_a_job_stopped_before_it_starts_never_runs() -> None:
 
 
 def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
     assert client.post(f"/dispersion_images/{run}/8.5/pick/box", json=box).status_code == 200
     window = output_folder(run) / "xmid_8.50"
     before = window / "SeismicInversion_Log_0000.log"
@@ -591,7 +621,7 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
     config = {
         "folder": run,
         "positions": [8.5],
-        "labels": ["M0"],
+        "modes": [0],
         "parameters": {
             "n_layers": 2,
             "vs_layers": [{"vs_min": 100, "vs_max": 400, "vs_perturb_std": 20}] * 2,

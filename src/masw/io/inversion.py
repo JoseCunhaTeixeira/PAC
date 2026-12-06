@@ -14,16 +14,14 @@ from sigpipe.dataio.inversion.line import (
     LineSection,
 )
 from sigpipe.dataio.inversion.window import WindowSampling, window_sampling
-from sigpipe.objects.dispersion import Mode
 
 
 def sample_position(
-    folder: str, xmid: float, labels: Sequence[str], parameters: InversionParameters
+    folder: str, xmid: float, modes: Sequence[int], parameters: InversionParameters
 ) -> WindowSampling:
-    """The inversion of the window's curves of `labels` before its chains run (sigpipe's
+    """The inversion of the window's curves of `modes` before its chains run (sigpipe's
     window_sampling): the job runs them on its workers, then sigpipe's finish_window writes
     PAC's files of their outputs."""
-    modes = {Mode.from_label(label) for label in labels}  # pyright: ignore[reportUnhashable]
     return window_sampling(xmid_folder(folder, xmid), parameters, modes)
 
 
@@ -37,10 +35,11 @@ def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSe
     return section
 
 
-def get_pseudo_section_comparison(folder: str, label: str) -> ComparisonGrids:
-    """Mode `label`'s picked curves against the models' as sigpipe saved them
+def get_pseudo_section_comparison(folder: str, mode: int) -> ComparisonGrids:
+    """Mode `mode`'s picked curves against the models' as sigpipe saved them
     (InversionComparisons)."""
-    grids = line_product(folder, InversionComparisons).comparisons.get(label)
+    comparisons = line_product(folder, InversionComparisons).comparisons.values()
+    grids = next((one for one in comparisons if one.mode == mode), None)
     if grids is None:
         raise ValueError("Needs 2 windows with a pick and a model.")
     return grids

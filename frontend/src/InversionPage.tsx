@@ -40,6 +40,7 @@ import {
 import { num } from "./components/viz/format";
 import { RunPanel } from "./components/RunPanel";
 import { runningJob } from "./components/jobs";
+import { modeName, WAVE_TYPE, type ModeCount } from "./components/modes";
 import { readStored, useStoredState, writeStored } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
 import { useRunFromAddress } from "./components/runAddress";
@@ -84,7 +85,7 @@ type Update<T> = T | ((previous: T) => T);
 
 // A run's modes to invert and its positions, as the page keeps them.
 interface Selection {
-  labels?: string[];
+  modes?: number[];
   positions?: number[];
 }
 
@@ -144,27 +145,28 @@ export default function InversionPage() {
     };
   }, [setFolder]);
   const [xmids, setXmids] = useState<number[]>([]);
-  const [labelCounts, setLabelCounts] = useState<Record<string, number>>({});
+  const [modeCounts, setModeCounts] = useState<ModeCount[]>([]);
   const [positionPicks, setPositionPicks] = useState<
-    { xmid: number; labels: string[] }[]
+    { xmid: number; modes: number[] }[]
   >([]);
   // Each run's modes and positions, kept when the page is left: every mode, to begin with.
   const [selections, setSelections] = useStoredState<Record<string, Selection>>(
     "pac.inversion.selections",
     {},
   );
-  const selectedLabels = selections[folder]?.labels ?? Object.keys(labelCounts);
+  const allModes = modeCounts.map(({ mode }) => mode);
+  const selectedModes = selections[folder]?.modes ?? allModes;
   const selectedPositions: Record<number, boolean> = Object.fromEntries(
     (selections[folder]?.positions ?? []).map((xmid) => [xmid, true]),
   );
-  const setSelectedLabels = (update: Update<string[]>) =>
+  const setSelectedModes = (update: Update<number[]>) =>
     setSelections((all) => {
-      const previous = all[folder]?.labels ?? Object.keys(labelCounts);
+      const previous = all[folder]?.modes ?? allModes;
       return {
         ...all,
         [folder]: {
           ...all[folder],
-          labels: typeof update === "function" ? update(previous) : update,
+          modes: typeof update === "function" ? update(previous) : update,
         },
       };
     });
@@ -236,7 +238,7 @@ export default function InversionPage() {
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
 
   const [error, setError] = useState<string | null>(null);
-  const [loadingLabels, setLoadingLabels] = useState(true);
+  const [loadingModes, setLoadingModes] = useState(true);
   // Which positions are inverted, and their checks, as Visualization shows them; again after a run.
   const [runs, setRuns] = useState(0);
   const { states, loading: statesLoading, legend } = useStageStates(
@@ -272,24 +274,24 @@ export default function InversionPage() {
   }, []);
 
   const refresh = useCallback((folderName: string) => {
-    Promise.resolve().then(() => setLoadingLabels(true));
+    Promise.resolve().then(() => setLoadingModes(true));
     fetch(`${API}/xmids/${encodeURIComponent(folderName)}`)
       .then((res) => json<number[]>(res))
       .then(setXmids)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
       );
-    fetch(`${API}/dispersion_image_labels/${encodeURIComponent(folderName)}`)
-      .then((res) => json<Record<string, number>>(res))
-      .then(setLabelCounts)
+    fetch(`${API}/dispersion_image_modes/${encodeURIComponent(folderName)}`)
+      .then((res) => json<ModeCount[]>(res))
+      .then(setModeCounts)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
       )
-      .finally(() => setLoadingLabels(false));
+      .finally(() => setLoadingModes(false));
     fetch(
       `${API}/dispersion_picks_by_position/${encodeURIComponent(folderName)}`,
     )
-      .then((res) => json<{ xmid: number; labels: string[] }[]>(res))
+      .then((res) => json<{ xmid: number; modes: number[] }[]>(res))
       .then(setPositionPicks)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
@@ -299,7 +301,7 @@ export default function InversionPage() {
   useEffect(() => {
     Promise.resolve().then(() => {
       setXmids([]);
-      setLabelCounts({});
+      setModeCounts([]);
       setPositionPicks([]);
       setError(null);
     });
@@ -314,20 +316,17 @@ export default function InversionPage() {
     setThicknessLayers(next.thickness);
   }
 
-  function toggleLabel(label: string) {
-    setSelectedLabels((prev) =>
-      prev.includes(label)
-        ? prev.filter((one) => one !== label)
-        : [...prev, label],
+  function toggleMode(mode: number) {
+    setSelectedModes((prev) =>
+      prev.includes(mode)
+        ? prev.filter((one) => one !== mode)
+        : [...prev, mode].sort((a, b) => a - b),
     );
   }
 
-  const allLabels = Object.keys(labelCounts);
   const eligible = xmids.filter((xmid) => {
     const picks = positionPicks.find((one) => one.xmid === xmid);
-    return (
-      !!picks && picks.labels.some((label) => selectedLabels.includes(label))
-    );
+    return !!picks && picks.modes.some((mode) => selectedModes.includes(mode));
   });
   const selectedXmids = eligible.filter((xmid) => selectedPositions[xmid]);
   // Every window's chains share the workers, each on whichever is free (the layers given run a
@@ -350,7 +349,7 @@ export default function InversionPage() {
         ? state.hover
         : [
             `xmid ${num(xmid, 4)} m`,
-            picks?.labels.join(", ") ?? "",
+            picks?.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ") ?? "",
             "Not inverted",
           ];
     return {
@@ -364,7 +363,7 @@ export default function InversionPage() {
   const config = {
     folder,
     positions: selectedXmids,
-    labels: selectedLabels,
+    modes: selectedModes,
     parameters: {
       layering,
       ...(layering === "free"
@@ -397,7 +396,7 @@ export default function InversionPage() {
 
   const missing: string[] = [];
   if (!defaults) missing.push("the defaults (loading)");
-  if (selectedLabels.length === 0) missing.push("a mode");
+  if (selectedModes.length === 0) missing.push("a mode");
   if (selectedXmids.length === 0) missing.push("a window");
   const fixedCount =
     vsLayers.filter((layer) => layer.vs_fixed != null).length +
@@ -416,13 +415,13 @@ export default function InversionPage() {
       }
     >
       {error && <Callout tone="error">{error}</Callout>}
-      {folder && !loadingLabels && allLabels.length === 0 && (
+      {folder && !loadingModes && allModes.length === 0 && (
         <Callout tone="warn" title="No curve picked in this run">
           <Link to="/dispersion_picking">Pick its curves first.</Link>
         </Callout>
       )}
 
-      {folder && allLabels.length > 0 && (
+      {folder && allModes.length > 0 && (
         <div className="stack">
           <fieldset className="frozen" disabled={running}>
             <Card
@@ -439,19 +438,19 @@ export default function InversionPage() {
               }
             >
               <div className="chips" role="group" aria-label="Modes">
-                {allLabels.map((label) => (
+                {modeCounts.map(({ mode, window_count }) => (
                   <label
-                    key={label}
-                    className={`chip${selectedLabels.includes(label) ? " on" : ""}`}
+                    key={mode}
+                    className={`chip${selectedModes.includes(mode) ? " on" : ""}`}
                   >
                     <input
                       type="checkbox"
-                      checked={selectedLabels.includes(label)}
-                      onChange={() => toggleLabel(label)}
+                      checked={selectedModes.includes(mode)}
+                      onChange={() => toggleMode(mode)}
                     />
                     <CrosshairIcon size={14} />
-                    {label}
-                    <small>{labelCounts[label]} windows</small>
+                    {modeName(WAVE_TYPE, mode)}
+                    <small>{window_count} windows</small>
                   </label>
                 ))}
               </div>

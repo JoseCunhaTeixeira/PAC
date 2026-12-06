@@ -41,8 +41,8 @@ import { useStoredState } from "./components/stored";
 import { judged, railItems, useReceivers, useStageStates, xmidKey } from "./components/railStates";
 import { num } from "./components/viz/format";
 import type { PartState } from "./components/viz/types";
+import { modeName, WAVE_TYPE, type ModeCount } from "./components/modes";
 
-const LABEL_PATTERN = /^[A-Z]{1,3}[0-9]+$/;
 // The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
 // its measures against their limits, or by hand).
 const IMAGE_TONES: [RailTone, string][] = [
@@ -59,37 +59,26 @@ const CURVE_TONES: [RailTone, string][] = [
 ];
 // How a curve was picked, its badge.
 const PICKED = { auto: "Automatic", hand: "By hand" } as const;
-const LABEL_PARTS = /^([A-Z]{1,3})([0-9]+)$/;
 // The line of the hover naming the modes picked, which the page says as the picks are now.
 const MODES_LINE = /^\d+ modes? picked: /;
 
-function sanitizeLabel(raw: string): string {
-  return raw
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 8);
+// The mode the lasso picks, as typed: its number's digits alone.
+function digits(raw: string): string {
+  return raw.replace(/\D/g, "").slice(0, 2);
 }
 
-function labelPrefix(currentLabel: string): string {
-  return currentLabel.match(LABEL_PARTS)?.[1] ?? "M";
-}
-
-// Next free number for a given wave-type prefix (e.g. "M" or "L"), based on
-// what's actually picked -- not just the picked count -- so it lands on the
-// right number after deletions or mixed wave types leave gaps.
-function nextLabel(prefix: string, curves: { label: string }[]): string {
-  const taken = curves
-    .map((c) => c.label.match(LABEL_PARTS))
-    .filter((m): m is RegExpMatchArray => m !== null && m[1] === prefix)
-    .map((m) => Number(m[2]));
-  const next = taken.length > 0 ? Math.max(...taken) + 1 : 0;
-  return `${prefix}${next}`;
+// The lowest mode the window has no curve of: the lasso's next, after a deletion too.
+function nextMode(curves: { mode: number }[]): string {
+  const taken = new Set(curves.map((curve) => curve.mode));
+  let mode = 0;
+  while (taken.has(mode)) mode += 1;
+  return String(mode);
 }
 
 // A position's picks, and who made them: PACo's picker, automatically, or a person, by hand.
 interface PositionPicks {
   xmid: number;
-  labels: string[];
+  modes: number[];
   picked_by?: "auto" | "hand" | null;
 }
 
@@ -107,7 +96,9 @@ export default function DispersionPickingPage() {
   const [pendingPolygon, setPendingPolygon] = useState<
     [number, number][] | null
   >(null);
-  const [label, setLabel] = useState("M0");
+  // The lasso's mode, as typed (a number, 0 the fundamental mode); none while its field is empty.
+  const [modeText, setModeText] = useState("0");
+  const mode = modeText === "" ? null : Number(modeText);
   // What a drag on the image does, the lasso first (picking is the page's work); the zoom
   // itself stays from one position to the next.
   const [dragMode, setDragMode] = useStoredState<DragTool>(
@@ -115,7 +106,7 @@ export default function DispersionPickingPage() {
     "lasso",
   );
 
-  const [labelCounts, setLabelCounts] = useState<Record<string, number>>({});
+  const [modeCounts, setModeCounts] = useState<ModeCount[]>([]);
   const [pseudoMode, setPseudoMode] = useStoredState<
     "frequency" | "wavelength"
   >("pac.picking.axis", "frequency");
@@ -131,7 +122,7 @@ export default function DispersionPickingPage() {
   const { receivers, loading: receiversLoading } = useReceivers(folder);
 
   const [error, setError] = useState<string | null>(null);
-  // The window's M0 being picked automatically.
+  // The window's mode 0 being picked automatically.
   const [autoPicking, setAutoPicking] = useState(false);
   // The positions ("run|xmid") where the automatic picking found no curve, until one is picked.
   const [autoFailed, setAutoFailed] = useState<ReadonlySet<string>>(new Set());
@@ -147,9 +138,9 @@ export default function DispersionPickingPage() {
   // instead of flashing "No positions found" before the effect below runs.
   const [loadingXmids, setLoadingXmids] = useState(true);
 
-  const refreshLabels = useCallback(
+  const refreshModes = useCallback(
     (folderName: string) => {
-      fetch(`${API}/dispersion_image_labels/${encodeURIComponent(folderName)}`)
+      fetch(`${API}/dispersion_image_modes/${encodeURIComponent(folderName)}`)
         .then(async (res) => {
           if (!res.ok) {
             const body = await res.json().catch(() => null);
@@ -157,7 +148,7 @@ export default function DispersionPickingPage() {
           }
           return res.json();
         })
-        .then((data: Record<string, number>) => setLabelCounts(data))
+        .then((data: ModeCount[]) => setModeCounts(data))
         .catch((err) =>
           setError(err instanceof Error ? err.message : String(err)),
         );
@@ -186,7 +177,7 @@ export default function DispersionPickingPage() {
     // The position is the run's own: choosing another run clears it (chooseRun).
     Promise.resolve().then(() => {
       setImage(null);
-      setLabelCounts({});
+      setModeCounts([]);
       setPositionPicks([]);
     });
     if (!folder) {
@@ -207,9 +198,9 @@ export default function DispersionPickingPage() {
         setError(err instanceof Error ? err.message : String(err)),
       )
       .finally(() => setLoadingXmids(false));
-    refreshLabels(folder);
+    refreshModes(folder);
     refreshPositionPicks(folder);
-  }, [folder, refreshLabels, refreshPositionPicks]);
+  }, [folder, refreshModes, refreshPositionPicks]);
 
   function loadImage(folderName: string, xmidValue: number) {
     Promise.resolve().then(() => setError(null));
@@ -226,7 +217,7 @@ export default function DispersionPickingPage() {
       .then((data: DispersionImage) => {
         setImage(data);
         setPendingPolygon(null);
-        setLabel(nextLabel("M", data.curves));
+        setModeText(nextMode(data.curves));
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
@@ -238,7 +229,7 @@ export default function DispersionPickingPage() {
   }, [folder, xmid]);
 
   // The window's modes picked automatically, as the assistant picks them: the run's windows
-  // labelled together, its M0 replaced, its other modes picked by hand kept.
+  // labelled together, its mode 0 replaced, its other modes picked by hand kept.
   function handleAutoPick() {
     if (folder === "" || xmid === null) return;
     const at = `${folder}|${xmid}`;
@@ -261,8 +252,8 @@ export default function DispersionPickingPage() {
         if (data === null) return;
         pickedAt(at);
         setImage(data);
-        setLabel(nextLabel(labelPrefix(label), data.curves));
-        refreshLabels(folder);
+        setModeText(nextMode(data.curves));
+        refreshModes(folder);
         refreshPositionPicks(folder);
         setPicks((n) => n + 1);
       })
@@ -271,7 +262,7 @@ export default function DispersionPickingPage() {
   }
 
   function handlePick() {
-    if (!pendingPolygon || folder === "" || xmid === null) return;
+    if (!pendingPolygon || mode === null || folder === "" || xmid === null) return;
     const at = `${folder}|${xmid}`;
     setError(null);
     fetch(
@@ -279,7 +270,7 @@ export default function DispersionPickingPage() {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ polygon: pendingPolygon, label }),
+        body: JSON.stringify({ polygon: pendingPolygon, mode }),
       },
     )
       .then(async (res) => {
@@ -293,8 +284,8 @@ export default function DispersionPickingPage() {
         pickedAt(at);
         setImage(data);
         setPendingPolygon(null);
-        setLabel(nextLabel(labelPrefix(label), data.curves));
-        refreshLabels(folder);
+        setModeText(nextMode(data.curves));
+        refreshModes(folder);
         refreshPositionPicks(folder);
         setPicks((n) => n + 1);
       })
@@ -303,11 +294,11 @@ export default function DispersionPickingPage() {
       );
   }
 
-  function handleDelete(curveLabel: string) {
+  function handleDelete(curveMode: number) {
     if (folder === "" || xmid === null) return;
     setError(null);
     fetch(
-      `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmid}/pick/${encodeURIComponent(curveLabel)}`,
+      `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmid}/pick/${curveMode}`,
       {
         method: "DELETE",
       },
@@ -321,8 +312,8 @@ export default function DispersionPickingPage() {
       })
       .then((data: DispersionImage) => {
         setImage(data);
-        setLabel(nextLabel(labelPrefix(label), data.curves));
-        refreshLabels(folder);
+        setModeText(nextMode(data.curves));
+        refreshModes(folder);
         refreshPositionPicks(folder);
         setPicks((n) => n + 1);
       })
@@ -351,14 +342,14 @@ export default function DispersionPickingPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [xmids, xmid, setXmid]);
 
-  const picked = positionPicks.filter((position) => position.labels.length > 0);
+  const picked = positionPicks.filter((position) => position.modes.length > 0);
   // Each window's curve, as its picks are now: by hand the user's, an automatic one by its
   // measures against their limits, none without a curve; and, its image measured, its image
   // apart, above (as Visualization's line); the hover as Visualization's.
   const cells: RailCell[] = positionPicks.map((position) => {
     const state = states.get(xmidKey(position.xmid));
     const whole = judged(state);
-    const hasCurve = position.labels.length > 0;
+    const hasCurve = position.modes.length > 0;
     const hand = hasCurve && position.picked_by === "hand";
     // A part's state against its limits, else none.
     const limits = (part: PartState | undefined) => (part === "pass" || part === "note" ? part : undefined);
@@ -377,19 +368,19 @@ export default function DispersionPickingPage() {
     const at = lines.findIndex((line) => line.startsWith("Curve"));
     const now = !hasCurve ? "Curve: not picked" : hand ? "Curve: picked by hand" : undefined;
     if (now !== undefined && at >= 0) lines[at] = now;
-    const n = position.labels.length;
+    const n = position.modes.length;
     if (hasCurve)
       lines.splice(
         at >= 0 ? at + 1 : lines.length,
         0,
-        `${n} mode${n > 1 ? "s" : ""} picked: ${position.labels.join(", ")}`,
+        `${n} mode${n > 1 ? "s" : ""} picked: ${position.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ")}`,
       );
     return {
       xmid: position.xmid,
       tone,
       title: lines.join("\n"),
       parts: image === undefined ? undefined : [image, curve],
-      modes: position.labels,
+      modes: position.modes,
     };
   });
   // What the rail's colours say, each part's states present: the image's, the curve's.
@@ -434,7 +425,7 @@ export default function DispersionPickingPage() {
             title="Windows"
             hint="Click one, or ← →."
             aside={
-              <RailLegend groups={legend} modes={picked.some((position) => position.labels.length > 1)}>
+              <RailLegend groups={legend} modes={picked.some((position) => position.modes.length > 1)}>
                 <Badge
                   tone={
                     picked.length === positionPicks.length ? "ok" : "neutral"
@@ -521,29 +512,29 @@ export default function DispersionPickingPage() {
                   </button>
                   <ArrowRightIcon size={14} />
                   <label
-                    className={`pick-step${pendingPolygon && LABEL_PATTERN.test(label) ? " done" : pendingPolygon ? " current" : ""}`}
-                    data-tip={
-                      "Name it\nM0: the fundamental mode, M1: the next…"
-                    }
+                    className={`pick-step${pendingPolygon && mode !== null ? " done" : pendingPolygon ? " current" : ""}`}
+                    data-tip={`Its mode, a number\n0 for ${modeName(WAVE_TYPE, 0)}, the fundamental mode, 1 for ${modeName(WAVE_TYPE, 1)}, the next…`}
                   >
                     <i>
-                      {pendingPolygon && LABEL_PATTERN.test(label) ? (
+                      {pendingPolygon && mode !== null ? (
                         <CheckIcon size={12} />
                       ) : (
                         2
                       )}
                     </i>{" "}
-                    Name it
+                    Its mode {WAVE_TYPE}_
                     <input
-                      value={label}
-                      onChange={(e) => setLabel(sanitizeLabel(e.target.value))}
+                      value={modeText}
+                      inputMode="numeric"
+                      aria-label="Mode number"
+                      onChange={(e) => setModeText(digits(e.target.value))}
                     />
                   </label>
                   <ArrowRightIcon size={14} />
                   <button
                     type="button"
                     onClick={handlePick}
-                    disabled={!pendingPolygon || !LABEL_PATTERN.test(label)}
+                    disabled={!pendingPolygon || mode === null}
                   >
                     <span className="pick-number">3</span> Pick
                   </button>
@@ -563,7 +554,7 @@ export default function DispersionPickingPage() {
                       className="tinted"
                       onClick={handleAutoPick}
                       disabled={autoPicking}
-                      data-tip="Labels the modes along the whole line, as PACo does: replaces this window's M0, keeps the modes you picked, adds M1 and M2 where the image holds them"
+                      data-tip={`Labels the modes along the whole line, as PACo does: replaces this window's ${modeName(WAVE_TYPE, 0)}, keeps the modes you picked, adds ${modeName(WAVE_TYPE, 1)} and ${modeName(WAVE_TYPE, 2)} where the image holds them`}
                     >
                       <SparklesIcon size={14} /> {autoPicking ? "Picking…" : "Auto-pick modes"}
                     </button>
@@ -584,9 +575,9 @@ export default function DispersionPickingPage() {
                 ) : (
                   <ul className="curve-list">
                     {image.curves.map((curve) => (
-                      <li key={curve.label}>
+                      <li key={curve.mode}>
                         <span className="curve-dot" />
-                        <strong>{curve.label}</strong>
+                        <strong>{modeName(curve.wave_type, curve.mode)}</strong>
                         <span className="faint">
                           {curve.frequencies.length} point{curve.frequencies.length === 1 ? "" : "s"}
                         </span>
@@ -600,8 +591,8 @@ export default function DispersionPickingPage() {
                         <button
                           type="button"
                           className="danger icon"
-                          data-tip={`Delete ${curve.label}`}
-                          onClick={() => handleDelete(curve.label)}
+                          data-tip={`Delete ${modeName(curve.wave_type, curve.mode)}`}
+                          onClick={() => handleDelete(curve.mode)}
                         >
                           <TrashIcon size={15} />
                         </button>
@@ -613,7 +604,7 @@ export default function DispersionPickingPage() {
             </div>
           )}
 
-          {Object.keys(labelCounts).length > 0 && (
+          {modeCounts.length > 0 && (
             <Card
               icon={<StrataIcon size={17} />}
               title="Pseudo-sections"
@@ -633,12 +624,12 @@ export default function DispersionPickingPage() {
               }
             >
               <div className="stack">
-                {Object.entries(labelCounts).map(([lbl, count]) => (
+                {modeCounts.map((counted) => (
                   <PickedSection
-                    key={lbl}
+                    key={counted.mode}
                     folder={folder}
-                    label={lbl}
-                    count={count}
+                    mode={counted.mode}
+                    count={counted.window_count}
                     windows={xmids.length}
                     axis={pseudoMode}
                     version={picks}

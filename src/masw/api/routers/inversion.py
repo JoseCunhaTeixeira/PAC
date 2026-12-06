@@ -1,7 +1,7 @@
 import logging
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, NonNegativeInt
 
 from masw.api.jobs import Job, job_manager
 from masw.api.routers.dispersion_images import nan_to_none, rounded
@@ -14,6 +14,7 @@ from sigpipe.algorithms.inversion.seismic.parameters import (
 )
 from sigpipe.algorithms.inversion.seismic.priors import PriorRules
 from sigpipe.dataio.inversion.line import ComparisonGrids
+from sigpipe.objects.dispersion import WaveType
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +61,10 @@ class VelocitySectionOut(BaseModel):
 
 class PseudoSectionComparisonOut(BaseModel):
     """Picked, modelled and their residual (%, of the modelled) by position and frequency, and
-    by position and wavelength (sigpipe's ComparisonGrids)."""
+    by position and wavelength (sigpipe's ComparisonGrids), of one wave's mode."""
 
+    wave_type: WaveType
+    mode: int
     positions: list[float]
     frequencies: list[float]
     wavelengths: list[float]
@@ -77,6 +80,8 @@ def comparison_out(comparison: ComparisonGrids) -> PseudoSectionComparisonOut:
     """`comparison` as the pages read it, the seismic inversion's and the soil columns' alike:
     velocities to 0.1 m/s, residuals to 0.01 %."""
     return PseudoSectionComparisonOut(
+        wave_type=comparison.wave_type,
+        mode=comparison.mode,
         positions=rounded(comparison.positions, 3),
         frequencies=rounded(comparison.frequencies, 3),
         wavelengths=rounded(comparison.wavelengths, 3),
@@ -148,10 +153,10 @@ def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> Veloci
     )
 
 
-@router.get("/inversion/pseudo_section_comparison/{folder:path}/{label}")
-def get_pseudo_section_comparison(folder: str, label: str) -> PseudoSectionComparisonOut:
+@router.get("/inversion/pseudo_section_comparison/{folder:path}/{mode}")
+def get_pseudo_section_comparison(folder: str, mode: NonNegativeInt) -> PseudoSectionComparisonOut:
     try:
-        comparison = io.get_pseudo_section_comparison(folder, label)
+        comparison = io.get_pseudo_section_comparison(folder, mode)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return comparison_out(comparison)

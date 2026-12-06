@@ -104,9 +104,8 @@ def merged(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
 
 
 def fundamental(window: Path) -> DispersionCurve | None:
-    """The window's picked fundamental mode (M0, or another wave's mode 0); None when none is
-    picked."""
-    return next((curve for curve in load_curves(window) if curve.mode.number == 0), None)
+    """The window's picked fundamental mode, mode 0 of its wave; None when none is picked."""
+    return next((curve for curve in load_curves(window) if curve.mode == 0), None)
 
 
 def read_window(window: Path) -> MASWWindow | None:

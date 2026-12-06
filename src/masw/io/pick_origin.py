@@ -4,13 +4,13 @@ automatic pick of each mode; an older agent's run (PACo's first workflow) record
 QC log alone."""
 
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from sigpipe.dataio.run.origin import M0, Origin, curve_origin
-from sigpipe.objects.dispersion import Mode
+from sigpipe.dataio.run.origin import Origin, curve_origin
+from sigpipe.objects.dispersion import DispersionCurve
 
 # How a curve was picked, in words.
 PICKED: dict[Origin, str] = {"auto": "automatically", "hand": "by hand"}
@@ -21,7 +21,7 @@ JUDGED = "judge"
 
 
 def agent_picks(run_folder: Path) -> dict[str, datetime]:
-    """When an older agent last picked each window's M0 in run folder `run_folder`, by window
+    """When an older agent last picked each window's mode 0 in run folder `run_folder`, by window
     name, from its QC log: its succeeded picking attempts' ends, those before a reset of the
     window's picking and its judgements aside, a line that does not read skipped. Empty for a
     run without that log."""
@@ -50,19 +50,25 @@ def agent_picks(run_folder: Path) -> dict[str, datetime]:
     return picks
 
 
-def mode_origin(window: Path, mode: Mode, agent: Mapping[str, datetime]) -> Origin:
-    """Who made `mode`'s curve in window folder `window` (sigpipe's curve_origin), an older
-    agent's pick of its M0 counted (`agent`: its run's agent_picks)."""
-    return curve_origin(window, mode, agent.get(window.name) if mode == M0 else None)
+def mode_origin(window: Path, curve: DispersionCurve, agent: Mapping[str, datetime]) -> Origin:
+    """Who made `curve`, of window folder `window` (sigpipe's curve_origin), an older agent's pick
+    of the window's mode 0 counted (`agent`: its run's agent_picks)."""
+    return curve_origin(
+        window,
+        wave_type=curve.wave_type,
+        mode=curve.mode,
+        picked_at=agent.get(window.name) if curve.mode == 0 else None,
+    )
 
 
 def pick_origin(
-    window: Path, modes: Collection[Mode], agent: Mapping[str, datetime]
+    window: Path, curves: Sequence[DispersionCurve], agent: Mapping[str, datetime]
 ) -> Origin | None:
-    """Who made the curves of window folder `window`, holding `modes` (none: None): its M0's
-    maker (`agent`: its run's agent_picks); a person's when it holds higher modes alone."""
-    if not modes:
+    """Who made window folder `window`'s `curves` (none: None): its mode 0's maker (`agent`: its
+    run's agent_picks); a person's when it holds higher modes alone."""
+    if not curves:
         return None
-    if M0 not in modes:
+    fundamental = next((curve for curve in curves if curve.mode == 0), None)
+    if fundamental is None:
         return "hand"
-    return mode_origin(window, M0, agent)
+    return mode_origin(window, fundamental, agent)

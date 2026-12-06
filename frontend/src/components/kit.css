@@ -1816,11 +1816,11 @@ button.pick-step:hover:not(:disabled) {
 }
 
 .pick-step input {
-  width: 64px;
+  /* A mode's number: two digits. */
+  width: calc(2ch + 18px);
   padding: 3px 8px;
   font-family: var(--font-mono);
   font-weight: 600;
-  text-transform: uppercase;
 }
 
 .curve-list {

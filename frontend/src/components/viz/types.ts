@@ -1,6 +1,8 @@
 // What Visualization reads of a run (src/masw/io/quality): the runs, a run's card and line, each
 // stage's units along the line, and the selected unit's card.
 
+import type { VelocityType, WaveType } from "../modes";
+
 // A unit's state, read from its measures against their limits (sigpipe's): within them (pass),
 // beyond one (note), failed or left out (fail), without a result (none).
 export type Status = "pass" | "note" | "fail" | "none";
@@ -110,8 +112,8 @@ export interface Cell {
   total: number | null;
   /** Its parts' states, top down, in the order of the overview's parts; none: `status`. */
   parts: PartState[];
-  /** The modes picked in it (a window, the dispersion stage): M0, M1... */
-  modes: string[];
+  /** The modes picked in it (a window, the dispersion stage), by number, in order: 0, 1… */
+  modes: number[];
 }
 
 /** What one of the cells' parts says: what it is, and each of its states present. */
@@ -245,8 +247,12 @@ export interface ShearVelocityProfile {
   max_half_space_depth: number;
 }
 
+/** A window's picked curve and the one its model gives back: of one wave's mode, by its velocity
+ * type. */
 export interface FitCurve {
-  label: string;
+  wave_type: WaveType;
+  velocity_type: VelocityType;
+  mode: number;
   observed_frequencies: number[];
   observed_velocities: number[];
   /** Empty without them. */

@@ -9,17 +9,16 @@ import type { DragTool } from "./plotBox";
 import { ZoomSelection } from "./ZoomOverlay";
 import { HoverTooltip } from "./HoverTooltip";
 import type { Tip } from "./tips";
+import { modeName, VELOCITY_AXES, type VelocityType, type WaveType } from "./modes";
 
-/** Which velocities a curve or an image holds: the waves' phase velocities, or their group
- * velocities (FTAN's). */
-export type VelocityType = "phase" | "group";
-
+/** A mode's curve, of one wave, by its velocity type. */
 export interface DispersionCurve {
-  label: string;
+  wave_type: WaveType;
+  velocity_type: VelocityType;
+  mode: number;
   frequencies: number[];
   velocities: number[];
   velocity_stds?: number[] | null;
-  velocity_type: VelocityType;
   /** How it was picked: automatically ("auto") or by hand ("hand"). */
   picked_by?: "auto" | "hand" | null;
 }
@@ -29,6 +28,7 @@ export interface DispersionImage {
   energies: number[][];
   frequencies: number[];
   velocities: number[];
+  wave_type: WaveType;
   velocity_type: VelocityType;
   curves: DispersionCurve[];
   /** Where the checks' flags start: under it the aliasing zone; null for an unknown geometry. */
@@ -36,11 +36,6 @@ export interface DispersionImage {
   /** Over it, beyond the window's reach. */
   max_wavelength: number | null;
 }
-
-const VELOCITY_LABELS: Record<VelocityType, string> = {
-  phase: "Phase velocity (m/s)",
-  group: "Group velocity (m/s)",
-};
 
 // The top margin holds the colour bar.
 const ML = 60, MR = 16, MT = 30, MB = 38;
@@ -304,7 +299,7 @@ export function DispersionImageCanvas({
       ctx.fillStyle = CURVE_COLORS[i % CURVE_COLORS.length];
       ctx.fillRect(ML + PLOT_W - 80, ly - 4, 10, 8);
       ctx.fillStyle = palette.title;
-      ctx.fillText(curve.label, ML + PLOT_W - 64, ly);
+      ctx.fillText(modeName(curve.wave_type, curve.mode), ML + PLOT_W - 64, ly);
     });
 
     // axes
@@ -352,7 +347,7 @@ export function DispersionImageCanvas({
     ctx.save();
     ctx.translate(16, MT + PLOT_H / 2);
     ctx.rotate(-Math.PI / 2);
-    ctx.fillText(VELOCITY_LABELS[image.velocity_type], 0, 0);
+    ctx.fillText(VELOCITY_AXES[image.velocity_type], 0, 0);
     ctx.restore();
   }
 
@@ -463,7 +458,7 @@ export function DispersionImageCanvas({
         const d = Math.hypot(xOf(curve.frequencies[k]) - x, yOf(curve.velocities[k]) - y);
         if (d <= 6 && (!pick || d < pick.d)) {
           pick = {
-            label: curve.label,
+            label: modeName(curve.wave_type, curve.mode),
             f: curve.frequencies[k],
             v: curve.velocities[k],
             std: curve.velocity_stds?.[k] ?? null,

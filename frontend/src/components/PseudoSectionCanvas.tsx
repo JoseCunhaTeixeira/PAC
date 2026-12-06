@@ -16,8 +16,12 @@ import {
   visibleColumns,
 } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
+import { modeName, WAVE_TYPE, type WaveType } from "./modes";
 
+/** A mode's phase velocities along the line, of one wave. */
 export interface PseudoSection {
+  wave_type: WaveType;
+  mode: number;
   positions: number[];
   frequencies: number[];
   phase_velocities_by_frequency: (number | null)[][];
@@ -29,22 +33,22 @@ const ML = 60, MR = 120, MT = 16, MB = 40;
 const BASE_W = 820; // the drawing's width until its card is measured
 const FONT = CANVAS_FONT;
 
-/** A mode's pseudo-section's head, alike on every page: its label (M0, M1…), and on how many of
- * the positions it is drawn. */
+/** A mode's pseudo-section's head, alike on every page: its name (rayleigh_0, rayleigh_1…: PAC's
+ * lines are of Rayleigh waves), and on how many of the positions it is drawn. */
 export function ModeHead({
-  label,
+  mode,
   count,
   total,
   unit,
 }: {
-  label: string;
+  mode: number;
   count?: number;
   total: number;
   unit: string;
 }) {
   return (
     <div className="section-label">
-      <strong>{label}</strong>
+      <strong>{modeName(WAVE_TYPE, mode)}</strong>
       {count !== undefined && total > 0 && (
         <Badge tone={count === total ? "ok" : "neutral"}>
           {count}/{total} {unit}

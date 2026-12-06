@@ -72,7 +72,7 @@ from sigpipe.dataio.inversion.window import (
 )
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.reports import load_report
-from sigpipe.objects.dispersion import DispersionCurve
+from sigpipe.objects.dispersion import DispersionCurve, VelocityType, WaveType
 
 logger = logging.getLogger(__name__)
 
@@ -123,11 +123,14 @@ class ShearVelocityProfile(BaseModel):
 
 
 class FitCurve(BaseModel):
-    """The picked curve, and the one the model gives back."""
+    """The picked curve, and the one the model gives back: of one wave's mode, by its velocity
+    type."""
 
     model_config = ConfigDict(frozen=True)
 
-    label: str
+    wave_type: WaveType
+    velocity_type: VelocityType
+    mode: int
     observed_frequencies: tuple[float, ...]
     observed_velocities: tuple[float, ...]
     observed_velocity_stds: tuple[float, ...]  # empty without them
@@ -588,10 +591,11 @@ def _models_spread(window: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, np
 
 
 def _curve(window: Path, model: ModelName) -> FitCurve | None:
-    observed = picked_curve(window)
+    observed = picked_curve(window, 0)
     if observed is None:
         return None
-    spread = load_dispersion_spread(window).get(observed.mode.label)
+    kind = (observed.wave_type, observed.velocity_type, observed.mode)
+    spread = load_dispersion_spread(window).get(kind)
     return fit_curve(observed, predicted_curve(window, observed, model), spread)
 
 
@@ -611,7 +615,9 @@ def fit_curve(
             for values in (spread.frequencies, spread.low_velocities, spread.high_velocities)
         )
     return FitCurve(
-        label=observed.mode.label,
+        wave_type=observed.wave_type,
+        velocity_type=observed.velocity_type,
+        mode=observed.mode,
         observed_frequencies=_rounded(observed.frequencies),
         observed_velocities=_rounded(observed.velocities),
         observed_velocity_stds=_rounded(stds) if stds is not None else (),

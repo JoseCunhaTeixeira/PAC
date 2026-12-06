@@ -17,10 +17,14 @@ import {
 } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
+import type { WaveType } from "./modes";
 
 /** Picked, modelled and their residual (%, of the modelled) by position and frequency, and by
  * position and wavelength (sigpipe's ComparisonGrids). */
+/** A mode's picked phase velocities against the modelled along the line, of one wave. */
 export interface PseudoSectionComparisonData {
+  wave_type: WaveType;
+  mode: number;
   positions: number[];
   frequencies: number[];
   wavelengths: number[];

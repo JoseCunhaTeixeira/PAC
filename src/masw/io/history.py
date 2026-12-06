@@ -17,7 +17,7 @@ from sigpipe.dataio.inversion.files import predicted_path
 from sigpipe.dataio.run.history import Stage, forget
 from sigpipe.dataio.run.products import LineProduct
 from sigpipe.dataio.run.writing import RunBusy, run_lock
-from sigpipe.objects.dispersion import DispersionCurves, Mode
+from sigpipe.objects.dispersion import DispersionCurves
 from sigpipe.runs.line import save_line, save_line_figures
 
 logger = logging.getLogger(__name__)
@@ -31,18 +31,18 @@ def redone(window: Path, stage: Stage, aside: str | None = None) -> None:
     forget(window.parent, window.name, stage, later=False, results=False, into=into)
 
 
-def curve_changed(window: Path, mode: Mode) -> tuple[Stage, ...]:
-    """`window`'s curve of `mode` picked again or deleted in PAC (by hand, or by PAC's automatic
-    picking): what was made of the older curve forgotten, the seismic inversion that inverted
-    that mode and the soil column (made of the fundamental mode); the window's picks kept, its
-    history. The stages forgotten; the caller saves the line once the change is recorded
+def curve_changed(window: Path, mode: int) -> tuple[Stage, ...]:
+    """`window`'s curve of mode `mode` picked again or deleted in PAC (by hand, or by PAC's
+    automatic picking): what was made of the older curve forgotten, the seismic inversion that
+    inverted that mode and the soil column (made of the fundamental mode); the window's picks kept,
+    its history. The stages forgotten; the caller saves the line once the change is recorded
     (line_changed)."""
     run_folder, unit = window.parent, window.name
     later: list[Stage] = []
     if _inverted(window, mode):
         forget(run_folder, unit, "inversion", later=False)
         later.append("inversion")
-    if mode.number == 0 and any(window.glob("PetroInversion_*")):
+    if mode == 0 and any(window.glob("PetroInversion_*")):
         forget(run_folder, unit, "petro_inversion", later=False)
         later.append("petro_inversion")
     return tuple(later)
@@ -95,10 +95,9 @@ def _draw(run_folder: Path, kinds: tuple[type[LineProduct], ...]) -> None:
         logger.exception("Could not draw the line's figures of %s", run_folder)
 
 
-def _inverted(window: Path, mode: Mode) -> bool:
-    """Whether `window`'s seismic inversion inverted `mode`'s curve: the curves its models predict
-    hold that mode (the forward model labels them by number); an inversion whose curves cannot
-    tell, as if it did."""
+def _inverted(window: Path, mode: int) -> bool:
+    """Whether `window`'s seismic inversion inverted mode `mode`'s curve: the curves its models
+    predict hold that mode; an inversion whose curves cannot tell, as if it did."""
     if not any(window.glob("SeismicInversion_*")):
         return False
     for path in sorted(window.glob(predicted_path(window, "*").name)):
@@ -106,5 +105,5 @@ def _inverted(window: Path, mode: Mode) -> bool:
             curves = DispersionCurves.load(path).curves
         except OSError, ValueError:
             continue
-        return any(curve.mode.number == mode.number for curve in curves)
+        return any(curve.mode == mode for curve in curves)
     return True

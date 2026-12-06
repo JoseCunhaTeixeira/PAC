@@ -1,10 +1,10 @@
-"""The quality of a run's dispersion images and picks, as sigpipe measured them (each unit's
-report, beside it): each window's image (sigpipe.algorithms.quality.image: the coherent band,
-peaks on the grid's edges, competing ridges; on a passive or passive-active line its stacked
-correlations and their fk selection with it) and its picked M0 (sigpipe.algorithms.quality.curve),
-against their limits; each picked curve's points and band, and who picked each: automatically,
-or a person by hand in PAC. Shown along the line at each window's middle: the dispersion strip
-of Visualization, and the selected window's card."""
+"""The quality of a run's dispersion images and picks, as sigpipe measured them (each unit's report,
+beside it): each window's image (sigpipe.algorithms.quality.image: the coherent band, peaks on the
+grid's edges, competing ridges; on a passive or passive-active line its stacked correlations and
+their fk selection with it) and its picked mode 0 (sigpipe.algorithms.quality.curve), against their
+limits; each picked curve's points and band, and who picked each: automatically, or a person by hand
+in PAC. Shown along the line at each window's middle: the dispersion strip of Visualization, and the
+selected window's card."""
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -50,7 +50,7 @@ from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.dataio.stream.loading import load_stream
-from sigpipe.objects.dispersion import DispersionCurve
+from sigpipe.objects.dispersion import DispersionCurve, mode_name
 from sigpipe.transformers.composites import PREPROCESSED
 
 # A mode's label the images leave open: the next best labelling of the line costs less than this
@@ -61,13 +61,13 @@ OPEN_MARGIN = 1.0
 class WindowReports(BaseModel):
     """A window as sigpipe measured it, each unit's report beside it: its image's, with its
     stacked correlations' on a passive or passive-active line (their fk selection's among
-    them), and its M0's."""
+    them), and its mode 0's."""
 
     model_config = ConfigDict(frozen=True)
 
     image: ImageReport | None  # None: no image, or saved without its report
     correlations: SignalReport | None
-    m0: CurveReport | None  # None: no M0, or saved without its report
+    mode_0: CurveReport | None  # None: no mode 0, or saved without its report
     no_report: bool  # one of its units saved without its report
 
     @property
@@ -78,23 +78,23 @@ class WindowReports(BaseModel):
 
 
 def _window_reports(window: Path, picked: bool) -> WindowReports:
-    """Window `window`'s reports; `picked`: its M0 picked."""
+    """Window `window`'s reports; `picked`: its mode 0 picked."""
     image = load_report(window / IMAGE_FILE, ImageReport)
     correlations = load_report(window / PREPROCESSED, SignalReport)
-    m0 = load_report(window / CURVES_FILE, CurveReport)
+    mode_0 = load_report(window / CURVES_FILE, CurveReport)
     return WindowReports(
         image=image,
         correlations=correlations,
-        m0=m0,
+        mode_0=mode_0,
         no_report=(image is None and (window / IMAGE_FILE).exists())
         or (correlations is None and (window / PREPROCESSED).exists())
-        or (m0 is None and picked),
+        or (mode_0 is None and picked),
     )
 
 
 def dispersion_overview(folder: str) -> Overview:
-    """Each window at its middle: its image and its M0 apart, each by its measures against their
-    limits (an M0 picked by hand, as it is), and the longest wavelength it picked."""
+    """Each window at its middle: its image and its mode 0 apart, each by its measures against their
+    limits (a mode 0 picked by hand, as it is), and the longest wavelength it picked."""
     run_folder = folder_path(folder)
     cells: list[Cell] = []
     # Each part's states, and each window's, window by window.
@@ -105,32 +105,34 @@ def dispersion_overview(folder: str) -> Overview:
     agent = agent_picks(run_folder)
     for unit in window_folders(run_folder):
         window = run_folder / unit
-        found = _curves(window)
-        m0 = next((one for one in found if one.mode.number == 0), None)
-        modes = tuple(one.mode.label for one in found)
-        picked_by = pick_origin(window, [one.mode for one in found], agent)
+        found = load_curves(window)
+        mode_0 = next((one for one in found if one.mode == 0), None)
+        modes = tuple(one.mode for one in found)
+        picked_by = pick_origin(window, found, agent)
         if picked_by is not None:
             pickers[picked_by] += 1
-        reports = _window_reports(window, m0 is not None)
+        reports = _window_reports(window, mode_0 is not None)
         hover = [f"xmid {number(xmid_of(unit), 4)} m"]
         parts: tuple[PartState, ...] = ()
         if reports.no_report:
             status = windows.add_no_report()
             hover.append(NO_REPORT.capitalize())
         else:
-            image, picks = _parts(reports, m0, picked_by)
+            image, picks = _parts(reports, mode_0, picked_by)
             parts = (images.add(image), curves.add(picks))
             status = windows.add(_status(image, picks))
             # Its image and its curve apart, as its cell's parts, then its curve's figures.
             hover += _part_lines("Image", image, reports.image_measures)
-            hover += _part_lines("Curve", picks, _judged(reports.m0, picked_by))
-        longest = _wavelengths(reports.m0)[1] if reports.m0 is not None else None
-        if m0 is not None:
-            hover.append(f"{m0.mode.label}: {_points(m0)}")
+            hover += _part_lines("Curve", picks, _judged(reports.mode_0, picked_by))
+        longest = _wavelengths(reports.mode_0)[1] if reports.mode_0 is not None else None
+        if mode_0 is not None:
+            hover.append(f"{mode_name(mode_0.wave_type, mode_0.mode)}: {_points(mode_0)}")
         if longest is not None:
             hover.append(f"λmax / 2 = {number(longest / 2)} m")
         if len(modes) > 1:
-            hover.append(f"Also picked: {', '.join(modes[1:])}")
+            hover.append(
+                f"Also picked: {', '.join(mode_name(one.wave_type, one.mode) for one in found[1:])}"
+            )
         cells.append(
             Cell(
                 key=unit,
@@ -157,11 +159,6 @@ def dispersion_overview(folder: str) -> Overview:
     )
 
 
-def _curves(window: Path) -> tuple[DispersionCurve, ...]:
-    """A window's picked curves, M0 first, then the higher modes in order."""
-    return tuple(sorted(load_curves(window), key=lambda one: (one.mode.number, one.mode.label)))
-
-
 def _part_lines(part: str, state: PartState, measures: Iterable[Measure] = ()) -> list[str]:
     """One of a window's parts on its cell's hover, as its legend says it: its state; its
     measures' warnings, a line of their own."""
@@ -173,24 +170,24 @@ def _part_lines(part: str, state: PartState, measures: Iterable[Measure] = ()) -
     return lines
 
 
-def _judged(m0: CurveReport | None, picked_by: Origin | None) -> tuple[Measure, ...]:
-    """The measures a window's M0 is judged by: none for a curve picked by hand, as it is."""
-    return m0.measures if m0 is not None and picked_by != "hand" else ()
+def _judged(mode_0: CurveReport | None, picked_by: Origin | None) -> tuple[Measure, ...]:
+    """The measures a window's mode 0 is judged by: none for a curve picked by hand, as it is."""
+    return mode_0.measures if mode_0 is not None and picked_by != "hand" else ()
 
 
 def _parts(
-    reports: WindowReports, m0: DispersionCurve | None, picked_by: Origin | None
+    reports: WindowReports, mode_0: DispersionCurve | None, picked_by: Origin | None
 ) -> tuple[PartState, PartState]:
     """A window's image and curve apart, each by its measures against their limits: its image
     none when not made; its curve by hand, or none (not picked)."""
     image: PartState = (
         measured_status(reports.image_measures) if reports.image is not None else "none"
     )
-    if m0 is None:
+    if mode_0 is None:
         return image, "none"
     if picked_by == "hand":
         return image, "hand"
-    return image, measured_status(_judged(reports.m0, picked_by))
+    return image, measured_status(_judged(reports.mode_0, picked_by))
 
 
 def _status(image: PartState, curve: PartState) -> Status:
@@ -219,10 +216,10 @@ def _image_sentences(image: ImageReport | None) -> list[Sentence]:
     ]
 
 
-def _wavelengths(m0: CurveReport) -> tuple[float, float]:
-    """The shortest and the longest wavelength of a window's M0, as sigpipe measured it (its
+def _wavelengths(mode_0: CurveReport) -> tuple[float, float]:
+    """The shortest and the longest wavelength of a window's mode 0, as sigpipe measured it (its
     points by wavelength)."""
-    return float(m0.wavelengths[0]), float(m0.wavelengths[-1])
+    return float(mode_0.wavelengths[0]), float(mode_0.wavelengths[-1])
 
 
 def dispersion_card(folder: str, xmid: float) -> Card:
@@ -231,33 +228,30 @@ def dispersion_card(folder: str, xmid: float) -> Card:
     window = run_folder / unit
     if not window.is_dir():
         raise ValueError(f"No window for folder={folder}, xmid={xmid}")
-    curves = _curves(window)
-    m0 = next((one for one in curves if one.mode.number == 0), None)
+    curves = load_curves(window)
+    mode_0 = next((one for one in curves if one.mode == 0), None)
     agent = agent_picks(run_folder)
-    picked_by = pick_origin(window, [one.mode for one in curves], agent)
-    origins: dict[str, Origin] = {
-        curve.mode.label: mode_origin(window, curve.mode, agent) for curve in curves
-    }
-    reports = _window_reports(window, m0 is not None)
+    picked_by = pick_origin(window, curves, agent)
+    origins: dict[int, Origin] = {curve.mode: mode_origin(window, curve, agent) for curve in curves}
+    reports = _window_reports(window, mode_0 is not None)
     title = f"xmid {number(xmid, 4)} m"
     # What its files hold, shown; what only its reports hold, none without them.
     said = [] if reports.no_report else _image_sentences(reports.image)
-    said += _picks(curves, picked_by, None if reports.no_report else reports.m0, origins)
-    said += _labels(
-        _latest_labels(window, [label for label, by in origins.items() if by == "auto"])
-    )
+    said += _picks(curves, picked_by, None if reports.no_report else reports.mode_0, origins)
+    automatic = [curve for curve in curves if origins[curve.mode] == "auto"]
+    said += _labels(_latest_labels(window, automatic))
     if reports.no_report:
         return Card(key=unit, status="none", title=title, sentences=tuple(said), no_report=True)
     said += warnings(reports.image_measures)
-    said += warnings(_judged(reports.m0, picked_by))
+    said += warnings(_judged(reports.mode_0, picked_by))
     # Its image and its curve apart, as its cell's parts.
-    image_state, curve_state = _parts(reports, m0, picked_by)
+    image_state, curve_state = _parts(reports, mode_0, picked_by)
     return Card(
         key=unit,
         status=_status(image_state, curve_state),
         title=title,
         sentences=tuple(said),
-        measures=(*reports.image_measures, *(reports.m0.measures if reports.m0 else ())),
+        measures=(*reports.image_measures, *(reports.mode_0.measures if reports.mode_0 else ())),
         parts=(Part(label="image", state=image_state), Part(label="curve", state=curve_state)),
     )
 
@@ -274,26 +268,24 @@ def _points(curve: DispersionCurve) -> str:
 def _picks(
     curves: Sequence[DispersionCurve],
     picked_by: Origin | None,
-    m0: CurveReport | None,
-    origins: Mapping[str, Origin],
+    mode_0: CurveReport | None,
+    origins: Mapping[int, Origin],
 ) -> list[Sentence]:
     """What was picked and how (`picked_by`: the first curve's; each higher mode's, `origins`, by
-    its label); with its M0's report (`m0`), the wavelengths it spans and where they may
+    its mode); with its mode 0's report (`mode_0`), the wavelengths it spans and where they may
     alias."""
     if not curves:
         return [Sentence(mark="info", text="Not picked.")]
     first, *others = curves
     # The pick's state as its sentence's mark: beyond its limits, a warning.
     marks: dict[Status, Mark] = {"pass": "pass", "note": "warn"}
-    mark = marks.get(measured_status(_judged(m0, picked_by)), "info")
+    mark = marks.get(measured_status(_judged(mode_0, picked_by)), "info")
+    named = mode_name(first.wave_type, first.mode)
     said = [
-        Sentence(
-            mark=mark,
-            text=f"{first.mode.label} picked {PICKED[picked_by or 'hand']}: {_points(first)}.",
-        )
+        Sentence(mark=mark, text=f"{named} picked {PICKED[picked_by or 'hand']}: {_points(first)}.")
     ]
-    if m0 is not None:
-        shortest, longest = _wavelengths(m0)
+    if mode_0 is not None:
+        shortest, longest = _wavelengths(mode_0)
         said.append(
             Sentence(
                 mark="info",
@@ -301,33 +293,38 @@ def _picks(
                 f"= {number(longest / 2)} m.",
             )
         )
-    if m0 is not None and m0.shortest is not None:
+    if mode_0 is not None and mode_0.shortest is not None:
         said.append(
             Sentence(
                 mark="info",
-                text=f"Under {number(m0.shortest)} m, wavelengths may alias at this receiver "
+                text=f"Under {number(mode_0.shortest)} m, wavelengths may alias at this receiver "
                 "spacing.",
             )
         )
     grouped: dict[str, list[DispersionCurve]] = {}
     for one in others:
-        how = "by hand" if origins.get(one.mode.label) == "hand" else "with the line's labels"
+        how = "by hand" if origins.get(one.mode) == "hand" else "with the line's labels"
         grouped.setdefault(how, []).append(one)
     for how, modes in grouped.items():
         said.append(
             Sentence(
                 mark="info",
                 text=f"Also picked {how}: "
-                + ", ".join(f"{one.mode.label} ({_points(one)})" for one in modes)
+                + ", ".join(
+                    f"{mode_name(one.wave_type, one.mode)} ({_points(one)})" for one in modes
+                )
                 + ".",
             )
         )
     return said
 
 
-def _latest_labels(window: Path, automatic: Sequence[str]) -> dict[str, Mapping[str, Any]]:
+def _latest_labels(
+    window: Path, automatic: Sequence[DispersionCurve]
+) -> dict[str, Mapping[str, Any]]:
     """What the window's latest labelling of the line's modes (PAC's Auto-pick) said of each of
-    its `automatic` curves' modes, by label: its band, its margin."""
+    its `automatic` curves' modes, by the mode's name (as the labelling records it): its band, its
+    margin."""
     found = [
         (change.at, cast(dict[str, Mapping[str, Any]], modes))
         for change in (read_changes(window) if window.is_dir() else ())
@@ -337,7 +334,8 @@ def _latest_labels(window: Path, automatic: Sequence[str]) -> dict[str, Mapping[
         and isinstance(modes := cast(dict[str, Any], labels).get("modes"), dict)
     ]
     latest = max(found, key=lambda one: one[0])[1] if found else {}
-    return {label: latest[label] for label in automatic if label in latest}
+    names = [mode_name(curve.wave_type, curve.mode) for curve in automatic]
+    return {name: latest[name] for name in names if name in latest}
 
 
 def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:

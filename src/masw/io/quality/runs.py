@@ -32,6 +32,7 @@ from sigpipe.dataio.petro_model.line import PetroComparison, PetroSections
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
 from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.run.products import LineProduct
+from sigpipe.objects.dispersion import WaveType, mode_name
 from sigpipe.runs.line import unsaved
 from sigpipe.runs.measuring import unmeasured
 
@@ -383,34 +384,29 @@ def _older_card(folder: str, run_folder: Path) -> RunCard:
 
 
 def _higher_modes(run_folder: Path, manifest: RunManifest) -> str:
-    """The windows holding a curve of each mode above M0: "M1 on 40 · M2 on 12"."""
-    counts = Counter(
-        curve.mode
+    """The windows holding a curve of each mode above the fundamental: "rayleigh_1 on 40 ·
+    rayleigh_2 on 12"."""
+    counts: Counter[tuple[WaveType, int]] = Counter(
+        (curve.wave_type, curve.mode)
         for window in manifest.windows
         for curve in load_curves(run_folder / window.folder) or ()
-        if curve.mode.number > 0
+        if curve.mode > 0
     )
     return SEP.join(
-        f"{mode.label} on {count}"
-        for mode, count in sorted(counts.items(), key=lambda item: (item[0].number, item[0].wave))
+        f"{mode_name(wave_type, mode)} on {count}"
+        for (wave_type, mode), count in sorted(counts.items())
     )
 
 
 def _curves(run_folder: Path, stages: Iterable[StageCount], higher: str = "") -> Setting:
-    """The curves tile: the windows picked, how (automatically or by hand: their M0's), the
+    """The curves tile: the windows picked, how (automatically or by hand: their mode 0's), the
     windows holding higher modes (`higher`)."""
     picked = next(count for count in stages if count.key == "dispersion")
     agent = agent_picks(run_folder)
     pickers: Counter[Origin] = Counter(
         origin
         for unit in window_folders(run_folder)
-        if (
-            origin := pick_origin(
-                run_folder / unit,
-                [curve.mode for curve in load_curves(run_folder / unit) or ()],
-                agent,
-            )
-        )
+        if (origin := pick_origin(run_folder / unit, load_curves(run_folder / unit) or (), agent))
         is not None
     )
     how = ", ".join(f"{count} {PICKED[origin]}" for origin, count in pickers.most_common())

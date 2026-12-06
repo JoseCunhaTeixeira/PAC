@@ -17,7 +17,7 @@ from sigpipe.dataio.inversion.files import SAMPLES_FILE
 from sigpipe.dataio.petro_model.files import MODEL_FILE
 from sigpipe.dataio.run.history import Change, Stage, record_change
 from sigpipe.dataio.run.reports import load_report
-from sigpipe.objects.dispersion import DispersionCurve, Mode
+from sigpipe.objects.dispersion import DispersionCurve
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
@@ -37,13 +37,13 @@ def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
 def record_pick(
     window: Path,
     how: str,
-    mode: Mode,
+    mode: int,
     inputs: Mapping[str, Any],
     curve: DispersionCurve | None,
     aside: str | None,
     later: Sequence[Stage],
 ) -> None:
-    """A curve of `mode` picked in PAC (`how`: "lasso", "box", "auto") or deleted ("delete"),
+    """A curve of mode `mode` picked in PAC (`how`: "lasso", "box", "auto") or deleted ("delete"),
     with `inputs`, giving `curve` (None: deleted), recorded in `window`'s history."""
     record_change(
         window,
@@ -51,7 +51,7 @@ def record_pick(
             at=datetime.now(UTC),
             stage="picking",
             how=how,
-            mode=mode.label,
+            mode=mode,
             inputs=dict(inputs),
             result=curve_result(curve),
             aside=aside,
@@ -61,9 +61,9 @@ def record_pick(
 
 
 def record_inversion(
-    window: Path, labels: Sequence[str], parameters: InversionParameters, aside: str | None
+    window: Path, modes: Sequence[int], parameters: InversionParameters, aside: str | None
 ) -> None:
-    """A seismic inversion of `window`'s curves of `labels` with `parameters`, made in PAC's
+    """A seismic inversion of `window`'s curves of `modes` with `parameters`, made in PAC's
     page, recorded in its history with its model's summary."""
     record_change(
         window,
@@ -71,7 +71,7 @@ def record_inversion(
             at=datetime.now(UTC),
             stage="inversion",
             how="inversion",
-            inputs={"modes": list(labels), "parameters": parameters.model_dump(mode="json")},
+            inputs={"modes": list(modes), "parameters": parameters.model_dump(mode="json")},
             result=model_result(window),
             aside=aside,
         ),

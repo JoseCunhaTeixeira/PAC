@@ -108,9 +108,7 @@ def _run_inversion(
     windows: dict[float, WindowSampling] = {}
     for xmid in config.positions:
         try:
-            windows[xmid] = io.sample_position(
-                config.folder, xmid, config.labels, config.parameters
-            )
+            windows[xmid] = io.sample_position(config.folder, xmid, config.modes, config.parameters)
         except Exception as exc:
             pos_err = _failed(config.folder, xmid, exc)
             errors.append(pos_err)
@@ -147,7 +145,7 @@ def _run_inversion(
                     folder = xmid_folder(config.folder, xmid)
                     aside = commit(folder, replacing=STAGE_FILES["inversion"], aside="inversion")
                     redone(folder, "inversion", aside)
-                    record_inversion(folder, config.labels, config.parameters, aside)
+                    record_inversion(folder, config.modes, config.parameters, aside)
                     logger.info("Finished xmid=%.2f", xmid)
                     results.append({"xmid": xmid, "status": "success", "duration_s": duration_s})
                 except Exception as exc:

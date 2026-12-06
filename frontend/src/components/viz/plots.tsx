@@ -1,6 +1,7 @@
 import { useTheme } from "../../theme";
 import { useState, type ReactNode } from "react";
 import { PlotBox } from "../kit";
+import { modeName, VELOCITY_AXES } from "../modes";
 import type { Range } from "../useZoom";
 import { LinePlot, type PlotArea, type PlotRef, type PlotSeries } from "./LinePlot";
 import { DEPTH_INFORMED_TIP, MODEL_LABELS, num } from "./format";
@@ -215,7 +216,7 @@ export function CurveFitPlot({
   const palette = vizPalette(useTheme());
   const along = (f: number, v: number) => (axis === "frequency" ? f : v / f);
   const observed: PlotSeries = {
-    label: `Picked ${curve.label}`,
+    label: `Picked ${modeName(curve.wave_type, curve.mode)}`,
     color: palette.series,
     points: curve.observed_frequencies.map((f, i) => [
       along(f, curve.observed_velocities[i]),
@@ -260,9 +261,9 @@ export function CurveFitPlot({
           series={[observed, predicted]}
           areas={areas}
           xLabel={axis === "frequency" ? "Frequency (Hz)" : "Wavelength (m)"}
-          yLabel="Phase velocity (m/s)"
+          yLabel={VELOCITY_AXES[curve.velocity_type]}
           height={320}
-          resetKey={`${axis}-${curve.label}`}
+          resetKey={`${axis}-${curve.mode}`}
         />
         {/* Two lines: the picks, then the models. */}
         <div className="viz-legend-rows">

@@ -78,18 +78,14 @@ from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.signal_plotting import stream_spectra
-from sigpipe.objects.dispersion import (
-    DispersionCurve,
-    Mode,
-    pseudo_section,
-)
+from sigpipe.objects.dispersion import DispersionCurve, pseudo_section
 from sigpipe.runs import Stopped
 from sigpipe.runs.line import PRODUCTS, save_line, unsaved
 from sigpipe.transformers.composites import PREPROCESSED
 
 client = TestClient(app)
 
-BOX: dict[str, Any] = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "label": "M0"}
+BOX: dict[str, Any] = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
 PARAMETERS = {
     "n_layers": 2,
     "vs_layers": [{"vs_min": 100, "vs_max": 400, "vs_perturb_std": 20}] * 2,
@@ -103,10 +99,10 @@ PARAMETERS = {
 NOT_SAVED = {"detail": "Not saved: the run's Measure saves it.", "needs_measuring": True}
 # The line's views, each read from one of the line's products.
 LINE_ROUTES = (
-    "/dispersion_pseudo_section/{folder}/M0",
+    "/dispersion_pseudo_section/{folder}/0",
     "/inversion/velocity_section/{folder}",
     "/inversion/velocity_section/{folder}?lateral_smoothing=true",
-    "/inversion/pseudo_section_comparison/{folder}/M0",
+    "/inversion/pseudo_section_comparison/{folder}/0",
     "/petro_inversion/section/{folder}",
     "/petro_inversion/section/{folder}?lateral_smoothing=true",
     "/petro_inversion/shear_modulus_section/{folder}",
@@ -200,7 +196,7 @@ def _copy(run: str, suffix: str) -> str:
 
 @pytest.fixture(scope="module")
 def run() -> str:
-    """shots processed in three windows, M0 picked in two, both inverted, seismically and with
+    """shots processed in three windows, mode 0 picked in two, both inverted, seismically and with
     the bundled Silex model; its output folder."""
     request = {
         "profile": "shots",
@@ -218,7 +214,7 @@ def run() -> str:
     config = {
         "folder": folder,
         "positions": [2.5, 5.5],
-        "labels": ["M0"],
+        "modes": [0],
         "parameters": PARAMETERS,
         "n_workers": 2,
     }
@@ -524,11 +520,12 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     assert image_lines[1].startswith("Warning: ")
     assert cells[2.5]["hover"][3] == "Curve: picked by hand"
     assert (
-        cells[2.5]["hover"][4].startswith("M0: ") and "Curve: not picked" in (cells[8.5]["hover"])
+        cells[2.5]["hover"][4].startswith("rayleigh_0: ")
+        and "Curve: not picked" in (cells[8.5]["hover"])
     )
     assert cells[2.5]["hover"][5].startswith("λmax / 2 = ")
     # Its modes, a dot each under its cell; none without a curve.
-    assert cells[2.5]["modes"] == ["M0"] and cells[8.5]["modes"] == []
+    assert cells[2.5]["modes"] == [0] and cells[8.5]["modes"] == []
     # Its image and its curve apart, as their legends say.
     assert [cells[x]["parts"] for x in (2.5, 8.5)] == [["pass", "hand"], ["pass", "none"]]
     image, curve = overview["parts"]
@@ -558,7 +555,7 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
         {"label": "image", "state": "pass"},
         {"label": "curve", "state": "hand"},
     ]
-    assert any(text.startswith("M0 picked by hand: ") for text in _texts(card))
+    assert any(text.startswith("rayleigh_0 picked by hand: ") for text in _texts(card))
     # Its image's warnings: a sentence each.
     warned = [one["text"] for one in card["sentences"] if one["mark"] == "warn"]
     assert warned and all(text.endswith(".") for text in warned)
@@ -570,46 +567,53 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
 def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) -> None:
     folder = _copy(run, "modes")
     window = OUTPUT_DIR / folder / "xmid_2.50"
-    # PAC's Auto-pick of the line's modes: M0 and M1 saved, both marked automatic, its history
-    # saying each mode's labels.
+    # PAC's Auto-pick of the line's modes: mode 0 and mode 1 saved, both marked automatic, its
+    # history saying each mode's labels.
     image = load_image(window)
-    (m0,) = load_curves(window)
+    (mode_0,) = load_curves(window)
     frequencies = np.linspace(30.0, 50.0, 11)
-    m1 = DispersionCurve(
+    mode_1 = DispersionCurve(
         frequencies=frequencies,
         velocities=np.full(frequencies.size, 380.0),
-        mode=Mode(wave="M", number=1),
+        wave_type="rayleigh",
+        velocity_type="phase",
+        mode=1,
         acquisition=image.acquisition,
     )
-    save_curves(window, image, (m0, m1))
-    mark_auto(window, [m0.mode, m1.mode])
+    save_curves(window, image, (mode_0, mode_1))
+    mark_auto(window, wave_type="rayleigh", modes=[mode_0.mode, mode_1.mode])
     labels: dict[str, Any] = {
         "modes": {
-            "M0": {"fmin": 8.0, "fmax": 50.0, "margin": 12.5},
-            "M1": {"fmin": 30.0, "fmax": 50.0, "margin": 0.4},
+            "rayleigh_0": {"fmin": 8.0, "fmax": 50.0, "margin": 12.5},
+            "rayleigh_1": {"fmin": 30.0, "fmax": 50.0, "margin": 0.4},
         },
         "hand": [],
     }
-    for curve in (m0, m1):
+    for curve in (mode_0, mode_1):
         record_pick(window, "auto", curve.mode, {"labels": labels}, curve, None, ())
 
     texts = _texts(client.get(f"/quality/dispersion/card/{folder}/2.5").json())
 
-    assert any(text.startswith("M0 picked automatically: ") for text in texts)
+    assert any(text.startswith("rayleigh_0 picked automatically: ") for text in texts)
     assert any(
-        text.startswith("Also picked with the line's labels: M1 (11 points") for text in texts
+        text.startswith("Also picked with the line's labels: rayleigh_1 (11 points")
+        for text in texts
     )
     assert (
-        f"Labelled with the line's other windows: M0 at 8{DASH}50 Hz (margin 12.5), M1 at "
+        f"Labelled with the line's other windows: rayleigh_0 at 8{DASH}50 Hz (margin 12.5), "
+        f"rayleigh_1 at "
         f"30{DASH}50 Hz (margin 0.4)." in texts
     )
-    assert any(text.startswith("M1: a label the images leave open") for text in texts)
+    assert any(text.startswith("rayleigh_1: a label the images leave open") for text in texts)
 
-    # M1 changed by hand: the user's, no label of the line's said for it.
-    mark_edited(window, m1.mode)
+    # Mode 1 changed by hand: the user's, no label of the line's said for it.
+    mark_edited(window, wave_type="rayleigh", mode=mode_1.mode)
     texts = _texts(client.get(f"/quality/dispersion/card/{folder}/2.5").json())
-    assert any(text.startswith("Also picked by hand: M1") for text in texts)
-    assert f"Labelled with the line's other windows: M0 at 8{DASH}50 Hz (margin 12.5)." in texts
+    assert any(text.startswith("Also picked by hand: rayleigh_1") for text in texts)
+    assert (
+        f"Labelled with the line's other windows: rayleigh_0 at 8{DASH}50 Hz (margin 12.5)."
+        in texts
+    )
     assert not any("leave open" in text for text in texts)
 
 
@@ -658,13 +662,13 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
     (curve,) = client.get(f"/dispersion_images/{folder}/2.5").json()["curves"]
     assert curve["picked_by"] == "auto"
     card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
-    assert any(text.startswith("M0 picked automatically: ") for text in _texts(card))
+    assert any(text.startswith("rayleigh_0 picked automatically: ") for text in _texts(card))
     overview = client.get(f"/quality/dispersion/overview/{folder}").json()
     assert "1 picked automatically" in overview["summary"]
     settings = {one["key"]: one for one in client.get(f"/quality/run/{folder}").json()["settings"]}
     assert settings["curves"]["why"] == "picked 1 automatically, 1 by hand"
     # Changed by a person after the agent's pick: theirs.
-    mark_edited(windows / "xmid_2.50", Mode(wave="M", number=0))
+    mark_edited(windows / "xmid_2.50", wave_type="rayleigh", mode=0)
     assert client.get(f"/dispersion_picks_by_position/{folder}").json()[0]["picked_by"] == "hand"
 
 
@@ -769,15 +773,15 @@ def test_the_figures_a_run_saved_are_listed_and_served_as_they_are(run: str) -> 
     assert {
         "SeismicInversion_VelocitySection_0000.png",
         "SeismicInversion_VelocitySection_0000_lateralsmooth.png",
-        "SeismicInversion_PseudoSectionComparison_0000_M0.png",
-        "SeismicInversion_PseudoSectionComparison_0000_M0_wavelength.png",
+        "SeismicInversion_PseudoSectionComparison_0000_rayleigh_0.png",
+        "SeismicInversion_PseudoSectionComparison_0000_rayleigh_0_wavelength.png",
         "PetroInversion_Section_0000.png",
         "PetroInversion_Section_0000_lateralsmooth.png",
         # The line at a glance.
         "SeismicInversion_LineSummary_0000.png",
     } <= set(names)
     sections = names.index("SeismicInversion_VelocitySection_0000.png")
-    assert sections < names.index("SeismicInversion_PseudoSectionComparison_0000_M0.png")
+    assert sections < names.index("SeismicInversion_PseudoSectionComparison_0000_rayleigh_0.png")
     served = client.get(f"/quality/run_figure/{run}/{names[0]}")
     assert served.status_code == 200 and served.headers["content-type"] == "image/png"
     # Nothing else of the run's folder.
@@ -869,7 +873,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert all(0 <= one <= 100 for one in profile["interface_shares"])
     assert profile["max_half_space_depth"] == 5.0 and profile["max_depth"] > 0
     curve = card["curve"]
-    assert curve["label"] == "M0"
+    assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
     assert len(curve["observed_frequencies"]) == len(curve["observed_velocities"]) > 0
     assert len(curve["observed_velocity_stds"]) == len(curve["observed_frequencies"])
     assert len(curve["predicted_frequencies"]) == len(curve["predicted_velocities"]) > 0
@@ -1014,7 +1018,7 @@ def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
     assert answer.status_code == 409 and "upgrade_runs.py" in answer.json()["detail"]
     # The pick saved and recorded, the line not.
     picked = load_curves(OUTPUT_DIR / folder / "xmid_8.50")
-    assert [curve.mode.label for curve in picked] == ["M0"]
+    assert [curve.mode for curve in picked] == [0]
     assert [change.how for change in read_changes(OUTPUT_DIR / folder / "xmid_8.50")] == ["box"]
 
 
@@ -1044,7 +1048,7 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     column = card["column"]
     assert len(column["soils"]) == len(column["thicknesses_m"]) == len(column["ns"])
     assert column["water_table_m"] > 0
-    assert card["curve"]["label"] == "M0" and len(card["curve"]["predicted_frequencies"]) > 0
+    assert card["curve"]["mode"] == 0 and len(card["curve"]["predicted_frequencies"]) > 0
     # Its fit and its water table against sigpipe's soil limits.
     assert card["measures"] and card["status"] in ("pass", "note")
     sentence = next(text for text in _texts(card) if text.startswith("Soil column, top down: "))
@@ -1118,7 +1122,7 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
     config = {
         "folder": folder,
         "positions": [2.5],
-        "labels": ["M0"],
+        "modes": [0],
         "parameters": {"n_iterations": 1_500, "n_chains": 2},
         "n_workers": 1,
     }
@@ -1184,7 +1188,7 @@ def test_every_view_reads_what_was_saved_and_computes_nothing(
         f"/quality/petro/overview/{run}",
         f"/quality/petro/card/{run}/2.5",
         *(route.format(folder=run) for route in LINE_ROUTES),
-        f"/dispersion_image_labels/{run}",
+        f"/dispersion_image_modes/{run}",
         f"/dispersion_picks_by_position/{run}",
     ):
         assert client.get(path).status_code == 200, path
@@ -1217,7 +1221,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
         assert card["status"] == "none" and card["measures"] == [], stage
         assert card["no_report"] is True, stage
     assert cards["records"]["windows"] == ["xmid_2.50", "xmid_5.50", "xmid_8.50"]
-    assert _texts(cards["dispersion"])[0].startswith("M0 picked by hand: ")
+    assert _texts(cards["dispersion"])[0].startswith("rayleigh_0 picked by hand: ")
     assert cards["inversion"]["profile"] and cards["inversion"]["curve"]
     assert cards["petro"]["column"] and cards["petro"]["curve"]
 
@@ -1273,7 +1277,7 @@ def test_a_stopped_job_leaves_the_line_made_of_the_window_that_finished(
             config = {
                 "folder": folder,
                 "positions": [2.5, 5.5],
-                "labels": ["M0"],
+                "modes": [0],
                 "parameters": PARAMETERS,
                 "n_workers": 1,
             }
@@ -1290,7 +1294,7 @@ def test_a_pick_saves_the_line_before_its_answer(run: str) -> None:
     folder = _copy(run, "picked")
     run_folder = OUTPUT_DIR / folder
 
-    # M0 picked in the window not inverted.
+    # Mode 0 picked in the window not inverted.
     assert client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX).status_code == 200
 
     assert unsaved(run_folder) == ()
@@ -1383,13 +1387,13 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
 def test_a_line_with_one_window_left_needs_two_and_is_saved(run: str) -> None:
     folder = _copy(run, "one-left")
 
-    # M0 picked again in 5.5: its inversion and soil column set aside, the line saved again.
+    # Mode 0 picked again in 5.5: its inversion and soil column set aside, the line saved again.
     assert client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=BOX).status_code == 200
 
     for path, sentence in (
         (f"/inversion/velocity_section/{folder}", "Needs 2 inverted windows."),
         (
-            f"/inversion/pseudo_section_comparison/{folder}/M0",
+            f"/inversion/pseudo_section_comparison/{folder}/0",
             "Needs 2 windows with a pick and a model.",
         ),
         (f"/petro_inversion/section/{folder}", "Needs 2 windows with a soil column."),

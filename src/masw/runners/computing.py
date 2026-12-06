@@ -11,9 +11,13 @@ from pathlib import Path
 from masw.io.paths import OUTPUT_DIR, PACKAGES, workspace
 from masw.models.processing import ProcessingRequest
 from sigpipe.dataio.run import WindowOutcome
+from sigpipe.objects.dispersion import WaveType
 from sigpipe.runs import run_processing
 
 logger = logging.getLogger(__name__)
+
+# The waves PAC's lines are of, its images' and curves': Rayleigh waves.
+WAVE_TYPE: WaveType = "rayleigh"
 
 ProgressCallback = Callable[[int, int, "WindowError | None"], None]
 
@@ -44,6 +48,7 @@ def run_compute(
         request.mode,
         request.overrides,
         workspace(request.workers),
+        wave_type=WAVE_TYPE,
         on_progress=None
         if on_progress is None
         else lambda done, total: on_progress(done, total, None),

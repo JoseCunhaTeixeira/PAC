@@ -20,7 +20,7 @@ export interface RailCell {
   /** Its parts said apart, top down (a window's image, its curve): a band each. */
   parts?: RailTone[];
   /** The modes picked in it: how many, written in its curve's band when more than one. */
-  modes?: string[];
+  modes?: number[];
 }
 
 /** What the rail's colours mean: groups of swatches, a titled group outlined (a window's

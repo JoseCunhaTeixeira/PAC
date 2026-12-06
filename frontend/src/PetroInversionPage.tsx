@@ -28,17 +28,10 @@ import { RunPanel } from "./components/RunPanel";
 import { runningJob } from "./components/jobs";
 import { useStoredState } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
+import { modeName, WAVE_TYPE } from "./components/modes";
 
 // Petrophysical inversion: the fundamental mode's curves, a Silex model, then the run. Its
 // results are read in Visualization.
-
-// Picking labels aren't tied to a wave-type letter in this app (e.g. "M0",
-// "L0", "R0" are all used) -- a pick counts as the fundamental mode when its
-// trailing digits parse to mode number 0, regardless of the letter prefix.
-function isFundamentalModeLabel(label: string): boolean {
-  const match = /(\d+)$/.exec(label);
-  return match !== null && Number(match[1]) === 0;
-}
 
 // A value, or how to change the previous one.
 type Update<T> = T | ((previous: T) => T);
@@ -66,7 +59,7 @@ export default function PetroInversionPage() {
   }, [setFolder]);
   const [xmids, setXmids] = useState<number[]>([]);
   const [positionPicks, setPositionPicks] = useState<
-    { xmid: number; labels: string[] }[]
+    { xmid: number; modes: number[] }[]
   >([]);
   // Each run's positions, the model and the workers, kept when the page is left.
   const [selections, setSelections] = useStoredState<Record<string, number[]>>(
@@ -133,7 +126,7 @@ export default function PetroInversionPage() {
     fetch(
       `${API}/dispersion_picks_by_position/${encodeURIComponent(folderName)}`,
     )
-      .then((res) => json<{ xmid: number; labels: string[] }[]>(res))
+      .then((res) => json<{ xmid: number; modes: number[] }[]>(res))
       .then(setPositionPicks)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
@@ -152,7 +145,7 @@ export default function PetroInversionPage() {
 
   const eligible = xmids.filter((xmid) => {
     const picks = positionPicks.find((one) => one.xmid === xmid);
-    return !!picks && picks.labels.some(isFundamentalModeLabel);
+    return !!picks && picks.modes.includes(0);
   });
   const selectedXmids = eligible.filter((xmid) => selectedPositions[xmid]);
   const maxWorkers =
@@ -203,7 +196,7 @@ export default function PetroInversionPage() {
       {error && <Callout tone="error">{error}</Callout>}
       {folder && !loadingPicks && eligible.length === 0 && (
         <Callout tone="warn" title="No fundamental mode picked in this run">
-          <Link to="/dispersion_picking">Pick M0 first.</Link>
+          <Link to="/dispersion_picking">Pick {modeName(WAVE_TYPE, 0)} first.</Link>
         </Callout>
       )}
 
@@ -213,7 +206,7 @@ export default function PetroInversionPage() {
             <Card
               step={1}
               title="Curves to invert"
-              hint="Fundamental-mode curves (M0, R0…) only."
+              hint={`Fundamental-mode curves (${modeName(WAVE_TYPE, 0)}) only.`}
               aside={
                 <RailLegend
                   groups={[

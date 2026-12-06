@@ -13,6 +13,7 @@ import { Normalization, SavedSpectrum } from "./RecordsPanel";
 import { runFigures, useRunFigures } from "./runFigures";
 import type { Card as WindowCard, Overview, WindowSources } from "./types";
 import { PickedSection } from "./PickedSection";
+import type { ModeCount } from "../modes";
 import { Empty, PlotHead, SavedFigures, Skeleton } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson, useShownUnit } from "./useJson";
@@ -20,7 +21,7 @@ import { useTheme } from "../../theme";
 
 // The dispersion stage: the selected window's card (the shots its image stacks, its image and
 // picks against their limits), its image with the picks on it, and along the line, the pseudo-section
-// of each mode's picked curves (M0, M1…), as the picking page shows them.
+// of each mode's picked curves (rayleigh_0, rayleigh_1…), as the picking page shows them.
 
 const at = (folder: string) => encodeURIComponent(folder);
 
@@ -180,8 +181,8 @@ export function DispersionPanel({
   const shown = card.shown;
   // The image's own zoom, back to the whole image with the next window's.
   const imaged = useShownUnit(xmid, image.loading);
-  const labels = useJson<Record<string, number>>(`${API}/dispersion_image_labels/${at(folder)}`);
-  const modes = Object.entries(labels.data ?? {});
+  const counts = useJson<ModeCount[]>(`${API}/dispersion_image_modes/${at(folder)}`);
+  const modes = counts.data ?? [];
   const windows = overview?.cells.length ?? 0;
   const place = xmid !== null ? { xmid } : null;
   const figures = useRunFigures(folder, place);
@@ -257,12 +258,12 @@ export function DispersionPanel({
       >
         {modes.length > 0 ? (
           <div className="stack">
-            {modes.map(([label, count]) => (
+            {modes.map(({ mode, window_count }) => (
               <PickedSection
-                key={label}
+                key={mode}
                 folder={folder}
-                label={label}
-                count={count}
+                mode={mode}
+                count={window_count}
                 windows={windows}
                 axis={axis}
                 version={measured}
@@ -271,7 +272,7 @@ export function DispersionPanel({
               />
             ))}
           </div>
-        ) : labels.data || labels.error ? (
+        ) : counts.data || counts.error ? (
           <Empty>No curve picked.</Empty>
         ) : (
           <Skeleton height={300} />

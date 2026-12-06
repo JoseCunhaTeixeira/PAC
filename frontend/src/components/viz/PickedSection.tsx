@@ -10,7 +10,7 @@ import { useJson } from "./useJson";
  * else the run's Measure in their place (Visualization's). */
 export function PickedSection({
   folder,
-  label,
+  mode,
   count,
   windows,
   axis,
@@ -20,7 +20,7 @@ export function PickedSection({
   notSaved,
 }: {
   folder: string;
-  label: string;
+  mode: number;
   count: number;
   windows: number;
   axis: "frequency" | "wavelength";
@@ -31,13 +31,13 @@ export function PickedSection({
 }) {
   const section = useJson<PseudoSection>(
     count >= 2
-      ? `${API}/dispersion_pseudo_section/${encodeURIComponent(folder)}/${encodeURIComponent(label)}`
+      ? `${API}/dispersion_pseudo_section/${encodeURIComponent(folder)}/${mode}`
       : null,
     version,
   );
   return (
     <div>
-      <ModeHead label={label} count={count} total={windows} unit="windows" />
+      <ModeHead mode={mode} count={count} total={windows} unit="windows" />
       {count < 2 ? (
         <p className="faint">Needs 2 picked windows.</p>
       ) : section.data ? (

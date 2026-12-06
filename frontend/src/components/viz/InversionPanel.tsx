@@ -30,6 +30,7 @@ import {
   SmoothingSwitch,
 } from "./ui";
 import { nearestCell } from "./cells";
+import type { ModeCount } from "../modes";
 import { useJson } from "./useJson";
 
 // The seismic inversion stage: the display settings, the selected window's card (how deep its
@@ -359,8 +360,8 @@ export function InversionPanel({
           floor_elevations: sectioned.floor_elevations,
         }
       : undefined;
-  const labels = useJson<Record<string, number>>(`${API}/dispersion_image_labels/${at(folder)}`);
-  const modes = Object.keys(labels.data ?? {});
+  const counts = useJson<ModeCount[]>(`${API}/dispersion_image_modes/${at(folder)}`);
+  const modes = (counts.data ?? []).map(({ mode }) => mode);
   const saved = useRunFigures(folder);
   const modelLabel = MODEL_LABELS[model] ?? model;
   const inverted = done > 0;
@@ -576,11 +577,11 @@ export function InversionPanel({
               }
             >
               <div className="stack">
-                {modes.map((label) => (
+                {modes.map((mode) => (
                   <ComparedSection
-                    key={label}
+                    key={mode}
                     folder={folder}
-                    label={label}
+                    mode={mode}
                     axis={comparisonAxis}
                     windows={overview?.cells.length ?? 0}
                     measured={measured}
@@ -598,12 +599,12 @@ export function InversionPanel({
   );
 }
 
-/** One mode's picked curves against the model's along the line (M0, M1…), as the picking page
+/** One mode's picked curves against the model's along the line (rayleigh_0, rayleigh_1…), as the picking page
  * heads them: the windows holding both, as the line was saved, read again once the run is
  * `measured`. */
 function ComparedSection({
   folder,
-  label,
+  mode,
   axis,
   windows,
   measured,
@@ -611,7 +612,7 @@ function ComparedSection({
   onPick,
 }: {
   folder: string;
-  label: string;
+  mode: number;
   axis: "frequency" | "wavelength";
   windows: number;
   measured: number;
@@ -619,12 +620,12 @@ function ComparedSection({
   onPick: (position: number) => void;
 }) {
   const comparison = useJson<PseudoSectionComparisonData>(
-    `${API}/inversion/pseudo_section_comparison/${at(folder)}/${encodeURIComponent(label)}`,
+    `${API}/inversion/pseudo_section_comparison/${at(folder)}/${mode}`,
     measured,
   );
   return (
     <div>
-      <ModeHead label={label} count={comparison.data?.positions.length} total={windows} unit="windows" />
+      <ModeHead mode={mode} count={comparison.data?.positions.length} total={windows} unit="windows" />
       {comparison.data ? (
         <PseudoSectionComparisonCanvas
           comparison={comparison.data}
