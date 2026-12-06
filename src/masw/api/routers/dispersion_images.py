@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from masw.io import dispersion_images as io
 from masw.io.folders import get_output_folders, get_xmid_folders
+from masw.io.paths import FileUnreadable
 from sigpipe.algorithms.picking.dispersion.curve import (
     longest_reached_wavelength,
     min_resolvable_wavelength,
@@ -129,14 +130,14 @@ def _window(
     folder: str, xmid: float, change: Callable[[], object] | None = None
 ) -> DispersionImageOut:
     """The window's image and its curves as saved, once `change` (a pick, a deletion) has made
-    them; the errors as the page reads them: a run another program writes, or an image from an
+    them; the errors as the page reads them: a run another program writes, or a file from an
     earlier PAC, refused (409), no curve found (422), nothing there (404)."""
     try:
         if change is not None:
             change()
         image = io.load_dispersion_image(folder, xmid)
         return _to_image_out(image, io.window_curves(folder, xmid), io.picked_by(folder, xmid))
-    except (RunBusy, io.ImageUnreadable) as exc:
+    except (RunBusy, FileUnreadable) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except io.NoCurveFound as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

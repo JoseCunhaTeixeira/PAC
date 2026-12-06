@@ -2,14 +2,17 @@
 of it: its earlier attempts' archived results are set aside with sigpipe's `forget`. A curve
 changed in PAC keeps the window's picks, its history (sigpipe.dataio.run.origin tells whose each
 curve is now), and sets aside what was made of the older curve, which the new one makes wrong:
-the seismic inversion that inverted it and, the fundamental mode's, the soil column; the line is
-saved again (line_changed)."""
+the seismic inversion that inverted it and, the fundamental mode's, the soil column; once the
+change is recorded, the line is saved again (line_changed)."""
 
 import logging
 import threading
 from contextlib import AbstractContextManager
 from pathlib import Path
 
+from pydantic import ValidationError
+
+from masw.io.paths import FileUnreadable
 from sigpipe.dataio.inversion.files import predicted_path
 from sigpipe.dataio.run.history import Stage, forget
 from sigpipe.dataio.run.products import LineProduct
@@ -32,7 +35,8 @@ def curve_changed(window: Path, mode: Mode) -> tuple[Stage, ...]:
     """`window`'s curve of `mode` picked again or deleted in PAC (by hand, or by PAC's automatic
     picking): what was made of the older curve forgotten, the seismic inversion that inverted
     that mode and the soil column (made of the fundamental mode); the window's picks kept, its
-    history; the line saved again (line_changed). The stages forgotten."""
+    history. The stages forgotten; the caller saves the line once the change is recorded
+    (line_changed)."""
     run_folder, unit = window.parent, window.name
     later: list[Stage] = []
     if _inverted(window, mode):
@@ -41,7 +45,6 @@ def curve_changed(window: Path, mode: Mode) -> tuple[Stage, ...]:
     if mode.number == 0 and any(window.glob("PetroInversion_*")):
         forget(run_folder, unit, "petro_inversion", later=False)
         later.append("petro_inversion")
-    line_changed(run_folder)
     return tuple(later)
 
 
@@ -59,9 +62,13 @@ def writing(run_folder: Path) -> AbstractContextManager[None]:
 def line_changed(run_folder: Path) -> None:
     """Run `run_folder`'s line saved again where its windows changed (sigpipe's save_line), so a
     page's next read of it is current; its figures drawn from it in a thread, the answer not
-    waiting for them. A line that cannot be saved is logged: its pages say it is not saved."""
+    waiting for them. A window's file from an earlier PAC, which sigpipe does not read, raises
+    FileUnreadable; a line that cannot be saved otherwise is logged: its pages say it is not
+    saved."""
     try:
         saved = save_line(run_folder)
+    except ValidationError as exc:
+        raise FileUnreadable(f"A window's {exc.title} file") from exc
     except Exception:
         logger.exception("Could not save the line of %s", run_folder)
         return

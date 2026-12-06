@@ -13,8 +13,9 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from masw.io.paths import FileUnreadable
 from masw.io.quality.files import folder_path
 from masw.io.quality.view import (
     NOT_MEASURED,
@@ -35,7 +36,7 @@ from masw.io.quality.view import (
     warnings,
 )
 from sigpipe.algorithms.inversion.measuring import (
-    INTERFACE_DZ,
+    INTERFACE_DEPTH_STEP,
     BoundShare,
     InversionMeasures,
     ModelFit,
@@ -46,11 +47,12 @@ from sigpipe.algorithms.quality.model import ModelLimits, ModelReport, model_dep
 from sigpipe.dataio.inversion.files import (
     PARAMETERS_FILE,
     SAMPLES_FILE,
-    Spread,
+    DispersionSpread,
     WindowParameters,
+    load_dispersion_spread,
     load_parameters,
-    load_spread,
-    load_vs_spread,
+    load_shear_velocity_spread,
+    model_path,
 )
 from sigpipe.dataio.inversion.line import (
     DEFAULT_MODEL,
@@ -96,28 +98,29 @@ FIGURES: dict[FigureName, str] = {
 }
 
 
-class VsProfile(BaseModel):
-    """A window's model against depth, for the profile plot: Vs by layer, the kept models'
-    spread (their 10th and 90th percentiles, as the curve's), how deep the models go and how
-    deep the data inform them."""
+class ShearVelocityProfile(BaseModel):
+    """A window's model against depth, for the profile plot: its shear velocities by layer, the
+    kept models' spread (their 10th and 90th percentiles, as the curve's), how deep the models go
+    and how deep the data inform them."""
 
     model_config = ConfigDict(frozen=True)
 
     model: ModelName
-    tops: tuple[float, ...]  # m, each layer's top, the half-space's last
-    vs: tuple[float, ...]  # m/s
+    top_depths: tuple[float, ...]  # m, each layer's top, the half-space's last
+    shear_velocities: tuple[float, ...]  # m/s
     spread_depths: tuple[float, ...] = ()  # m; none without the kept models
-    spread_low: tuple[float, ...] = ()  # m/s, their 10th percentile at each depth
-    spread_high: tuple[float, ...] = ()  # m/s, their 90th
+    spread_low_shear_velocities: tuple[float, ...] = ()  # m/s, their 10th percentile at each depth
+    spread_high_shear_velocities: tuple[float, ...] = ()  # m/s, their 90th
     # %, their relative uncertainty at each depth, U = (P90 - P10) / (2 P50)
-    uncertainty: tuple[float, ...] = ()
-    # %, per `interface_dz` (m) from the surface down: the share of the kept models placing a
-    # layer boundary there
-    interfaces: tuple[float, ...] = ()
-    interface_dz: float = INTERFACE_DZ
-    bottom: float  # m, the bottom of the models sigpipe builds
-    informed: float | None  # m, how deep the data inform them; None: to the bottom, or unknown
-    deepest_top: float  # m, the deepest the half-space's top could be (the prior's)
+    shear_velocity_uncertainties: tuple[float, ...] = ()
+    # %, per `interface_depth_step` (m) from the surface down: the share of the kept models
+    # placing a layer boundary there
+    interface_shares: tuple[float, ...] = ()
+    interface_depth_step: float = INTERFACE_DEPTH_STEP
+    max_depth: float  # m, the bottom of the models sigpipe builds
+    # m, how deep the data inform them; None: to the bottom, or unknown
+    informed_depth: float | None
+    max_half_space_depth: float  # m, the deepest the half-space's top could be (the prior's)
 
 
 class FitCurve(BaseModel):
@@ -179,7 +182,7 @@ class InversionCard(Card):
     # layered median's.
     fits: tuple[ModelFit, ...]
     at_bounds: tuple[BoundShare, ...]  # the most piled first
-    profile: VsProfile | None
+    profile: ShearVelocityProfile | None
     curve: FitCurve | None
     figures: tuple[FigureName, ...]  # the figures the inversion saved
 
@@ -527,60 +530,73 @@ def _fixed(parameters: InversionParameters) -> str:
 
 def _profile(
     window: Path, model: ModelName, parameters: InversionParameters, measures: InversionMeasures
-) -> VsProfile | None:
-    velocity = window_model(window, model)
+) -> ShearVelocityProfile | None:
+    try:
+        velocity = window_model(window, model)
+    except ValidationError as exc:
+        raise FileUnreadable(f"{window.name}/{model_path(window, model).name}") from exc
     if velocity is None:
         return None
-    tops = np.concatenate(([0.0], np.cumsum(velocity.thickness)[:-1]))
-    vs = velocity.vs
-    stride = max(1, -(-tops.size // PROFILE_POINTS))
-    keep = np.unique(np.concatenate((np.arange(0, tops.size, stride), [tops.size - 1])))
-    depths, low, high, uncertain = _models_spread(window)
-    return VsProfile(
+    top_depths = np.concatenate(([0.0], np.cumsum(velocity.thicknesses)[:-1]))
+    stride = max(1, -(-top_depths.size // PROFILE_POINTS))
+    keep = np.unique(np.concatenate((np.arange(0, top_depths.size, stride), [top_depths.size - 1])))
+    depths, lows, highs, uncertainties = _models_spread(window)
+    return ShearVelocityProfile(
         model=model,
-        tops=tuple(round(float(value), 3) for value in tops[keep]),
-        vs=tuple(round(float(value), 1) for value in vs[keep]),
+        top_depths=tuple(round(float(value), 3) for value in top_depths[keep]),
+        shear_velocities=tuple(round(float(value), 1) for value in velocity.shear_velocities[keep]),
         spread_depths=tuple(round(float(value), 3) for value in depths),
-        spread_low=tuple(round(float(value), 1) for value in low),
-        spread_high=tuple(round(float(value), 1) for value in high),
-        uncertainty=tuple(round(100 * float(value), 1) for value in uncertain),
-        interfaces=tuple(round(100 * share, 1) for share in measures.interfaces),
-        bottom=measures.depth_max_m,
-        informed=measures.useful_depth_m if informed_depth(measures) is not None else None,
-        deepest_top=model_depth(parameters),
+        spread_low_shear_velocities=tuple(round(float(value), 1) for value in lows),
+        spread_high_shear_velocities=tuple(round(float(value), 1) for value in highs),
+        shear_velocity_uncertainties=tuple(round(100 * float(value), 1) for value in uncertainties),
+        interface_shares=tuple(round(100 * share, 1) for share in measures.interfaces),
+        max_depth=measures.depth_max_m,
+        informed_depth=measures.useful_depth_m if informed_depth(measures) is not None else None,
+        max_half_space_depth=model_depth(parameters),
     )
 
 
 def _models_spread(window: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """The kept models' Vs at PROFILE_POINTS depths at most (the band saved with the inversion),
-    as their 10th and 90th percentiles (the curve's band's) and their relative uncertainty U:
-    depths, low, high, U; empty without the band (an inversion saved before it was)."""
-    spread = load_vs_spread(window)
+    """The kept models' shear velocities at PROFILE_POINTS depths at most (the band saved with
+    the inversion), as their 10th and 90th percentiles (the curve's band's) and their relative
+    uncertainty U: depths, lows, highs, U; empty without the band (an inversion saved before it
+    was)."""
+    spread = load_shear_velocity_spread(window)
     if spread is None:
         empty = np.zeros(0)
         return empty, empty, empty, empty
     keep = np.arange(0, spread.depths.size, max(1, -(-spread.depths.size // PROFILE_POINTS)))
-    return spread.depths[keep], spread.low[keep], spread.high[keep], spread.uncertainty()[keep]
+    return (
+        spread.depths[keep],
+        spread.low_shear_velocities[keep],
+        spread.high_shear_velocities[keep],
+        spread.uncertainties()[keep],
+    )
 
 
 def _curve(window: Path, model: ModelName) -> FitCurve | None:
     observed = picked_curve(window)
     if observed is None:
         return None
-    spread = load_spread(window).get(observed.mode.label)
+    spread = load_dispersion_spread(window).get(observed.mode.label)
     return fit_curve(observed, predicted_curve(window, observed, model), spread)
 
 
 def fit_curve(
-    observed: DispersionCurve, predicted: DispersionCurve | None, spread: Spread | None = None
+    observed: DispersionCurve,
+    predicted: DispersionCurve | None,
+    spread: DispersionSpread | None = None,
 ) -> FitCurve:
     """The picked curve and the one a model gives back, for the fit plot, with the kept models'
     spread around it when saved (where some models have the mode)."""
     stds = observed.velocity_stds
     band: tuple[tuple[float, ...], ...] = ((), (), ())
     if spread is not None:
-        known = np.isfinite(spread.low) & np.isfinite(spread.high)
-        band = tuple(_rounded(values[known]) for values in (spread.fs, spread.low, spread.high))
+        known = np.isfinite(spread.low_velocities) & np.isfinite(spread.high_velocities)
+        band = tuple(
+            _rounded(values[known])
+            for values in (spread.frequencies, spread.low_velocities, spread.high_velocities)
+        )
     return FitCurve(
         label=observed.mode.label,
         observed_frequencies=_rounded(observed.frequencies),

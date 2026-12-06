@@ -373,23 +373,26 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     assert _inverted(run, "inversion") == [True, True, False]
     section = client.get(f"/inversion/velocity_section/{run}").json()
     assert section["positions"] == [2.5, 5.5]
-    assert all(100 <= vs <= 400 for row in section["vs_grid"] for vs in row if vs is not None)
+    shear_velocities = section["shear_velocities"]
+    assert all(100 <= one <= 400 for row in shear_velocities for one in row if one is not None)
     # Each window's column: how deep its data inform its model, of the depth modelled, as
     # sigpipe measured it (its report, beside the model).
-    assert [one["x"] for one in section["windows"]] == [2.5, 5.5]
-    assert all(0 <= one["informed"] <= one["depth"] for one in section["windows"])
+    assert [one["position"] for one in section["windows"]] == [2.5, 5.5]
+    assert all(0 <= one["informed_depth"] <= one["max_depth"] for one in section["windows"])
     assert (output_folder(run) / "xmid_2.50" / "SeismicInversion_Report_0000.json").exists()
-    assert len(section["informed_levels"]) == len(section["positions"])
+    assert len(section["informed_elevations"]) == len(section["positions"])
     # The kept models' relative uncertainty of Vs, % (the depth informed read from it), and
     # where they put interfaces (the job counted them).
-    uncertain = [one for row in section["vs_uncertainty_grid"] for one in row if one is not None]
+    uncertain = [
+        one for row in section["shear_velocity_uncertainties"] for one in row if one is not None
+    ]
     assert uncertain and all(0 <= one < 500 for one in uncertain)
-    shares = [one for row in section["interface_grid"] for one in row if one is not None]
+    shares = [one for row in section["interface_shares"] for one in row if one is not None]
     assert shares and all(0 <= one <= 100 for one in shares)
     smoothed = client.get(f"/inversion/velocity_section/{run}", params={"lateral_smoothing": True})
     assert smoothed.status_code == 200
     # Smoothed as the section: a level per column of its finer grid.
-    assert len(smoothed.json()["informed_levels"]) == len(smoothed.json()["positions"]) > 2
+    assert len(smoothed.json()["informed_elevations"]) == len(smoothed.json()["positions"]) > 2
     # The picked curves against the models' where both are: the two windows inverted.
     comparison = client.get(f"/inversion/pseudo_section_comparison/{run}/M0").json()
     assert comparison["positions"] == [2.5, 5.5]
@@ -493,11 +496,17 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     assert _inverted(run, "petro") == [True, True, False]
     section = client.get(f"/petro_inversion/section/{run}").json()
     # The soil grid's own fields (sigpipe's PetroGrid).
-    assert set(section) == {"positions", "elevations", "soil", "n", "water_table"}
+    assert set(section) == {
+        "positions",
+        "elevations",
+        "soil_names",
+        "coordination_numbers",
+        "water_table_elevations",
+    }
     assert section["positions"] == [2.5, 5.5]
-    soils = {soil for row in section["soil"] for soil in row if soil is not None}
+    soils = {soil for row in section["soil_names"] for soil in row if soil is not None}
     assert soils and soils <= {"clay", "loam", "silt", "sand"}
-    for quantity in ("shear_modulus_section", "vs_section"):
+    for quantity in ("shear_modulus_section", "shear_velocity_section"):
         grid = client.get(f"/petro_inversion/{quantity}/{run}").json()
         assert grid["positions"] == [2.5, 5.5]
         assert any(value is not None for row in grid["values"] for value in row)
@@ -506,9 +515,9 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
         f"/petro_inversion/section/{run}", params={"lateral_smoothing": True}
     ).json()
     assert smoothed["positions"][0] == 2.5 and smoothed["positions"][-1] == 5.5
-    assert len(smoothed["positions"]) == len(smoothed["soil"]) > 2
-    assert {soil for row in smoothed["soil"] for soil in row if soil is not None} <= soils
-    for quantity in ("shear_modulus_section", "vs_section"):
+    assert len(smoothed["positions"]) == len(smoothed["soil_names"]) > 2
+    assert {soil for row in smoothed["soil_names"] for soil in row if soil is not None} <= soils
+    for quantity in ("shear_modulus_section", "shear_velocity_section"):
         grid = client.get(
             f"/petro_inversion/{quantity}/{run}", params={"lateral_smoothing": True}
         ).json()

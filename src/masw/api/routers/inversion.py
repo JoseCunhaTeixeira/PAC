@@ -35,25 +35,27 @@ class SectionWindowOut(BaseModel):
     """A window's column: its middle, its ground's elevation, how deep its model reaches and
     how deep its data inform it (m; None: not measured)."""
 
-    x: float
-    top: float
-    depth: float
-    informed: float | None
+    position: float
+    ground_elevation: float
+    max_depth: float
+    informed_depth: float | None
 
 
 class VelocitySectionOut(BaseModel):
+    """sigpipe's LineSection in JSON: a cell outside a column None."""
+
     positions: list[float]
     elevations: list[float]
-    vs_grid: list[list[float | None]]
-    # The kept models' relative uncertainty of Vs, U = (P90 - P10) / (2 P50), %: the depth
-    # informed read from it.
-    vs_uncertainty_grid: list[list[float | None]]
+    shear_velocities: list[list[float | None]]
+    # The kept models' relative uncertainty of their shear velocities, U = (P90 - P10) /
+    # (2 P50), %: the depth informed read from it.
+    shear_velocity_uncertainties: list[list[float | None]]
     # The share of the kept models with an interface, % (None: not known).
-    interface_grid: list[list[float | None]]
-    floors: list[float]  # per column, the elevation its models end at
+    interface_shares: list[list[float | None]]
+    floor_elevations: list[float]  # per column, the elevation its models end at
     windows: list[SectionWindowOut]
     # Per column: the elevation down to which the data inform it (None: not known).
-    informed_levels: list[float | None]
+    informed_elevations: list[float | None]
 
 
 class PseudoSectionComparisonOut(BaseModel):
@@ -129,15 +131,20 @@ def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> Veloci
     return VelocitySectionOut(
         positions=rounded(grid.positions, 3),
         elevations=rounded(grid.elevations, 3),
-        vs_grid=nan_to_none(grid.vs, 1),
-        vs_uncertainty_grid=nan_to_none(100 * section.uncertainty, 1),
-        interface_grid=nan_to_none(100 * section.interfaces, 1),
-        floors=rounded(grid.floor, 3),
+        shear_velocities=nan_to_none(grid.shear_velocities, 1),
+        shear_velocity_uncertainties=nan_to_none(100 * section.shear_velocity_uncertainties, 1),
+        interface_shares=nan_to_none(100 * section.interface_shares, 1),
+        floor_elevations=rounded(grid.floor_elevations, 3),
         windows=[
-            SectionWindowOut(x=one.x, top=one.top, depth=one.depth, informed=one.informed)
+            SectionWindowOut(
+                position=one.position,
+                ground_elevation=one.ground_elevation,
+                max_depth=one.max_depth,
+                informed_depth=one.informed_depth,
+            )
             for one in section.windows
         ],
-        informed_levels=nan_to_none(section.levels[None, :], 3)[0],
+        informed_elevations=nan_to_none(section.informed_elevations[None, :], 3)[0],
     )
 
 

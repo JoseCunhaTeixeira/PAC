@@ -223,23 +223,23 @@ export interface BoundShare {
   share: number;
 }
 
-export interface VsProfile {
+export interface ShearVelocityProfile {
   model: ModelName;
-  tops: number[];
-  vs: number[];
+  top_depths: number[];
+  shear_velocities: number[];
   // The kept models' 10th and 90th percentiles at each depth (none without them), and their
   // relative uncertainty U = (P90 - P10) / (2 P50) (%).
   spread_depths: number[];
-  spread_low: number[];
-  spread_high: number[];
-  uncertainty: number[];
-  // %, per `interface_dz` m from the surface down: the share of the kept models placing a layer
-  // boundary there.
-  interfaces: number[];
-  interface_dz: number;
-  bottom: number;
-  informed: number | null;
-  deepest_top: number;
+  spread_low_shear_velocities: number[];
+  spread_high_shear_velocities: number[];
+  shear_velocity_uncertainties: number[];
+  // %, per `interface_depth_step` m from the surface down: the share of the kept models placing
+  // a layer boundary there.
+  interface_shares: number[];
+  interface_depth_step: number;
+  max_depth: number;
+  informed_depth: number | null;
+  max_half_space_depth: number;
 }
 
 export interface FitCurve {
@@ -288,7 +288,7 @@ export interface InversionCard extends Card {
   convergence: Convergence[];
   fits: ModelFit[];
   at_bounds: BoundShare[];
-  profile: VsProfile | null;
+  profile: ShearVelocityProfile | null;
   curve: FitCurve | null;
   figures: FigureName[];
 }

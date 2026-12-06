@@ -20,9 +20,9 @@ class PetroSectionOut(BaseModel):
 
     positions: list[float]
     elevations: list[float]
-    soil: list[list[str | None]]
-    n: list[list[float | None]]
-    water_table: list[float]
+    soil_names: list[list[str | None]]
+    coordination_numbers: list[list[float | None]]
+    water_table_elevations: list[float]
 
 
 class ContinuousSectionOut(BaseModel):
@@ -50,10 +50,10 @@ def get_petro_section(folder: str, lateral_smoothing: bool = False) -> PetroSect
     return PetroSectionOut(
         positions=section.positions.tolist(),
         elevations=section.elevations.tolist(),
-        # A cell outside a column: SoilType.NONE, whose name is "".
-        soil=[[str(s) or None for s in row] for row in section.soil],
-        n=nan_to_none(section.n),
-        water_table=section.water_table.tolist(),
+        # A cell outside a column has no soil: its name "".
+        soil_names=[[str(name) or None for name in row] for row in section.soil_names],
+        coordination_numbers=nan_to_none(section.coordination_numbers),
+        water_table_elevations=section.water_table_elevations.tolist(),
     )
 
 
@@ -62,9 +62,11 @@ def get_shear_modulus_section(folder: str, lateral_smoothing: bool = False) -> C
     return _rock_physics(folder, "shear_modulus", lateral_smoothing)  # GPa
 
 
-@router.get("/petro_inversion/vs_section/{folder:path}")
-def get_vs_section(folder: str, lateral_smoothing: bool = False) -> ContinuousSectionOut:
-    return _rock_physics(folder, "vs", lateral_smoothing)
+@router.get("/petro_inversion/shear_velocity_section/{folder:path}")
+def get_shear_velocity_section(
+    folder: str, lateral_smoothing: bool = False
+) -> ContinuousSectionOut:
+    return _rock_physics(folder, "shear_velocity", lateral_smoothing)
 
 
 def _rock_physics(folder: str, quantity: Quantity, lateral_smoothing: bool) -> ContinuousSectionOut:

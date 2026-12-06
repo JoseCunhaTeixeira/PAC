@@ -50,7 +50,7 @@ from sigpipe.dataio.dispersion.picks import (
     pseudo_sections,
     save_curves,
 )
-from sigpipe.dataio.inversion.files import VS_SPREAD_FILE
+from sigpipe.dataio.inversion.files import SHEAR_VELOCITY_SPREAD_FILE
 from sigpipe.dataio.inversion.line import (
     comparison_grids,
     grids_of,
@@ -73,6 +73,7 @@ from sigpipe.dataio.petro_model.line import comparison_grids as petro_comparison
 from sigpipe.dataio.petro_model.measuring import measure_petro
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
+from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
@@ -110,7 +111,7 @@ LINE_ROUTES = (
     "/petro_inversion/section/{folder}",
     "/petro_inversion/section/{folder}?lateral_smoothing=true",
     "/petro_inversion/shear_modulus_section/{folder}",
-    "/petro_inversion/vs_section/{folder}?lateral_smoothing=true",
+    "/petro_inversion/shear_velocity_section/{folder}?lateral_smoothing=true",
     "/petro_inversion/pseudo_section_comparison/{folder}",
 )
 # sigpipe's measures and the line's builders: a view calling one computes what sigpipe saved.
@@ -727,7 +728,7 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     }
     older = json.dumps(measured)
     path.write_text(older, encoding="utf-8")
-    (window / VS_SPREAD_FILE).unlink()
+    (window / SHEAR_VELOCITY_SPREAD_FILE).unlink()
 
     card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
     # The line's section made of the inversion as it was: not saved until the line is saved
@@ -738,12 +739,13 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
 
     # Visualization only reads: none of them shown, none made.
     profile = card["profile"]
-    assert profile["informed"] is None and profile["interfaces"] == []
-    assert profile["spread_depths"] == [] and profile["uncertainty"] == []
+    assert profile["informed_depth"] is None and profile["interface_shares"] == []
+    assert profile["spread_depths"] == [] and profile["shear_velocity_uncertainties"] == []
     assert not any(text.startswith("The data inform") for text in _texts(card))
-    column = next(one for one in section["windows"] if one["x"] == 5.5)
-    assert column["informed"] is None
-    assert not (window / VS_SPREAD_FILE).exists() and path.read_text(encoding="utf-8") == older
+    column = next(one for one in section["windows"] if one["position"] == 5.5)
+    assert column["informed_depth"] is None
+    assert not (window / SHEAR_VELOCITY_SPREAD_FILE).exists()
+    assert path.read_text(encoding="utf-8") == older
 
 
 def test_the_figures_a_run_saved_are_listed_and_served_as_they_are(run: str) -> None:
@@ -833,27 +835,26 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert [(one["threshold"], one["unit"]) for one in acceptance] == [(None, "%")]
     profile = card["profile"]
     # The ensemble by default: each depth's median of the kept models; its fit named.
-    assert profile["model"] == "ensemble" and profile["tops"][0] == 0
+    assert profile["model"] == "ensemble" and profile["top_depths"][0] == 0
     assert any(
         text.startswith(("The median of the ensemble fits", "The median of the ensemble misfits"))
         for text in _texts(card)
     )
-    assert len(profile["tops"]) == len(profile["vs"]) <= 401
+    assert len(profile["top_depths"]) == len(profile["shear_velocities"]) <= 401
     # The kept models' 10th and 90th percentiles at each depth (sigpipe's band, every 5 cm), as
     # the curve's band.
     depths = profile["spread_depths"]
-    assert 0 < len(depths) == len(profile["spread_low"]) == len(profile["spread_high"]) <= 400
-    assert depths[0] == 0.025 and depths[-1] < profile["bottom"]
-    assert all(
-        low <= high for low, high in zip(profile["spread_low"], profile["spread_high"], strict=True)
-    )
+    lows, highs = profile["spread_low_shear_velocities"], profile["spread_high_shear_velocities"]
+    assert 0 < len(depths) == len(lows) == len(highs) <= 400
+    assert depths[0] == 0.025 and depths[-1] < profile["max_depth"]
+    assert all(low <= high for low, high in zip(lows, highs, strict=True))
     # Their relative uncertainty U at the same depths, %.
-    assert len(profile["uncertainty"]) == len(depths)
-    assert all(one >= 0 for one in profile["uncertainty"])
+    assert len(profile["shear_velocity_uncertainties"]) == len(depths)
+    assert all(one >= 0 for one in profile["shear_velocity_uncertainties"])
     # Where they place interfaces, % of them per 0.5 m from the surface down.
-    assert profile["interface_dz"] == 0.5 and profile["interfaces"]
-    assert all(0 <= one <= 100 for one in profile["interfaces"])
-    assert profile["deepest_top"] == 5.0 and profile["bottom"] > 0
+    assert profile["interface_depth_step"] == 0.5 and profile["interface_shares"]
+    assert all(0 <= one <= 100 for one in profile["interface_shares"])
+    assert profile["max_half_space_depth"] == 5.0 and profile["max_depth"] > 0
     curve = card["curve"]
     assert curve["label"] == "M0"
     assert len(curve["observed_frequencies"]) == len(curve["observed_velocities"]) > 0
@@ -898,6 +899,120 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     figure = client.get(f"/quality/inversion/figure/{run}/2.5/marginals")
     assert figure.status_code == 200 and figure.headers["content-type"] == "image/png"
     assert client.get(f"/quality/inversion/figure/{run}/2.5/stream").status_code == 422
+
+
+# The grounds as sigpipe names them: the sections' and the profile's answers; a window's model
+# from an earlier PAC named, not a server error.
+
+
+def test_the_velocity_section_answers_with_the_sections_names(run: str) -> None:
+    section = client.get(f"/inversion/velocity_section/{run}").json()
+
+    assert set(section) == {
+        "positions",
+        "elevations",
+        "shear_velocities",
+        "shear_velocity_uncertainties",
+        "interface_shares",
+        "floor_elevations",
+        "windows",
+        "informed_elevations",
+    }
+    assert {key for window in section["windows"] for key in window} == {
+        "position",
+        "ground_elevation",
+        "max_depth",
+        "informed_depth",
+    }
+
+
+def test_the_soil_section_answers_with_the_grids_names(run: str) -> None:
+    section = client.get(f"/petro_inversion/section/{run}").json()
+    shear_velocities = client.get(f"/petro_inversion/shear_velocity_section/{run}")
+
+    assert set(section) == {
+        "positions",
+        "elevations",
+        "soil_names",
+        "coordination_numbers",
+        "water_table_elevations",
+    }
+    assert shear_velocities.status_code == 200
+    assert set(shear_velocities.json()) == {"positions", "elevations", "values"}
+    assert client.get(f"/petro_inversion/vs_section/{run}").status_code == 404
+
+
+def test_the_profile_names_its_shear_velocities(run: str) -> None:
+    profile = client.get(f"/quality/inversion/card/{run}/2.5").json()["profile"]
+
+    assert set(profile) == {
+        "model",
+        "top_depths",
+        "shear_velocities",
+        "spread_depths",
+        "spread_low_shear_velocities",
+        "spread_high_shear_velocities",
+        "shear_velocity_uncertainties",
+        "interface_shares",
+        "interface_depth_step",
+        "max_depth",
+        "informed_depth",
+        "max_half_space_depth",
+    }
+
+
+# A seismic model's fields as an earlier PAC saved them.
+NAMES_BEFORE = {
+    "thicknesses": "thickness",
+    "shear_velocities": "vs",
+    "compressional_velocities": "vp",
+    "densities": "rho",
+    "shear_velocity_stds": "vs_std",
+}
+
+
+def _models_before(run: str, suffix: str) -> str:
+    """A copy of run `run` whose window at 2.5 m holds its models as an earlier PAC saved them."""
+    folder = _copy(run, suffix)
+    for path in (OUTPUT_DIR / folder / "xmid_2.50").glob("SeismicInversion_Model_0000_*.json"):
+        model = json.loads(path.read_text(encoding="utf-8"))
+        before = {NAMES_BEFORE.get(key, key): value for key, value in model.items()}
+        path.write_text(json.dumps(before), encoding="utf-8")
+    return folder
+
+
+def test_a_model_from_before_answers_409_naming_upgrade_runs(run: str) -> None:
+    folder = _models_before(run, "model-before")
+
+    answer = client.get(f"/quality/inversion/card/{folder}/2.5")
+
+    assert answer.status_code == 409
+    detail = answer.json()["detail"]
+    assert "xmid_2.50/SeismicInversion_Model_0000_ensemble.json" in detail
+    assert "upgrade_runs.py" in detail
+
+
+def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
+    folder = _models_before(run, "pick-before")
+
+    # A pick elsewhere on the line: the line saved again reads every window's models.
+    answer = client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX)
+
+    assert answer.status_code == 409 and "upgrade_runs.py" in answer.json()["detail"]
+    # The pick saved and recorded, the line not.
+    picked = load_curves(OUTPUT_DIR / folder / "xmid_8.50")
+    assert [curve.mode.label for curve in picked] == ["M0"]
+    assert [change.how for change in read_changes(OUTPUT_DIR / folder / "xmid_8.50")] == ["box"]
+
+
+def test_measuring_a_run_from_before_names_upgrade_runs(run: str) -> None:
+    folder = _models_before(run, "measure-before")
+
+    job = _wait(client.post(f"/quality/measure/{folder}").json())
+
+    assert job["state"] == "failed"
+    assert "A window's VelocityModel file does not read" in job["error"]
+    assert "upgrade_runs.py" in job["error"]
 
 
 def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> None:
@@ -1235,7 +1350,10 @@ def test_a_line_with_one_window_left_needs_two_and_is_saved(run: str) -> None:
             "Needs 2 windows with a pick and a model.",
         ),
         (f"/petro_inversion/section/{folder}", "Needs 2 windows with a soil column."),
-        (f"/petro_inversion/vs_section/{folder}", "Needs 2 windows with a soil column."),
+        (
+            f"/petro_inversion/shear_velocity_section/{folder}",
+            "Needs 2 windows with a soil column.",
+        ),
         (
             f"/petro_inversion/pseudo_section_comparison/{folder}",
             "Needs 2 windows with a pick and a soil column.",

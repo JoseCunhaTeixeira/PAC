@@ -10,9 +10,9 @@ import { drawMarker, useClick } from "./sectionPick";
 export interface PetroSectionData {
   positions: number[];
   elevations: number[];
-  soil: (string | null)[][];
-  n: (number | null)[][];
-  water_table: number[];
+  soil_names: (string | null)[][];
+  coordination_numbers: (number | null)[][];
+  water_table_elevations: number[];
 }
 
 // Fixed order/colors shared by every soil-type plot, matching sigpipe's
@@ -118,9 +118,9 @@ export function PetroSectionCanvas({
   const [z0, z1] = zoom.view.y;
 
   const nColors = useMemo(() => {
-    const values = section.n.flatMap((row) => row.filter((v): v is number => v !== null));
+    const values = section.coordination_numbers.flatMap((row) => row.filter((v): v is number => v !== null));
     return nValueColors(values);
-  }, [section.n]);
+  }, [section.coordination_numbers]);
 
   const hover = useMemo(() => {
     if (!hoverPos) return null;
@@ -151,8 +151,8 @@ export function PetroSectionCanvas({
 
     const value =
       panel === "soil"
-        ? `${section.soil[posIdx]?.[zIdx] ?? "—"}`
-        : `N ${nText(section.n[posIdx]?.[zIdx] ?? null)}`;
+        ? `${section.soil_names[posIdx]?.[zIdx] ?? "—"}`
+        : `N ${nText(section.coordination_numbers[posIdx]?.[zIdx] ?? null)}`;
 
     return {
       px: hoverPos.x * scale,
@@ -288,7 +288,7 @@ export function PetroSectionCanvas({
       for (let i = 0; i < np; i++) {
         const xLeft = xOf(cellEdges[i]);
         const xRight = xOf(cellEdges[i + 1]);
-        const y = yOf(section.water_table[i]);
+        const y = yOf(section.water_table_elevations[i]);
         ctx!.moveTo(xLeft, y);
         ctx!.lineTo(xRight, y);
       }
@@ -317,8 +317,10 @@ export function PetroSectionCanvas({
     const top1 = MT;
     const top2 = top1 + PLOT_H + PANEL_GAP;
 
-    drawWaterTable(drawCategoricalPanel(top1, section.soil, (s) => SOIL_COLORS[s] ?? "#999999"));
-    drawWaterTable(drawCategoricalPanel(top2, section.n, (n) => nColors[Math.round(n)] ?? "#999999"));
+    drawWaterTable(drawCategoricalPanel(top1, section.soil_names, (s) => SOIL_COLORS[s] ?? "#999999"));
+    drawWaterTable(
+      drawCategoricalPanel(top2, section.coordination_numbers, (n) => nColors[Math.round(n)] ?? "#999999"),
+    );
     if (marker !== undefined && marker >= x0 && marker <= x1) {
       for (const top of [top1, top2]) drawMarker(ctx, xOf(marker), top, top + PLOT_H);
     }

@@ -82,8 +82,8 @@ export function PetroPanel({
     line ? `${API}/petro_inversion/shear_modulus_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
-  const vs = useJson<Continuous>(
-    line ? `${API}/petro_inversion/vs_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
+  const shearVelocity = useJson<Continuous>(
+    line ? `${API}/petro_inversion/shear_velocity_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
   const comparison = useJson<PseudoSectionComparisonData>(
@@ -98,7 +98,7 @@ export function PetroPanel({
   // Smoothed or not, the last sections stay until the next are made.
   const soils = section.shown;
   const moduli = modulus.shown;
-  const velocities = vs.shown;
+  const shearVelocities = shearVelocity.shown;
 
   return (
     <>
@@ -178,7 +178,7 @@ export function PetroPanel({
             )}
             <SavedFigures figures={runFigures(folder, saved, "PetroInversion_Section")} />
           </Card>
-          {(moduli || velocities || failed(modulus) || failed(vs)) && (
+          {(moduli || shearVelocities || failed(modulus) || failed(shearVelocity)) && (
             <Card
               className="viz-section"
               icon={<LayersIcon size={17} />}
@@ -188,7 +188,7 @@ export function PetroPanel({
               aside={<SmoothingSwitch on={rockSmoothing} onChange={setRockSmoothing} />}
             >
               {failed(modulus) && <ErrorBox message={`Shear modulus not loaded: ${modulus.error}`} />}
-              {failed(vs) && <ErrorBox message={`Vs not loaded: ${vs.error}`} />}
+              {failed(shearVelocity) && <ErrorBox message={`Vs not loaded: ${shearVelocity.error}`} />}
               {moduli && (
                 <VelocitySectionCanvas
                   positions={moduli.positions}
@@ -203,11 +203,11 @@ export function PetroPanel({
                   onPick={pick}
                 />
               )}
-              {velocities && (
+              {shearVelocities && (
                 <VelocitySectionCanvas
-                  positions={velocities.positions}
-                  elevations={velocities.elevations}
-                  values={velocities.values}
+                  positions={shearVelocities.positions}
+                  elevations={shearVelocities.elevations}
+                  values={shearVelocities.values}
                   colorLabel="Vs (m/s)"
                   colormap={terrain}
                   height={180}

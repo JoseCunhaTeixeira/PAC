@@ -32,37 +32,37 @@ const DEFAULT_FORMAT_VALUE = (v: number) => v.toFixed(0);
 /** A window's column, for the depth its data inform: its middle, its ground's elevation, how
  * deep its model reaches and how deep the data inform it (m; null: not measured). */
 export interface InformedWindow {
-  x: number;
-  top: number;
-  depth: number;
-  informed: number | null;
+  position: number;
+  ground_elevation: number;
+  max_depth: number;
+  informed_depth: number | null;
 }
 
-/** The depth the data inform, over a section: `levels`, per column of its grid, the elevation
- * down to which they do (smoothed across positions as the section is; null: not known), and
- * `windows`, what each window's own measures say, for the hover. */
+/** The depth the data inform, over a section: `informed_elevations`, per column of its grid,
+ * the elevation down to which they do (smoothed across positions as the section is; null: not
+ * known), and `windows`, what each window's own measures say, for the hover. */
 export interface InformedOverlay {
-  levels: (number | null)[];
+  informed_elevations: (number | null)[];
   windows: InformedWindow[];
   // Per column, the elevation its models end at: the veil goes no deeper.
-  floors?: number[];
+  floor_elevations?: number[];
 }
 
 /** What the hover says of `one`'s depth informed; null: nothing measured. */
 function informedText(one: InformedWindow): string | null {
-  if (one.informed === null) return null;
+  if (one.informed_depth === null) return null;
   const metres = (value: number) => `${+value.toFixed(2)} m`;
-  if (one.informed >= one.depth - 1e-6) return `informed to ${metres(one.depth)} (its bottom)`;
-  return one.informed > 0 ? `informed to ${metres(one.informed)}` : "not informed";
+  if (one.informed_depth >= one.max_depth - 1e-6) return `informed to ${metres(one.max_depth)} (its bottom)`;
+  return one.informed_depth > 0 ? `informed to ${metres(one.informed_depth)}` : "not informed";
 }
 
-/** Below each column's level, the column veiled down to its floor (the section's `bottom`
- * without floors); a thin dashed line at that level, joined from column to column (`edges`,
- * the grid's columns). */
+/** Below each column's informed elevation, the column veiled down to its floor (the section's
+ * `bottom` without floor elevations); a thin dashed line at that elevation, joined from column
+ * to column (`edges`, the grid's columns). */
 function drawInformed(
   ctx: CanvasRenderingContext2D,
-  levels: (number | null)[],
-  floors: number[] | undefined,
+  informedElevations: (number | null)[],
+  floorElevations: number[] | undefined,
   edges: number[],
   xOf: (x: number) => number,
   yOf: (z: number) => number,
@@ -70,8 +70,8 @@ function drawInformed(
   colours: { veil: string; informed: string },
 ) {
   ctx.fillStyle = colours.veil;
-  levels.forEach((level, i) => {
-    const floor = floors?.[i] ?? bottom;
+  informedElevations.forEach((level, i) => {
+    const floor = floorElevations?.[i] ?? bottom;
     if (level === null || level <= floor) return;
     const xLeft = Math.round(xOf(edges[i]));
     const xRight = Math.round(xOf(edges[i + 1]));
@@ -80,7 +80,7 @@ function drawInformed(
   });
   ctx.beginPath();
   let drawing = false;
-  levels.forEach((level, i) => {
+  informedElevations.forEach((level, i) => {
     if (level === null) {
       drawing = false;
       return;
@@ -191,7 +191,7 @@ export function VelocitySectionCanvas({
     const value = values[posIdx]?.[zIdx] ?? null;
     const windows = informed?.windows ?? [];
     const column = windows.length
-      ? windows[nearestIndex(windows.map((one) => one.x), position)]
+      ? windows[nearestIndex(windows.map((one) => one.position), position)]
       : undefined;
     const said = column ? informedText(column) : null;
 
@@ -294,9 +294,9 @@ export function VelocitySectionCanvas({
       ctx.drawImage(off, 0, k0, 1, k1 - k0, xLeft, yTop, Math.max(1, xRight - xLeft), yBottom - yTop);
     }
     ctx.imageSmoothingEnabled = true;
-    // (A backend from before the levels sends none: nothing drawn.)
-    if (informed?.levels?.length === np) {
-      drawInformed(ctx, informed.levels, informed.floors, cellEdges, xOf, yOf, zMin, palette);
+    // (A backend from before the informed elevations sends none: nothing drawn.)
+    if (informed?.informed_elevations?.length === np) {
+      drawInformed(ctx, informed.informed_elevations, informed.floor_elevations, cellEdges, xOf, yOf, zMin, palette);
     }
     ctx.restore();
     if (marker !== undefined && marker >= x0 && marker <= x1) drawMarker(ctx, xOf(marker), MT, MT + PLOT_H);

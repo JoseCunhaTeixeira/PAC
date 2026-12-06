@@ -16,7 +16,7 @@ import {
 import { ChainLegend, ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
 import { DEPTH_INFORMED_TIP, MODEL_LABELS, num, parameterLabel, xmidOf } from "./format";
 import { UnitCard } from "./panel";
-import { CurveFitPlot, VsProfilePlot, type CurveAxis } from "./plots";
+import { CurveFitPlot, ShearVelocityProfilePlot, type CurveAxis } from "./plots";
 import type { Chains, InversionCard, ModelName, Overview } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
 import {
@@ -49,17 +49,17 @@ const MODEL: ModelName = "ensemble";
 interface VelocitySection {
   positions: number[];
   elevations: number[];
-  vs_grid: (number | null)[][];
-  // The kept models' relative uncertainty of Vs, U = (P90 - P10) / (2 P50), %: the depth
-  // informed read from it.
-  vs_uncertainty_grid: (number | null)[][];
+  shear_velocities: (number | null)[][];
+  // The kept models' relative uncertainty of their shear velocities, U = (P90 - P10) / (2 P50),
+  // %: the depth informed read from it.
+  shear_velocity_uncertainties: (number | null)[][];
   // The share of the kept models with an interface, % (null: not known).
-  interface_grid: (number | null)[][];
-  floors?: number[]; // per column, the elevation its models end at
+  interface_shares: (number | null)[][];
+  floor_elevations: number[]; // per column, the elevation its models end at
   // Each window's column, how deep its data inform it as its inversion measured.
   windows: InformedWindow[];
   // Per column: the elevation down to which the data inform it, smoothed as the section.
-  informed_levels: (number | null)[];
+  informed_elevations: (number | null)[];
 }
 
 /** The legend's swatch of the veil: the Vs colours seen through it. */
@@ -344,7 +344,11 @@ export function InversionPanel({
   const sectioned = section.shown;
   const overlay: InformedOverlay | undefined =
     informed && sectioned
-      ? { levels: sectioned.informed_levels, windows: sectioned.windows, floors: sectioned.floors }
+      ? {
+          informed_elevations: sectioned.informed_elevations,
+          windows: sectioned.windows,
+          floor_elevations: sectioned.floor_elevations,
+        }
       : undefined;
   const labels = useJson<Record<string, number>>(`${API}/dispersion_image_labels/${at(folder)}`);
   const modes = Object.keys(labels.data ?? {});
@@ -400,7 +404,11 @@ export function InversionPanel({
               >
                 {inversionCard?.inverted && (
                   <div className="viz-plots-2">
-                    {inversionCard.profile ? <VsProfilePlot profile={inversionCard.profile} /> : <Empty>No model saved.</Empty>}
+                    {inversionCard.profile ? (
+                      <ShearVelocityProfilePlot profile={inversionCard.profile} />
+                    ) : (
+                      <Empty>No model saved.</Empty>
+                    )}
                     {inversionCard.curve ? (
                       <div>
                         <CurveFitPlot
@@ -474,7 +482,7 @@ export function InversionPanel({
                 <VelocitySectionCanvas
                   positions={sectioned.positions}
                   elevations={sectioned.elevations}
-                  values={sectioned.vs_grid}
+                  values={sectioned.shear_velocities}
                   colorLabel="Vs (m/s)"
                   colormap={terrain}
                   height={200}
@@ -487,7 +495,7 @@ export function InversionPanel({
                 <VelocitySectionCanvas
                   positions={sectioned.positions}
                   elevations={sectioned.elevations}
-                  values={sectioned.vs_uncertainty_grid}
+                  values={sectioned.shear_velocity_uncertainties}
                   colorLabel="Vs uncertainty (%)"
                   colormap={afmhotR}
                   height={200}
@@ -496,11 +504,11 @@ export function InversionPanel({
                   onPick={pick}
                   informed={overlay}
                 />
-                {sectioned.interface_grid?.some((row) => row.some((value) => value !== null)) ? (
+                {sectioned.interface_shares.some((row) => row.some((value) => value !== null)) ? (
                   <VelocitySectionCanvas
                     positions={sectioned.positions}
                     elevations={sectioned.elevations}
-                    values={sectioned.interface_grid}
+                    values={sectioned.interface_shares}
                     colorLabel="Interfaces (%)"
                     colormap={interfaceColours}
                     colorRange={{ min: 0 }}
@@ -513,7 +521,7 @@ export function InversionPanel({
                 ) : (
                   <Empty>Interfaces: invert again to see them.</Empty>
                 )}
-                {overlay?.windows.some((one) => one.informed !== null) && (
+                {overlay?.windows.some((one) => one.informed_depth !== null) && (
                   <div className="viz-legend-inline">
                     <span style={{ color: colours.informed }} data-tip={DEPTH_INFORMED_TIP}>
                       <i className="dashed" style={{ borderTopWidth: 1 }} />

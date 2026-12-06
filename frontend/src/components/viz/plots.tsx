@@ -5,7 +5,7 @@ import type { Range } from "../useZoom";
 import { LinePlot, type PlotArea, type PlotRef, type PlotSeries } from "./LinePlot";
 import { DEPTH_INFORMED_TIP, MODEL_LABELS, num } from "./format";
 import { vizPalette } from "./palette";
-import type { FitCurve, SoilColumn, VsProfile } from "./types";
+import type { FitCurve, ShearVelocityProfile, SoilColumn } from "./types";
 import { PlotHead } from "./ui";
 
 // The plots of a selected window's card: its model's Vs against depth, with the depth its data
@@ -22,16 +22,21 @@ function steps(tops: number[], values: number[], bottom: number): [number, numbe
   return points;
 }
 
-export function VsProfilePlot({ profile }: { profile: VsProfile }) {
+export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityProfile }) {
   const palette = vizPalette(useTheme());
-  const bottom = Math.max(profile.bottom, profile.tops[profile.tops.length - 1] ?? 0);
-  const { spread_depths: depths, spread_low: low, spread_high: high, uncertainty } = profile;
-  const xs = [...low, ...high, ...profile.vs];
+  const bottom = Math.max(profile.max_depth, profile.top_depths[profile.top_depths.length - 1] ?? 0);
+  const {
+    spread_depths: depths,
+    spread_low_shear_velocities: low,
+    spread_high_shear_velocities: high,
+    shear_velocity_uncertainties: uncertainty,
+  } = profile;
+  const xs = [...low, ...high, ...profile.shear_velocities];
   const xLo = Math.min(...xs);
   const xHi = Math.max(...xs);
   // One zoom in depth for the profile and its uncertainty beside it, back to all of it with
   // another window.
-  const [depth, setDepth] = useState<{ key: VsProfile; y: Range | null }>({ key: profile, y: null });
+  const [depth, setDepth] = useState<{ key: ShearVelocityProfile; y: Range | null }>({ key: profile, y: null });
   const depthLink = {
     y: depth.key === profile ? depth.y : null,
     setY: (y: Range | null) => setDepth({ key: profile, y }),
@@ -50,7 +55,7 @@ export function VsProfilePlot({ profile }: { profile: VsProfile }) {
     : [];
   const refs: PlotRef[] = [];
   const veils: PlotArea[] = [];
-  const informed = profile.informed;
+  const informed = profile.informed_depth;
   if (informed !== null && informed < bottom) {
     // Below the depth the data inform, the kept models' Vs uncertainty over the limit.
     const veil = (lo: number, hi: number): PlotArea => ({
@@ -75,7 +80,7 @@ export function VsProfilePlot({ profile }: { profile: VsProfile }) {
     {
       label: MODEL_LABELS[profile.model] ?? profile.model,
       color: palette.series,
-      points: steps(profile.tops, profile.vs, bottom),
+      points: steps(profile.top_depths, profile.shear_velocities, bottom),
       width: 2.2,
     },
   ];
@@ -84,12 +89,12 @@ export function VsProfilePlot({ profile }: { profile: VsProfile }) {
   const uncertainMax = Math.max(10, ...uncertainty);
   const unlabelled = refs.map((ref) => ({ ...ref, label: "" }));
   const uncertaintyColour = palette.uncertainty;
-  // Where they place layer boundaries: the share of them per interface_dz, as steps.
-  const boundaries = profile.interfaces.flatMap((share, k): [number, number][] => [
-    [share, k * profile.interface_dz],
-    [share, (k + 1) * profile.interface_dz],
+  // Where they place layer boundaries: the share of them per interface_depth_step, as steps.
+  const boundaries = profile.interface_shares.flatMap((share, k): [number, number][] => [
+    [share, k * profile.interface_depth_step],
+    [share, (k + 1) * profile.interface_depth_step],
   ]);
-  const boundaryMax = Math.max(10, ...profile.interfaces);
+  const boundaryMax = Math.max(10, ...profile.interface_shares);
   const interfaceColour = palette.interfaces;
   return (
     <PlotBox>
@@ -173,7 +178,7 @@ export function VsProfilePlot({ profile }: { profile: VsProfile }) {
                 style={{ color: interfaceColour }}
                 data-tip={
                   "The share of the kept models placing a layer boundary in each " +
-                  `${profile.interface_dz} m\nA peak: where they agree one lies; low and flat: anywhere`
+                  `${profile.interface_depth_step} m\nA peak: where they agree one lies; low and flat: anywhere`
                 }
               >
                 <i />

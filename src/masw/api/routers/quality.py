@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 from masw.api.jobs import Job, job_manager
+from masw.io.paths import FileUnreadable
 from masw.io.quality import dispersion, figures, inversion, petro, records, runs, sources
 from masw.io.quality.files import folder_path
 from masw.io.quality.inversion import FigureName, InversionCard
@@ -25,9 +26,12 @@ router = APIRouter(tags=["quality"])
 
 
 def _found[T](read: Callable[[], T]) -> T:
-    """`read()`, a ValueError (no such run, window or record) as a 404."""
+    """`read()`, a file from an earlier PAC as a 409, a ValueError (no such run, window or
+    record) as a 404."""
     try:
         return read()
+    except FileUnreadable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

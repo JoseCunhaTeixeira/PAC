@@ -7,8 +7,8 @@ from pydantic import ValidationError
 
 from masw.io.changes import record_pick
 from masw.io.folders import get_xmid_folders
-from masw.io.history import curve_changed, writing
-from masw.io.paths import output_folder
+from masw.io.history import curve_changed, line_changed, writing
+from masw.io.paths import FileUnreadable, output_folder
 from masw.io.pick_origin import agent_picks, mode_origin, pick_origin
 from masw.io.quality.files import line_product
 from sigpipe.algorithms.picking.dispersion.curve import pick_curves
@@ -40,13 +40,8 @@ def xmid_folder(folder: str, xmid: float) -> Path:
     return output_folder(folder) / f"xmid_{xmid:.2f}"
 
 
-class ImageUnreadable(ValueError):
-    """A window's dispersion image whose file does not read: a run from an earlier PAC, which
-    upgrade_runs.py converts."""
-
-
 def load_dispersion_image(folder: str, xmid: float) -> DispersionImage:
-    """The window's dispersion image. Raises ValueError without one, ImageUnreadable when its
+    """The window's dispersion image. Raises ValueError without one, FileUnreadable when its
     file does not read."""
     window = xmid_folder(folder, xmid)
     if not (window / IMAGE_FILE).exists():
@@ -54,10 +49,7 @@ def load_dispersion_image(folder: str, xmid: float) -> DispersionImage:
     try:
         return load_image(window)
     except ValidationError as exc:
-        raise ImageUnreadable(
-            f"{window.name}/{IMAGE_FILE} does not read: a run from an earlier PAC, which "
-            "upgrade_runs.py converts"
-        ) from exc
+        raise FileUnreadable(f"{window.name}/{IMAGE_FILE}") from exc
 
 
 def window_curves(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
@@ -159,10 +151,12 @@ def _edited(
 ) -> None:
     """`window`'s curve of `mode` changed by hand (`how`, with `inputs`, giving `curve`; None:
     deleted; `aside`: where its curves before were set aside): said so, what was made of the
-    older curve forgotten (see masw.io.history), and the change recorded in its history."""
+    older curve forgotten (see masw.io.history), the change recorded in its history, then the
+    line saved again."""
     mark_edited(window, mode)
     later = curve_changed(window, mode)
     record_pick(window, how, mode, inputs, curve, aside, later)
+    line_changed(window.parent)
 
 
 def picked_by(folder: str, xmid: float) -> dict[str, Origin]:
@@ -245,4 +239,6 @@ def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
             later = curve_changed(window, mode)
             curve = next(one for one in curves if one.mode == mode)
             record_pick(window, "auto", mode, rules, curve, aside, later)
+        if saved:
+            line_changed(run_folder)
     return tuple(curve for curve in curves if curve.mode in saved)
