@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NoReturn
 
 import numpy as np
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from masw.api.main import app
 from masw.io.changes import record_pick
+from masw.io.dispersion_images import pick_box
 from masw.io.paths import OUTPUT_DIR
 from masw.io.quality.files import read_manifest
 from masw.io.quality.runs import processing_settings
@@ -36,15 +38,24 @@ from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.quality.soil import measure_soil
 from sigpipe.base import DispersionCurve, Mode
 from sigpipe.base.dispersion_curve import DispersionCurvesImage
-from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves, save_curves
+from sigpipe.dataio.dispersion.picks import (
+    CURVES_FILE,
+    PseudoSections,
+    load_curves,
+    pseudo_sections,
+    save_curves,
+)
 from sigpipe.dataio.inversion.files import VS_SPREAD_FILE
 from sigpipe.dataio.inversion.measuring import measure_inversion
+from sigpipe.dataio.petro_model.line import PetroComparison
 from sigpipe.dataio.petro_model.measuring import measure_petro
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.origin import mark_auto, mark_edited
+from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.signal_plotting import stream_spectra
+from sigpipe.runs.line import PRODUCTS, unsaved
 from sigpipe.transformers.composites import PREPROCESSED
 
 client = TestClient(app)
@@ -625,15 +636,16 @@ def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
 
 
 def test_an_inversion_newer_than_its_report_shows_none_of_it(run: str) -> None:
-    window = OUTPUT_DIR / run / "xmid_5.50"
+    folder = _copy(run, "older-report")
+    window = OUTPUT_DIR / folder / "xmid_5.50"
     path = window / "SeismicInversion_Report_0000.json"
     saved = path.read_text(encoding="utf-8")
     samples = window / "SeismicInversion_Samples_0000.npz"
     older = samples.stat().st_mtime_ns - 10**9
     os.utime(path, ns=(older, older))
 
-    overview = client.get(f"/quality/inversion/overview/{run}").json()
-    card = client.get(f"/quality/inversion/card/{run}/5.5").json()
+    overview = client.get(f"/quality/inversion/overview/{folder}").json()
+    card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
 
     cell = next(one for one in overview["cells"] if one["x"] == 5.5)
     assert (cell["status"], cell["hover"][-1]) == ("none", "Not measured")
@@ -641,16 +653,13 @@ def test_an_inversion_newer_than_its_report_shows_none_of_it(run: str) -> None:
     assert (
         path.read_text(encoding="utf-8") == saved and path.stat().st_mtime_ns == older
     )  # never measured here
-    path.write_text(saved, encoding="utf-8")
 
 
 def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> None:
-    window = OUTPUT_DIR / run / "xmid_5.50"
+    folder = _copy(run, "older-inversion")
+    window = OUTPUT_DIR / folder / "xmid_5.50"
     path = window / "SeismicInversion_Report_0000.json"
-    saved, band = (
-        path.read_text(encoding="utf-8"),
-        (window / VS_SPREAD_FILE).read_text(encoding="utf-8"),
-    )
+    saved = path.read_text(encoding="utf-8")
     # As an older inversion was measured: the depth read against a prior, neither the
     # interfaces nor the band of the models' Vs.
     measured = json.loads(saved)
@@ -663,8 +672,8 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     path.write_text(older, encoding="utf-8")
     (window / VS_SPREAD_FILE).unlink()
 
-    card = client.get(f"/quality/inversion/card/{run}/5.5").json()
-    section = client.get(f"/inversion/velocity_section/{run}").json()
+    card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
+    section = client.get(f"/inversion/velocity_section/{folder}").json()
 
     # Visualization only reads: none of them shown, none made.
     profile = card["profile"]
@@ -674,8 +683,6 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     column = next(one for one in section["windows"] if one["x"] == 5.5)
     assert column["informed"] is None
     assert not (window / VS_SPREAD_FILE).exists() and path.read_text(encoding="utf-8") == older
-    path.write_text(saved, encoding="utf-8")
-    (window / VS_SPREAD_FILE).write_text(band, encoding="utf-8")
 
 
 def test_the_figures_a_run_saved_are_listed_and_served_as_they_are(run: str) -> None:
@@ -1000,3 +1007,39 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
             client.get(f"/quality/{stage}/overview/{folder}").json()["summary"]
             == client.get(f"/quality/{stage}/overview/{run}").json()["summary"]
         ), stage
+
+
+def test_the_runs_jobs_leave_its_line_saved(run: str) -> None:
+    run_folder = OUTPUT_DIR / run
+    (model,) = client.get("/petro_inversion/models").json()
+
+    # Each of the line's products saved, made of its windows as they are.
+    assert unsaved(run_folder) == ()
+    assert all((run_folder / kind.FILE).exists() for kind in PRODUCTS)
+    comparison = load_product(run_folder, PetroComparison)
+    assert comparison is not None and comparison.silex_model == model
+
+
+def test_a_pick_saves_the_line_before_its_answer(run: str) -> None:
+    folder = _copy(run, "picked")
+    run_folder = OUTPUT_DIR / folder
+
+    # M0 picked in the window not inverted.
+    assert client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX).status_code == 200
+
+    assert unsaved(run_folder) == ()
+    sections = load_product(run_folder, PseudoSections)
+    assert sections is not None
+    assert sections.model_dump_json(exclude={"made_of"}) == pseudo_sections(
+        run_folder
+    ).model_dump_json(exclude={"made_of"})
+
+
+def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
+    folder = _copy(run, "two-picks")
+    box = {**BOX, "fmin": 12, "lbdmin": None, "lbdmax": None}
+
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda xmid: pick_box(folder, xmid, **box), (2.5, 8.5)))
+
+    assert unsaved(OUTPUT_DIR / folder) == ()

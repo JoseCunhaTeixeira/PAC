@@ -2,7 +2,8 @@
 of it: its earlier attempts' archived results are set aside with sigpipe's `forget`. A curve
 changed in PAC keeps the window's picks, its history (sigpipe.dataio.run.origin tells whose each
 curve is now), and sets aside what was made of the older curve, which the new one makes wrong:
-the seismic inversion that inverted it and, the fundamental mode's, the soil column."""
+the seismic inversion that inverted it and, the fundamental mode's, the soil column; the line is
+saved again (line_changed)."""
 
 import logging
 import threading
@@ -11,10 +12,10 @@ from pathlib import Path
 
 from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.dispersion.loading import load_dispersion_curves
-from sigpipe.dataio.dispersion.picks import pseudo_sections, save_picks_figures
 from sigpipe.dataio.run.history import Stage, forget
-from sigpipe.dataio.run.products import save_product
+from sigpipe.dataio.run.products import LineProduct
 from sigpipe.dataio.run.writing import RunBusy, run_lock
+from sigpipe.runs.line import save_line, save_line_figures
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ def curve_changed(window: Path, mode: Mode) -> tuple[Stage, ...]:
     """`window`'s curve of `mode` picked again or deleted in PAC (by hand, or by PAC's automatic
     picking): what was made of the older curve forgotten, the seismic inversion that inverted
     that mode and the soil column (made of the fundamental mode); the window's picks kept, its
-    history. The stages forgotten."""
+    history; the line saved again (line_changed). The stages forgotten."""
     run_folder, unit = window.parent, window.name
     later: list[Stage] = []
     if _inverted(window, mode):
@@ -40,12 +41,10 @@ def curve_changed(window: Path, mode: Mode) -> tuple[Stage, ...]:
     if mode.number == 0 and any(window.glob("PetroInversion_*")):
         forget(run_folder, unit, "petro_inversion", later=False)
         later.append("petro_inversion")
-    redraw_picks(run_folder)
+    line_changed(run_folder)
     return tuple(later)
 
 
-# One redraw of a run's picks figures at a time.
-_PICKS_FIGURES = threading.Lock()
 # How long a page waits for a run another program writes, before it is refused.
 WAIT_S = 5.0
 
@@ -57,26 +56,30 @@ def writing(run_folder: Path) -> AbstractContextManager[None]:
     return run_lock(run_folder, "PAC", shared=True, wait_s=WAIT_S)
 
 
-def redraw_picks(run_folder: Path) -> threading.Thread:
-    """The run's pseudo-sections of its picked curves saved again (sigpipe's pseudo_sections)
-    and their figures drawn from them (save_picks_figures), in a thread: the pick's answer does
-    not wait for them. Not while another program writes the run: it saves them itself."""
+def line_changed(run_folder: Path) -> None:
+    """Run `run_folder`'s line saved again where its windows changed (sigpipe's save_line), so a
+    page's next read of it is current; its figures drawn from it in a thread, the answer not
+    waiting for them. A line that cannot be saved is logged: its pages say it is not saved."""
+    try:
+        saved = save_line(run_folder)
+    except Exception:
+        logger.exception("Could not save the line of %s", run_folder)
+        return
+    if saved:
+        # Not a daemon: PAC's exit waits for the figures being drawn rather than cut them short.
+        threading.Thread(target=_draw, args=(run_folder, saved)).start()
 
-    def draw() -> None:
-        with _PICKS_FIGURES:
-            try:
-                with writing(run_folder):
-                    product = pseudo_sections(run_folder)
-                    save_product(run_folder, product)
-                    save_picks_figures(run_folder, product)
-            except RunBusy:
-                logger.info("The picks' figures of %s left to its writer", run_folder)
-            except Exception:
-                logger.exception("Could not draw the picks' figures of %s", run_folder)
 
-    thread = threading.Thread(target=draw, daemon=True)
-    thread.start()
-    return thread
+def _draw(run_folder: Path, kinds: tuple[type[LineProduct], ...]) -> None:
+    """The figures of the line's `kinds` drawn from them as saved (sigpipe's save_line_figures);
+    not while another program writes the run: it draws them itself."""
+    try:
+        with writing(run_folder):
+            save_line_figures(run_folder, kinds)
+    except RunBusy:
+        logger.info("The line's figures of %s left to its writer", run_folder)
+    except Exception:
+        logger.exception("Could not draw the line's figures of %s", run_folder)
 
 
 def _inverted(window: Path, mode: Mode) -> bool:

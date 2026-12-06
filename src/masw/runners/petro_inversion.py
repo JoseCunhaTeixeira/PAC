@@ -13,14 +13,8 @@ from masw.io.paths import output_folder
 from masw.io.quality.petro import CONFIG_FILE
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.computing import WindowError
-from sigpipe.dataio.petro_model.line import (
-    petro_comparison,
-    petro_sections,
-    save_petro_comparison,
-    save_petro_figures,
-)
-from sigpipe.dataio.run.products import save_product
 from sigpipe.runs import Stopped
+from sigpipe.runs.line import save_line, save_line_figures
 from sigpipe.runs.petro import PetroOutcome, invert_line_petro
 
 logger = logging.getLogger(__name__)
@@ -34,8 +28,9 @@ def run_petro_inversion(
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
     """sigpipe's petrophysical inversion of the selected positions (sigpipe.runs.petro), with
-    PAC's config and outcome files, then the line's sections. Stopped once `stop` is set: the
-    positions that finished kept, the others as they were, the sections left as they were. The
+    PAC's config and outcome files, then the line saved again with its figures (sigpipe's
+    save_line, with the job's model). Stopped once `stop` is set: the positions that finished
+    kept, the others as they were, the line left as it was. The
     job holds the run while it writes it, shared with PAC's pages (the assistant kept out
     meanwhile); one the assistant writes fails the job, saying so."""
     with writing(output_folder(config.folder)):
@@ -98,15 +93,10 @@ def _run_petro_inversion(
     _write_outcome(out_dir, outcomes, xmids, errors)
     logger.info("%d/%d succeeded, %d failed", total - len(errors), total, len(errors))
 
-    # Over every window of the folder holding a model, those inverted before included; the
-    # model's coverage of each window's curve, those that failed included.
+    # The soil sections over every window holding a model, those inverted before included; the
+    # job's model's coverage of each window's curve, those that failed included.
     try:
-        sections = petro_sections(out_dir)
-        save_product(out_dir, sections)
-        save_petro_figures(out_dir, sections)
-        comparison = petro_comparison(out_dir, config.model_name)
-        save_product(out_dir, comparison)
-        save_petro_comparison(out_dir, comparison)
+        save_line_figures(out_dir, save_line(out_dir, config.model_name))
     except Exception:
         logger.exception("Failed to save the line of folder=%s", config.folder)
 

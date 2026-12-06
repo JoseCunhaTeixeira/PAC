@@ -1,8 +1,8 @@
 """Seismic inversions of a run's positions, as PAC's inversion job does them: every position's
 chains share the job's workers, each on whichever is free, the costliest first (sigpipe's
 Scheduler); once a position's chains are in, its files and measures are made in a worker too,
-into a staging folder whose files replace the window's only once it succeeded; then the line's
-section and comparisons saved, with their figures. Stoppable: see sigpipe.runs.stopping."""
+into a staging folder whose files replace the window's only once it succeeded; then the line
+saved again with its figures (sigpipe's save_line). Stoppable: see sigpipe.runs.stopping."""
 
 import json
 import logging
@@ -25,15 +25,9 @@ from masw.logging_config import setup_logging
 from masw.models.inversion import InversionRunConfig
 from masw.runners.computing import WindowError
 from sigpipe.algorithms.inversion.rayleigh.seismic.mcmc import Ran
-from sigpipe.dataio.inversion.line import (
-    inversion_comparisons,
-    inversion_section,
-    save_comparisons,
-    save_section,
-)
 from sigpipe.dataio.inversion.window import WindowSampling, finish_window
 from sigpipe.dataio.run.history import STAGE_FILES
-from sigpipe.dataio.run.products import save_product
+from sigpipe.runs.line import save_line, save_line_figures
 from sigpipe.runs.scheduling import Scheduler, Split
 from sigpipe.runs.stopping import Stopped, commit, staging, undo
 from sigpipe.workers import one_thread_each
@@ -170,12 +164,7 @@ def _run_inversion(
     logger.info("%d/%d succeeded, %d failed", total - n_failed, total, n_failed)
 
     try:
-        section = inversion_section(out_dir)
-        save_product(out_dir, section)
-        save_section(out_dir, section)
-        comparisons = inversion_comparisons(out_dir)
-        save_product(out_dir, comparisons)
-        save_comparisons(out_dir, comparisons)
+        save_line_figures(out_dir, save_line(out_dir))
     except Exception:
         logger.exception("Failed to save the line of folder=%s", config.folder)
 
