@@ -5,7 +5,6 @@ folder's windows."""
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 
@@ -13,7 +12,6 @@ from masw.io.dispersion_images import xmid_folder
 from masw.io.folders import get_xmid_folders
 from masw.io.paths import output_folder
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
-from sigpipe.algorithms.quality.model import ModelLimits
 from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.inversion.line import (
     DEFAULT_MODEL,
@@ -25,11 +23,7 @@ from sigpipe.dataio.inversion.line import (
     line_section,
     picked_curve,
     predicted_curve,
-    save_comparison,
-    save_section,
-    save_sections_file,
 )
-from sigpipe.dataio.inversion.summary import save_line_summary
 from sigpipe.dataio.inversion.window import WindowSampling, window_sampling
 from sigpipe.dataio.run import window_length
 
@@ -69,49 +63,6 @@ def get_velocity_section(
             f"At least two inverted positions are required to build a section in folder={folder}"
         )
     return section
-
-
-def save_velocity_section_plot(folder: str, model: ModelName = DEFAULT_MODEL) -> Path:
-    """Save the section's figure in the output folder as Visualization shows it (Vs, its
-    uncertainty, the interfaces; the depth informed), as the windows' columns and smoothed along
-    the line (sigpipe's save_section): the first's path."""
-    run_folder = output_folder(folder)
-    path = save_section(run_folder, _units(folder), model, window_length(run_folder))
-    if path is None:
-        raise ValueError(
-            f"At least two inverted positions are required to build a section in folder={folder}"
-        )
-    return path
-
-
-def save_line_summary_plot(folder: str) -> Path | None:
-    """Save the figure of the line's inversions at a glance in the output folder (sigpipe's
-    save_line_summary: per window, the depth informed, the misfit, R-hat and the layers), with
-    the models' limits."""
-    limits = ModelLimits()
-    return save_line_summary(
-        output_folder(folder), _units(folder), limits.max_misfit, limits.max_rhat
-    )
-
-
-def save_velocity_xzv(folder: str) -> Path:
-    """Save Vs(x, z) section grids for every model variant into one HDF5 file in the output
-    folder, one group per variant; a variant with fewer than two positions is left out."""
-    path = save_sections_file(output_folder(folder), _units(folder))
-    if path is None:
-        raise ValueError(f"No model variant has at least two inverted positions in folder={folder}")
-    return path
-
-
-def save_pseudo_section_comparison_plot(
-    folder: str, label: str, model: ModelName = DEFAULT_MODEL
-) -> Path:
-    """Save the picked-vs-modelled pseudo-section comparison of one label in the output folder,
-    by frequency and by wavelength (sigpipe's save_comparison): the first's path."""
-    path = save_comparison(output_folder(folder), _units(folder), Mode.from_label(label), model)
-    if path is None:
-        raise ValueError(_too_few_comparisons(folder, label))
-    return path
 
 
 def get_pseudo_section_comparison(

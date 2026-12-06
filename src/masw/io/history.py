@@ -11,9 +11,9 @@ from pathlib import Path
 
 from sigpipe.base.dispersion_curve import Mode
 from sigpipe.dataio.dispersion.loading import load_dispersion_curves
-from sigpipe.dataio.dispersion.picks import save_picks_figures
-from sigpipe.dataio.run import window_folders
+from sigpipe.dataio.dispersion.picks import pseudo_sections, save_picks_figures
 from sigpipe.dataio.run.history import Stage, forget
+from sigpipe.dataio.run.products import save_product
 from sigpipe.dataio.run.writing import RunBusy, run_lock
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ def curve_changed(window: Path, mode: Mode) -> tuple[Stage, ...]:
     if mode.number == 0 and any(window.glob("PetroInversion_*")):
         forget(run_folder, unit, "petro_inversion", later=False)
         later.append("petro_inversion")
-    redraw_picks(run_folder, mode)
+    redraw_picks(run_folder)
     return tuple(later)
 
 
@@ -57,16 +57,18 @@ def writing(run_folder: Path) -> AbstractContextManager[None]:
     return run_lock(run_folder, "PAC", shared=True, wait_s=WAIT_S)
 
 
-def redraw_picks(run_folder: Path, mode: Mode) -> threading.Thread:
-    """The run's pseudo-sections of `mode`'s picked curves drawn again (sigpipe's
-    save_picks_figures), in a thread: the pick's answer does not wait for them. Not while
-    another program writes the run: it draws them again itself."""
+def redraw_picks(run_folder: Path) -> threading.Thread:
+    """The run's pseudo-sections of its picked curves saved again (sigpipe's pseudo_sections)
+    and their figures drawn from them (save_picks_figures), in a thread: the pick's answer does
+    not wait for them. Not while another program writes the run: it saves them itself."""
 
     def draw() -> None:
         with _PICKS_FIGURES:
             try:
                 with writing(run_folder):
-                    save_picks_figures(run_folder, window_folders(run_folder), [mode])
+                    product = pseudo_sections(run_folder)
+                    save_product(run_folder, product)
+                    save_picks_figures(run_folder, product)
             except RunBusy:
                 logger.info("The picks' figures of %s left to its writer", run_folder)
             except Exception:
