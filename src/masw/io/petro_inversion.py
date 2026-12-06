@@ -3,7 +3,7 @@ models sigpipe bundles, and the line's sections and comparison as sigpipe saved 
 (sigpipe.dataio.petro_model.line)."""
 
 from masw.io.quality.files import line_product
-from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import list_bundled_silex_models
+from sigpipe.algorithms.inversion.petro.silex_catalog import list_bundled_silex_models
 from sigpipe.dataio.inversion.line import ComparisonGrids
 from sigpipe.dataio.petro_model.files import Quantity
 from sigpipe.dataio.petro_model.line import PetroComparison, PetroSections, RockPhysicsGrid

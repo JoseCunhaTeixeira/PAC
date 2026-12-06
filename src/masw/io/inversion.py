@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from masw.io.dispersion_images import xmid_folder
 from masw.io.quality.files import line_product
-from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 from sigpipe.dataio.inversion.line import (
     ComparisonGrids,
     InversionComparisons,

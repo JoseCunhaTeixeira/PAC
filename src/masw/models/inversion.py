@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 
-from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 
 
 class InversionRunConfig(BaseModel):

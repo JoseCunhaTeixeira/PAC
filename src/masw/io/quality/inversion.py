@@ -41,7 +41,7 @@ from sigpipe.algorithms.inversion.measuring import (
     ModelFit,
     informed_depth,
 )
-from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 from sigpipe.algorithms.quality.model import ModelLimits, ModelReport, model_depth
 from sigpipe.dataio.inversion.files import (
     PARAMETERS_FILE,

@@ -28,7 +28,7 @@ from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.inversion import run_inversion
 from masw.runners.petro_inversion import run_petro_inversion
 from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE
-from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import range_gaps
+from sigpipe.algorithms.inversion.petro.silex_catalog import range_gaps
 from sigpipe.algorithms.quality.curve import CurveReport, measure_curve, pick_of
 from sigpipe.algorithms.quality.image import ImageReport, coherent_columns, measure_image
 from sigpipe.algorithms.quality.measures import (

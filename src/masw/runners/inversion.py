@@ -25,7 +25,7 @@ from masw.io.paths import output_folder
 from masw.logging_config import setup_logging
 from masw.models.inversion import InversionRunConfig
 from masw.runners.computing import WindowError
-from sigpipe.algorithms.inversion.rayleigh.seismic.mcmc import Ran
+from sigpipe.algorithms.inversion.seismic.mcmc import Ran
 from sigpipe.dataio.inversion.window import WindowSampling, finish_window
 from sigpipe.dataio.run.history import STAGE_FILES
 from sigpipe.runs.line import save_line, save_line_figures

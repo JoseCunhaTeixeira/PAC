@@ -31,7 +31,7 @@ from masw.io.quality.view import (
     warnings,
 )
 from sigpipe.algorithms.inversion.measuring import ModelFit
-from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import RangeGap, SilexCard
+from sigpipe.algorithms.inversion.petro.silex_catalog import RangeGap, SilexCard
 from sigpipe.algorithms.quality.measures import Measure
 from sigpipe.algorithms.quality.soil import PetroMeasures, SoilLimits, SoilReport
 from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve

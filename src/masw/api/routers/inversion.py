@@ -7,12 +7,12 @@ from masw.api.jobs import Job, job_manager
 from masw.api.routers.dispersion_images import nan_to_none, rounded
 from masw.io import inversion as io
 from masw.models.inversion import InversionRunConfig
-from sigpipe.algorithms.inversion.priors import PriorRules
-from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
+from sigpipe.algorithms.inversion.seismic.parameters import (
     InversionParameters,
     ThicknessLayer,
     VsLayer,
 )
+from sigpipe.algorithms.inversion.seismic.priors import PriorRules
 from sigpipe.dataio.inversion.line import ComparisonGrids
 
 logger = logging.getLogger(__name__)

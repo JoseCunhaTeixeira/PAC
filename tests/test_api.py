@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from masw.api.main import app
 from masw.io import history
 from masw.io.paths import output_folder
-from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
+from sigpipe.algorithms.inversion.seismic.parameters import (
     InversionParameters,
     ThicknessLayer,
     VsLayer,

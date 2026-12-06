@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 
 from sigpipe.algorithms.inversion.measuring import informed_depth
-from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import InversionParameters
+from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 from sigpipe.algorithms.quality.model import ModelReport
 from sigpipe.algorithms.quality.soil import SoilReport
 from sigpipe.dataio.inversion.files import SAMPLES_FILE
