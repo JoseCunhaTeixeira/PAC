@@ -6,11 +6,6 @@ import {
 } from "./components/DispersionImageCanvas";
 import { PICK_TOOLS } from "./components/dragTools";
 import {
-  ModeHead,
-  PseudoSectionCanvas,
-  type PseudoSection,
-} from "./components/PseudoSectionCanvas";
-import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckIcon,
@@ -34,6 +29,7 @@ import {
 } from "./components/kit";
 import type { DragTool } from "./components/plotBox";
 import { RunSelect } from "./components/RunSelect";
+import { PickedSection } from "./components/viz/PickedSection";
 import { useRunFromAddress } from "./components/runAddress";
 import {
   PositionRail,
@@ -123,9 +119,6 @@ export default function DispersionPickingPage() {
   const [pseudoMode, setPseudoMode] = useStoredState<
     "frequency" | "wavelength"
   >("pac.picking.axis", "frequency");
-  const [pseudoSections, setPseudoSections] = useState<
-    Record<string, PseudoSection>
-  >({});
   const [positionPicks, setPositionPicks] = useState<PositionPicks[]>([]);
   // Each window's checks, as Visualization shows them; again after every pick and deletion.
   const [picks, setPicks] = useState(0);
@@ -154,28 +147,6 @@ export default function DispersionPickingPage() {
   // instead of flashing "No positions found" before the effect below runs.
   const [loadingXmids, setLoadingXmids] = useState(true);
 
-  const loadPseudoSection = useCallback(
-    (folderName: string, labelValue: string) => {
-      fetch(
-        `${API}/dispersion_pseudo_section/${encodeURIComponent(folderName)}/${encodeURIComponent(labelValue)}`,
-      )
-        .then(async (res) => {
-          if (!res.ok) {
-            const body = await res.json().catch(() => null);
-            throw new Error(body?.detail ?? `HTTP ${res.status}`);
-          }
-          return res.json();
-        })
-        .then((data: PseudoSection) =>
-          setPseudoSections((prev) => ({ ...prev, [labelValue]: data })),
-        )
-        // Best-effort per label: a failure here shouldn't blank out the rest
-        // of the page (picking, other labels).
-        .catch(() => {});
-    },
-    [],
-  );
-
   const refreshLabels = useCallback(
     (folderName: string) => {
       fetch(`${API}/dispersion_image_labels/${encodeURIComponent(folderName)}`)
@@ -186,24 +157,12 @@ export default function DispersionPickingPage() {
           }
           return res.json();
         })
-        .then((data: Record<string, number>) => {
-          setLabelCounts(data);
-          setPseudoSections((prev) =>
-            Object.fromEntries(
-              Object.entries(prev).filter(([lbl]) => lbl in data),
-            ),
-          );
-          Object.entries(data)
-            .filter(([, count]) => count >= 2)
-            .forEach(([labelValue]) =>
-              loadPseudoSection(folderName, labelValue),
-            );
-        })
+        .then((data: Record<string, number>) => setLabelCounts(data))
         .catch((err) =>
           setError(err instanceof Error ? err.message : String(err)),
         );
     },
-    [loadPseudoSection],
+    [],
   );
 
   const refreshPositionPicks = useCallback((folderName: string) => {
@@ -228,7 +187,6 @@ export default function DispersionPickingPage() {
     Promise.resolve().then(() => {
       setImage(null);
       setLabelCounts({});
-      setPseudoSections({});
       setPositionPicks([]);
     });
     if (!folder) {
@@ -676,38 +634,28 @@ export default function DispersionPickingPage() {
             >
               <div className="stack">
                 {Object.entries(labelCounts).map(([lbl, count]) => (
-                  <div key={lbl}>
-                    <ModeHead
-                      label={lbl}
-                      count={count}
-                      total={xmids.length}
-                      unit="windows"
-                    />
-                    {count < 2 ? (
-                      <p className="faint">Needs 2 picked windows.</p>
-                    ) : (
-                      pseudoSections[lbl] && (
-                        <PseudoSectionCanvas
-                          section={pseudoSections[lbl]}
-                          mode={pseudoMode}
-                          height={220}
-                          marker={xmid ?? undefined}
-                          onPick={(position) =>
-                            setXmid(
-                              xmids.reduce(
-                                (best, x) =>
-                                  Math.abs(x - position) <
-                                  Math.abs(best - position)
-                                    ? x
-                                    : best,
-                                xmids[0],
-                              ),
-                            )
-                          }
-                        />
+                  <PickedSection
+                    key={lbl}
+                    folder={folder}
+                    label={lbl}
+                    count={count}
+                    windows={xmids.length}
+                    axis={pseudoMode}
+                    version={picks}
+                    marker={xmid ?? undefined}
+                    onPick={(position) =>
+                      setXmid(
+                        xmids.reduce(
+                          (best, x) =>
+                            Math.abs(x - position) < Math.abs(best - position)
+                              ? x
+                              : best,
+                          xmids[0],
+                        ),
                       )
-                    )}
-                  </div>
+                    }
+                    notSaved="Not saved yet: your next pick saves it, as Measure does on the run's card in Visualization."
+                  />
                 ))}
               </div>
             </Card>

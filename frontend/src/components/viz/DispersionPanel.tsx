@@ -3,7 +3,6 @@ import { API } from "../../api";
 import { DispersionImageCanvas, type DispersionImage } from "../DispersionImageCanvas";
 import { StrataIcon } from "../icons";
 import { Card, PlotBox, Segmented } from "../kit";
-import { ModeHead, PseudoSectionCanvas, type PseudoSection } from "../PseudoSectionCanvas";
 import type { Range } from "../useZoom";
 import { num, xmidOf } from "./format";
 import { LineGather, type GatherData } from "./LineGather";
@@ -13,7 +12,8 @@ import { UnitCard } from "./panel";
 import { Normalization, SavedSpectrum } from "./RecordsPanel";
 import { runFigures, useRunFigures } from "./runFigures";
 import type { Card as WindowCard, Overview, WindowSources } from "./types";
-import { Empty, ErrorBox, PlotHead, SavedFigures, Skeleton } from "./ui";
+import { PickedSection } from "./PickedSection";
+import { Empty, PlotHead, SavedFigures, Skeleton } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson, useShownUnit } from "./useJson";
 import { useTheme } from "../../theme";
@@ -265,7 +265,7 @@ export function DispersionPanel({
                 count={count}
                 windows={windows}
                 axis={axis}
-                measured={measured}
+                version={measured}
                 marker={xmid ?? undefined}
                 onPick={pick}
               />
@@ -279,48 +279,5 @@ export function DispersionPanel({
         <SavedFigures figures={runFigures(folder, runSaved, "DispersionPicking_PseudoSection")} />
       </Card>
     </>
-  );
-}
-
-/** One mode's picked curves along the line: its head, then its pseudo-section as the line was
- * saved, read again once the run is `measured`. */
-function PickedSection({
-  folder,
-  label,
-  count,
-  windows,
-  axis,
-  measured,
-  marker,
-  onPick,
-}: {
-  folder: string;
-  label: string;
-  count: number;
-  windows: number;
-  axis: "frequency" | "wavelength";
-  measured: number;
-  marker?: number;
-  onPick: (position: number) => void;
-}) {
-  const section = useJson<PseudoSection>(
-    count >= 2 ? `${API}/dispersion_pseudo_section/${at(folder)}/${encodeURIComponent(label)}` : null,
-    measured,
-  );
-  return (
-    <div>
-      <ModeHead label={label} count={count} total={windows} unit="windows" />
-      {count < 2 ? (
-        <p className="faint">Needs 2 picked windows.</p>
-      ) : section.data ? (
-        <PseudoSectionCanvas section={section.data} mode={axis} height={220} marker={marker} onPick={onPick} />
-      ) : section.missing ? (
-        <Empty>{section.error}</Empty>
-      ) : section.error ? (
-        <ErrorBox message={`Not loaded: ${section.error}`} />
-      ) : (
-        <Skeleton height={220} />
-      )}
-    </div>
   );
 }
