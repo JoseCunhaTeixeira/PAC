@@ -830,6 +830,7 @@ def test_each_card_says_the_settings_it_ran_with(run: str) -> None:
         "Thinnest layer",
         "Deepest interface",
         "Vs drop",
+        "Vp/Vs",
         "Sampling",
     ]
     assert labels["petro"] == ["Silex model"]
@@ -1081,7 +1082,9 @@ def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
 
 def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> None:
     def measure(name: str, value: float, threshold: float) -> Measure:
-        return Measure(name=name, value=value, threshold=threshold, bound="max", passed=False)
+        return Measure(
+            name=name, value=value, unit="", threshold=threshold, bound="max", passed=False
+        )
 
     # The coherent band at the image's top, a second ridge: information, said as warnings.
     warned = [measure("band_at_fmax", 1.0, 0.0), measure("competing_ridges", 0.75, 0.7)]
@@ -1093,7 +1096,7 @@ def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> 
     # A ridge at the velocity range's top: beyond a limit.
     assert measured_status([*warned, measure("ridge_at_vmax", 0.5, 0.2)]) == "note"
     # Nothing against a limit: no state.
-    assert measured_status([Measure(name="pulse_s", value=0.02, passed=True)]) == "none"
+    assert measured_status([Measure(name="pulse_s", value=0.02, unit="s", passed=True)]) == "none"
 
 
 def test_an_unknown_folder_is_not_found() -> None:

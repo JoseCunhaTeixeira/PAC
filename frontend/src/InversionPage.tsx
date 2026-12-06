@@ -68,6 +68,7 @@ interface InversionParameters {
   vs_layers: VsLayer[];
   thickness_layers: ThicknessLayer[];
   max_vs_drop?: number;
+  compressional_to_shear_ratio: number;
   n_iterations: number;
   n_burnin_iterations: number;
   n_chains: number;
@@ -75,6 +76,8 @@ interface InversionParameters {
 
 interface InversionDefaults {
   parameters: InversionParameters;
+  // The highest Vp/Vs sigpipe's forward model is checked at: above it, the field warns.
+  highest_checked_compressional_to_shear_ratio: number;
   vs_layer: VsLayer;
   thickness_layer: ThicknessLayer;
   half_space_layer?: VsLayer; // older backends: the layers'
@@ -94,6 +97,7 @@ interface InversionSettings {
   layering: Layering;
   free: FreeLayers;
   maxVsDrop: number; // %
+  compressionalToShearRatio: number;
   nLayers: number;
   vsLayers: VsLayer[];
   thicknessLayers: ThicknessLayer[];
@@ -107,6 +111,7 @@ interface InversionSettings {
 const SETTINGS_KEY = "pac.inversion.settings.2";
 const DROP_TIP =
   "How much slower a layer may be than the one above\n0: Vs only increases with depth";
+const RATIO_TIP = "Vp over Vs in every layer";
 const EARLIER_KEY = "pac.inversion.settings";
 // sigpipe keeps a model every SAVE_EVERY iterations after the burn-in.
 const SAVE_EVERY = 150;
@@ -198,6 +203,10 @@ export default function InversionPage() {
   const [layering, setLayering] = useState<Layering>(kept?.layering ?? "free");
   const [free, setFree] = useState<FreeLayers>(kept?.free ?? FREE);
   const [maxVsDrop, setMaxVsDrop] = useState(kept?.maxVsDrop ?? 20);
+  // sigpipe's once its defaults are in, unless kept.
+  const [compressionalToShearRatio, setCompressionalToShearRatio] = useState(
+    kept?.compressionalToShearRatio ?? Number.NaN,
+  );
   const [nLayers, setNLayers] = useState(kept?.nLayers ?? 0);
   const [vsLayers, setVsLayers] = useState<VsLayer[]>(kept?.vsLayers ?? []);
   const [thicknessLayers, setThicknessLayers] = useState<ThicknessLayer[]>(
@@ -216,6 +225,7 @@ export default function InversionPage() {
         layering,
         free,
         maxVsDrop,
+        compressionalToShearRatio,
         nLayers,
         vsLayers,
         thicknessLayers,
@@ -228,6 +238,7 @@ export default function InversionPage() {
     layering,
     free,
     maxVsDrop,
+    compressionalToShearRatio,
     nLayers,
     vsLayers,
     thicknessLayers,
@@ -256,7 +267,11 @@ export default function InversionPage() {
       .then((data) => {
         const parameters = data.parameters;
         setDefaults(data);
-        if (readStored(SETTINGS_KEY) !== undefined) return; // the page's own, kept
+        const stored = readStored<InversionSettings>(SETTINGS_KEY);
+        // Kept before Vp/Vs was a setting: sigpipe's, the one their runs ran with.
+        if (!Number.isFinite(stored?.compressionalToShearRatio))
+          setCompressionalToShearRatio(parameters.compressional_to_shear_ratio);
+        if (stored !== undefined) return; // the page's own, kept
         if (parameters.free) setFree(parameters.free);
         if (parameters.max_vs_drop !== undefined)
           setMaxVsDrop(Math.round(parameters.max_vs_drop * 100));
@@ -387,6 +402,7 @@ export default function InversionPage() {
             ),
           }),
       max_vs_drop: maxVsDrop / 100,
+      compressional_to_shear_ratio: compressionalToShearRatio,
       n_iterations: nIterations,
       n_burnin_iterations: nBurninIterations,
       n_chains: nChains,
@@ -403,6 +419,39 @@ export default function InversionPage() {
     thicknessLayers.filter((layer) => layer.thickness_fixed != null).length;
   if (layering === "fixed" && nLayers > 0 && fixedCount >= 2 * nLayers - 1)
     missing.push("a value left free");
+
+  // Above the highest Vp/Vs sigpipe's forward model is checked at: a sign in the field, its
+  // warning on a click.
+  const checkedRatio = defaults?.highest_checked_compressional_to_shear_ratio;
+  const ratioWarning =
+    checkedRatio !== undefined && compressionalToShearRatio > checkedRatio
+      ? `Above ${checkedRatio}, modes may be misidentified`
+      : undefined;
+  // The layers' rules, whichever the layering: how far Vs may drop, and Vp/Vs.
+  const layerRules = (
+    <>
+      <NumberField
+        label="Vs drop"
+        unit="%"
+        value={maxVsDrop}
+        min={0}
+        max={100}
+        step={5}
+        title={DROP_TIP}
+        onChange={setMaxVsDrop}
+      />
+      <NumberField
+        label="Vp/Vs"
+        value={compressionalToShearRatio}
+        // Above √2: a positive Poisson's ratio, as sigpipe's elastic materials.
+        gt={Math.SQRT2}
+        step={0.01}
+        title={RATIO_TIP}
+        warning={ratioWarning}
+        onChange={setCompressionalToShearRatio}
+      />
+    </>
+  );
 
   return (
     <Page
@@ -548,7 +597,8 @@ export default function InversionPage() {
               }
             >
               {layering === "free" ? (
-                <Fields>
+                // Its six fields on one row, as Sampling's under it.
+                <Fields min={130}>
                   <NumberField
                     label="Vs from"
                     unit="m/s"
@@ -584,7 +634,9 @@ export default function InversionPage() {
                     title={
                       "Deepest top of the half-space\nEmpty: half the longest wavelength picked"
                     }
-                    onChange={(value) => setFree({ ...free, depth_max: value })}
+                    onChange={(value) =>
+                      setFree({ ...free, depth_max: value })
+                    }
                   />
                   <NumberField
                     label="Max layers"
@@ -597,33 +649,13 @@ export default function InversionPage() {
                       setFree({ ...free, max_layers: Math.round(value) })
                     }
                   />
-                  <NumberField
-                    label="Vs drop"
-                    unit="%"
-                    value={maxVsDrop}
-                    min={0}
-                    max={100}
-                    step={5}
-                    title={DROP_TIP}
-                    onChange={setMaxVsDrop}
-                  />
+                  {layerRules}
                 </Fields>
               ) : (
                 <>
                   <LayerTable layers={layers} onChange={setLayers} />
-                  <div className="layers-drop">
-                    <Fields>
-                      <NumberField
-                        label="Vs drop"
-                        unit="%"
-                        value={maxVsDrop}
-                        min={0}
-                        max={100}
-                        step={5}
-                        title={DROP_TIP}
-                        onChange={setMaxVsDrop}
-                      />
-                    </Fields>
+                  <div className="layers-rules">
+                    <Fields>{layerRules}</Fields>
                   </div>
                 </>
               )}
@@ -634,7 +666,7 @@ export default function InversionPage() {
               title="Sampling"
               hint="The Markov chains' length and number."
             >
-              <Fields>
+              <Fields min={130}>
                 <NumberField
                   label="Iterations"
                   title="Per chain, burn-in included"

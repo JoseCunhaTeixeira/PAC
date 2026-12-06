@@ -89,7 +89,9 @@ def petro_overview(folder: str) -> Overview:
         hover = [f"xmid {number(x, 4)} m"]
         if column is None:
             states.add("none")
-            cells.append(Cell(key=unit, x=x, status="none", hover=(*hover, "Not inverted")))
+            cells.append(
+                Cell(key=unit, x=x, status="none", hover=(*hover, "Not inverted"), modes=())
+            )
             continue
         if report is None:
             status = states.add_no_report()
@@ -116,6 +118,7 @@ def petro_overview(folder: str) -> Overview:
                 hover=tuple(hover),
                 value=column.water_table_m,
                 total=sum(column.thicknesses_m) or None,
+                modes=(),
             )
         )
     inverted = sum(state != "none" for state in states.found)

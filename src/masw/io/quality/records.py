@@ -91,6 +91,7 @@ def records_overview(folder: str) -> Overview:
                 status=status,
                 hover=tuple(hover),
                 value=snr,
+                modes=(),
             )
         )
     traces = sum(len(one) for one in manifest.exclusions.traces.values())

@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { DRAG_TOOLS } from "./dragTools";
+import { TooltipLines } from "./HoverTooltip";
 import { AlertCircleIcon, AlertIcon, CheckIcon, InfoIcon } from "./icons";
 import { boundsOf, tipOf, useNumberDraft, WrongNumbers } from "./numbers";
 import { PageArt, type ArtKind } from "./PageArt";
@@ -226,6 +227,7 @@ export function NumberField({
   disabled = false,
   optional,
   whole,
+  warning,
 }: {
   label: ReactNode;
   unit?: string;
@@ -246,21 +248,63 @@ export function NumberField({
   optional?: string;
   /** A count (samples, steps, an order): a fraction is wrong. */
   whole?: boolean;
+  /** A caution the value calls for (a high Vp/Vs), written as a hover's tip (its first line the
+   * title): a sign in the box, its text on a click. */
+  warning?: string;
 }) {
   // Wrong (left empty, beyond its bounds): red, and why under it, in place of its hint.
   const { input, issue } = useNumberDraft({ value, onChange, min, max, gt, lt, optional, unit, whole });
   // What the field means, then its bounds, a side a line ("≥ 0 s", "≤ 2.999 s"); right by what
   // is hovered: over its name, under its box.
   const tip = tipOf(title, boundsOf({ min, max, gt, lt }, unit));
+  // The caution's text, from a click on its sign until a click elsewhere or Escape; gone with it.
+  const [warned, setWarned] = useState(false);
+  if (warned && !warning) setWarned(false);
+  const field = useRef<HTMLLabelElement>(null);
+  // The input named by its label alone, not by the sign or the texts the label also holds.
+  const named = useId();
+  useEffect(() => {
+    if (!warned) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      const away =
+        event instanceof KeyboardEvent
+          ? event.key === "Escape"
+          : !(event.target instanceof Node && field.current?.contains(event.target));
+      if (away) setWarned(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [warned]);
   return (
-    <label className="field">
-      <span className="field-label" data-tip={tip} data-tip-place="above">
+    <label className="field" ref={field}>
+      <span className="field-label" id={named} data-tip={tip} data-tip-place="above">
         {label}
       </span>
       <span className="field-control" data-tip={tip}>
-        <input {...input} step={step} disabled={disabled} />
+        <input {...input} step={step} disabled={disabled} aria-labelledby={named} />
         {unit && <span className="field-unit">{unit}</span>}
+        {warning && (
+          <button
+            type="button"
+            className="field-warning"
+            aria-label="Warning"
+            aria-expanded={warned}
+            data-tip="Click for the warning"
+            onClick={() => setWarned(!warned)}
+          >
+            <AlertIcon size={15} />
+          </button>
+        )}
       </span>
+      {warning && warned && (
+        <span className="field-warning-text" role="note">
+          <TooltipLines lines={warning.split("\n")} />
+        </span>
+      )}
       {issue && (
         <span className="field-error" role="alert">
           <AlertCircleIcon size={13} />

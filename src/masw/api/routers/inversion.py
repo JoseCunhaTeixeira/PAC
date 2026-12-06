@@ -8,6 +8,7 @@ from masw.api.routers.dispersion_images import nan_to_none, rounded
 from masw.io import inversion as io
 from masw.models.inversion import InversionRunConfig
 from sigpipe.algorithms.inversion.seismic.parameters import (
+    HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
     InversionParameters,
     ThicknessLayer,
     VsLayer,
@@ -26,6 +27,8 @@ class InversionDefaultsOut(BaseModel):
     vs_layer: VsLayer  # a layer the form adds
     thickness_layer: ThicknessLayer
     half_space_layer: VsLayer  # the half-space's: it may be faster than the layers above
+    # The highest Vp/Vs sigpipe's forward model is checked at: above it, the form warns.
+    highest_checked_compressional_to_shear_ratio: float
 
 
 # The half-space as PACo's priors start it: up to 2000 m/s, where the layers stop at 1000.
@@ -118,6 +121,7 @@ def get_inversion_defaults() -> InversionDefaultsOut:
         vs_layer=VsLayer(),
         thickness_layer=ThicknessLayer(),
         half_space_layer=HALF_SPACE,
+        highest_checked_compressional_to_shear_ratio=HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
     )
 
 

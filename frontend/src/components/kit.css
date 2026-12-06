@@ -599,6 +599,69 @@ button.box-reset:hover {
   color: var(--text-faint);
 }
 
+/* A caution on a field's value (a high Vp/Vs): a sign at its box's right end, left of its unit,
+   and its text under the field on a click, as a hover's tip says it. A quiet button, not the
+   global red one: `button.` outweighs `button:hover`. */
+button.field-warning {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--warn);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+button.field-warning:hover,
+button.field-warning[aria-expanded="true"] {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.field-control:has(.field-warning) input {
+  padding-right: 34px;
+}
+
+.field-control:has(.field-unit) button.field-warning {
+  right: 40px;
+}
+
+.field-control:has(.field-unit):has(.field-warning) input {
+  padding-right: 72px;
+}
+
+.field:has(.field-warning-text) {
+  position: relative;
+}
+
+.field-warning-text {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: 320px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  font-size: var(--fs-small);
+  font-weight: 450;
+  line-height: 1.45;
+  color: #e7ebf2;
+  background: #0f1728;
+  box-shadow: 0 10px 28px rgba(15, 23, 40, 0.3);
+}
+
+[data-theme="dark"] .field-warning-text {
+  background: #1f2937;
+  border: 1px solid #2d394a;
+}
+
 .field-note {
   font-size: var(--fs-small);
   color: var(--text-faint);
@@ -2166,9 +2229,10 @@ table.layers:not(.sorting) tr:hover .layer-actions,
   gap: 14px;
 }
 
-.layers-drop {
+/* The fixed layering's rules under its table: Vs drop and Vp/Vs side by side. */
+.layers-rules {
   margin-top: 14px;
-  max-width: 220px;
+  max-width: 400px;
 }
 
 /* The run bar's left side, nothing running: the next run's settings, the last run's outcome under

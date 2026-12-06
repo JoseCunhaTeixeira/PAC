@@ -366,6 +366,10 @@ def test_the_inversion_form_starts_from_sigpipes_defaults() -> None:
         layering="free", vs_layers=(VsLayer(), half_space)
     )
     assert len(parameters["vs_layers"]) == parameters["n_layers"]
+    # Vp/Vs filled with sigpipe's; the page warns above the highest its forward model is checked
+    # at.
+    assert parameters["compressional_to_shear_ratio"] == 1.77
+    assert defaults["highest_checked_compressional_to_shear_ratio"] == 2.25
     assert defaults["vs_layer"] == VsLayer().model_dump()
     assert defaults["half_space_layer"] == half_space.model_dump()
     assert defaults["thickness_layer"] == ThicknessLayer().model_dump()

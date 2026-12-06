@@ -90,8 +90,9 @@ class Cell(BaseModel):
     total: float | None = None  # what the measure is read against (the model's depth)
     # Its parts' states, top down, in the order of the overview's parts; none: `status`.
     parts: tuple[PartState, ...] = ()
-    # The modes picked in it (a window, the dispersion stage), by number, in order: 0, 1...
-    modes: tuple[int, ...] = ()
+    # The modes picked in it (a window, the dispersion stage), by number, in order: 0, 1...;
+    # none in a stage that picks none.
+    modes: tuple[int, ...]
 
 
 class Track(BaseModel):
@@ -259,7 +260,7 @@ def number(value: float, digits: int = 3) -> str:
     return text if "e" not in text else f"{value:.2f}"
 
 
-def span(low: float, high: float, unit: str = "", digits: int = 3) -> str:
+def span(low: float, high: float, unit: str, digits: int = 3) -> str:
     """A range in words, its ends joined by an en dash: "12-60 Hz"; one value when both ends
     agree."""
     said = number(low, digits)

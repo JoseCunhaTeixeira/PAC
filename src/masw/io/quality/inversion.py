@@ -161,8 +161,8 @@ class Convergence(BaseModel):
     step: float | None  # the sampler's step, as it ran
     fixed: float | None = None  # the value, fixed: not sampled, so no prior, spread or measure
     # "%": a step relative to the value (the layers chosen by the data move the logarithm of
-    # Vs and of the noise factor); empty: in the parameter's own unit.
-    step_unit: str = ""
+    # Vs and of the noise factor); empty: in the parameter's own unit, or no step.
+    step_unit: str
 
 
 class InversionCard(Card):
@@ -233,7 +233,9 @@ def inversion_overview(folder: str) -> Overview:
             else:
                 states.add_no_report()
                 said = NO_REPORT.capitalize()
-            cells.append(Cell(key=unit, x=x, status="none", hover=(f"xmid {number(x, 4)} m", said)))
+            cells.append(
+                Cell(key=unit, x=x, status="none", hover=(f"xmid {number(x, 4)} m", said), modes=())
+            )
             continue
         measures, metrics = report.inversion, report.measures
         status = states.add(measured_status(metrics))
@@ -252,7 +254,15 @@ def inversion_overview(folder: str) -> Overview:
         if misfits:
             hover.append(f"Misfit {number(max(misfits), 2)} at worst")
         cells.append(
-            Cell(key=unit, x=x, status=status, hover=tuple(hover), value=useful, total=bottom)
+            Cell(
+                key=unit,
+                x=x,
+                status=status,
+                hover=tuple(hover),
+                value=useful,
+                total=bottom,
+                modes=(),
+            )
         )
     said = [plural(len(cells), "window"), *states.counts()]
     if informed:
@@ -305,6 +315,14 @@ def inversion_settings(parameters: InversionParameters) -> tuple[Setting, ...]:
             label="Vs drop",
             value=f"{number(100 * parameters.max_vs_drop)} % at most",
             detail="from a layer to the next",
+            why="",
+            origin="you",
+        ),
+        Setting(
+            key="ratio",
+            label="Vp/Vs",
+            value=number(parameters.compressional_to_shear_ratio),
+            detail="in every layer",
             why="",
             origin="you",
         ),
@@ -692,6 +710,7 @@ def _rows(parameters: InversionParameters, measures: InversionMeasures) -> tuple
                     ess=None,
                     autocorrelation=None,
                     step=None,
+                    step_unit="",
                     fixed=fixed[name],
                 )
             )
