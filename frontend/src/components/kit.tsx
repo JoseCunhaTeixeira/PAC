@@ -353,14 +353,27 @@ const TONE_ICONS: Record<Tone, ReactNode> = {
   success: <CheckIcon size={17} />,
 };
 
-export function Callout({ tone = "info", title, children }: { tone?: Tone; title?: ReactNode; children?: ReactNode }) {
+/** A message of `tone`: its `title` on a line of its own, its body (`children`) under it, and
+ * an `action` (a button) on its right, the row centred on it. */
+export function Callout({
+  tone = "info",
+  title,
+  action,
+  children,
+}: {
+  tone?: Tone;
+  title?: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <div className={`callout ${tone}`} role={tone === "error" ? "alert" : undefined}>
       <span className="callout-icon">{TONE_ICONS[tone]}</span>
-      <div>
-        {title && <strong>{title}</strong>}
+      <div className="callout-text">
+        {title && <strong className="callout-title">{title}</strong>}
         {children && <div className="callout-body">{children}</div>}
       </div>
+      {action && <div className="callout-action">{action}</div>}
     </div>
   );
 }

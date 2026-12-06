@@ -104,20 +104,20 @@ function MeasureRun({
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   };
 
+  const button = (
+    <button type="button" className="secondary" onClick={measure} disabled={running}>
+      {running ? (
+        <>
+          <span className="spinner" /> Measuring…
+        </>
+      ) : (
+        "Measure"
+      )}
+    </button>
+  );
   return (
-    <Callout tone="warn" title={lacking(count, unsaved)}>
-      <div className="viz-measure">
-        <span>Not shown until the run is measured.</span>
-        <button type="button" className="secondary" onClick={measure} disabled={running}>
-          {running ? (
-            <>
-              <span className="spinner" /> Measuring…
-            </>
-          ) : (
-            "Measure"
-          )}
-        </button>
-      </div>
+    <Callout tone="warn" action={button}>
+      <strong>{lacking(count, unsaved)}.</strong> Not shown until the run is measured.
       {error && <div className="viz-measure-error">{error}</div>}
     </Callout>
   );

@@ -768,13 +768,30 @@ button:has(svg) {
   padding-top: 1px;
 }
 
-.callout strong {
+.callout-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.callout-title {
   display: block;
+}
+
+.callout strong {
   font-weight: 650;
 }
 
 .callout-body {
   color: inherit;
+}
+
+/* A callout's action, on its right: the row centred on it. */
+.callout:has(> .callout-action) {
+  align-items: center;
+}
+
+.callout-action {
+  flex-shrink: 0;
 }
 
 .callout.info {
