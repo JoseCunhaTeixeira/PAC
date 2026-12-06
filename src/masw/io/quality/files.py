@@ -1,6 +1,7 @@
 """A run's files as the Quality views read them: its folder and manifest (run.json), the values
 its preset gave each stage, each window's picked fundamental mode and window.json (the records it
-stacks), and the line's geometry: where every receiver and every shot of the profile lies."""
+stacks), the line's geometry (where every receiver and every shot of the profile lies), and the
+line's products as sigpipe saved them."""
 
 import json
 from collections.abc import Mapping
@@ -17,12 +18,16 @@ from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.profile.loading import RECEIVER_POSITIONS_FILE, SOURCE_POSITIONS_FILE
 from sigpipe.dataio.run import RunManifest, xmid_of
+from sigpipe.dataio.run.products import LineProduct, load_product
 from sigpipe.dataio.stream.loading import load_stream
 from sigpipe.text import read_hand_written
 from sigpipe.transformers.composites import PREPROCESSED
 
 MANIFEST_FILE = "run.json"
 WINDOW_FILE = "window.json"
+# What a line view answers when the product it reads is not saved since the run's windows changed
+# (a run from before its line's products, or one another program wrote since).
+NOT_SAVED = "Not saved: Measure the run on its card, above."
 
 
 def pac_inverted(config: Path, unit: str) -> bool:
@@ -40,6 +45,15 @@ def folder_path(folder: str) -> Path:
     if not path.is_dir():
         raise ValueError(f"Output folder not found: {folder}")
     return path
+
+
+def line_product[P: LineProduct](folder: str, kind: type[P]) -> P:
+    """Run `folder`'s `kind` as sigpipe saved it (load_product); raises ValueError when there is
+    no such run, or NOT_SAVED when its windows changed since."""
+    product = load_product(folder_path(folder), kind)
+    if product is None:
+        raise ValueError(NOT_SAVED)
+    return product
 
 
 def read_manifest(folder: Path) -> RunManifest | None:

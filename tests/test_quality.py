@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NoReturn
@@ -15,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from masw.api.main import app
+from masw.io import history
 from masw.io.changes import record_pick
 from masw.io.dispersion_images import pick_box
 from masw.io.paths import OUTPUT_DIR
@@ -22,6 +24,7 @@ from masw.io.quality.files import read_manifest
 from masw.io.quality.runs import processing_settings
 from masw.io.quality.view import DASH, measured_status, state_lines
 from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE
+from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import range_gaps
 from sigpipe.algorithms.quality.curve import CurveReport, measure_curve, pick_of
 from sigpipe.algorithms.quality.image import ImageReport, coherent_columns, measure_image
 from sigpipe.algorithms.quality.measures import (
@@ -37,7 +40,7 @@ from sigpipe.algorithms.quality.pick import measure_pick
 from sigpipe.algorithms.quality.signal import trace_snrs
 from sigpipe.algorithms.quality.soil import measure_soil
 from sigpipe.base import DispersionCurve, Mode
-from sigpipe.base.dispersion_curve import DispersionCurvesImage
+from sigpipe.base.dispersion_curve import DispersionCurvesImage, pseudo_section
 from sigpipe.dataio.dispersion.picks import (
     CURVES_FILE,
     PseudoSections,
@@ -46,8 +49,25 @@ from sigpipe.dataio.dispersion.picks import (
     save_curves,
 )
 from sigpipe.dataio.inversion.files import VS_SPREAD_FILE
+from sigpipe.dataio.inversion.line import (
+    comparison_grids,
+    grids_of,
+    inversion_comparisons,
+    inversion_section,
+    line_section,
+    velocity_grid,
+)
 from sigpipe.dataio.inversion.measuring import measure_inversion
-from sigpipe.dataio.petro_model.line import PetroComparison
+from sigpipe.dataio.inversion.window import CHAINS_FILE, chain_series, window_chains
+from sigpipe.dataio.petro_model.line import (
+    PetroComparison,
+    petro_comparison,
+    petro_grid,
+    petro_models,
+    petro_sections,
+    rock_physics_grid,
+)
+from sigpipe.dataio.petro_model.line import comparison_grids as petro_comparison_grids
 from sigpipe.dataio.petro_model.measuring import measure_petro
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
@@ -55,7 +75,7 @@ from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.signal_plotting import stream_spectra
-from sigpipe.runs.line import PRODUCTS, unsaved
+from sigpipe.runs.line import PRODUCTS, save_line, unsaved
 from sigpipe.transformers.composites import PREPROCESSED
 
 client = TestClient(app)
@@ -71,8 +91,22 @@ PARAMETERS = {
 }
 # What a unit's card says when it was saved without its report.
 UNMEASURED = "Not measured: Measure the run on its card, above."
-# sigpipe's measures: a view calling one measures what sigpipe saved.
-MEASURING = (
+# What a line view says when the line's product it reads is not saved since its windows changed.
+NOT_SAVED = "Not saved: Measure the run on its card, above."
+# The line's views, each read from one of the line's products.
+LINE_ROUTES = (
+    "/dispersion_pseudo_section/{folder}/M0",
+    "/inversion/velocity_section/{folder}",
+    "/inversion/velocity_section/{folder}?lateral_smoothing=true",
+    "/inversion/pseudo_section_comparison/{folder}/M0",
+    "/petro_inversion/section/{folder}",
+    "/petro_inversion/section/{folder}?lateral_smoothing=true",
+    "/petro_inversion/shear_modulus_section/{folder}",
+    "/petro_inversion/vs_section/{folder}?lateral_smoothing=true",
+    "/petro_inversion/pseudo_section_comparison/{folder}",
+)
+# sigpipe's measures and the line's builders: a view calling one computes what sigpipe saved.
+COMPUTING = (
     measure_signal,
     selection_measures,
     line_reach,
@@ -87,6 +121,23 @@ MEASURING = (
     measure_petro,
     measure_soil,
     stream_spectra,
+    pseudo_section,
+    line_section,
+    velocity_grid,
+    comparison_grids,
+    petro_comparison_grids,
+    grids_of,
+    petro_models,
+    petro_grid,
+    rock_physics_grid,
+    range_gaps,
+    chain_series,
+    window_chains,
+    pseudo_sections,
+    inversion_section,
+    inversion_comparisons,
+    petro_sections,
+    petro_comparison,
 )
 
 
@@ -108,19 +159,19 @@ def _measures(card: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {one["name"]: one for one in card["measures"]}
 
 
-def _measuring_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    """sigpipe's measures made to raise wherever they are bound (a module importing one holds
-    its own name for it): a view that measured fails."""
+def _computing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """sigpipe's measures and the line's builders made to raise wherever they are bound (a
+    module importing one holds its own name for it): a view that computed fails."""
 
-    def measured(*_: object, **__: object) -> NoReturn:
-        raise AssertionError("A view measured")
+    def computed(*_: object, **__: object) -> NoReturn:
+        raise AssertionError("A view computed")
 
     for module in list(sys.modules.values()):
         if not getattr(module, "__name__", "").startswith(("sigpipe", "masw")):
             continue
         for name, value in list(vars(module).items()):
-            if any(value is one for one in MEASURING):
-                monkeypatch.setattr(module, name, measured)
+            if any(value is one for one in COMPUTING):
+                monkeypatch.setattr(module, name, computed)
 
 
 def _reports(folder: str) -> dict[str, str]:
@@ -673,6 +724,10 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     (window / VS_SPREAD_FILE).unlink()
 
     card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
+    # The line's section made of the inversion as it was: not saved until the line is saved
+    # again of the older one (as a pick or the Measure job save it).
+    assert client.get(f"/inversion/velocity_section/{folder}").json() == {"detail": NOT_SAVED}
+    save_line(OUTPUT_DIR / folder)
     section = client.get(f"/inversion/velocity_section/{folder}").json()
 
     # Visualization only reads: none of them shown, none made.
@@ -879,18 +934,20 @@ def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> 
 
 def test_an_unknown_folder_is_not_found() -> None:
     for path in (
-        "run/nope",
-        "sources/nope/2.5",
-        "records/overview/nope",
-        "dispersion/overview/nope",
-        "dispersion/card/nope/2.5",
-        "inversion/overview/nope",
-        "inversion/card/nope/2.5",
-        "petro/overview/nope",
-        "petro/card/nope/2.5",
-        "inversion/overview/..%2F..%2Fetc",
+        "/quality/run/nope",
+        "/quality/sources/nope/2.5",
+        "/quality/records/overview/nope",
+        "/quality/dispersion/overview/nope",
+        "/quality/dispersion/card/nope/2.5",
+        "/quality/inversion/overview/nope",
+        "/quality/inversion/card/nope/2.5",
+        "/quality/inversion/chains/nope/2.5",
+        "/quality/petro/overview/nope",
+        "/quality/petro/card/nope/2.5",
+        "/quality/inversion/overview/..%2F..%2Fetc",
+        *(route.format(folder="nope") for route in LINE_ROUTES),
     ):
-        assert client.get(f"/quality/{path}").status_code == 404, path
+        assert client.get(path).status_code == 404, path
 
 
 def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run: str) -> None:
@@ -948,25 +1005,29 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     assert (card["mute"].origin, card["filtering"].origin) == ("you", "you")
 
 
-def test_every_view_reads_the_saved_reports_and_measures_nothing(
+def test_every_view_reads_what_was_saved_and_computes_nothing(
     run: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _measuring_raises(monkeypatch)
+    _computing_raises(monkeypatch)
 
     for path in (
-        f"run/{run}",
-        f"sources/{run}/2.5",
-        f"records/overview/{run}",
-        f"records/card/{run}/1.mseed",
-        f"records/spectrum/{run}/1.mseed",
-        f"dispersion/overview/{run}",
-        *(f"dispersion/card/{run}/{xmid}" for xmid in (2.5, 5.5, 8.5)),
-        f"inversion/overview/{run}",
-        f"inversion/card/{run}/2.5",
-        f"petro/overview/{run}",
-        f"petro/card/{run}/2.5",
+        f"/quality/run/{run}",
+        f"/quality/sources/{run}/2.5",
+        f"/quality/records/overview/{run}",
+        f"/quality/records/card/{run}/1.mseed",
+        f"/quality/records/spectrum/{run}/1.mseed",
+        f"/quality/dispersion/overview/{run}",
+        *(f"/quality/dispersion/card/{run}/{xmid}" for xmid in (2.5, 5.5, 8.5)),
+        f"/quality/inversion/overview/{run}",
+        f"/quality/inversion/card/{run}/2.5",
+        f"/quality/inversion/chains/{run}/2.5",
+        f"/quality/petro/overview/{run}",
+        f"/quality/petro/card/{run}/2.5",
+        *(route.format(folder=run) for route in LINE_ROUTES),
+        f"/dispersion_image_labels/{run}",
+        f"/dispersion_picks_by_position/{run}",
     ):
-        assert client.get(f"/quality/{path}").status_code == 200, path
+        assert client.get(path).status_code == 200, path
 
 
 def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) -> None:
@@ -1035,6 +1096,32 @@ def test_a_pick_saves_the_line_before_its_answer(run: str) -> None:
     ).model_dump_json(exclude={"made_of"})
 
 
+def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
+    run: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = _copy(run, "exiting")
+    drawing = threading.Event()
+    release = threading.Event()
+
+    def draw(*_: object) -> None:
+        drawing.set()
+        release.wait(10)
+
+    monkeypatch.setattr(history, "save_line_figures", draw)
+    box = {**BOX, "lbdmin": None, "lbdmax": None}
+
+    # A pick answered on a daemon thread, as the test client's workers are.
+    worker = threading.Thread(target=pick_box, args=(folder, 8.5), kwargs=box, daemon=True)
+    worker.start()
+    worker.join()
+
+    assert drawing.wait(10)
+    figures = [one for one in threading.enumerate() if one.name.startswith("line figures")]
+    release.set()
+    # Its figures' thread is no daemon, whoever started it: PAC's exit waits for it.
+    assert figures and not any(one.daemon for one in figures)
+
+
 def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
     folder = _copy(run, "two-picks")
     box = {**BOX, "fmin": 12, "lbdmin": None, "lbdmax": None}
@@ -1043,3 +1130,66 @@ def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
         list(pool.map(lambda xmid: pick_box(folder, xmid, **box), (2.5, 8.5)))
 
     assert unsaved(OUTPUT_DIR / folder) == ()
+
+
+def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> None:
+    folder = _copy(run, "unsaved")
+    run_folder = OUTPUT_DIR / folder
+    read = [
+        *(route.format(folder=folder) for route in LINE_ROUTES),
+        f"/quality/inversion/chains/{folder}/2.5",
+        f"/quality/petro/overview/{folder}",
+        f"/quality/petro/card/{folder}/2.5",
+    ]
+    before = {path: client.get(path).json() for path in read}
+    for kind in PRODUCTS:
+        (run_folder / kind.FILE).unlink()
+    (run_folder / "xmid_2.50" / CHAINS_FILE).unlink()
+
+    # Each line view says so, the chains as a card does, and the run's card what it lacks.
+    for path in (route.format(folder=folder) for route in LINE_ROUTES):
+        answer = client.get(path)
+        assert (answer.status_code, answer.json()) == (404, {"detail": NOT_SAVED}), path
+    chains = client.get(f"/quality/inversion/chains/{folder}/2.5")
+    assert (chains.status_code, chains.json()) == (404, {"detail": UNMEASURED})
+    card = client.get(f"/quality/run/{folder}").json()
+    assert card["unmeasured"] == 1
+    assert card["unsaved"] == [
+        "pseudo-sections",
+        "velocity section",
+        "picked against modelled curves",
+        "soil sections",
+        "soil columns' fit",
+    ]
+
+    job = _wait(client.post(f"/quality/measure/{folder}").json())
+
+    assert job["state"] == "succeeded"
+    card = client.get(f"/quality/run/{folder}").json()
+    assert (card["unmeasured"], card["unsaved"]) == (0, [])
+    for path in read:
+        assert client.get(path).json() == before[path], path
+
+
+def test_a_line_with_one_window_left_needs_two_and_is_saved(run: str) -> None:
+    folder = _copy(run, "one-left")
+
+    # M0 picked again in 5.5: its inversion and soil column set aside, the line saved again.
+    assert client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=BOX).status_code == 200
+
+    for path, sentence in (
+        (f"/inversion/velocity_section/{folder}", "Needs 2 inverted windows."),
+        (
+            f"/inversion/pseudo_section_comparison/{folder}/M0",
+            "Needs 2 windows with a pick and a model.",
+        ),
+        (f"/petro_inversion/section/{folder}", "Needs 2 windows with a soil column."),
+        (f"/petro_inversion/vs_section/{folder}", "Needs 2 windows with a soil column."),
+        (
+            f"/petro_inversion/pseudo_section_comparison/{folder}",
+            "Needs 2 windows with a pick and a soil column.",
+        ),
+    ):
+        answer = client.get(path)
+        assert (answer.status_code, answer.json()) == (404, {"detail": sentence}), path
+    assert client.get(f"/quality/run/{folder}").json()["unsaved"] == []

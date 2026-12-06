@@ -41,6 +41,13 @@ def _wait(job: dict[str, Any]) -> dict[str, Any]:
     raise AssertionError("the job did not end")
 
 
+def _inverted(folder: str, stage: str) -> list[bool]:
+    """Whether each window of run `folder` holds `stage`'s result (inversion, petro), as
+    Visualization's overview of the stage says, by position."""
+    cells = client.get(f"/quality/{stage}/overview/{folder}").json()["cells"]
+    return [cell["status"] != "none" for cell in cells]
+
+
 def test_the_input_folder_lists_the_profiles() -> None:
     assert client.get("/input_folders").json() == ["noise", "shots"]
 
@@ -171,8 +178,9 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
         "labels": ["M0"],
         "picked_by": "hand",
     }
-    section = client.get(f"/dispersion_pseudo_section/{run}/M0").json()
-    assert section["positions"] == [2.5, 5.5, 8.5]
+    # Picked in one window: its pseudo-section needs two, as the page says.
+    section = client.get(f"/dispersion_pseudo_section/{run}/M0")
+    assert (section.status_code, section.json()) == (404, {"detail": "Needs 2 picked windows."})
 
 
 def test_a_run_another_program_writes_is_refused_saying_so(
@@ -283,8 +291,7 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     job = _wait(client.post("/inversion/run", json=config).json())
 
     assert job["state"] == "succeeded" and job["errors"] == []
-    status = client.get(f"/inversion/status/{run}").json()
-    assert [one["has_result"] for one in status] == [True, True, False]
+    assert _inverted(run, "inversion") == [True, True, False]
     section = client.get(f"/inversion/velocity_section/{run}").json()
     assert section["positions"] == [2.5, 5.5]
     assert all(100 <= vs <= 400 for row in section["vs_grid"] for vs in row if vs is not None)
@@ -304,8 +311,7 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     assert smoothed.status_code == 200
     # Smoothed as the section: a level per column of its finer grid.
     assert len(smoothed.json()["informed_levels"]) == len(smoothed.json()["positions"]) > 2
-    curves = client.get(f"/inversion/curves/{run}/M0").json()
-    assert [one["predicted_fs"] is not None for one in curves] == [True, True, False]
+    # The picked curves against the models' where both are: the two windows inverted.
     comparison = client.get(f"/inversion/pseudo_section_comparison/{run}/M0").json()
     assert comparison["positions"] == [2.5, 5.5]
     # Along wavelength too, as many rows.
@@ -332,8 +338,7 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     assert (job["state"], job["completed"], job["total"]) == ("succeeded", 3, 3)
     (error,) = job["errors"]
     assert error["xmid"] == 8.5 and "No M0 curve in xmid_8.50" in error["message"]
-    status = client.get(f"/inversion/status/{folder}").json()
-    assert [one["has_result"] for one in status] == [True, True, False]
+    assert _inverted(folder, "inversion") == [True, True, False]
     outcome = json.loads(
         (output_folder(folder) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
     )
@@ -393,8 +398,7 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert not any(window.glob("SeismicInversion_*"))
     assert (window / "DispersionCurves_0000.csv").exists()
-    status = client.get(f"/inversion/status/{run}").json()
-    assert [one["has_result"] for one in status] == [False, True, False]
+    assert _inverted(run, "inversion") == [False, True, False]
 
 
 def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
@@ -407,8 +411,7 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     job = _wait(client.post("/petro_inversion/run", json=config).json())
 
     assert job["state"] == "succeeded" and job["errors"] == []
-    status = client.get(f"/petro_inversion/status/{run}").json()
-    assert [one["has_result"] for one in status] == [True, True, False]
+    assert _inverted(run, "petro") == [True, True, False]
     section = client.get(f"/petro_inversion/section/{run}").json()
     assert section["positions"] == [2.5, 5.5]
     soils = {soil for row in section["soil_grid"] for soil in row if soil is not None}
@@ -429,8 +432,7 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
             f"/petro_inversion/{quantity}/{run}", params={"lateral_smoothing": True}
         ).json()
         assert len(grid["positions"]) == len(grid["values"]) > 2
-    curves = client.get(f"/petro_inversion/curves/{run}").json()
-    assert [one["predicted_fs"] is not None for one in curves] == [True, True, False]
+    # The picked curves against the soil columns' where both are: the two windows inverted.
     comparison = client.get(f"/petro_inversion/pseudo_section_comparison/{run}").json()
     assert comparison["positions"] == [2.5, 5.5]
 

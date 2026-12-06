@@ -1,136 +1,49 @@
-"""The petrophysical inversions of an output folder (a run), as PAC's pages read them: sigpipe's
-inversion of a window (sigpipe.dataio.petro_model.window), and the line's views (sigpipe.dataio.petro_model.line)
-over the folder's windows."""
+"""The petrophysical inversions of an output folder (a run), as PAC's pages read them: the Silex
+models sigpipe bundles, and the line's sections and comparison as sigpipe saved them
+(sigpipe.dataio.petro_model.line)."""
 
-from dataclasses import dataclass
-
-from masw.io.dispersion_images import xmid_folder
-from masw.io.folders import get_xmid_folders
-from masw.io.paths import output_folder
+from masw.io.quality.files import line_product
 from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import list_bundled_silex_models
-from sigpipe.base.petro_model import PetroGrid, PetroModel
+from sigpipe.base.petro_model import PetroGrid
 from sigpipe.dataio.inversion.line import ComparisonGrids
-from sigpipe.dataio.petro_model.files import (
-    Quantity,
-    fundamental_curve,
-    load_modeled_curve,
-    load_petro_model,
-)
-from sigpipe.dataio.petro_model.line import (
-    RockPhysicsGrid,
-    comparison_grids,
-    petro_grid,
-    petro_models,
-    rock_physics_grid,
-)
-from sigpipe.dataio.petro_model.window import invert_window_petro
-from sigpipe.dataio.run import window_length
+from sigpipe.dataio.petro_model.files import Quantity
+from sigpipe.dataio.petro_model.line import PetroComparison, PetroSections, RockPhysicsGrid
 
-
-def _units(folder: str) -> list[str]:
-    return [xmid_folder(folder, xmid).name for xmid in get_xmid_folders(folder)]
-
-
-def _too_few(folder: str) -> ValueError:
-    return ValueError(
-        f"At least two inverted positions are required to build a section in folder={folder}"
-    )
+# What a section says with fewer than two windows holding a soil column.
+TOO_FEW = "Needs 2 windows with a soil column."
 
 
 def list_silex_models() -> list[str]:
     return list_bundled_silex_models()
 
 
-def invert_position(folder: str, xmid: float, model_name: str) -> PetroModel:
-    """Invert the window's fundamental mode, and write PAC's files beside it."""
-    return invert_window_petro(xmid_folder(folder, xmid), model_name)
-
-
-def list_petro_inversion_status(folder: str) -> list[tuple[float, bool]]:
-    return [
-        (xmid, load_petro_model(xmid_folder(folder, xmid)) is not None)
-        for xmid in get_xmid_folders(folder)
-    ]
-
-
-@dataclass(slots=True, frozen=True)
-class PositionCurves:
-    xmid: float
-    observed_fs: list[float] | None
-    observed_vs: list[float] | None
-    observed_vs_err: list[float] | None
-    predicted_fs: list[float] | None
-    predicted_vs: list[float] | None
-    velocity_type: str
-
-
-def get_curves_by_position(folder: str) -> list[PositionCurves]:
-    xmids = get_xmid_folders(folder)
-    if not xmids:
-        raise ValueError(f"No xmid positions found in folder={folder}")
-
-    result: list[PositionCurves] = []
-    for xmid in xmids:
-        window = xmid_folder(folder, xmid)
-        try:
-            observed = fundamental_curve(window)
-        except ValueError:
-            observed = None
-        predicted = load_modeled_curve(window) if observed is not None else None
-
-        result.append(
-            PositionCurves(
-                xmid=xmid,
-                observed_fs=observed.fs.tolist() if observed is not None else None,
-                observed_vs=observed.vs.tolist() if observed is not None else None,
-                observed_vs_err=observed.vs_err.tolist()
-                if observed is not None and observed.vs_err is not None
-                else None,
-                predicted_fs=predicted.fs.tolist() if predicted is not None else None,
-                predicted_vs=predicted.vs.tolist() if predicted is not None else None,
-                velocity_type=observed.type.value if observed is not None else "",
-            )
-        )
-
-    if not any(p.observed_fs is not None or p.predicted_fs is not None for p in result):
-        raise ValueError(f"No fundamental-mode curve found in folder={folder}")
-
-    return result
-
-
 def get_petro_section(folder: str, lateral_smoothing: bool = False) -> PetroGrid:
-    """The soils, N values and water table on a grid; smoothed along the line as the Vs section
-    is, over a window's length, when `lateral_smoothing`."""
-    run_folder = output_folder(folder)
-    section = petro_models(run_folder, _units(folder))
-    if section is None:
-        raise _too_few(folder)
-    return petro_grid(section, lateral_smoothing, window_length(run_folder))
-
-
-def _rock_physics(folder: str, quantity: Quantity, lateral_smoothing: bool) -> RockPhysicsGrid:
-    run_folder = output_folder(folder)
-    grid = rock_physics_grid(
-        run_folder, _units(folder), quantity, lateral_smoothing, window_length(run_folder)
-    )
+    """The soils, N values and water table on a grid as sigpipe saved them (PetroSections),
+    smoothed along the line as the Vs section is, over a window's length, when
+    `lateral_smoothing`."""
+    sections = line_product(folder, PetroSections)
+    grid = sections.soils_smoothed if lateral_smoothing else sections.soils
     if grid is None:
-        raise _too_few(folder)
+        raise ValueError(TOO_FEW)
     return grid
 
 
-def get_shear_modulus_section(folder: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
-    return _rock_physics(folder, "shear_modulus", lateral_smoothing)  # GPa
-
-
-def get_vs_section(folder: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
-    return _rock_physics(folder, "vs", lateral_smoothing)
+def get_rock_physics_section(
+    folder: str, quantity: Quantity, lateral_smoothing: bool = False
+) -> RockPhysicsGrid:
+    """Rock-physics quantity `quantity` along the line as sigpipe saved it (PetroSections)."""
+    sections = line_product(folder, PetroSections)
+    grids = sections.rock_physics_smoothed if lateral_smoothing else sections.rock_physics
+    grid = grids.get(quantity)
+    if grid is None:
+        raise ValueError(TOO_FEW)
+    return grid
 
 
 def get_pseudo_section_comparison(folder: str) -> ComparisonGrids:
-    grids = comparison_grids(output_folder(folder), _units(folder))
-    if grids is None:
-        raise ValueError(
-            "At least two positions with both a pick and a petro inversion result are required "
-            f"to build a pseudo-section comparison in folder={folder}"
-        )
-    return grids
+    """The picked fundamental modes against the soil columns' as sigpipe saved them
+    (PetroComparison)."""
+    comparison = line_product(folder, PetroComparison).comparison
+    if comparison is None:
+        raise ValueError("Needs 2 windows with a pick and a soil column.")
+    return comparison

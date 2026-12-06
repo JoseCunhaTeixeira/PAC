@@ -1,8 +1,9 @@
 """The quality of a run's petrophysical inversions: which picked curves the Silex model covers
-(sigpipe's catalog: its trained band and velocities), each window's soil column and the fit of
-the curve it gives back to the pick by band of wavelength (sigpipe.dataio.petro_model.measuring,
-as for the seismic models), against their limits. Shown along the line at each window's middle:
-the petrophysics strip of Visualization, and the selected window's card."""
+(its trained band and velocities, as the line's PetroComparison saved them), each window's soil
+column and the fit of the curve it gives back to the pick by band of wavelength
+(sigpipe.dataio.petro_model.measuring, as for the seismic models), against their limits. Shown
+along the line at each window's middle: the petrophysics strip of Visualization, and the
+selected window's card."""
 
 import json
 from collections import Counter
@@ -30,19 +31,14 @@ from masw.io.quality.view import (
     warnings,
 )
 from sigpipe.algorithms.inversion.measuring import ModelFit
-from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import (
-    RangeGap,
-    SilexCard,
-    bundled_silex_model_dir,
-    list_bundled_silex_models,
-    load_silex_card,
-    range_gaps,
-)
+from sigpipe.algorithms.inversion.rayleigh.petro.silex_catalog import RangeGap, SilexCard
 from sigpipe.algorithms.quality.measures import Measure
 from sigpipe.algorithms.quality.soil import PetroMeasures, SoilLimits, SoilReport
 from sigpipe.base.dispersion_curve import DispersionCurve
 from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve
+from sigpipe.dataio.petro_model.line import PetroComparison
 from sigpipe.dataio.run import window_folders, xmid_of
+from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
@@ -80,15 +76,14 @@ class PetroCard(Card):
 def petro_overview(folder: str) -> Overview:
     """Each window at its middle: its fit against the limit, and its water table's depth."""
     run_folder = folder_path(folder)
-    model = model_of(run_folder)
-    card = _card(model)
+    comparison = _comparison(run_folder)
+    model, card = comparison.silex_model, comparison.card
     cells: list[Cell] = []
     states = States(none="not inverted")
     for unit in window_folders(run_folder):
         window = run_folder / unit
         x = xmid_of(unit)
-        curve = fundamental(window)
-        gaps = range_gaps(card, curve) if card is not None and curve is not None else ()
+        gaps = comparison.coverage.get(unit, ())
         report = load_report(window / MODEL_FILE, SoilReport)
         hover = [f"xmid {number(x, 4)} m"]
         if report is None:
@@ -141,10 +136,10 @@ def petro_card(folder: str, xmid: float) -> PetroCard:
     if not window.is_dir():
         raise ValueError(f"No window for folder={folder}, xmid={xmid}")
     limits = SoilLimits()
-    model = model_of(run_folder)
-    card = _card(model)
+    comparison = _comparison(run_folder)
+    model, card = comparison.silex_model, comparison.card
     curve = fundamental(window)
-    gaps = range_gaps(card, curve) if card is not None and curve is not None else ()
+    gaps = comparison.coverage.get(unit, ())
     report = load_report(window / MODEL_FILE, SoilReport)
     measures = report.petro if report is not None else None
     said: list[Sentence] = []
@@ -161,7 +156,7 @@ def petro_card(folder: str, xmid: float) -> PetroCard:
         said += warnings(metrics)
     return PetroCard(
         key=unit,
-        settings=_model_setting(run_folder, model, card) if measures is not None else (),
+        settings=_model_setting(comparison) if measures is not None else (),
         status="none" if measures is None else measured_status(metrics),
         title=f"xmid {number(xmid, 4)} m",
         sentences=tuple(said),
@@ -193,26 +188,22 @@ def model_of(run_folder: Path) -> str | None:
     return found if isinstance(found, str) else None
 
 
-def _card(model: str | None) -> SilexCard | None:
-    if model is None or model not in list_bundled_silex_models():
-        return None
-    return load_silex_card(bundled_silex_model_dir(model))
+def _comparison(run_folder: Path) -> PetroComparison:
+    """The Silex model of the run's soil columns, what it was trained on and how each window's
+    picked curve falls outside its range, as the line saved them; none of them known when not
+    saved since the run's windows changed (its card says so)."""
+    return load_product(run_folder, PetroComparison) or PetroComparison()
 
 
-def _model_setting(
-    run_folder: Path, model: str | None, card: SilexCard | None
-) -> tuple[Setting, ...]:
+def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
     """The Silex model the run's windows were inverted with, the same for them all: what it was
     trained on, and how many of the line's picked curves it covers."""
+    model, card = comparison.silex_model, comparison.card
     if model is None:
         return ()
     if card is None:
         return (Setting(key="model", label="Silex model", value=model, why="", origin="you"),)
-    found = [
-        range_gaps(card, curve)
-        for unit in window_folders(run_folder)
-        if (curve := fundamental(run_folder / unit)) is not None
-    ]
+    found = list(comparison.coverage.values())
     covered = sum(1 for gaps in found if not gaps)
     counts: Counter[RangeGap] = Counter(gap for gaps in found for gap in gaps)
     start, end = card.band_needed

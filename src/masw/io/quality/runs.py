@@ -25,11 +25,14 @@ from masw.io.quality.files import (
 from masw.io.quality.settings import SEP, shots_used, step_words
 from masw.io.quality.view import SetBy, Setting, plural, receivers
 from sigpipe.algorithms.presets.making import make_preset
-from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
-from sigpipe.dataio.inversion.line import is_inverted
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, PseudoSections, load_curves
+from sigpipe.dataio.inversion.line import InversionComparisons, InversionSection, is_inverted
 from sigpipe.dataio.petro_model.files import MODEL_FILE
+from sigpipe.dataio.petro_model.line import PetroComparison, PetroSections
 from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
 from sigpipe.dataio.run.origin import Origin
+from sigpipe.dataio.run.products import LineProduct
+from sigpipe.runs.line import unsaved
 from sigpipe.runs.measuring import unmeasured
 
 type StageKey = Literal["records", "dispersion", "inversion", "petro"]
@@ -85,6 +88,16 @@ class LineWindow(BaseModel):
     last: float
 
 
+# The line's products in words, as the run's card names those not saved.
+PRODUCT_NAMES: dict[type[LineProduct], str] = {
+    PseudoSections: "pseudo-sections",
+    InversionSection: "velocity section",
+    InversionComparisons: "picked against modelled curves",
+    PetroSections: "soil sections",
+    PetroComparison: "soil columns' fit",
+}
+
+
 class RunCard(BaseModel):
     """What the page says of a run above its stages, and draws the profile from."""
 
@@ -99,9 +112,11 @@ class RunCard(BaseModel):
     records: bool  # the profile's records are in the input folder: they can be shown
     settings: tuple[Setting, ...]
     stages: tuple[StageCount, ...]
-    # Its units saved without their report (a run from before its units' reports): the Measure
-    # job measures them.
+    # Its units saved without their report (a run from before its units' reports), and the
+    # line's products not saved since its windows changed (PRODUCT_NAMES): the Measure job saves
+    # them.
     unmeasured: int
+    unsaved: tuple[str, ...]
     receivers: tuple[float, ...]  # every receiver's x
     sources: dict[str, float]  # each record's shot x, by file name; none on a passive line
     windows: tuple[LineWindow, ...]
@@ -152,6 +167,7 @@ def run_card(folder: str) -> RunCard:
         settings=settings,
         stages=stages,
         unmeasured=len(unmeasured(run_folder)),
+        unsaved=tuple(PRODUCT_NAMES[kind] for kind in unsaved(run_folder)),
         receivers=line.receivers,
         sources=line.sources,
         windows=_windows(manifest, line.receivers),
@@ -353,7 +369,9 @@ def _older_card(folder: str, run_folder: Path) -> RunCard:
         records=(INPUT_DIR / folder).is_dir(),
         settings=(),
         stages=_counts([run_folder / unit for unit in units]),
+        # The Measure job measures and saves a run by its manifest: it has none.
         unmeasured=0,
+        unsaved=(),
         receivers=(),
         sources={},
         windows=tuple(

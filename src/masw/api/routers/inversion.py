@@ -6,7 +6,6 @@ from pydantic import BaseModel
 from masw.api.jobs import Job, job_manager
 from masw.api.routers.dispersion_images import nan_to_none, rounded
 from masw.io import inversion as io
-from masw.io.inversion import ModelName
 from masw.models.inversion import InversionRunConfig
 from sigpipe.algorithms.inversion.priors import PriorRules
 from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
@@ -14,7 +13,6 @@ from sigpipe.algorithms.inversion.rayleigh.seismic.parameters import (
     ThicknessLayer,
     VsLayer,
 )
-from sigpipe.dataio.inversion.line import DEFAULT_MODEL
 
 logger = logging.getLogger(__name__)
 
@@ -30,11 +28,6 @@ class InversionDefaultsOut(BaseModel):
 
 # The half-space as PACo's priors start it: up to 2000 m/s, where the layers stop at 1000.
 HALF_SPACE = VsLayer(vs_max=PriorRules().half_space_vs_max)
-
-
-class PositionStatusOut(BaseModel):
-    xmid: float
-    has_result: bool
 
 
 class SectionWindowOut(BaseModel):
@@ -60,16 +53,6 @@ class VelocitySectionOut(BaseModel):
     windows: list[SectionWindowOut]
     # Per column: the elevation down to which the data inform it (None: not known).
     informed_levels: list[float | None]
-
-
-class PositionCurvesOut(BaseModel):
-    xmid: float
-    observed_fs: list[float] | None
-    observed_vs: list[float] | None
-    observed_vs_err: list[float] | None
-    predicted_fs: list[float] | None
-    predicted_vs: list[float] | None
-    velocity_type: str
 
 
 class PseudoSectionComparisonOut(BaseModel):
@@ -107,21 +90,10 @@ def start_inversion(config: InversionRunConfig) -> Job:
     return job_manager.submit_inversion(config)
 
 
-@router.get("/inversion/status/{folder:path}")
-def get_inversion_status(folder: str) -> list[PositionStatusOut]:
-    try:
-        status = io.list_inversion_status(folder)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return [PositionStatusOut(xmid=xmid, has_result=has_result) for xmid, has_result in status]
-
-
 @router.get("/inversion/velocity_section/{folder:path}")
-def get_velocity_section(
-    folder: str, model: ModelName = DEFAULT_MODEL, lateral_smoothing: bool = False
-) -> VelocitySectionOut:
+def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> VelocitySectionOut:
     try:
-        section = io.get_velocity_section(folder, model, lateral_smoothing)
+        section = io.get_velocity_section(folder, lateral_smoothing)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     grid = section.grid
@@ -140,34 +112,10 @@ def get_velocity_section(
     )
 
 
-@router.get("/inversion/curves/{folder:path}/{label}")
-def get_curves_by_position(
-    folder: str, label: str, model: ModelName = DEFAULT_MODEL
-) -> list[PositionCurvesOut]:
-    try:
-        curves = io.get_curves_by_position(folder, label, model)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return [
-        PositionCurvesOut(
-            xmid=c.xmid,
-            observed_fs=c.observed_fs.tolist() if c.observed_fs is not None else None,
-            observed_vs=c.observed_vs.tolist() if c.observed_vs is not None else None,
-            observed_vs_err=c.observed_vs_err.tolist() if c.observed_vs_err is not None else None,
-            predicted_fs=c.predicted_fs.tolist() if c.predicted_fs is not None else None,
-            predicted_vs=c.predicted_vs.tolist() if c.predicted_vs is not None else None,
-            velocity_type=c.velocity_type,
-        )
-        for c in curves
-    ]
-
-
 @router.get("/inversion/pseudo_section_comparison/{folder:path}/{label}")
-def get_pseudo_section_comparison(
-    folder: str, label: str, model: ModelName = DEFAULT_MODEL
-) -> PseudoSectionComparisonOut:
+def get_pseudo_section_comparison(folder: str, label: str) -> PseudoSectionComparisonOut:
     try:
-        comparison = io.get_pseudo_section_comparison(folder, label, model)
+        comparison = io.get_pseudo_section_comparison(folder, label)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return PseudoSectionComparisonOut(

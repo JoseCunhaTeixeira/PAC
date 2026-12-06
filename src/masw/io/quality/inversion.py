@@ -4,11 +4,11 @@ acceptance, piling at the prior's bounds, the depth the data inform) against the
 model itself and the curve it gives back, the chains, and the parameters it was inverted with.
 Shown along the line at each window's middle: the inversion strip of Visualization, and the
 selected window's card. A window's measures are read from the report sigpipe saves beside its
-inversion (its ModelReport)."""
+inversion (its ModelReport), its chains from those sigpipe saves with it (load_chains)."""
 
 import logging
 import statistics
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal
 
@@ -50,8 +50,6 @@ from sigpipe.dataio.inversion.files import (
     Spread,
     WindowParameters,
     load_parameters,
-    load_profiles,
-    load_samples,
     load_spread,
     load_vs_spread,
 )
@@ -67,7 +65,8 @@ from sigpipe.dataio.inversion.window import (
     IMAGE_FIGURE,
     MARGINALS_FIGURE,
     WINDOW_FIGURE,
-    chain_series,
+    Chains,
+    load_chains,
     series_order,
     series_priors,
 )
@@ -76,8 +75,6 @@ from sigpipe.dataio.run.reports import load_report
 
 logger = logging.getLogger(__name__)
 
-TRACE_POINTS = 400  # the most points a chain's trace keeps
-BINS = 40  # a marginal's bins between the prior's bounds
 PROFILE_POINTS = 400  # the most layers a profile keeps of a smooth model
 BAND_NAMES = {3: ("short", "middle", "long")}
 # A model's name in a sentence.
@@ -185,36 +182,6 @@ class InversionCard(Card):
     profile: VsProfile | None
     curve: FitCurve | None
     figures: tuple[FigureName, ...]  # the figures the inversion saved
-
-
-class ChainTraces(BaseModel):
-    """A parameter's samples along each chain, every `step`-th kept."""
-
-    model_config = ConfigDict(frozen=True)
-
-    parameter: str
-    step: int
-    chains: tuple[tuple[float, ...], ...]
-
-
-class Marginal(BaseModel):
-    """A parameter's samples in BINS bins between its prior's bounds, per chain."""
-
-    model_config = ConfigDict(frozen=True)
-
-    parameter: str
-    low: float
-    high: float
-    counts: tuple[tuple[int, ...], ...]
-
-
-class Chains(BaseModel):
-    """A window's chains, for the plots folded under its card."""
-
-    model_config = ConfigDict(frozen=True)
-
-    traces: tuple[ChainTraces, ...]
-    marginals: tuple[Marginal, ...]
 
 
 def window_report(folder: Path) -> tuple[WindowParameters, ModelReport | None] | None:
@@ -387,7 +354,7 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
         move_steps=_relative_steps(measures.steps) if parameters.layering == "free" else {},
         exchanges=ran.exchanges,
         samples_per_chain=measures.samples_per_chain,
-        convergence=_rows(window, parameters, measures),
+        convergence=_rows(parameters, measures),
         fits=measures.fits,
         at_bounds=measures.at_bounds,
         profile=_profile(window, model, parameters, measures),
@@ -397,27 +364,15 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
 
 
 def inversion_chains(folder: str, xmid: float) -> Chains:
+    """The window's chains as sigpipe saved them with its inversion (load_chains): each series'
+    trace and marginal per chain."""
     window = folder_path(folder) / f"xmid_{xmid:.2f}"
-    if not (window / SAMPLES_FILE).exists() or not (window / PARAMETERS_FILE).exists():
+    if not (window / SAMPLES_FILE).exists():
         raise ValueError(f"No inversion with its samples for folder={folder}, xmid={xmid}")
-    parameters = load_parameters(window / PARAMETERS_FILE).parameters
-    report = load_report(window / SAMPLES_FILE, ModelReport)
-    series, n_chains = _series(window, parameters, report.inversion.watched if report else ())
-    return Chains(
-        traces=_traces(series, n_chains),
-        marginals=_marginals(series, n_chains, parameters),
-    )
-
-
-def _series(
-    window: Path, parameters: InversionParameters, watched: Sequence[str]
-) -> tuple[dict[str, np.ndarray], int]:
-    """What the chains sampled, by name (sigpipe's chain_series, as its chains figure draws
-    them): Vs at the depths watched, the layers' own values when given (a value fixed stays the
-    same: left out), the number of layers, the noise factor; and the number of chains."""
-    samples, n_chains = load_samples(window / SAMPLES_FILE)
-    profiles = load_profiles(window / SAMPLES_FILE)
-    return chain_series(samples, profiles, parameters, watched), n_chains
+    chains = load_chains(window)
+    if chains is None:
+        raise ValueError(UNMEASURED.text)
+    return chains
 
 
 def figure_path(folder: str, xmid: float, name: FigureName) -> Path:
@@ -666,27 +621,6 @@ def _layers(n_layers: int) -> str:
     return f"{plural(n_layers - 1, 'layer')} over a half-space"
 
 
-def _chains(values: np.ndarray, n_chains: int) -> np.ndarray:
-    """A parameter's samples, chain after chain, as chains x samples."""
-    per_chain = values.size // n_chains
-    return np.asarray(values[: per_chain * n_chains], dtype=float).reshape(n_chains, per_chain)
-
-
-def _traces(samples: dict[str, np.ndarray], n_chains: int) -> tuple[ChainTraces, ...]:
-    traces: list[ChainTraces] = []
-    for name, values in samples.items():
-        chains = _chains(values, n_chains)
-        step = max(1, -(-chains.shape[1] // TRACE_POINTS))
-        traces.append(
-            ChainTraces(
-                parameter=name,
-                step=step,
-                chains=tuple(tuple(round(float(v), 3) for v in chain[::step]) for chain in chains),
-            )
-        )
-    return tuple(sorted(traces, key=lambda one: series_order(one.parameter)))
-
-
 def _relative_steps(steps: dict[str, float]) -> dict[str, float]:
     """Steps in the logarithm of the values moved, as percentages of the values."""
     return {move: round(100 * step, 2) for move, step in steps.items()}
@@ -704,17 +638,14 @@ def _step(
     return (round(100 * step, 2), "%") if step is not None else (None, "")
 
 
-def _rows(
-    window: Path, parameters: InversionParameters, measures: InversionMeasures
-) -> tuple[Convergence, ...]:
-    """Each series' prior, posterior and sampling: Vs at the depths watched, then the layers'
-    own values when given (Vs first, top down; a value fixed, as it was), the number of layers,
-    the noise factor."""
-    series, _ = _series(window, parameters, measures.watched)
-    priors = series_priors(parameters, series)
+def _rows(parameters: InversionParameters, measures: InversionMeasures) -> tuple[Convergence, ...]:
+    """Each series' prior, posterior and sampling, as its report measured them: Vs at the
+    depths watched, then the layers' own values when given (Vs first, top down; a value fixed, as
+    it was), the number of layers, the noise factor."""
+    priors = series_priors(parameters, measures.rhat)
     fixed = parameters.fixed()
     rows: list[Convergence] = []
-    for name in sorted(set(series) | set(fixed), key=series_order):
+    for name in sorted(set(measures.rhat) | set(fixed), key=series_order):
         if name in fixed:
             rows.append(
                 Convergence(
@@ -731,20 +662,15 @@ def _rows(
                 )
             )
             continue
-        values = np.asarray(series.get(name, ()), dtype=float)
         step, step_unit = _step(name, parameters, measures.steps)
-        low, median, high = (
-            (float(value) for value in np.percentile(values, [10, 50, 90]))
-            if values.size
-            else (None, None, None)
-        )
+        low, median, high = measures.percentiles.get(name, (None, None, None))
         rows.append(
             Convergence(
                 parameter=name,
                 prior=priors.get(name),
-                median=_round(median),
-                low=_round(low),
-                high=_round(high),
+                median=median,
+                low=low,
+                high=high,
                 rhat=measures.rhat.get(name),
                 ess=measures.ess.get(name),
                 autocorrelation=measures.autocorrelation.get(name),
@@ -753,31 +679,3 @@ def _rows(
             )
         )
     return tuple(rows)
-
-
-def _round(value: float | None) -> float | None:
-    return None if value is None else round(value, 3)
-
-
-def _marginals(
-    series: dict[str, np.ndarray], n_chains: int, parameters: InversionParameters
-) -> tuple[Marginal, ...]:
-    marginals: list[Marginal] = []
-    for name, (low, high) in series_priors(parameters, series).items():
-        if high <= low:
-            continue
-        chains = _chains(series[name], n_chains)
-        marginals.append(
-            Marginal(
-                parameter=name,
-                low=low,
-                high=high,
-                counts=tuple(_histogram(chain, low, high) for chain in chains),
-            )
-        )
-    return tuple(sorted(marginals, key=lambda one: series_order(one.parameter)))
-
-
-def _histogram(values: np.ndarray, low: float, high: float) -> tuple[int, ...]:
-    counts: np.ndarray = np.histogram(values, bins=BINS, range=(low, high))[0]
-    return tuple(int(count) for count in counts)

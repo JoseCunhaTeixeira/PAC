@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from masw.api.jobs import Job, job_manager
 from masw.io.quality import dispersion, figures, inversion, petro, records, runs, sources
 from masw.io.quality.files import folder_path
-from masw.io.quality.inversion import Chains, FigureName, InversionCard
+from masw.io.quality.inversion import FigureName, InversionCard
 from masw.io.quality.petro import PetroCard
 from masw.io.quality.records import RecordCard, RecordGather, SavedSpectra
 from masw.io.quality.runs import ProfileRuns, RunCard
@@ -19,6 +19,7 @@ from masw.io.quality.sources import WindowSources
 from masw.io.quality.view import Card, Overview
 from sigpipe.algorithms.selection.scores import SelectionScores
 from sigpipe.dataio.inversion.line import DEFAULT_MODEL, ModelName
+from sigpipe.dataio.inversion.window import Chains
 
 router = APIRouter(tags=["quality"])
 
@@ -106,7 +107,8 @@ def get_inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODE
 
 @router.get("/quality/inversion/chains/{folder:path}/{xmid}")
 def get_inversion_chains(folder: str, xmid: float) -> Chains:
-    """Each parameter's samples along each chain, and its marginal between the prior's bounds."""
+    """Each parameter's samples along each chain, and its marginal between the prior's bounds,
+    as sigpipe saved them with the window's inversion."""
     return _found(lambda: inversion.inversion_chains(folder, xmid))
 
 

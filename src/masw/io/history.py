@@ -66,8 +66,14 @@ def line_changed(run_folder: Path) -> None:
         logger.exception("Could not save the line of %s", run_folder)
         return
     if saved:
-        # Not a daemon: PAC's exit waits for the figures being drawn rather than cut them short.
-        threading.Thread(target=_draw, args=(run_folder, saved)).start()
+        # Not a daemon, whichever thread answers the pick (the test client's workers are daemons,
+        # uvicorn's are not): PAC's exit waits for the figures being drawn rather than cut them.
+        threading.Thread(
+            target=_draw,
+            args=(run_folder, saved),
+            name=f"line figures {run_folder.name}",
+            daemon=False,
+        ).start()
 
 
 def _draw(run_folder: Path, kinds: tuple[type[LineProduct], ...]) -> None:

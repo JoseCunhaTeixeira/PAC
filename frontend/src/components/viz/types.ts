@@ -59,9 +59,10 @@ export interface RunCard {
   records: boolean;
   settings: Setting[];
   stages: StageCount[];
-  // Its units saved without their report (a run from before its units' reports): the Measure
-  // job measures them.
+  // Its units saved without their report (a run from before its units' reports), and the
+  // line's products not saved since its windows changed, in words: the Measure job saves them.
   unmeasured: number;
+  unsaved: string[];
   receivers: number[];
   sources: Record<string, number>;
   windows: LineWindow[];

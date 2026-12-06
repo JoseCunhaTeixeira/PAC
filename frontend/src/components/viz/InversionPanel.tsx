@@ -260,8 +260,9 @@ function FitsTable({ card }: { card: InversionCard }) {
   );
 }
 
-function ChainsView({ folder, xmid }: { folder: string; xmid: number }) {
-  const chains = useJson<Chains>(`${API}/quality/inversion/chains/${at(folder)}/${xmid}`);
+/** The window's chains as its inversion saved them, read again once the run is `measured`. */
+function ChainsView({ folder, xmid, measured }: { folder: string; xmid: number; measured: number }) {
+  const chains = useJson<Chains>(`${API}/quality/inversion/chains/${at(folder)}/${xmid}`, measured);
   const [parameter, setParameter] = useState<string | null>(null);
   const data = chains.shown;
   if (chains.error) return <Empty>{chains.error}</Empty>;
@@ -308,7 +309,8 @@ export function InversionPanel({
 }: {
   folder: string;
   selected: string | null;
-  /** Bumped once the run is measured again: its card reads its report again. */
+  /** Bumped once the run is measured again: its card reads its report again, the line its
+   * section and comparisons, the window its chains. */
   measured: number;
   overview: Overview | null;
   onSelect: (key: string) => void;
@@ -332,7 +334,8 @@ export function InversionPanel({
     measured,
   );
   const section = useJson<VelocitySection>(
-    `${API}/inversion/velocity_section/${at(folder)}?model=${model}&lateral_smoothing=${smoothing}`,
+    `${API}/inversion/velocity_section/${at(folder)}?lateral_smoothing=${smoothing}`,
+    measured,
   );
   // Smoothed or not, the last section stays until the next is made.
   const sectioned = section.shown;
@@ -380,7 +383,7 @@ export function InversionPanel({
                         <ModelTable card={inversionCard} />
                       </Fold>
                       <Fold title="Chains and marginals" open={chainsOpen} onToggle={setChainsOpen}>
-                        {chainsOpen && xmid !== null && <ChainsView folder={folder} xmid={xmid} />}
+                        {chainsOpen && xmid !== null && <ChainsView folder={folder} xmid={xmid} measured={measured} />}
                       </Fold>
                       <SavedFigures
                         figures={inversionCard.figures.map((name) => ({
@@ -521,7 +524,7 @@ export function InversionPanel({
                 )}
               </>
             ) : section.missing ? (
-              <Empty>Needs 2 inverted windows.</Empty>
+              <Empty>{section.error}</Empty>
             ) : section.error ? (
               <ErrorBox message={`Not loaded: ${section.error}`} />
             ) : (
@@ -556,9 +559,9 @@ export function InversionPanel({
                     key={label}
                     folder={folder}
                     label={label}
-                    model={model}
                     axis={comparisonAxis}
                     windows={overview?.cells.length ?? 0}
+                    measured={measured}
                     marker={xmid ?? undefined}
                     onPick={pick}
                   />
@@ -574,26 +577,28 @@ export function InversionPanel({
 }
 
 /** One mode's picked curves against the model's along the line (M0, M1…), as the picking page
- * heads them: the windows holding both. */
+ * heads them: the windows holding both, as the line was saved, read again once the run is
+ * `measured`. */
 function ComparedSection({
   folder,
   label,
-  model,
   axis,
   windows,
+  measured,
   marker,
   onPick,
 }: {
   folder: string;
   label: string;
-  model: ModelName;
   axis: "frequency" | "wavelength";
   windows: number;
+  measured: number;
   marker?: number;
   onPick: (position: number) => void;
 }) {
   const comparison = useJson<PseudoSectionComparisonData>(
-    `${API}/inversion/pseudo_section_comparison/${at(folder)}/${encodeURIComponent(label)}?model=${model}`,
+    `${API}/inversion/pseudo_section_comparison/${at(folder)}/${encodeURIComponent(label)}`,
+    measured,
   );
   return (
     <div>
@@ -607,7 +612,7 @@ function ComparedSection({
           onPick={onPick}
         />
       ) : comparison.missing ? (
-        <p className="faint">Needs 2 windows with a pick and a model.</p>
+        <p className="faint">{comparison.error}</p>
       ) : comparison.error ? (
         <ErrorBox message={`Not loaded: ${comparison.error}`} />
       ) : (

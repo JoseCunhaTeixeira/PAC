@@ -8,6 +8,7 @@ from masw.io.folders import get_xmid_folders
 from masw.io.history import curve_changed, writing
 from masw.io.paths import output_folder
 from masw.io.pick_origin import agent_picks, mode_origin, pick_origin
+from masw.io.quality.files import line_product
 from sigpipe.algorithms.picking.dispersion.curve import pick_curves
 from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso as lasso
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
@@ -17,7 +18,6 @@ from sigpipe.base.dispersion_curve import (
     DispersionCurves,
     Mode,
     PseudoSection,
-    pseudo_section,
 )
 from sigpipe.base.dispersion_image import DispersionImage
 from sigpipe.dataio.dispersion.modes import (
@@ -28,7 +28,12 @@ from sigpipe.dataio.dispersion.modes import (
     mode_curves,
     save_modes,
 )
-from sigpipe.dataio.dispersion.picks import load_curves, remove_pick, save_curves
+from sigpipe.dataio.dispersion.picks import (
+    PseudoSections,
+    load_curves,
+    remove_pick,
+    save_curves,
+)
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import set_aside
@@ -177,20 +182,12 @@ def list_labels_by_position(folder: str) -> list[tuple[float, list[str], Origin 
 
 
 def get_pseudo_section(folder: str, label: str) -> PseudoSection:
-    xmids = get_xmid_folders(folder)
-    if not xmids:
-        raise ValueError(f"No xmid positions found in folder={folder}")
-
-    mode = Mode.from_label(label)
-    curves: list[DispersionCurve | None] = [
-        next(
-            (one for one in load_curves(xmid_folder(folder, xmid)) or () if one.mode == mode), None
-        )
-        for xmid in xmids
-    ]
-    if not any(curve is not None for curve in curves):
-        raise ValueError(f"No curve labelled '{label}' found in folder={folder}")
-    return pseudo_section(xmids, curves)
+    """Mode `label`'s pseudo-section as the line was saved (sigpipe's PseudoSections: the modes
+    picked in two windows or more)."""
+    section = line_product(folder, PseudoSections).sections.get(label)
+    if section is None:
+        raise ValueError("Needs 2 picked windows.")
+    return section
 
 
 class NoCurveFound(ValueError):

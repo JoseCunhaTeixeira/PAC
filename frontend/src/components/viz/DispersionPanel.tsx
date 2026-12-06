@@ -164,7 +164,8 @@ export function DispersionPanel({
 }: {
   folder: string;
   selected: string | null;
-  /** Bumped once the run is measured again: its card reads its report again. */
+  /** Bumped once the run is measured again: its card reads its report again, the line its
+   * pseudo-sections. */
   measured: number;
   overview: Overview | null;
   sources: WindowSources | null;
@@ -264,6 +265,7 @@ export function DispersionPanel({
                 count={count}
                 windows={windows}
                 axis={axis}
+                measured={measured}
                 marker={xmid ?? undefined}
                 onPick={pick}
               />
@@ -280,13 +282,15 @@ export function DispersionPanel({
   );
 }
 
-/** One mode's picked curves along the line: its head, then its pseudo-section. */
+/** One mode's picked curves along the line: its head, then its pseudo-section as the line was
+ * saved, read again once the run is `measured`. */
 function PickedSection({
   folder,
   label,
   count,
   windows,
   axis,
+  measured,
   marker,
   onPick,
 }: {
@@ -295,11 +299,13 @@ function PickedSection({
   count: number;
   windows: number;
   axis: "frequency" | "wavelength";
+  measured: number;
   marker?: number;
   onPick: (position: number) => void;
 }) {
   const section = useJson<PseudoSection>(
     count >= 2 ? `${API}/dispersion_pseudo_section/${at(folder)}/${encodeURIComponent(label)}` : null,
+    measured,
   );
   return (
     <div>
@@ -309,7 +315,7 @@ function PickedSection({
       ) : section.data ? (
         <PseudoSectionCanvas section={section.data} mode={axis} height={220} marker={marker} onPick={onPick} />
       ) : section.missing ? (
-        <Empty>No pseudo-section for {label}.</Empty>
+        <Empty>{section.error}</Empty>
       ) : section.error ? (
         <ErrorBox message={`Not loaded: ${section.error}`} />
       ) : (

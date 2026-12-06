@@ -45,7 +45,8 @@ export function PetroPanel({
 }: {
   folder: string;
   selected: string | null;
-  /** Bumped once the run is measured again: its card reads its report again. */
+  /** Bumped once the run is measured again: its card reads its report again, the line its
+   * sections and comparison. */
   measured: number;
   overview: Overview | null;
   onSelect: (key: string) => void;
@@ -70,17 +71,22 @@ export function PetroPanel({
   const line = columns >= 2;
   const saved = useRunFigures(folder);
   const windowSaved = useRunFigures(folder, xmid !== null ? { xmid } : null);
+  // The line's sections and comparison as it was saved, read again once the run is measured.
   const section = useJson<PetroSectionData>(
     line ? `${API}/petro_inversion/section/${at(folder)}?lateral_smoothing=${soilSmoothing}` : null,
+    measured,
   );
   const modulus = useJson<Continuous>(
     line ? `${API}/petro_inversion/shear_modulus_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
+    measured,
   );
   const vs = useJson<Continuous>(
     line ? `${API}/petro_inversion/vs_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
+    measured,
   );
   const comparison = useJson<PseudoSectionComparisonData>(
     line ? `${API}/petro_inversion/pseudo_section_comparison/${at(folder)}` : null,
+    measured,
   );
   const pick = (position: number) => {
     const cell = nearestCell(overview?.cells ?? [], position);
@@ -159,8 +165,10 @@ export function PetroPanel({
           >
             {soils ? (
               <PetroSectionCanvas section={soils} marker={xmid ?? undefined} onPick={pick} />
-            ) : !line || section.missing ? (
+            ) : !line ? (
               <Empty>Needs 2 windows with a soil column.</Empty>
+            ) : section.missing ? (
+              <Empty>{section.error}</Empty>
             ) : section.error ? (
               <ErrorBox message={`Not loaded: ${section.error}`} />
             ) : (
