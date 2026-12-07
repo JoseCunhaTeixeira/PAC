@@ -26,7 +26,7 @@ from masw.logging_config import setup_logging
 from masw.models.inversion import InversionRunConfig
 from masw.runners.computing import WindowError
 from sigpipe.algorithms.inversion.seismic.mcmc import Ran
-from sigpipe.dataio.inversion.window import WindowSampling, finish_window
+from sigpipe.dataio.inversion.window import WindowParts, finish_window
 from sigpipe.dataio.run.history import STAGE_FILES
 from sigpipe.runs.line import save_line, save_line_figures
 from sigpipe.runs.scheduling import Scheduler, Split
@@ -46,9 +46,7 @@ def _timed(part: Callable[[], Ran]) -> tuple[Ran, float]:
     return ran, time.perf_counter() - start
 
 
-def _finish_position(
-    window: WindowSampling, output: Path, ran: Sequence[tuple[Ran, float]]
-) -> float:
+def _finish_position(window: WindowParts, output: Path, ran: Sequence[tuple[Ran, float]]) -> float:
     """Runs in a worker: the window's inversion made of its chains' outputs, in `output` (its
     staging folder), with its report (sigpipe's finish_window): Visualization only reads them.
     The time the window took in the workers, its chains' and this."""
@@ -103,12 +101,14 @@ def _run_inversion(
     if on_progress is not None:
         on_progress(completed, total, None)
 
-    # Each position's curves read and its parameters checked here, before any worker starts: a
+    # Each position's curves read and its prior resolved here, before any worker starts: a
     # position refused fails alone, the others run.
-    windows: dict[float, WindowSampling] = {}
+    windows: dict[float, WindowParts] = {}
     for xmid in config.positions:
         try:
-            windows[xmid] = io.sample_position(config.folder, xmid, config.modes, config.parameters)
+            windows[xmid] = io.position_parts(
+                config.folder, xmid, config.modes, config.prior, config.sampling
+            )
         except Exception as exc:
             pos_err = _failed(config.folder, xmid, exc)
             errors.append(pos_err)
@@ -119,7 +119,7 @@ def _run_inversion(
             if on_progress is not None:
                 on_progress(completed, total, pos_err)
 
-    parts = sum(len(window.sampling.parts) for window in windows.values())
+    parts = sum(len(window.inversion.parts) for window in windows.values())
     one_thread_each()
     with Scheduler(
         max(1, min(config.n_workers, parts)),
@@ -129,9 +129,9 @@ def _run_inversion(
         for xmid, window in windows.items():
             output = staging(xmid_folder(config.folder, xmid))
             split = Split(
-                parts=[partial(_timed, part) for part in window.sampling.parts],
+                parts=[partial(_timed, part) for part in window.inversion.parts],
                 finish=partial(_finish_position, window, output),
-                cost=window.sampling.cost,
+                cost=window.inversion.cost,
             )
             futures[scheduler.submit(split)] = xmid
         try:
@@ -145,7 +145,7 @@ def _run_inversion(
                     folder = xmid_folder(config.folder, xmid)
                     aside = commit(folder, replacing=STAGE_FILES["inversion"], aside="inversion")
                     redone(folder, "inversion", aside)
-                    record_inversion(folder, config.modes, config.parameters, aside)
+                    record_inversion(folder, config.modes, config.prior, config.sampling, aside)
                     logger.info("Finished xmid=%.2f", xmid)
                     results.append({"xmid": xmid, "status": "success", "duration_s": duration_s})
                 except Exception as exc:

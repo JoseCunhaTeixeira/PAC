@@ -6,14 +6,7 @@ import {
 } from "react";
 import { CopyIcon, GripIcon, LockIcon, StrataIcon, TrashIcon } from "./icons";
 import { NumberInput } from "./kit";
-import {
-  copied,
-  moved,
-  removed,
-  type Layers,
-  type ThicknessLayer,
-  type VsLayer,
-} from "./layers";
+import { copied, moved, removed, type LayerPrior } from "./layers";
 
 // The seismic inversion's layered model, top down: each layer's Vs and thickness as a range the
 // chains sample, or fixed at one value; the half-space last, with no thickness.
@@ -35,43 +28,39 @@ export function LayerTable({
   layers,
   onChange,
 }: {
-  layers: Layers;
-  onChange: (next: Layers) => void;
+  layers: LayerPrior[];
+  onChange: (next: LayerPrior[]) => void;
 }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const body = useRef<HTMLTableSectionElement>(null);
-  const count = layers.vs.length; // the half-space included
+  const count = layers.length; // the half-space included
   const movable = count - 1; // the layers above it
 
-  const setVs = (i: number, change: Partial<VsLayer>) =>
-    onChange({
-      ...layers,
-      vs: layers.vs.map((layer, k) =>
-        k === i ? { ...layer, ...change } : layer,
-      ),
-    });
-  const setThickness = (i: number, change: Partial<ThicknessLayer>) =>
-    onChange({
-      ...layers,
-      thickness: layers.thickness.map((layer, k) =>
-        k === i ? { ...layer, ...change } : layer,
-      ),
-    });
+  const set = (i: number, change: Partial<LayerPrior>) =>
+    onChange(
+      layers.map((layer, k) => (k === i ? { ...layer, ...change } : layer)),
+    );
 
   // A value fixed at the middle of its range, or sampled again within its range.
   function fixThickness(i: number) {
-    const layer = layers.thickness[i];
+    const layer = layers[i];
     const middle =
-      Math.round((layer.thickness_min + layer.thickness_max) * 5) / 10;
-    setThickness(i, {
-      thickness_fixed: layer.thickness_fixed != null ? null : middle,
+      Math.round(
+        ((layer.min_thickness ?? 0) + (layer.max_thickness ?? 0)) * 5,
+      ) / 10;
+    set(i, {
+      fixed_thickness: layer.fixed_thickness != null ? null : middle,
     });
   }
 
   function fixVs(i: number) {
-    const layer = layers.vs[i];
-    const middle = Math.round((layer.vs_min + layer.vs_max) / 20) * 10;
-    setVs(i, { vs_fixed: layer.vs_fixed != null ? null : middle });
+    const layer = layers[i];
+    const middle =
+      Math.round((layer.min_shear_velocity + layer.max_shear_velocity) / 20) *
+      10;
+    set(i, {
+      fixed_shear_velocity: layer.fixed_shear_velocity != null ? null : middle,
+    });
   }
 
   function grab(event: ReactPointerEvent<HTMLButtonElement>, i: number) {
@@ -173,9 +162,8 @@ export function LayerTable({
           </tr>
         </thead>
         <tbody ref={body}>
-          {layers.vs.map((vs, i) => {
+          {layers.map((layer, i) => {
             const halfSpace = i === count - 1;
-            const thickness = layers.thickness[i];
             const dy = offset(i);
             const name = halfSpace ? "Half-space" : `Layer ${i + 1}`;
             return (
@@ -244,7 +232,7 @@ export function LayerTable({
                     )}
                   </span>
                 </td>
-                {halfSpace || !thickness ? (
+                {halfSpace ? (
                   <td colSpan={3} className="faint center">
                     —
                   </td>
@@ -252,12 +240,12 @@ export function LayerTable({
                   <>
                     <td className="lock">
                       <FixToggle
-                        on={thickness.thickness_fixed != null}
+                        on={layer.fixed_thickness != null}
                         what="thickness"
                         onToggle={() => fixThickness(i)}
                       />
                     </td>
-                    {thickness.thickness_fixed != null ? (
+                    {layer.fixed_thickness != null ? (
                       <td colSpan={2}>
                         <NumberInput
                           className="layer-fixed"
@@ -265,10 +253,8 @@ export function LayerTable({
                           min={0.1}
                           unit="m"
                           step={0.1}
-                          value={thickness.thickness_fixed}
-                          onChange={(v) =>
-                            setThickness(i, { thickness_fixed: v })
-                          }
+                          value={layer.fixed_thickness}
+                          onChange={(v) => set(i, { fixed_thickness: v })}
                         />
                       </td>
                     ) : (
@@ -278,22 +264,18 @@ export function LayerTable({
                             min={0.1}
                             unit="m"
                             step={0.1}
-                            value={thickness.thickness_min}
-                            onChange={(v) =>
-                              setThickness(i, { thickness_min: v })
-                            }
+                            value={layer.min_thickness ?? Number.NaN}
+                            onChange={(v) => set(i, { min_thickness: v })}
                           />
                         </td>
                         <td>
                           <NumberInput
                             min={0.1}
-                            gt={thickness.thickness_min}
+                            gt={layer.min_thickness ?? Number.NaN}
                             unit="m"
                             step={0.1}
-                            value={thickness.thickness_max}
-                            onChange={(v) =>
-                              setThickness(i, { thickness_max: v })
-                            }
+                            value={layer.max_thickness ?? Number.NaN}
+                            onChange={(v) => set(i, { max_thickness: v })}
                           />
                         </td>
                       </>
@@ -302,12 +284,12 @@ export function LayerTable({
                 )}
                 <td className="lock">
                   <FixToggle
-                    on={vs.vs_fixed != null}
+                    on={layer.fixed_shear_velocity != null}
                     what="Vs"
                     onToggle={() => fixVs(i)}
                   />
                 </td>
-                {vs.vs_fixed != null ? (
+                {layer.fixed_shear_velocity != null ? (
                   <td colSpan={2}>
                     <NumberInput
                       className="layer-fixed"
@@ -315,8 +297,8 @@ export function LayerTable({
                       min={10}
                       unit="m/s"
                       step={10}
-                      value={vs.vs_fixed}
-                      onChange={(v) => setVs(i, { vs_fixed: v })}
+                      value={layer.fixed_shear_velocity}
+                      onChange={(v) => set(i, { fixed_shear_velocity: v })}
                     />
                   </td>
                 ) : (
@@ -326,18 +308,18 @@ export function LayerTable({
                         min={10}
                         unit="m/s"
                         step={10}
-                        value={vs.vs_min}
-                        onChange={(v) => setVs(i, { vs_min: v })}
+                        value={layer.min_shear_velocity}
+                        onChange={(v) => set(i, { min_shear_velocity: v })}
                       />
                     </td>
                     <td>
                       <NumberInput
                         min={10}
-                        gt={vs.vs_min}
+                        gt={layer.min_shear_velocity}
                         unit="m/s"
                         step={10}
-                        value={vs.vs_max}
-                        onChange={(v) => setVs(i, { vs_max: v })}
+                        value={layer.max_shear_velocity}
+                        onChange={(v) => set(i, { max_shear_velocity: v })}
                       />
                     </td>
                   </>

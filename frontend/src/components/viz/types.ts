@@ -1,6 +1,7 @@
 // What Visualization reads of a run (src/masw/io/quality): the runs, a run's card and line, each
 // stage's units along the line, and the selected unit's card.
 
+import type { AnyPrior, Sampling } from "../layers";
 import type { VelocityType, WaveType } from "../modes";
 
 // A unit's state, read from its measures against their limits (sigpipe's): within them (pass),
@@ -174,38 +175,6 @@ export interface RecordCard extends Card {
   excluded_traces: number[];
 }
 
-export interface VsLayer {
-  vs_min: number;
-  vs_max: number;
-  vs_perturb_std: number;
-  vs_fixed?: number | null; // fixed at this value: not sampled
-}
-
-export interface ThicknessLayer {
-  thickness_min: number;
-  thickness_max: number;
-  thickness_perturb_std: number;
-  thickness_fixed?: number | null; // fixed at this value: not sampled
-}
-
-export interface InversionParameters {
-  layering?: "free" | "fixed"; // older runs: the layers given
-  free?: {
-    vs_min: number | null;
-    vs_max: number | null;
-    depth_min?: number | null;
-    depth_max: number | null;
-    max_layers: number;
-  };
-  max_vs_drop?: number;
-  n_layers: number;
-  vs_layers: VsLayer[];
-  thickness_layers: ThicknessLayer[];
-  n_iterations: number;
-  n_burnin_iterations: number;
-  n_chains: number;
-}
-
 export interface BandFit {
   wavelength_m: [number, number];
   n_points: number;
@@ -284,7 +253,8 @@ export type FigureName = "marginals" | "density_curves" | "dispersion_image" | "
 
 export interface InversionCard extends Card {
   inverted: boolean;
-  parameters: InversionParameters | null;
+  prior: AnyPrior | null; // as run: the free layering's bounds found from the curves
+  sampling: Sampling | null;
   tuning: [number, number][];
   step_factor: number | null;
   acceptance: number[];

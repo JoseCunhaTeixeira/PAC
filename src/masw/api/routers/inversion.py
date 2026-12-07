@@ -7,15 +7,15 @@ from masw.api.jobs import Job, job_manager
 from masw.api.routers.dispersion_images import nan_to_none, rounded
 from masw.io import inversion as io
 from masw.models.inversion import InversionRunConfig
-from sigpipe.algorithms.inversion.seismic.parameters import (
-    HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
-    InversionParameters,
-    ThicknessLayer,
-    VsLayer,
-)
-from sigpipe.algorithms.inversion.seismic.priors import PriorRules
 from sigpipe.dataio.inversion.line import ComparisonGrids
 from sigpipe.objects.dispersion import WaveType
+from sigpipe.objects.inversion import (
+    HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
+    FixedLayers,
+    FreeLayers,
+    LayerPrior,
+    Sampling,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,16 +23,12 @@ router = APIRouter(tags=["inversion"])
 
 
 class InversionDefaultsOut(BaseModel):
-    parameters: InversionParameters
-    vs_layer: VsLayer  # a layer the form adds
-    thickness_layer: ThicknessLayer
-    half_space_layer: VsLayer  # the half-space's: it may be faster than the layers above
+    free_layers: FreeLayers
+    fixed_layers: FixedLayers  # a layer over the half-space, which may be faster
+    sampling: Sampling
+    layer: LayerPrior  # a layer the form adds above the half-space
     # The highest Vp/Vs sigpipe's forward model is checked at: above it, the form warns.
     highest_checked_compressional_to_shear_ratio: float
-
-
-# The half-space as PACo's priors start it: up to 2000 m/s, where the layers stop at 1000.
-HALF_SPACE = VsLayer(vs_max=PriorRules().half_space_vs_max)
 
 
 class SectionWindowOut(BaseModel):
@@ -111,16 +107,12 @@ def comparison_out(comparison: ComparisonGrids) -> PseudoSectionComparisonOut:
 
 @router.get("/inversion/defaults")
 def get_inversion_defaults() -> InversionDefaultsOut:
-    """The inversion form's starting values: sigpipe's, as PACo's agent gets them, the
-    half-space up to 2000 m/s as PACo's priors start it."""
-    parameters = InversionParameters()
+    """The inversion form's starting values: sigpipe's, as PACo's agent gets them."""
     return InversionDefaultsOut(
-        parameters=parameters.model_copy(
-            update={"vs_layers": (*parameters.vs_layers[:-1], HALF_SPACE)}
-        ),
-        vs_layer=VsLayer(),
-        thickness_layer=ThicknessLayer(),
-        half_space_layer=HALF_SPACE,
+        free_layers=FreeLayers(),
+        fixed_layers=FixedLayers(),
+        sampling=Sampling(),
+        layer=LayerPrior(),
         highest_checked_compressional_to_shear_ratio=HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
     )
 

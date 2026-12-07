@@ -18,11 +18,6 @@ from fastapi.testclient import TestClient
 from masw.api.main import app
 from masw.io import history
 from masw.io.paths import output_folder
-from sigpipe.algorithms.inversion.seismic.parameters import (
-    InversionParameters,
-    ThicknessLayer,
-    VsLayer,
-)
 from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.dataio.dispersion.modes import hand_curves, label_run, mode_curves
@@ -30,10 +25,19 @@ from sigpipe.dataio.dispersion.picks import CURVES_FILE
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import REPLACED_FOLDER
 from sigpipe.dataio.run.writing import run_lock
+from sigpipe.objects.inversion import FixedLayers, FreeLayers, LayerPrior, Sampling
 
 from .synthetic import N_RECEIVERS, SAMPLING, SOURCES
 
 client = TestClient(app)
+# A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s, as the form sends it.
+TWO_LAYERS = {
+    "layering": "fixed",
+    "layers": [
+        {"max_shear_velocity": 400, "max_thickness": 5},
+        {"max_shear_velocity": 400, "min_thickness": None, "max_thickness": None},
+    ],
+}
 
 
 def _wait(job: dict[str, Any]) -> dict[str, Any]:
@@ -359,21 +363,17 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
 def test_the_inversion_form_starts_from_sigpipes_defaults() -> None:
     defaults = client.get("/inversion/defaults").json()
 
-    parameters = defaults["parameters"]
-    # sigpipe's, but the half-space up to 2000 m/s, as PACo's priors start it.
-    half_space = VsLayer(vs_max=2_000.0)
-    # The data choosing the layers; the table's layers ready for the fixed layering.
-    assert InversionParameters.model_validate(parameters) == InversionParameters(
-        layering="free", vs_layers=(VsLayer(), half_space)
-    )
-    assert len(parameters["vs_layers"]) == parameters["n_layers"]
+    # sigpipe's: the data choosing the layers; the table's layers ready for the fixed layering, a
+    # layer over the half-space up to 2,000 m/s; the chains' effort; a layer the table adds.
+    assert FreeLayers.model_validate(defaults["free_layers"]) == FreeLayers()
+    assert FixedLayers.model_validate(defaults["fixed_layers"]) == FixedLayers()
+    assert defaults["fixed_layers"]["layers"][-1]["max_shear_velocity"] == 2_000.0
+    assert Sampling.model_validate(defaults["sampling"]) == Sampling()
+    assert defaults["layer"] == LayerPrior().model_dump()
     # Vp/Vs filled with sigpipe's; the page warns above the highest its forward model is checked
     # at.
-    assert parameters["compressional_to_shear_ratio"] == 1.77
+    assert defaults["free_layers"]["compressional_to_shear_ratio"] == 1.77
     assert defaults["highest_checked_compressional_to_shear_ratio"] == 2.25
-    assert defaults["vs_layer"] == VsLayer().model_dump()
-    assert defaults["half_space_layer"] == half_space.model_dump()
-    assert defaults["thickness_layer"] == ThicknessLayer().model_dump()
 
 
 def test_an_inversion_gives_a_section(run: str) -> None:
@@ -388,16 +388,8 @@ def test_an_inversion_gives_a_section(run: str) -> None:
         "folder": run,
         "positions": [2.5, 5.5],
         "modes": [0],
-        "parameters": {
-            "n_layers": 2,
-            "vs_layers": [{"vs_min": 100, "vs_max": 400, "vs_perturb_std": 20}] * 2,
-            "thickness_layers": [
-                {"thickness_min": 1, "thickness_max": 5, "thickness_perturb_std": 1}
-            ],
-            "n_iterations": 1_000,
-            "n_burnin_iterations": 100,
-            "n_chains": 2,
-        },
+        "prior": TWO_LAYERS,
+        "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2},
         "n_workers": 2,
     }
 
@@ -445,7 +437,8 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
         "folder": folder,
         "positions": [2.5, 5.5, 8.5],
         "modes": [0],
-        "parameters": {"n_iterations": 1_000, "n_burnin_iterations": 100, "n_chains": 3},
+        "prior": {"layering": "free"},
+        "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 3},
         "n_workers": 4,
     }
 
@@ -483,7 +476,8 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
         "folder": run,
         "positions": [2.5],
         "modes": [0],
-        "parameters": {"n_iterations": 1_000, "n_burnin_iterations": 100, "n_chains": 2},
+        "prior": {"layering": "free"},
+        "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2},
         "n_workers": 1,
     }
 
@@ -501,7 +495,7 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     assert (aside / "SeismicInversion_Model_0000_old.csv").exists()
     assert (aside / "attempts" / "1_inversion" / "SeismicInversion_Samples_0000.npz").exists()
     card = client.get(f"/quality/inversion/card/{run}/2.5").json()
-    assert card["inverted"] is True and card["parameters"]["n_iterations"] == 1_000
+    assert card["inverted"] is True and card["sampling"]["iteration_count"] == 1_000
     section = run_folder / "SeismicInversion_VelocitySection_0000.png"
     assert section.exists()
 
@@ -627,16 +621,9 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
         "folder": run,
         "positions": [8.5],
         "modes": [0],
-        "parameters": {
-            "n_layers": 2,
-            "vs_layers": [{"vs_min": 100, "vs_max": 400, "vs_perturb_std": 20}] * 2,
-            "thickness_layers": [
-                {"thickness_min": 1, "thickness_max": 5, "thickness_perturb_std": 1}
-            ],
-            "n_iterations": 2_000_000,  # minutes: stopped long before its end
-            "n_burnin_iterations": 1_000,
-            "n_chains": 2,
-        },
+        "prior": TWO_LAYERS,
+        # Minutes: stopped long before its end.
+        "sampling": {"iteration_count": 2_000_000, "burn_in_count": 1_000, "chain_count": 2},
         "n_workers": 1,
     }
     job = client.post("/inversion/run", json=config).json()

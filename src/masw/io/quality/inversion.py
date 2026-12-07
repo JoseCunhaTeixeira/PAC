@@ -1,7 +1,7 @@
 """The quality of a run's seismic inversions: what sigpipe measures of each window's posterior
 (sigpipe.algorithms.inversion.measuring: fits by band, R-hat, effective samples, autocorrelation,
 acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the
-model itself and the curve it gives back, the chains, and the parameters it was inverted with.
+model itself and the curve it gives back, the chains, and the prior and sampling it was inverted with.
 Shown along the line at each window's middle: the inversion strip of Visualization, and the
 selected window's card. A window's measures are read from the report sigpipe saves beside its
 inversion (its ModelReport), its chains from those sigpipe saves with it (load_chains)."""
@@ -41,7 +41,6 @@ from sigpipe.algorithms.inversion.measuring import (
     ModelFit,
     informed_depth,
 )
-from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 from sigpipe.algorithms.quality.model import ModelLimits, ModelReport, model_depth
 from sigpipe.dataio.inversion.files import (
     PARAMETERS_FILE,
@@ -73,6 +72,7 @@ from sigpipe.dataio.inversion.window import (
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.objects.dispersion import DispersionCurve, VelocityType, WaveType
+from sigpipe.objects.inversion import AnyPrior, FixedLayers, FreeLayers, Sampling
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +169,8 @@ class InversionCard(Card):
     """A window's card: its model, its fit, how well its chains sampled, and what it ran with."""
 
     inverted: bool
-    parameters: InversionParameters | None  # as run: each step as the trial runs tuned it
+    prior: AnyPrior | None  # as run: the free layering's bounds found from the curves
+    sampling: Sampling | None
     tuning: tuple[tuple[float, float], ...]  # each trial run's step factor and acceptance (%)
     step_factor: float | None  # the factor the run kept; None: steps not tuned
     acceptance: tuple[float, ...]  # %, per chain
@@ -190,7 +191,7 @@ class InversionCard(Card):
 
 
 def window_report(folder: Path) -> tuple[WindowParameters, ModelReport | None] | None:
-    """The parameters window `folder` was inverted with and its inversion's report (sigpipe's,
+    """What window `folder` was inverted with (its prior and sampling) and its inversion's report (sigpipe's,
     beside its samples); None when it holds no inversion sigpipe saved its samples for. No
     report when none is as new as its samples: an inversion saved without its report, not
     measured. Measures an older rule read the depth informed with are shown without it
@@ -277,20 +278,21 @@ def inversion_overview(folder: str) -> Overview:
     )
 
 
-def inversion_settings(parameters: InversionParameters) -> tuple[Setting, ...]:
-    """What a window's inversion ran with (`parameters`), as PAC's inversion page set it."""
-    free = parameters.free if parameters.layering == "free" else None
-    if free is not None:
-        layers = ("chosen by the data", f"{free.max_layers} layers at most")
-        vs = (free.vs_min or 0.0, free.vs_max or 0.0)
-        thinnest = free.depth_min or 0.0
+def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ...]:
+    """What a window's inversion ran with (`prior`, `sampling`), as PAC's inversion page set
+    it."""
+    free = isinstance(prior, FreeLayers)
+    if isinstance(prior, FreeLayers):
+        layers = ("chosen by the data", f"{prior.max_layer_count} layers at most")
+        vs = (prior.min_shear_velocity or 0.0, prior.max_shear_velocity or 0.0)
+        thinnest = prior.min_depth or 0.0
     else:
-        layers = (str(parameters.n_layers - 1), "over a half-space")
+        layers = (str(len(prior.layers) - 1), "over a half-space")
         vs = (
-            min(layer.bounds[0] for layer in parameters.vs_layers),
-            max(layer.bounds[1] for layer in parameters.vs_layers),
+            min(layer.shear_velocity_bounds[0] for layer in prior.layers),
+            max(layer.shear_velocity_bounds[1] for layer in prior.layers),
         )
-        thinnest = min(layer.bounds[0] for layer in parameters.thickness_layers)
+        thinnest = min(layer.thickness_bounds[0] for layer in prior.layers[:-1])
     return (
         Setting(
             key="layers", label="Layers", value=layers[0], detail=layers[1], why="", origin="you"
@@ -298,7 +300,7 @@ def inversion_settings(parameters: InversionParameters) -> tuple[Setting, ...]:
         Setting(key="vs", label="Vs bounds", value=span(*vs, "m/s", 4), why="", origin="you"),
         Setting(
             key="thickness",
-            label="Shallowest interface" if free is not None else "Thinnest layer",
+            label="Shallowest interface" if free else "Thinnest layer",
             value=f"{number(thinnest)} m",
             why="",
             origin="you",
@@ -306,14 +308,14 @@ def inversion_settings(parameters: InversionParameters) -> tuple[Setting, ...]:
         Setting(
             key="depth",
             label="Deepest interface",
-            value=f"{number(model_depth(parameters))} m at most",
+            value=f"{number(model_depth(prior))} m at most",
             why="",
             origin="you",
         ),
         Setting(
             key="drop",
             label="Vs drop",
-            value=f"{number(100 * parameters.max_vs_drop)} % at most",
+            value=f"{number(100 * prior.max_shear_velocity_drop)} % at most",
             detail="from a layer to the next",
             why="",
             origin="you",
@@ -321,7 +323,7 @@ def inversion_settings(parameters: InversionParameters) -> tuple[Setting, ...]:
         Setting(
             key="ratio",
             label="Vp/Vs",
-            value=number(parameters.compressional_to_shear_ratio),
+            value=number(prior.compressional_to_shear_ratio),
             detail="in every layer",
             why="",
             origin="you",
@@ -329,9 +331,9 @@ def inversion_settings(parameters: InversionParameters) -> tuple[Setting, ...]:
         Setting(
             key="effort",
             label="Sampling",
-            value=f"{grouped(parameters.n_iterations)} iterations",
-            detail=f"{grouped(parameters.n_burnin_iterations)} burn-in · "
-            f"{plural(parameters.n_chains, 'chain')}",
+            value=f"{grouped(sampling.iteration_count)} iterations",
+            detail=f"{grouped(sampling.burn_in_count)} burn-in · "
+            f"{plural(sampling.chain_count, 'chain')}",
             why="",
             origin="you",
         ),
@@ -350,43 +352,44 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
     if measured is None:
         return _not_inverted(unit, title)
     ran, report = measured
-    parameters = ran.parameters
+    prior, sampling = ran.prior, ran.sampling
     # What its files hold, shown; what only its report holds, none without it.
     measures = report.inversion if report is not None else None
     metrics = report.measures if report is not None else ()
     said: list[Sentence] = []
     if measures is not None:
-        said += _depth_sentences(parameters, measures, limits)
+        said += _depth_sentences(prior, measures, limits)
         said += _fit_sentences(measures, limits, model)
         said.append(_convergence_sentence(measures, limits))
-    said += _run_sentences(parameters, ran.tuning)
+    said += _run_sentences(prior, ran.tuning)
     said += warnings(metrics)
     return InversionCard(
         key=unit,
-        settings=inversion_settings(parameters),
+        settings=inversion_settings(prior, sampling),
         status=measured_status(metrics) if report is not None else "none",
         # The layers given: their count; chosen by the data, the ensemble has none of its own.
-        title=f"{title} · {_layers(len(parameters.vs_layers))}"
-        if parameters.layering == "fixed"
+        title=f"{title} · {_layers(len(prior.layers))}"
+        if isinstance(prior, FixedLayers)
         else title,
         sentences=tuple(said),
         measures=metrics,
         no_report=report is None,
         inverted=True,
-        parameters=parameters,
+        prior=prior,
+        sampling=sampling,
         tuning=ran.tuning,
         step_factor=step_factor(ran.tuning),
         acceptance=measures.acceptance if measures is not None else (),
         moves=ran.moves,
         move_steps=_relative_steps(measures.steps)
-        if measures is not None and parameters.layering == "free"
+        if measures is not None and isinstance(prior, FreeLayers)
         else {},
         exchanges=ran.exchanges,
         samples_per_chain=measures.samples_per_chain if measures is not None else 0,
-        convergence=_rows(parameters, measures) if measures is not None else (),
+        convergence=_rows(prior, measures) if measures is not None else (),
         fits=measures.fits if measures is not None else (),
         at_bounds=measures.at_bounds if measures is not None else (),
-        profile=_profile(window, model, parameters, measures),
+        profile=_profile(window, model, prior, measures),
         curve=_curve(window, model),
         figures=tuple(name for name, file in FIGURES.items() if (window / file).exists()),
     )
@@ -419,7 +422,8 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
         title=title,
         sentences=(Sentence(mark="info", text="Not inverted."),),
         inverted=False,
-        parameters=None,
+        prior=None,
+        sampling=None,
         tuning=(),
         step_factor=None,
         acceptance=(),
@@ -434,7 +438,7 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
 
 
 def _depth_sentences(
-    parameters: InversionParameters, measures: InversionMeasures, limits: ModelLimits
+    prior: AnyPrior, measures: InversionMeasures, limits: ModelLimits
 ) -> list[Sentence]:
     """How much of the model the data inform: down to where the kept models' relative
     uncertainty of Vs, U(z) = (P90 - P10) / (2 P50), gets above a limit, but at an interface they
@@ -444,7 +448,7 @@ def _depth_sentences(
         return []
     bottom = measures.depth_max_m
     useful = measures.useful_depth_m
-    enough = limits.min_useful_share * model_depth(parameters)
+    enough = limits.min_useful_share * model_depth(prior)
     if useful is None:
         return [
             Sentence(
@@ -522,9 +526,7 @@ def _convergence_sentence(measures: InversionMeasures, limits: ModelLimits) -> S
     return Sentence(mark="pass", text=f"The chains agree{at}.")
 
 
-def _run_sentences(
-    parameters: InversionParameters, tuning: tuple[tuple[float, float], ...]
-) -> list[Sentence]:
+def _run_sentences(prior: AnyPrior, tuning: tuple[tuple[float, float], ...]) -> list[Sentence]:
     """The inversion's steps' tuning; the values fixed, layer by layer. What it ran with is in
     its settings."""
     said: list[Sentence] = []
@@ -532,31 +534,29 @@ def _run_sentences(
         said.append(
             Sentence(mark="info", text=f"Its steps tuned in {plural(len(tuning), 'trial run')}.")
         )
-    if fixed := _fixed(parameters):
+    if fixed := _fixed(prior):
         said.append(Sentence(mark="info", text=f"Fixed, not sampled: {fixed}."))
     return said
 
 
-def _fixed(parameters: InversionParameters) -> str:
+def _fixed(prior: AnyPrior) -> str:
     """The values fixed, not sampled, top down: "layer 1's thickness 3 m, layer 2's Vs 450 m/s"."""
     said: list[str] = []
-    if parameters.layering != "fixed":
+    if not isinstance(prior, FixedLayers):
         return ""
-    last = len(parameters.vs_layers) - 1
-    for i, vs in enumerate(parameters.vs_layers):
-        name = "the half-space's" if i == last else f"layer {i + 1}'s"
-        thickness = parameters.thickness_layers[i].thickness_fixed if i < last else None
-        if thickness is not None:
-            said.append(f"{name} thickness {number(thickness)} m")
-        if vs.vs_fixed is not None:
-            said.append(f"{name} Vs {number(vs.vs_fixed)} m/s")
+    for place, layer in enumerate(prior.layers, 1):
+        name = "the half-space's" if layer.is_half_space else f"layer {place}'s"
+        if layer.fixed_thickness is not None:
+            said.append(f"{name} thickness {number(layer.fixed_thickness)} m")
+        if layer.fixed_shear_velocity is not None:
+            said.append(f"{name} Vs {number(layer.fixed_shear_velocity)} m/s")
     return ", ".join(said)
 
 
 def _profile(
     window: Path,
     model: ModelName,
-    parameters: InversionParameters,
+    prior: AnyPrior,
     measures: InversionMeasures | None,
 ) -> ShearVelocityProfile | None:
     """Window `window`'s `model` against depth, the kept models' spread about it; its measures'
@@ -582,11 +582,11 @@ def _profile(
         interface_shares=tuple(round(100 * share, 1) for share in measures.interfaces)
         if measures is not None
         else (),
-        max_depth=measures.depth_max_m if measures is not None else parameters.bottom,
+        max_depth=measures.depth_max_m if measures is not None else prior.bottom,
         informed_depth=measures.useful_depth_m
         if measures is not None and informed_depth(measures) is not None
         else None,
-        max_half_space_depth=model_depth(parameters),
+        max_half_space_depth=model_depth(prior),
     )
 
 
@@ -678,24 +678,22 @@ def _relative_steps(steps: dict[str, float]) -> dict[str, float]:
     return {move: round(100 * step, 2) for move, step in steps.items()}
 
 
-def _step(
-    name: str, parameters: InversionParameters, steps: dict[str, float]
-) -> tuple[float | None, str]:
+def _step(name: str, prior: AnyPrior, steps: dict[str, float]) -> tuple[float | None, str]:
     """A series' step as the sampler ran it, and its unit: when the data chose the layers, Vs at
     a depth moves by the Vs move's step, the noise factor by its own, both relative (%)."""
-    if parameters.layering != "free":
+    if not isinstance(prior, FreeLayers):
         return steps.get(name), ""
     move = "vs" if name.startswith("vs@") else name if name == "noise" else None
     step = steps.get(move) if move is not None else None
     return (round(100 * step, 2), "%") if step is not None else (None, "")
 
 
-def _rows(parameters: InversionParameters, measures: InversionMeasures) -> tuple[Convergence, ...]:
+def _rows(prior: AnyPrior, measures: InversionMeasures) -> tuple[Convergence, ...]:
     """Each series' prior, posterior and sampling, as its report measured them: Vs at the
     depths watched, then the layers' own values when given (Vs first, top down; a value fixed, as
     it was), the number of layers, the noise factor."""
-    priors = series_priors(parameters, measures.rhat)
-    fixed = parameters.fixed()
+    priors = series_priors(prior, measures.rhat)
+    fixed = prior.fixed_values()
     rows: list[Convergence] = []
     for name in sorted(set(measures.rhat) | set(fixed), key=series_order):
         if name in fixed:
@@ -715,7 +713,7 @@ def _rows(parameters: InversionParameters, measures: InversionMeasures) -> tuple
                 )
             )
             continue
-        step, step_unit = _step(name, parameters, measures.steps)
+        step, step_unit = _step(name, prior, measures.steps)
         low, median, high = measures.percentiles.get(name, (None, None, None))
         rows.append(
             Convergence(

@@ -6,23 +6,23 @@ from collections.abc import Sequence
 
 from masw.io.dispersion_images import xmid_folder
 from masw.io.quality.files import line_product
-from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 from sigpipe.dataio.inversion.line import (
     ComparisonGrids,
     InversionComparisons,
     InversionSection,
     LineSection,
 )
-from sigpipe.dataio.inversion.window import WindowSampling, window_sampling
+from sigpipe.dataio.inversion.window import WindowParts, window_parts
+from sigpipe.objects.inversion import AnyPrior, Sampling
 
 
-def sample_position(
-    folder: str, xmid: float, modes: Sequence[int], parameters: InversionParameters
-) -> WindowSampling:
+def position_parts(
+    folder: str, xmid: float, modes: Sequence[int], prior: AnyPrior, sampling: Sampling
+) -> WindowParts:
     """The inversion of the window's curves of `modes` before its chains run (sigpipe's
-    window_sampling): the job runs them on its workers, then sigpipe's finish_window writes
+    window_parts): the job runs them on its workers, then sigpipe's finish_window writes
     PAC's files of their outputs."""
-    return window_sampling(xmid_folder(folder, xmid), parameters, modes)
+    return window_parts(xmid_folder(folder, xmid), prior, sampling, modes)
 
 
 def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSection:

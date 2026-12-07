@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 from sigpipe.algorithms.inversion.measuring import informed_depth
-from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
 from sigpipe.algorithms.quality.model import ModelReport
 from sigpipe.algorithms.quality.soil import SoilReport
 from sigpipe.dataio.inversion.files import SAMPLES_FILE
@@ -18,6 +17,7 @@ from sigpipe.dataio.petro_model.files import MODEL_FILE
 from sigpipe.dataio.run.history import Change, Stage, record_change
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.objects.dispersion import DispersionCurve
+from sigpipe.objects.inversion import AnyPrior, Sampling
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
@@ -61,17 +61,21 @@ def record_pick(
 
 
 def record_inversion(
-    window: Path, modes: Sequence[int], parameters: InversionParameters, aside: str | None
+    window: Path, modes: Sequence[int], prior: AnyPrior, sampling: Sampling, aside: str | None
 ) -> None:
-    """A seismic inversion of `window`'s curves of `modes` with `parameters`, made in PAC's
-    page, recorded in its history with its model's summary."""
+    """A seismic inversion of `window`'s curves of `modes` with `prior` and `sampling`, made in
+    PAC's page, recorded in its history with its model's summary."""
     record_change(
         window,
         Change(
             at=datetime.now(UTC),
             stage="inversion",
             how="inversion",
-            inputs={"modes": list(modes), "parameters": parameters.model_dump(mode="json")},
+            inputs={
+                "modes": list(modes),
+                "prior": prior.model_dump(mode="json"),
+                "sampling": sampling.model_dump(mode="json"),
+            },
             result=model_result(window),
             aside=aside,
         ),

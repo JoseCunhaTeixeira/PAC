@@ -74,12 +74,12 @@ function veiled(veil: string): string {
 // measured (samples kept, acceptance, convergence, steps, bounds, fits) only with it.
 function ModelTable({ card }: { card: InversionCard }) {
   // The half-space's own row, when the layers were given.
-  const n = card.parameters?.layering === "free" ? 0 : (card.parameters?.vs_layers.length ?? 0);
+  const n = card.prior?.layering === "fixed" ? card.prior.layers.length : 0;
   return (
     <div className="viz-section">
       <ul className="viz-step-lines viz-model-facts">
         <li>
-          {card.parameters?.n_chains} chains
+          {card.sampling?.chain_count} chains
           {card.samples_per_chain > 0 && `, ${written(card.samples_per_chain)} samples each kept`}
         </li>
         {card.acceptance.length > 0 && (

@@ -86,14 +86,15 @@ from sigpipe.transformers.composites import PREPROCESSED
 client = TestClient(app)
 
 BOX: dict[str, Any] = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
-PARAMETERS = {
-    "n_layers": 2,
-    "vs_layers": [{"vs_min": 100, "vs_max": 400, "vs_perturb_std": 20}] * 2,
-    "thickness_layers": [{"thickness_min": 1, "thickness_max": 5, "thickness_perturb_std": 1}],
-    "n_iterations": 1_000,
-    "n_burnin_iterations": 100,
-    "n_chains": 2,
+# A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s; two short chains.
+PRIOR = {
+    "layering": "fixed",
+    "layers": [
+        {"max_shear_velocity": 400, "max_thickness": 5},
+        {"max_shear_velocity": 400, "min_thickness": None, "max_thickness": None},
+    ],
 }
+SAMPLING = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
 # What a view answers where only the run's Measure saves what it reads: a line's product not saved
 # since its windows changed, a window's chains or a record's spectra saved before they were.
 NOT_SAVED = {"detail": "Not saved: the run's Measure saves it.", "needs_measuring": True}
@@ -215,7 +216,8 @@ def run() -> str:
         "folder": folder,
         "positions": [2.5, 5.5],
         "modes": [0],
-        "parameters": PARAMETERS,
+        "prior": PRIOR,
+        "sampling": SAMPLING,
         "n_workers": 2,
     }
     assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
@@ -715,7 +717,8 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
     # What its files hold, as its measured card shows it; what only its report holds, not shown.
     assert card["inverted"] is True and card["no_report"] is True and card["status"] == "none"
     assert measured["no_report"] is False
-    for key in ("title", "settings", "parameters", "tuning", "step_factor", "moves", "curve"):
+    keys = ("title", "settings", "prior", "sampling", "tuning", "step_factor", "moves", "curve")
+    for key in keys:
         assert card[key] == measured[key], key
     assert card["figures"] == measured["figures"] and card["figures"]
     from_report = ("interface_shares", "informed_depth")
@@ -842,10 +845,10 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     card = client.get(f"/quality/inversion/card/{run}/2.5").json()
 
     assert card["inverted"] is True and card["title"] == "xmid 2.5 m · 1 layer over a half-space"
-    assert card["parameters"]["n_layers"] == 2
+    assert len(card["prior"]["layers"]) == 2
     # No trial runs: the chains' moves follow the posterior.
     assert card["tuning"] == [] and card["step_factor"] is None
-    assert len(card["acceptance"]) == PARAMETERS["n_chains"]
+    assert len(card["acceptance"]) == SAMPLING["chain_count"]
     # The layers given: no moves of a layer count, nor tempered copies.
     assert card["moves"] == {} and card["move_steps"] == {} and card["exchanges"] is None
     # The acceptance among the measures, the chains' median: reported, the layers given.
@@ -905,13 +908,13 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert [one["parameter"] for one in chains["traces"]] == rows
     per_chain = card["samples_per_chain"]
     for traces in chains["traces"]:
-        assert len(traces["chains"]) == PARAMETERS["n_chains"]
+        assert len(traces["chains"]) == SAMPLING["chain_count"]
         assert all(len(chain) == -(-per_chain // traces["step"]) for chain in traces["chains"])
         assert all(len(chain) <= 400 for chain in traces["chains"])
     vs1 = next(one for one in chains["marginals"] if one["parameter"] == "vs1")
     assert (vs1["low"], vs1["high"]) == (100, 400)
     assert all(len(counts) == 40 for counts in vs1["counts"])
-    assert sum(map(sum, vs1["counts"])) == per_chain * PARAMETERS["n_chains"]
+    assert sum(map(sum, vs1["counts"])) == per_chain * SAMPLING["chain_count"]
     assert client.get(f"/quality/inversion/chains/{run}/8.5").status_code == 404
 
     figure = client.get(f"/quality/inversion/figure/{run}/2.5/marginals")
@@ -1152,7 +1155,8 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
         "folder": folder,
         "positions": [2.5],
         "modes": [0],
-        "parameters": {"n_iterations": 1_500, "n_chains": 2},
+        "prior": {"layering": "free"},
+        "sampling": {"iteration_count": 1_500, "chain_count": 2},
         "n_workers": 1,
     }
     assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
@@ -1307,7 +1311,8 @@ def test_a_stopped_job_leaves_the_line_made_of_the_window_that_finished(
                 "folder": folder,
                 "positions": [2.5, 5.5],
                 "modes": [0],
-                "parameters": PARAMETERS,
+                "prior": PRIOR,
+                "sampling": SAMPLING,
                 "n_workers": 1,
             }
             run_inversion(InversionRunConfig.model_validate(config), on_progress, stop)

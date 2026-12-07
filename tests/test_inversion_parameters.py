@@ -1,51 +1,69 @@
-"""The inversion form's parameters are checked before any job starts."""
+"""The inversion form's prior and sampling are checked before any job starts."""
 
-import pytest
+from typing import Any
+
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
 
 from masw.api.main import app
-from sigpipe.algorithms.inversion.seismic.parameters import InversionParameters
+from masw.models.inversion import InversionRunConfig
+from sigpipe.objects.inversion import FixedLayers, Sampling
 
 client = TestClient(app)
 
 
-def _config(n_iterations: int, n_burnin_iterations: int) -> dict[str, object]:
-    """A run config as the inversion form sends it, with the form's default layers."""
+def _config(**sampling: Any) -> dict[str, Any]:  # noqa: ANN401
+    """A run config as the inversion form sends it: the layers given, a layer over the
+    half-space (no thickness), and the chains' effort."""
     return {
         "folder": "demo",
         "positions": [10.0],
         "modes": [0],
-        "parameters": {
-            "n_layers": 2,
-            "vs_layers": [{"vs_min": 100, "vs_max": 1_000, "vs_perturb_std": 20}] * 2,
-            "thickness_layers": [
-                {"thickness_min": 1, "thickness_max": 10, "thickness_perturb_std": 1}
+        "prior": {
+            "layering": "fixed",
+            "layers": [
+                {
+                    "min_shear_velocity": 100,
+                    "max_shear_velocity": 1_000,
+                    "min_thickness": 1,
+                    "max_thickness": 10,
+                },
+                {
+                    "min_shear_velocity": 100,
+                    "max_shear_velocity": 2_000,
+                    "min_thickness": None,
+                    "max_thickness": None,
+                },
             ],
-            "n_iterations": n_iterations,
-            "n_burnin_iterations": n_burnin_iterations,
-            "n_chains": 5,
         },
+        "sampling": {"iteration_count": 2_000, "burn_in_count": 500, "chain_count": 5} | sampling,
         "n_workers": 1,
     }
 
 
-def test_a_burnin_that_leaves_nothing_to_sample_is_refused() -> None:
-    # 2000 iterations with the form's default burn-in of 10 000 leave nothing to sample.
-    response = client.post("/inversion/run", json=_config(2_000, 10_000))
+def test_a_fixed_prior_and_its_sampling_are_read_as_sent() -> None:
+    config = InversionRunConfig.model_validate(_config())
+
+    assert isinstance(config.prior, FixedLayers)
+    assert config.prior.layers[-1].is_half_space
+    assert config.sampling == Sampling(iteration_count=2_000, burn_in_count=500, chain_count=5)
+
+
+def test_a_burn_in_that_leaves_nothing_to_sample_is_refused() -> None:
+    response = client.post("/inversion/run", json=_config(burn_in_count=10_000))
 
     assert response.status_code == 422
     (error,) = response.json()["detail"]
-    assert error["loc"] == ["body", "parameters"]
+    assert error["loc"] == ["body", "sampling"]
     assert (
-        "n_iterations (2000) must exceed n_burnin_iterations (10000) by at least 150"
-        in error["msg"]
+        "iteration_count (2000) must exceed burn_in_count (10000) by at least 150" in error["msg"]
     )
 
 
-def test_150_iterations_after_the_burnin_are_enough() -> None:
-    parameters = _config(300, 150)["parameters"]
+def test_the_old_names_are_refused_by_name() -> None:
+    # A form of an older PAC, sending the chains' effort by its old names: refused, naming each.
+    response = client.post("/inversion/run", json=_config(n_iterations=1_000))
 
-    InversionParameters.model_validate(parameters)
-    with pytest.raises(ValidationError, match="by at least 150"):
-        InversionParameters.model_validate(_config(299, 150)["parameters"])
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["loc"] == ["body", "sampling", "n_iterations"]
+    assert error["type"] == "extra_forbidden"
