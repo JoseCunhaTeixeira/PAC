@@ -8,10 +8,7 @@ from pydantic import BaseModel, NonNegativeInt
 from masw.io import dispersion_images as io
 from masw.io.folders import get_output_folders, get_xmid_folders
 from masw.io.paths import FileUnreadable
-from sigpipe.algorithms.picking.dispersion.curve import (
-    longest_reached_wavelength,
-    min_resolvable_wavelength,
-)
+from sigpipe.algorithms.resolution import longest_reached_wavelength, min_resolvable_wavelength
 from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.run.writing import RunBusy
 from sigpipe.objects.dispersion import DispersionCurve, DispersionImage, VelocityType, WaveType
@@ -51,12 +48,12 @@ class LassoPickRequest(BaseModel):
 
 
 class BoxPickRequest(BaseModel):
-    fmin: float | None = None
-    fmax: float | None = None
-    vmin: float | None = None
-    vmax: float | None = None
-    lbdmin: float | None = None
-    lbdmax: float | None = None
+    min_frequency: float | None = None
+    max_frequency: float | None = None
+    min_velocity: float | None = None
+    max_velocity: float | None = None
+    min_wavelength: float | None = None
+    max_wavelength: float | None = None
     mode: NonNegativeInt
 
 
@@ -186,12 +183,12 @@ def pick_box(folder: str, xmid: float, request: BoxPickRequest) -> DispersionIma
         lambda: io.pick_box(
             folder,
             xmid,
-            fmin=request.fmin,
-            fmax=request.fmax,
-            vmin=request.vmin,
-            vmax=request.vmax,
-            lbdmin=request.lbdmin,
-            lbdmax=request.lbdmax,
+            min_frequency=request.min_frequency,
+            max_frequency=request.max_frequency,
+            min_velocity=request.min_velocity,
+            max_velocity=request.max_velocity,
+            min_wavelength=request.min_wavelength,
+            max_wavelength=request.max_wavelength,
             mode=request.mode,
         ),
     )

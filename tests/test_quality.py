@@ -32,7 +32,7 @@ from masw.runners.petro_inversion import run_petro_inversion
 from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE
 from sigpipe.algorithms.inversion.petro.silex_catalog import range_gaps
 from sigpipe.algorithms.presets import make_preset
-from sigpipe.algorithms.quality.curve import CurveReport, measure_curve, pick_of
+from sigpipe.algorithms.quality.curve import CurveReport, measure_curve
 from sigpipe.algorithms.quality.image import ImageReport, coherent_columns, measure_image
 from sigpipe.algorithms.quality.measures import (
     Measure,
@@ -88,7 +88,13 @@ from sigpipe.transformers.composites import PREPROCESSED
 
 client = TestClient(app)
 
-BOX: dict[str, Any] = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+BOX: dict[str, Any] = {
+    "min_frequency": 10,
+    "max_frequency": 60,
+    "min_velocity": 100,
+    "max_velocity": 400,
+    "mode": 0,
+}
 # A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s; two short chains.
 PRIOR = {
     "layering": "fixed",
@@ -123,7 +129,6 @@ COMPUTING = (
     coherent_columns,
     measure_pick,
     measure_curve,
-    pick_of,
     measure_inversion,
     measure_model,
     measure_petro,
@@ -590,8 +595,8 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     mark_auto(window, wave_type="rayleigh", modes=[mode_0.mode, mode_1.mode])
     labels: dict[str, Any] = {
         "modes": {
-            "rayleigh_0": {"fmin": 8.0, "fmax": 50.0, "margin": 12.5},
-            "rayleigh_1": {"fmin": 30.0, "fmax": 50.0, "margin": 0.4},
+            "rayleigh_0": {"min_frequency": 8.0, "max_frequency": 50.0, "margin": 12.5},
+            "rayleigh_1": {"min_frequency": 30.0, "max_frequency": 50.0, "margin": 0.4},
         },
         "hand": [],
     }
@@ -1395,7 +1400,7 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
         release.wait(10)
 
     monkeypatch.setattr(history, "save_line_figures", draw)
-    box = {**BOX, "lbdmin": None, "lbdmax": None}
+    box = {**BOX, "min_wavelength": None, "max_wavelength": None}
 
     # A pick answered on a daemon thread, as the test client's workers are.
     worker = threading.Thread(target=pick_box, args=(folder, 8.5), kwargs=box, daemon=True)
@@ -1411,7 +1416,12 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
 
 def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
     folder = _copy(run, "two-picks")
-    box: dict[str, Any] = {**BOX, "fmin": 12, "lbdmin": None, "lbdmax": None}
+    box: dict[str, Any] = {
+        **BOX,
+        "min_frequency": 12,
+        "min_wavelength": None,
+        "max_wavelength": None,
+    }
 
     def pick(xmid: float) -> DispersionCurve:
         return pick_box(folder, xmid, **box)

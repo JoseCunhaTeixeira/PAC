@@ -18,8 +18,6 @@ from fastapi.testclient import TestClient
 from masw.api.main import app
 from masw.io import history
 from masw.io.paths import output_folder
-from sigpipe.algorithms.picking.dispersion.lines import LineRules
-from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.dataio.dispersion.modes import hand_curves, label_run, mode_curves
 from sigpipe.dataio.dispersion.picks import CURVES_FILE
 from sigpipe.dataio.inversion.files import RESULT_FILE
@@ -27,6 +25,7 @@ from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import REPLACED_FOLDER
 from sigpipe.dataio.run.writing import run_lock
 from sigpipe.objects.inversion import FixedLayers, FreeLayers, LayerPrior, Sampling
+from sigpipe.objects.picking import LineRules, Picking
 
 from .synthetic import N_RECEIVERS, SAMPLING, SOURCES
 
@@ -213,7 +212,13 @@ def test_a_run_is_listed_first_and_holds_its_windows(run: str) -> None:
     assert client.get(f"/xmids/{quote(run, safe='')}").json() == [2.5, 5.5, 8.5]
     assert client.get("/xmids/..%2F..%2Fetc").status_code == 404
     # Nor does a pick write outside the output folder.
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 0,
+    }
     escape = client.post("/dispersion_images/..%2F..%2Ftmp/2.5/pick/box", json=box)
     assert escape.status_code == 404
 
@@ -225,7 +230,13 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     assert image["curves"] == []
     assert (image["min_wavelength"], image["max_wavelength"]) == (2.0, 15.0)
 
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 0,
+    }
     picked = client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).json()
     (curve,) = picked["curves"]
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
@@ -239,7 +250,7 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     )
     # The shots hold one wave: mode 1 picked on its ridge too, from 30 Hz (a box on its flank alone,
     # where the image has no peak, picks nothing).
-    box["mode"], box["fmin"] = 1, 30
+    box["mode"], box["min_frequency"] = 1, 30
     both = client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).json()
     assert [one["mode"] for one in both["curves"]] == [0, 1]
 
@@ -299,7 +310,13 @@ def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
     assert len(image["energies"]) == len(image["frequencies"])
     assert len(image["energies"][0]) == len(image["velocities"])
 
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 0,
+    }
     (curve,) = client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).json()["curves"]
     assert set(curve) == {
         "wave_type",
@@ -317,13 +334,19 @@ def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
 def test_a_box_pick_keeps_the_windows_other_modes(run: str) -> None:
     folder = f"{run}-modes"
     shutil.copytree(output_folder(run), output_folder(folder))
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 0,
+    }
     (mode_0,) = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
-    box |= {"fmin": 30, "mode": 1}
+    box |= {"min_frequency": 30, "mode": 1}
     client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box)
 
     # Mode 1 picked again, in a narrower box: mode 0 as it was.
-    box["fmax"] = 50
+    box["max_frequency"] = 50
     both = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
 
     assert [one["mode"] for one in both] == [0, 1]
@@ -352,7 +375,13 @@ def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) 
 
     assert answer.status_code == 409
     assert IMAGE_FILE in answer.json()["detail"]
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 0,
+    }
     assert client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).status_code == 409
 
 
@@ -360,7 +389,13 @@ def test_a_run_another_program_writes_is_refused_saying_so(
     run: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(history, "WAIT_S", 0.0)
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 2}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 2,
+    }
     held, release = threading.Event(), threading.Event()
 
     def writer() -> None:
@@ -389,9 +424,15 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     # 1 by hand.
     folder = f"{run}-auto"
     shutil.copytree(output_folder(run), output_folder(folder))
-    box = {"fmin": 30, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 1}
+    box = {
+        "min_frequency": 30,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 1,
+    }
     client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box)
-    box |= {"fmin": 10, "mode": 0}
+    box |= {"min_frequency": 10, "mode": 0}
     hand = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()
 
     auto = client.post(f"/dispersion_images/{folder}/5.5/pick/auto").json()
@@ -406,7 +447,7 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     labels = label_run(folders, LineRules(), anchors)
     expected = next(
         curve
-        for curve in mode_curves(window, labels[window.name], PickingParameters().wavelength_step)
+        for curve in mode_curves(window, labels[window.name], Picking().wavelength_step)
         if curve.mode == 0
     )
     mode_0, mode_1 = auto["curves"]
@@ -442,7 +483,13 @@ def test_the_inversion_form_starts_from_sigpipes_defaults() -> None:
 
 
 def test_an_inversion_gives_a_section(run: str) -> None:
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 0,
+    }
     for xmid in (2.5, 5.5):
         assert client.post(f"/dispersion_images/{run}/{xmid}/pick/box", json=box).status_code == 200
     # The picks' pseudo-section, of one wave's mode, as it says: along the line's windows.
@@ -565,12 +612,18 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     assert section.exists()
 
     # Another mode picked, then deleted: the inversion, of mode 0, kept.
-    box = {"fmin": 30, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 1}
+    box = {
+        "min_frequency": 30,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 1,
+    }
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert client.delete(f"/dispersion_images/{run}/2.5/pick/1").status_code == 200
     assert (window / RESULT_FILE).exists()
     # Mode 0 picked again: the inversion made of the old curve set aside.
-    box.update({"fmin": 10, "mode": 0})
+    box.update({"min_frequency": 10, "mode": 0})
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert not any(window.glob("SeismicInversion_*"))
     assert (window / CURVES_FILE).exists()
@@ -578,7 +631,13 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
 
 
 def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 0,
+    }
     for xmid in (2.5, 5.5):
         assert client.post(f"/dispersion_images/{run}/{xmid}/pick/box", json=box).status_code == 200
     (model,) = client.get("/petro_inversion/models").json()
@@ -676,7 +735,13 @@ def test_a_job_stopped_before_it_starts_never_runs() -> None:
 
 
 def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
-    box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
+    box = {
+        "min_frequency": 10,
+        "max_frequency": 60,
+        "min_velocity": 100,
+        "max_velocity": 400,
+        "mode": 0,
+    }
     assert client.post(f"/dispersion_images/{run}/8.5/pick/box", json=box).status_code == 200
     window = output_folder(run) / "xmid_8.50"
     before = window / "inversion_error.log"

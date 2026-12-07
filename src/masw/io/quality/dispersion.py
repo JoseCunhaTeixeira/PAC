@@ -346,7 +346,9 @@ def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:
     parts: list[str] = []
     open_: list[str] = []
     for label, said in labels.items():
-        band = span(float(said.get("fmin", 0.0)), float(said.get("fmax", 0.0)), "Hz", 4)
+        band = span(
+            float(said.get("min_frequency", 0.0)), float(said.get("max_frequency", 0.0)), "Hz", 4
+        )
         value = said.get("margin")
         if isinstance(value, int | float):
             parts.append(f"{label} at {band} (margin {number(value)})")

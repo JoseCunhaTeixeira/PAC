@@ -11,10 +11,8 @@ from masw.io.history import curve_changed, line_changed, writing
 from masw.io.paths import FileUnreadable, output_folder
 from masw.io.pick_origin import agent_picks, mode_origin, pick_origin
 from masw.io.quality.files import line_product
-from sigpipe.algorithms.picking.dispersion.curve import pick_curves
-from sigpipe.algorithms.picking.dispersion.lasso import pick_lasso as lasso
-from sigpipe.algorithms.picking.dispersion.lines import LineRules
-from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
+from sigpipe.algorithms.picking.box import pick_box as box
+from sigpipe.algorithms.picking.lasso import pick_lasso as lasso
 from sigpipe.dataio.dispersion.modes import (
     hand_curves,
     label_run,
@@ -33,6 +31,7 @@ from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import set_aside
 from sigpipe.dataio.run.origin import Origin, mark_edited
 from sigpipe.objects.dispersion import DispersionCurve, DispersionImage, PseudoSection, WaveType
+from sigpipe.objects.picking import LineRules, Picking
 
 
 def xmid_folder(folder: str, xmid: float) -> Path:
@@ -78,44 +77,44 @@ def pick_lasso(
 def pick_box(
     folder: str,
     xmid: float,
-    fmin: float | None,
-    fmax: float | None,
-    vmin: float | None,
-    vmax: float | None,
-    lbdmin: float | None,
-    lbdmax: float | None,
+    min_frequency: float | None,
+    max_frequency: float | None,
+    min_velocity: float | None,
+    max_velocity: float | None,
+    min_wavelength: float | None,
+    max_wavelength: float | None,
     mode: int,
 ) -> DispersionCurve:
     """The window's curve of mode `mode` picked within a box on its image (bounds of frequency,
     velocity and wavelength, None for none), in place of the one it had, its other curves kept.
     The curve picked."""
     image = load_dispersion_image(folder, xmid)
-    picked = pick_curves(
+    picked = box(
         image,
         modes=[mode],
-        fmins=[fmin],
-        fmaxs=[fmax],
-        vmins=[vmin],
-        vmaxs=[vmax],
-        lbdmins=[lbdmin],
-        lbdmaxs=[lbdmax],
+        min_frequencies=[min_frequency],
+        max_frequencies=[max_frequency],
+        min_velocities=[min_velocity],
+        max_velocities=[max_velocity],
+        min_wavelengths=[min_wavelength],
+        max_wavelengths=[max_wavelength],
         resample_over_wavelength=True,
     )
-    # One mode, one curve: pick_curves gives None only without a mode.
+    # One mode, one curve: sigpipe's pick_box gives None only without a mode.
     (curve,) = picked.curves  # pyright: ignore[reportOptionalMemberAccess]
     window = xmid_folder(folder, xmid)
-    box = {
-        "fmin": fmin,
-        "fmax": fmax,
-        "vmin": vmin,
-        "vmax": vmax,
-        "lbdmin": lbdmin,
-        "lbdmax": lbdmax,
+    inputs = {
+        "min_frequency": min_frequency,
+        "max_frequency": max_frequency,
+        "min_velocity": min_velocity,
+        "max_velocity": max_velocity,
+        "min_wavelength": min_wavelength,
+        "max_wavelength": max_wavelength,
     }
     with writing(output_folder(folder)):
         aside = set_aside(window, "picking", copy=True)
         save_pick(window, image, curve)
-        _edited(window, image.wave_type, mode, "box", box, curve, aside)
+        _edited(window, image.wave_type, mode, "box", inputs, curve, aside)
     return curve
 
 
@@ -219,7 +218,7 @@ def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
     # The window's own mode 0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
     labels = label_run(folders, LineRules(), anchors)
-    curves = mode_curves(window, labels[window.name], PickingParameters().wavelength_step)
+    curves = mode_curves(window, labels[window.name], Picking().wavelength_step)
     if not curves:
         raise NoCurveFound(f"The automatic picking found no mode at xmid {xmid:g} m.")
     if any(curve.mode == 0 for curve in curves):
