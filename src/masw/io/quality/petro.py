@@ -31,7 +31,7 @@ from masw.io.quality.view import (
     warnings,
 )
 from sigpipe.algorithms.inversion.measuring import ModelFit
-from sigpipe.algorithms.inversion.petro.silex_catalog import RangeGap, SilexCard
+from sigpipe.algorithms.inversion.petro.silex_catalog import RangeGap
 from sigpipe.algorithms.quality.soil import SoilLimits, SoilReport
 from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve, load_petro_model
 from sigpipe.dataio.petro_model.line import PetroComparison
@@ -40,6 +40,7 @@ from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.objects.petro_model import soil_name
+from sigpipe.objects.silex import SilexCard
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 BAND_NAMES = {3: ("short", "middle", "long")}
@@ -232,8 +233,8 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
             key="model",
             label="Silex model",
             value=model,
-            detail=f"trained on {span(card.min_freq, card.max_freq, 'Hz')} · "
-            f"{span(card.min_vel, card.max_vel, 'm/s')} · covers {covered} of the "
+            detail=f"trained on {span(card.min_frequency, card.max_frequency, 'Hz')} · "
+            f"{span(card.min_velocity, card.max_velocity, 'm/s')} · covers {covered} of the "
             f"{plural(len(found), 'picked curve')}",
             why=f"the others: {left_out}" if left_out else "",
             origin="you",

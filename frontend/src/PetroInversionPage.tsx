@@ -270,6 +270,7 @@ export default function PetroInversionPage() {
                     value={modelName}
                     onChange={setModelName}
                     icon={<CpuIcon size={15} />}
+                    hint="Each model is trained for one site: every new site needs its own training and model."
                   >
                     <option value="">Choose a model…</option>
                     {models.map((name) => (
