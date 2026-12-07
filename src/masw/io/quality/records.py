@@ -29,11 +29,10 @@ from masw.io.quality.view import (
     warnings,
 )
 from sigpipe.algorithms.quality.measures import SignalLimits, SignalReport
-from sigpipe.base.stream import Stream
 from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra
-from sigpipe.dataio.stream.loading import load_stream
+from sigpipe.objects.stream import Stream
 from sigpipe.transformers.composites import PREPROCESSED
 
 GATHER_SAMPLES = 1_200  # the most samples a trace keeps for the wiggle plot
@@ -136,7 +135,7 @@ def record_gather(folder: str, name: str, norm: str = "trace") -> RecordGather:
     path = run_folder / record.folder / PREPROCESSED
     if not path.exists():
         raise ValueError(f"No preprocessed file for record {name} in folder={folder}")
-    stream = load_stream([path])[0]
+    stream = Stream.load(path)
     return gather_of(
         stream,
         name,
@@ -156,7 +155,7 @@ def gather_of(
     """`stream` as the wiggle plot takes it, the whole of it: every trace at most GATHER_SAMPLES
     samples (kept one in several: the display does not need the rest), normalized by trace or
     over the gather; its source's position when `with_source`."""
-    xt = np.nan_to_num(np.asarray(stream.xt, dtype=float))
+    xt = np.nan_to_num(np.asarray(stream.amplitudes, dtype=float))
     stride = max(1, -(-xt.shape[1] // GATHER_SAMPLES))
     kept = xt[:, ::stride]
     scale = (
@@ -166,7 +165,7 @@ def gather_of(
     )
     kept = kept / np.where(scale > 0, scale, 1.0)
     source = stream.acquisition.source
-    ts = stream.ts
+    ts = stream.times
     return RecordGather(
         name=name,
         positions=tuple(round(float(receiver.x), 3) for receiver in stream.acquisition.receivers),

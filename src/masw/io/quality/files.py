@@ -18,8 +18,8 @@ from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.profile.loading import RECEIVER_POSITIONS_FILE, SOURCE_POSITIONS_FILE
 from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.products import LineProduct, load_product
-from sigpipe.dataio.stream.loading import load_stream
 from sigpipe.objects.dispersion import DispersionCurve
+from sigpipe.objects.stream import Stream
 from sigpipe.text import read_hand_written
 from sigpipe.transformers.composites import PREPROCESSED
 
@@ -148,7 +148,7 @@ def _line(run_folder: str, stamp: int, manifest_json: str) -> Line:
         for record in manifest.records
         if record.status == "succeeded"
     ]
-    loaded = {name: load_stream([path])[0] for name, path in streams if path.exists()}
+    loaded = {name: Stream.load(path) for name, path in streams if path.exists()}
     if not receivers and loaded:
         first = next(iter(loaded.values()))
         receivers = tuple(float(receiver.x) for receiver in first.acquisition.receivers)

@@ -49,8 +49,8 @@ from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.selection_plotting import load_selection
-from sigpipe.dataio.stream.loading import load_stream
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
+from sigpipe.objects.stream import Stream
 from sigpipe.transformers.composites import PREPROCESSED
 
 # A mode's label the images leave open: the next best labelling of the line costs less than this
@@ -397,5 +397,5 @@ def window_gather(folder: str, xmid: float, norm: str = "trace") -> RecordGather
     path = folder_path(folder) / f"xmid_{xmid:.2f}" / PREPROCESSED
     if not path.exists():
         raise ValueError(f"No stacked correlations for folder={folder}, xmid={xmid}")
-    stream = load_stream([path])[0]
+    stream = Stream.load(path)
     return gather_of(stream, f"xmid {xmid:g} m", norm)
