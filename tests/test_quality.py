@@ -50,7 +50,7 @@ from sigpipe.dataio.dispersion.picks import (
     pseudo_sections,
     save_curves,
 )
-from sigpipe.dataio.inversion.files import SHEAR_VELOCITY_SPREAD_FILE
+from sigpipe.dataio.inversion.files import DISPERSION_SPREAD_FILE, SHEAR_VELOCITY_SPREAD_FILE
 from sigpipe.dataio.inversion.line import (
     comparison_grids,
     grids_of,
@@ -78,7 +78,7 @@ from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.signal_plotting import stream_spectra
-from sigpipe.objects.dispersion import DispersionCurve, pseudo_section
+from sigpipe.objects.dispersion import DispersionCurve, DispersionCurves, pseudo_section
 from sigpipe.runs import Stopped
 from sigpipe.runs.line import PRODUCTS, save_line, unsaved
 from sigpipe.transformers.composites import PREPROCESSED
@@ -921,6 +921,32 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
 
 # The grounds as sigpipe names them: the sections' and the profile's answers; a window's model
 # from an earlier PAC named, not a server error.
+
+
+def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
+    # A window whose curve is of group velocities (PAC makes no such image; a run made by sigpipe
+    # can hold one), its inversion's spread saved for both velocity types of its mode: the fit
+    # shows the kept models' spread of its own curve, not the phase velocities'.
+    folder = _copy(run, "group")
+    window = OUTPUT_DIR / folder / "xmid_2.50"
+    (picked,) = load_curves(window)
+    DispersionCurves(curves=(picked.replace(velocity_type="group"),)).save(window / CURVES_FILE)
+    path = window / DISPERSION_SPREAD_FILE
+    header, *rows = path.read_text(encoding="utf-8").splitlines()
+    group: list[str] = []
+    for row in rows:
+        _, _, mode, frequency, *velocities = row.split(",")
+        slower = (f"{0.8 * float(value):.6g}" for value in velocities)
+        group.append(",".join(["rayleigh", "group", mode, frequency, *slower]))
+    path.write_text("\n".join([header, *rows, *group]) + "\n", encoding="utf-8")
+
+    curve = client.get(f"/quality/inversion/card/{folder}/2.5").json()["curve"]
+
+    assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "group", 0)
+    lows = [float(row.split(",")[4]) for row in group]
+    highs = [float(row.split(",")[6]) for row in group]
+    assert curve["spread_low_velocities"] == pytest.approx(lows, abs=1e-3)
+    assert curve["spread_high_velocities"] == pytest.approx(highs, abs=1e-3)
 
 
 def test_the_velocity_section_answers_with_the_sections_names(run: str) -> None:
