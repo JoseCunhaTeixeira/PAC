@@ -65,7 +65,7 @@ def window_sources(folder: str, xmid: float) -> WindowSources:
     manifest = read_manifest(run_folder)
     if window is None or manifest is None:
         raise ValueError(f"No window.json or run.json for folder={folder}, xmid={xmid}")
-    line = line_geometry(run_folder, manifest)
+    line = line_geometry(manifest)
     receivers = [
         line.receivers[index] for index in window.receiver_indices if index < len(line.receivers)
     ]

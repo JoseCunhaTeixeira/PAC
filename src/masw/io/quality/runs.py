@@ -150,7 +150,7 @@ def run_card(folder: str) -> RunCard:
     manifest = read_manifest(run_folder)
     if manifest is None:
         return _older_card(folder, run_folder)
-    line = line_geometry(run_folder, manifest)
+    line = line_geometry(manifest)
     stages = _stages(run_folder, manifest)
     settings = (
         *processing_settings(manifest),
@@ -193,7 +193,7 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
         )
         return ("default", DEFAULT) if same else ("you", PAC)
 
-    spacing = manifest.profile.receiver_spacing_m
+    spacing = manifest.profile.receiver_spacing
     windowing: dict[str, Any] = preset["windowing"]
     length, step = int(windowing["length"]), int(windowing["step"])
     sized, stepped = origin("windowing", ["length"]), origin("windowing", ["step"])
@@ -324,7 +324,7 @@ def _windows(manifest: RunManifest, receivers: tuple[float, ...]) -> tuple[LineW
         (receivers[start], receivers[start + length - 1])
         for start in range(0, len(receivers) - length + 1, step)
     ]
-    tolerance = manifest.profile.receiver_spacing_m / 2
+    tolerance = manifest.profile.receiver_spacing / 2
     found: list[LineWindow] = []
     for window in manifest.windows:
         near = min(ends, key=lambda pair: abs(sum(pair) / 2 - window.xmid), default=None)

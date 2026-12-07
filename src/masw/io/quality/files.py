@@ -6,22 +6,15 @@ line's products as sigpipe saved them."""
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 from typing import Any, cast
 
-import yaml
-
-from masw.io.paths import INPUT_DIR, output_folder
+from masw.io.paths import output_folder
 from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.profile.loading import RECEIVER_POSITIONS_FILE, SOURCE_POSITIONS_FILE
 from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.products import LineProduct, load_product
 from sigpipe.objects.dispersion import DispersionCurve
-from sigpipe.objects.stream import Stream
 from sigpipe.objects.window import Window
-from sigpipe.text import read_hand_written
-from sigpipe.transformers.composites import PREPROCESSED
 
 MANIFEST_FILE = "run.json"
 WINDOW_FILE = "window.json"
@@ -123,57 +116,12 @@ class Line:
     sources: dict[str, float]  # each record's source x, by file name; none for a passive line
 
 
-def line_geometry(run_folder: Path, manifest: RunManifest) -> Line:
-    """The line of the run's profile: from its input folder, or when that is gone, from the
-    run's preprocessed records (each holds its source and every receiver)."""
-    stamp = (run_folder / MANIFEST_FILE).stat().st_mtime_ns
-    return _line(str(run_folder), stamp, manifest.model_dump_json())
-
-
-@lru_cache(maxsize=16)
-def _line(run_folder: str, stamp: int, manifest_json: str) -> Line:
-    """The line, kept while run.json stays the same (`stamp`, its modification time)."""
-    del stamp
-    manifest = RunManifest.model_validate_json(manifest_json)
-    active = manifest.profile.kind == "active"
-    profile = INPUT_DIR / manifest.profile.name
-    receivers = _receivers(profile / RECEIVER_POSITIONS_FILE)
-    sources = _sources(profile / SOURCE_POSITIONS_FILE)
-    if receivers and (sources or not active):
-        return Line(receivers, sources)
-    streams = [
-        (record.name, Path(run_folder) / record.folder / PREPROCESSED)
-        for record in manifest.records
-        if record.status == "succeeded"
-    ]
-    loaded = {name: Stream.load(path) for name, path in streams if path.exists()}
-    if not receivers and loaded:
-        first = next(iter(loaded.values()))
-        receivers = tuple(float(receiver.x) for receiver in first.acquisition.receivers)
-    if active:
-        sources = {name: float(stream.acquisition.source.x) for name, stream in loaded.items()}
-    return Line(receivers, sources)
-
-
-def _receivers(path: Path) -> tuple[float, ...]:
-    raw: object = yaml.safe_load(read_hand_written(path)) if path.exists() else None
-    if not isinstance(raw, list):
-        return ()
-    found: list[float] = []
-    for entry in cast(list[object], raw):
-        x = cast(dict[str, object], entry).get("x") if isinstance(entry, dict) else None
-        if isinstance(x, int | float):
-            found.append(float(x))
-    return tuple(found)
-
-
-def _sources(path: Path) -> dict[str, float]:
-    raw: object = yaml.safe_load(read_hand_written(path)) if path.exists() else None
-    if not isinstance(raw, dict):
-        return {}
-    found: dict[str, float] = {}
-    for name, position in cast(dict[object, object], raw).items():
-        x = cast(dict[str, object], position).get("x") if isinstance(position, dict) else None
-        if isinstance(x, int | float):
-            found[str(name)] = float(x)
-    return found
+def line_geometry(manifest: RunManifest) -> Line:
+    """The line of the run's profile, as the run read it (its run.json)."""
+    profile = manifest.profile
+    return Line(
+        receivers=tuple(receiver.x for receiver in profile.receivers),
+        sources={
+            record.name: record.source.x for record in profile.records if record.source is not None
+        },
+    )

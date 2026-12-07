@@ -1,12 +1,11 @@
-"""A profile as PAC's pages show it: its records (file, duration, sampling rate, source) and its
-receivers, read by sigpipe's MASW layer."""
+"""A profile as PAC's pages show it: its records (file, duration, sampling frequency, source)
+and its receivers, read by sigpipe's MASW layer."""
 
 from pathlib import Path
 
 from pydantic import BaseModel
 
 from masw.io.paths import workspace
-from sigpipe.base.profile import MODES
 from sigpipe.dataio.profile import load_profile
 
 type PositionXZ = tuple[float, float]
@@ -32,19 +31,20 @@ class Acquisition(BaseModel):
 def load_acquisition(folder_name: str) -> Acquisition:
     """Profile `folder_name`; raises sigpipe's ProfileError (a ValueError) when it is unknown or
     malformed."""
-    profile = load_profile(folder_name, workspace())
+    folders = workspace()
+    profile = load_profile(folder_name, folders)
     return Acquisition(
-        folder_path=profile.folder,
-        files=[record.path.name for record in profile.records],
-        durations=[record.duration_s for record in profile.records],
-        sampling_frequencies=[record.sampling_rate_hz for record in profile.records],
+        folder_path=folders.input_dir / profile.name,
+        files=[record.name for record in profile.records],
+        durations=[record.duration for record in profile.records],
+        sampling_frequencies=[record.sampling_frequency for record in profile.records],
         source_positions=[
             (record.source.x, record.source.z)
             for record in profile.records
             if record.source is not None
         ],
         receiver_positions=[(receiver.x, receiver.z) for receiver in profile.receivers],
-        triggers=[record.trigger_s for record in profile.records],
+        triggers=[record.trigger_time for record in profile.records],
         kind=profile.kind.value,
-        modes=[mode.value for mode in MODES[profile.kind]],
+        modes=[mode.value for mode in profile.modes],
     )

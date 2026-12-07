@@ -2,7 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from sigpipe.base.profile import ProcessingMode
+from sigpipe.objects.profile import ProcessingMode
 
 
 class ProcessingRequest(BaseModel):

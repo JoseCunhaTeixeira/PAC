@@ -50,7 +50,7 @@ def records_overview(folder: str) -> Overview:
     """Each record at its shot: its measures against their limits, and its median SNR."""
     run_folder = folder_path(folder)
     manifest = _manifest(run_folder, folder)
-    sources = line_geometry(run_folder, manifest).sources
+    sources = line_geometry(manifest).sources
     excluded = set(manifest.exclusions.records)
     cells: list[Cell] = []
     # A record's red: failed to preprocess, or left out of every window.
@@ -229,7 +229,7 @@ def record_card(folder: str, name: str) -> RecordCard:
         raise ValueError(f"No record {name} in folder={folder}")
     report = _report(run_folder, manifest, name)
     metrics = report.measures if report is not None else ()
-    sources = line_geometry(run_folder, manifest).sources
+    sources = line_geometry(manifest).sources
     windows = stacking_windows(run_folder).get(name, ())
     excluded_traces = manifest.exclusions.traces.get(name, ())
     left_out = name in manifest.exclusions.records
@@ -239,7 +239,7 @@ def record_card(folder: str, name: str) -> RecordCard:
     elif left_out:
         said.append(Sentence(mark="fail", text="Left out of every window."))
     if excluded_traces:
-        said.append(_traces(excluded_traces, run_folder, manifest))
+        said.append(_traces(excluded_traces, manifest))
     said += warnings(metrics)
     if windows:
         xmids = [xmid_of(unit) for unit in windows]
@@ -280,8 +280,8 @@ def _report(run_folder: Path, manifest: RunManifest, name: str) -> SignalReport 
     return load_report(run_folder / record.folder / PREPROCESSED, SignalReport)
 
 
-def _traces(traces: tuple[int, ...], run_folder: Path, manifest: RunManifest) -> Sentence:
-    receivers = line_geometry(run_folder, manifest).receivers
+def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Sentence:
+    receivers = line_geometry(manifest).receivers
     where = ", ".join(
         f"{number(receivers[trace], 4)} m" if trace < len(receivers) else f"#{trace}"
         for trace in traces

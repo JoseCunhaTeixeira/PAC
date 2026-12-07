@@ -10,8 +10,8 @@ from pydantic import BaseModel
 from masw.io.paths import workspace
 from masw.models.processing import ProcessingRequest
 from sigpipe.algorithms.presets import PresetError, make_preset, method_defaults, resolve_preset
-from sigpipe.base.profile import ProcessingMode
 from sigpipe.dataio.profile import ProfileError, load_profile
+from sigpipe.objects.profile import ProcessingMode
 
 logger = logging.getLogger(__name__)
 
