@@ -40,10 +40,12 @@ def shots_used(windowing: Mapping[str, Any]) -> str:
 
 def trigger_delay(values: Mapping[str, Any]) -> str:
     """A trigger stage's delay in the card's words, "delay 2.6 ms"; "" without one."""
-    t0 = values.get("t0")
-    if not isinstance(t0, int | float):
+    trigger_time = values.get("trigger_time")
+    if not isinstance(trigger_time, int | float):
         return ""
-    return f"delay {number(t0 * 1_000)} ms" if 0 < t0 < 1 else f"delay {number(t0)} s"
+    if 0 < trigger_time < 1:
+        return f"delay {number(trigger_time * 1_000)} ms"
+    return f"delay {number(trigger_time)} s"
 
 
 def _range(low: object, high: object, unit: str) -> str:
@@ -100,13 +102,15 @@ def _ranges(values: Mapping[str, Any], *ends: tuple[str, str, str]) -> list[str]
 def _mute(values: Mapping[str, Any]) -> list[str]:
     if values.get("method") == "none":
         return ["none"]
-    return _ranges(values, ("vmin", "vmax", "m/s"), ("tmin", "tmax", "s")) or _method(values)
+    return _ranges(
+        values, ("min_velocity", "max_velocity", "m/s"), ("min_time", "max_time", "s")
+    ) or _method(values)
 
 
 def _filter(values: Mapping[str, Any]) -> list[str]:
     if values.get("method") == "none":
         return ["none"]
-    return _ranges(values, ("fmin", "fmax", "Hz")) or _method(values)
+    return _ranges(values, ("min_frequency", "max_frequency", "Hz")) or _method(values)
 
 
 def _slicing(values: Mapping[str, Any]) -> list[str]:
@@ -121,16 +125,18 @@ def _selection(values: Mapping[str, Any]) -> list[str]:
         return ["none"]
     return [
         *(_given(values, "threshold", "threshold {}") or _method(values)),
-        *_ranges(values, ("vmin", "vmax", "m/s")),
+        *_ranges(values, ("min_velocity", "max_velocity", "m/s")),
     ]
 
 
 def _whitening(values: Mapping[str, Any]) -> list[str]:
-    return [*_method(values), *_ranges(values, ("fmin", "fmax", "Hz"))]
+    return [*_method(values), *_ranges(values, ("min_frequency", "max_frequency", "Hz"))]
 
 
 def _dispersion(values: Mapping[str, Any]) -> list[str]:
-    return _ranges(values, ("fmin", "fmax", "Hz"), ("vmin", "vmax", "m/s"))
+    return _ranges(
+        values, ("min_frequency", "max_frequency", "Hz"), ("min_velocity", "max_velocity", "m/s")
+    )
 
 
 # The steps of the records and the dispersion images, by the names the card gives them, each in

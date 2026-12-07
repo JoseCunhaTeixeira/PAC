@@ -22,17 +22,17 @@ export interface GatherData {
   excluded: number[]; // traces left out of the windows
 }
 
-/** A muting to preview: each trace kept from the later of `tmin` and its offset over `vmax`
- * to the earlier of `tmax` and its offset over `vmin` (0: no limit), tapered over `taper`
- * seconds inside. */
+/** A muting to preview: each trace kept from the later of `minTime` and its offset over
+ * `maxVelocity` to the earlier of `maxTime` and its offset over `minVelocity` (0: no limit),
+ * tapered over `taperDuration` seconds inside. */
 export interface MuteOverlay {
   offsets: number[]; // each trace's distance from the shot, m
-  tmin: number;
-  tmax: number;
-  vmin: number; // 0: none
-  vmax: number; // 0: none
-  width?: number; // s kept after the slowest arrival: the shot's pulse
-  taper: number;
+  minTime: number;
+  maxTime: number;
+  minVelocity: number; // 0: none
+  maxVelocity: number; // 0: none
+  pulseDuration?: number; // s kept after the slowest arrival: the shot's pulse
+  taperDuration: number;
   /** The trigger's shift, s: the mute measured on the shifted record (a late trigger drops the
    * record's first `shift` seconds, an early one its last). */
   shift?: number;
@@ -43,8 +43,9 @@ export interface MuteOverlay {
 function kept(mute: MuteOverlay, i: number): [number, number] {
   const offset = mute.offsets[i] ?? 0;
   const shift = mute.shift ?? 0;
-  const from = Math.max(mute.tmin, mute.vmax > 0 ? offset / mute.vmax : 0) + shift;
-  const to = Math.min(mute.tmax, mute.vmin > 0 ? offset / mute.vmin + (mute.width ?? 0) : Infinity) + shift;
+  const from = Math.max(mute.minTime, mute.maxVelocity > 0 ? offset / mute.maxVelocity : 0) + shift;
+  const to =
+    Math.min(mute.maxTime, mute.minVelocity > 0 ? offset / mute.minVelocity + (mute.pulseDuration ?? 0) : Infinity) + shift;
   return [Math.max(0, from), to];
 }
 
@@ -212,7 +213,7 @@ export function LineGather({
         }
         band(veil, left, 0, from);
         if (to < end) band(veil, left, to, end);
-        const taper = Math.min(mute.taper, (Math.min(to, end) - from) / 2);
+        const taper = Math.min(mute.taperDuration, (Math.min(to, end) - from) / 2);
         if (taper > 0) {
           band(half, left, from, from + taper);
           if (to < end) band(half, left, to - taper, to);

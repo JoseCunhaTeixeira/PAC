@@ -1,7 +1,7 @@
-export function buildFilteringParams(m: { method: string; fmin: number; fmax: number; order: number; }) {
+export function buildFilteringParams(m: { method: string; min_frequency: number; max_frequency: number; order: number; }) {
   switch (m.method) {
     case "iir":
-      return { method: "iir", fmin: m.fmin, fmax: m.fmax, order: m.order };
+      return { method: "iir", min_frequency: m.min_frequency, max_frequency: m.max_frequency, order: m.order };
     default:
       return { method: "none" };
   }
@@ -13,18 +13,18 @@ export const bound = (value: number | null | undefined) =>
   value !== null && value !== undefined && Number.isFinite(value) ? value : null;
 
 
-export function buildMutingParams(m: { method: string; tmin: number | null; tmax: number | null; vmin: number | null; vmax: number | null; width: number | null; taper: number | null; }) {
+export function buildMutingParams(m: { method: string; min_time: number | null; max_time: number | null; min_velocity: number | null; max_velocity: number | null; pulse_duration: number | null; taper_sample_count: number | null; }) {
   switch (m.method) {
     case "mute":
-      // The width left empty left out: sigpipe's default, one sample; the taper empty, none.
+      // The pulse duration left empty left out: sigpipe's default, one sample; the taper empty, none.
       return {
         method: "mute",
-        tmin: bound(m.tmin),
-        tmax: bound(m.tmax),
-        vmin: bound(m.vmin),
-        vmax: bound(m.vmax),
-        ...(bound(m.width) !== null ? { width: bound(m.width) } : {}),
-        taper: bound(m.taper) ?? 0,
+        min_time: bound(m.min_time),
+        max_time: bound(m.max_time),
+        min_velocity: bound(m.min_velocity),
+        max_velocity: bound(m.max_velocity),
+        ...(bound(m.pulse_duration) !== null ? { pulse_duration: bound(m.pulse_duration) } : {}),
+        taper_sample_count: bound(m.taper_sample_count) ?? 0,
       };
     default:
       return { method: "none" };
@@ -48,10 +48,10 @@ export function buildWindowing(m: { length: number; step: number; min_distance: 
 
 // The trigger is part of the muting: its shift with the muting on (emptied: 0; null, untouched
 // on files that differ: each record's own, from its file), none with it off.
-// Off, no shift; on, the t0 typed, empty 0.
-export function buildTriggerParams(t: { t0: number | null; }, muting: { method: string; }) {
-  if (muting.method !== "mute") return { t0: 0 };
-  return { t0: bound(t.t0) ?? 0 };
+// Off, no shift; on, the trigger time typed, empty 0.
+export function buildTriggerParams(t: { trigger_time: number | null; }, muting: { method: string; }) {
+  if (muting.method !== "mute") return { trigger_time: 0 };
+  return { trigger_time: bound(t.trigger_time) ?? 0 };
 }
 
 
@@ -65,35 +65,35 @@ export function buildNormalizationParams(m: { method: string; }) {
 }
 
 
-export function buildSelectionParams(m: { method: string; threshold?: number; vmin?: number | null; vmax?: number | null; }) {
+export function buildSelectionParams(m: { method: string; threshold?: number; min_velocity?: number | null; max_velocity?: number | null; }) {
   switch (m.method) {
     case "fk":
-      return { method : "fk", threshold : m.threshold, vmin: bound(m.vmin), vmax: bound(m.vmax) };
+      return { method : "fk", threshold : m.threshold, min_velocity: bound(m.min_velocity), max_velocity: bound(m.max_velocity) };
     default:
       return { method: "none"};
   }
 }
 
-export function buildStackingParams(m: { method: string; nu?: number; n?: number; }) {
+export function buildStackingParams(m: { method: string; coherence_power?: number; root_order?: number; }) {
   switch (m.method) {
     case "linear":
       return { method : "linear"}
     case "phase_weighted":
-      return { method : "phase_weighted", nu : m.nu };
+      return { method : "phase_weighted", coherence_power : m.coherence_power };
     case "root":
-      return { method : "root", n : m.n };
+      return { method : "root", root_order : m.root_order };
     default:
       return { method: "none"};
   }
 }
 
 
-export function buildWhiteningParams(m: { method: string; fmin?: number; fmax?: number; taper_width_Hz?: number; }) {
+export function buildWhiteningParams(m: { method: string; min_frequency?: number; max_frequency?: number; taper_bandwidth?: number; }) {
   switch (m.method) {
     case "onebit":
       return { method : "onebit"};
     case "onebit_apod":
-      return { method : "onebit_apod", fmin : m.fmin, fmax : m.fmax, taper_width_Hz : m.taper_width_Hz };
+      return { method : "onebit_apod", min_frequency : m.min_frequency, max_frequency : m.max_frequency, taper_bandwidth : m.taper_bandwidth };
     default:
       return { method: "none"};
   }

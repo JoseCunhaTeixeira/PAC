@@ -66,26 +66,27 @@ function Form({
     stage<Windowing>(preset, "windowing"),
   );
   // @2: since the bounds may be empty and the trigger the files', an earlier session's
-  // stand-in values are not kept.
+  // stand-in values are not kept. Nor, since the settings' names are in full (each stage's last
+  // @), are the values it stored under the short ones.
   const [trigger, setTrigger] = useStoredState(
-    `${kept}.trigger@3`,
+    `${kept}.trigger@4`,
     triggerDefault(preset),
   );
   const [muting, setMuting] = useStoredState(
-    `${kept}.muting@2`,
+    `${kept}.muting@3`,
     stage<MutingState>(preset, "muting"),
   );
   const [filtering, setFiltering] = useStoredState(
-    `${kept}.filtering`,
+    `${kept}.filtering@2`,
     stage<FilteringState>(preset, "filtering"),
   );
   const [dispersion, setDispersion] = useStoredState(
-    `${kept}.dispersion`,
+    `${kept}.dispersion@2`,
     stage<Dispersion>(preset, "dispersion"),
   );
   // @2: phase-weighted by default, an earlier session's stored stack is not kept.
   const [stacking, setStacking] = useStoredState(
-    `${kept}.stacking@2`,
+    `${kept}.stacking@3`,
     stage<StackingState>(preset, "stacking"),
   );
   const [workers, setWorkers] = useStoredState(`${kept}.workers`, 1);
@@ -130,7 +131,10 @@ function Form({
               acquisition={acquisition}
               muting={muting}
               setMuting={setMuting}
-              trigger={{ t0: trigger.t0, setT0: (t0) => setTrigger({ t0 }) }}
+              trigger={{
+                triggerTime: trigger.trigger_time,
+                setTriggerTime: (triggerTime) => setTrigger({ trigger_time: triggerTime }),
+              }}
             />
             <FilteringRow
               filtering={filtering}
@@ -166,7 +170,7 @@ function Form({
               dispersion={dispersion}
               setDispersion={setDispersion}
               nyquist={nyquist}
-              kept={filtering.method === "iir" ? [filtering.fmin, filtering.fmax] : undefined}
+              kept={filtering.method === "iir" ? [filtering.min_frequency, filtering.max_frequency] : undefined}
             />
           </div>
         </Card>

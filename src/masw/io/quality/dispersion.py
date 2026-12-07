@@ -41,7 +41,6 @@ from masw.io.quality.view import (
 from sigpipe.algorithms.quality.curve import CurveReport
 from sigpipe.algorithms.quality.image import ImageReport
 from sigpipe.algorithms.quality.measures import Measure, SignalReport
-from sigpipe.algorithms.selection.scores import SelectionScores
 from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
@@ -50,6 +49,7 @@ from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
+from sigpipe.objects.selection import Selection
 from sigpipe.objects.stream import Stream
 from sigpipe.transformers.composites import PREPROCESSED
 
@@ -373,7 +373,7 @@ def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:
     return sentences
 
 
-def window_selection(folder: str, xmid: float) -> SelectionScores:
+def window_selection(folder: str, xmid: float) -> Selection:
     """Window `xmid`'s fk segment selection as its job saved it (a passive window with the fk
     selection on); a ValueError else."""
     found = load_selection(folder_path(folder) / f"xmid_{xmid:.2f}")

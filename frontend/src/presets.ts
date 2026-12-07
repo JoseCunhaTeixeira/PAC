@@ -42,16 +42,16 @@ export function stage<T>(preset: PresetDefaults, name: string): T {
 }
 
 // A bound may be empty (null, or NaN in its field): none, no stand-in value.
-export interface MutingState { method: string; tmin: number | null; tmax: number | null; vmin: number | null; vmax: number | null; width: number | null; taper: number | null; }
+export interface MutingState { method: string; min_time: number | null; max_time: number | null; min_velocity: number | null; max_velocity: number | null; pulse_duration: number | null; taper_sample_count: number | null; }
 // Empty (null, or NaN once emptied): 0, no shift.
-export interface TriggerState { t0: number | null; }
+export interface TriggerState { trigger_time: number | null; }
 
 /** The trigger a form starts from: the preset's when given, else empty (unfilled at start, 0). */
 export function triggerDefault(preset: PresetDefaults): TriggerState {
-  const given = stage<TriggerState>(preset, "trigger").t0;
-  return { t0: given !== null && given !== undefined ? given : null };
+  const given = stage<TriggerState>(preset, "trigger").trigger_time;
+  return { trigger_time: given !== null && given !== undefined ? given : null };
 }
-export interface FilteringState { method: string; fmin: number; fmax: number; order: number; }
-export interface StackingState { method: string; nu: number; n: number; }
-export interface SelectionState { method: string; threshold: number; vmin: number | null; vmax: number | null; }
-export interface WhiteningState { method: string; fmin: number; fmax: number; taper_width_Hz: number; }
+export interface FilteringState { method: string; min_frequency: number; max_frequency: number; order: number; }
+export interface StackingState { method: string; coherence_power: number; root_order: number; }
+export interface SelectionState { method: string; threshold: number; min_velocity: number | null; max_velocity: number | null; }
+export interface WhiteningState { method: string; min_frequency: number; max_frequency: number; taper_bandwidth: number; }

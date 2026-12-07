@@ -31,7 +31,9 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquis
 
   // The band an IIR filter keeps: from its low cut to its high cut.
   const band: [number, number] | null =
-    filtering.method === "iir" && filtering.fmax > filtering.fmin ? [filtering.fmin, filtering.fmax] : null;
+    filtering.method === "iir" && filtering.max_frequency > filtering.min_frequency
+      ? [filtering.min_frequency, filtering.max_frequency]
+      : null;
 
   return (
     <PlotBox>

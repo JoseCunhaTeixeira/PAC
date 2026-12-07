@@ -23,6 +23,7 @@ from masw.io.dispersion_images import pick_box
 from masw.io.paths import OUTPUT_DIR
 from masw.io.quality.files import read_manifest
 from masw.io.quality.runs import processing_settings
+from masw.io.quality.settings import step_words
 from masw.io.quality.view import DASH, measured_status, state_lines
 from masw.models.inversion import InversionRunConfig
 from masw.models.petro_inversion import PetroInversionRunConfig
@@ -30,6 +31,7 @@ from masw.runners.inversion import run_inversion
 from masw.runners.petro_inversion import run_petro_inversion
 from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE
 from sigpipe.algorithms.inversion.petro.silex_catalog import range_gaps
+from sigpipe.algorithms.presets import make_preset
 from sigpipe.algorithms.quality.curve import CurveReport, measure_curve, pick_of
 from sigpipe.algorithms.quality.image import ImageReport, coherent_columns, measure_image
 from sigpipe.algorithms.quality.measures import (
@@ -432,12 +434,13 @@ def test_a_passive_window_stacks_every_record() -> None:
     # Its fk selection, as the job saved it: every segment's ratio, kept or not; measured on its
     # card, in its table, not said again in a sentence.
     selection = client.get(f"/quality/dispersion/selection/{job['run']}/{xmid}").json()
-    assert selection["threshold"] == 0.0 and selection["segments"] == len(selection["ratios"]) > 0
+    assert selection["threshold"] == 0.0
+    assert selection["segment_count"] == len(selection["ratios"]) > 0
     assert selection["kept_count"] == sum(selection["kept"])
     window = client.get(f"/quality/dispersion/card/{job['run']}/{xmid}").json()
     assert not any("fk selection" in text for text in _texts(window))
     metrics = _measures(window)
-    assert metrics["fk_segments"]["value"] == selection["segments"]
+    assert metrics["fk_segments"]["value"] == selection["segment_count"]
     assert metrics["fk_kept"]["value"] == round(selection["kept_share"], 4)
     # Against sigpipe's limits: the share kept; the stacked correlations measured as a record
     # is, from the virtual source, as the job saved them.
@@ -1175,8 +1178,8 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     manifest = read_manifest(OUTPUT_DIR / run)
     assert manifest is not None
     preset = manifest.preset.model_dump(mode="json")
-    preset["muting"] = {"method": "mute", "vmin": 100.0, "vmax": 800.0}
-    preset["filtering"] = {"method": "iir", "fmin": 5.0, "fmax": 50.0, "order": 4}
+    preset["muting"] = {"method": "mute", "min_velocity": 100.0, "max_velocity": 800.0}
+    preset["filtering"] = {"method": "iir", "min_frequency": 5.0, "max_frequency": 50.0, "order": 4}
     filtered = manifest.model_copy(update={"preset": type(manifest.preset).model_validate(preset)})
 
     card = {one.key: one for one in processing_settings(filtered)}
@@ -1197,6 +1200,50 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
         f"5{DASH}50 Hz",
     )
     assert (card["mute"].origin, card["filtering"].origin) == ("you", "you")
+
+
+def test_each_step_is_said_from_the_values_its_preset_names() -> None:
+    active = make_preset(
+        "active",
+        {
+            "muting": {
+                "method": "mute",
+                "min_time": 0.01,
+                "max_time": 0.5,
+                "min_velocity": 100.0,
+                "max_velocity": 800.0,
+            },
+            "dispersion": {
+                "min_frequency": 4.0,
+                "max_frequency": 60.0,
+                "min_velocity": 80.0,
+                "max_velocity": 700.0,
+            },
+        },
+    ).model_dump(mode="json")
+    passive = make_preset(
+        "passive",
+        {
+            "selection": {"method": "fk", "min_velocity": 100.0, "max_velocity": 800.0},
+            "whitening": {"method": "onebit_apod", "min_frequency": 5.0, "max_frequency": 50.0},
+        },
+    ).model_dump(mode="json")
+
+    assert step_words("muting", active) == ("Mute", (f"100{DASH}800 m/s", f"0.01{DASH}0.5 s"))
+    assert step_words("dispersion", active) == (
+        "Dispersion image",
+        (f"4{DASH}60 Hz", f"80{DASH}700 m/s"),
+    )
+    assert step_words("selection", passive) == (
+        "Segment selection",
+        ("threshold 0.2", f"100{DASH}800 m/s"),
+    )
+    assert step_words("whitening", passive) == ("Whitening", ("one-bit, tapered", f"5{DASH}50 Hz"))
+    # A trigger no mute says with it: its delay.
+    assert step_words("trigger", {"trigger": {"trigger_time": 0.0026}}) == (
+        "Trigger",
+        ("delay 2.6 ms",),
+    )
 
 
 def test_every_view_reads_what_was_saved_and_computes_nothing(

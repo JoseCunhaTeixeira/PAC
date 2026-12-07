@@ -69,12 +69,12 @@ function WindowGather({ folder, xmid }: { folder: string; xmid: number }) {
   );
 }
 
-interface SelectionScores {
+interface Selection {
   threshold: number;
-  flip: boolean;
+  flip_negatives: boolean;
   ratios: number[];
   kept: boolean[];
-  segments: number;
+  segment_count: number;
   kept_count: number;
   flipped_count: number;
 }
@@ -84,18 +84,18 @@ interface SelectionScores {
  * around ±its threshold; nothing without one. */
 function WindowSelection({ folder, xmid }: { folder: string; xmid: number }) {
   const palette = vizPalette(useTheme());
-  const selection = useJson<SelectionScores>(`${API}/quality/dispersion/selection/${at(folder)}/${xmid}`);
+  const selection = useJson<Selection>(`${API}/quality/dispersion/selection/${at(folder)}/${xmid}`);
   const shown = useShownUnit(xmid, selection.loading);
   const data = selection.shown;
   if (!data) return null;
   const points = (take: (ratio: number, kept: boolean) => boolean) =>
     data.ratios.flatMap((ratio, i): [number, number][] => (take(ratio, data.kept[i]) ? [[i + 1, ratio]] : []));
-  const flipped = (ratio: number) => data.flip && ratio > 0;
-  const { threshold, segments } = data;
+  const flipped = (ratio: number) => data.flip_negatives && ratio > 0;
+  const { threshold, segment_count: segmentCount } = data;
   return (
     <PlotBox>
       <div style={{ marginTop: 16 }} className={selection.loading ? "viz-stale" : undefined}>
-        <PlotHead title={`fk selection · ${num(data.kept_count)} of ${num(segments)} segments kept`} />
+        <PlotHead title={`fk selection · ${num(data.kept_count)} of ${num(segmentCount)} segments kept`} />
         <LinePlot
           key={shown}
           series={[
@@ -114,8 +114,8 @@ function WindowSelection({ folder, xmid }: { folder: string; xmid: number }) {
               color: palette.selected,
               polygon: [
                 [0, -threshold],
-                [segments + 1, -threshold],
-                [segments + 1, threshold],
+                [segmentCount + 1, -threshold],
+                [segmentCount + 1, threshold],
                 [0, threshold],
               ],
             },
@@ -126,7 +126,7 @@ function WindowSelection({ folder, xmid }: { folder: string; xmid: number }) {
           ]}
           xLabel="Segment"
           yLabel="F-k ratio"
-          xRange={[0, segments + 1]}
+          xRange={[0, segmentCount + 1]}
           yRange={[-1.05, 1.05]}
           height={260}
         />

@@ -32,18 +32,18 @@ export interface Windowing {
 }
 
 export interface Muting {
-  tmin: number | null;
-  tmax: number | null;
-  vmin: number | null;
-  vmax: number | null;
-  width: number | null; // null: one sample
-  taper: number | null; // null: none
+  min_time: number | null;
+  max_time: number | null;
+  min_velocity: number | null;
+  max_velocity: number | null;
+  pulse_duration: number | null; // null: one sample
+  taper_sample_count: number | null; // null: none
 }
 
 export interface Dispersion {
-  fmin: number;
-  fmax: number;
-  vmin: number;
-  vmax: number;
-  nv: number;
+  min_frequency: number;
+  max_frequency: number;
+  min_velocity: number;
+  max_velocity: number;
+  velocity_count: number;
 }

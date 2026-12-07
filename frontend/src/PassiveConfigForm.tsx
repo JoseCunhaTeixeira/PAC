@@ -81,8 +81,10 @@ function Form({
     `${kept}.windowing`,
     stage<Windowing>(preset, "windowing"),
   );
+  // Since the settings' names are in full (each stage's last @), an earlier session's values,
+  // stored under the short ones, are not kept.
   const [filtering, setFiltering] = useStoredState(
-    `${kept}.filtering`,
+    `${kept}.filtering@2`,
     stage<FilteringState>(preset, "filtering"),
   );
   // The step, empty: the segment's length, segments end to end.
@@ -99,11 +101,11 @@ function Form({
   const segment = bound(slicing.segment_duration);
   // @3: the selection always on, an earlier session's stored "off" is not kept.
   const [selection, setSelection] = useStoredState(
-    `${kept}.selection@3`,
+    `${kept}.selection@4`,
     stage<SelectionState>(preset, "selection"),
   );
   const [whitening, setWhitening] = useStoredState(
-    `${kept}.whitening`,
+    `${kept}.whitening@2`,
     stage<WhiteningState>(preset, "whitening"),
   );
   const [normalization, setNormalization] = useStoredState(
@@ -111,16 +113,16 @@ function Form({
     stage<{ method: string }>(preset, "normalization"),
   );
   // The band the filter and the whitening keep: the image overlaps it (sigpipe checks it).
-  const filtered = filtering.method === "iir" ? [filtering.fmin, filtering.fmax] : [0, nyquist];
-  const whitened = whitening.method === "onebit_apod" ? [whitening.fmin, whitening.fmax] : [0, nyquist];
+  const filtered = filtering.method === "iir" ? [filtering.min_frequency, filtering.max_frequency] : [0, nyquist];
+  const whitened = whitening.method === "onebit_apod" ? [whitening.min_frequency, whitening.max_frequency] : [0, nyquist];
   const keptBand: [number, number] = [Math.max(filtered[0], whitened[0]), Math.min(filtered[1], whitened[1])];
   const [dispersion, setDispersion] = useStoredState(
-    `${kept}.dispersion`,
+    `${kept}.dispersion@2`,
     stage<Dispersion>(preset, "dispersion"),
   );
   // @2: phase-weighted by default, an earlier session's stored stack is not kept.
   const [stacking, setStacking] = useStoredState(
-    `${kept}.stacking@2`,
+    `${kept}.stacking@3`,
     stage<StackingState>(preset, "stacking"),
   );
   const [workers, setWorkers] = useStoredState(`${kept}.workers`, 1);
@@ -232,18 +234,18 @@ function Form({
                 <NumberField
                   label="Slowest"
                   unit="m/s"
-                  value={selection.vmin ?? Number.NaN}
+                  value={selection.min_velocity ?? Number.NaN}
                   optional="0"
-                  onChange={(v) => setSelection({ ...selection, vmin: v })}
+                  onChange={(v) => setSelection({ ...selection, min_velocity: v })}
                   min={0}
                 />
                 <NumberField
                   label="Fastest"
                   unit="m/s"
-                  value={selection.vmax ?? Number.NaN}
+                  value={selection.max_velocity ?? Number.NaN}
                   optional="∞"
-                  onChange={(v) => setSelection({ ...selection, vmax: v })}
-                  gt={bound(selection.vmin) ?? 0}
+                  onChange={(v) => setSelection({ ...selection, max_velocity: v })}
+                  gt={bound(selection.min_velocity) ?? 0}
                 />
               </Fields>
             </Row>
@@ -270,8 +272,8 @@ function Form({
                   <NumberField
                     label="From"
                     unit="Hz"
-                    value={whitening.fmin}
-                    onChange={(v) => setWhitening({ ...whitening, fmin: v })}
+                    value={whitening.min_frequency}
+                    onChange={(v) => setWhitening({ ...whitening, min_frequency: v })}
                     min={0}
                     max={nyquist}
                     step={5}
@@ -280,10 +282,10 @@ function Form({
                   <NumberField
                     label="To"
                     unit="Hz"
-                    value={whitening.fmax}
-                    onChange={(v) => setWhitening({ ...whitening, fmax: v })}
-                    min={segment !== null ? whitening.fmin + 2 / segment : undefined}
-                    gt={segment !== null ? undefined : whitening.fmin}
+                    value={whitening.max_frequency}
+                    onChange={(v) => setWhitening({ ...whitening, max_frequency: v })}
+                    min={segment !== null ? whitening.min_frequency + 2 / segment : undefined}
+                    gt={segment !== null ? undefined : whitening.min_frequency}
                     max={nyquist}
                     step={5}
                   />
@@ -291,12 +293,12 @@ function Form({
                   <NumberField
                     label="Taper"
                     unit="Hz"
-                    value={whitening.taper_width_Hz}
+                    value={whitening.taper_bandwidth}
                     onChange={(v) =>
-                      setWhitening({ ...whitening, taper_width_Hz: v })
+                      setWhitening({ ...whitening, taper_bandwidth: v })
                     }
                     gt={0}
-                    lt={whitening.fmax > whitening.fmin ? whitening.fmax - whitening.fmin : undefined}
+                    lt={whitening.max_frequency > whitening.min_frequency ? whitening.max_frequency - whitening.min_frequency : undefined}
                     max={nyquist / 4}
                     step={1}
                   />

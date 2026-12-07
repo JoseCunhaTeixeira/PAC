@@ -98,9 +98,9 @@ def test_a_form_starts_from_the_preset_fitted_to_its_profile() -> None:
     assert "correlation_window" not in values  # removed: the muting's velocities cut the same
     # Each method with its own values, those the profile derives filled in; a bound left out,
     # none (no stand-in value).
-    assert methods["muting"]["mute"]["tmax"] is None
-    assert methods["muting"]["mute"]["width"] == pytest.approx(1 / SAMPLING)  # one sample
-    assert methods["filtering"]["iir"]["fmax"] == pytest.approx(0.95 * SAMPLING / 2)
+    assert methods["muting"]["mute"]["max_time"] is None
+    assert methods["muting"]["mute"]["pulse_duration"] == pytest.approx(1 / SAMPLING)  # one sample
+    assert methods["filtering"]["iir"]["max_frequency"] == pytest.approx(0.95 * SAMPLING / 2)
     assert set(methods["stacking"]) == {"linear", "phase_weighted", "root"}
     refused = client.get("/presets/active", params={"profile": "noise"})
     assert refused.status_code == 422 and "does not fit passive profile" in refused.json()["detail"]
@@ -122,6 +122,70 @@ def test_the_windows_are_previewed_and_the_settings_checked() -> None:
         invalid.status_code == 422
         and "windowing.lenght: unknown parameter" in invalid.json()["detail"]
     )
+
+
+def test_every_setting_a_form_sends_is_checked_by_its_name_in_full() -> None:
+    muting = {
+        "method": "mute",
+        "min_time": 0.01,
+        "max_time": 0.9,
+        "min_velocity": 100,
+        "max_velocity": 800,
+        "pulse_duration": 0.01,
+        "taper_sample_count": 3,
+    }
+    filtering = {"method": "iir", "min_frequency": 5, "max_frequency": 100, "order": 4}
+    dispersion = {
+        "min_frequency": 5,
+        "max_frequency": 80,
+        "min_velocity": 50,
+        "max_velocity": 600,
+        "velocity_count": 1_200,
+    }
+    forms = {
+        ("shots", "active"): {
+            "trigger": {"trigger_time": 0.002},
+            "muting": muting,
+            "filtering": filtering,
+            "dispersion": dispersion,
+            "image_stacking": {"method": "root", "root_order": 3},
+        },
+        ("shots", "passive-active"): {
+            "trigger": {"trigger_time": 0.002},
+            "muting": muting,
+            "filtering": filtering,
+            "stacking": {"method": "phase_weighted", "coherence_power": 3},
+            "dispersion": dispersion,
+        },
+        ("noise", "passive"): {
+            "filtering": filtering,
+            "selection": {
+                "method": "fk",
+                "threshold": 0.3,
+                "min_velocity": 50,
+                "max_velocity": 900,
+            },
+            "whitening": {
+                "method": "onebit_apod",
+                "min_frequency": 5,
+                "max_frequency": 200,
+                "taper_bandwidth": 4,
+            },
+            "stacking": {"method": "root", "root_order": 3},
+            "dispersion": dispersion,
+        },
+    }
+
+    for (profile, mode), overrides in forms.items():
+        request = {"profile": profile, "mode": mode, "overrides": overrides}
+        assert client.post("/config", json=request).json() == {"valid": True, "mode": mode}
+    # A short name, as an earlier form sent it, is refused: with the names allowed.
+    short = {"muting": {"method": "mute", "tmin": 0.01}}
+    invalid = client.post(
+        "/config", json={"profile": "shots", "mode": "active", "overrides": short}
+    )
+    assert invalid.status_code == 422
+    assert "muting.tmin: unknown parameter. Allowed: min_time, max_time" in invalid.json()["detail"]
 
 
 @pytest.fixture(scope="module")

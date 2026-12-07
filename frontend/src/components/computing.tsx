@@ -337,7 +337,7 @@ export function MutingRow({
   muting: MutingState;
   setMuting: (muting: MutingState) => void;
   gather?: boolean;
-  trigger?: { t0: number | null; setT0: (t0: number) => void };
+  trigger?: { triggerTime: number | null; setTriggerTime: (triggerTime: number) => void };
 }) {
   // What the files' headers say of the trigger, as the field's hint (a file may not say it): one
   // value, in all of them or some, each value when they differ, or nothing.
@@ -355,10 +355,10 @@ export function MutingRow({
   // before the data's end.
   const record = shortestRecord(acquisition);
   const sample = sampleOf(acquisition);
-  const data = dataEnd(acquisition, trigger ? trigger.t0 : 0);
-  const width = bound(muting.width) ?? sample;
-  const tmin = bound(muting.tmin) ?? 0;
-  const vmin = bound(muting.vmin) ?? 0;
+  const data = dataEnd(acquisition, trigger ? trigger.triggerTime : 0);
+  const pulseDuration = bound(muting.pulse_duration) ?? sample;
+  const minTime = bound(muting.min_time) ?? 0;
+  const minVelocity = bound(muting.min_velocity) ?? 0;
   return (
     <Row
       icon={<ScissorsIcon size={16} />}
@@ -399,22 +399,22 @@ export function MutingRow({
               <NumberField
                 label="Trigger delay"
                 unit="s"
-                value={trigger.t0 ?? Number.NaN}
+                value={trigger.triggerTime ?? Number.NaN}
                 // Unfilled at start: 0, no shift; the files' values in its hint.
                 optional="0"
                 hint={files}
-                onChange={trigger.setT0}
+                onChange={trigger.setTriggerTime}
                 min={0}
-                max={record - width}
+                max={record - pulseDuration}
                 step={0.001}
               />
             )}
             <NumberField
               label="From"
               unit="s"
-              value={muting.tmin ?? Number.NaN}
+              value={muting.min_time ?? Number.NaN}
               optional="none"
-              onChange={(v) => setMuting({ ...muting, tmin: v })}
+              onChange={(v) => setMuting({ ...muting, min_time: v })}
               min={0}
               lt={data}
               step={0.1}
@@ -422,29 +422,29 @@ export function MutingRow({
             <NumberField
               label="To"
               unit="s"
-              value={muting.tmax ?? Number.NaN}
+              value={muting.max_time ?? Number.NaN}
               optional="none"
-              onChange={(v) => setMuting({ ...muting, tmax: v })}
-              gt={tmin}
+              onChange={(v) => setMuting({ ...muting, max_time: v })}
+              gt={minTime}
               max={record}
               step={0.1}
             />
-            <NumberField label="Slowest" unit="m/s" value={muting.vmin ?? Number.NaN} optional="none" onChange={(v) => setMuting({ ...muting, vmin: v })} min={0} />
+            <NumberField label="Slowest" unit="m/s" value={muting.min_velocity ?? Number.NaN} optional="none" onChange={(v) => setMuting({ ...muting, min_velocity: v })} min={0} />
             <NumberField
               label="Fastest"
               unit="m/s"
-              value={muting.vmax ?? Number.NaN}
+              value={muting.max_velocity ?? Number.NaN}
               optional="none"
-              onChange={(v) => setMuting({ ...muting, vmax: v })}
-              gt={vmin}
+              onChange={(v) => setMuting({ ...muting, max_velocity: v })}
+              gt={minVelocity}
             />
             {/* Empty: one sample (the least, the default). */}
             <NumberField
               label="Signal width"
               unit="s"
-              value={muting.width !== null && Math.abs(muting.width - sample) > 1e-12 ? muting.width : Number.NaN}
+              value={muting.pulse_duration !== null && Math.abs(muting.pulse_duration - sample) > 1e-12 ? muting.pulse_duration : Number.NaN}
               optional={written(sample)}
-              onChange={(v) => setMuting({ ...muting, width: v })}
+              onChange={(v) => setMuting({ ...muting, pulse_duration: v })}
               min={sample}
               max={data}
               step={0.01}
@@ -452,9 +452,9 @@ export function MutingRow({
             <NumberField
               label="Taper"
               unit="samples"
-              value={muting.taper ? muting.taper : Number.NaN}
+              value={muting.taper_sample_count ? muting.taper_sample_count : Number.NaN}
               optional="none"
-              onChange={(v) => setMuting({ ...muting, taper: v })}
+              onChange={(v) => setMuting({ ...muting, taper_sample_count: v })}
               min={0}
               whole
             />
@@ -463,7 +463,7 @@ export function MutingRow({
             <MuteGather
               acquisition={acquisition}
               muting={muting}
-              trigger={trigger ? (bound(trigger.t0) ?? 0) : 0}
+              trigger={trigger ? (bound(trigger.triggerTime) ?? 0) : 0}
             />
           )}
         </>
@@ -587,14 +587,14 @@ export function FilteringRow({
     >
       {filtering.method === "iir" && (
         <Fields>
-          <NumberField label="Low cut" unit="Hz" value={filtering.fmin} onChange={(v) => setFiltering({ ...filtering, fmin: v })} min={0} max={nyquist} step={5} />
+          <NumberField label="Low cut" unit="Hz" value={filtering.min_frequency} onChange={(v) => setFiltering({ ...filtering, min_frequency: v })} min={0} max={nyquist} step={5} />
           {/* Below Nyquist, strictly: the filter's design refuses it. */}
           <NumberField
             label="High cut"
             unit="Hz"
-            value={filtering.fmax}
-            onChange={(v) => setFiltering({ ...filtering, fmax: v })}
-            gt={filtering.fmin}
+            value={filtering.max_frequency}
+            onChange={(v) => setFiltering({ ...filtering, max_frequency: v })}
+            gt={filtering.min_frequency}
             lt={nyquist}
             step={5}
           />
@@ -641,12 +641,12 @@ export function StackingRow({
     >
       {stacking.method === "phase_weighted" && (
         <Fields>
-          <NumberField label="Power ν" value={stacking.nu} onChange={(v) => setStacking({ ...stacking, nu: v })} min={0} whole />
+          <NumberField label="Power ν" value={stacking.coherence_power} onChange={(v) => setStacking({ ...stacking, coherence_power: v })} min={0} whole />
         </Fields>
       )}
       {stacking.method === "root" && (
         <Fields>
-          <NumberField label="Root n" value={stacking.n} onChange={(v) => setStacking({ ...stacking, n: v })} min={1} whole />
+          <NumberField label="Root n" value={stacking.root_order} onChange={(v) => setStacking({ ...stacking, root_order: v })} min={1} whole />
         </Fields>
       )}
     </Row>
@@ -671,28 +671,28 @@ export function DispersionRows({
     <>
       <Row icon={<SpectrumIcon size={16} />} title="Frequencies">
         <Fields>
-          <NumberField label="From" unit="Hz" value={dispersion.fmin} onChange={(v) => setDispersion({ ...dispersion, fmin: v })} min={0} lt={Math.min(nyquist, keptHigh)} />
+          <NumberField label="From" unit="Hz" value={dispersion.min_frequency} onChange={(v) => setDispersion({ ...dispersion, min_frequency: v })} min={0} lt={Math.min(nyquist, keptHigh)} />
           <NumberField
             label="To"
             unit="Hz"
-            value={dispersion.fmax}
-            onChange={(v) => setDispersion({ ...dispersion, fmax: v })}
-            gt={Math.max(dispersion.fmin, keptLow)}
+            value={dispersion.max_frequency}
+            onChange={(v) => setDispersion({ ...dispersion, max_frequency: v })}
+            gt={Math.max(dispersion.min_frequency, keptLow)}
             max={nyquist}
           />
         </Fields>
       </Row>
       <Row icon={<RulerIcon size={16} />} title="Phase velocities">
         <Fields>
-          <NumberField label="From" unit="m/s" value={dispersion.vmin} onChange={(v) => setDispersion({ ...dispersion, vmin: v })} min={1} />
+          <NumberField label="From" unit="m/s" value={dispersion.min_velocity} onChange={(v) => setDispersion({ ...dispersion, min_velocity: v })} min={1} />
           <NumberField
             label="To"
             unit="m/s"
-            value={dispersion.vmax}
-            onChange={(v) => setDispersion({ ...dispersion, vmax: v })}
-            gt={dispersion.vmin}
+            value={dispersion.max_velocity}
+            onChange={(v) => setDispersion({ ...dispersion, max_velocity: v })}
+            gt={dispersion.min_velocity}
           />
-          <NumberField label="Steps" value={dispersion.nv} onChange={(v) => setDispersion({ ...dispersion, nv: v })} min={1000} whole />
+          <NumberField label="Steps" value={dispersion.velocity_count} onChange={(v) => setDispersion({ ...dispersion, velocity_count: v })} min={1000} whole />
         </Fields>
       </Row>
     </>

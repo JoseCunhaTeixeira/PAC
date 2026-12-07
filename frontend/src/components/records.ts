@@ -18,8 +18,8 @@ export function sampleOf(acquisition: Acquisition): number {
 /** Where the records' data end once the muting moves them by the trigger, the first to end:
  * each record's length less the trigger typed (empty, 0). As sigpipe checks a preset (its
  * resolving.py). */
-export function dataEnd(acquisition: Acquisition, t0: number | null): number {
-  const shift = t0 !== null && Number.isFinite(t0) ? t0 : 0;
+export function dataEnd(acquisition: Acquisition, triggerTime: number | null): number {
+  const shift = triggerTime !== null && Number.isFinite(triggerTime) ? triggerTime : 0;
   const ends = acquisition.durations.map((duration) => duration - shift);
   const finite = ends.filter((end) => Number.isFinite(end));
   return finite.length ? Math.min(...finite) : 0;

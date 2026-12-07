@@ -90,12 +90,12 @@ export function MuteGather({
       value !== null && value !== undefined && Number.isFinite(value) ? value : none;
     return {
       offsets: acquisition.receiver_positions.map(([x, z]) => Math.hypot(x - source[0], z - source[1])),
-      tmin: given(muting?.tmin, 0),
-      tmax: Math.min(given(muting?.tmax, duration), duration - Math.max(0, shift)),
-      vmin: given(muting?.vmin, 0),
-      vmax: given(muting?.vmax, 0),
-      width: given(muting?.width, raw.dt),
-      taper: given(muting?.taper, 0) * raw.dt,
+      minTime: given(muting?.min_time, 0),
+      maxTime: Math.min(given(muting?.max_time, duration), duration - Math.max(0, shift)),
+      minVelocity: given(muting?.min_velocity, 0),
+      maxVelocity: given(muting?.max_velocity, 0),
+      pulseDuration: given(muting?.pulse_duration, raw.dt),
+      taperDuration: given(muting?.taper_sample_count, 0) * raw.dt,
       shift,
     };
   }, [muting, shift, raw, acquisition, index]);

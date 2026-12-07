@@ -18,10 +18,10 @@ from masw.io.quality.records import RecordCard, RecordGather, SavedSpectra
 from masw.io.quality.runs import ProfileRuns, RunCard
 from masw.io.quality.sources import WindowSources
 from masw.io.quality.view import Card, Overview
-from sigpipe.algorithms.selection.scores import SelectionScores
 from sigpipe.dataio.inversion.line import DEFAULT_MODEL
 from sigpipe.dataio.inversion.window import Chains
 from sigpipe.objects.inversion import ModelName
+from sigpipe.objects.selection import Selection
 
 router = APIRouter(tags=["quality"])
 
@@ -151,7 +151,7 @@ def get_window_gather(
 
 
 @router.get("/quality/dispersion/selection/{folder:path}/{xmid}")
-def get_window_selection(folder: str, xmid: float) -> SelectionScores:
+def get_window_selection(folder: str, xmid: float) -> Selection:
     """A passive window's fk segment selection, as its job saved it: each segment's f-k ratio,
     kept or not, around the threshold."""
     return _found(lambda: dispersion.window_selection(folder, xmid))
