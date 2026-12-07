@@ -67,3 +67,27 @@ def test_the_old_names_are_refused_by_name() -> None:
     (error,) = response.json()["detail"]
     assert error["loc"] == ["body", "sampling", "n_iterations"]
     assert error["type"] == "extra_forbidden"
+
+    # The fixed layering's layers by their old name, the same.
+    config = _config()
+    config["prior"]["vs_layers"] = config["prior"]["layers"]
+    response = client.post("/inversion/run", json=config)
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["loc"] == ["body", "prior", "fixed", "vs_layers"]
+    assert error["type"] == "extra_forbidden"
+
+
+def test_an_older_pages_settings_are_refused_never_run_with_the_defaults() -> None:
+    # An older page's form, its settings under parameters (InversionParameters' fields): its
+    # prior and its sampling missing, named so, never sigpipe's defaults in their place.
+    config = {key: value for key, value in _config().items() if key not in ("prior", "sampling")}
+    old = {"layering": "free", "n_iterations": 2_000, "n_burnin_iterations": 500, "n_chains": 5}
+    response = client.post("/inversion/run", json=config | {"parameters": old})
+
+    assert response.status_code == 422
+    assert [error["loc"] for error in response.json()["detail"]] == [
+        ["body", "prior"],
+        ["body", "sampling"],
+    ]
