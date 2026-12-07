@@ -255,8 +255,6 @@ export interface InversionCard extends Card {
   inverted: boolean;
   prior: AnyPrior | null; // as run: the free layering's bounds found from the curves
   sampling: Sampling | null;
-  tuning: [number, number][];
-  step_factor: number | null;
   acceptance: number[];
   /** When the data chose the layers: each move's acceptance (%) and relative step (%), the
    * chains' medians, and the exchanges between tempered copies (%). */
@@ -272,16 +270,18 @@ export interface InversionCard extends Card {
   figures: FigureName[];
 }
 
+/** A series' samples along each chain, every `sample_step`-th kept: a row of `values` a chain. */
 export interface ChainTraces {
   parameter: string;
-  step: number;
-  chains: number[][];
+  sample_step: number;
+  values: number[][];
 }
 
+/** A series' samples per chain in bins between its prior's bounds: a row of `counts` a chain. */
 export interface Marginal {
   parameter: string;
-  low: number;
-  high: number;
+  min_value: number;
+  max_value: number;
   counts: number[][];
 }
 

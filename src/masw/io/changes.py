@@ -12,7 +12,7 @@ from typing import Any
 from sigpipe.algorithms.inversion.measuring import informed_depth
 from sigpipe.algorithms.quality.model import ModelReport
 from sigpipe.algorithms.quality.soil import SoilReport
-from sigpipe.dataio.inversion.files import SAMPLES_FILE
+from sigpipe.dataio.inversion.files import RESULT_FILE
 from sigpipe.dataio.petro_model.files import MODEL_FILE
 from sigpipe.dataio.run.history import Change, Stage, record_change
 from sigpipe.dataio.run.reports import load_report
@@ -85,7 +85,7 @@ def record_inversion(
 def model_result(window: Path) -> dict[str, Any]:
     """A model's summary, as its history says it: its layers, the depth it was modelled to and
     informed to, its worst misfit; empty without its report."""
-    report = load_report(window / SAMPLES_FILE, ModelReport)
+    report = load_report(window / RESULT_FILE, ModelReport)
     if report is None:
         return {}
     measures = report.inversion

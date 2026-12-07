@@ -11,6 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NoReturn
 
+import h5py
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -50,7 +51,7 @@ from sigpipe.dataio.dispersion.picks import (
     pseudo_sections,
     save_curves,
 )
-from sigpipe.dataio.inversion.files import DISPERSION_SPREAD_FILE, SHEAR_VELOCITY_SPREAD_FILE
+from sigpipe.dataio.inversion.files import RESULT_FILE, load_result
 from sigpipe.dataio.inversion.line import (
     comparison_grids,
     grids_of,
@@ -702,8 +703,7 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
     window = OUTPUT_DIR / folder / "xmid_5.50"
     path = window / "SeismicInversion_Report_0000.json"
     saved = path.read_text(encoding="utf-8")
-    samples = window / "SeismicInversion_Samples_0000.npz"
-    older = samples.stat().st_mtime_ns - 10**9
+    older = (window / RESULT_FILE).stat().st_mtime_ns - 10**9
     os.utime(path, ns=(older, older))
 
     overview = client.get(f"/quality/inversion/overview/{folder}").json()
@@ -717,7 +717,7 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
     # What its files hold, as its measured card shows it; what only its report holds, not shown.
     assert card["inverted"] is True and card["no_report"] is True and card["status"] == "none"
     assert measured["no_report"] is False
-    keys = ("title", "settings", "prior", "sampling", "tuning", "step_factor", "moves", "curve")
+    keys = ("title", "settings", "prior", "sampling", "moves", "curve")
     for key in keys:
         assert card[key] == measured[key], key
     assert card["figures"] == measured["figures"] and card["figures"]
@@ -738,8 +738,8 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     window = OUTPUT_DIR / folder / "xmid_5.50"
     path = window / "SeismicInversion_Report_0000.json"
     saved = path.read_text(encoding="utf-8")
-    # As an older inversion was measured: the depth read against a prior, neither the
-    # interfaces nor the band of the models' Vs.
+    # As an older inversion was measured: the depth read against a prior, no interfaces; and as
+    # it was saved, without the band of its models' curves.
     measured = json.loads(saved)
     measured["inversion"] |= {
         "useful_reference": "curve",
@@ -747,8 +747,10 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
         "interfaces": [],
     }
     older = json.dumps(measured)
+    result = load_result(window)
+    assert result is not None
+    result.replace(dispersion_spreads=()).save(window / RESULT_FILE)
     path.write_text(older, encoding="utf-8")
-    (window / SHEAR_VELOCITY_SPREAD_FILE).unlink()
 
     card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
     # The line's section made of the inversion as it was: not saved until the line is saved
@@ -760,11 +762,12 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     # Visualization only reads: none of them shown, none made.
     profile = card["profile"]
     assert profile["informed_depth"] is None and profile["interface_shares"] == []
-    assert profile["spread_depths"] == [] and profile["shear_velocity_uncertainties"] == []
+    assert card["curve"]["spread_frequencies"] == card["curve"]["spread_low_velocities"] == []
     assert not any(text.startswith("The data inform") for text in _texts(card))
     column = next(one for one in section["windows"] if one["position"] == 5.5)
     assert column["informed_depth"] is None
-    assert not (window / SHEAR_VELOCITY_SPREAD_FILE).exists()
+    after = load_result(window)
+    assert after is not None and after.dispersion_spreads == ()
     assert path.read_text(encoding="utf-8") == older
 
 
@@ -846,8 +849,6 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
 
     assert card["inverted"] is True and card["title"] == "xmid 2.5 m · 1 layer over a half-space"
     assert len(card["prior"]["layers"]) == 2
-    # No trial runs: the chains' moves follow the posterior.
-    assert card["tuning"] == [] and card["step_factor"] is None
     assert len(card["acceptance"]) == SAMPLING["chain_count"]
     # The layers given: no moves of a layer count, nor tempered copies.
     assert card["moves"] == {} and card["move_steps"] == {} and card["exchanges"] is None
@@ -908,11 +909,13 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert [one["parameter"] for one in chains["traces"]] == rows
     per_chain = card["samples_per_chain"]
     for traces in chains["traces"]:
-        assert len(traces["chains"]) == SAMPLING["chain_count"]
-        assert all(len(chain) == -(-per_chain // traces["step"]) for chain in traces["chains"])
-        assert all(len(chain) <= 400 for chain in traces["chains"])
+        assert len(traces["values"]) == SAMPLING["chain_count"]
+        assert all(
+            len(chain) == -(-per_chain // traces["sample_step"]) for chain in traces["values"]
+        )
+        assert all(len(chain) <= 400 for chain in traces["values"])
     vs1 = next(one for one in chains["marginals"] if one["parameter"] == "vs1")
-    assert (vs1["low"], vs1["high"]) == (100, 400)
+    assert (vs1["min_value"], vs1["max_value"]) == (100, 400)
     assert all(len(counts) == 40 for counts in vs1["counts"])
     assert sum(map(sum, vs1["counts"])) == per_chain * SAMPLING["chain_count"]
     assert client.get(f"/quality/inversion/chains/{run}/8.5").status_code == 404
@@ -928,28 +931,33 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
 
 def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
     # A window whose curve is of group velocities (PAC makes no such image; a run made by sigpipe
-    # can hold one), its inversion's spread saved for both velocity types of its mode: the fit
-    # shows the kept models' spread of its own curve, not the phase velocities'.
+    # can hold one), its inversion of both velocity types of its mode: the fit shows the kept
+    # models' spread of its own curve, not the phase velocities'.
     folder = _copy(run, "group")
     window = OUTPUT_DIR / folder / "xmid_2.50"
     (picked,) = load_curves(window)
-    DispersionCurves(curves=(picked.replace(velocity_type="group"),)).save(window / CURVES_FILE)
-    path = window / DISPERSION_SPREAD_FILE
-    header, *rows = path.read_text(encoding="utf-8").splitlines()
-    group: list[str] = []
-    for row in rows:
-        _, _, mode, frequency, *velocities = row.split(",")
-        slower = (f"{0.8 * float(value):.6g}" for value in velocities)
-        group.append(",".join(["rayleigh", "group", mode, frequency, *slower]))
-    path.write_text("\n".join([header, *rows, *group]) + "\n", encoding="utf-8")
+    group = picked.replace(velocity_type="group")
+    DispersionCurves(curves=(group,)).save(window / CURVES_FILE)
+    result = load_result(window)
+    assert result is not None
+    (observed,), (phase,) = result.observed_curves, result.dispersion_spreads
+    slower = phase.replace(
+        velocity_type="group",
+        low_velocities=0.8 * phase.low_velocities,
+        median_velocities=0.8 * phase.median_velocities,
+        high_velocities=0.8 * phase.high_velocities,
+    )
+    result.replace(
+        observed_curves=(observed, observed.replace(velocity_type="group")),
+        dispersion_spreads=(phase, slower),
+    ).save(window / RESULT_FILE)
 
     curve = client.get(f"/quality/inversion/card/{folder}/2.5").json()["curve"]
 
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "group", 0)
-    lows = [float(row.split(",")[4]) for row in group]
-    highs = [float(row.split(",")[6]) for row in group]
-    assert curve["spread_low_velocities"] == pytest.approx(lows, abs=1e-3)
-    assert curve["spread_high_velocities"] == pytest.approx(highs, abs=1e-3)
+    known = np.isfinite(slower.low_velocities) & np.isfinite(slower.high_velocities)
+    assert curve["spread_low_velocities"] == pytest.approx(slower.low_velocities[known], abs=1e-3)
+    assert curve["spread_high_velocities"] == pytest.approx(slower.high_velocities[known], abs=1e-3)
 
 
 def test_the_velocity_section_answers_with_the_sections_names(run: str) -> None:
@@ -1008,41 +1016,30 @@ def test_the_profile_names_its_shear_velocities(run: str) -> None:
     }
 
 
-# A seismic model's fields as an earlier PAC saved them.
-NAMES_BEFORE = {
-    "thicknesses": "thickness",
-    "shear_velocities": "vs",
-    "compressional_velocities": "vp",
-    "densities": "rho",
-    "shear_velocity_stds": "vs_std",
-}
-
-
-def _models_before(run: str, suffix: str) -> str:
-    """A copy of run `run` whose window at 2.5 m holds its models as an earlier PAC saved them."""
+def _result_before(run: str, suffix: str) -> str:
+    """A copy of run `run` whose window at 2.5 m holds its inversion as another PAC saved it: a
+    field this one does not know."""
     folder = _copy(run, suffix)
-    for path in (OUTPUT_DIR / folder / "xmid_2.50").glob("SeismicInversion_Model_0000_*.json"):
-        model = json.loads(path.read_text(encoding="utf-8"))
-        before = {NAMES_BEFORE.get(key, key): value for key, value in model.items()}
-        path.write_text(json.dumps(before), encoding="utf-8")
+    with h5py.File(OUTPUT_DIR / folder / "xmid_2.50" / RESULT_FILE, "a") as file:
+        file.attrs["gone"] = json.dumps(1)
     return folder
 
 
 def test_a_model_from_before_answers_409_naming_upgrade_runs(run: str) -> None:
-    folder = _models_before(run, "model-before")
+    folder = _result_before(run, "model-before")
 
     answer = client.get(f"/quality/inversion/card/{folder}/2.5")
 
     assert answer.status_code == 409
     detail = answer.json()["detail"]
-    assert "xmid_2.50/SeismicInversion_Model_0000_ensemble.json" in detail
+    assert f"xmid_2.50/{RESULT_FILE}" in detail
     assert "upgrade_runs.py" in detail
 
 
 def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
-    folder = _models_before(run, "pick-before")
+    folder = _result_before(run, "pick-before")
 
-    # A pick elsewhere on the line: the line saved again reads every window's models.
+    # A pick elsewhere on the line: the line saved again reads every window's inversion.
     answer = client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX)
 
     assert answer.status_code == 409 and "upgrade_runs.py" in answer.json()["detail"]
@@ -1053,12 +1050,12 @@ def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
 
 
 def test_measuring_a_run_from_before_names_upgrade_runs(run: str) -> None:
-    folder = _models_before(run, "measure-before")
+    folder = _result_before(run, "measure-before")
 
     job = _wait(client.post(f"/quality/measure/{folder}").json())
 
     assert job["state"] == "failed"
-    assert "A window's VelocityModel file does not read" in job["error"]
+    assert "A window's InversionResult file does not read" in job["error"]
     assert "upgrade_runs.py" in job["error"]
 
 

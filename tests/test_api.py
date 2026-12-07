@@ -22,6 +22,7 @@ from sigpipe.algorithms.picking.dispersion.lines import LineRules
 from sigpipe.algorithms.picking.dispersion.tracking import PickingParameters
 from sigpipe.dataio.dispersion.modes import hand_curves, label_run, mode_curves
 from sigpipe.dataio.dispersion.picks import CURVES_FILE
+from sigpipe.dataio.inversion.files import RESULT_FILE
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import REPLACED_FOLDER
 from sigpipe.dataio.run.writing import run_lock
@@ -468,7 +469,7 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     window = run_folder / "xmid_2.50"
     archive = window / "attempts" / "1_inversion"
     archive.mkdir(parents=True)
-    (archive / "SeismicInversion_Samples_0000.npz").write_text("its first models", encoding="utf-8")
+    (archive / RESULT_FILE).write_text("its first models", encoding="utf-8")
     (window / "SeismicInversion_Model_0000_old.csv").write_text(
         "an older run's model", encoding="utf-8"
     )
@@ -487,13 +488,13 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     # ones; its card, the new inversion's.
     assert not (window / "attempts").exists()
     assert not (window / "SeismicInversion_Model_0000_old.csv").exists()
-    assert (window / "SeismicInversion_Samples_0000.npz").exists()
+    assert (window / RESULT_FILE).exists()
     # Set aside, not deleted, in one folder: the models it replaced and the earlier attempt's.
     (aside,) = [
         one for one in (window / REPLACED_FOLDER).iterdir() if one.name.endswith("_inversion")
     ]
     assert (aside / "SeismicInversion_Model_0000_old.csv").exists()
-    assert (aside / "attempts" / "1_inversion" / "SeismicInversion_Samples_0000.npz").exists()
+    assert (aside / "attempts" / "1_inversion" / RESULT_FILE).exists()
     card = client.get(f"/quality/inversion/card/{run}/2.5").json()
     assert card["inverted"] is True and card["sampling"]["iteration_count"] == 1_000
     section = run_folder / "SeismicInversion_VelocitySection_0000.png"
@@ -503,7 +504,7 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     box = {"fmin": 30, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 1}
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert client.delete(f"/dispersion_images/{run}/2.5/pick/1").status_code == 200
-    assert (window / "SeismicInversion_Samples_0000.npz").exists()
+    assert (window / RESULT_FILE).exists()
     # Mode 0 picked again: the inversion made of the old curve set aside.
     box.update({"fmin": 10, "mode": 0})
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
@@ -614,8 +615,8 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
     box = {"fmin": 10, "fmax": 60, "vmin": 100, "vmax": 400, "mode": 0}
     assert client.post(f"/dispersion_images/{run}/8.5/pick/box", json=box).status_code == 200
     window = output_folder(run) / "xmid_8.50"
-    before = window / "SeismicInversion_Log_0000.log"
-    before.write_text("an earlier inversion\n", encoding="utf-8")
+    before = window / "inversion_error.log"
+    before.write_text("an earlier inversion's error\n", encoding="utf-8")
     files = sorted(path.name for path in window.iterdir())
     config = {
         "folder": run,
@@ -634,7 +635,7 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
 
     assert job["state"] == "stopped" and job["elapsed"] < 60
     assert sorted(path.name for path in window.iterdir()) == files  # no staging, nothing new
-    assert before.read_text(encoding="utf-8") == "an earlier inversion\n"
+    assert before.read_text(encoding="utf-8") == "an earlier inversion's error\n"
     outcome = json.loads(
         (output_folder(run) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
     )

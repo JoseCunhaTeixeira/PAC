@@ -3,8 +3,9 @@
 acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the
 model itself and the curve it gives back, the chains, and the prior and sampling it was inverted with.
 Shown along the line at each window's middle: the inversion strip of Visualization, and the
-selected window's card. A window's measures are read from the report sigpipe saves beside its
-inversion (its ModelReport), its chains from those sigpipe saves with it (load_chains)."""
+selected window's card. A window's inversion is read from its result (sigpipe's InversionResult),
+its measures from the report sigpipe saves beside it (its ModelReport), its chains from those
+sigpipe saves with it (load_chains)."""
 
 import logging
 import statistics
@@ -42,23 +43,8 @@ from sigpipe.algorithms.inversion.measuring import (
     informed_depth,
 )
 from sigpipe.algorithms.quality.model import ModelLimits, ModelReport, model_depth
-from sigpipe.dataio.inversion.files import (
-    PARAMETERS_FILE,
-    SAMPLES_FILE,
-    DispersionSpread,
-    WindowParameters,
-    load_dispersion_spread,
-    load_parameters,
-    load_shear_velocity_spread,
-    model_path,
-)
-from sigpipe.dataio.inversion.line import (
-    DEFAULT_MODEL,
-    ModelName,
-    picked_curve,
-    predicted_curve,
-    window_model,
-)
+from sigpipe.dataio.inversion.files import RESULT_FILE, load_result
+from sigpipe.dataio.inversion.line import DEFAULT_MODEL, is_inverted, picked_curve, predicted_curve
 from sigpipe.dataio.inversion.window import (
     CHAINS_FIGURE,
     IMAGE_FIGURE,
@@ -72,7 +58,16 @@ from sigpipe.dataio.inversion.window import (
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.reports import load_report
 from sigpipe.objects.dispersion import DispersionCurve, VelocityType, WaveType
-from sigpipe.objects.inversion import AnyPrior, FixedLayers, FreeLayers, Sampling
+from sigpipe.objects.inversion import (
+    AnyPrior,
+    DispersionSpread,
+    FixedLayers,
+    FreeLayers,
+    InversionResult,
+    ModelName,
+    Sampling,
+    ShearVelocitySpread,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,8 +81,6 @@ MODEL_WORDS: dict[str, str] = {
     "best": "The layered best model",
     "smooth_best": "The smooth best model",
 }
-# The share of proposals the trial runs aimed at (%), for older runs.
-TRIAL_BAND = (20.0, 30.0)
 type FigureName = Literal["marginals", "density_curves", "dispersion_image", "chains"]
 FIGURES: dict[FigureName, str] = {
     "marginals": MARGINALS_FIGURE,
@@ -107,11 +100,11 @@ class ShearVelocityProfile(BaseModel):
     model: ModelName
     top_depths: tuple[float, ...]  # m, each layer's top, the half-space's last
     shear_velocities: tuple[float, ...]  # m/s
-    spread_depths: tuple[float, ...] = ()  # m; none without the kept models
-    spread_low_shear_velocities: tuple[float, ...] = ()  # m/s, their 10th percentile at each depth
-    spread_high_shear_velocities: tuple[float, ...] = ()  # m/s, their 90th
+    spread_depths: tuple[float, ...]  # m
+    spread_low_shear_velocities: tuple[float, ...]  # m/s, their 10th percentile at each depth
+    spread_high_shear_velocities: tuple[float, ...]  # m/s, their 90th
     # %, their relative uncertainty at each depth, U = (P90 - P10) / (2 P50)
-    shear_velocity_uncertainties: tuple[float, ...] = ()
+    shear_velocity_uncertainties: tuple[float, ...]
     # %, per `interface_depth_step` (m) from the surface down: the share of the kept models
     # placing a layer boundary there
     interface_shares: tuple[float, ...] = ()
@@ -171,8 +164,6 @@ class InversionCard(Card):
     inverted: bool
     prior: AnyPrior | None  # as run: the free layering's bounds found from the curves
     sampling: Sampling | None
-    tuning: tuple[tuple[float, float], ...]  # each trial run's step factor and acceptance (%)
-    step_factor: float | None  # the factor the run kept; None: steps not tuned
     acceptance: tuple[float, ...]  # %, per chain
     # When the data chose the layers: each move's acceptance (%) and step (relative, %), the
     # chains' medians, and the exchanges between tempered copies accepted (%); none in older runs.
@@ -190,30 +181,20 @@ class InversionCard(Card):
     figures: tuple[FigureName, ...]  # the figures the inversion saved
 
 
-def window_report(folder: Path) -> tuple[WindowParameters, ModelReport | None] | None:
-    """What window `folder` was inverted with (its prior and sampling) and its inversion's report (sigpipe's,
-    beside its samples); None when it holds no inversion sigpipe saved its samples for. No
-    report when none is as new as its samples: an inversion saved without its report, not
-    measured. Measures an older rule read the depth informed with are shown without it
-    (informed_depth)."""
-    if not (folder / PARAMETERS_FILE).exists() or not (folder / SAMPLES_FILE).exists():
-        return None
-    return load_parameters(folder / PARAMETERS_FILE), load_report(
-        folder / SAMPLES_FILE, ModelReport
-    )
+def window_result(window: Path) -> InversionResult | None:
+    """Window `window`'s inversion, sigpipe's result; None when it holds none. Raises
+    FileUnreadable when its file does not read."""
+    try:
+        return load_result(window)
+    except ValidationError as exc:
+        raise FileUnreadable(f"{window.name}/{RESULT_FILE}") from exc
 
 
-def step_factor(tuning: tuple[tuple[float, float], ...]) -> float | None:
-    """The factor on every step the trial runs settled on: the last trial's, when its acceptance
-    fell within the middle half of the target band, else the one closest to the band's middle."""
-    if not tuning:
-        return None
-    low, high = TRIAL_BAND
-    middle, margin = (low + high) / 2, (high - low) / 4
-    factor, rate = tuning[-1]
-    if low + margin <= rate <= high - margin:
-        return factor
-    return min(tuning, key=lambda trial: abs(trial[1] - middle))[0]
+def window_report(window: Path) -> ModelReport | None:
+    """Window `window`'s inversion's report (sigpipe's, beside its result); None when none is as
+    new as its result: an inversion saved without its report, not measured. Measures an older
+    rule read the depth informed with are shown without it (informed_depth)."""
+    return load_report(window / RESULT_FILE, ModelReport)
 
 
 def inversion_overview(folder: str) -> Overview:
@@ -225,10 +206,10 @@ def inversion_overview(folder: str) -> Overview:
     states = States(none="not inverted")
     for unit in window_folders(run_folder):
         x = xmid_of(unit)
-        measured = window_report(run_folder / unit)
-        report = measured[1] if measured is not None else None
-        if measured is None or report is None:
-            if measured is None:
+        inverted = is_inverted(run_folder / unit)
+        report = window_report(run_folder / unit) if inverted else None
+        if report is None:
+            if not inverted:
                 states.add("none")
                 said = "Not inverted"
             else:
@@ -347,12 +328,12 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
     if not window.is_dir():
         raise ValueError(f"No window for folder={folder}, xmid={xmid}")
     limits = ModelLimits()
-    measured = window_report(window)
+    result = window_result(window)
     title = f"xmid {number(xmid, 4)} m"
-    if measured is None:
+    if result is None:
         return _not_inverted(unit, title)
-    ran, report = measured
-    prior, sampling = ran.prior, ran.sampling
+    report = window_report(window)
+    prior, sampling = result.prior, result.sampling
     # What its files hold, shown; what only its report holds, none without it.
     measures = report.inversion if report is not None else None
     metrics = report.measures if report is not None else ()
@@ -361,7 +342,8 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
         said += _depth_sentences(prior, measures, limits)
         said += _fit_sentences(measures, limits, model)
         said.append(_convergence_sentence(measures, limits))
-    said += _run_sentences(prior, ran.tuning)
+    if fixed := _fixed(prior):
+        said.append(Sentence(mark="info", text=f"Fixed, not sampled: {fixed}."))
     said += warnings(metrics)
     return InversionCard(
         key=unit,
@@ -377,20 +359,18 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
         inverted=True,
         prior=prior,
         sampling=sampling,
-        tuning=ran.tuning,
-        step_factor=step_factor(ran.tuning),
         acceptance=measures.acceptance if measures is not None else (),
-        moves=ran.moves,
+        moves=dict(result.move_acceptance_rates),
         move_steps=_relative_steps(measures.steps)
         if measures is not None and isinstance(prior, FreeLayers)
         else {},
-        exchanges=ran.exchanges,
+        exchanges=result.exchange_rate,
         samples_per_chain=measures.samples_per_chain if measures is not None else 0,
         convergence=_rows(prior, measures) if measures is not None else (),
         fits=measures.fits if measures is not None else (),
         at_bounds=measures.at_bounds if measures is not None else (),
-        profile=_profile(window, model, prior, measures),
-        curve=_curve(window, model),
+        profile=_profile(result, model, measures),
+        curve=_curve(window, result, model),
         figures=tuple(name for name, file in FIGURES.items() if (window / file).exists()),
     )
 
@@ -399,8 +379,8 @@ def inversion_chains(folder: str, xmid: float) -> Chains:
     """The window's chains as sigpipe saved them with its inversion (load_chains): each series'
     trace and marginal per chain."""
     window = folder_path(folder) / f"xmid_{xmid:.2f}"
-    if not (window / SAMPLES_FILE).exists():
-        raise ValueError(f"No inversion with its samples for folder={folder}, xmid={xmid}")
+    if not is_inverted(window):
+        raise ValueError(f"No inversion for folder={folder}, xmid={xmid}")
     chains = load_chains(window)
     if chains is None:
         raise NeedsMeasuring
@@ -424,8 +404,6 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
         inverted=False,
         prior=None,
         sampling=None,
-        tuning=(),
-        step_factor=None,
         acceptance=(),
         samples_per_chain=0,
         convergence=(),
@@ -526,19 +504,6 @@ def _convergence_sentence(measures: InversionMeasures, limits: ModelLimits) -> S
     return Sentence(mark="pass", text=f"The chains agree{at}.")
 
 
-def _run_sentences(prior: AnyPrior, tuning: tuple[tuple[float, float], ...]) -> list[Sentence]:
-    """The inversion's steps' tuning; the values fixed, layer by layer. What it ran with is in
-    its settings."""
-    said: list[Sentence] = []
-    if tuning:
-        said.append(
-            Sentence(mark="info", text=f"Its steps tuned in {plural(len(tuning), 'trial run')}.")
-        )
-    if fixed := _fixed(prior):
-        said.append(Sentence(mark="info", text=f"Fixed, not sampled: {fixed}."))
-    return said
-
-
 def _fixed(prior: AnyPrior) -> str:
     """The values fixed, not sampled, top down: "layer 1's thickness 3 m, layer 2's Vs 450 m/s"."""
     said: list[str] = []
@@ -554,23 +519,16 @@ def _fixed(prior: AnyPrior) -> str:
 
 
 def _profile(
-    window: Path,
-    model: ModelName,
-    prior: AnyPrior,
-    measures: InversionMeasures | None,
-) -> ShearVelocityProfile | None:
-    """Window `window`'s `model` against depth, the kept models' spread about it; its measures'
-    interfaces and the depth informed with them (`measures`, its report's: none without it)."""
-    try:
-        velocity = window_model(window, model)
-    except ValidationError as exc:
-        raise FileUnreadable(f"{window.name}/{model_path(window, model).name}") from exc
-    if velocity is None:
-        return None
+    result: InversionResult, model: ModelName, measures: InversionMeasures | None
+) -> ShearVelocityProfile:
+    """Inversion `result`'s `model` against depth, the kept models' spread about it; its
+    measures' interfaces and the depth informed with them (`measures`, its report's: none
+    without it)."""
+    prior, velocity = result.prior, result.model(model)
     top_depths = np.concatenate(([0.0], np.cumsum(velocity.thicknesses)[:-1]))
     stride = max(1, -(-top_depths.size // PROFILE_POINTS))
     keep = np.unique(np.concatenate((np.arange(0, top_depths.size, stride), [top_depths.size - 1])))
-    depths, lows, highs, uncertainties = _models_spread(window)
+    depths, lows, highs, uncertainties = _models_spread(result.shear_velocity_spread)
     return ShearVelocityProfile(
         model=model,
         top_depths=tuple(round(float(value), 3) for value in top_depths[keep]),
@@ -590,15 +548,12 @@ def _profile(
     )
 
 
-def _models_spread(window: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """The kept models' shear velocities at PROFILE_POINTS depths at most (the band saved with
-    the inversion), as their 10th and 90th percentiles (the curve's band's) and their relative
-    uncertainty U: depths, lows, highs, U; empty without the band (an inversion saved before it
-    was)."""
-    spread = load_shear_velocity_spread(window)
-    if spread is None:
-        empty = np.zeros(0)
-        return empty, empty, empty, empty
+def _models_spread(
+    spread: ShearVelocitySpread,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """The kept models' shear velocities (`spread`, saved with the inversion) at PROFILE_POINTS
+    depths at most, as their 10th and 90th percentiles (the curve's band's) and their relative
+    uncertainty U: depths, lows, highs, U."""
     keep = np.arange(0, spread.depths.size, max(1, -(-spread.depths.size // PROFILE_POINTS)))
     return (
         spread.depths[keep],
@@ -608,13 +563,22 @@ def _models_spread(window: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, np
     )
 
 
-def _curve(window: Path, model: ModelName) -> FitCurve | None:
+def _curve(window: Path, result: InversionResult, model: ModelName) -> FitCurve | None:
+    """Window `window`'s picked mode 0 and the curve inversion `result`'s `model` gives back for
+    it, with the kept models' spread of its kind (none for an inversion saved without it)."""
     observed = picked_curve(window, 0)
     if observed is None:
         return None
     kind = (observed.wave_type, observed.velocity_type, observed.mode)
-    spread = load_dispersion_spread(window).get(kind)
-    return fit_curve(observed, predicted_curve(window, observed, model), spread)
+    spread = next(
+        (
+            one
+            for one in result.dispersion_spreads
+            if (one.wave_type, one.velocity_type, one.mode) == kind
+        ),
+        None,
+    )
+    return fit_curve(observed, predicted_curve(result, observed, model), spread)
 
 
 def fit_curve(

@@ -70,7 +70,7 @@ function veiled(veil: string): string {
   return `linear-gradient(${veil}, ${veil}), linear-gradient(90deg, ${stops.join(", ")})`;
 }
 
-// The chains as their files hold them (their count, tuning, exchanges, moves); what their report
+// The chains as their result holds them (their count, exchanges, moves); what their report
 // measured (samples kept, acceptance, convergence, steps, bounds, fits) only with it.
 function ModelTable({ card }: { card: InversionCard }) {
   // The half-space's own row, when the layers were given.
@@ -84,12 +84,6 @@ function ModelTable({ card }: { card: InversionCard }) {
         </li>
         {card.acceptance.length > 0 && (
           <li>Moves accepted by each chain: {card.acceptance.map((rate) => `${num(rate)} %`).join(" · ")}</li>
-        )}
-        {card.tuning.length > 0 && (
-          <li>
-            Steps tuned in {card.tuning.length} trial run{card.tuning.length > 1 ? "s" : ""}:{" "}
-            {card.tuning.map(([factor, rate]) => `×${num(factor, 2)}, ${num(rate)} % accepted`).join(" · ")}
-          </li>
         )}
         {card.exchanges != null && <li>Exchanges between tempered copies: {num(card.exchanges)} %</li>}
       </ul>
@@ -294,11 +288,11 @@ function ChainsView({ folder, xmid, measured }: { folder: string; xmid: number; 
             </select>
           </label>
           <span className="viz-small viz-muted">
-            <ChainLegend n={traces?.chains.length ?? 0} />
+            <ChainLegend n={traces?.values.length ?? 0} />
           </span>
           <BoxTools />
         </div>
-        {traces && <ChainTracesCanvas traces={traces} prior={marginal ? [marginal.low, marginal.high] : undefined} />}
+        {traces && <ChainTracesCanvas traces={traces} prior={marginal ? [marginal.min_value, marginal.max_value] : undefined} />}
       </PlotBox>
       <PlotBox>
         <div style={{ marginTop: 12 }}>

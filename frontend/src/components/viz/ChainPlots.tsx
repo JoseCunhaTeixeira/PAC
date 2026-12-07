@@ -74,13 +74,13 @@ export function ChainTracesCanvas({
   const plotH = height - MT - MB;
   const [mouse, handlers] = useLogical(width, height);
 
-  const n = Math.max(0, ...traces.chains.map((chain) => chain.length));
+  const n = Math.max(0, ...traces.values.map((chain) => chain.length));
   const extent = useMemo(() => {
-    const values = traces.chains.flat();
+    const values = traces.values.flat();
     const lo = Math.min(...values);
     const hi = Math.max(...values);
     const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.05 || 1;
-    return { x: [0, Math.max(1, (n - 1) * traces.step)] as const, y: [lo - pad, hi + pad] as const };
+    return { x: [0, Math.max(1, (n - 1) * traces.sample_step)] as const, y: [lo - pad, hi + pad] as const };
   }, [traces, n]);
   const plots: PlotRect[] = [{ left: ML, top: MT, width: plotW, height: plotH, xAxis: MB, yAxis: ML }];
   const zoom = useZoom({ extent, plots, width, height, resetKey: traces.parameter, canvas: canvasRef });
@@ -90,10 +90,10 @@ export function ChainTracesCanvas({
   const hover = useMemo(() => {
     if (!mouse || mouse.x < ML || mouse.x > ML + plotW || mouse.y < MT || mouse.y > MT + plotH) return null;
     const sample = x0 + ((mouse.x - ML) / plotW) * (x1 - x0);
-    const k = Math.max(0, Math.min(n - 1, Math.round(sample / traces.step)));
+    const k = Math.max(0, Math.min(n - 1, Math.round(sample / traces.sample_step)));
     const tip: Tip = {
-      values: `sample ${k * traces.step}`,
-      notes: traces.chains.map((chain, i) => `chain ${i + 1}: ${num(chain[k])}`),
+      values: `sample ${k * traces.sample_step}`,
+      notes: traces.values.map((chain, i) => `chain ${i + 1}: ${num(chain[k])}`),
     };
     return tip;
   }, [mouse, plotW, plotH, x0, x1, n, traces]);
@@ -129,12 +129,12 @@ export function ChainTracesCanvas({
       ctx.setLineDash([]);
     }
     ctx.lineWidth = 1;
-    traces.chains.forEach((chain, c) => {
+    traces.values.forEach((chain, c) => {
       ctx.strokeStyle = palette.chains[c % palette.chains.length];
       ctx.globalAlpha = 0.85;
       ctx.beginPath();
       chain.forEach((v, k) => {
-        const x = xOf(k * traces.step);
+        const x = xOf(k * traces.sample_step);
         if (k === 0) ctx.moveTo(x, yOf(v));
         else ctx.lineTo(x, yOf(v));
       });
@@ -220,12 +220,12 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     [marginal, bins],
   );
   const total = pooled.reduce((a, b) => a + b, 0);
-  const binW = (marginal.high - marginal.low) / Math.max(bins, 1);
+  const binW = (marginal.max_value - marginal.min_value) / Math.max(bins, 1);
   // Densities: each chain scaled as if it held every sample, so it overlays the pooled bars.
   const n = marginal.counts.length;
   const top = Math.max(1, ...pooled, ...marginal.counts.flat().map((c) => c * n));
   const zoom = useZoom({
-    extent: { x: [marginal.low, marginal.high], y: [0, top * 1.08] },
+    extent: { x: [marginal.min_value, marginal.max_value], y: [0, top * 1.08] },
     plots: [{ left: SM_ML, top: SM_MT, width: plotW, height: plotH, xAxis: SM_MB, yAxis: SM_ML }],
     width,
     height,
@@ -237,8 +237,8 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
   const hover = useMemo(() => {
     if (!mouse || mouse.x < SM_ML || mouse.x > SM_ML + plotW || mouse.y < SM_MT || mouse.y > SM_MT + plotH) return null;
     const x = x0 + ((mouse.x - SM_ML) / plotW) * (x1 - x0);
-    const b = Math.max(0, Math.min(bins - 1, Math.floor((x - marginal.low) / binW)));
-    const lo = marginal.low + b * binW;
+    const b = Math.max(0, Math.min(bins - 1, Math.floor((x - marginal.min_value) / binW)));
+    const lo = marginal.min_value + b * binW;
     const tip: Tip = {
       title: parameterLabel(marginal.parameter, false),
       values: `${num(lo)}–${num(lo + binW)}; ${total ? ((100 * pooled[b]) / total).toFixed(1) : 0} %`,
@@ -271,8 +271,8 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     ctx.clip();
     ctx.fillStyle = palette.seriesSoft;
     pooled.forEach((count, b) => {
-      const l = xOf(marginal.low + b * binW);
-      const r = xOf(marginal.low + (b + 1) * binW);
+      const l = xOf(marginal.min_value + b * binW);
+      const r = xOf(marginal.min_value + (b + 1) * binW);
       ctx.fillRect(l + 0.5, yOf(count), Math.max(1, r - l - 1), yOf(0) - yOf(count));
     });
     marginal.counts.forEach((chain, c) => {
@@ -280,8 +280,8 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       chain.forEach((count, b) => {
-        const l = xOf(marginal.low + b * binW);
-        const r = xOf(marginal.low + (b + 1) * binW);
+        const l = xOf(marginal.min_value + b * binW);
+        const r = xOf(marginal.min_value + (b + 1) * binW);
         const y = yOf(count * n);
         if (b === 0) ctx.moveTo(l, y);
         else ctx.lineTo(l, y);

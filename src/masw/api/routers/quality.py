@@ -19,8 +19,9 @@ from masw.io.quality.runs import ProfileRuns, RunCard
 from masw.io.quality.sources import WindowSources
 from masw.io.quality.view import Card, Overview
 from sigpipe.algorithms.selection.scores import SelectionScores
-from sigpipe.dataio.inversion.line import DEFAULT_MODEL, ModelName
+from sigpipe.dataio.inversion.line import DEFAULT_MODEL
 from sigpipe.dataio.inversion.window import Chains
+from sigpipe.objects.inversion import ModelName
 
 router = APIRouter(tags=["quality"])
 
