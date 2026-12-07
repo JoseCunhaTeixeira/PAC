@@ -75,7 +75,7 @@ def test_a_run_the_old_agent_made_opens() -> None:
     request = {
         "profile": "shots",
         "mode": "active",
-        "overrides": {"masw": {"length": 6, "step": 3}},
+        "overrides": {"windowing": {"length": 6, "step": 3}},
     }
     job = _wait(client.post("/run", json=request).json())
     assert job["state"] == "succeeded"

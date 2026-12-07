@@ -22,13 +22,13 @@ export function profileName(acquisition: Acquisition): string {
   return acquisition.folder_path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
 }
 
-export interface Masw {
+export interface Windowing {
   length: number;
   step: number;
   // m from a window's middle; null (NaN in its field): none, the nearest from 0, the farthest at
   // any distance.
-  distance_min: number | null;
-  distance_max: number | null;
+  min_distance: number | null;
+  max_distance: number | null;
 }
 
 export interface Muting {

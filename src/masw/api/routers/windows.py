@@ -5,8 +5,8 @@ from pydantic import BaseModel
 
 from masw.io.paths import workspace
 from sigpipe.algorithms.windowing import build_windows
-from sigpipe.base.window import MASWParameters
 from sigpipe.dataio.profile import ProfileError, load_profile
+from sigpipe.objects.window import Windowing
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +15,7 @@ router = APIRouter(tags=["windows"])
 
 class WindowRequest(BaseModel):
     profile: str
-    masw: MASWParameters
+    windowing: Windowing
 
 
 class WindowSummary(BaseModel):
@@ -31,7 +31,7 @@ class WindowSummary(BaseModel):
 @router.post("/windows")
 def preview_windows(request: WindowRequest) -> list[WindowSummary]:
     try:
-        windows = build_windows(load_profile(request.profile, workspace()), request.masw)
+        windows = build_windows(load_profile(request.profile, workspace()), request.windowing)
     except (ProfileError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return [
@@ -39,7 +39,7 @@ def preview_windows(request: WindowRequest) -> list[WindowSummary]:
             xmid=w.xmid,
             start_index=w.receiver_indices[0],
             end_index=w.receiver_indices[-1],
-            n_shots=len(w.selected_files),
+            n_shots=len(w.records),
             sources=[acquisition.source.x for acquisition in w.acquisitions],
         )
         for w in windows

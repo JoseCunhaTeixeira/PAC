@@ -13,13 +13,13 @@ from typing import Any, cast
 import yaml
 
 from masw.io.paths import INPUT_DIR, output_folder
-from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.dispersion.picks import load_curves
 from sigpipe.dataio.profile.loading import RECEIVER_POSITIONS_FILE, SOURCE_POSITIONS_FILE
 from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.products import LineProduct, load_product
 from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.objects.stream import Stream
+from sigpipe.objects.window import Window
 from sigpipe.text import read_hand_written
 from sigpipe.transformers.composites import PREPROCESSED
 
@@ -76,16 +76,16 @@ def read_manifest(folder: Path) -> RunManifest | None:
 FORMER_UNBOUNDED_M = 1_000.0
 
 
-def shot_distances(masw: Mapping[str, Any]) -> tuple[float, float | None]:
+def shot_distances(windowing: Mapping[str, Any]) -> tuple[float, float | None]:
     """The distances from a window's middle its shots lie within: the nearest (0 for none), the
     farthest (None for none, as an older run's 1000 m)."""
-    near, far = masw.get("distance_min"), masw.get("distance_max")
+    near, far = windowing.get("min_distance"), windowing.get("max_distance")
     farthest = None if far is None or float(far) >= FORMER_UNBOUNDED_M else float(far)
     return (0.0 if near is None else float(near)), farthest
 
 
 def preset_stage(manifest: RunManifest | None, stage: str) -> dict[str, Any]:
-    """The values the run's pipelines received for one stage of its preset (masw, dispersion...)."""
+    """The values the run's pipelines received for one stage of its preset (windowing, dispersion...)."""
     if manifest is None:
         return {}
     values: object = manifest.preset.model_dump(mode="json").get(stage)
@@ -108,13 +108,11 @@ def fundamental(window: Path) -> DispersionCurve | None:
     return next((curve for curve in load_curves(window) if curve.mode == 0), None)
 
 
-def read_window(window: Path) -> MASWWindow | None:
+def read_window(window: Path) -> Window | None:
     """The records window folder `window` stacks, as the run built it; None without its
     window.json."""
     path = window / WINDOW_FILE
-    return (
-        MASWWindow.model_validate_json(path.read_text(encoding="utf-8")) if path.exists() else None
-    )
+    return Window.load(path) if path.exists() else None
 
 
 @dataclass(frozen=True)

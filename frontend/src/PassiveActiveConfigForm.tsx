@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { type Dispersion, type Masw } from "./api";
+import { type Dispersion, type Windowing } from "./api";
 import {
   buildFilteringParams,
-  buildMaswParams,
+  buildWindowing,
   buildMutingParams,
   buildStackingParams,
   buildTriggerParams,
@@ -61,9 +61,9 @@ function Form({
   const nyquist = (acquisition.sampling_frequencies[0] ?? 0) / 2;
   const nCpus = navigator.hardwareConcurrency || 1;
 
-  const [masw, setMasw] = useStoredState(
-    `${kept}.masw`,
-    stage<Masw>(preset, "masw"),
+  const [windowing, setWindowing] = useStoredState(
+    `${kept}.windowing`,
+    stage<Windowing>(preset, "windowing"),
   );
   // @2: since the bounds may be empty and the trigger the files', an earlier session's
   // stand-in values are not kept.
@@ -99,7 +99,7 @@ function Form({
     profile,
     mode: "passive-active",
     overrides: {
-      masw: buildMaswParams(masw),
+      windowing: buildWindowing(windowing),
       trigger: buildTriggerParams(trigger, muting),
       muting: buildMutingParams(muting),
       filtering: buildFilteringParams(filtering),
@@ -114,8 +114,8 @@ function Form({
       <fieldset className="frozen" disabled={running}>
         <WindowsCard
           acquisition={acquisition}
-          masw={masw}
-          setMasw={setMasw}
+          windowing={windowing}
+          setWindowing={setWindowing}
           onCount={setNPositions}
           showSources
         />

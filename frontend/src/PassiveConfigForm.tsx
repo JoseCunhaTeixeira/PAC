@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { type Dispersion, type Masw } from "./api";
+import { type Dispersion, type Windowing } from "./api";
 import {
   bound,
   buildFilteringParams,
-  buildMaswParams,
+  buildWindowing,
   buildNormalizationParams,
   buildSelectionParams,
   buildStackingParams,
@@ -77,9 +77,9 @@ function Form({
   const nyquist = (acquisition.sampling_frequencies[0] ?? 0) / 2;
   const nCpus = navigator.hardwareConcurrency || 1;
 
-  const [masw, setMasw] = useStoredState(
-    `${kept}.masw`,
-    stage<Masw>(preset, "masw"),
+  const [windowing, setWindowing] = useStoredState(
+    `${kept}.windowing`,
+    stage<Windowing>(preset, "windowing"),
   );
   const [filtering, setFiltering] = useStoredState(
     `${kept}.filtering`,
@@ -135,7 +135,7 @@ function Form({
     mode: "passive",
     overrides: {
       // No shot: no distances to them, no velocities from them.
-      masw: buildMaswParams({ ...masw, distance_min: null, distance_max: null }),
+      windowing: buildWindowing({ ...windowing, min_distance: null, max_distance: null }),
       filtering: buildFilteringParams(filtering),
       slicing: {
         segment_duration: slicing.segment_duration,
@@ -155,8 +155,8 @@ function Form({
       <fieldset className="frozen" disabled={running}>
         <WindowsCard
           acquisition={acquisition}
-          masw={masw}
-          setMasw={setMasw}
+          windowing={windowing}
+          setWindowing={setWindowing}
           onCount={setNPositions}
           showSources={false}
           unit="records"

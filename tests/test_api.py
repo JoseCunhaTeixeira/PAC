@@ -89,7 +89,7 @@ def test_a_form_starts_from_the_preset_fitted_to_its_profile() -> None:
 
     values, methods = preset["values"], preset["methods"]
     assert values["mode"] == "passive-active"
-    assert values["masw"]["length"] == 5
+    assert values["windowing"]["length"] == 5
     assert "correlation_window" not in values  # removed: the muting's velocities cut the same
     # Each method with its own values, those the profile derives filled in; a bound left out,
     # none (no stand-in value).
@@ -103,18 +103,19 @@ def test_a_form_starts_from_the_preset_fitted_to_its_profile() -> None:
 
 def test_the_windows_are_previewed_and_the_settings_checked() -> None:
     windows = client.post(
-        "/windows", json={"profile": "shots", "masw": {"length": 6, "step": 3}}
+        "/windows", json={"profile": "shots", "windowing": {"length": 6, "step": 3}}
     ).json()
     assert [window["xmid"] for window in windows] == [2.5, 5.5, 8.5]
     assert all(window["n_shots"] == 2 for window in windows)
     assert all(len(window["sources"]) == 2 for window in windows)
 
-    request = {"profile": "shots", "mode": "active", "overrides": {"masw": {"length": 6}}}
+    request = {"profile": "shots", "mode": "active", "overrides": {"windowing": {"length": 6}}}
     assert client.post("/config", json=request).json() == {"valid": True, "mode": "active"}
-    request["overrides"] = {"masw": {"lenght": 6}}
+    request["overrides"] = {"windowing": {"lenght": 6}}
     invalid = client.post("/config", json=request)
     assert (
-        invalid.status_code == 422 and "masw.lenght: unknown parameter" in invalid.json()["detail"]
+        invalid.status_code == 422
+        and "windowing.lenght: unknown parameter" in invalid.json()["detail"]
     )
 
 
@@ -124,7 +125,7 @@ def run() -> str:
     request = {
         "profile": "shots",
         "mode": "active",
-        "overrides": {"masw": {"length": 6, "step": 3}},
+        "overrides": {"windowing": {"length": 6, "step": 3}},
         "workers": 2,
     }
     started = client.post("/run", json=request)
@@ -578,7 +579,7 @@ def test_a_stopped_run_keeps_the_windows_that_finished() -> None:
     request = {
         "profile": "shots",
         "mode": "active",
-        "overrides": {"masw": {"length": 6, "step": 1}},
+        "overrides": {"windowing": {"length": 6, "step": 1}},
         "workers": 1,
     }
     job = _once(lambda one: one["completed"] >= 1, client.post("/run", json=request).json())
@@ -601,7 +602,7 @@ def test_a_job_stopped_before_it_starts_never_runs() -> None:
     request = {
         "profile": "shots",
         "mode": "active",
-        "overrides": {"masw": {"length": 6, "step": 1}},
+        "overrides": {"windowing": {"length": 6, "step": 1}},
         "workers": 1,
     }
     first = client.post("/run", json=request).json()

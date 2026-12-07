@@ -22,8 +22,8 @@ from masw.io.quality.files import (
     shot_distances,
 )
 from masw.io.quality.view import Sentence, number, plural, span
-from sigpipe.base.window import MASWWindow
 from sigpipe.dataio.run import RunManifest, window_folders
+from sigpipe.objects.window import Window
 
 # How a window uses a shot: stacks it (with all its receivers, or with some left out), or not,
 # and why.
@@ -79,7 +79,7 @@ def window_sources(folder: str, xmid: float) -> WindowSources:
         last=last,
         receivers=len(window.receiver_indices),
         passive=passive,
-        stacked=len(window.selected_files),
+        stacked=len(window.records),
         shots=shots,
         sentences=_sentences(manifest, window, shots),
     )
@@ -87,15 +87,14 @@ def window_sources(folder: str, xmid: float) -> WindowSources:
 
 def _shots(
     manifest: RunManifest,
-    window: MASWWindow,
+    window: Window,
     line: Line,
     first: float,
     last: float,
 ) -> tuple[Shot, ...]:
-    masw = preset_stage(manifest, "masw")
-    near, farthest = shot_distances(masw)
+    near, farthest = shot_distances(preset_stage(manifest, "windowing"))
     far = math.inf if farthest is None else farthest
-    stacked = {path.name: index for index, path in enumerate(window.selected_files)}
+    stacked = {name: index for index, name in enumerate(window.records)}
     width = len(window.receiver_indices)
     shots: list[Shot] = []
     for record in manifest.records:
@@ -105,7 +104,11 @@ def _shots(
         distance = abs(x - window.xmid)
         away = f"{number(distance, 4)} m from its middle"
         if record.name in stacked:
-            own = window.record_receivers[stacked[record.name]] if window.record_receivers else None
+            own = (
+                window.receiver_indices_by_record[stacked[record.name]]
+                if window.receiver_indices_by_record
+                else None
+            )
             given = len(own) if own is not None else width
             dropped = sorted(set(window.receiver_indices) - set(own or ()))
             if own is not None and dropped:
@@ -163,7 +166,7 @@ def _shots(
 
 def _sentences(
     manifest: RunManifest,
-    window: MASWWindow,
+    window: Window,
     shots: tuple[Shot, ...],
 ) -> tuple[Sentence, ...]:
     if manifest.profile.kind == "passive":
@@ -171,7 +174,7 @@ def _sentences(
             Sentence(
                 mark="info",
                 text="Its dispersion image stacks the cross-correlations of "
-                f"{plural(len(window.selected_files), 'record')}.",
+                f"{plural(len(window.records), 'record')}.",
             ),
             Sentence(mark="info", text="On a passive line, every record serves every window."),
         )
@@ -203,7 +206,7 @@ def _sentences(
                 f"{len(window.receiver_indices)} receivers: their bad traces left out.",
             )
         )
-    near, far = shot_distances(preset_stage(manifest, "masw"))
+    near, far = shot_distances(preset_stage(manifest, "windowing"))
     reasons = {
         "far": f"farther than {number(far, 4)} m" if far is not None else "too far",
         "near": f"within {number(near, 4)} m",
@@ -248,6 +251,6 @@ def _stacking(run_folder: str, stamp: int) -> dict[str, tuple[str, ...]]:
     found: dict[str, list[str]] = {}
     for unit in window_folders(Path(run_folder)):
         window = read_window(Path(run_folder) / unit)
-        for path in window.selected_files if window is not None else ():
-            found.setdefault(path.name, []).append(unit)
+        for name in window.records if window is not None else ():
+            found.setdefault(name, []).append(unit)
     return {name: tuple(units) for name, units in found.items()}

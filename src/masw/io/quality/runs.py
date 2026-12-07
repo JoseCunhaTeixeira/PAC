@@ -172,7 +172,7 @@ def run_card(folder: str) -> RunCard:
         receivers=line.receivers,
         sources=line.sources,
         windows=_windows(manifest, line.receivers),
-        reach=shot_distances(preset_stage(manifest, "masw")) if line.sources else None,
+        reach=shot_distances(preset_stage(manifest, "windowing")) if line.sources else None,
     )
 
 
@@ -194,9 +194,9 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
         return ("default", DEFAULT) if same else ("you", PAC)
 
     spacing = manifest.profile.receiver_spacing_m
-    masw: dict[str, Any] = preset["masw"]
-    length, step = int(masw["length"]), int(masw["step"])
-    sized, stepped = origin("masw", ["length"]), origin("masw", ["step"])
+    windowing: dict[str, Any] = preset["windowing"]
+    length, step = int(windowing["length"]), int(windowing["step"])
+    sized, stepped = origin("windowing", ["length"]), origin("windowing", ["step"])
     missing = manifest.n_positions - len(manifest.windows)
     reasons = [sized[1]]
     if stepped[1] != DEFAULT:
@@ -220,19 +220,19 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
         _records(manifest),
     ]
     if manifest.profile.kind == "active":
-        where, why = origin("masw", ["distance_min", "distance_max"])
+        where, why = origin("windowing", ["min_distance", "max_distance"])
         settings.append(
             Setting(
                 key="reach",
                 label="Shots used",
-                value=shots_used(masw),
+                value=shots_used(windowing),
                 detail="from each window's middle",
                 why=why,
                 origin=where,
             )
         )
     for name in preset:
-        found = step_words(name, preset) if name not in ("mode", "masw") else None
+        found = step_words(name, preset) if name not in ("mode", "windowing") else None
         if found is None:
             continue
         label, (value, *detail) = found
@@ -318,8 +318,8 @@ def _stages(run_folder: Path, manifest: RunManifest) -> tuple[StageCount, ...]:
 def _windows(manifest: RunManifest, receivers: tuple[float, ...]) -> tuple[LineWindow, ...]:
     """Each window's middle and its first and last receivers, as sigpipe builds them: `length`
     receivers every `step` receivers."""
-    masw = preset_stage(manifest, "masw")
-    length, step = int(masw["length"]), int(masw["step"])
+    windowing = preset_stage(manifest, "windowing")
+    length, step = int(windowing["length"]), int(windowing["step"])
     ends = [
         (receivers[start], receivers[start + length - 1])
         for start in range(0, len(receivers) - length + 1, step)
@@ -346,7 +346,7 @@ def _entry(folder: str, path: Path, manifest: RunManifest | None) -> RunEntry:
             mode=None,
             windows=len(window_folders(path)),
         )
-    length = preset_stage(manifest, "masw").get("length")
+    length = preset_stage(manifest, "windowing").get("length")
     return RunEntry(
         folder=folder,
         run_id=manifest.run_id,

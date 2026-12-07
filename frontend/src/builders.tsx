@@ -34,14 +34,14 @@ export function buildMutingParams(m: { method: string; tmin: number | null; tmax
 
 // The windows' settings sent: a shot distance left empty left out, so that sigpipe's own default
 // applies (none; 0 and 1000 m in an older sigpipe, which refuses null).
-export function buildMaswParams(m: { length: number; step: number; distance_min: number | null; distance_max: number | null; }) {
-  const near = bound(m.distance_min);
-  const far = bound(m.distance_max);
+export function buildWindowing(m: { length: number; step: number; min_distance: number | null; max_distance: number | null; }) {
+  const near = bound(m.min_distance);
+  const far = bound(m.max_distance);
   return {
     length: m.length,
     step: m.step,
-    ...(near !== null ? { distance_min: near } : {}),
-    ...(far !== null ? { distance_max: far } : {}),
+    ...(near !== null ? { min_distance: near } : {}),
+    ...(far !== null ? { max_distance: far } : {}),
   };
 }
 

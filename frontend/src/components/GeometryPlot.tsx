@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { API, type Acquisition, type Masw, profileName } from "../api";
-import { bound, buildMaswParams } from "../builders";
+import { API, type Acquisition, type Windowing, profileName } from "../api";
+import { bound, buildWindowing } from "../builders";
 import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
 import { AlertCircleIcon } from "./icons";
@@ -54,13 +54,13 @@ const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 export function GeometryPlot({
   acquisition,
-  masw,
+  windowing,
   onCount,
   showSources = true,
   unit = "shots",
 }: {
   acquisition: Acquisition;
-  masw: Masw;
+  windowing: Windowing;
   onCount?: (n: number) => void;
   showSources?: boolean;
   /** What a window stacks: shots, or noise records. */
@@ -89,16 +89,16 @@ export function GeometryPlot({
 
   // A value being typed or wrong (its field says why): the windows drawn stay as they were. A
   // distance left empty is none: the nearest from 0, the farthest at any distance.
-  const near = bound(masw.distance_min) ?? 0;
-  const far = bound(masw.distance_max) ?? Infinity;
-  const settled = Number.isFinite(masw.length) && Number.isFinite(masw.step) && far > near;
+  const near = bound(windowing.min_distance) ?? 0;
+  const far = bound(windowing.max_distance) ?? Infinity;
+  const settled = Number.isFinite(windowing.length) && Number.isFinite(windowing.step) && far > near;
   useEffect(() => {
     if (!settled) return;
     const timer = setTimeout(() => {
       fetch(`${API}/windows`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile: profileName(acquisition), masw: buildMaswParams(masw) }),
+        body: JSON.stringify({ profile: profileName(acquisition), windowing: buildWindowing(windowing) }),
       })
         .then(async (res) => {
           const body = await res.json().catch(() => null);
@@ -117,7 +117,7 @@ export function GeometryPlot({
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [acquisition, masw, settled]);
+  }, [acquisition, windowing, settled]);
 
   const receiverPoints = useMemo(
     () => acquisition.receiver_positions.map(([x, z]): [number, number] => [x, z]),

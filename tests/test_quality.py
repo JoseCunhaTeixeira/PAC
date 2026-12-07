@@ -201,7 +201,7 @@ def run() -> str:
     request = {
         "profile": "shots",
         "mode": "active",
-        "overrides": {"masw": {"length": 6, "step": 3}},
+        "overrides": {"windowing": {"length": 6, "step": 3}},
         "workers": 2,
     }
     job = _wait(client.post("/run", json=request).json())
@@ -326,11 +326,11 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     folder = _copy(run, "reach")
     target = OUTPUT_DIR / folder
     manifest = json.loads((target / "run.json").read_text(encoding="utf-8"))
-    manifest["preset"]["masw"]["distance_max"] = 10.0
+    manifest["preset"]["windowing"]["max_distance"] = 10.0
     manifest["exclusions"] = {"records": ["1.mseed"], "traces": {}}
     (target / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
     window = json.loads((target / "xmid_2.50" / "window.json").read_text(encoding="utf-8"))
-    for key in ("selected_files", "acquisitions"):
+    for key in ("records", "acquisitions"):
         window[key] = []
     (target / "xmid_2.50" / "window.json").write_text(json.dumps(window), encoding="utf-8")
 
@@ -388,7 +388,7 @@ def test_a_passive_window_stacks_every_record() -> None:
                 "profile": "noise",
                 "mode": "passive",
                 "overrides": {
-                    "masw": {"length": 6, "step": 6},
+                    "windowing": {"length": 6, "step": 6},
                     "selection": {"method": "fk", "threshold": 0.0},
                 },
                 "workers": 1,

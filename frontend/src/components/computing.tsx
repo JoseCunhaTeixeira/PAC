@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, type Acquisition, type Dispersion, type Masw } from "../api";
+import { API, type Acquisition, type Dispersion, type Windowing } from "../api";
 import { bound } from "../builders";
 import type { FilteringState, MutingState, StackingState } from "../presets";
 import { GeometryPlot } from "./GeometryPlot";
@@ -245,15 +245,15 @@ export function Row({
 /** The MASW windows: their length, step and the shots' distances, and the geometry they make. */
 export function WindowsCard({
   acquisition,
-  masw,
-  setMasw,
+  windowing,
+  setWindowing,
   onCount,
   showSources,
   unit,
 }: {
   acquisition: Acquisition;
-  masw: Masw;
-  setMasw: (masw: Masw) => void;
+  windowing: Windowing;
+  setWindowing: (windowing: Windowing) => void;
   onCount: (n: number) => void;
   showSources: boolean;
   unit?: string;
@@ -267,22 +267,22 @@ export function WindowsCard({
           <NumberField
             label="Length"
             unit="receivers"
-            value={masw.length}
-            onChange={(v) => setMasw({ ...masw, length: v })}
+            value={windowing.length}
+            onChange={(v) => setWindowing({ ...windowing, length: v })}
             min={3}
             max={receivers}
             whole
-            hint={Number.isFinite(masw.length) ? `${+((masw.length - 1) * spacing).toFixed(2)} m` : undefined}
+            hint={Number.isFinite(windowing.length) ? `${+((windowing.length - 1) * spacing).toFixed(2)} m` : undefined}
           />
           <NumberField
             label="Step"
             unit="receivers"
-            value={masw.step}
-            onChange={(v) => setMasw({ ...masw, step: v })}
+            value={windowing.step}
+            onChange={(v) => setWindowing({ ...windowing, step: v })}
             min={1}
             max={receivers}
             whole
-            hint={Number.isFinite(masw.step) ? `${+(masw.step * spacing).toFixed(2)} m` : undefined}
+            hint={Number.isFinite(windowing.step) ? `${+(windowing.step * spacing).toFixed(2)} m` : undefined}
           />
           {/* The shots' distances: a passive line has no shot. */}
           {showSources && (
@@ -291,19 +291,19 @@ export function WindowsCard({
                 label="Nearest shot"
                 title="From the window's middle"
                 unit="m"
-                value={masw.distance_min ?? Number.NaN}
+                value={windowing.min_distance ?? Number.NaN}
                 optional="0"
-                onChange={(v) => setMasw({ ...masw, distance_min: v })}
+                onChange={(v) => setWindowing({ ...windowing, min_distance: v })}
                 min={0}
               />
               <NumberField
                 label="Farthest shot"
                 title="From the window's middle"
                 unit="m"
-                value={masw.distance_max ?? Number.NaN}
+                value={windowing.max_distance ?? Number.NaN}
                 optional="∞"
-                onChange={(v) => setMasw({ ...masw, distance_max: v })}
-                gt={bound(masw.distance_min) ?? 0}
+                onChange={(v) => setWindowing({ ...windowing, max_distance: v })}
+                gt={bound(windowing.min_distance) ?? 0}
               />
             </>
           )}
@@ -313,7 +313,7 @@ export function WindowsCard({
           </div>
         </Fields>
         <div style={{ marginTop: 18 }}>
-          <GeometryPlot acquisition={acquisition} masw={masw} onCount={onCount} showSources={showSources} unit={unit} />
+          <GeometryPlot acquisition={acquisition} windowing={windowing} onCount={onCount} showSources={showSources} unit={unit} />
         </div>
       </PlotBox>
     </Card>

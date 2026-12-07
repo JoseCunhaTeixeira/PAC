@@ -27,10 +27,10 @@ def step_words(stage: str, settings: Mapping[str, Any]) -> tuple[str, tuple[str,
     return (name, tuple(parts)) if parts else None
 
 
-def shots_used(masw: Mapping[str, Any]) -> str:
+def shots_used(windowing: Mapping[str, Any]) -> str:
     """The shots a window stacks, by their distance from its middle: from the settings' nearest
     to their farthest."""
-    near, far = masw.get("distance_min"), masw.get("distance_max")
+    near, far = windowing.get("min_distance"), windowing.get("max_distance")
     low = float(near) if isinstance(near, int | float) and near > 0 else None
     high = float(far) if isinstance(far, int | float) else None
     if low is None:
