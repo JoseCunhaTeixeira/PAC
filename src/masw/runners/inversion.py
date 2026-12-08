@@ -56,12 +56,12 @@ def _run_inversion(
     on_progress: ProgressCallback | None,
     stop: threading.Event | None,
 ) -> list[WindowError]:
-    total = len(config.positions)
+    total = len(config.positions_m)
 
     logger.info(
         "Starting inversion: %d positions, %d workers",
         total,
-        config.n_workers,
+        config.workers,
     )
 
     out_dir = output_folder(config.folder)
@@ -70,7 +70,7 @@ def _run_inversion(
         config.model_dump_json(indent=2), encoding="utf-8"
     )
 
-    xmids = {xmid_folder(config.folder, xmid).name: xmid for xmid in config.positions}
+    xmids_m = {xmid_folder(config.folder, xmid_m).name: xmid_m for xmid_m in config.positions_m}
     errors: dict[str, WindowError] = {}
     if on_progress is not None:
         on_progress(0, total, None)
@@ -79,41 +79,41 @@ def _run_inversion(
         error = None
         if outcome.error_type is not None:
             error = WindowError(
-                xmid=xmids[outcome.unit],
+                xmid_m=xmids_m[outcome.unit],
                 error_type=outcome.error_type,
                 message=outcome.message or "",
                 traceback=outcome.traceback or "",
             )
             errors[outcome.unit] = error
-            logger.error("Inversion failed for xmid=%.2f: %s", error.xmid, error.message)
+            logger.error("Inversion failed for xmid=%.2f: %s", error.xmid_m, error.message)
         else:
             # In place (sigpipe set aside all its old results): its earlier attempts forgotten,
             # the change in its history.
             window = out_dir / outcome.unit
             redone(window, "inversion", outcome.aside)
             record_inversion(window, config.modes, config.prior, config.sampling, outcome.aside)
-            logger.info("Finished xmid=%.2f", xmids[outcome.unit])
+            logger.info("Finished xmid=%.2f", xmids_m[outcome.unit])
         if on_progress is not None:
             on_progress(done, total, error)
 
     try:
         outcomes = invert_line(
             out_dir,
-            list(xmids),
+            list(xmids_m),
             config.prior,
             config.sampling,
             config.modes,
-            config.n_workers,
+            config.workers,
             on_window,
             stop,
         )
     except Stopped as stopped:
         finished = cast(tuple[InversionOutcome, ...], stopped.kept or ())
-        _write_outcome(out_dir, finished, xmids, errors)
+        _write_outcome(out_dir, finished, xmids_m, errors)
         logger.info("Inversion stopped: %d of %d positions finished", len(finished), total)
         raise
 
-    _write_outcome(out_dir, outcomes, xmids, errors)
+    _write_outcome(out_dir, outcomes, xmids_m, errors)
     logger.info("%d/%d succeeded, %d failed", total - len(errors), total, len(errors))
     return list(errors.values())
 
@@ -121,21 +121,21 @@ def _run_inversion(
 def _write_outcome(
     out_dir: Path,
     outcomes: Iterable[InversionOutcome],
-    xmids: dict[str, float],
+    xmids_m: dict[str, float],
     errors: dict[str, WindowError],
 ) -> None:
     """The positions that finished, by xmid, with their status and duration: the time each one's
     chains, files and measures took in the workers."""
     results: list[dict[str, object]] = [
-        {"xmid": xmids[outcome.unit], "status": "success", "duration_s": outcome.duration}
+        {"xmid_m": xmids_m[outcome.unit], "status": "success", "duration_s": outcome.duration_s}
         if outcome.error_type is None
         else {
-            "xmid": xmids[outcome.unit],
+            "xmid_m": xmids_m[outcome.unit],
             "status": "failed",
             "duration_s": None,
             **asdict(errors[outcome.unit]),
         }
-        for outcome in sorted(outcomes, key=lambda one: xmids[one.unit])
+        for outcome in sorted(outcomes, key=lambda one: xmids_m[one.unit])
     ]
     (out_dir / "seismic_inversion_outcome.json").write_text(
         json.dumps(results, indent=2), encoding="utf-8"

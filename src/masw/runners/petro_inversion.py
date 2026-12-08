@@ -53,19 +53,19 @@ def _run_petro_inversion(
     on_progress: ProgressCallback | None,
     stop: threading.Event | None,
 ) -> list[WindowError]:
-    total = len(config.positions)
+    total = len(config.positions_m)
     logger.info(
         "Starting petro inversion: %d positions, model=%s, %d workers",
         total,
         config.model_name,
-        config.n_workers,
+        config.workers,
     )
 
     out_dir = output_folder(config.folder)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / CONFIG_FILE).write_text(config.model_dump_json(indent=2), encoding="utf-8")
 
-    xmids = {xmid_folder(config.folder, xmid).name: xmid for xmid in config.positions}
+    xmids_m = {xmid_folder(config.folder, xmid_m).name: xmid_m for xmid_m in config.positions_m}
     errors: dict[str, WindowError] = {}
     if on_progress is not None:
         on_progress(0, total, None)
@@ -74,34 +74,34 @@ def _run_petro_inversion(
         error = None
         if outcome.model is None:
             error = WindowError(
-                xmid=xmids[outcome.unit],
+                xmid_m=xmids_m[outcome.unit],
                 error_type=outcome.error_type or "Error",
                 message=outcome.message or "",
                 traceback=outcome.traceback or "",
             )
             errors[outcome.unit] = error
-            logger.error("Petro inversion failed for xmid=%.2f: %s", error.xmid, error.message)
+            logger.error("Petro inversion failed for xmid=%.2f: %s", error.xmid_m, error.message)
         else:
             # In place (sigpipe set aside all its old results): its earlier attempts forgotten,
             # the change in its history.
             window = out_dir / outcome.unit
             redone(window, "petro_inversion", outcome.aside)
             record_soils(window, config.model_name, outcome.aside)
-            logger.info("Finished xmid=%.2f", xmids[outcome.unit])
+            logger.info("Finished xmid=%.2f", xmids_m[outcome.unit])
         if on_progress is not None:
             on_progress(done, total, error)
 
     try:
         outcomes = invert_line_petro(
-            out_dir, list(xmids), config.model_name, config.n_workers, on_window, stop
+            out_dir, list(xmids_m), config.model_name, config.workers, on_window, stop
         )
     except Stopped as stopped:
         finished = cast(tuple[PetroOutcome, ...], stopped.kept or ())
-        _write_outcome(out_dir, finished, xmids, errors)
+        _write_outcome(out_dir, finished, xmids_m, errors)
         logger.info("Petro inversion stopped: %d of %d positions finished", len(finished), total)
         raise
 
-    _write_outcome(out_dir, outcomes, xmids, errors)
+    _write_outcome(out_dir, outcomes, xmids_m, errors)
     logger.info("%d/%d succeeded, %d failed", total - len(errors), total, len(errors))
     return list(errors.values())
 
@@ -109,20 +109,20 @@ def _run_petro_inversion(
 def _write_outcome(
     out_dir: Path,
     outcomes: Iterable[PetroOutcome],
-    xmids: dict[str, float],
+    xmids_m: dict[str, float],
     errors: dict[str, WindowError],
 ) -> None:
     """The positions that finished, by xmid, with their status and duration."""
     results: list[dict[str, object]] = [
-        {"xmid": xmids[outcome.unit], "status": "success", "duration_s": outcome.duration}
+        {"xmid_m": xmids_m[outcome.unit], "status": "success", "duration_s": outcome.duration_s}
         if outcome.model is not None
         else {
-            "xmid": xmids[outcome.unit],
+            "xmid_m": xmids_m[outcome.unit],
             "status": "failed",
             "duration_s": None,
             **asdict(errors[outcome.unit]),
         }
-        for outcome in sorted(outcomes, key=lambda one: xmids[one.unit])
+        for outcome in sorted(outcomes, key=lambda one: xmids_m[one.unit])
     ]
     (out_dir / "petro_inversion_outcome.json").write_text(
         json.dumps(results, indent=2), encoding="utf-8"

@@ -117,7 +117,7 @@ function clampView(zoom: View, full: View): View | null {
   return { x, y };
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+const clamp = (value: number, lo: number, hi: number) => Math.min(Math.max(value, lo), hi);
 
 function regionAt(plots: PlotRect[], x: number, y: number): { plot: PlotRect; region: Region } | null {
   for (const plot of plots) {
@@ -479,10 +479,10 @@ export function valueRange(
     const column = grid[i];
     if (!column) continue;
     for (let j = j0; j < j1; j++) {
-      const v = column[j];
-      if (v == null) continue;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
+      const value = column[j];
+      if (value == null) continue;
+      if (value < lo) lo = value;
+      if (value > hi) hi = value;
     }
   }
   return lo <= hi ? [lo, hi] : null;
@@ -533,11 +533,11 @@ export function gridTickIndices(grid: number[], lo: number, hi: number, max: num
 /** A section's position-axis ticks: at the grid positions on show, as in the
  * full view (up to 9, one decimal), or at even steps once a zoom shows fewer
  * than two of them. */
-export function positionTicks(positions: number[], x0: number, x1: number): { p: number; label: string }[] {
-  const idx = gridTickIndices(positions, x0, x1, 8);
-  if (idx.length >= 2 || idx.length === positions.length) {
-    return idx.map((k) => ({ p: positions[k], label: positions[k].toFixed(1) }));
+export function positionTicks(positionsM: number[], minPositionM: number, maxPositionM: number): { positionM: number; label: string }[] {
+  const idx = gridTickIndices(positionsM, minPositionM, maxPositionM, 8);
+  if (idx.length >= 2 || idx.length === positionsM.length) {
+    return idx.map((k) => ({ positionM: positionsM[k], label: positionsM[k].toFixed(1) }));
   }
-  const decimals = tickDecimals((x1 - x0) / 6, 1);
-  return evenTicks(x0, x1, 6).map((p) => ({ p, label: p.toFixed(decimals) }));
+  const decimals = tickDecimals((maxPositionM - minPositionM) / 6, 1);
+  return evenTicks(minPositionM, maxPositionM, 6).map((positionM) => ({ positionM, label: positionM.toFixed(decimals) }));
 }

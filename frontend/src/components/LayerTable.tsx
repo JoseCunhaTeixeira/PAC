@@ -46,20 +46,20 @@ export function LayerTable({
     const layer = layers[i];
     const middle =
       Math.round(
-        ((layer.min_thickness ?? 0) + (layer.max_thickness ?? 0)) * 5,
+        ((layer.min_thickness_m ?? 0) + (layer.max_thickness_m ?? 0)) * 5,
       ) / 10;
     set(i, {
-      fixed_thickness: layer.fixed_thickness != null ? null : middle,
+      fixed_thickness_m: layer.fixed_thickness_m != null ? null : middle,
     });
   }
 
   function fixVs(i: number) {
     const layer = layers[i];
     const middle =
-      Math.round((layer.min_shear_velocity + layer.max_shear_velocity) / 20) *
+      Math.round((layer.min_shear_velocity_m_per_s + layer.max_shear_velocity_m_per_s) / 20) *
       10;
     set(i, {
-      fixed_shear_velocity: layer.fixed_shear_velocity != null ? null : middle,
+      fixed_shear_velocity_m_per_s: layer.fixed_shear_velocity_m_per_s != null ? null : middle,
     });
   }
 
@@ -240,12 +240,12 @@ export function LayerTable({
                   <>
                     <td className="lock">
                       <FixToggle
-                        on={layer.fixed_thickness != null}
+                        on={layer.fixed_thickness_m != null}
                         what="thickness"
                         onToggle={() => fixThickness(i)}
                       />
                     </td>
-                    {layer.fixed_thickness != null ? (
+                    {layer.fixed_thickness_m != null ? (
                       <td colSpan={2}>
                         <NumberInput
                           className="layer-fixed"
@@ -253,8 +253,8 @@ export function LayerTable({
                           min={0.1}
                           unit="m"
                           step={0.1}
-                          value={layer.fixed_thickness}
-                          onChange={(v) => set(i, { fixed_thickness: v })}
+                          value={layer.fixed_thickness_m}
+                          onChange={(fixedThicknessM) => set(i, { fixed_thickness_m: fixedThicknessM })}
                         />
                       </td>
                     ) : (
@@ -264,18 +264,18 @@ export function LayerTable({
                             min={0.1}
                             unit="m"
                             step={0.1}
-                            value={layer.min_thickness ?? Number.NaN}
-                            onChange={(v) => set(i, { min_thickness: v })}
+                            value={layer.min_thickness_m ?? Number.NaN}
+                            onChange={(minThicknessM) => set(i, { min_thickness_m: minThicknessM })}
                           />
                         </td>
                         <td>
                           <NumberInput
                             min={0.1}
-                            gt={layer.min_thickness ?? Number.NaN}
+                            gt={layer.min_thickness_m ?? Number.NaN}
                             unit="m"
                             step={0.1}
-                            value={layer.max_thickness ?? Number.NaN}
-                            onChange={(v) => set(i, { max_thickness: v })}
+                            value={layer.max_thickness_m ?? Number.NaN}
+                            onChange={(maxThicknessM) => set(i, { max_thickness_m: maxThicknessM })}
                           />
                         </td>
                       </>
@@ -284,12 +284,12 @@ export function LayerTable({
                 )}
                 <td className="lock">
                   <FixToggle
-                    on={layer.fixed_shear_velocity != null}
+                    on={layer.fixed_shear_velocity_m_per_s != null}
                     what="Vs"
                     onToggle={() => fixVs(i)}
                   />
                 </td>
-                {layer.fixed_shear_velocity != null ? (
+                {layer.fixed_shear_velocity_m_per_s != null ? (
                   <td colSpan={2}>
                     <NumberInput
                       className="layer-fixed"
@@ -297,8 +297,8 @@ export function LayerTable({
                       min={10}
                       unit="m/s"
                       step={10}
-                      value={layer.fixed_shear_velocity}
-                      onChange={(v) => set(i, { fixed_shear_velocity: v })}
+                      value={layer.fixed_shear_velocity_m_per_s}
+                      onChange={(fixedShearVelocityMPerS) => set(i, { fixed_shear_velocity_m_per_s: fixedShearVelocityMPerS })}
                     />
                   </td>
                 ) : (
@@ -308,18 +308,18 @@ export function LayerTable({
                         min={10}
                         unit="m/s"
                         step={10}
-                        value={layer.min_shear_velocity}
-                        onChange={(v) => set(i, { min_shear_velocity: v })}
+                        value={layer.min_shear_velocity_m_per_s}
+                        onChange={(minShearVelocityMPerS) => set(i, { min_shear_velocity_m_per_s: minShearVelocityMPerS })}
                       />
                     </td>
                     <td>
                       <NumberInput
                         min={10}
-                        gt={layer.min_shear_velocity}
+                        gt={layer.min_shear_velocity_m_per_s}
                         unit="m/s"
                         step={10}
-                        value={layer.max_shear_velocity}
-                        onChange={(v) => set(i, { max_shear_velocity: v })}
+                        value={layer.max_shear_velocity_m_per_s}
+                        onChange={(maxShearVelocityMPerS) => set(i, { max_shear_velocity_m_per_s: maxShearVelocityMPerS })}
                       />
                     </td>
                   </>

@@ -50,7 +50,7 @@ const EMPTY: Form = { way: null, api: null, model: "", baseUrl: "", context: "" 
 // A connection test (POST /agent/settings/test): one short call.
 interface Tested {
   ok: boolean;
-  seconds: number | null;
+  duration_s: number | null;
   error: string | null;
 }
 
@@ -135,7 +135,7 @@ function SettingsForm({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [left, setLeft] = useState(TEST_S);
+  const [leftS, setLeftS] = useState(TEST_S);
   const [tested, setTested] = useState<Tested | null>(null);
 
   useEffect(() => {
@@ -161,7 +161,7 @@ function SettingsForm({
   // The test's countdown, a second at a time while it runs.
   useEffect(() => {
     if (!testing) return;
-    const timer = window.setInterval(() => setLeft((seconds) => Math.max(0, seconds - 1)), 1000);
+    const timer = window.setInterval(() => setLeftS((previousLeftS) => Math.max(0, previousLeftS - 1)), 1000);
     return () => window.clearInterval(timer);
   }, [testing]);
 
@@ -206,7 +206,7 @@ function SettingsForm({
 
   async function test() {
     setTested(null);
-    setLeft(TEST_S);
+    setLeftS(TEST_S);
     setTesting(true);
     try {
       const res = await fetch(`${API}/agent/settings/test`, {
@@ -217,7 +217,7 @@ function SettingsForm({
       if (!res.ok) throw new Error(await detail(res));
       setTested((await res.json()) as Tested);
     } catch (err) {
-      setTested({ ok: false, seconds: null, error: message(err) });
+      setTested({ ok: false, duration_s: null, error: message(err) });
     } finally {
       setTesting(false);
     }
@@ -349,11 +349,11 @@ function SettingsForm({
       <footer className="settings-foot">
         <div className="settings-test">
           <button type="button" className="secondary" onClick={() => void test()} disabled={testing || !reachable}>
-            {testing ? `Testing… ${left} s` : "Test the connection"}
+            {testing ? `Testing… ${leftS} s` : "Test the connection"}
           </button>
           {tested && (
             <span className={tested.ok ? "settings-tested ok" : "settings-tested bad"} role="status">
-              {tested.ok ? `Connected: the model answered in ${tested.seconds ?? "?"} s.` : tested.error}
+              {tested.ok ? `Connected: the model answered in ${tested.duration_s ?? "?"} s.` : tested.error}
             </span>
           )}
         </div>

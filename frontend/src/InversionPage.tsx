@@ -71,7 +71,7 @@ type Update<T> = T | ((previous: T) => T);
 // A run's modes to invert and its positions, as the page keeps them.
 interface Selection {
   modes?: number[];
-  positions?: number[];
+  positionsM?: number[];
 }
 
 // The prior of each layering, the one shown, and the chains' effort, as the page keeps them: the
@@ -85,7 +85,7 @@ interface InversionSettings {
 
 // Kept under a name of its own since the settings are sigpipe's objects: the earlier ones are
 // left unread.
-const SETTINGS_KEY = "pac.inversion.settings.3";
+const SETTINGS_KEY = "pac.inversion.settings.4";
 const DROP_TIP =
   "How much slower a layer may be than the one above\n0: Vs only increases with depth";
 const RATIO_TIP = "Vp over Vs in every layer";
@@ -115,20 +115,20 @@ export default function InversionPage() {
       cancelled = true;
     };
   }, [setFolder]);
-  const [xmids, setXmids] = useState<number[]>([]);
+  const [xmidsM, setXmidsM] = useState<number[]>([]);
   const [modeCounts, setModeCounts] = useState<ModeCount[]>([]);
   const [positionPicks, setPositionPicks] = useState<
-    { xmid: number; modes: number[] }[]
+    { xmid_m: number; modes: number[] }[]
   >([]);
   // Each run's modes and positions, kept when the page is left: every mode, to begin with.
   const [selections, setSelections] = useStoredState<Record<string, Selection>>(
-    "pac.inversion.selections",
+    "pac.inversion.selections@2",
     {},
   );
   const allModes = modeCounts.map(({ mode }) => mode);
   const selectedModes = selections[folder]?.modes ?? allModes;
   const selectedPositions: Record<number, boolean> = Object.fromEntries(
-    (selections[folder]?.positions ?? []).map((xmid) => [xmid, true]),
+    (selections[folder]?.positionsM ?? []).map((xmidM) => [xmidM, true]),
   );
   const setSelectedModes = (update: Update<number[]>) =>
     setSelections((all) => {
@@ -144,13 +144,13 @@ export default function InversionPage() {
   const setSelectedPositions = (update: Update<Record<number, boolean>>) =>
     setSelections((all) => {
       const previous = Object.fromEntries(
-        (all[folder]?.positions ?? []).map((xmid) => [xmid, true]),
+        (all[folder]?.positionsM ?? []).map((xmidM) => [xmidM, true]),
       );
       const next = typeof update === "function" ? update(previous) : update;
-      const positions = Object.keys(next)
+      const positionsM = Object.keys(next)
         .map(Number)
-        .filter((xmid) => next[xmid]);
-      return { ...all, [folder]: { ...all[folder], positions } };
+        .filter((xmidM) => next[xmidM]);
+      return { ...all, [folder]: { ...all[folder], positionsM } };
     });
 
   // The settings, kept when the page is left (a field left empty, NaN, kept as it is shown);
@@ -204,7 +204,7 @@ export default function InversionPage() {
     runs,
   );
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
-  const { receivers, loading: receiversLoading } = useReceivers(folder);
+  const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
   const nCpus = navigator.hardwareConcurrency || 1;
 
   useEffect(() => {
@@ -232,7 +232,7 @@ export default function InversionPage() {
     Promise.resolve().then(() => setLoadingModes(true));
     fetch(`${API}/xmids/${encodeURIComponent(folderName)}`)
       .then((res) => json<number[]>(res))
-      .then(setXmids)
+      .then(setXmidsM)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
       );
@@ -246,7 +246,7 @@ export default function InversionPage() {
     fetch(
       `${API}/dispersion_picks_by_position/${encodeURIComponent(folderName)}`,
     )
-      .then((res) => json<{ xmid: number; modes: number[] }[]>(res))
+      .then((res) => json<{ xmid_m: number; modes: number[] }[]>(res))
       .then(setPositionPicks)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
@@ -255,7 +255,7 @@ export default function InversionPage() {
 
   useEffect(() => {
     Promise.resolve().then(() => {
-      setXmids([]);
+      setXmidsM([]);
       setModeCounts([]);
       setPositionPicks([]);
       setError(null);
@@ -271,36 +271,36 @@ export default function InversionPage() {
     );
   }
 
-  const eligible = xmids.filter((xmid) => {
-    const picks = positionPicks.find((one) => one.xmid === xmid);
+  const eligible = xmidsM.filter((xmidM) => {
+    const picks = positionPicks.find((one) => one.xmid_m === xmidM);
     return !!picks && picks.modes.some((mode) => selectedModes.includes(mode));
   });
-  const selectedXmids = eligible.filter((xmid) => selectedPositions[xmid]);
+  const selectedXmidsM = eligible.filter((xmidM) => selectedPositions[xmidM]);
   // Every window's chains share the workers, each on whichever is free (the layers given run a
   // window's chains together, as one): no more workers than chains to run.
   const chainsEach = layering === "free" ? (sampling?.chain_count ?? 0) : 1;
   const maxWorkers =
-    selectedXmids.length > 0 && chainsEach > 0
-      ? Math.min(nCpus, selectedXmids.length * chainsEach)
+    selectedXmidsM.length > 0 && chainsEach > 0
+      ? Math.min(nCpus, selectedXmidsM.length * chainsEach)
       : nCpus;
   // Fewer chains than workers: as many workers, for good (more chains later do not raise them).
   if (nWorkers > maxWorkers) setNWorkers(maxWorkers);
-  const cells: RailCell[] = xmids.map((xmid) => {
-    const picks = positionPicks.find((one) => one.xmid === xmid);
-    const can = eligible.includes(xmid);
-    const state = states.get(xmidKey(xmid));
+  const cells: RailCell[] = xmidsM.map((xmidM) => {
+    const picks = positionPicks.find((one) => one.xmid_m === xmidM);
+    const can = eligible.includes(xmidM);
+    const state = states.get(xmidKey(xmidM));
     const measured = judged(state);
     const lines = !can
-      ? [`xmid ${num(xmid, 4)} m`, "No curve of the modes chosen"]
+      ? [`xmid ${num(xmidM, 4)} m`, "No curve of the modes chosen"]
       : state && measured
         ? state.hover
         : [
-            `xmid ${num(xmid, 4)} m`,
+            `xmid ${num(xmidM, 4)} m`,
             picks?.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ") ?? "",
             "Not inverted",
           ];
     return {
-      xmid,
+      xmidM,
       tone: !can ? "off" : (measured ?? "none"),
       title: lines.join("\n"),
     };
@@ -309,31 +309,31 @@ export default function InversionPage() {
 
   const config = {
     folder,
-    positions: selectedXmids,
+    positions_m: selectedXmidsM,
     modes: selectedModes,
     prior:
       layering === "free" && free
         ? {
             ...free,
             // A bound left empty is none: the curves set it.
-            min_shear_velocity: bound(free.min_shear_velocity),
-            max_shear_velocity: bound(free.max_shear_velocity),
-            max_depth: bound(free.max_depth),
+            min_shear_velocity_m_per_s: bound(free.min_shear_velocity_m_per_s),
+            max_shear_velocity_m_per_s: bound(free.max_shear_velocity_m_per_s),
+            max_depth_m: bound(free.max_depth_m),
           }
         : fixed,
     sampling,
-    n_workers: nWorkers,
+    workers: nWorkers,
   };
 
   const missing: string[] = [];
   if (!defaults || !settings) missing.push("the defaults (loading)");
   if (selectedModes.length === 0) missing.push("a mode");
-  if (selectedXmids.length === 0) missing.push("a window");
+  if (selectedXmidsM.length === 0) missing.push("a window");
   const fixedCount = (fixed?.layers ?? []).reduce(
     (count, layer) =>
       count +
-      Number(layer.fixed_shear_velocity != null) +
-      Number(layer.fixed_thickness != null),
+      Number(layer.fixed_shear_velocity_m_per_s != null) +
+      Number(layer.fixed_thickness_m != null),
     0,
   );
   if (
@@ -359,14 +359,14 @@ export default function InversionPage() {
         label="Vs drop"
         unit="%"
         value={
-          Math.round((prior?.max_shear_velocity_drop ?? Number.NaN) * 10_000) /
+          Math.round((prior?.max_shear_velocity_drop_fraction ?? Number.NaN) * 10_000) /
           100
         }
         min={0}
         max={100}
         step={5}
         title={DROP_TIP}
-        onChange={(value) => setRules({ max_shear_velocity_drop: value / 100 })}
+        onChange={(value) => setRules({ max_shear_velocity_drop_fraction: value / 100 })}
       />
       <NumberField
         label="Vp/Vs"
@@ -433,7 +433,7 @@ export default function InversionPage() {
               </div>
               <div className="rail-head">
                 <span className="muted">
-                  <b>{selectedXmids.length}</b> of {eligible.length} windows
+                  <b>{selectedXmidsM.length}</b> of {eligible.length} windows
                 </span>
                 <span className="rail-actions">
                   <button
@@ -442,7 +442,7 @@ export default function InversionPage() {
                     onClick={() =>
                       setSelectedPositions(
                         Object.fromEntries(
-                          eligible.map((xmid) => [xmid, true]),
+                          eligible.map((xmidM) => [xmidM, true]),
                         ),
                       )
                     }
@@ -461,12 +461,12 @@ export default function InversionPage() {
               {!statesLoading && !receiversLoading && (
                 <PositionRail
                   cells={cells}
-                  receivers={receivers}
-                  isActive={(xmid) =>
-                    !!selectedPositions[xmid] && eligible.includes(xmid)
+                  receiverPositionsM={receiverPositionsM}
+                  isActive={(xmidM) =>
+                    !!selectedPositions[xmidM] && eligible.includes(xmidM)
                   }
-                  onPaint={(xmid, on) =>
-                    setSelectedPositions((prev) => ({ ...prev, [xmid]: on }))
+                  onPaint={(xmidM, on) =>
+                    setSelectedPositions((prev) => ({ ...prev, [xmidM]: on }))
                   }
                 />
               )}
@@ -525,39 +525,39 @@ export default function InversionPage() {
                   <NumberField
                     label="Vs from"
                     unit="m/s"
-                    value={free.min_shear_velocity ?? Number.NaN}
+                    value={free.min_shear_velocity_m_per_s ?? Number.NaN}
                     optional="auto"
                     min={1}
                     step={10}
                     title={
                       "Lowest Vs of any layer\nEmpty: half the slowest pick"
                     }
-                    onChange={(value) => setFree({ min_shear_velocity: value })}
+                    onChange={(value) => setFree({ min_shear_velocity_m_per_s: value })}
                   />
                   <NumberField
                     label="Vs to"
                     unit="m/s"
-                    value={free.max_shear_velocity ?? Number.NaN}
+                    value={free.max_shear_velocity_m_per_s ?? Number.NaN}
                     optional="auto"
                     min={1}
-                    gt={free.min_shear_velocity ?? Number.NaN}
+                    gt={free.min_shear_velocity_m_per_s ?? Number.NaN}
                     step={10}
                     title={
                       "Highest Vs of any layer\nEmpty: 3 × the fastest pick"
                     }
-                    onChange={(value) => setFree({ max_shear_velocity: value })}
+                    onChange={(value) => setFree({ max_shear_velocity_m_per_s: value })}
                   />
                   <NumberField
                     label="Deepest interface"
                     unit="m"
-                    value={free.max_depth ?? Number.NaN}
+                    value={free.max_depth_m ?? Number.NaN}
                     optional="auto"
                     min={0.1}
                     step={0.5}
                     title={
                       "Deepest top of the half-space\nEmpty: half the longest wavelength picked"
                     }
-                    onChange={(value) => setFree({ max_depth: value })}
+                    onChange={(value) => setFree({ max_depth_m: value })}
                   />
                   <NumberField
                     label="Max layers"
@@ -635,8 +635,8 @@ export default function InversionPage() {
             summary={
               <>
                 <span>
-                  <b>{selectedXmids.length}</b>{" "}
-                  {selectedXmids.length === 1 ? "window" : "windows"} to invert
+                  <b>{selectedXmidsM.length}</b>{" "}
+                  {selectedXmidsM.length === 1 ? "window" : "windows"} to invert
                 </span>
                 <WorkersField
                   workers={nWorkers}

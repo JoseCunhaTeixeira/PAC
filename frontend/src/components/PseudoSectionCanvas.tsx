@@ -22,11 +22,11 @@ import { modeName, WAVE_TYPE, type WaveType } from "./modes";
 export interface PseudoSection {
   wave_type: WaveType;
   mode: number;
-  positions: number[];
-  frequencies: number[];
-  phase_velocities_by_frequency: (number | null)[][];
-  wavelengths: number[];
-  phase_velocities_by_wavelength: (number | null)[][];
+  positions_m: number[];
+  frequencies_hz: number[];
+  phase_velocities_by_frequency_m_per_s: (number | null)[][];
+  wavelengths_m: number[];
+  phase_velocities_by_wavelength_m_per_s: (number | null)[][];
 }
 
 const ML = 60, MR = 120, MT = 16, MB = 40;
@@ -71,7 +71,7 @@ export function PseudoSectionCanvas({
   // A position to mark down the section (the selected window), and what a click on a column
   // (not a zoom's drag) selects: its position.
   marker?: number;
-  onPick?: (position: number) => void;
+  onPick?: (positionM: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -87,13 +87,13 @@ export function PseudoSectionCanvas({
 
   // The full view. Wavelengths run down like depths, frequencies up; a
   // switch between the two starts from the full view again.
-  const xFirst = section.positions[0];
-  const xExtent = section.positions[section.positions.length - 1] - xFirst || 1;
-  const yAxisGrid = mode === "frequency" ? section.frequencies : section.wavelengths;
-  const yFirst = yAxisGrid[0];
-  const yExtent = yAxisGrid[yAxisGrid.length - 1] - yFirst || 1;
+  const firstPositionM = section.positions_m[0];
+  const positionExtentM = section.positions_m[section.positions_m.length - 1] - firstPositionM || 1;
+  const fullAxisValues = mode === "frequency" ? section.frequencies_hz : section.wavelengths_m;
+  const firstAxisValue = fullAxisValues[0];
+  const axisExtent = fullAxisValues[fullAxisValues.length - 1] - firstAxisValue || 1;
   const zoom = useZoom({
-    extent: { x: [xFirst, xFirst + xExtent], y: [yFirst, yFirst + yExtent] },
+    extent: { x: [firstPositionM, firstPositionM + positionExtentM], y: [firstAxisValue, firstAxisValue + axisExtent] },
     plots: [{ left: ML, top: MT, width: PLOT_W, height: PLOT_H, xAxis: MB, yAxis: ML }],
     width: TOTAL_W,
     height: TOTAL_H,
@@ -102,8 +102,8 @@ export function PseudoSectionCanvas({
     canvas: canvasRef,
   });
   // The positions and frequencies (or wavelengths) on show.
-  const [x0, x1] = zoom.view.x;
-  const [y0, y1] = zoom.view.y;
+  const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
+  const [viewMinAxisValue, viewMaxAxisValue] = zoom.view.y;
 
   const hover = useMemo(() => {
     if (!hoverPos) return null;
@@ -114,30 +114,30 @@ export function PseudoSectionCanvas({
       return null;
     }
 
-    const yGrid = mode === "frequency" ? section.frequencies : section.wavelengths;
-    const velocities = mode === "frequency" ? section.phase_velocities_by_frequency : section.phase_velocities_by_wavelength;
+    const axisValues = mode === "frequency" ? section.frequencies_hz : section.wavelengths_m;
+    const velocitiesMPerS = mode === "frequency" ? section.phase_velocities_by_frequency_m_per_s : section.phase_velocities_by_wavelength_m_per_s;
     const yUnit = mode === "frequency" ? "Hz" : "m";
     const invertY = mode === "wavelength";
-    const positions = section.positions;
+    const positionsM = section.positions_m;
 
-    const position = x0 + ((hoverPos.x - ML) / PLOT_W) * (x1 - x0);
+    const positionM = viewMinPositionM + ((hoverPos.x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
     const yValue = invertY
-      ? y0 + ((hoverPos.y - MT) / PLOT_H) * (y1 - y0)
-      : y0 + ((MT + PLOT_H - hoverPos.y) / PLOT_H) * (y1 - y0);
+      ? viewMinAxisValue + ((hoverPos.y - MT) / PLOT_H) * (viewMaxAxisValue - viewMinAxisValue)
+      : viewMinAxisValue + ((MT + PLOT_H - hoverPos.y) / PLOT_H) * (viewMaxAxisValue - viewMinAxisValue);
 
-    const posIdx = nearestIndex(positions, position);
-    const yIdx = nearestIndex(yGrid, yValue);
-    const value = velocities[posIdx]?.[yIdx] ?? null;
+    const posIdx = nearestIndex(positionsM, positionM);
+    const yIdx = nearestIndex(axisValues, yValue);
+    const value = velocitiesMPerS[posIdx]?.[yIdx] ?? null;
 
     return {
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positions[posIdx].toFixed(2)} m`,
-        values: `${yGrid[yIdx].toFixed(2)} ${yUnit}; ${value === null ? "—" : value.toFixed(1)} m/s`,
+        title: `xmid ${positionsM[posIdx].toFixed(2)} m`,
+        values: `${axisValues[yIdx].toFixed(2)} ${yUnit}; ${value === null ? "—" : value.toFixed(1)} m/s`,
       },
     };
-  }, [hoverPos, section, mode, scale, PLOT_H, PLOT_W, x0, x1, y0, y1]);
+  }, [hoverPos, section, mode, scale, PLOT_H, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -153,58 +153,58 @@ export function PseudoSectionCanvas({
     ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
     ctx.clearRect(0, 0, TOTAL_W, TOTAL_H);
 
-    const yGrid = mode === "frequency" ? section.frequencies : section.wavelengths;
-    const velocities = mode === "frequency" ? section.phase_velocities_by_frequency : section.phase_velocities_by_wavelength;
+    const axisValues = mode === "frequency" ? section.frequencies_hz : section.wavelengths_m;
+    const velocitiesMPerS = mode === "frequency" ? section.phase_velocities_by_frequency_m_per_s : section.phase_velocities_by_wavelength_m_per_s;
     const yLabel = mode === "frequency" ? "Frequency (Hz)" : "Wavelength (m)";
-    const positions = section.positions;
-    const np = positions.length;
-    const ny = yGrid.length;
+    const positionsM = section.positions_m;
+    const positionCount = positionsM.length;
+    const rowCount = axisValues.length;
 
     // Wavelength roughly tracks depth sensitivity, so unlike frequency it is
     // plotted like a depth axis: smaller (shallower) at the top, larger
     // (deeper) at the bottom — the reverse of the frequency orientation.
     const invertY = mode === "wavelength";
-    const yMin = yGrid[0];
-    const yMax = yGrid[yGrid.length - 1];
-    const ySpan = yMax - yMin || 1;
+    const minAxisValue = axisValues[0];
+    const maxAxisValue = axisValues[axisValues.length - 1];
+    const axisSpan = maxAxisValue - minAxisValue || 1;
     const yOf = (y: number) =>
       invertY
-        ? MT + ((y - y0) / (y1 - y0)) * PLOT_H
-        : MT + PLOT_H - ((y - y0) / (y1 - y0)) * PLOT_H;
+        ? MT + ((y - viewMinAxisValue) / (viewMaxAxisValue - viewMinAxisValue)) * PLOT_H
+        : MT + PLOT_H - ((y - viewMinAxisValue) / (viewMaxAxisValue - viewMinAxisValue)) * PLOT_H;
 
     // Plot exactly between min(position) and max(position)
-    const xMin = positions[0];
-    const xMax = positions[np - 1];
+    const minPositionM = positionsM[0];
+    const maxPositionM = positionsM[positionCount - 1];
 
-    const xOf = (p: number) =>
-      ML + ((p - x0) / (x1 - x0)) * PLOT_W;
+    const xOf = (positionM: number) =>
+      ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
 
     // Midpoint boundaries, clipped to plot limits
-    const columnEdges: number[] = new Array(np + 1);
+    const columnEdges: number[] = new Array(positionCount + 1);
 
-    columnEdges[0] = xMin;
-    columnEdges[np] = xMax;
+    columnEdges[0] = minPositionM;
+    columnEdges[positionCount] = maxPositionM;
 
-    for (let i = 1; i < np; i++) {
-      columnEdges[i] = (positions[i - 1] + positions[i]) / 2;
+    for (let i = 1; i < positionCount; i++) {
+      columnEdges[i] = (positionsM[i - 1] + positionsM[i]) / 2;
     }
 
     // Only the cells on show: a column's rows run from rowTop at the top of
     // the plot to rowBottom, and the plot's edges clip those they cut through.
-    const [i0, i1] = visibleColumns(columnEdges, x0, x1);
-    const rowTop = invertY ? yMin : yMin + ySpan;
-    const rowBottom = invertY ? yMin + ySpan : yMin;
-    const [k0, k1] = visibleCells(ny, rowTop, rowBottom, y0, y1);
-    const yTop = yOf(rowTop + (k0 / ny) * (rowBottom - rowTop));
-    const yBottom = yOf(rowTop + (k1 / ny) * (rowBottom - rowTop));
+    const [i0, i1] = visibleColumns(columnEdges, viewMinPositionM, viewMaxPositionM);
+    const rowTop = invertY ? minAxisValue : minAxisValue + axisSpan;
+    const rowBottom = invertY ? minAxisValue + axisSpan : minAxisValue;
+    const [k0, k1] = visibleCells(rowCount, rowTop, rowBottom, viewMinAxisValue, viewMaxAxisValue);
+    const yTop = yOf(rowTop + (k0 / rowCount) * (rowBottom - rowTop));
+    const yBottom = yOf(rowTop + (k1 / rowCount) * (rowBottom - rowTop));
 
     // The colour scale spans the values on show: all of them in the full
     // view, those in the window when zoomed. The image's rows are the data's
     // entries top down for wavelengths, bottom up for frequencies.
-    const [j0, j1] = invertY ? [k0, k1] : [ny - k1, ny - k0];
-    const [vMin, vMax] =
-      valueRange(velocities, i0, i1, j0, j1) || valueRange(velocities, 0, np, 0, ny) || [0, 1];
-    const vSpan = vMax - vMin || 1;
+    const [j0, j1] = invertY ? [k0, k1] : [rowCount - k1, rowCount - k0];
+    const [minVelocityMPerS, maxVelocityMPerS] =
+      valueRange(velocitiesMPerS, i0, i1, j0, j1) || valueRange(velocitiesMPerS, 0, positionCount, 0, rowCount) || [0, 1];
+    const velocitySpanMPerS = maxVelocityMPerS - minVelocityMPerS || 1;
 
     ctx.save();
     ctx.beginPath();
@@ -217,24 +217,24 @@ export function PseudoSectionCanvas({
 
       const off = document.createElement("canvas");
       off.width = 1;
-      off.height = ny;
+      off.height = rowCount;
 
       const octx = off.getContext("2d");
       if (!octx) continue;
 
-      const imgData = octx.createImageData(1, ny);
+      const imgData = octx.createImageData(1, rowCount);
 
-      for (let j = 0; j < ny; j++) {
-        const v = velocities[i][j];
-        const y = invertY ? j : ny - 1 - j;
+      for (let j = 0; j < rowCount; j++) {
+        const velocityMPerS = velocitiesMPerS[i][j];
+        const y = invertY ? j : rowCount - 1 - j;
         const idx = y * 4;
 
-        if (v === null) {
+        if (velocityMPerS === null) {
           imgData.data[idx + 3] = 0;
           continue;
         }
 
-        const [r, g, b] = cividis((v - vMin) / vSpan);
+        const [r, g, b] = cividis((velocityMPerS - minVelocityMPerS) / velocitySpanMPerS);
 
         imgData.data[idx] = r;
         imgData.data[idx + 1] = g;
@@ -257,7 +257,7 @@ export function PseudoSectionCanvas({
       );
     }
     ctx.restore();
-    if (marker !== undefined && marker >= x0 && marker <= x1) drawMarker(ctx, xOf(marker), MT, MT + PLOT_H);
+    if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) drawMarker(ctx, xOf(marker), MT, MT + PLOT_H);
 
     // axes
     ctx.strokeStyle = palette.axis;
@@ -269,8 +269,8 @@ export function PseudoSectionCanvas({
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     const nyTicks = 6;
-    const yDecimals = tickDecimals((y1 - y0) / nyTicks, 1);
-    for (const y of evenTicks(y0, y1, nyTicks)) {
+    const yDecimals = tickDecimals((viewMaxAxisValue - viewMinAxisValue) / nyTicks, 1);
+    for (const y of evenTicks(viewMinAxisValue, viewMaxAxisValue, nyTicks)) {
       const py = yOf(y);
       ctx.beginPath();
       ctx.moveTo(ML - 4, py);
@@ -281,8 +281,8 @@ export function PseudoSectionCanvas({
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    for (const { p, label } of positionTicks(positions, x0, x1)) {
-      const x = xOf(p);
+    for (const { positionM, label } of positionTicks(positionsM, viewMinPositionM, viewMaxPositionM)) {
+      const x = xOf(positionM);
       ctx.beginPath();
       ctx.moveTo(x, MT + PLOT_H);
       ctx.lineTo(x, MT + PLOT_H + 4);
@@ -322,9 +322,9 @@ export function PseudoSectionCanvas({
     ctx.textBaseline = "middle";
     const nLegendTicks = 4;
     for (let i = 0; i <= nLegendTicks; i++) {
-      const v = vMin + (i / nLegendTicks) * vSpan;
+      const legendVelocityMPerS = minVelocityMPerS + (i / nLegendTicks) * velocitySpanMPerS;
       const py = MT + PLOT_H - (i / nLegendTicks) * PLOT_H;
-      ctx.fillText(v.toFixed(0), legendX + legendW + 6, py);
+      ctx.fillText(legendVelocityMPerS.toFixed(0), legendX + legendW + 6, py);
     }
 
     ctx.fillStyle = palette.title;
@@ -342,7 +342,7 @@ export function PseudoSectionCanvas({
     ctx.textAlign = "center";
     ctx.fillText("Phase velocity (m/s)", 0, 0);
     ctx.restore();
-  }, [section, mode, PLOT_H, TOTAL_H, TOTAL_W, PLOT_W, palette, scale, x0, x1, y0, y1, marker]);
+  }, [section, mode, PLOT_H, TOTAL_H, TOTAL_W, PLOT_W, palette, scale, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue, marker]);
 
   const click = useClick(
     TOTAL_W,
@@ -350,8 +350,8 @@ export function PseudoSectionCanvas({
     onPick &&
       ((x, y) => {
         if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return;
-        const positions = section.positions;
-        onPick(positions[nearestIndex(positions, x0 + ((x - ML) / PLOT_W) * (x1 - x0))]);
+        const positionsM = section.positions_m;
+        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
       }),
     zoom.onMouseDown,
   );

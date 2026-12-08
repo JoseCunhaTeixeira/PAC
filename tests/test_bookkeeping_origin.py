@@ -33,8 +33,8 @@ def _picked(window: Path, modes: tuple[int, ...]) -> None:
     """Window folder `window` given a curve of each of `modes`, as its picks."""
     curves = tuple(
         DispersionCurve(
-            frequencies=np.array([10.0, 20.0]),
-            velocities=np.array([300.0, 250.0]),
+            frequencies_hz=np.array([10.0, 20.0]),
+            velocities_m_per_s=np.array([300.0, 250.0]),
             wave_type="rayleigh",
             velocity_type="phase",
             mode=mode,

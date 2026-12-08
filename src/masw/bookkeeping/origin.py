@@ -45,10 +45,13 @@ def mark_edited(window: Path, *, wave_type: WaveType, mode: int) -> None:
 
 def mark_auto(window: Path, *, wave_type: WaveType, modes: Iterable[int]) -> None:
     """Record that an automatic picker picked `wave_type` waves' `modes` in window folder
-    `window`, now, the other modes' times kept."""
+    `window`, now, the other modes' instants kept."""
     now = datetime.now(UTC).isoformat()
-    times = {**_autos(window, wave_type), **{mode_name(wave_type, mode): now for mode in modes}}
-    write_atomic(window / AUTO_FILE, json.dumps({"picked_at": now, "modes": times}))
+    picked_at_by_mode = {
+        **_autos(window, wave_type),
+        **{mode_name(wave_type, mode): now for mode in modes},
+    }
+    write_atomic(window / AUTO_FILE, json.dumps({"picked_at": now, "modes": picked_at_by_mode}))
 
 
 def edited_at(window: Path, *, wave_type: WaveType, mode: int) -> datetime | None:

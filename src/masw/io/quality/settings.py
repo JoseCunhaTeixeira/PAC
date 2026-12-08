@@ -62,21 +62,23 @@ def step_words(key: str, pipelines: tuple[Pipeline, ...]) -> tuple[str, tuple[st
 def shots_used(windowing: Windowing) -> str:
     """The shots a window stacks, by their distance from its middle: from the settings' nearest
     to their farthest."""
-    near, high = windowing.min_distance, windowing.max_distance
-    low = near if near is not None and near > 0 else None
-    if low is None:
-        return "any distance" if high is None else f"up to {number(high, 4)} m"
-    return f"beyond {number(low, 4)} m" if high is None else span(low, high, "m", 4)
+    min_distance_m, max_distance_m = windowing.min_distance_m, windowing.max_distance_m
+    beyond_m = min_distance_m if min_distance_m is not None and min_distance_m > 0 else None
+    if beyond_m is None:
+        return "any distance" if max_distance_m is None else f"up to {number(max_distance_m, 4)} m"
+    if max_distance_m is None:
+        return f"beyond {number(beyond_m, 4)} m"
+    return span(beyond_m, max_distance_m, "m", 4)
 
 
 def trigger_delay(values: Mapping[str, Any]) -> str:
     """A Shift's delay in the card's words, "delay 2.6 ms"; "" without one."""
-    trigger_time = values.get("trigger_time")
-    if not isinstance(trigger_time, int | float):
+    trigger_time_s = values.get("trigger_time_s")
+    if not isinstance(trigger_time_s, int | float):
         return ""
-    if 0 < trigger_time < 1:
-        return f"delay {number(trigger_time * 1_000)} ms"
-    return f"delay {number(trigger_time)} s"
+    if 0 < trigger_time_s < 1:
+        return f"delay {number(trigger_time_s * 1_000)} ms"
+    return f"delay {number(trigger_time_s)} s"
 
 
 def _range(low: object, high: object, unit: str) -> str:
@@ -129,35 +131,39 @@ def _ranges(values: Mapping[str, Any], *ends: tuple[str, str, str]) -> list[str]
 
 def _mute(values: Mapping[str, Any]) -> list[str]:
     return _ranges(
-        values, ("min_velocity", "max_velocity", "m/s"), ("min_time", "max_time", "s")
+        values,
+        ("min_velocity_m_per_s", "max_velocity_m_per_s", "m/s"),
+        ("min_time_s", "max_time_s", "s"),
     ) or _method(values)
 
 
 def _filter(values: Mapping[str, Any]) -> list[str]:
-    return _ranges(values, ("min_frequency", "max_frequency", "Hz")) or _method(values)
+    return _ranges(values, ("min_frequency_hz", "max_frequency_hz", "Hz")) or _method(values)
 
 
 def _slicing(values: Mapping[str, Any]) -> list[str]:
     return [
-        *_given(values, "segment_duration", "{} s"),
-        *_given(values, "segment_step", "every {} s"),
+        *_given(values, "segment_duration_s", "{} s"),
+        *_given(values, "segment_step_s", "every {} s"),
     ]
 
 
 def _selection(values: Mapping[str, Any]) -> list[str]:
     return [
         *(_given(values, "threshold", "threshold {}") or _method(values)),
-        *_ranges(values, ("min_velocity", "max_velocity", "m/s")),
+        *_ranges(values, ("min_velocity_m_per_s", "max_velocity_m_per_s", "m/s")),
     ]
 
 
 def _whitening(values: Mapping[str, Any]) -> list[str]:
-    return [*_method(values), *_ranges(values, ("min_frequency", "max_frequency", "Hz"))]
+    return [*_method(values), *_ranges(values, ("min_frequency_hz", "max_frequency_hz", "Hz"))]
 
 
 def _dispersion(values: Mapping[str, Any]) -> list[str]:
     return _ranges(
-        values, ("min_frequency", "max_frequency", "Hz"), ("min_velocity", "max_velocity", "m/s")
+        values,
+        ("min_frequency_hz", "max_frequency_hz", "Hz"),
+        ("min_velocity_m_per_s", "max_velocity_m_per_s", "m/s"),
     )
 
 

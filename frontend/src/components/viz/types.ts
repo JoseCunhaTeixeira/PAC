@@ -21,7 +21,7 @@ export interface RunEntry {
   mode: string | null;
   windows: number;
   /** Receivers per window; null: not said (the older layout). */
-  window_length: number | null;
+  window_receiver_count: number | null;
 }
 
 export interface ProfileRuns {
@@ -47,9 +47,9 @@ export interface StageCount {
 
 export interface LineWindow {
   key: string;
-  xmid: number;
-  first: number;
-  last: number;
+  xmid_m: number;
+  first_x_m: number;
+  last_x_m: number;
 }
 
 export interface RunCard {
@@ -66,18 +66,18 @@ export interface RunCard {
   // line's products not saved since its windows changed, in words: the Measure job saves them.
   unmeasured: number;
   unsaved: string[];
-  receivers: number[];
-  sources: Record<string, number>;
+  receiver_positions_m: number[];
+  source_positions_m: Record<string, number>;
   windows: LineWindow[];
   // The shots a window stacks: from, to this far from its middle (to null: any distance).
-  reach: [number, number | null] | null;
+  reach_m: [number, number | null] | null;
 }
 
 export type Use = "used" | "part" | "excluded" | "failed" | "inside" | "near" | "far" | "traces";
 
 export interface Shot {
   name: string;
-  x: number;
+  x_m: number;
   use: Use;
   why: string;
   receivers: number | null;
@@ -91,9 +91,9 @@ export interface Sentence {
 
 export interface WindowSources {
   key: string;
-  xmid: number;
-  first: number;
-  last: number;
+  xmid_m: number;
+  first_x_m: number;
+  last_x_m: number;
   receivers: number;
   passive: boolean;
   stacked: number;
@@ -106,7 +106,7 @@ export type PartState = Status | "hand";
 
 export interface Cell {
   key: string;
-  x: number | null;
+  x_m: number | null;
   status: Status;
   hover: string[];
   value: number | null;
@@ -170,13 +170,13 @@ export interface Card {
 }
 
 export interface RecordCard extends Card {
-  x: number | null;
+  x_m: number | null;
   windows: string[];
   excluded_traces: number[];
 }
 
 export interface BandFit {
-  wavelength_band: [number, number];
+  wavelength_band_m: [number, number];
   point_count: number;
   misfit: number | null;
   residual: number | null;
@@ -187,7 +187,7 @@ export interface ModelFit {
   misfit: number | null;
   missing_point_count: number;
   bands: BandFit[];
-  lowest_missing_frequency: number | null;
+  lowest_missing_frequency_hz: number | null;
 }
 
 export interface BoundShare {
@@ -199,21 +199,21 @@ export interface BoundShare {
 
 export interface ShearVelocityProfile {
   model: ModelName;
-  top_depths: number[];
-  shear_velocities: number[];
+  top_depths_m: number[];
+  shear_velocities_m_per_s: number[];
   // The kept models' 10th and 90th percentiles at each depth (none without them), and their
-  // relative uncertainty U = (P90 - P10) / (2 P50) (%).
-  spread_depths: number[];
-  spread_low_shear_velocities: number[];
-  spread_high_shear_velocities: number[];
+  // relative uncertainty U = (P90 - P10) / (2 P50).
+  spread_depths_m: number[];
+  spread_low_shear_velocities_m_per_s: number[];
+  spread_high_shear_velocities_m_per_s: number[];
   shear_velocity_uncertainties: number[];
-  // %, per `interface_depth_step` m from the surface down: the share of the kept models placing
-  // a layer boundary there.
+  // Per `interface_depth_step_m` from the surface down: the share of the kept models placing a
+  // layer boundary there.
   interface_shares: number[];
-  interface_depth_step: number;
-  max_depth: number;
-  informed_depth: number | null;
-  max_half_space_depth: number;
+  interface_depth_step_m: number;
+  max_depth_m: number;
+  informed_depth_m: number | null;
+  max_half_space_depth_m: number;
 }
 
 /** A window's picked curve and the one its model gives back: of one wave's mode, by its velocity
@@ -222,17 +222,17 @@ export interface FitCurve {
   wave_type: WaveType;
   velocity_type: VelocityType;
   mode: number;
-  observed_frequencies: number[];
-  observed_velocities: number[];
+  observed_frequencies_hz: number[];
+  observed_velocities_m_per_s: number[];
   /** Empty without them. */
-  observed_velocity_stds: number[];
-  predicted_frequencies: number[];
-  predicted_velocities: number[];
+  observed_velocity_stds_m_per_s: number[];
+  predicted_frequencies_hz: number[];
+  predicted_velocities_m_per_s: number[];
   /** The kept models' curves at the picked frequencies: their 10th and 90th percentiles. Empty for an
    * older inversion, or a petrophysical one. */
-  spread_frequencies?: number[];
-  spread_low_velocities?: number[];
-  spread_high_velocities?: number[];
+  spread_frequencies_hz?: number[];
+  spread_low_velocities_m_per_s?: number[];
+  spread_high_velocities_m_per_s?: number[];
 }
 
 export interface Convergence {
@@ -246,7 +246,7 @@ export interface Convergence {
   autocorrelation: number | null;
   step: number | null;
   fixed?: number | null; // the value, fixed: not sampled
-  step_unit?: string; // "%": relative to the value (the layers chosen by the data)
+  step_relative: boolean; // the step a fraction of the value (the layers chosen by the data), else in its unit
 }
 
 export type FigureName = "marginals" | "density_curves" | "dispersion_image" | "chains";
@@ -255,12 +255,12 @@ export interface InversionCard extends Card {
   inverted: boolean;
   prior: AnyPrior | null; // as run: the free layering's bounds found from the curves
   sampling: Sampling | null;
-  acceptance_rates: number[];
-  /** When the data chose the layers: each move's acceptance (%) and relative step (%), the
-   * chains' medians, and the exchanges between tempered copies (%). */
-  moves?: Record<string, number>;
-  move_steps?: Record<string, number>;
-  exchanges?: number | null;
+  acceptance_fractions: number[];
+  /** When the data chose the layers: each move's acceptance and relative step, the chains'
+   * medians, and the share of the exchanges between tempered copies accepted. */
+  move_acceptance_fractions?: Record<string, number>;
+  move_step_fractions?: Record<string, number>;
+  exchange_fraction?: number | null;
   chain_sample_count: number;
   convergence: Convergence[];
   fits: ModelFit[];
@@ -292,9 +292,9 @@ export interface Chains {
 
 export interface SoilColumn {
   soils: string[];
-  thicknesses: number[];
+  thicknesses_m: number[];
   coordination_numbers: number[];
-  water_table_depth: number;
+  water_table_depth_m: number;
 }
 
 export interface PetroCard extends Card {

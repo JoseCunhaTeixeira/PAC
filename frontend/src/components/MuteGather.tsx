@@ -9,8 +9,8 @@ import { LineGather, type GatherData, type MuteOverlay } from "./viz/LineGather"
 // trigger's shift remove veiled. The wheel zooms; a drag does what the preview's tools say.
 
 interface RawGather {
-  dt: number;
-  n_samples: number;
+  time_step_s: number;
+  sample_count: number;
   traces: number[][];
 }
 
@@ -67,11 +67,11 @@ export function MuteGather({
   const data = useMemo((): GatherData | null => {
     if (!raw) return null;
     // At most about 1200 samples a trace: the plot shows no more.
-    const stride = Math.max(1, Math.ceil(raw.n_samples / 1200));
+    const stride = Math.max(1, Math.ceil(raw.sample_count / 1200));
     return {
-      positions: acquisition.receiver_positions.map((position) => position[0]),
-      source: acquisition.kind === "active" ? (acquisition.source_positions[index]?.[0] ?? null) : null,
-      dt: raw.dt * stride,
+      positions_m: acquisition.receiver_positions_m.map((position) => position[0]),
+      source_position_m: acquisition.kind === "active" ? (acquisition.source_positions_m[index]?.[0] ?? null) : null,
+      time_step_s: raw.time_step_s * stride,
       traces: raw.traces.map((trace) => trace.filter((_, i) => i % stride === 0)),
       excluded: [],
     };
@@ -81,30 +81,30 @@ export function MuteGather({
   // the horizontal distance.
   // The shift keeps the record's length: what a late trigger pads at the end is veiled too. A
   // bound left empty is none.
-  const shift = trigger !== null && Number.isFinite(trigger) ? trigger : (acquisition.triggers?.[index] ?? 0);
+  const shift = trigger !== null && Number.isFinite(trigger) ? trigger : (acquisition.trigger_times_s?.[index] ?? 0);
   const mute = useMemo((): MuteOverlay | undefined => {
     if ((!muting && shift === 0) || !raw) return undefined;
-    const source = acquisition.source_positions[index] ?? [0, 0];
-    const duration = (raw.n_samples - 1) * raw.dt;
+    const source = acquisition.source_positions_m[index] ?? [0, 0];
+    const durationS = (raw.sample_count - 1) * raw.time_step_s;
     const given = (value: number | null | undefined, none: number) =>
       value !== null && value !== undefined && Number.isFinite(value) ? value : none;
     return {
-      offsets: acquisition.receiver_positions.map(([x, z]) => Math.hypot(x - source[0], z - source[1])),
-      minTime: given(muting?.min_time, 0),
-      maxTime: Math.min(given(muting?.max_time, duration), duration - Math.max(0, shift)),
-      minVelocity: given(muting?.min_velocity, 0),
-      maxVelocity: given(muting?.max_velocity, 0),
-      pulseDuration: given(muting?.pulse_duration, raw.dt),
-      taperDuration: given(muting?.taper_sample_count, 0) * raw.dt,
+      offsetsM: acquisition.receiver_positions_m.map(([xM, zM]) => Math.hypot(xM - source[0], zM - source[1])),
+      minTimeS: given(muting?.min_time_s, 0),
+      maxTimeS: Math.min(given(muting?.max_time_s, durationS), durationS - Math.max(0, shift)),
+      minVelocityMPerS: given(muting?.min_velocity_m_per_s, 0),
+      maxVelocityMPerS: given(muting?.max_velocity_m_per_s, 0),
+      pulseDurationS: given(muting?.pulse_duration_s, raw.time_step_s),
+      taperDurationS: given(muting?.taper_sample_count, 0) * raw.time_step_s,
       shift,
     };
   }, [muting, shift, raw, acquisition, index]);
 
   const extent = useMemo((): Range => {
-    const xs = [...(data?.positions ?? []), ...(data?.source != null ? [data.source] : [])];
-    if (xs.length === 0) return [0, 1];
-    const lo = Math.min(...xs);
-    const hi = Math.max(...xs);
+    const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m != null ? [data.source_position_m] : [])];
+    if (extentPositionsM.length === 0) return [0, 1];
+    const lo = Math.min(...extentPositionsM);
+    const hi = Math.max(...extentPositionsM);
     const pad = (hi - lo) * 0.015 || 1;
     return [lo - pad, hi + pad];
   }, [data]);

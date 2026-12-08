@@ -76,7 +76,7 @@ def _wait(job: dict[str, Any]) -> dict[str, Any]:
 def test_a_run_the_old_agent_made_opens() -> None:
     request = {
         "profile": "shots",
-        "processing": processing("active", length=6, step=3),
+        "processing": processing("active", receiver_count=6, receiver_step=3),
     }
     job = _wait(client.post("/run", json=request).json())
     assert job["state"] == "succeeded"
@@ -99,22 +99,22 @@ def test_a_run_the_old_agent_made_opens() -> None:
     (study / "journal.jsonl").write_text('{"kind": "decision", "text": "kept"}\n', encoding="utf-8")
     manifest = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     record = manifest["records"][0]["name"]
-    xmid = client.get(f"/quality/dispersion/overview/{folder}").json()["cells"][0]["x"]
+    xmid_m = client.get(f"/quality/dispersion/overview/{folder}").json()["cells"][0]["x_m"]
 
     answers = {
         path: client.get(path)
         for path in (
             "/quality/runs",
             f"/quality/run/{folder}",
-            f"/quality/sources/{folder}/{xmid}",
+            f"/quality/sources/{folder}/{xmid_m}",
             f"/quality/records/overview/{folder}",
             f"/quality/records/card/{folder}/{record}",
             f"/quality/dispersion/overview/{folder}",
-            f"/quality/dispersion/card/{folder}/{xmid}",
+            f"/quality/dispersion/card/{folder}/{xmid_m}",
             f"/quality/inversion/overview/{folder}",
-            f"/quality/inversion/card/{folder}/{xmid}",
+            f"/quality/inversion/card/{folder}/{xmid_m}",
             f"/quality/petro/overview/{folder}",
-            f"/quality/petro/card/{folder}/{xmid}",
+            f"/quality/petro/card/{folder}/{xmid_m}",
         )
     }
 

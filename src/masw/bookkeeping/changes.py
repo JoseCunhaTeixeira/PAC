@@ -23,14 +23,20 @@ from sigpipe.objects.measures.report import ModelReport, SoilReport, report_path
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
     """What a pick made, as its history says it: its points, band and wavelengths; empty for
     none (a curve deleted)."""
-    if curve is None or len(curve.frequencies) == 0:
+    if curve is None or len(curve.frequencies_hz) == 0:
         return {}
-    frequencies = curve.frequencies
-    wavelengths = curve.velocities / frequencies
+    frequencies_hz = curve.frequencies_hz
+    wavelengths_m = curve.velocities_m_per_s / frequencies_hz
     return {
-        "point_count": int(frequencies.size),
-        "frequency_band": [round(float(frequencies.min()), 3), round(float(frequencies.max()), 3)],
-        "wavelength_band": [round(float(wavelengths.min()), 2), round(float(wavelengths.max()), 2)],
+        "point_count": int(frequencies_hz.size),
+        "frequency_band_hz": [
+            round(float(frequencies_hz.min()), 3),
+            round(float(frequencies_hz.max()), 3),
+        ],
+        "wavelength_band_m": [
+            round(float(wavelengths_m.min()), 2),
+            round(float(wavelengths_m.max()), 2),
+        ],
     }
 
 
@@ -90,12 +96,12 @@ def model_result(window: Path) -> dict[str, Any]:
     if report is None:
         return {}
     measures = report.inversion
-    informed = informed_depth(measures)
+    informed_depth_m = informed_depth(measures)
     misfits = [band.misfit for band in measures.fits[0].bands if band.misfit is not None]
     return {
-        "layer_count": len(measures.layered_shear_velocities),
-        "max_depth": round(measures.max_depth, 2),
-        "informed_depth": round(informed, 2),
+        "layer_count": len(measures.layered_shear_velocities_m_per_s),
+        "max_depth_m": round(measures.max_depth_m, 2),
+        "informed_depth_m": round(informed_depth_m, 2),
         "misfit": round(max(misfits), 3) if misfits else None,
     }
 
@@ -126,5 +132,5 @@ def soils_result(window: Path) -> dict[str, Any]:
         return {}
     return {
         "soils": [soil_name(soil) for soil in column.soils],
-        "water_table_depth": round(report.petro.water_table_depth, 2),
+        "water_table_depth_m": round(report.petro.water_table_depth_m, 2),
     }

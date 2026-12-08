@@ -2,10 +2,10 @@
 # nearest its shot, a window's correlations stacked, then imaged by phase shift.
 mode: passive-active
 windowing:
-  length: 5
-  step: 1
-  min_distance: null
-  max_distance: null
+  receiver_count: 5
+  receiver_step: 1
+  min_distance_m: null
+  max_distance_m: null
 # Each record once, on the whole line. A muting is a run's own: Shift first (left to null, each
 # record's own trigger), Mute after the detrends, to correlate the surface waves alone; and so is
 # a filter (FilterIIR, before Save).
@@ -30,10 +30,10 @@ windows:
   - step: Plot
   - step: DispersionPhaseShift
     wave_type: rayleigh
-    min_frequency: 0.0
-    max_frequency: 100.0
-    min_velocity: 1.0
-    max_velocity: 1000.0
+    min_frequency_hz: 0.0
+    max_frequency_hz: 100.0
+    min_velocity_m_per_s: 1.0
+    max_velocity_m_per_s: 1000.0
     velocity_count: 1000
   - step: Plot
     normalize: true

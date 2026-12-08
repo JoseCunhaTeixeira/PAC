@@ -21,7 +21,7 @@ ProgressCallback = Callable[[int, int, "WindowError | None"], None]
 
 @dataclass
 class WindowError:
-    xmid: float
+    xmid_m: float
     error_type: str
     message: str
     traceback: str
@@ -75,7 +75,7 @@ def window_error(run_folder: Path, outcome: WindowOutcome) -> WindowError:
     error_type, _, message = (outcome.error or "").partition(": ")
     log = run_folder / outcome.folder / "error.log"
     return WindowError(
-        xmid=outcome.xmid,
+        xmid_m=outcome.xmid_m,
         error_type=error_type,
         message=message,
         traceback=log.read_text(encoding="utf-8") if log.exists() else "",

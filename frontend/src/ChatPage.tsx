@@ -156,7 +156,7 @@ async function detail(res: Response): Promise<string> {
 export default function ChatPage() {
   usePageTitle("AI agent");
   const [status, setStatus] = useState<AgentStatus | null>(null);
-  const [checkLeft, setCheckLeft] = useState(CHECK_S);
+  const [checkLeftS, setCheckLeftS] = useState(CHECK_S);
   const [session, setSession] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [events, setEvents] = useState<ChatEvent[]>([]);
@@ -193,7 +193,7 @@ export default function ChatPage() {
   // The check's countdown, a second at a time while it runs.
   useEffect(() => {
     if (status !== null) return;
-    const timer = window.setInterval(() => setCheckLeft((seconds) => Math.max(0, seconds - 1)), 1000);
+    const timer = window.setInterval(() => setCheckLeftS((leftS) => Math.max(0, leftS - 1)), 1000);
     return () => window.clearInterval(timer);
   }, [status]);
 
@@ -441,7 +441,7 @@ export default function ChatPage() {
   // The agent checked again, the badge counting the check down.
   function recheck() {
     setStatus(null);
-    setCheckLeft(CHECK_S);
+    setCheckLeftS(CHECK_S);
     checkStatus();
   }
 
@@ -484,7 +484,7 @@ export default function ChatPage() {
             <PageArt kind="assistant" />
           </div>
           <div className="chat-header-actions">
-            <StatusBadge status={status} left={checkLeft} onClick={settings.open} />
+            <StatusBadge status={status} leftS={checkLeftS} onClick={settings.open} />
             <button
               ref={toggleRef}
               className={
@@ -680,15 +680,15 @@ export default function ChatPage() {
 // The assistant's state and its model: a click opens its settings.
 function StatusBadge({
   status,
-  left,
+  leftS,
   onClick,
 }: {
   status: AgentStatus | null;
-  left: number; // the check's seconds left, while it runs
+  leftS: number; // the check's seconds left, while it runs
   onClick: () => void;
 }) {
   const ready = status?.available === true;
-  const label = status === null ? `Checking… ${left} s` : ready ? (status.model ?? "Ready") : "Unavailable";
+  const label = status === null ? `Checking… ${leftS} s` : ready ? (status.model ?? "Ready") : "Unavailable";
   return (
     <button
       type="button"

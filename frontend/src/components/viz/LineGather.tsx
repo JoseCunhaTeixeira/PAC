@@ -15,9 +15,9 @@ import { vizPalette } from "./palette";
 // muting shows on it too: what it removes of each trace veiled, its tapers half-veiled.
 
 export interface GatherData {
-  positions: number[]; // each trace's receiver, m along the line
-  source: number | null;
-  dt: number; // s between samples
+  positions_m: number[]; // each trace's receiver, m along the line
+  source_position_m: number | null;
+  time_step_s: number; // s between samples
   traces: number[][]; // normalized: the largest |value| 1
   excluded: number[]; // traces left out of the windows
 }
@@ -26,13 +26,13 @@ export interface GatherData {
  * `maxVelocity` to the earlier of `maxTime` and its offset over `minVelocity` (0: no limit),
  * tapered over `taperDuration` seconds inside. */
 export interface MuteOverlay {
-  offsets: number[]; // each trace's distance from the shot, m
-  minTime: number;
-  maxTime: number;
-  minVelocity: number; // 0: none
-  maxVelocity: number; // 0: none
-  pulseDuration?: number; // s kept after the slowest arrival: the shot's pulse
-  taperDuration: number;
+  offsetsM: number[]; // each trace's distance from the shot, m
+  minTimeS: number;
+  maxTimeS: number;
+  minVelocityMPerS: number; // 0: none
+  maxVelocityMPerS: number; // 0: none
+  pulseDurationS?: number; // s kept after the slowest arrival: the shot's pulse
+  taperDurationS: number;
   /** The trigger's shift, s: the mute measured on the shifted record (a late trigger drops the
    * record's first `shift` seconds, an early one its last). */
   shift?: number;
@@ -41,11 +41,11 @@ export interface MuteOverlay {
 /** What `mute` keeps of trace `i`: [from, to] in seconds of the record as recorded (to < from:
  * nothing). */
 function kept(mute: MuteOverlay, i: number): [number, number] {
-  const offset = mute.offsets[i] ?? 0;
+  const offsetM = mute.offsetsM[i] ?? 0;
   const shift = mute.shift ?? 0;
-  const from = Math.max(mute.minTime, mute.maxVelocity > 0 ? offset / mute.maxVelocity : 0) + shift;
+  const from = Math.max(mute.minTimeS, mute.maxVelocityMPerS > 0 ? offsetM / mute.maxVelocityMPerS : 0) + shift;
   const to =
-    Math.min(mute.maxTime, mute.minVelocity > 0 ? offset / mute.minVelocity + (mute.pulseDuration ?? 0) : Infinity) + shift;
+    Math.min(mute.maxTimeS, mute.minVelocityMPerS > 0 ? offsetM / mute.minVelocityMPerS + (mute.pulseDurationS ?? 0) : Infinity) + shift;
   return [Math.max(0, from), to];
 }
 
@@ -88,11 +88,11 @@ export function LineGather({
   const plotH = height - MT - MB;
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
   const samples = data.traces[0]?.length ?? 0;
-  const duration = Math.max(data.dt * Math.max(samples - 1, 1), 1e-6);
+  const durationS = Math.max(data.time_step_s * Math.max(samples - 1, 1), 1e-6);
   // The whole record first; the wheel and the box's tools zoom, Ctrl and the wheel scale the
   // traces.
   const [ownY, setOwnY] = useState<Range | null>(null);
-  const full = useMemo(() => ({ x: extent, y: [0, duration] as Range }), [extent, duration]);
+  const full = useMemo(() => ({ x: extent, y: [0, durationS] as Range }), [extent, durationS]);
   const plots: PlotRect[] = [{ left: ML, top: MT, width: plotW, height: plotH, xAxis: MB, yAxis: ML }];
   const zoom = useZoom({
     extent: full,
@@ -104,39 +104,39 @@ export function LineGather({
     canvas: canvasRef,
     onScaleWheel: onGain && ((factor) => onGain(Math.min(50, Math.max(0.05, gain / factor)))),
   });
-  const [x0, x1] = zoom.view.x;
-  const [t0, t1] = zoom.view.y;
+  const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
+  const [viewStartTimeS, viewEndTimeS] = zoom.view.y;
   const excluded = useMemo(() => new Set(data.excluded), [data.excluded]);
 
   // The trace under the pointer, or the sensor over the plot: its receiver, highlighted.
   const pointed = useMemo(() => {
     if (!mouse || mouse.x < ML || mouse.x > ML + plotW || mouse.y < 0 || mouse.y > MT + plotH) return null;
-    const x = x0 + ((mouse.x - ML) / plotW) * (x1 - x0);
+    const pointerPositionM = viewMinPositionM + ((mouse.x - ML) / plotW) * (viewMaxPositionM - viewMinPositionM);
     let best = -1;
-    data.positions.forEach((position, i) => {
-      if (best < 0 || Math.abs(position - x) < Math.abs(data.positions[best] - x)) best = i;
+    data.positions_m.forEach((positionM, i) => {
+      if (best < 0 || Math.abs(positionM - pointerPositionM) < Math.abs(data.positions_m[best] - pointerPositionM)) best = i;
     });
     return best < 0 ? null : best;
-  }, [mouse, plotW, plotH, x0, x1, data]);
+  }, [mouse, plotW, plotH, viewMinPositionM, viewMaxPositionM, data]);
 
   const hover = useMemo((): Tip | null => {
     if (pointed === null || !mouse) return null;
-    const position = data.positions[pointed];
+    const positionM = data.positions_m[pointed];
     const notes: string[] = [];
-    if (data.source !== null) notes.push(`${num(Math.abs(position - data.source), 4)} m from the shot`);
+    if (data.source_position_m !== null) notes.push(`${num(Math.abs(positionM - data.source_position_m), 4)} m from the shot`);
     if (excluded.has(pointed)) notes.push("left out of the windows");
     // In the plot, the time under the pointer, and whether the muting removes it.
-    let time = "";
+    let timeText = "";
     if (mouse.y >= MT) {
-      const t = t0 + ((mouse.y - MT) / plotH) * (t1 - t0);
-      time = `; ${num(t * 1000, 4)} ms`;
+      const timeS = viewStartTimeS + ((mouse.y - MT) / plotH) * (viewEndTimeS - viewStartTimeS);
+      timeText = `; ${num(timeS * 1000, 4)} ms`;
       if (mute) {
         const [from, to] = kept(mute, pointed);
-        if (t < from || t > to) notes.push("muted");
+        if (timeS < from || timeS > to) notes.push("muted");
       }
     }
-    return { title: `Receiver ${pointed + 1}`, values: `${num(position, 4)} m${time}`, notes };
-  }, [pointed, mouse, plotH, t0, t1, data, excluded, mute]);
+    return { title: `Receiver ${pointed + 1}`, values: `${num(positionM, 4)} m${timeText}`, notes };
+  }, [pointed, mouse, plotH, viewStartTimeS, viewEndTimeS, data, excluded, mute]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -150,16 +150,16 @@ export function LineGather({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const X = (x: number) => ML + ((x - x0) / (x1 - x0)) * plotW;
-    const Y = (t: number) => MT + ((t - t0) / (t1 - t0)) * plotH;
+    const X = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
+    const Y = (timeS: number) => MT + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH;
 
     // Each trace's half-width: under half the tightest spacing on screen.
     let gap = Infinity;
-    const sorted = [...data.positions].sort((a, b) => a - b);
+    const sorted = [...data.positions_m].sort((a, b) => a - b);
     for (let i = 1; i < sorted.length; i++) gap = Math.min(gap, sorted[i] - sorted[i - 1]);
-    const amplitude = Math.max(2, Math.min(40, ((Number.isFinite(gap) ? gap : 1) / (x1 - x0)) * plotW * 0.9));
-    const first = Math.max(0, Math.floor(t0 / data.dt));
-    const last = Math.min(samples - 1, Math.ceil(t1 / data.dt));
+    const amplitude = Math.max(2, Math.min(40, ((Number.isFinite(gap) ? gap : 1) / (viewMaxPositionM - viewMinPositionM)) * plotW * 0.9));
+    const first = Math.max(0, Math.floor(viewStartTimeS / data.time_step_s));
+    const last = Math.min(samples - 1, Math.ceil(viewEndTimeS / data.time_step_s));
     const scale = amplitude * gain;
 
     ctx.save();
@@ -168,16 +168,16 @@ export function LineGather({
     ctx.clip();
     const ink = theme === "dark" ? "#e6e6ea" : "#1c1c20";
     data.traces.forEach((trace, i) => {
-      const base = X(data.positions[i]);
+      const base = X(data.positions_m[i]);
       if (base < ML - amplitude || base > ML + plotW + amplitude) return;
       const out = excluded.has(i);
       // Positive lobes filled (variable area), the whole wiggle stroked.
       if (!out) {
         ctx.fillStyle = ink;
         ctx.beginPath();
-        ctx.moveTo(base, Y(first * data.dt));
-        for (let j = first; j <= last; j++) ctx.lineTo(base + Math.max(0, trace[j]) * scale, Y(j * data.dt));
-        ctx.lineTo(base, Y(last * data.dt));
+        ctx.moveTo(base, Y(first * data.time_step_s));
+        for (let j = first; j <= last; j++) ctx.lineTo(base + Math.max(0, trace[j]) * scale, Y(j * data.time_step_s));
+        ctx.lineTo(base, Y(last * data.time_step_s));
         ctx.closePath();
         ctx.fill();
       }
@@ -187,7 +187,7 @@ export function LineGather({
       ctx.beginPath();
       for (let j = first; j <= last; j++) {
         const px = base + trace[j] * scale;
-        const py = Y(j * data.dt);
+        const py = Y(j * data.time_step_s);
         if (j === first) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
@@ -198,14 +198,14 @@ export function LineGather({
     // The muting: what it removes veiled, trace by trace, its tapers half-veiled; each veil one
     // shape, its traces' slots overlapping a little, so that no seam shows between them.
     if (mute) {
-      const slot = Math.max(2, ((Number.isFinite(gap) ? gap : 1) / (x1 - x0)) * plotW);
-      const end = (samples - 1) * data.dt;
+      const slot = Math.max(2, ((Number.isFinite(gap) ? gap : 1) / (viewMaxPositionM - viewMinPositionM)) * plotW);
+      const end = (samples - 1) * data.time_step_s;
       const veil = new Path2D();
       const half = new Path2D();
       const band = (path: Path2D, left: number, from: number, to: number) =>
         path.rect(left, Y(from), slot + 1, Y(to) - Y(from));
-      data.positions.forEach((position, i) => {
-        const left = X(position) - slot / 2 - 0.5;
+      data.positions_m.forEach((positionM, i) => {
+        const left = X(positionM) - slot / 2 - 0.5;
         const [from, to] = kept(mute, i);
         if (to <= from) {
           band(veil, left, 0, end);
@@ -213,7 +213,7 @@ export function LineGather({
         }
         band(veil, left, 0, from);
         if (to < end) band(veil, left, to, end);
-        const taper = Math.min(mute.taperDuration, (Math.min(to, end) - from) / 2);
+        const taper = Math.min(mute.taperDurationS, (Math.min(to, end) - from) / 2);
         if (taper > 0) {
           band(half, left, from, from + taper);
           if (to < end) band(half, left, to - taper, to);
@@ -232,8 +232,8 @@ export function LineGather({
     ctx.beginPath();
     ctx.rect(ML - 8, 0, plotW + 16, MT);
     ctx.clip();
-    data.positions.forEach((position, i) => {
-      const x = X(position);
+    data.positions_m.forEach((positionM, i) => {
+      const x = X(positionM);
       const on = i === pointed;
       const r = on ? 5 : 3.5;
       ctx.fillStyle = excluded.has(i) ? palette.status.fail : on ? palette.ink : palette.muted;
@@ -244,8 +244,8 @@ export function LineGather({
       ctx.closePath();
       ctx.fill();
     });
-    if (data.source !== null) {
-      const x = X(data.source);
+    if (data.source_position_m !== null) {
+      const x = X(data.source_position_m);
       ctx.fillStyle = palette.series;
       ctx.beginPath();
       for (let k = 0; k < 10; k++) {
@@ -269,29 +269,29 @@ export function LineGather({
     ctx.fillStyle = axes.tick;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    const xs = niceTicks(x0, x1, Math.max(3, Math.floor(plotW / 90)));
-    const xDecimals = tickDecimals((x1 - x0) / 8);
-    for (const t of xs) {
-      const x = X(t);
+    const positionTicksM = niceTicks(viewMinPositionM, viewMaxPositionM, Math.max(3, Math.floor(plotW / 90)));
+    const positionDecimals = tickDecimals((viewMaxPositionM - viewMinPositionM) / 8);
+    for (const tickPositionM of positionTicksM) {
+      const x = X(tickPositionM);
       if (x < ML - 1 || x > ML + plotW + 1) continue;
       ctx.beginPath();
       ctx.moveTo(x, MT + plotH);
       ctx.lineTo(x, MT + plotH + 4);
       ctx.stroke();
-      ctx.fillText(t.toFixed(xDecimals), x, MT + plotH + 6);
+      ctx.fillText(tickPositionM.toFixed(positionDecimals), x, MT + plotH + 6);
     }
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    const ts = niceTicks(t0, t1, Math.max(3, Math.floor(plotH / 55)));
-    const tDecimals = tickDecimals((t1 - t0) / 6);
-    for (const t of ts) {
-      const y = Y(t);
+    const timeTicksS = niceTicks(viewStartTimeS, viewEndTimeS, Math.max(3, Math.floor(plotH / 55)));
+    const timeDecimals = tickDecimals((viewEndTimeS - viewStartTimeS) / 6);
+    for (const tickTimeS of timeTicksS) {
+      const y = Y(tickTimeS);
       if (y < MT - 1 || y > MT + plotH + 1) continue;
       ctx.beginPath();
       ctx.moveTo(ML - 4, y);
       ctx.lineTo(ML, y);
       ctx.stroke();
-      ctx.fillText(t.toFixed(tDecimals), ML - 7, y);
+      ctx.fillText(tickTimeS.toFixed(timeDecimals), ML - 7, y);
     }
     // The axes' titles, alike: position under, time left.
     ctx.font = CANVAS_FONT;
@@ -306,7 +306,7 @@ export function LineGather({
     ctx.textBaseline = "middle";
     ctx.fillText("Time (s)", 0, 0);
     ctx.restore();
-  }, [data, width, height, plotW, plotH, x0, x1, t0, t1, samples, excluded, axes, palette, theme, mute, pointed, gain]);
+  }, [data, width, height, plotW, plotH, viewMinPositionM, viewMaxPositionM, viewStartTimeS, viewEndTimeS, samples, excluded, axes, palette, theme, mute, pointed, gain]);
 
   return (
     <div ref={containerRef} style={{ position: "relative", width: "100%" }}>

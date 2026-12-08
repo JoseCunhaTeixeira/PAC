@@ -508,7 +508,7 @@ def test_a_connection_test_says_why_it_failed() -> None:
     )
 
     assert tried.status_code == 200
-    assert tried.json() == {"ok": False, "seconds": None, "error": tried.json()["error"]}
+    assert tried.json() == {"ok": False, "duration_s": None, "error": tried.json()["error"]}
     assert tried.json()["error"].startswith("APIConnectionError")
 
 

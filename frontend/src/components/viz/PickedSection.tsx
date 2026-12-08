@@ -26,7 +26,7 @@ export function PickedSection({
   axis: "frequency" | "wavelength";
   version: number;
   marker?: number;
-  onPick: (position: number) => void;
+  onPick: (positionM: number) => void;
   notSaved?: string;
 }) {
   const section = useJson<PseudoSection>(

@@ -43,25 +43,27 @@ const at = (folder: string) => encodeURIComponent(folder);
 // The interfaces' shares, mostly under a third where the models agree only roughly: coloured by
 // their square root, so that those show too (the colour bar keeps the shares).
 const interfaceColours = (t: number) => purples(Math.sqrt(t));
+// A fraction in the percents the colour bars and hovers of shares and uncertainties write.
+const formatPercents = (fraction: number) => (100 * fraction).toFixed(0);
 
 // The model shown, the only one: at each depth, the kept models' median Vs. The inversion saves
 // the others too (sigpipe's measures read the layered median).
 const MODEL: ModelName = "ensemble";
 
 interface VelocitySection {
-  positions: number[];
-  elevations: number[];
-  shear_velocities: (number | null)[][];
+  positions_m: number[];
+  elevations_m: number[];
+  shear_velocities_m_per_s: (number | null)[][];
   // The kept models' relative uncertainty of their shear velocities, U = (P90 - P10) / (2 P50),
   // %: the depth informed read from it.
   shear_velocity_uncertainties: (number | null)[][];
   // The share of the kept models with an interface, % (null: not known).
   interface_shares: (number | null)[][];
-  floor_elevations: number[]; // per column, the elevation its models end at
+  floor_elevations_m: number[]; // per column, the elevation its models end at
   // Each window's column, how deep its data inform it as its inversion measured.
   windows: InformedWindow[];
   // Per column: the elevation down to which the data inform it, smoothed as the section.
-  informed_elevations: (number | null)[];
+  informed_elevations_m: (number | null)[];
 }
 
 /** The legend's swatch of the veil: the Vs colours seen through it. */
@@ -82,10 +84,10 @@ function ModelTable({ card }: { card: InversionCard }) {
           {card.sampling?.chain_count} chains
           {card.chain_sample_count > 0 && `, ${written(card.chain_sample_count)} samples each kept`}
         </li>
-        {card.acceptance_rates.length > 0 && (
-          <li>Moves accepted by each chain: {card.acceptance_rates.map((rate) => `${num(rate)} %`).join(" · ")}</li>
+        {card.acceptance_fractions.length > 0 && (
+          <li>Moves accepted by each chain: {card.acceptance_fractions.map((acceptanceFraction) => `${num(100 * acceptanceFraction)} %`).join(" · ")}</li>
         )}
-        {card.exchanges != null && <li>Exchanges between tempered copies: {num(card.exchanges)} %</li>}
+        {card.exchange_fraction != null && <li>Exchanges between tempered copies: {num(100 * card.exchange_fraction)} %</li>}
       </ul>
       {card.convergence.length > 0 && (
         <div className="viz-table-wrap">
@@ -128,8 +130,7 @@ function ModelTable({ card }: { card: InversionCard }) {
                   <td className="num">{num(row.ess)}</td>
                   <td className="num">{num(row.autocorrelation)}</td>
                   <td className="num">
-                    {num(row.step)}
-                    {row.step != null && row.step_unit ? ` ${row.step_unit}` : ""}
+                    {row.step_relative && row.step != null ? `${num(100 * row.step)} %` : num(row.step)}
                   </td>
                 </tr>
               ))}
@@ -157,7 +158,7 @@ const MOVES: Record<string, [string, string]> = {
 };
 
 function MovesTable({ card }: { card: InversionCard }) {
-  const moves = Object.entries(card.moves ?? {});
+  const moves = Object.entries(card.move_acceptance_fractions ?? {});
   if (!moves.length) return null;
   return (
     <div className="viz-table-wrap">
@@ -170,14 +171,14 @@ function MovesTable({ card }: { card: InversionCard }) {
           </tr>
         </thead>
         <tbody>
-          {moves.map(([move, rate]) => {
+          {moves.map(([move, acceptanceFraction]) => {
             const [label, tip] = MOVES[move] ?? [move, ""];
-            const step = card.move_steps?.[move];
+            const stepFraction = card.move_step_fractions?.[move];
             return (
               <tr key={move}>
                 <td data-tip={tip || undefined}>{label}</td>
-                <td className="num">{num(rate)} %</td>
-                <td className="num">{step != null ? `${num(step)} %` : "—"}</td>
+                <td className="num">{num(100 * acceptanceFraction)} %</td>
+                <td className="num">{stepFraction != null ? `${num(100 * stepFraction)} %` : "—"}</td>
               </tr>
             );
           })}
@@ -237,7 +238,7 @@ function FitsTable({ card }: { card: InversionCard }) {
             <th data-tip={"Each model's curve against the picks\nIn uncertainties"}>Fit</th>
             <th className="num">Misfit</th>
             {bands.map((band, i) => (
-              <th key={i} className="num" data-tip={`Wavelengths ${num(band.wavelength_band[0])}–${num(band.wavelength_band[1])} m`}>
+              <th key={i} className="num" data-tip={`Wavelengths ${num(band.wavelength_band_m[0])}–${num(band.wavelength_band_m[1])} m`}>
                 {bands.length === 3 ? BAND_LABELS[i] : `Band ${i + 1}`}
               </th>
             ))}
@@ -264,8 +265,8 @@ function FitsTable({ card }: { card: InversionCard }) {
 }
 
 /** The window's chains as its inversion saved them, read again once the run is `measured`. */
-function ChainsView({ folder, xmid, measured }: { folder: string; xmid: number; measured: number }) {
-  const chains = useJson<Chains>(`${API}/quality/inversion/chains/${at(folder)}/${xmid}`, measured);
+function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number; measured: number }) {
+  const chains = useJson<Chains>(`${API}/quality/inversion/chains/${at(folder)}/${xmidM}`, measured);
   const [parameter, setParameter] = useState<string | null>(null);
   const data = chains.shown;
   if (chains.needsMeasuring) return <MeasureCallout>{chains.error}</MeasureCallout>;
@@ -335,9 +336,9 @@ export function InversionPanel({
   // The picked and modelled pseudo-sections' vertical axis.
   const [comparisonAxis, setComparisonAxis] = useState<"frequency" | "wavelength">("frequency");
   const zoomLink = useZoomLink(folder);
-  const xmid = selected ? xmidOf(selected) : null;
+  const xmidM = selected ? xmidOf(selected) : null;
   const card = useJson<InversionCard>(
-    xmid !== null ? `${API}/quality/inversion/card/${at(folder)}/${xmid}?model=${model}` : null,
+    xmidM !== null ? `${API}/quality/inversion/card/${at(folder)}/${xmidM}?model=${model}` : null,
     measured,
   );
   const section = useJson<VelocitySection>(
@@ -349,9 +350,9 @@ export function InversionPanel({
   const overlay: InformedOverlay | undefined =
     informed && sectioned
       ? {
-          informed_elevations: sectioned.informed_elevations,
+          informed_elevations_m: sectioned.informed_elevations_m,
           windows: sectioned.windows,
-          floor_elevations: sectioned.floor_elevations,
+          floor_elevations_m: sectioned.floor_elevations_m,
         }
       : undefined;
   const counts = useJson<ModeCount[]>(`${API}/dispersion_image_modes/${at(folder)}`);
@@ -359,8 +360,8 @@ export function InversionPanel({
   const saved = useRunFigures(folder);
   const modelLabel = MODEL_LABELS[model] ?? model;
   const inverted = done > 0;
-  const pick = (position: number) => {
-    const cell = nearestCell(overview?.cells ?? [], position);
+  const pick = (positionM: number) => {
+    const cell = nearestCell(overview?.cells ?? [], positionM);
     if (cell) onSelect(cell.key);
   };
   const range = {
@@ -394,12 +395,12 @@ export function InversionPanel({
                         <ModelTable card={inversionCard} />
                       </Fold>
                       <Fold title="Chains and marginals" open={chainsOpen} onToggle={setChainsOpen}>
-                        {chainsOpen && xmid !== null && <ChainsView folder={folder} xmid={xmid} measured={measured} />}
+                        {chainsOpen && xmidM !== null && <ChainsView folder={folder} xmidM={xmidM} measured={measured} />}
                       </Fold>
                       <SavedFigures
                         figures={inversionCard.figures.map((name) => ({
                           name: name.replaceAll("_", " "),
-                          url: `${API}/quality/inversion/figure/${at(folder)}/${xmid}/${name}`,
+                          url: `${API}/quality/inversion/figure/${at(folder)}/${xmidM}/${name}`,
                         }))}
                       />
                     </>
@@ -484,48 +485,50 @@ export function InversionPanel({
             {sectioned ? (
               <>
                 <VelocitySectionCanvas
-                  positions={sectioned.positions}
-                  elevations={sectioned.elevations}
-                  values={sectioned.shear_velocities}
+                  positionsM={sectioned.positions_m}
+                  elevationsM={sectioned.elevations_m}
+                  values={sectioned.shear_velocities_m_per_s}
                   colorLabel="Vs (m/s)"
                   colormap={terrain}
                   height={200}
                   link={zoomLink}
                   colorRange={range}
-                  marker={xmid ?? undefined}
+                  marker={xmidM ?? undefined}
                   onPick={pick}
                   informed={overlay}
                 />
                 <VelocitySectionCanvas
-                  positions={sectioned.positions}
-                  elevations={sectioned.elevations}
+                  positionsM={sectioned.positions_m}
+                  elevationsM={sectioned.elevations_m}
                   values={sectioned.shear_velocity_uncertainties}
                   colorLabel="Vs uncertainty (%)"
+                  formatValue={formatPercents}
                   colormap={afmhotR}
                   height={200}
                   link={zoomLink}
-                  marker={xmid ?? undefined}
+                  marker={xmidM ?? undefined}
                   onPick={pick}
                   informed={overlay}
                 />
                 {sectioned.interface_shares.some((row) => row.some((value) => value !== null)) ? (
                   <VelocitySectionCanvas
-                    positions={sectioned.positions}
-                    elevations={sectioned.elevations}
+                    positionsM={sectioned.positions_m}
+                    elevationsM={sectioned.elevations_m}
                     values={sectioned.interface_shares}
                     colorLabel="Interfaces (%)"
+                    formatValue={formatPercents}
                     colormap={interfaceColours}
                     colorRange={{ min: 0 }}
                     height={200}
                     link={zoomLink}
-                    marker={xmid ?? undefined}
+                    marker={xmidM ?? undefined}
                     onPick={pick}
                     informed={overlay}
                   />
                 ) : (
                   <Empty>Interfaces: invert again to see them.</Empty>
                 )}
-                {overlay?.windows.some((one) => one.informed_depth !== null) && (
+                {overlay?.windows.some((one) => one.informed_depth_m !== null) && (
                   <div className="viz-legend-inline">
                     <span style={{ color: colours.informed }} data-tip={DEPTH_INFORMED_TIP}>
                       <i className="dashed" style={{ borderTopWidth: 1 }} />
@@ -579,7 +582,7 @@ export function InversionPanel({
                     axis={comparisonAxis}
                     windows={overview?.cells.length ?? 0}
                     measured={measured}
-                    marker={xmid ?? undefined}
+                    marker={xmidM ?? undefined}
                     onPick={pick}
                   />
                 ))}
@@ -611,7 +614,7 @@ function ComparedSection({
   windows: number;
   measured: number;
   marker?: number;
-  onPick: (position: number) => void;
+  onPick: (positionM: number) => void;
 }) {
   const comparison = useJson<PseudoSectionComparisonData>(
     `${API}/inversion/pseudo_section_comparison/${at(folder)}/${mode}`,
@@ -619,7 +622,7 @@ function ComparedSection({
   );
   return (
     <div>
-      <ModeHead mode={mode} count={comparison.data?.positions.length} total={windows} unit="windows" />
+      <ModeHead mode={mode} count={comparison.data?.positions_m.length} total={windows} unit="windows" />
       {comparison.data ? (
         <PseudoSectionComparisonCanvas
           comparison={comparison.data}

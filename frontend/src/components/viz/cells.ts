@@ -8,8 +8,8 @@ import type { Cell } from "./types";
 export function neighbours(cells: Cell[], key: string | null): { before: Cell | null; after: Cell | null } {
   // Every position along the line, whatever its state; records without a shot (a passive line)
   // in their order.
-  const placed = cells.some((cell) => cell.x !== null)
-    ? cells.filter((cell) => cell.x !== null).sort((a, b) => (a.x ?? 0) - (b.x ?? 0))
+  const placed = cells.some((cell) => cell.x_m !== null)
+    ? cells.filter((cell) => cell.x_m !== null).sort((a, b) => (a.x_m ?? 0) - (b.x_m ?? 0))
     : cells;
   const index = placed.findIndex((cell) => cell.key === key);
   if (index < 0) return { before: null, after: placed[0] ?? null };
@@ -35,12 +35,12 @@ export function useArrowKeys(step: (direction: -1 | 1) => void) {
 
 /** The cell a click on a line's plot at `position` selects: the nearest holding a result (a
  * smoothed section's columns fall between windows), the nearest of all when none does. */
-export function nearestCell(cells: Cell[], position: number): Cell | null {
-  const placed = cells.filter((cell): cell is Cell & { x: number } => cell.x !== null);
+export function nearestCell(cells: Cell[], positionM: number): Cell | null {
+  const placed = cells.filter((cell): cell is Cell & { x_m: number } => cell.x_m !== null);
   const done = placed.filter((cell) => cell.status !== "none");
-  let best: (Cell & { x: number }) | null = null;
+  let best: (Cell & { x_m: number }) | null = null;
   for (const cell of done.length ? done : placed) {
-    if (best === null || Math.abs(cell.x - position) < Math.abs(best.x - position)) best = cell;
+    if (best === null || Math.abs(cell.x_m - positionM) < Math.abs(best.x_m - positionM)) best = cell;
   }
   return best;
 }

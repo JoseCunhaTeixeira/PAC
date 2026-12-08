@@ -83,7 +83,7 @@ class Cell(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     key: str  # the window's folder (xmid_<x>) or the record's file name
-    x: float | None  # m along the line; None: a record without a source (passive)
+    x_m: float | None  # along the line; None: a record without a source (passive)
     status: Status
     hover: tuple[str, ...]  # a few key numbers, in words
     value: float | None = None  # the stage's telling measure

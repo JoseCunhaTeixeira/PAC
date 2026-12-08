@@ -97,7 +97,7 @@ export function ComputingPage({
       .finally(() => setLoading(false));
   }, [selected]);
 
-  const missingSources = needsSources && acquisition !== null && acquisition.source_positions.length === 0;
+  const missingSources = needsSources && acquisition !== null && acquisition.source_positions_m.length === 0;
 
   return (
     <Page
@@ -152,32 +152,32 @@ export function ComputingPage({
   );
 }
 
-function spacingOf(xs: number[]): number {
-  const sorted = [...xs].sort((a, b) => a - b);
-  const gaps = sorted.slice(1).map((x, i) => x - sorted[i]).sort((a, b) => a - b);
-  return gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+function spacingOf(positionsM: number[]): number {
+  const sorted = [...positionsM].sort((a, b) => a - b);
+  const gapsM = sorted.slice(1).map((positionM, i) => positionM - sorted[i]).sort((a, b) => a - b);
+  return gapsM.length ? gapsM[Math.floor(gapsM.length / 2)] : 0;
 }
 
 function AcquisitionCard({ acquisition, showSources }: { acquisition: Acquisition; showSources: boolean }) {
-  const receivers = acquisition.receiver_positions.map((p) => p[0]);
-  const spacing = spacingOf(receivers);
-  const length = receivers.length ? Math.max(...receivers) - Math.min(...receivers) : 0;
+  const receiverPositionsM = acquisition.receiver_positions_m.map((p) => p[0]);
+  const spacingM = spacingOf(receiverPositionsM);
+  const lengthM = receiverPositionsM.length ? Math.max(...receiverPositionsM) - Math.min(...receiverPositionsM) : 0;
   // Every length the records have; the shortest sets the settings' limits (see records.ts).
-  const durations = distinct(acquisition.durations);
-  const rates = acquisition.sampling_frequencies.filter((f) => Number.isFinite(f));
-  const rate = rates.length ? rates[0] : 0;
+  const durationsS = distinct(acquisition.durations_s);
+  const samplingFrequenciesHz = acquisition.sampling_frequencies_hz.filter((frequencyHz) => Number.isFinite(frequencyHz));
+  const samplingFrequencyHz = samplingFrequenciesHz.length ? samplingFrequenciesHz[0] : 0;
   return (
     <Card title="Acquisition" icon={<FolderIcon size={17} />}>
       <Stats>
         <Stat label="Records" value={acquisition.files.length} />
-        <Stat label="Receivers" value={receivers.length} sub={`every ${+spacing.toFixed(3)} m`} />
-        <Stat label="Line length" value={`${+length.toFixed(2)} m`} />
+        <Stat label="Receivers" value={receiverPositionsM.length} sub={`every ${+spacingM.toFixed(3)} m`} />
+        <Stat label="Line length" value={`${+lengthM.toFixed(2)} m`} />
         <Stat
           label="Duration"
-          value={`${durations.length ? durations.join(", ") : 0} s`}
-          sub={durations.length > 1 ? "the shortest sets the limits" : undefined}
+          value={`${durationsS.length ? durationsS.join(", ") : 0} s`}
+          sub={durationsS.length > 1 ? "the shortest sets the limits" : undefined}
         />
-        <Stat label="Sampling" value={`${+rate.toFixed(1)} Hz`} sub={`Nyquist ${+(rate / 2).toFixed(1)} Hz`} />
+        <Stat label="Sampling" value={`${+samplingFrequencyHz.toFixed(1)} Hz`} sub={`Nyquist ${+(samplingFrequencyHz / 2).toFixed(1)} Hz`} />
       </Stats>
       <details className="fold" style={{ marginTop: 14 }}>
         <summary>Every record</summary>
@@ -195,12 +195,12 @@ function AcquisitionCard({ acquisition, showSources }: { acquisition: Acquisitio
               {acquisition.files.map((file, i) => (
                 <tr key={file}>
                   <td className="mono">{file}</td>
-                  <td className="num">{acquisition.durations[i]?.toFixed(2) ?? "—"}</td>
-                  <td className="num">{acquisition.sampling_frequencies[i]?.toFixed(1) ?? "—"}</td>
+                  <td className="num">{acquisition.durations_s[i]?.toFixed(2) ?? "—"}</td>
+                  <td className="num">{acquisition.sampling_frequencies_hz[i]?.toFixed(1) ?? "—"}</td>
                   {showSources && (
                     <td className="num">
-                      {acquisition.source_positions[i]
-                        ? `${acquisition.source_positions[i][0]}, ${acquisition.source_positions[i][1]}`
+                      {acquisition.source_positions_m[i]
+                        ? `${acquisition.source_positions_m[i][0]}, ${acquisition.source_positions_m[i][1]}`
                         : "—"}
                     </td>
                   )}
@@ -258,8 +258,8 @@ export function WindowsCard({
   showSources: boolean;
   unit?: string;
 }) {
-  const receivers = acquisition.receiver_positions.length;
-  const spacing = useMemo(() => spacingOf(acquisition.receiver_positions.map((p) => p[0])), [acquisition]);
+  const receiverCount = acquisition.receiver_positions_m.length;
+  const spacingM = useMemo(() => spacingOf(acquisition.receiver_positions_m.map((p) => p[0])), [acquisition]);
   return (
     <Card step={1} title="MASW windows">
       <PlotBox>
@@ -267,22 +267,22 @@ export function WindowsCard({
           <NumberField
             label="Length"
             unit="receivers"
-            value={windowing.length}
-            onChange={(v) => setWindowing({ ...windowing, length: v })}
+            value={windowing.receiver_count}
+            onChange={(newReceiverCount) => setWindowing({ ...windowing, receiver_count: newReceiverCount })}
             min={3}
-            max={receivers}
+            max={receiverCount}
             whole
-            hint={Number.isFinite(windowing.length) ? `${+((windowing.length - 1) * spacing).toFixed(2)} m` : undefined}
+            hint={Number.isFinite(windowing.receiver_count) ? `${+((windowing.receiver_count - 1) * spacingM).toFixed(2)} m` : undefined}
           />
           <NumberField
             label="Step"
             unit="receivers"
-            value={windowing.step}
-            onChange={(v) => setWindowing({ ...windowing, step: v })}
+            value={windowing.receiver_step}
+            onChange={(receiverStep) => setWindowing({ ...windowing, receiver_step: receiverStep })}
             min={1}
-            max={receivers}
+            max={receiverCount}
             whole
-            hint={Number.isFinite(windowing.step) ? `${+(windowing.step * spacing).toFixed(2)} m` : undefined}
+            hint={Number.isFinite(windowing.receiver_step) ? `${+(windowing.receiver_step * spacingM).toFixed(2)} m` : undefined}
           />
           {/* The shots' distances: a passive line has no shot. */}
           {showSources && (
@@ -291,19 +291,19 @@ export function WindowsCard({
                 label="Nearest shot"
                 title="From the window's middle"
                 unit="m"
-                value={windowing.min_distance ?? Number.NaN}
+                value={windowing.min_distance_m ?? Number.NaN}
                 optional="0"
-                onChange={(v) => setWindowing({ ...windowing, min_distance: v })}
+                onChange={(minDistanceM) => setWindowing({ ...windowing, min_distance_m: minDistanceM })}
                 min={0}
               />
               <NumberField
                 label="Farthest shot"
                 title="From the window's middle"
                 unit="m"
-                value={windowing.max_distance ?? Number.NaN}
+                value={windowing.max_distance_m ?? Number.NaN}
                 optional="∞"
-                onChange={(v) => setWindowing({ ...windowing, max_distance: v })}
-                gt={bound(windowing.min_distance) ?? 0}
+                onChange={(maxDistanceM) => setWindowing({ ...windowing, max_distance_m: maxDistanceM })}
+                gt={bound(windowing.min_distance_m) ?? 0}
               />
             </>
           )}
@@ -337,28 +337,28 @@ export function MutingRow({
   muting: MutingState;
   setMuting: (muting: MutingState) => void;
   gather?: boolean;
-  trigger?: { triggerTime: number | null; setTriggerTime: (triggerTime: number) => void };
+  trigger?: { triggerTimeS: number | null; setTriggerTimeS: (triggerTimeS: number) => void };
 }) {
   // What the files' headers say of the trigger, as the field's hint (a file may not say it): one
   // value, in all of them or some, each value when they differ, or nothing.
-  const known = (acquisition.triggers ?? []).filter((t): t is number => t !== null);
-  const said = distinct(known);
-  const where = known.length === acquisition.files.length ? "the files' headers" : `${known.length} of ${acquisition.files.length} files' headers`;
+  const knownTriggerTimesS = (acquisition.trigger_times_s ?? []).filter((triggerTimeS): triggerTimeS is number => triggerTimeS !== null);
+  const saidTriggerTimesS = distinct(knownTriggerTimesS);
+  const where = knownTriggerTimesS.length === acquisition.files.length ? "the files' headers" : `${knownTriggerTimesS.length} of ${acquisition.files.length} files' headers`;
   const files =
-    said.length === 0
+    saidTriggerTimesS.length === 0
       ? "none in the files' headers"
-      : said.length === 1
-        ? `${said[0]} s in ${where}`
-        : `${said.join(", ")} s in ${where}: each its own`;
+      : saidTriggerTimesS.length === 1
+        ? `${saidTriggerTimesS[0]} s in ${where}`
+        : `${saidTriggerTimesS.join(", ")} s in ${where}: each its own`;
   // The limits: the records' data, once moved by the trigger, end first at `data`; the trigger
   // leaves the pulse at the shot (the signal width, one sample at least), a window starts
   // before the data's end.
-  const record = shortestRecord(acquisition);
-  const sample = sampleOf(acquisition);
-  const data = dataEnd(acquisition, trigger ? trigger.triggerTime : 0);
-  const pulseDuration = bound(muting.pulse_duration) ?? sample;
-  const minTime = bound(muting.min_time) ?? 0;
-  const minVelocity = bound(muting.min_velocity) ?? 0;
+  const recordDurationS = shortestRecord(acquisition);
+  const sampleDurationS = sampleOf(acquisition);
+  const dataEndS = dataEnd(acquisition, trigger ? trigger.triggerTimeS : 0);
+  const pulseDurationS = bound(muting.pulse_duration_s) ?? sampleDurationS;
+  const minTimeS = bound(muting.min_time_s) ?? 0;
+  const minVelocityMPerS = bound(muting.min_velocity_m_per_s) ?? 0;
   return (
     <Row
       icon={<ScissorsIcon size={16} />}
@@ -399,54 +399,54 @@ export function MutingRow({
               <NumberField
                 label="Trigger delay"
                 unit="s"
-                value={trigger.triggerTime ?? Number.NaN}
+                value={trigger.triggerTimeS ?? Number.NaN}
                 // Unfilled at start: 0, no shift; the files' values in its hint.
                 optional="0"
                 hint={files}
-                onChange={trigger.setTriggerTime}
+                onChange={trigger.setTriggerTimeS}
                 min={0}
-                max={record - pulseDuration}
+                max={recordDurationS - pulseDurationS}
                 step={0.001}
               />
             )}
             <NumberField
               label="From"
               unit="s"
-              value={muting.min_time ?? Number.NaN}
+              value={muting.min_time_s ?? Number.NaN}
               optional="none"
-              onChange={(v) => setMuting({ ...muting, min_time: v })}
+              onChange={(newMinTimeS) => setMuting({ ...muting, min_time_s: newMinTimeS })}
               min={0}
-              lt={data}
+              lt={dataEndS}
               step={0.1}
             />
             <NumberField
               label="To"
               unit="s"
-              value={muting.max_time ?? Number.NaN}
+              value={muting.max_time_s ?? Number.NaN}
               optional="none"
-              onChange={(v) => setMuting({ ...muting, max_time: v })}
-              gt={minTime}
-              max={record}
+              onChange={(maxTimeS) => setMuting({ ...muting, max_time_s: maxTimeS })}
+              gt={minTimeS}
+              max={recordDurationS}
               step={0.1}
             />
-            <NumberField label="Slowest" unit="m/s" value={muting.min_velocity ?? Number.NaN} optional="none" onChange={(v) => setMuting({ ...muting, min_velocity: v })} min={0} />
+            <NumberField label="Slowest" unit="m/s" value={muting.min_velocity_m_per_s ?? Number.NaN} optional="none" onChange={(newMinVelocityMPerS) => setMuting({ ...muting, min_velocity_m_per_s: newMinVelocityMPerS })} min={0} />
             <NumberField
               label="Fastest"
               unit="m/s"
-              value={muting.max_velocity ?? Number.NaN}
+              value={muting.max_velocity_m_per_s ?? Number.NaN}
               optional="none"
-              onChange={(v) => setMuting({ ...muting, max_velocity: v })}
-              gt={minVelocity}
+              onChange={(maxVelocityMPerS) => setMuting({ ...muting, max_velocity_m_per_s: maxVelocityMPerS })}
+              gt={minVelocityMPerS}
             />
             {/* Empty: one sample (the least, the default). */}
             <NumberField
               label="Signal width"
               unit="s"
-              value={muting.pulse_duration !== null && Math.abs(muting.pulse_duration - sample) > 1e-12 ? muting.pulse_duration : Number.NaN}
-              optional={written(sample)}
-              onChange={(v) => setMuting({ ...muting, pulse_duration: v })}
-              min={sample}
-              max={data}
+              value={muting.pulse_duration_s !== null && Math.abs(muting.pulse_duration_s - sampleDurationS) > 1e-12 ? muting.pulse_duration_s : Number.NaN}
+              optional={written(sampleDurationS)}
+              onChange={(newPulseDurationS) => setMuting({ ...muting, pulse_duration_s: newPulseDurationS })}
+              min={sampleDurationS}
+              max={dataEndS}
               step={0.01}
             />
             <NumberField
@@ -454,7 +454,7 @@ export function MutingRow({
               unit="samples"
               value={muting.taper_sample_count ? muting.taper_sample_count : Number.NaN}
               optional="none"
-              onChange={(v) => setMuting({ ...muting, taper_sample_count: v })}
+              onChange={(taperSampleCount) => setMuting({ ...muting, taper_sample_count: taperSampleCount })}
               min={0}
               whole
             />
@@ -463,7 +463,7 @@ export function MutingRow({
             <MuteGather
               acquisition={acquisition}
               muting={muting}
-              trigger={trigger ? (bound(trigger.triggerTime) ?? 0) : 0}
+              trigger={trigger ? (bound(trigger.triggerTimeS) ?? 0) : 0}
             />
           )}
         </>
@@ -587,19 +587,19 @@ export function FilteringRow({
     >
       {filtering.step === "FilterIIR" && (
         <Fields>
-          <NumberField label="Low cut" unit="Hz" value={filtering.min_frequency} onChange={(v) => setFiltering({ ...filtering, min_frequency: v })} min={0} max={nyquist} step={5} />
+          <NumberField label="Low cut" unit="Hz" value={filtering.min_frequency_hz} onChange={(minFrequencyHz) => setFiltering({ ...filtering, min_frequency_hz: minFrequencyHz })} min={0} max={nyquist} step={5} />
           {/* Below Nyquist, strictly: the filter's design refuses it. */}
           <NumberField
             label="High cut"
             unit="Hz"
-            value={filtering.max_frequency ?? Number.NaN}
+            value={filtering.max_frequency_hz ?? Number.NaN}
             optional="0.95 × Nyquist"
-            onChange={(v) => setFiltering({ ...filtering, max_frequency: v })}
-            gt={filtering.min_frequency}
+            onChange={(maxFrequencyHz) => setFiltering({ ...filtering, max_frequency_hz: maxFrequencyHz })}
+            gt={filtering.min_frequency_hz}
             lt={nyquist}
             step={5}
           />
-          <NumberField label="Order" value={filtering.order} onChange={(v) => setFiltering({ ...filtering, order: v })} min={4} step={1} whole />
+          <NumberField label="Order" value={filtering.order} onChange={(order) => setFiltering({ ...filtering, order })} min={4} step={1} whole />
         </Fields>
       )}
       {/* As the muting's record: shown only with a filter on. */}
@@ -644,12 +644,12 @@ export function StackingRow({
     >
       {stacking.step === "StackPhaseWeighted" && (
         <Fields>
-          <NumberField label="Power ν" value={stacking.coherence_power} onChange={(v) => setStacking({ ...stacking, coherence_power: v })} min={0} whole />
+          <NumberField label="Power ν" value={stacking.coherence_power} onChange={(coherencePower) => setStacking({ ...stacking, coherence_power: coherencePower })} min={0} whole />
         </Fields>
       )}
       {stacking.step === root && (
         <Fields>
-          <NumberField label="Root n" value={stacking.root_order} onChange={(v) => setStacking({ ...stacking, root_order: v })} min={1} whole />
+          <NumberField label="Root n" value={stacking.root_order} onChange={(rootOrder) => setStacking({ ...stacking, root_order: rootOrder })} min={1} whole />
         </Fields>
       )}
     </Row>
@@ -674,28 +674,28 @@ export function DispersionRows({
     <>
       <Row icon={<SpectrumIcon size={16} />} title="Frequencies">
         <Fields>
-          <NumberField label="From" unit="Hz" value={dispersion.min_frequency} onChange={(v) => setDispersion({ ...dispersion, min_frequency: v })} min={0} lt={Math.min(nyquist, keptHigh)} />
+          <NumberField label="From" unit="Hz" value={dispersion.min_frequency_hz} onChange={(minFrequencyHz) => setDispersion({ ...dispersion, min_frequency_hz: minFrequencyHz })} min={0} lt={Math.min(nyquist, keptHigh)} />
           <NumberField
             label="To"
             unit="Hz"
-            value={dispersion.max_frequency}
-            onChange={(v) => setDispersion({ ...dispersion, max_frequency: v })}
-            gt={Math.max(dispersion.min_frequency, keptLow)}
+            value={dispersion.max_frequency_hz}
+            onChange={(maxFrequencyHz) => setDispersion({ ...dispersion, max_frequency_hz: maxFrequencyHz })}
+            gt={Math.max(dispersion.min_frequency_hz, keptLow)}
             max={nyquist}
           />
         </Fields>
       </Row>
       <Row icon={<RulerIcon size={16} />} title="Phase velocities">
         <Fields>
-          <NumberField label="From" unit="m/s" value={dispersion.min_velocity} onChange={(v) => setDispersion({ ...dispersion, min_velocity: v })} min={1} />
+          <NumberField label="From" unit="m/s" value={dispersion.min_velocity_m_per_s} onChange={(minVelocityMPerS) => setDispersion({ ...dispersion, min_velocity_m_per_s: minVelocityMPerS })} min={1} />
           <NumberField
             label="To"
             unit="m/s"
-            value={dispersion.max_velocity}
-            onChange={(v) => setDispersion({ ...dispersion, max_velocity: v })}
-            gt={dispersion.min_velocity}
+            value={dispersion.max_velocity_m_per_s}
+            onChange={(maxVelocityMPerS) => setDispersion({ ...dispersion, max_velocity_m_per_s: maxVelocityMPerS })}
+            gt={dispersion.min_velocity_m_per_s}
           />
-          <NumberField label="Steps" value={dispersion.velocity_count} onChange={(v) => setDispersion({ ...dispersion, velocity_count: v })} min={1000} whole />
+          <NumberField label="Steps" value={dispersion.velocity_count} onChange={(velocityCount) => setDispersion({ ...dispersion, velocity_count: velocityCount })} min={1000} whole />
         </Fields>
       </Row>
     </>

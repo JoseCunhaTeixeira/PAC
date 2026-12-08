@@ -133,10 +133,10 @@ export function ChainTracesCanvas({
       ctx.strokeStyle = palette.chains[c % palette.chains.length];
       ctx.globalAlpha = 0.85;
       ctx.beginPath();
-      chain.forEach((v, k) => {
+      chain.forEach((value, k) => {
         const x = xOf(k * traces.sample_step);
-        if (k === 0) ctx.moveTo(x, yOf(v));
-        else ctx.lineTo(x, yOf(v));
+        if (k === 0) ctx.moveTo(x, yOf(value));
+        else ctx.lineTo(x, yOf(value));
       });
       ctx.stroke();
     });

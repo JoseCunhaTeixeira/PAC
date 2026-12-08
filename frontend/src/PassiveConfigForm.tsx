@@ -62,38 +62,38 @@ function Form({
   // The settings, kept for this profile when the page is left; frozen while their job runs.
   const kept = `pac.form.passive.${profile}`;
   const [running, setRunning] = useState(false);
-  const nyquist = (acquisition.sampling_frequencies[0] ?? 0) / 2;
+  const nyquist = (acquisition.sampling_frequencies_hz[0] ?? 0) / 2;
   const nCpus = navigator.hardwareConcurrency || 1;
 
   // A stage is a step of sigpipe's now, its kind in place of a method: an earlier session's
   // values are not kept (each key's last @).
   const [windowing, setWindowing] = useStoredState(
-    `${kept}.windowing@2`,
+    `${kept}.windowing@3`,
     preset.processing.windowing,
   );
   const [filtering, setFiltering] = useStoredState(
-    `${kept}.filtering@3`,
+    `${kept}.filtering@4`,
     stageOf(preset, "filtering"),
   );
   // The step, empty: the segment's length, segments end to end.
   const [slicing, setSlicing] = useState(() => {
     const given = stageOf(preset, "slicing");
-    return { ...given, segment_step: given.segment_step === given.segment_duration ? null : given.segment_step };
+    return { ...given, segment_step_s: given.segment_step_s === given.segment_duration_s ? null : given.segment_step_s };
   });
   // What the records hold (see records.ts): a segment within the shortest record; its
   // frequency step, 1/segment.
   const data = shortestRecord(acquisition);
-  const segment = bound(slicing.segment_duration);
+  const segment = bound(slicing.segment_duration_s);
   const [selection, setSelection] = useStoredState(
-    `${kept}.selection@5`,
+    `${kept}.selection@6`,
     stageOf(preset, "selection"),
   );
   const [whitening, setWhitening] = useStoredState(
-    `${kept}.whitening@3`,
+    `${kept}.whitening@4`,
     stageOf(preset, "whitening"),
   );
   const [normalization, setNormalization] = useStoredState(
-    `${kept}.normalization@2`,
+    `${kept}.normalization@3`,
     stageOf(preset, "normalization"),
   );
   // The band the filter and the whitening keep, when both their cuts are numbers: the image
@@ -105,11 +105,11 @@ function Form({
     Math.min(filtered?.[1] ?? nyquist, whitened?.[1] ?? nyquist),
   ];
   const [dispersion, setDispersion] = useStoredState(
-    `${kept}.dispersion@3`,
+    `${kept}.dispersion@4`,
     stageOf(preset, "dispersion"),
   );
   const [stacking, setStacking] = useStoredState(
-    `${kept}.stacking@4`,
+    `${kept}.stacking@5`,
     stageOf(preset, "stacking"),
   );
   const [workers, setWorkers] = useStoredState(`${kept}.workers@2`, 1);
@@ -124,10 +124,10 @@ function Form({
     processing: processingOf(
       preset,
       // No shot: no distances to them, no velocities from them.
-      { ...windowing, min_distance: null, max_distance: null },
+      { ...windowing, min_distance_m: null, max_distance_m: null },
       {
         filtering,
-        slicing: { ...slicing, segment_step: bound(slicing.segment_step) ?? slicing.segment_duration },
+        slicing: { ...slicing, segment_step_s: bound(slicing.segment_step_s) ?? slicing.segment_duration_s },
         selection,
         whitening,
         normalization,
@@ -180,9 +180,9 @@ function Form({
                 <NumberField
                   label="Segment"
                   unit="s"
-                  value={slicing.segment_duration}
-                  onChange={(v) =>
-                    setSlicing({ ...slicing, segment_duration: v })
+                  value={slicing.segment_duration_s}
+                  onChange={(segmentDurationS) =>
+                    setSlicing({ ...slicing, segment_duration_s: segmentDurationS })
                   }
                   min={0.1}
                   max={data}
@@ -191,9 +191,9 @@ function Form({
                 <NumberField
                   label="Step"
                   unit="s"
-                  value={slicing.segment_step ?? Number.NaN}
+                  value={slicing.segment_step_s ?? Number.NaN}
                   optional={segment !== null ? written(segment) : "segment"}
-                  onChange={(v) => setSlicing({ ...slicing, segment_step: v })}
+                  onChange={(segmentStepS) => setSlicing({ ...slicing, segment_step_s: segmentStepS })}
                   min={0.01}
                   max={segment ?? data}
                   step={0.01}
@@ -209,8 +209,8 @@ function Form({
                 <NumberField
                   label="Threshold"
                   value={selection.threshold}
-                  onChange={(v) =>
-                    setSelection({ ...selection, threshold: v })
+                  onChange={(threshold) =>
+                    setSelection({ ...selection, threshold })
                   }
                   min={0}
                   max={1}
@@ -220,18 +220,18 @@ function Form({
                 <NumberField
                   label="Slowest"
                   unit="m/s"
-                  value={selection.min_velocity ?? Number.NaN}
+                  value={selection.min_velocity_m_per_s ?? Number.NaN}
                   optional="0"
-                  onChange={(v) => setSelection({ ...selection, min_velocity: v })}
+                  onChange={(minVelocityMPerS) => setSelection({ ...selection, min_velocity_m_per_s: minVelocityMPerS })}
                   min={0}
                 />
                 <NumberField
                   label="Fastest"
                   unit="m/s"
-                  value={selection.max_velocity ?? Number.NaN}
+                  value={selection.max_velocity_m_per_s ?? Number.NaN}
                   optional="∞"
-                  onChange={(v) => setSelection({ ...selection, max_velocity: v })}
-                  gt={bound(selection.min_velocity) ?? 0}
+                  onChange={(maxVelocityMPerS) => setSelection({ ...selection, max_velocity_m_per_s: maxVelocityMPerS })}
+                  gt={bound(selection.min_velocity_m_per_s) ?? 0}
                 />
               </Fields>
             </Row>
@@ -258,8 +258,8 @@ function Form({
                   <NumberField
                     label="From"
                     unit="Hz"
-                    value={whitening.min_frequency}
-                    onChange={(v) => setWhitening({ ...whitening, min_frequency: v })}
+                    value={whitening.min_frequency_hz}
+                    onChange={(minFrequencyHz) => setWhitening({ ...whitening, min_frequency_hz: minFrequencyHz })}
                     min={0}
                     max={nyquist}
                     step={5}
@@ -268,11 +268,11 @@ function Form({
                   <NumberField
                     label="To"
                     unit="Hz"
-                    value={whitening.max_frequency ?? Number.NaN}
+                    value={whitening.max_frequency_hz ?? Number.NaN}
                     optional="Nyquist"
-                    onChange={(v) => setWhitening({ ...whitening, max_frequency: v })}
-                    min={segment !== null ? whitening.min_frequency + 2 / segment : undefined}
-                    gt={segment !== null ? undefined : whitening.min_frequency}
+                    onChange={(maxFrequencyHz) => setWhitening({ ...whitening, max_frequency_hz: maxFrequencyHz })}
+                    min={segment !== null ? whitening.min_frequency_hz + 2 / segment : undefined}
+                    gt={segment !== null ? undefined : whitening.min_frequency_hz}
                     max={nyquist}
                     step={5}
                   />
@@ -280,9 +280,9 @@ function Form({
                   <NumberField
                     label="Taper"
                     unit="Hz"
-                    value={whitening.taper_bandwidth}
-                    onChange={(v) =>
-                      setWhitening({ ...whitening, taper_bandwidth: v })
+                    value={whitening.taper_bandwidth_hz}
+                    onChange={(taperBandwidthHz) =>
+                      setWhitening({ ...whitening, taper_bandwidth_hz: taperBandwidthHz })
                     }
                     gt={0}
                     lt={whitened ? whitened[1] - whitened[0] : undefined}

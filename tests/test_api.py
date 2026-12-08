@@ -45,15 +45,15 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebitApodized,
 )
 
-from .synthetic import N_RECEIVERS, SAMPLING, SOURCES, processing
+from .synthetic import RECEIVER_COUNT, SAMPLING_FREQUENCY_HZ, SOURCE_POSITIONS_M, processing
 
 client = TestClient(app)
 # A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s, as the form sends it.
 TWO_LAYERS = {
     "layering": "fixed",
     "layers": [
-        {"max_shear_velocity": 400, "max_thickness": 5},
-        {"max_shear_velocity": 400, "min_thickness": None, "max_thickness": None},
+        {"max_shear_velocity_m_per_s": 400, "max_thickness_m": 5},
+        {"max_shear_velocity_m_per_s": 400, "min_thickness_m": None, "max_thickness_m": None},
     ],
 }
 
@@ -81,15 +81,17 @@ def test_the_input_folder_lists_the_profiles() -> None:
 def test_a_profile_shows_its_records_and_receivers() -> None:
     shots = client.get("/acquisitions/shots").json()
 
-    assert shots["files"] == sorted(SOURCES)
-    assert shots["sampling_frequencies"] == [SAMPLING] * len(SOURCES)
-    assert [x for x, _ in shots["source_positions"]] == [SOURCES[name] for name in sorted(SOURCES)]
+    assert shots["files"] == sorted(SOURCE_POSITIONS_M)
+    assert shots["sampling_frequencies_hz"] == [SAMPLING_FREQUENCY_HZ] * len(SOURCE_POSITIONS_M)
+    assert [x_m for x_m, _ in shots["source_positions_m"]] == [
+        SOURCE_POSITIONS_M[name] for name in sorted(SOURCE_POSITIONS_M)
+    ]
     # The files' triggers: none said in these (MiniSEED; a SEG-2 file says its DELAY).
-    assert shots["triggers"] == [None] * len(SOURCES)
-    assert len(shots["receiver_positions"]) == N_RECEIVERS
+    assert shots["trigger_times_s"] == [None] * len(SOURCE_POSITIONS_M)
+    assert len(shots["receiver_positions_m"]) == RECEIVER_COUNT
     assert shots["modes"] == ["active", "passive-active"]
     noise = client.get("/acquisitions/noise").json()
-    assert noise["source_positions"] == [] and noise["modes"] == ["passive"]
+    assert noise["source_positions_m"] == [] and noise["modes"] == ["passive"]
     assert client.get("/acquisitions/nope").status_code == 404
 
 
@@ -99,11 +101,11 @@ def test_a_records_spectrum_is_previewed_for_its_filter() -> None:
     spectrum = client.get(f"/spectrum/shots/{shots['files'][0]}").json()
 
     # Each trace's, the whole of it (0 to Nyquist), each scaled to its own largest.
-    frequencies, amplitudes = spectrum["frequencies"], spectrum["amplitudes"]
-    assert frequencies == sorted(frequencies) and frequencies[0] == 0.0
-    assert frequencies[-1] == SAMPLING / 2
-    assert len(amplitudes) == N_RECEIVERS
-    assert {len(row) for row in amplitudes} == {len(frequencies)}
+    frequencies_hz, amplitudes = spectrum["frequencies_hz"], spectrum["amplitudes"]
+    assert frequencies_hz == sorted(frequencies_hz) and frequencies_hz[0] == 0.0
+    assert frequencies_hz[-1] == SAMPLING_FREQUENCY_HZ / 2
+    assert len(amplitudes) == RECEIVER_COUNT
+    assert {len(row) for row in amplitudes} == {len(frequencies_hz)}
     assert all(max(row) == 1.0 and min(row) >= 0.0 for row in amplitudes)
     assert client.get("/spectrum/shots/nope.dat").status_code == 404
 
@@ -112,10 +114,13 @@ def test_a_records_spectrum_is_previewed_for_its_filter() -> None:
 # (the input folder itself), is refused as an unknown profile is.
 @pytest.mark.parametrize("name", ["../input", "shots/..", "/tmp"])
 def test_a_profile_named_outside_the_input_folder_is_refused(name: str) -> None:
-    request = {"profile": name, "processing": processing("active", length=6)}
+    request = {"profile": name, "processing": processing("active", receiver_count=6)}
     jobs = client.get("/jobs").json()
     answers = [
-        client.post("/windows", json={"profile": name, "windowing": {"length": 6, "step": 3}}),
+        client.post(
+            "/windows",
+            json={"profile": name, "windowing": {"receiver_count": 6, "receiver_step": 3}},
+        ),
         client.post("/config", json=request),
         client.post("/run", json=request),
     ]
@@ -142,26 +147,27 @@ def test_get_preset_answers_the_saved_pipeline() -> None:
     # field without a default absent, the preset's own.
     steps = answer["steps"]
     assert steps["StackRoot"] == {"step": "StackRoot", "root_order": 2}
-    assert steps["FilterIIR"]["max_frequency"] is None
-    assert steps["Mute"]["pulse_duration"] is None and steps["Shift"]["trigger_time"] is None
+    assert steps["FilterIIR"]["max_frequency_hz"] is None
+    assert steps["Mute"]["pulse_duration_s"] is None and steps["Shift"]["trigger_time_s"] is None
     assert "threshold" not in steps["SelectionFK"]
 
 
 def test_the_windows_are_previewed_and_the_settings_checked() -> None:
     windows = client.post(
-        "/windows", json={"profile": "shots", "windowing": {"length": 6, "step": 3}}
+        "/windows",
+        json={"profile": "shots", "windowing": {"receiver_count": 6, "receiver_step": 3}},
     ).json()
-    assert [window["xmid"] for window in windows] == [2.5, 5.5, 8.5]
-    assert all(window["n_shots"] == 2 for window in windows)
-    assert all(len(window["sources"]) == 2 for window in windows)
+    assert [window["xmid_m"] for window in windows] == [2.5, 5.5, 8.5]
+    assert all(window["shot_count"] == 2 for window in windows)
+    assert all(len(window["source_positions_m"]) == 2 for window in windows)
 
-    request = {"profile": "shots", "processing": processing("active", length=6)}
+    request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     assert client.post("/config", json=request).json() == {"valid": True, "mode": "active"}
     # A mode the profile cannot run, refused with sigpipe's check.
     refused = client.post("/config", json={"profile": "noise", "processing": processing("active")})
     assert refused.status_code == 422 and "does not fit passive profile" in refused.json()["detail"]
     # A window too long for the line, said with its length.
-    too_long = {"profile": "shots", "processing": processing("active", length=40)}
+    too_long = {"profile": "shots", "processing": processing("active", receiver_count=40)}
     refused = client.post("/config", json=too_long)
     assert refused.status_code == 422 and "40" in refused.json()["detail"]
 
@@ -173,7 +179,7 @@ def test_a_run_with_an_unknown_step_is_refused_with_its_name() -> None:
         refused = client.post(url, json={"profile": "shots", "processing": sent})
         assert refused.status_code == 422 and "DetrendLiner" in json.dumps(refused.json())
     # A setting's misspelled name, refused at its place.
-    sent = processing("active", length=6)
+    sent = processing("active", receiver_count=6)
     sent["windowing"]["lenght"] = 6
     refused = client.post("/config", json={"profile": "shots", "processing": sent})
     (error,) = refused.json()["detail"]
@@ -181,22 +187,22 @@ def test_a_run_with_an_unknown_step_is_refused_with_its_name() -> None:
 
 
 def test_every_setting_a_form_sends_is_checked_by_its_name_in_full() -> None:
-    trigger = Shift(trigger_time=0.002)
+    trigger = Shift(trigger_time_s=0.002)
     muting = Mute(
-        min_time=0.01,
-        max_time=0.9,
-        min_velocity=100,
-        max_velocity=800,
-        pulse_duration=0.01,
+        min_time_s=0.01,
+        max_time_s=0.9,
+        min_velocity_m_per_s=100,
+        max_velocity_m_per_s=800,
+        pulse_duration_s=0.01,
         taper_sample_count=3,
     )
-    filtering = FilterIIR(min_frequency=5, max_frequency=100, order=4)
+    filtering = FilterIIR(min_frequency_hz=5, max_frequency_hz=100, order=4)
     dispersion = DispersionPhaseShift(
         wave_type="rayleigh",
-        min_frequency=5,
-        max_frequency=80,
-        min_velocity=50,
-        max_velocity=600,
+        min_frequency_hz=5,
+        max_frequency_hz=80,
+        min_velocity_m_per_s=50,
+        max_velocity_m_per_s=600,
         velocity_count=1_200,
     )
     forms = {
@@ -224,9 +230,11 @@ def test_every_setting_a_form_sends_is_checked_by_its_name_in_full() -> None:
             "passive",
             filtering,
             windows={
-                SelectionFK: SelectionFK(threshold=0.3, min_velocity=50, max_velocity=900),
+                SelectionFK: SelectionFK(
+                    threshold=0.3, min_velocity_m_per_s=50, max_velocity_m_per_s=900
+                ),
                 WhitenOnebit: WhitenOnebitApodized(
-                    min_frequency=5, max_frequency=200, taper_bandwidth=4
+                    min_frequency_hz=5, max_frequency_hz=200, taper_bandwidth_hz=4
                 ),
                 StackPhaseWeighted: StackRoot(root_order=3),
                 DispersionPhaseShift: dispersion,
@@ -251,7 +259,7 @@ def run() -> str:
     """shots processed in three windows; its output folder."""
     request = {
         "profile": "shots",
-        "processing": processing("active", length=6, step=3),
+        "processing": processing("active", receiver_count=6, receiver_step=3),
         "workers": 2,
     }
     started = client.post("/run", json=request)
@@ -271,10 +279,10 @@ def test_a_run_is_listed_first_and_holds_its_windows(run: str) -> None:
     assert client.get("/xmids/..%2F..%2Fetc").status_code == 404
     # Nor does a pick write outside the output folder.
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 0,
     }
     escape = client.post("/dispersion_images/..%2F..%2Ftmp/2.5/pick/box", json=box)
@@ -286,19 +294,19 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     # Where the checks' flags start: two spacings, and three window lengths (6 receivers 1 m
     # apart, 5 m long).
     assert image["curves"] == []
-    assert (image["min_wavelength"], image["max_wavelength"]) == (2.0, 15.0)
+    assert (image["min_wavelength_m"], image["max_wavelength_m"]) == (2.0, 15.0)
 
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 0,
     }
     picked = client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).json()
     (curve,) = picked["curves"]
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
-    assert 150 < sorted(curve["velocities"])[len(curve["velocities"]) // 2] < 250
+    assert 150 < sorted(curve["velocities_m_per_s"])[len(curve["velocities_m_per_s"]) // 2] < 250
     # Picked again with the lasso, mode 0 is replaced; mode 1 comes beside it.
     polygon = [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)]
     lasso = {"polygon": polygon, "mode": 0}
@@ -308,7 +316,7 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     )
     # The shots hold one wave: mode 1 picked on its ridge too, from 30 Hz (a box on its flank alone,
     # where the image has no peak, picks nothing).
-    box["mode"], box["min_frequency"] = 1, 30
+    box["mode"], box["min_frequency_hz"] = 1, 30
     both = client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).json()
     assert [one["mode"] for one in both["curves"]] == [0, 1]
 
@@ -321,7 +329,7 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     assert client.delete(f"/dispersion_images/{run}/2.5/pick/1").status_code == 404
     # Picked in PAC, by hand: the picking page says so.
     assert client.get(f"/dispersion_picks_by_position/{run}").json()[0] == {
-        "xmid": 2.5,
+        "xmid_m": 2.5,
         "modes": [0],
         "picked_by": "hand",
     }
@@ -356,23 +364,23 @@ def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
     image = client.get(f"/dispersion_images/{folder}/2.5").json()
     assert set(image) == {
         "energies",
-        "frequencies",
-        "velocities",
+        "frequencies_hz",
+        "velocities_m_per_s",
         "wave_type",
         "velocity_type",
         "curves",
-        "min_wavelength",
-        "max_wavelength",
+        "min_wavelength_m",
+        "max_wavelength_m",
     }
     assert image["velocity_type"] == "phase"
-    assert len(image["energies"]) == len(image["frequencies"])
-    assert len(image["energies"][0]) == len(image["velocities"])
+    assert len(image["energies"]) == len(image["frequencies_hz"])
+    assert len(image["energies"][0]) == len(image["velocities_m_per_s"])
 
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 0,
     }
     (curve,) = client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).json()["curves"]
@@ -380,36 +388,40 @@ def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
         "wave_type",
         "velocity_type",
         "mode",
-        "frequencies",
-        "velocities",
-        "velocity_stds",
+        "frequencies_hz",
+        "velocities_m_per_s",
+        "velocity_stds_m_per_s",
         "picked_by",
     }
     assert curve["velocity_type"] == "phase"
-    assert len(curve["velocities"]) == len(curve["velocity_stds"]) == len(curve["frequencies"])
+    assert (
+        len(curve["velocities_m_per_s"])
+        == len(curve["velocity_stds_m_per_s"])
+        == len(curve["frequencies_hz"])
+    )
 
 
 def test_a_box_pick_keeps_the_windows_other_modes(run: str) -> None:
     folder = f"{run}-modes"
     shutil.copytree(output_folder(run), output_folder(folder))
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 0,
     }
     (mode_0,) = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
-    box |= {"min_frequency": 30, "mode": 1}
+    box |= {"min_frequency_hz": 30, "mode": 1}
     client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box)
 
     # Mode 1 picked again, in a narrower box: mode 0 as it was.
-    box["max_frequency"] = 50
+    box["max_frequency_hz"] = 50
     both = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()["curves"]
 
     assert [one["mode"] for one in both] == [0, 1]
     assert both[0] == mode_0
-    assert max(both[1]["frequencies"]) <= 50
+    assert max(both[1]["frequencies_hz"]) <= 50
 
 
 def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) -> None:
@@ -434,10 +446,10 @@ def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) 
     assert answer.status_code == 409
     assert IMAGE_FILE in answer.json()["detail"]
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 0,
     }
     assert client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).status_code == 409
@@ -448,10 +460,10 @@ def test_a_run_another_program_writes_is_refused_saying_so(
 ) -> None:
     monkeypatch.setattr(locks, "WAIT_S", 0.0)
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 2,
     }
     held, release = threading.Event(), threading.Event()
@@ -483,14 +495,14 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     folder = f"{run}-auto"
     shutil.copytree(output_folder(run), output_folder(folder))
     box = {
-        "min_frequency": 30,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 30,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 1,
     }
     client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box)
-    box |= {"min_frequency": 10, "mode": 0}
+    box |= {"min_frequency_hz": 10, "mode": 0}
     hand = client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=box).json()
 
     auto = client.post(f"/dispersion_images/{folder}/5.5/pick/auto").json()
@@ -499,22 +511,24 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     # labelled together, the curves a person picked their anchors, but the window's own mode 0 asked
     # again), its mode 1 a person picked kept; the window said picked automatically.
     window = output_folder(folder) / "xmid_5.50"
-    folders = [output_folder(folder) / f"xmid_{x:.2f}" for x in (2.5, 5.5, 8.5)]
+    folders = [output_folder(folder) / f"xmid_{xmid_m:.2f}" for xmid_m in (2.5, 5.5, 8.5)]
     anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
     anchors[window.name] = {n: one for n, one in anchors[window.name].items() if n != 0}
     labels = label_run(folders, LineRules(), anchors)
     expected = next(
         curve
-        for curve in mode_curves(load_image(window), labels[window.name], Picking().wavelength_step)
+        for curve in mode_curves(
+            load_image(window), labels[window.name], Picking().wavelength_step_m
+        )
         if curve.mode == 0
     )
     mode_0, mode_1 = auto["curves"]
     assert mode_0["mode"] == 0
-    assert mode_0["frequencies"] == pytest.approx(expected.frequencies.tolist(), abs=1e-3)
-    assert mode_0["frequencies"] != hand["curves"][0]["frequencies"]
+    assert mode_0["frequencies_hz"] == pytest.approx(expected.frequencies_hz.tolist(), abs=1e-3)
+    assert mode_0["frequencies_hz"] != hand["curves"][0]["frequencies_hz"]
     assert mode_1 == hand["curves"][1]
     by_position = client.get(f"/dispersion_picks_by_position/{folder}").json()
-    assert by_position[1] == {"xmid": 5.5, "modes": [0, 1], "picked_by": "auto"}
+    assert by_position[1] == {"xmid_m": 5.5, "modes": [0, 1], "picked_by": "auto"}
     # Each mode apart: mode 1 deleted by hand leaves the automatic mode 0 as it was; mode 0 changed
     # by hand afterwards is the user's.
     client.delete(f"/dispersion_images/{folder}/5.5/pick/1")
@@ -531,7 +545,7 @@ def test_the_inversion_form_starts_from_sigpipes_defaults() -> None:
     # layer over the half-space up to 2,000 m/s; the chains' effort; a layer the table adds.
     assert FreeLayers.model_validate(defaults["free_layers"]) == FreeLayers()
     assert FixedLayers.model_validate(defaults["fixed_layers"]) == FixedLayers()
-    assert defaults["fixed_layers"]["layers"][-1]["max_shear_velocity"] == 2_000.0
+    assert defaults["fixed_layers"]["layers"][-1]["max_shear_velocity_m_per_s"] == 2_000.0
     assert Sampling.model_validate(defaults["sampling"]) == Sampling()
     assert defaults["layer"] == LayerPrior().model_dump()
     # Vp/Vs filled with sigpipe's; the page warns above the highest its forward model is checked
@@ -542,25 +556,27 @@ def test_the_inversion_form_starts_from_sigpipes_defaults() -> None:
 
 def test_an_inversion_gives_a_section(run: str) -> None:
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 0,
     }
-    for xmid in (2.5, 5.5):
-        assert client.post(f"/dispersion_images/{run}/{xmid}/pick/box", json=box).status_code == 200
+    for xmid_m in (2.5, 5.5):
+        assert (
+            client.post(f"/dispersion_images/{run}/{xmid_m}/pick/box", json=box).status_code == 200
+        )
     # The picks' pseudo-section, of one wave's mode, as it says: along the line's windows.
     pseudo = client.get(f"/dispersion_pseudo_section/{run}/0").json()
     assert (pseudo["wave_type"], pseudo["mode"]) == ("rayleigh", 0)
-    assert pseudo["positions"] == [2.5, 5.5, 8.5]
+    assert pseudo["positions_m"] == [2.5, 5.5, 8.5]
     config = {
         "folder": run,
-        "positions": [2.5, 5.5],
+        "positions_m": [2.5, 5.5],
         "modes": [0],
         "prior": TWO_LAYERS,
         "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2},
-        "n_workers": 2,
+        "workers": 2,
     }
 
     job = _wait(client.post("/inversion/run", json=config).json())
@@ -568,15 +584,17 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     assert job["state"] == "succeeded" and job["errors"] == []
     assert _inverted(run, "inversion") == [True, True, False]
     section = client.get(f"/inversion/velocity_section/{run}").json()
-    assert section["positions"] == [2.5, 5.5]
-    shear_velocities = section["shear_velocities"]
-    assert all(100 <= one <= 400 for row in shear_velocities for one in row if one is not None)
+    assert section["positions_m"] == [2.5, 5.5]
+    shear_velocities_m_per_s = section["shear_velocities_m_per_s"]
+    assert all(
+        100 <= one <= 400 for row in shear_velocities_m_per_s for one in row if one is not None
+    )
     # Each window's column: how deep its data inform its model, of the depth modelled, as
     # sigpipe measured it (its report, beside the model).
-    assert [one["position"] for one in section["windows"]] == [2.5, 5.5]
-    assert all(0 <= one["informed_depth"] <= one["max_depth"] for one in section["windows"])
+    assert [one["position_m"] for one in section["windows"]] == [2.5, 5.5]
+    assert all(0 <= one["informed_depth_m"] <= one["max_depth_m"] for one in section["windows"])
     assert (output_folder(run) / "xmid_2.50" / "SeismicInversion_Report_0000.json").exists()
-    assert len(section["informed_elevations"]) == len(section["positions"])
+    assert len(section["informed_elevations_m"]) == len(section["positions_m"])
     # The kept models' relative uncertainty of Vs, % (the depth informed read from it), and
     # where they put interfaces (the job counted them).
     uncertain = [
@@ -588,15 +606,19 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     smoothed = client.get(f"/inversion/velocity_section/{run}", params={"lateral_smoothing": True})
     assert smoothed.status_code == 200
     # Smoothed as the section: a level per column of its finer grid.
-    assert len(smoothed.json()["informed_elevations"]) == len(smoothed.json()["positions"]) > 2
+    assert len(smoothed.json()["informed_elevations_m"]) == len(smoothed.json()["positions_m"]) > 2
     # The picked curves against the models' where both are: the two windows inverted.
     comparison = client.get(f"/inversion/pseudo_section_comparison/{run}/0").json()
     assert (comparison["wave_type"], comparison["mode"]) == ("rayleigh", 0)
-    assert comparison["positions"] == [2.5, 5.5]
+    assert comparison["positions_m"] == [2.5, 5.5]
     # Along wavelength too, as many rows.
-    wavelengths = comparison["wavelengths"]
-    assert len(wavelengths) == len(comparison["frequencies"]) and wavelengths == sorted(wavelengths)
-    assert len(comparison["observed_phase_velocities_by_wavelength"][0]) == len(wavelengths)
+    wavelengths_m = comparison["wavelengths_m"]
+    assert len(wavelengths_m) == len(comparison["frequencies_hz"]) and wavelengths_m == sorted(
+        wavelengths_m
+    )
+    assert len(comparison["observed_phase_velocities_by_wavelength_m_per_s"][0]) == len(
+        wavelengths_m
+    )
 
 
 def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
@@ -605,11 +627,11 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     shutil.copytree(output_folder(run), output_folder(folder))
     config = {
         "folder": folder,
-        "positions": [2.5, 5.5, 8.5],
+        "positions_m": [2.5, 5.5, 8.5],
         "modes": [0],
         "prior": {"layering": "free"},
         "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 3},
-        "n_workers": 4,
+        "workers": 4,
     }
 
     job = _wait(client.post("/inversion/run", json=config).json())
@@ -617,12 +639,12 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     # 8.5 refused before any worker started; the six chains of the two others on four workers.
     assert (job["state"], job["completed"], job["total"]) == ("succeeded", 3, 3)
     (error,) = job["errors"]
-    assert error["xmid"] == 8.5 and "No curve of mode 0 in xmid_8.50" in error["message"]
+    assert error["xmid_m"] == 8.5 and "No curve of mode 0 in xmid_8.50" in error["message"]
     assert _inverted(folder, "inversion") == [True, True, False]
     outcome = json.loads(
         (output_folder(folder) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
     )
-    assert [(one["xmid"], one["status"]) for one in outcome] == [
+    assert [(one["xmid_m"], one["status"]) for one in outcome] == [
         (2.5, "success"),
         (5.5, "success"),
         (8.5, "failed"),
@@ -644,11 +666,11 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     )
     config = {
         "folder": run,
-        "positions": [2.5],
+        "positions_m": [2.5],
         "modes": [0],
         "prior": {"layering": "free"},
         "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2},
-        "n_workers": 1,
+        "workers": 1,
     }
 
     assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
@@ -671,17 +693,17 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
 
     # Another mode picked, then deleted: the inversion, of mode 0, kept.
     box = {
-        "min_frequency": 30,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 30,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 1,
     }
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert client.delete(f"/dispersion_images/{run}/2.5/pick/1").status_code == 200
     assert (window / RESULT_FILE).exists()
     # Mode 0 picked again: the inversion made of the old curve set aside.
-    box.update({"min_frequency": 10, "mode": 0})
+    box.update({"min_frequency_hz": 10, "mode": 0})
     assert client.post(f"/dispersion_images/{run}/2.5/pick/box", json=box).status_code == 200
     assert not any(window.glob("SeismicInversion_*"))
     assert (window / CURVES_FILE).exists()
@@ -690,16 +712,18 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
 
 def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 0,
     }
-    for xmid in (2.5, 5.5):
-        assert client.post(f"/dispersion_images/{run}/{xmid}/pick/box", json=box).status_code == 200
+    for xmid_m in (2.5, 5.5):
+        assert (
+            client.post(f"/dispersion_images/{run}/{xmid_m}/pick/box", json=box).status_code == 200
+        )
     (model,) = client.get("/petro_inversion/models").json()
-    config = {"folder": run, "positions": [2.5, 5.5], "model_name": model, "n_workers": 2}
+    config = {"folder": run, "positions_m": [2.5, 5.5], "model_name": model, "workers": 2}
 
     job = _wait(client.post("/petro_inversion/run", json=config).json())
 
@@ -708,34 +732,38 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     section = client.get(f"/petro_inversion/section/{run}").json()
     # The soil grid's own fields (sigpipe's PetroGrid).
     assert set(section) == {
-        "positions",
-        "elevations",
+        "positions_m",
+        "elevations_m",
         "soil_names",
         "coordination_numbers",
-        "water_table_elevations",
+        "water_table_elevations_m",
     }
-    assert section["positions"] == [2.5, 5.5]
+    assert section["positions_m"] == [2.5, 5.5]
     soils = {soil for row in section["soil_names"] for soil in row if soil is not None}
     assert soils and soils <= {"clay", "loam", "silt", "sand"}
-    for quantity in ("shear_modulus_section", "shear_velocity_section"):
+    sections = {
+        "shear_modulus_section": "shear_moduli_pa",
+        "shear_velocity_section": "shear_velocities_m_per_s",
+    }
+    for quantity, values in sections.items():
         grid = client.get(f"/petro_inversion/{quantity}/{run}").json()
-        assert grid["positions"] == [2.5, 5.5]
-        assert any(value is not None for row in grid["values"] for value in row)
+        assert grid["positions_m"] == [2.5, 5.5]
+        assert any(value is not None for row in grid[values] for value in row)
     # Smoothed along the line, as the Vs section: more columns, between the two windows.
     smoothed = client.get(
         f"/petro_inversion/section/{run}", params={"lateral_smoothing": True}
     ).json()
-    assert smoothed["positions"][0] == 2.5 and smoothed["positions"][-1] == 5.5
-    assert len(smoothed["positions"]) == len(smoothed["soil_names"]) > 2
+    assert smoothed["positions_m"][0] == 2.5 and smoothed["positions_m"][-1] == 5.5
+    assert len(smoothed["positions_m"]) == len(smoothed["soil_names"]) > 2
     assert {soil for row in smoothed["soil_names"] for soil in row if soil is not None} <= soils
-    for quantity in ("shear_modulus_section", "shear_velocity_section"):
+    for quantity, values in sections.items():
         grid = client.get(
             f"/petro_inversion/{quantity}/{run}", params={"lateral_smoothing": True}
         ).json()
-        assert len(grid["positions"]) == len(grid["values"]) > 2
+        assert len(grid["positions_m"]) == len(grid[values]) > 2
     # The picked curves against the soil columns' where both are: the two windows inverted.
     comparison = client.get(f"/petro_inversion/pseudo_section_comparison/{run}").json()
-    assert comparison["positions"] == [2.5, 5.5]
+    assert comparison["positions_m"] == [2.5, 5.5]
 
 
 # Stopping: at once, what finished kept, nothing half-written (sigpipe.running.stopping).
@@ -754,7 +782,7 @@ def _once(check: Callable[[dict[str, Any]], bool], job: dict[str, Any]) -> dict[
 def test_a_stopped_run_keeps_the_windows_that_finished() -> None:
     request = {
         "profile": "shots",
-        "processing": processing("active", length=6, step=1),
+        "processing": processing("active", receiver_count=6, receiver_step=1),
         "workers": 1,
     }
     job = _once(lambda one: one["completed"] >= 1, client.post("/run", json=request).json())
@@ -776,7 +804,7 @@ def test_a_stopped_run_keeps_the_windows_that_finished() -> None:
 def test_a_job_stopped_before_it_starts_never_runs() -> None:
     request = {
         "profile": "shots",
-        "processing": processing("active", length=6, step=1),
+        "processing": processing("active", receiver_count=6, receiver_step=1),
         "workers": 1,
     }
     first = client.post("/run", json=request).json()
@@ -785,17 +813,17 @@ def test_a_job_stopped_before_it_starts_never_runs() -> None:
     stopped = client.post(f"/jobs/{queued['id']}/stop").json()
     client.post(f"/jobs/{first['id']}/stop")
 
-    assert (stopped["state"], stopped["elapsed"], stopped["run"]) == ("stopped", 0.0, None)
+    assert (stopped["state"], stopped["elapsed_s"], stopped["run"]) == ("stopped", 0.0, None)
     assert _wait(first)["state"] == "stopped"
     assert client.post("/jobs/nope/stop").status_code == 404
 
 
 def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
     box = {
-        "min_frequency": 10,
-        "max_frequency": 60,
-        "min_velocity": 100,
-        "max_velocity": 400,
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
         "mode": 0,
     }
     assert client.post(f"/dispersion_images/{run}/8.5/pick/box", json=box).status_code == 200
@@ -805,12 +833,12 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
     files = sorted(path.name for path in window.iterdir())
     config = {
         "folder": run,
-        "positions": [8.5],
+        "positions_m": [8.5],
         "modes": [0],
         "prior": TWO_LAYERS,
         # Minutes: stopped long before its end.
         "sampling": {"iteration_count": 2_000_000, "burn_in_count": 1_000, "chain_count": 2},
-        "n_workers": 1,
+        "workers": 1,
     }
     job = client.post("/inversion/run", json=config).json()
     time.sleep(3)  # the position's worker inverting
@@ -818,7 +846,7 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
     client.post(f"/jobs/{job['id']}/stop")
     job = _wait(job)
 
-    assert job["state"] == "stopped" and job["elapsed"] < 60
+    assert job["state"] == "stopped" and job["elapsed_s"] < 60
     assert sorted(path.name for path in window.iterdir()) == files  # no staging, nothing new
     assert before.read_text(encoding="utf-8") == "an earlier inversion's error\n"
     outcome = json.loads(

@@ -57,15 +57,15 @@ export function usePreset(mode: string) {
 export type StageState = { step: string };
 
 // A bound may be empty (null, or NaN in its field): none, no stand-in value.
-export interface MutingState extends StageState { min_time: number | null; max_time: number | null; min_velocity: number | null; max_velocity: number | null; pulse_duration: number | null; taper_sample_count: number | null; }
+export interface MutingState extends StageState { min_time_s: number | null; max_time_s: number | null; min_velocity_m_per_s: number | null; max_velocity_m_per_s: number | null; pulse_duration_s: number | null; taper_sample_count: number | null; }
 // Empty (null, or NaN once emptied): 0, no shift.
-export interface TriggerState extends StageState { trigger_time: number | null; }
+export interface TriggerState extends StageState { trigger_time_s: number | null; }
 // A top left empty (null, or NaN once emptied) is sigpipe's own: the filter's, the whitening's.
-export interface FilteringState extends StageState { min_frequency: number; max_frequency: number | null; order: number; }
+export interface FilteringState extends StageState { min_frequency_hz: number; max_frequency_hz: number | null; order: number; }
 export interface StackingState extends StageState { coherence_power: number; root_order: number; }
-export interface SelectionState extends StageState { threshold: number; min_velocity: number | null; max_velocity: number | null; flip_negatives: boolean; }
-export interface WhiteningState extends StageState { min_frequency: number; max_frequency: number | null; taper_bandwidth: number; }
-export interface SlicingState extends StageState { segment_duration: number; segment_step: number | null; }
+export interface SelectionState extends StageState { threshold: number; min_velocity_m_per_s: number | null; max_velocity_m_per_s: number | null; flip_negatives: boolean; }
+export interface WhiteningState extends StageState { min_frequency_hz: number; max_frequency_hz: number | null; taper_bandwidth_hz: number; }
+export interface SlicingState extends StageState { segment_duration_s: number; segment_step_s: number | null; }
 export type DispersionState = StageState & Dispersion;
 
 /** Each stage's state, by the stage's name. */
@@ -115,11 +115,11 @@ export function stageOf<Stage extends keyof StageStates>(preset: Preset, stage: 
 // sample and a band's top, which sigpipe leaves open or derives; 0 for the trigger's shift and a
 // taper. Any other field is to be filled: its field says so, and the run waits for it.
 const EMPTY: Record<string, Record<string, number | null>> = {
-  Shift: { trigger_time: 0 },
-  Mute: { min_time: null, max_time: null, min_velocity: null, max_velocity: null, pulse_duration: null, taper_sample_count: 0 },
-  FilterIIR: { max_frequency: null },
-  SelectionFK: { min_velocity: null, max_velocity: null },
-  WhitenOnebitApodized: { max_frequency: null },
+  Shift: { trigger_time_s: 0 },
+  Mute: { min_time_s: null, max_time_s: null, min_velocity_m_per_s: null, max_velocity_m_per_s: null, pulse_duration_s: null, taper_sample_count: 0 },
+  FilterIIR: { max_frequency_hz: null },
+  SelectionFK: { min_velocity_m_per_s: null, max_velocity_m_per_s: null },
+  WhitenOnebitApodized: { max_frequency_hz: null },
 };
 
 /** The step a stage's state gives: null when it is "none", else its kind with its own fields only,
@@ -143,7 +143,7 @@ export function mutingStages(trigger: TriggerState, muting: MutingState): Pick<S
 
 /** A windowing as sigpipe takes it: a shot distance left empty is none. */
 export function windowingOf(windowing: Windowing): Windowing {
-  return { ...windowing, min_distance: bound(windowing.min_distance), max_distance: bound(windowing.max_distance) };
+  return { ...windowing, min_distance_m: bound(windowing.min_distance_m), max_distance_m: bound(windowing.max_distance_m) };
 }
 
 /** The processing a form sends: the preset's, with the form's windowing and the step each stage
@@ -183,11 +183,11 @@ export function processingOf(preset: Preset, windowing: Windowing, states: Parti
 /** The band a filter or a tapered whitening keeps: its low and high cuts, when the state is on
  * `kind` and both are numbers. A top left empty is sigpipe's own, not known here. */
 export function bandOf(
-  state: { step: string; min_frequency: number; max_frequency: number | null },
+  state: { step: string; min_frequency_hz: number; max_frequency_hz: number | null },
   kind: string,
 ): [number, number] | undefined {
-  const high = bound(state.max_frequency);
-  return state.step === kind && Number.isFinite(state.min_frequency) && high !== null && high > state.min_frequency
-    ? [state.min_frequency, high]
+  const highFrequencyHz = bound(state.max_frequency_hz);
+  return state.step === kind && Number.isFinite(state.min_frequency_hz) && highFrequencyHz !== null && highFrequencyHz > state.min_frequency_hz
+    ? [state.min_frequency_hz, highFrequencyHz]
     : undefined;
 }

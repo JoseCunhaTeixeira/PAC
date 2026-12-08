@@ -437,7 +437,7 @@ export default function VisualizationPage() {
                 })}
               </nav>
               {(run.windows.length > 0 ||
-                Object.keys(run.sources).length > 0) && (
+                Object.keys(run.source_positions_m).length > 0) && (
                 <>
                   <ProfilePlot
                     card={run}

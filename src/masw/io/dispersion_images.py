@@ -39,82 +39,87 @@ from sigpipe.objects.dispersion.picking import LineRules, Picking
 from sigpipe.objects.dispersion.sections import PseudoSection
 
 
-def xmid_folder(folder: str, xmid: float) -> Path:
-    return output_folder(folder) / f"xmid_{xmid:.2f}"
+def xmid_folder(folder: str, xmid_m: float) -> Path:
+    return output_folder(folder) / f"xmid_{xmid_m:.2f}"
 
 
-def load_dispersion_image(folder: str, xmid: float) -> DispersionImage:
+def load_dispersion_image(folder: str, xmid_m: float) -> DispersionImage:
     """The window's dispersion image. Raises ValueError without one, FileUnreadable when its
     file does not read."""
-    window = xmid_folder(folder, xmid)
+    window = xmid_folder(folder, xmid_m)
     if not (window / IMAGE_FILE).exists():
-        raise ValueError(f"No dispersion image for folder={folder}, xmid={xmid}")
+        raise ValueError(f"No dispersion image for folder={folder}, xmid={xmid_m}")
     try:
         return load_image(window)
     except ValidationError as exc:
         raise FileUnreadable(f"{window.name}/{IMAGE_FILE}") from exc
 
 
-def window_curves(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
+def window_curves(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
     """The window's picked curves, in their modes' order."""
-    return load_curves(xmid_folder(folder, xmid))
+    return load_curves(xmid_folder(folder, xmid_m))
 
 
 def pick_lasso(
     folder: str,
-    xmid: float,
+    xmid_m: float,
     polygon: Sequence[tuple[float, float]],
     mode: int,
 ) -> DispersionCurve:
     """The window's curve of mode `mode` picked inside `polygon` on its image, in place of the
     one it had, its other curves kept. The curve picked."""
-    image = load_dispersion_image(folder, xmid)
+    image = load_dispersion_image(folder, xmid_m)
     curve = lasso(image, polygon, mode)
-    window = xmid_folder(folder, xmid)
+    window = xmid_folder(folder, xmid_m)
     with writing(output_folder(folder)):
         aside = set_aside(window, "picking", copy=True)
         save_pick(window, image, curve)
-        inputs = {"polygon": [[float(f), float(v)] for f, v in polygon]}
+        inputs = {
+            "polygon": [
+                [float(frequency_hz), float(velocity_m_per_s)]
+                for frequency_hz, velocity_m_per_s in polygon
+            ]
+        }
         _edited(window, image.wave_type, mode, "lasso", inputs, curve, aside)
     return curve
 
 
 def pick_box(
     folder: str,
-    xmid: float,
-    min_frequency: float | None,
-    max_frequency: float | None,
-    min_velocity: float | None,
-    max_velocity: float | None,
-    min_wavelength: float | None,
-    max_wavelength: float | None,
+    xmid_m: float,
+    min_frequency_hz: float | None,
+    max_frequency_hz: float | None,
+    min_velocity_m_per_s: float | None,
+    max_velocity_m_per_s: float | None,
+    min_wavelength_m: float | None,
+    max_wavelength_m: float | None,
     mode: int,
 ) -> DispersionCurve:
     """The window's curve of mode `mode` picked within a box on its image (bounds of frequency,
     velocity and wavelength, None for none), in place of the one it had, its other curves kept.
     The curve picked."""
-    image = load_dispersion_image(folder, xmid)
+    image = load_dispersion_image(folder, xmid_m)
     picked = box(
         image,
         modes=[mode],
-        min_frequencies=[min_frequency],
-        max_frequencies=[max_frequency],
-        min_velocities=[min_velocity],
-        max_velocities=[max_velocity],
-        min_wavelengths=[min_wavelength],
-        max_wavelengths=[max_wavelength],
+        min_frequencies_hz=[min_frequency_hz],
+        max_frequencies_hz=[max_frequency_hz],
+        min_velocities_m_per_s=[min_velocity_m_per_s],
+        max_velocities_m_per_s=[max_velocity_m_per_s],
+        min_wavelengths_m=[min_wavelength_m],
+        max_wavelengths_m=[max_wavelength_m],
         resample_over_wavelength=True,
     )
     # One mode, one curve: sigpipe's pick_box gives None only without a mode.
     (curve,) = picked.curves  # pyright: ignore[reportOptionalMemberAccess]
-    window = xmid_folder(folder, xmid)
+    window = xmid_folder(folder, xmid_m)
     inputs = {
-        "min_frequency": min_frequency,
-        "max_frequency": max_frequency,
-        "min_velocity": min_velocity,
-        "max_velocity": max_velocity,
-        "min_wavelength": min_wavelength,
-        "max_wavelength": max_wavelength,
+        "min_frequency_hz": min_frequency_hz,
+        "max_frequency_hz": max_frequency_hz,
+        "min_velocity_m_per_s": min_velocity_m_per_s,
+        "max_velocity_m_per_s": max_velocity_m_per_s,
+        "min_wavelength_m": min_wavelength_m,
+        "max_wavelength_m": max_wavelength_m,
     }
     with writing(output_folder(folder)):
         aside = set_aside(window, "picking", copy=True)
@@ -123,11 +128,11 @@ def pick_box(
     return curve
 
 
-def delete_curve(folder: str, xmid: float, mode: int) -> tuple[DispersionCurve, ...]:
+def delete_curve(folder: str, xmid_m: float, mode: int) -> tuple[DispersionCurve, ...]:
     """The window's curve of mode `mode` deleted. The curves it has left; raises ValueError
     when it has no such curve."""
-    image = load_dispersion_image(folder, xmid)
-    window = xmid_folder(folder, xmid)
+    image = load_dispersion_image(folder, xmid_m)
+    window = xmid_folder(folder, xmid_m)
     with writing(output_folder(folder)):
         aside = set_aside(window, "picking", copy=True)
         try:
@@ -159,10 +164,10 @@ def _edited(
     line_changed(window.parent)
 
 
-def picked_by(folder: str, xmid: float) -> dict[int, Origin]:
+def picked_by(folder: str, xmid_m: float) -> dict[int, Origin]:
     """Who picked each of the window's curves, by its mode: automatically or by hand
     (masw.bookkeeping.origin)."""
-    window = xmid_folder(folder, xmid)
+    window = xmid_folder(folder, xmid_m)
     agent = agent_picks(window.parent)
     return {curve.mode: mode_origin(window, curve, agent) for curve in load_curves(window)}
 
@@ -170,8 +175,8 @@ def picked_by(folder: str, xmid: float) -> dict[int, Origin]:
 def mode_counts(folder: str) -> dict[int, int]:
     """The windows holding a curve of each mode picked on the line, by mode, in order."""
     counts: dict[int, int] = {}
-    for xmid in get_xmid_folders(folder):
-        for curve in load_curves(xmid_folder(folder, xmid)):
+    for xmid_m in get_xmid_folders(folder):
+        for curve in load_curves(xmid_folder(folder, xmid_m)):
             counts[curve.mode] = counts.get(curve.mode, 0) + 1
     return dict(sorted(counts.items()))
 
@@ -180,10 +185,10 @@ def modes_by_position(folder: str) -> list[tuple[float, list[int], Origin | None
     """Each window's picked modes, in order, and who picked them: automatically, or by hand."""
     found: list[tuple[float, list[int], Origin | None]] = []
     agent = agent_picks(output_folder(folder))
-    for xmid in get_xmid_folders(folder):
-        window = xmid_folder(folder, xmid)
+    for xmid_m in get_xmid_folders(folder):
+        window = xmid_folder(folder, xmid_m)
         curves = load_curves(window)
-        found.append((xmid, [curve.mode for curve in curves], pick_origin(window, curves, agent)))
+        found.append((xmid_m, [curve.mode for curve in curves], pick_origin(window, curves, agent)))
     return found
 
 
@@ -201,7 +206,7 @@ class NoCurveFound(ValueError):
     """The automatic picking found no ridge to follow in a window."""
 
 
-def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
+def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
     """The window's modes picked automatically, as PACo picks them: the run's windows labelled
     together (sigpipe.applications.line.picking: mode 0, mode 1, mode 2 where the images hold them,
     read from the neighbouring images too), the curves a person picked in the others the labels'
@@ -210,8 +215,8 @@ def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
     automatically, and what each replaced curve led to forgotten (as a hand edit does). The curves
     saved; raises NoCurveFound when the labels give the window no curve: its curves stay as they
     are."""
-    image = load_dispersion_image(folder, xmid)  # the window's image, readable
-    window = xmid_folder(folder, xmid)
+    image = load_dispersion_image(folder, xmid_m)  # the window's image, readable
+    window = xmid_folder(folder, xmid_m)
     run_folder = output_folder(folder)
     folders = [
         xmid_folder(folder, one)
@@ -223,9 +228,9 @@ def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
     # The window's own mode 0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
     labels = label_run(folders, LineRules(), anchors)
-    curves = mode_curves(load_image(window), labels[window.name], Picking().wavelength_step)
+    curves = mode_curves(load_image(window), labels[window.name], Picking().wavelength_step_m)
     if not curves:
-        raise NoCurveFound(f"The automatic picking found no mode at xmid {xmid:g} m.")
+        raise NoCurveFound(f"The automatic picking found no mode at xmid {xmid_m:g} m.")
     if any(curve.mode == 0 for curve in curves):
         hand.discard(0)
     with writing(run_folder):

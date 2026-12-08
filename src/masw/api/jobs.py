@@ -41,7 +41,7 @@ class Job(BaseModel):
     stopping: bool = False  # a stop was asked, and the job has not ended yet
     completed: int = 0
     total: int = 0
-    elapsed: float | None = None  # seconds, set when finished
+    elapsed_s: float | None = None  # set when finished
     error: str | None = None
     errors: list[WindowError] = []  # per-window failures
     run: str | None = None  # a processing job's run, <profile>/<run_id>, once it has ended
@@ -54,7 +54,7 @@ class JobManager:
     def __init__(self) -> None:
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._jobs: dict[str, Job] = {}
-        self._started: dict[str, float] = {}
+        self._started_s: dict[str, float] = {}
         self._stops: dict[str, threading.Event] = {}
         self._futures: dict[str, Future[list[WindowError]]] = {}
 
@@ -99,7 +99,7 @@ class JobManager:
         if self._futures[job_id].cancel():  # still queued behind another job
             job.state = JobState.STOPPED
             job.stopping = False
-            job.elapsed = 0.0
+            job.elapsed_s = 0.0
             logger.info("Job %s stopped before it started", job_id)
         return job
 
@@ -110,7 +110,7 @@ class JobManager:
     def _new_job(self, kind: JobKind, target: str, mode: str | None = None) -> Job:
         job = Job(id=uuid.uuid4().hex, kind=kind, mode=mode, target=target)
         self._jobs[job.id] = job
-        self._started[job.id] = time.monotonic()
+        self._started_s[job.id] = time.monotonic()
         self._stops[job.id] = threading.Event()
         return job
 
@@ -134,25 +134,25 @@ class JobManager:
         job = self._jobs[job_id]
         if future.cancelled():
             return  # stopped before it started: stop() said so
-        job.elapsed = time.monotonic() - self._started[job_id]
+        job.elapsed_s = time.monotonic() - self._started_s[job_id]
         job.stopping = False
         error = future.exception()
         if isinstance(error, Stopped):
             job.state = JobState.STOPPED
-            logger.info("Job %s stopped after %.2f s", job_id, job.elapsed)
+            logger.info("Job %s stopped after %.2f s", job_id, job.elapsed_s)
         elif error is None:
             # A processing job knows its failed windows once its run has ended; the other jobs
             # report theirs as they go.
-            reported = {(one.xmid, one.error_type) for one in job.errors}
+            reported = {(one.xmid_m, one.error_type) for one in job.errors}
             job.errors.extend(
-                one for one in future.result() if (one.xmid, one.error_type) not in reported
+                one for one in future.result() if (one.xmid_m, one.error_type) not in reported
             )
             job.state = JobState.SUCCEEDED
-            logger.info("Job %s succeeded in %.2f s", job_id, job.elapsed)
+            logger.info("Job %s succeeded in %.2f s", job_id, job.elapsed_s)
         else:
             job.state = JobState.FAILED
             job.error = str(error)
-            logger.error("Job %s failed after %.2f s: %s", job_id, job.elapsed, error)
+            logger.error("Job %s failed after %.2f s: %s", job_id, job.elapsed_s, error)
 
     def get(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)

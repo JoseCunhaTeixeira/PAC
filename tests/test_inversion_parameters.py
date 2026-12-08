@@ -16,27 +16,27 @@ def _config(**sampling: Any) -> dict[str, Any]:  # noqa: ANN401
     half-space (no thickness), and the chains' effort."""
     return {
         "folder": "demo",
-        "positions": [10.0],
+        "positions_m": [10.0],
         "modes": [0],
         "prior": {
             "layering": "fixed",
             "layers": [
                 {
-                    "min_shear_velocity": 100,
-                    "max_shear_velocity": 1_000,
-                    "min_thickness": 1,
-                    "max_thickness": 10,
+                    "min_shear_velocity_m_per_s": 100,
+                    "max_shear_velocity_m_per_s": 1_000,
+                    "min_thickness_m": 1,
+                    "max_thickness_m": 10,
                 },
                 {
-                    "min_shear_velocity": 100,
-                    "max_shear_velocity": 2_000,
-                    "min_thickness": None,
-                    "max_thickness": None,
+                    "min_shear_velocity_m_per_s": 100,
+                    "max_shear_velocity_m_per_s": 2_000,
+                    "min_thickness_m": None,
+                    "max_thickness_m": None,
                 },
             ],
         },
         "sampling": {"iteration_count": 2_000, "burn_in_count": 500, "chain_count": 5} | sampling,
-        "n_workers": 1,
+        "workers": 1,
     }
 
 

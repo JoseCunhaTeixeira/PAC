@@ -6,7 +6,7 @@ import { useWrongCount } from "./numbers";
 import { readStored, writeStored } from "./stored";
 
 interface WindowError {
-  xmid: number;
+  xmid_m: number;
   error_type: string;
   message: string;
   traceback: string;
@@ -21,7 +21,7 @@ export interface Job {
   stopping?: boolean; // a stop was asked, and the job has not ended yet
   completed: number;
   total: number;
-  elapsed: number | null;
+  elapsed_s: number | null;
   error: string | null;
   errors: WindowError[];
   run?: string | null; // a processing job's run, <profile>/<run_id>, once it has ended
@@ -34,16 +34,16 @@ const KIND_OF: Record<string, Job["kind"]> = {
   "/petro_inversion/run": "petro_inversion",
 };
 
-function formatDuration(s: number): string {
-  if (s < 60) return `${s.toFixed(1)} s`;
-  if (s < 3600) {
-    const m = Math.floor(s / 60);
-    const sec = Math.round(s % 60);
-    return `${m} min ${sec} s`;
+function formatDuration(durationS: number): string {
+  if (durationS < 60) return `${durationS.toFixed(1)} s`;
+  if (durationS < 3600) {
+    const minutes = Math.floor(durationS / 60);
+    const seconds = Math.round(durationS % 60);
+    return `${minutes} min ${seconds} s`;
   }
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
-  return `${h} h ${m} min`;
+  const hours = Math.floor(durationS / 3600);
+  const minutes = Math.round((durationS % 3600) / 60);
+  return `${hours} h ${minutes} min`;
 }
 
 function normalizeJob(j: Job): Job {
@@ -113,11 +113,11 @@ export function RunPanel({
           return res.json();
         })
         .then((j: Job) => {
-          const nj = normalizeJob(j);
-          setJob(nj);
-          if (nj.state !== "running") {
+          const normalizedJob = normalizeJob(j);
+          setJob(normalizedJob);
+          if (normalizedJob.state !== "running") {
             stopPolling();
-            onDoneRef.current?.(nj);
+            onDoneRef.current?.(normalizedJob);
           }
         })
         .catch((err) => {
@@ -176,10 +176,10 @@ export function RunPanel({
         return res.json();
       })
       .then((j: Job) => {
-        const nj = normalizeJob(j);
-        writeStored(jobKey, nj.id);
-        setJob(nj);
-        poll(nj.id);
+        const normalizedJob = normalizeJob(j);
+        writeStored(jobKey, normalizedJob.id);
+        setJob(normalizedJob);
+        poll(normalizedJob.id);
       })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   }
@@ -240,7 +240,7 @@ export function RunPanel({
                       <b>
                         {job.total - failed}/{job.total}
                       </b>{" "}
-                      {itemLabel} computed{job.elapsed != null && ` in ${formatDuration(job.elapsed)}`}
+                      {itemLabel} computed{job.elapsed_s != null && ` in ${formatDuration(job.elapsed_s)}`}
                       {failed > 0 && `, ${failed} failed`}
                     </span>
                   ) : job.state === "stopped" ? (
@@ -256,7 +256,7 @@ export function RunPanel({
                     </span>
                   ) : job.state === "failed" ? (
                     <span className="run-bad">
-                      Failed{job.elapsed != null && ` after ${formatDuration(job.elapsed)}`}: {job.error}
+                      Failed{job.elapsed_s != null && ` after ${formatDuration(job.elapsed_s)}`}: {job.error}
                     </span>
                   ) : null}
                   {results && after?.(job)}
@@ -327,7 +327,7 @@ export function RunPanel({
           {job.errors.map((e, i) => (
             <details key={i} className="fold">
               <summary>
-                xmid {e.xmid.toFixed(2)}: {e.error_type}: {e.message}
+                xmid {e.xmid_m.toFixed(2)}: {e.error_type}: {e.message}
               </summary>
               <pre>{e.traceback}</pre>
             </details>

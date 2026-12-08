@@ -16,9 +16,9 @@ export interface DispersionCurve {
   wave_type: WaveType;
   velocity_type: VelocityType;
   mode: number;
-  frequencies: number[];
-  velocities: number[];
-  velocity_stds?: number[] | null;
+  frequencies_hz: number[];
+  velocities_m_per_s: number[];
+  velocity_stds_m_per_s?: number[] | null;
   /** How it was picked: automatically ("auto") or by hand ("hand"). */
   picked_by?: "auto" | "hand" | null;
 }
@@ -26,15 +26,15 @@ export interface DispersionCurve {
 export interface DispersionImage {
   /** energies[i][j] at frequencies[i] and velocities[j]. */
   energies: number[][];
-  frequencies: number[];
-  velocities: number[];
+  frequencies_hz: number[];
+  velocities_m_per_s: number[];
   wave_type: WaveType;
   velocity_type: VelocityType;
   curves: DispersionCurve[];
   /** Where the checks' flags start: under it the aliasing zone; null for an unknown geometry. */
-  min_wavelength: number | null;
+  min_wavelength_m: number | null;
   /** Over it, beyond the window's reach. */
-  max_wavelength: number | null;
+  max_wavelength_m: number | null;
 }
 
 // The top margin holds the colour bar.
@@ -77,11 +77,11 @@ export function DispersionImageCanvas({
   // The pointer: the zoom's cursor, and what the image holds under it.
   const { pos: hoverPos, onMouseMove: onHoverMove, onMouseLeave: onHoverLeave } = useCanvasHover(scale);
 
-  const fMin = image.frequencies[0], fMax = image.frequencies[image.frequencies.length - 1];
-  const vMin = image.velocities[0], vMax = image.velocities[image.velocities.length - 1];
+  const minFrequencyHz = image.frequencies_hz[0], maxFrequencyHz = image.frequencies_hz[image.frequencies_hz.length - 1];
+  const minVelocityMPerS = image.velocities_m_per_s[0], maxVelocityMPerS = image.velocities_m_per_s[image.velocities_m_per_s.length - 1];
 
   const zoom = useZoom({
-    extent: { x: [fMin, fMax], y: [vMin, vMax] },
+    extent: { x: [minFrequencyHz, maxFrequencyHz], y: [minVelocityMPerS, maxVelocityMPerS] },
     plots: PLOTS,
     width: TOTAL_W,
     height: TOTAL_H,
@@ -90,13 +90,13 @@ export function DispersionImageCanvas({
     canvas: canvasRef,
   });
   // The frequencies and velocities on show: the whole image, or the zoom.
-  const [f0, f1] = zoom.view.x;
-  const [v0, v1] = zoom.view.y;
+  const [viewMinFrequencyHz, viewMaxFrequencyHz] = zoom.view.x;
+  const [viewMinVelocityMPerS, viewMaxVelocityMPerS] = zoom.view.y;
 
-  const xOf = (f: number) => ML + ((f - f0) / (f1 - f0)) * PLOT_W;
-  const yOf = (v: number) => MT + PLOT_H - ((v - v0) / (v1 - v0)) * PLOT_H;
-  const fOf = (px: number) => f0 + ((px - ML) / PLOT_W) * (f1 - f0);
-  const vOf = (py: number) => v0 + ((MT + PLOT_H - py) / PLOT_H) * (v1 - v0);
+  const xOf = (frequencyHz: number) => ML + ((frequencyHz - viewMinFrequencyHz) / (viewMaxFrequencyHz - viewMinFrequencyHz)) * PLOT_W;
+  const yOf = (velocityMPerS: number) => MT + PLOT_H - ((velocityMPerS - viewMinVelocityMPerS) / (viewMaxVelocityMPerS - viewMinVelocityMPerS)) * PLOT_H;
+  const frequencyHzAt = (px: number) => viewMinFrequencyHz + ((px - ML) / PLOT_W) * (viewMaxFrequencyHz - viewMinFrequencyHz);
+  const velocityMPerSAt = (py: number) => viewMinVelocityMPerS + ((MT + PLOT_H - py) / PLOT_H) * (viewMaxVelocityMPerS - viewMinVelocityMPerS);
 
   // The colour bar's image: the amplitude (normalized per frequency) from 0 on the left, in the
   // colours the heatmap gives it (its square's, below).
@@ -150,28 +150,28 @@ export function DispersionImageCanvas({
       // fMax + df/2, its rows' from vMax + dv/2 (top) down to vMin - dv/2. Edges on the first
       // and last samples would draw the image up to half a cell off its picks: on a steep
       // branch, a ridge seemingly beside its curve.
-      const nf = heatmap.width, nv = heatmap.height;
-      const halfF = nf > 1 ? (fMax - fMin) / (nf - 1) / 2 : 0.5;
-      const halfV = nv > 1 ? (vMax - vMin) / (nv - 1) / 2 : 0.5;
-      const fLo = fMin - halfF, fHi = fMax + halfF;
-      const vLo = vMin - halfV, vHi = vMax + halfV;
-      const [c0, c1] = visibleCells(nf, fLo, fHi, f0, f1);
-      const [r0, r1] = visibleCells(nv, vHi, vLo, v0, v1);
+      const frequencyCount = heatmap.width, velocityCount = heatmap.height;
+      const halfFrequencyStepHz = frequencyCount > 1 ? (maxFrequencyHz - minFrequencyHz) / (frequencyCount - 1) / 2 : 0.5;
+      const halfVelocityStepMPerS = velocityCount > 1 ? (maxVelocityMPerS - minVelocityMPerS) / (velocityCount - 1) / 2 : 0.5;
+      const edgeMinFrequencyHz = minFrequencyHz - halfFrequencyStepHz, edgeMaxFrequencyHz = maxFrequencyHz + halfFrequencyStepHz;
+      const edgeMinVelocityMPerS = minVelocityMPerS - halfVelocityStepMPerS, edgeMaxVelocityMPerS = maxVelocityMPerS + halfVelocityStepMPerS;
+      const [c0, c1] = visibleCells(frequencyCount, edgeMinFrequencyHz, edgeMaxFrequencyHz, viewMinFrequencyHz, viewMaxFrequencyHz);
+      const [r0, r1] = visibleCells(velocityCount, edgeMaxVelocityMPerS, edgeMinVelocityMPerS, viewMinVelocityMPerS, viewMaxVelocityMPerS);
       if (c1 > c0 && r1 > r0) {
-        const fEdge = (c: number) => fLo + (c / nf) * (fHi - fLo);
-        const vEdge = (r: number) => vHi - (r / nv) * (vHi - vLo);
-        const x0 = xOf(fEdge(c0)), x1 = xOf(fEdge(c1));
-        const y0 = yOf(vEdge(r0)), y1 = yOf(vEdge(r1));
+        const edgeFrequencyHz = (c: number) => edgeMinFrequencyHz + (c / frequencyCount) * (edgeMaxFrequencyHz - edgeMinFrequencyHz);
+        const edgeVelocityMPerS = (r: number) => edgeMaxVelocityMPerS - (r / velocityCount) * (edgeMaxVelocityMPerS - edgeMinVelocityMPerS);
+        const x0 = xOf(edgeFrequencyHz(c0)), x1 = xOf(edgeFrequencyHz(c1));
+        const y0 = yOf(edgeVelocityMPerS(r0)), y1 = yOf(edgeVelocityMPerS(r1));
         ctx.drawImage(heatmap, c0, r0, c1 - c0, r1 - r0, x0, y0, x1 - x0, y1 - y0);
       }
     }
 
     // Where the checks' flags start: v = f * wavelength, clipped to the velocity axis. Below
-    // min_wavelength (two spacings) picks may be aliased; above max_wavelength (three window
+    // min_wavelength_m (two spacings) picks may be aliased; above max_wavelength_m (three window
     // lengths) they lie beyond the window's reach.
     const wavelengthLabels: { x: number; y: number; text: string }[] = [];
-    function drawWavelengthBound(wavelength: number | null, labelText: string) {
-      if (!ctx || wavelength === null) return;
+    function drawWavelengthBound(wavelengthM: number | null, labelText: string) {
+      if (!ctx || wavelengthM === null) return;
       ctx.save();
       ctx.strokeStyle = "#999999";
       ctx.lineWidth = 1.5;
@@ -179,14 +179,14 @@ export function DispersionImageCanvas({
       ctx.beginPath();
       let started = false;
       let lastPoint: [number, number] | null = null;
-      image.frequencies.forEach((f) => {
-        const v = f * wavelength;
-        if (v < vMin || v > vMax) {
+      image.frequencies_hz.forEach((frequencyHz) => {
+        const velocityMPerS = frequencyHz * wavelengthM;
+        if (velocityMPerS < minVelocityMPerS || velocityMPerS > maxVelocityMPerS) {
           started = false;
           return;
         }
-        const x = xOf(f);
-        const y = yOf(v);
+        const x = xOf(frequencyHz);
+        const y = yOf(velocityMPerS);
         if (!started) {
           ctx.moveTo(x, y);
           started = true;
@@ -194,30 +194,30 @@ export function DispersionImageCanvas({
           ctx.lineTo(x, y);
         }
         // labelled at its last point on show
-        if (f >= f0 && f <= f1 && v >= v0 && v <= v1) lastPoint = [x, y];
+        if (frequencyHz >= viewMinFrequencyHz && frequencyHz <= viewMaxFrequencyHz && velocityMPerS >= viewMinVelocityMPerS && velocityMPerS <= viewMaxVelocityMPerS) lastPoint = [x, y];
       });
       ctx.stroke();
       ctx.restore();
       if (lastPoint) wavelengthLabels.push({ x: lastPoint[0], y: lastPoint[1], text: labelText });
     }
-    drawWavelengthBound(image.min_wavelength, "λmin");
-    drawWavelengthBound(image.max_wavelength, "λmax");
+    drawWavelengthBound(image.min_wavelength_m, "λmin");
+    drawWavelengthBound(image.max_wavelength_m, "λmax");
 
     // curves
     image.curves.forEach((curve, i) => {
       const color = CURVE_COLORS[i % CURVE_COLORS.length];
 
       // error bar whiskers, drawn under the curve line
-      if (curve.velocity_stds) {
+      if (curve.velocity_stds_m_per_s) {
         ctx.strokeStyle = color;
         ctx.lineWidth = 1;
         ctx.globalAlpha = 0.6;
-        curve.frequencies.forEach((f, k) => {
-          const std = curve.velocity_stds?.[k];
-          if (std == null) return;
-          const x = xOf(f);
-          const yTop = yOf(curve.velocities[k] + std);
-          const yBot = yOf(curve.velocities[k] - std);
+        curve.frequencies_hz.forEach((frequencyHz, k) => {
+          const velocityStdMPerS = curve.velocity_stds_m_per_s?.[k];
+          if (velocityStdMPerS == null) return;
+          const x = xOf(frequencyHz);
+          const yTop = yOf(curve.velocities_m_per_s[k] + velocityStdMPerS);
+          const yBot = yOf(curve.velocities_m_per_s[k] - velocityStdMPerS);
           ctx.beginPath();
           ctx.moveTo(x, yTop);
           ctx.lineTo(x, yBot);
@@ -229,9 +229,9 @@ export function DispersionImageCanvas({
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      curve.frequencies.forEach((f, k) => {
-        const x = xOf(f);
-        const y = yOf(curve.velocities[k]);
+      curve.frequencies_hz.forEach((frequencyHz, k) => {
+        const x = xOf(frequencyHz);
+        const y = yOf(curve.velocities_m_per_s[k]);
         if (k === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
@@ -247,9 +247,9 @@ export function DispersionImageCanvas({
       ctx.lineWidth = 1.5;
       ctx.setLineDash(draggingRef.current ? [] : [4, 3]);
       ctx.beginPath();
-      polygon.forEach(([f, v], k) => {
-        const x = xOf(f);
-        const y = yOf(v);
+      polygon.forEach(([frequencyHz, velocityMPerS], k) => {
+        const x = xOf(frequencyHz);
+        const y = yOf(velocityMPerS);
         if (k === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
@@ -316,28 +316,28 @@ export function DispersionImageCanvas({
 
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    const nvTicks = 6;
-    const vDecimals = tickDecimals((v1 - v0) / nvTicks);
-    for (const v of evenTicks(v0, v1, nvTicks)) {
-      const y = yOf(v);
+    const velocityTickCount = 6;
+    const velocityDecimals = tickDecimals((viewMaxVelocityMPerS - viewMinVelocityMPerS) / velocityTickCount);
+    for (const velocityMPerS of evenTicks(viewMinVelocityMPerS, viewMaxVelocityMPerS, velocityTickCount)) {
+      const y = yOf(velocityMPerS);
       ctx.beginPath();
       ctx.moveTo(ML - 4, y);
       ctx.lineTo(ML, y);
       ctx.stroke();
-      ctx.fillText(v.toFixed(vDecimals), ML - 7, y);
+      ctx.fillText(velocityMPerS.toFixed(velocityDecimals), ML - 7, y);
     }
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    const nfTicks = 6;
-    const fDecimals = tickDecimals((f1 - f0) / nfTicks);
-    for (const f of evenTicks(f0, f1, nfTicks)) {
-      const x = xOf(f);
+    const frequencyTickCount = 6;
+    const frequencyDecimals = tickDecimals((viewMaxFrequencyHz - viewMinFrequencyHz) / frequencyTickCount);
+    for (const frequencyHz of evenTicks(viewMinFrequencyHz, viewMaxFrequencyHz, frequencyTickCount)) {
+      const x = xOf(frequencyHz);
       ctx.beginPath();
       ctx.moveTo(x, MT + PLOT_H);
       ctx.lineTo(x, MT + PLOT_H + 4);
       ctx.stroke();
-      ctx.fillText(f.toFixed(fDecimals), x, MT + PLOT_H + 6);
+      ctx.fillText(frequencyHz.toFixed(frequencyDecimals), x, MT + PLOT_H + 6);
     }
 
     ctx.fillStyle = palette.title;
@@ -354,7 +354,7 @@ export function DispersionImageCanvas({
   useEffect(() => {
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingPolygon, image, theme, scale, f0, f1, v0, v1, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H]);
+  }, [pendingPolygon, image, theme, scale, viewMinFrequencyHz, viewMaxFrequencyHz, viewMinVelocityMPerS, viewMaxVelocityMPerS, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H]);
 
   function clampedDataPoint(offsetX: number, offsetY: number): [number, number] {
     // offsetX/Y are in displayed CSS pixels; rescale to the logical
@@ -368,14 +368,14 @@ export function DispersionImageCanvas({
     const py = Math.min(Math.max(offsetY * scaleY, MT), MT + PLOT_H);
     // In data units, through the view on show: the same (frequency,
     // velocity) polygon whatever the zoom.
-    return [fOf(px), vOf(py)];
+    return [frequencyHzAt(px), velocityMPerSAt(py)];
   }
 
   // A lasso within a few pixels is a click (a double-click's, say), which
   // keeps the pending lasso.
   function isClick(polygon: [number, number][]) {
-    const xs = polygon.map(([f]) => xOf(f));
-    const ys = polygon.map(([, v]) => yOf(v));
+    const xs = polygon.map(([frequencyHz]) => xOf(frequencyHz));
+    const ys = polygon.map(([, velocityMPerS]) => yOf(velocityMPerS));
     const w = (Math.max(...xs) - Math.min(...xs)) * scale;
     const h = (Math.max(...ys) - Math.min(...ys)) * scale;
     return w < CLICK_PX && h < CLICK_PX;
@@ -408,10 +408,10 @@ export function DispersionImageCanvas({
   }
 
   // The amplitude as drawn at (f, v): a share of its frequency's peak ("; 0.87"), or nothing.
-  const amplitudeAt = (f: number, v: number): string => {
-    const column = image.energies[nearestIndex(image.frequencies, f)] ?? [];
+  const amplitudeAt = (frequencyHz: number, velocityMPerS: number): string => {
+    const column = image.energies[nearestIndex(image.frequencies_hz, frequencyHz)] ?? [];
     const peak = column.reduce((most, value) => Math.max(most, value), 0);
-    const value = column[nearestIndex(image.velocities, v)];
+    const value = column[nearestIndex(image.velocities_m_per_s, velocityMPerS)];
     return peak > 0 && value !== undefined ? `; ${(value / peak).toFixed(2)}` : "";
   };
 
@@ -420,27 +420,27 @@ export function DispersionImageCanvas({
     if (!hoverPos) return null;
     const { x, y } = hoverPos;
     if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return null;
-    const near = (wavelength: number | null) => {
-      if (wavelength === null) return false;
+    const near = (wavelengthM: number | null) => {
+      if (wavelengthM === null) return false;
       // Pixels from the line v = f λ, across it or along it, whichever is shorter.
-      const across = Math.abs(yOf(fOf(x) * wavelength) - y);
-      const along = Math.abs(xOf(vOf(y) / wavelength) - x);
+      const across = Math.abs(yOf(frequencyHzAt(x) * wavelengthM) - y);
+      const along = Math.abs(xOf(velocityMPerSAt(y) / wavelengthM) - x);
       return Math.min(across, along) <= 6;
     };
     const metres = (value: number) => `${+value.toFixed(value < 10 ? 2 : 1)} m`;
     // The line's point under the pointer: its frequency and velocity, and the wavelength.
-    const onLine = (wavelength: number) => {
-      const f = fOf(x);
-      const v = f * wavelength;
-      return `${f.toFixed(1)} Hz; ${v.toFixed(0)} m/s${amplitudeAt(f, v)}; λ ${metres(wavelength)}`;
+    const onLine = (wavelengthM: number) => {
+      const frequencyHz = frequencyHzAt(x);
+      const velocityMPerS = frequencyHz * wavelengthM;
+      return `${frequencyHz.toFixed(1)} Hz; ${velocityMPerS.toFixed(0)} m/s${amplitudeAt(frequencyHz, velocityMPerS)}; λ ${metres(wavelengthM)}`;
     };
-    if (image.min_wavelength !== null && near(image.min_wavelength)) {
-      const wavelength = image.min_wavelength;
-      return { title: "λmin", values: onLine(wavelength), notes: [`2 receiver spacings (${metres(wavelength / 2)})`] };
+    if (image.min_wavelength_m !== null && near(image.min_wavelength_m)) {
+      const wavelengthM = image.min_wavelength_m;
+      return { title: "λmin", values: onLine(wavelengthM), notes: [`2 receiver spacings (${metres(wavelengthM / 2)})`] };
     }
-    if (image.max_wavelength !== null && near(image.max_wavelength)) {
-      const wavelength = image.max_wavelength;
-      return { title: "λmax", values: onLine(wavelength), notes: [`3 window lengths (${metres(wavelength / 3)})`] };
+    if (image.max_wavelength_m !== null && near(image.max_wavelength_m)) {
+      const wavelengthM = image.max_wavelength_m;
+      return { title: "λmax", values: onLine(wavelengthM), notes: [`3 window lengths (${metres(wavelengthM / 3)})`] };
     }
     return null;
   })();
@@ -450,32 +450,32 @@ export function DispersionImageCanvas({
     if (!hoverPos) return null;
     const { x, y } = hoverPos;
     if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return null;
-    const f = fOf(x);
-    const v = vOf(y);
-    let pick: { label: string; f: number; v: number; std: number | null; d: number } | null = null;
+    const frequencyHz = frequencyHzAt(x);
+    const velocityMPerS = velocityMPerSAt(y);
+    let pick: { label: string; frequencyHz: number; velocityMPerS: number; velocityStdMPerS: number | null; d: number } | null = null;
     for (const curve of image.curves) {
-      for (let k = 0; k < curve.frequencies.length; k++) {
-        const d = Math.hypot(xOf(curve.frequencies[k]) - x, yOf(curve.velocities[k]) - y);
+      for (let k = 0; k < curve.frequencies_hz.length; k++) {
+        const d = Math.hypot(xOf(curve.frequencies_hz[k]) - x, yOf(curve.velocities_m_per_s[k]) - y);
         if (d <= 6 && (!pick || d < pick.d)) {
           pick = {
             label: modeName(curve.wave_type, curve.mode),
-            f: curve.frequencies[k],
-            v: curve.velocities[k],
-            std: curve.velocity_stds?.[k] ?? null,
+            frequencyHz: curve.frequencies_hz[k],
+            velocityMPerS: curve.velocities_m_per_s[k],
+            velocityStdMPerS: curve.velocity_stds_m_per_s?.[k] ?? null,
             d,
           };
         }
       }
     }
     if (pick) {
-      const { label, f: pf, v: pv, std } = pick;
+      const { label, frequencyHz: pickedFrequencyHz, velocityMPerS: pickedVelocityMPerS, velocityStdMPerS } = pick;
       return {
         title: label,
-        values: `${pf.toFixed(1)} Hz; ${pv.toFixed(0)}${std !== null ? ` ± ${std.toFixed(0)}` : ""} m/s${amplitudeAt(pf, pv)}; λ ${(pv / pf).toFixed(1)} m`,
+        values: `${pickedFrequencyHz.toFixed(1)} Hz; ${pickedVelocityMPerS.toFixed(0)}${velocityStdMPerS !== null ? ` ± ${velocityStdMPerS.toFixed(0)}` : ""} m/s${amplitudeAt(pickedFrequencyHz, pickedVelocityMPerS)}; λ ${(pickedVelocityMPerS / pickedFrequencyHz).toFixed(1)} m`,
       };
     }
     // x; y; z (the amplitude); the wavelength.
-    return { values: `${f.toFixed(1)} Hz; ${v.toFixed(0)} m/s${amplitudeAt(f, v)}; λ ${(v / f).toFixed(1)} m` };
+    return { values: `${frequencyHz.toFixed(1)} Hz; ${velocityMPerS.toFixed(0)} m/s${amplitudeAt(frequencyHz, velocityMPerS)}; λ ${(velocityMPerS / frequencyHz).toFixed(1)} m` };
   })();
   const tip = wavelengthTip ?? dataTip;
 

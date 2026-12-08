@@ -30,24 +30,24 @@ class DispersionCurveOut(BaseModel):
     wave_type: WaveType
     velocity_type: VelocityType
     mode: int
-    frequencies: list[float]
-    velocities: list[float]
-    velocity_stds: list[float] | None = None
+    frequencies_hz: list[float]
+    velocities_m_per_s: list[float]
+    velocity_stds_m_per_s: list[float] | None = None
     picked_by: Origin | None = None  # automatically ("auto") or by hand ("hand")
 
 
 class DispersionImageOut(BaseModel):
     energies: list[list[float]]
-    frequencies: list[float]
-    velocities: list[float]
+    frequencies_hz: list[float]
+    velocities_m_per_s: list[float]
     wave_type: WaveType
     velocity_type: VelocityType
     curves: list[DispersionCurveOut]
-    # Where the checks' flags start: under min_wavelength (twice the smallest spacing) the
-    # aliasing zone, over max_wavelength (three window lengths) beyond the window's reach. Both
+    # Where the checks' flags start: under min_wavelength_m (twice the smallest spacing) the
+    # aliasing zone, over max_wavelength_m (three window lengths) beyond the window's reach. Both
     # along the ground, and undefined for an unknown geometry.
-    min_wavelength: float | None
-    max_wavelength: float | None
+    min_wavelength_m: float | None
+    max_wavelength_m: float | None
 
 
 class LassoPickRequest(BaseModel):
@@ -56,12 +56,12 @@ class LassoPickRequest(BaseModel):
 
 
 class BoxPickRequest(BaseModel):
-    min_frequency: float | None = None
-    max_frequency: float | None = None
-    min_velocity: float | None = None
-    max_velocity: float | None = None
-    min_wavelength: float | None = None
-    max_wavelength: float | None = None
+    min_frequency_hz: float | None = None
+    max_frequency_hz: float | None = None
+    min_velocity_m_per_s: float | None = None
+    max_velocity_m_per_s: float | None = None
+    min_wavelength_m: float | None = None
+    max_wavelength_m: float | None = None
     mode: NonNegativeInt
 
 
@@ -73,7 +73,7 @@ class ModeCountOut(BaseModel):
 
 
 class PositionPicksOut(BaseModel):
-    xmid: float
+    xmid_m: float
     modes: list[int]
     picked_by: Origin | None = None  # automatically ("auto") or by hand ("hand")
 
@@ -81,11 +81,11 @@ class PositionPicksOut(BaseModel):
 class PseudoSectionOut(BaseModel):
     wave_type: WaveType
     mode: int
-    positions: list[float]
-    frequencies: list[float]
-    phase_velocities_by_frequency: list[list[float | None]]
-    wavelengths: list[float]
-    phase_velocities_by_wavelength: list[list[float | None]]
+    positions_m: list[float]
+    frequencies_hz: list[float]
+    phase_velocities_by_frequency_m_per_s: list[list[float | None]]
+    wavelengths_m: list[float]
+    phase_velocities_by_wavelength_m_per_s: list[list[float | None]]
 
 
 def rounded(values: np.ndarray, decimals: int) -> list[float]:
@@ -117,9 +117,11 @@ def _to_curve_out(curve: DispersionCurve, picked_by: Origin | None) -> Dispersio
         wave_type=curve.wave_type,
         velocity_type=curve.velocity_type,
         mode=curve.mode,
-        frequencies=rounded(curve.frequencies, 3),
-        velocities=rounded(curve.velocities, 3),
-        velocity_stds=rounded(curve.velocity_stds, 3) if curve.velocity_stds is not None else None,
+        frequencies_hz=rounded(curve.frequencies_hz, 3),
+        velocities_m_per_s=rounded(curve.velocities_m_per_s, 3),
+        velocity_stds_m_per_s=rounded(curve.velocity_stds_m_per_s, 3)
+        if curve.velocity_stds_m_per_s is not None
+        else None,
         picked_by=picked_by,
     )
 
@@ -131,18 +133,18 @@ def _to_image_out(
     return DispersionImageOut(
         # The energies normalized (0 to 1): four decimals finer than any colour step.
         energies=[rounded(row, 4) for row in image.energies],
-        frequencies=rounded(image.frequencies, 3),
-        velocities=rounded(image.velocities, 3),
+        frequencies_hz=rounded(image.frequencies_hz, 3),
+        velocities_m_per_s=rounded(image.velocities_m_per_s, 3),
         wave_type=image.wave_type,
         velocity_type=image.velocity_type,
         curves=[_to_curve_out(curve, picked.get(curve.mode)) for curve in curves],
-        min_wavelength=min_resolvable_wavelength(image.acquisition),
-        max_wavelength=longest_reached_wavelength(image.acquisition),
+        min_wavelength_m=min_resolvable_wavelength(image.acquisition),
+        max_wavelength_m=longest_reached_wavelength(image.acquisition),
     )
 
 
 def _window(
-    folder: str, xmid: float, change: Callable[[], object] | None = None
+    folder: str, xmid_m: float, change: Callable[[], object] | None = None
 ) -> DispersionImageOut:
     """The window's image and its curves as saved, once `change` (a pick, a deletion) has made
     them; the errors as the page reads them: a run another program writes, or a file from an
@@ -150,8 +152,8 @@ def _window(
     try:
         if change is not None:
             change()
-        image = io.load_dispersion_image(folder, xmid)
-        return _to_image_out(image, io.window_curves(folder, xmid), io.picked_by(folder, xmid))
+        image = io.load_dispersion_image(folder, xmid_m)
+        return _to_image_out(image, io.window_curves(folder, xmid_m), io.picked_by(folder, xmid_m))
     except (RunBusy, FileUnreadable) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except io.NoCurveFound as exc:
@@ -173,44 +175,46 @@ def get_xmids(folder: str) -> list[float]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.get("/dispersion_images/{folder:path}/{xmid}")
-def get_dispersion_image(folder: str, xmid: float) -> DispersionImageOut:
-    return _window(folder, xmid)
+@router.get("/dispersion_images/{folder:path}/{xmid_m}")
+def get_dispersion_image(folder: str, xmid_m: float) -> DispersionImageOut:
+    return _window(folder, xmid_m)
 
 
-@router.post("/dispersion_images/{folder:path}/{xmid}/pick/lasso")
-def pick_lasso(folder: str, xmid: float, request: LassoPickRequest) -> DispersionImageOut:
-    return _window(folder, xmid, lambda: io.pick_lasso(folder, xmid, request.polygon, request.mode))
+@router.post("/dispersion_images/{folder:path}/{xmid_m}/pick/lasso")
+def pick_lasso(folder: str, xmid_m: float, request: LassoPickRequest) -> DispersionImageOut:
+    return _window(
+        folder, xmid_m, lambda: io.pick_lasso(folder, xmid_m, request.polygon, request.mode)
+    )
 
 
-@router.post("/dispersion_images/{folder:path}/{xmid}/pick/box")
-def pick_box(folder: str, xmid: float, request: BoxPickRequest) -> DispersionImageOut:
+@router.post("/dispersion_images/{folder:path}/{xmid_m}/pick/box")
+def pick_box(folder: str, xmid_m: float, request: BoxPickRequest) -> DispersionImageOut:
     return _window(
         folder,
-        xmid,
+        xmid_m,
         lambda: io.pick_box(
             folder,
-            xmid,
-            min_frequency=request.min_frequency,
-            max_frequency=request.max_frequency,
-            min_velocity=request.min_velocity,
-            max_velocity=request.max_velocity,
-            min_wavelength=request.min_wavelength,
-            max_wavelength=request.max_wavelength,
+            xmid_m,
+            min_frequency_hz=request.min_frequency_hz,
+            max_frequency_hz=request.max_frequency_hz,
+            min_velocity_m_per_s=request.min_velocity_m_per_s,
+            max_velocity_m_per_s=request.max_velocity_m_per_s,
+            min_wavelength_m=request.min_wavelength_m,
+            max_wavelength_m=request.max_wavelength_m,
             mode=request.mode,
         ),
     )
 
 
-@router.post("/dispersion_images/{folder:path}/{xmid}/pick/auto")
-def pick_auto(folder: str, xmid: float) -> DispersionImageOut:
+@router.post("/dispersion_images/{folder:path}/{xmid_m}/pick/auto")
+def pick_auto(folder: str, xmid_m: float) -> DispersionImageOut:
     """The window's modes picked automatically from the line's labels, replacing its mode 0."""
-    return _window(folder, xmid, lambda: io.auto_pick(folder, xmid))
+    return _window(folder, xmid_m, lambda: io.auto_pick(folder, xmid_m))
 
 
-@router.delete("/dispersion_images/{folder:path}/{xmid}/pick/{mode}")
-def delete_pick(folder: str, xmid: float, mode: NonNegativeInt) -> DispersionImageOut:
-    return _window(folder, xmid, lambda: io.delete_curve(folder, xmid, mode))
+@router.delete("/dispersion_images/{folder:path}/{xmid_m}/pick/{mode}")
+def delete_pick(folder: str, xmid_m: float, mode: NonNegativeInt) -> DispersionImageOut:
+    return _window(folder, xmid_m, lambda: io.delete_curve(folder, xmid_m, mode))
 
 
 @router.get("/dispersion_image_modes/{folder:path}")
@@ -229,7 +233,8 @@ def get_dispersion_picks_by_position(folder: str) -> list[PositionPicksOut]:
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return [
-        PositionPicksOut(xmid=xmid, modes=modes, picked_by=origin) for xmid, modes, origin in picks
+        PositionPicksOut(xmid_m=xmid_m, modes=modes, picked_by=origin)
+        for xmid_m, modes, origin in picks
     ]
 
 
@@ -242,9 +247,13 @@ def get_pseudo_section(folder: str, mode: NonNegativeInt) -> PseudoSectionOut:
     return PseudoSectionOut(
         wave_type=section.wave_type,
         mode=section.mode,
-        positions=rounded(section.positions, 3),
-        frequencies=rounded(section.frequencies, 3),
-        phase_velocities_by_frequency=nan_to_none(section.phase_velocities_by_frequency, 1),
-        wavelengths=rounded(section.wavelengths, 3),
-        phase_velocities_by_wavelength=nan_to_none(section.phase_velocities_by_wavelength, 1),
+        positions_m=rounded(section.positions_m, 3),
+        frequencies_hz=rounded(section.frequencies_hz, 3),
+        phase_velocities_by_frequency_m_per_s=nan_to_none(
+            section.phase_velocities_by_frequency_m_per_s, 1
+        ),
+        wavelengths_m=rounded(section.wavelengths_m, 3),
+        phase_velocities_by_wavelength_m_per_s=nan_to_none(
+            section.phase_velocities_by_wavelength_m_per_s, 1
+        ),
     )

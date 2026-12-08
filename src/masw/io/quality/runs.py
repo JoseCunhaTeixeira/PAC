@@ -49,7 +49,7 @@ class RunEntry(BaseModel):
     started_at: datetime | None
     mode: str | None
     windows: int
-    window_length: int | None = None  # receivers per window; None: not said (the older layout)
+    window_receiver_count: int | None = None  # receivers per window; None: not said (older layout)
 
 
 class ProfileRuns(BaseModel):
@@ -78,9 +78,9 @@ class LineWindow(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     key: str  # its folder, xmid_<x>
-    xmid: float
-    first: float
-    last: float
+    xmid_m: float
+    first_x_m: float
+    last_x_m: float
 
 
 # The line's products in words, as the run's card names those not saved.
@@ -112,11 +112,12 @@ class RunCard(BaseModel):
     # them.
     unmeasured: int
     unsaved: tuple[str, ...]
-    receivers: tuple[float, ...]  # every receiver's x
-    sources: dict[str, float]  # each record's shot x, by file name; none on a passive line
+    receiver_positions_m: tuple[float, ...]  # every receiver's x
+    # Each record's shot x, by file name; none on a passive line.
+    source_positions_m: dict[str, float]
     windows: tuple[LineWindow, ...]
     # The shots a window stacks: from, to this far from its middle (to None: any distance).
-    reach: tuple[float, float | None] | None
+    reach_m: tuple[float, float | None] | None
 
 
 def list_runs() -> tuple[ProfileRuns, ...]:
@@ -163,10 +164,12 @@ def run_card(folder: str) -> RunCard:
         stages=stages,
         unmeasured=len(unmeasured(run_folder)),
         unsaved=tuple(PRODUCT_NAMES[kind] for kind in unsaved(run_folder)),
-        receivers=line.receivers,
-        sources=line.sources,
-        windows=_windows(manifest, line.receivers),
-        reach=shot_distances(manifest.processing.windowing) if line.sources else None,
+        receiver_positions_m=line.receiver_positions_m,
+        source_positions_m=line.source_positions_m,
+        windows=_windows(manifest, line.receiver_positions_m),
+        reach_m=(
+            shot_distances(manifest.processing.windowing) if line.source_positions_m else None
+        ),
     )
 
 
@@ -192,23 +195,27 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
             )
         )
 
-    spacing = manifest.profile.receiver_spacing
-    length, step = processing.windowing.length, processing.windowing.step
-    sized, stepped = windowing_origin("length"), windowing_origin("step")
+    receiver_spacing_m = manifest.profile.receiver_spacing_m
+    receiver_count = processing.windowing.receiver_count
+    receiver_step = processing.windowing.receiver_step
+    sized = windowing_origin("receiver_count")
+    stepped = windowing_origin("receiver_step")
     missing = manifest.position_count - len(manifest.windows)
     reasons = [sized[1]]
     if stepped[1] != DEFAULT:
-        reasons.append(f"one every {receivers(step, spacing, length=False)}: {stepped[1]}")
+        reasons.append(
+            f"one every {receivers(receiver_step, receiver_spacing_m, length=False)}: {stepped[1]}"
+        )
     if missing > 0:
         reasons.append(f"{plural(missing, 'position')} without a shot to stack")
     settings = [
         Setting(
             key="windows",
             label="Windows",
-            value=receivers(length, spacing),
+            value=receivers(receiver_count, receiver_spacing_m),
             detail=SEP.join(
                 (
-                    f"every {receivers(step, spacing, length=False)}",
+                    f"every {receivers(receiver_step, receiver_spacing_m, length=False)}",
                     plural(len(manifest.windows), "window"),
                 )
             ),
@@ -218,7 +225,7 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
         _records(manifest),
     ]
     if manifest.profile.kind == "active":
-        where, why = windowing_origin("min_distance", "max_distance")
+        where, why = windowing_origin("min_distance_m", "max_distance_m")
         settings.append(
             Setting(
                 key="reach",
@@ -318,24 +325,34 @@ def _stages(run_folder: Path, manifest: RunManifest) -> tuple[StageCount, ...]:
     )
 
 
-def _windows(manifest: RunManifest, receivers: tuple[float, ...]) -> tuple[LineWindow, ...]:
-    """Each window's middle and its first and last receivers, as sigpipe builds them: `length`
-    receivers every `step` receivers."""
-    length, step = manifest.processing.windowing.length, manifest.processing.windowing.step
-    ends = [
-        (receivers[start], receivers[start + length - 1])
-        for start in range(0, len(receivers) - length + 1, step)
+def _windows(
+    manifest: RunManifest, receiver_positions_m: tuple[float, ...]
+) -> tuple[LineWindow, ...]:
+    """Each window's middle and its first and last receivers, as sigpipe builds them:
+    `receiver_count` receivers every `receiver_step` receivers."""
+    windowing = manifest.processing.windowing
+    ends_m = [
+        (receiver_positions_m[start], receiver_positions_m[start + windowing.receiver_count - 1])
+        for start in range(
+            0, len(receiver_positions_m) - windowing.receiver_count + 1, windowing.receiver_step
+        )
     ]
-    tolerance = manifest.profile.receiver_spacing / 2
+    tolerance_m = manifest.profile.receiver_spacing_m / 2
     found: list[LineWindow] = []
     for window in manifest.windows:
-        near = min(ends, key=lambda pair: abs(sum(pair) / 2 - window.xmid), default=None)
-        first, last = (
-            near
-            if near is not None and abs(sum(near) / 2 - window.xmid) <= tolerance
-            else (window.xmid, window.xmid)
+        nearest_m = min(
+            ends_m, key=lambda pair_m: abs(sum(pair_m) / 2 - window.xmid_m), default=None
         )
-        found.append(LineWindow(key=window.folder, xmid=window.xmid, first=first, last=last))
+        first_x_m, last_x_m = (
+            nearest_m
+            if nearest_m is not None and abs(sum(nearest_m) / 2 - window.xmid_m) <= tolerance_m
+            else (window.xmid_m, window.xmid_m)
+        )
+        found.append(
+            LineWindow(
+                key=window.folder, xmid_m=window.xmid_m, first_x_m=first_x_m, last_x_m=last_x_m
+            )
+        )
     return tuple(found)
 
 
@@ -354,7 +371,7 @@ def _entry(folder: str, path: Path, manifest: RunManifest | None) -> RunEntry:
         started_at=manifest.started_at,
         mode=manifest.processing.mode,
         windows=len(manifest.windows),
-        window_length=manifest.processing.windowing.length,
+        window_receiver_count=manifest.processing.windowing.receiver_count,
     )
 
 
@@ -374,13 +391,18 @@ def _older_card(folder: str, run_folder: Path) -> RunCard:
         # The Measure job measures and saves a run by its manifest: it has none.
         unmeasured=0,
         unsaved=(),
-        receivers=(),
-        sources={},
+        receiver_positions_m=(),
+        source_positions_m={},
         windows=tuple(
-            LineWindow(key=unit, xmid=xmid_of(unit), first=xmid_of(unit), last=xmid_of(unit))
+            LineWindow(
+                key=unit,
+                xmid_m=xmid_of(unit),
+                first_x_m=xmid_of(unit),
+                last_x_m=xmid_of(unit),
+            )
             for unit in units
         ),
-        reach=None,
+        reach_m=None,
     )
 
 

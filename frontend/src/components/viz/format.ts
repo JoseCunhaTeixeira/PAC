@@ -95,7 +95,7 @@ const METRICS: Record<string, [string, string]> = {
   air_wave_share: ["Points at the air wave's speed", "The share of the points near 340 m/s: the air wave, not the ground"],
   trend: ["Normal dispersion", "The rank correlation of velocity with wavelength\nAbove 0 when velocity grows with wavelength"],
   uncertainty: ["Median uncertainty", "The points' velocity uncertainty over their velocity, the median"],
-  near_offset: [
+  near_offset_m: [
     "Nearest shot",
     "The distance from the window's receivers to its nearest shot\nNearer than half the longest wavelength, the long wavelengths may read slow (near field)",
   ],
@@ -119,13 +119,13 @@ const METRICS: Record<string, [string, string]> = {
     "Samples at a bound",
     "The share of a parameter's samples at the edge of its allowed range, the most over the parameters",
   ],
-  depth_informed: ["Depth informed", ""],
+  depth_informed_m: ["Depth informed", ""],
   contrast: [
     "Least contrast between layers",
     "The smallest Vs difference between adjacent layers of the layered median, over their mean",
   ],
   // A soil column
-  water_table: ["Water table", "The depth to water in the soil column"],
+  water_table_depth_m: ["Water table", "The depth to water in the soil column"],
 };
 // The inversion's models, as the figures name them.
 /** What the depth informed is, as its hovers say it (sigpipe's useful_depth). */
@@ -174,7 +174,7 @@ export function metricLabel(name: string): string {
 
 /** What a measure is, on its name's hover, a line a fact: its name is said beside it. */
 export function metricTip(name: string): string {
-  if (name === "depth_informed") return DEPTH_INFORMED_TIP;
+  if (name === "depth_informed_m") return DEPTH_INFORMED_TIP;
   return metricWords(name)[1];
 }
 
@@ -193,23 +193,24 @@ const SHARES = new Set([
   "air_wave_share",
   "uncertainty",
   "at_bound",
+  "acceptance",
 ]);
 const BOOLEANS = new Set(["band_at_fmin", "band_at_fmax"]);
 
 /** A number with about 3 significant digits, its thousands as SI writes them. */
-export function num(v: number | null | undefined, digits = 3): string {
-  if (v == null || !Number.isFinite(v)) return "—";
-  const a = Math.abs(v);
-  if (a >= 1000) return thousands(String(Math.round(v)));
+export function num(value: number | null | undefined, digits = 3): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const a = Math.abs(value);
+  if (a >= 1000) return thousands(String(Math.round(value)));
   if (a === 0) return "0";
   const decimals = Math.max(0, Math.min(4, digits - 1 - Math.floor(Math.log10(a))));
   // Without trailing zeros: 0.5, not 0.500.
-  const text = v.toFixed(decimals);
+  const text = value.toFixed(decimals);
   return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
 }
 
-export function pct(v: number | null | undefined, digits = 0): string {
-  return v == null ? "—" : `${(100 * v).toFixed(digits)} %`;
+export function pct(value: number | null | undefined, digits = 0): string {
+  return value == null ? "—" : `${(100 * value).toFixed(digits)} %`;
 }
 
 export function range(r: [number, number] | null | undefined, unit: string, digits = 3): string {
@@ -217,7 +218,7 @@ export function range(r: [number, number] | null | undefined, unit: string, digi
 }
 
 // The measures whose value none says all of it: the depth informed, down to the model's bottom.
-const WHOLE = new Set(["depth_informed"]);
+const WHOLE = new Set(["depth_informed_m"]);
 
 /** Whether a measure has a value to judge: measured, or all of it (WHOLE). */
 export function measured(metric: Measure): boolean {
@@ -233,7 +234,6 @@ export function metricValue(metric: Measure, value: number | null = metric.value
   if (SHARES.has(metric.name) && metric.unit === "")
     return value > 0 && value < 0.1 ? `${num(100 * value, 2)} %` : pct(value);
   if (metric.unit === "s") return `${num(value * 1000)} ms`;
-  if (metric.unit === "%") return `${num(value)} %`;
   return metric.unit ? `${num(value)} ${metric.unit}` : num(value);
 }
 
@@ -288,7 +288,7 @@ export function runDate(iso: string | null): string {
 /** A run in a selector: when, how many windows. */
 export function runLabel(run: RunEntry): string {
   if (run.run_id === null) return `${run.folder} (older layout)`;
-  const length = run.window_length ? ` of ${run.window_length} receivers` : "";
+  const length = run.window_receiver_count ? ` of ${run.window_receiver_count} receivers` : "";
   return [runDate(run.started_at), `${run.windows} windows${length}`].filter(Boolean).join(" · ");
 }
 

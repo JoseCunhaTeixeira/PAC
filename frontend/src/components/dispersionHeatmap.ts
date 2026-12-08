@@ -4,22 +4,22 @@ import { gistSternR } from "./colormaps";
  * velocity, the fastest at the top), each frequency scaled to its own maximum, squared, in the
  * colours PAC draws dispersion images with. */
 export function dispersionHeatmap(fvMap: number[][]): HTMLCanvasElement {
-  const nf = fvMap.length;
-  const nv = nf > 0 ? fvMap[0].length : 0;
+  const frequencyCount = fvMap.length;
+  const velocityCount = frequencyCount > 0 ? fvMap[0].length : 0;
   const off = document.createElement("canvas");
-  off.width = nf;
-  off.height = nv;
+  off.width = frequencyCount;
+  off.height = velocityCount;
   const octx = off.getContext("2d");
-  if (octx && nf > 0 && nv > 0) {
-    const imgData = octx.createImageData(nf, nv);
-    for (let i = 0; i < nf; i++) {
+  if (octx && frequencyCount > 0 && velocityCount > 0) {
+    const imgData = octx.createImageData(frequencyCount, velocityCount);
+    for (let i = 0; i < frequencyCount; i++) {
       const row = fvMap[i];
       let max = 0;
-      for (let j = 0; j < nv; j++) max = Math.max(max, row[j]);
+      for (let j = 0; j < velocityCount; j++) max = Math.max(max, row[j]);
       if (max <= 0) max = 1;
-      for (let j = 0; j < nv; j++) {
+      for (let j = 0; j < velocityCount; j++) {
         const [r, g, b] = gistSternR((row[j] / max) ** 2);
-        const idx = ((nv - 1 - j) * nf + i) * 4;
+        const idx = ((velocityCount - 1 - j) * frequencyCount + i) * 4;
         imgData.data[idx] = r;
         imgData.data[idx + 1] = g;
         imgData.data[idx + 2] = b;
@@ -35,18 +35,18 @@ export function dispersionHeatmap(fvMap: number[][]): HTMLCanvasElement {
  * velocities from the lowest, columns the frequencies), the fastest at the top, squared, in the
  * same colours. */
 export function thumbHeatmap(image: number[][]): HTMLCanvasElement {
-  const nv = image.length;
-  const nf = nv > 0 ? image[0].length : 0;
+  const velocityCount = image.length;
+  const frequencyCount = velocityCount > 0 ? image[0].length : 0;
   const off = document.createElement("canvas");
-  off.width = nf;
-  off.height = nv;
+  off.width = frequencyCount;
+  off.height = velocityCount;
   const octx = off.getContext("2d");
-  if (octx && nf > 0 && nv > 0) {
-    const imgData = octx.createImageData(nf, nv);
-    for (let j = 0; j < nv; j++) {
-      for (let i = 0; i < nf; i++) {
+  if (octx && frequencyCount > 0 && velocityCount > 0) {
+    const imgData = octx.createImageData(frequencyCount, velocityCount);
+    for (let j = 0; j < velocityCount; j++) {
+      for (let i = 0; i < frequencyCount; i++) {
         const [r, g, b] = gistSternR((image[j][i] / 255) ** 2);
-        const idx = ((nv - 1 - j) * nf + i) * 4;
+        const idx = ((velocityCount - 1 - j) * frequencyCount + i) * 4;
         imgData.data[idx] = r;
         imgData.data[idx + 1] = g;
         imgData.data[idx + 2] = b;

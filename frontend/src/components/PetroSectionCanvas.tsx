@@ -8,11 +8,11 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 
 export interface PetroSectionData {
-  positions: number[];
-  elevations: number[];
+  positions_m: number[];
+  elevations_m: number[];
   soil_names: (string | null)[][];
   coordination_numbers: (number | null)[][];
-  water_table_elevations: number[];
+  water_table_elevations_m: number[];
 }
 
 // Fixed order/colors shared by every soil-type plot, matching sigpipe's
@@ -47,11 +47,11 @@ function nText(n: number | null): string {
 }
 
 function nValueColors(values: number[]): Record<number, string> {
-  const sorted = Array.from(new Set(values.map((v) => Math.round(v)))).sort((a, b) => a - b);
+  const sorted = Array.from(new Set(values.map((value) => Math.round(value)))).sort((a, b) => a - b);
   const palette = sorted.length <= 10 ? TAB10 : TAB20;
   const out: Record<number, string> = {};
-  sorted.forEach((v, i) => {
-    out[v] = palette[i % palette.length];
+  sorted.forEach((classValue, i) => {
+    out[classValue] = palette[i % palette.length];
   });
   return out;
 }
@@ -87,7 +87,7 @@ export function PetroSectionCanvas({
   // A position to mark down both panels (the selected window), and what a click on a column
   // (not a zoom's drag) selects: its position.
   marker?: number;
-  onPick?: (position: number) => void;
+  onPick?: (positionM: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -102,23 +102,23 @@ export function PetroSectionCanvas({
 
   // The full view: positions left to right, elevations from the highest at
   // the top down.
-  const xFirst = section.positions[0];
-  const xExtent = section.positions[section.positions.length - 1] - xFirst || 1;
-  const zTop = section.elevations[0];
-  const zExtent = zTop - section.elevations[section.elevations.length - 1] || 1;
+  const firstPositionM = section.positions_m[0];
+  const positionExtentM = section.positions_m[section.positions_m.length - 1] - firstPositionM || 1;
+  const topElevationM = section.elevations_m[0];
+  const elevationExtentM = topElevationM - section.elevations_m[section.elevations_m.length - 1] || 1;
   const zoom = useZoom({
-    extent: { x: [xFirst, xFirst + xExtent], y: [zTop - zExtent, zTop] },
+    extent: { x: [firstPositionM, firstPositionM + positionExtentM], y: [topElevationM - elevationExtentM, topElevationM] },
     plots: PANELS,
     width: TOTAL_W,
     height: TOTAL_H,
     canvas: canvasRef,
   });
   // The positions and elevations on show, in both panels.
-  const [x0, x1] = zoom.view.x;
-  const [z0, z1] = zoom.view.y;
+  const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
+  const [viewMinElevationM, viewMaxElevationM] = zoom.view.y;
 
   const nColors = useMemo(() => {
-    const values = section.coordination_numbers.flatMap((row) => row.filter((v): v is number => v !== null));
+    const values = section.coordination_numbers.flatMap((row) => row.filter((value): value is number => value !== null));
     return nValueColors(values);
   }, [section.coordination_numbers]);
 
@@ -126,7 +126,7 @@ export function PetroSectionCanvas({
     if (!hoverPos) return null;
     if (hoverPos.x < ML || hoverPos.x > ML + PLOT_W) return null;
 
-    const { positions, elevations } = section;
+    const { positions_m: positionsM, elevations_m: elevationsM } = section;
 
     const top1 = MT;
     const top2 = top1 + PLOT_H + PANEL_GAP;
@@ -143,11 +143,11 @@ export function PetroSectionCanvas({
       return null;
     }
 
-    const position = x0 + ((hoverPos.x - ML) / PLOT_W) * (x1 - x0);
-    const elevation = z1 - ((hoverPos.y - top) / PLOT_H) * (z1 - z0);
+    const positionM = viewMinPositionM + ((hoverPos.x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
+    const elevationM = viewMaxElevationM - ((hoverPos.y - top) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
 
-    const posIdx = nearestIndex(positions, position);
-    const zIdx = nearestIndex(elevations, elevation);
+    const posIdx = nearestIndex(positionsM, positionM);
+    const zIdx = nearestIndex(elevationsM, elevationM);
 
     const value =
       panel === "soil"
@@ -158,11 +158,11 @@ export function PetroSectionCanvas({
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positions[posIdx].toFixed(2)} m`,
-        values: `${elevations[zIdx].toFixed(2)} m; ${value}`,
+        title: `xmid ${positionsM[posIdx].toFixed(2)} m`,
+        values: `${elevationsM[zIdx].toFixed(2)} m; ${value}`,
       },
     };
-  }, [hoverPos, section, scale, PLOT_W, x0, x1, z0, z1]);
+  }, [hoverPos, section, scale, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -179,58 +179,58 @@ export function PetroSectionCanvas({
     ctx.clearRect(0, 0, TOTAL_W, TOTAL_H);
     ctx.font = FONT;
 
-    const { positions, elevations } = section;
-    const np = positions.length;
-    const nz = elevations.length;
+    const { positions_m: positionsM, elevations_m: elevationsM } = section;
+    const positionCount = positionsM.length;
+    const elevationCount = elevationsM.length;
 
-    const zMin = elevations[elevations.length - 1];
-    const zMax = elevations[0];
-    const zSpan = zMax - zMin || 1;
+    const minElevationM = elevationsM[elevationsM.length - 1];
+    const maxElevationM = elevationsM[0];
+    const elevationSpanM = maxElevationM - minElevationM || 1;
 
-    const xMin = positions[0];
-    const xMax = positions[np - 1];
-    const xOf = (p: number) => ML + ((p - x0) / (x1 - x0)) * PLOT_W;
+    const minPositionM = positionsM[0];
+    const maxPositionM = positionsM[positionCount - 1];
+    const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
 
-    const cellEdges: number[] = new Array(np + 1);
-    cellEdges[0] = xMin;
-    cellEdges[np] = xMax;
-    for (let i = 1; i < np; i++) cellEdges[i] = (positions[i - 1] + positions[i]) / 2;
+    const cellEdges: number[] = new Array(positionCount + 1);
+    cellEdges[0] = minPositionM;
+    cellEdges[positionCount] = maxPositionM;
+    for (let i = 1; i < positionCount; i++) cellEdges[i] = (positionsM[i - 1] + positionsM[i]) / 2;
 
     function drawCategoricalPanel<T>(
       top: number,
       grid: (T | null)[][],
-      colorOf: (v: T) => string,
+      colorOf: (value: T) => string,
     ) {
-      const yOf = (z: number) => top + ((z1 - z) / (z1 - z0)) * PLOT_H;
+      const yOf = (elevationM: number) => top + ((viewMaxElevationM - elevationM) / (viewMaxElevationM - viewMinElevationM)) * PLOT_H;
 
       // Only the cells on show: a column's rows run from zMax at the top
       // down by zSpan, and the panel's edges clip those they cut through.
-      const [k0, k1] = visibleCells(nz, zMax, zMax - zSpan, z0, z1);
-      const yTop = yOf(zMax - (k0 / nz) * zSpan);
-      const yBottom = yOf(zMax - (k1 / nz) * zSpan);
+      const [k0, k1] = visibleCells(elevationCount, maxElevationM, maxElevationM - elevationSpanM, viewMinElevationM, viewMaxElevationM);
+      const yTop = yOf(maxElevationM - (k0 / elevationCount) * elevationSpanM);
+      const yBottom = yOf(maxElevationM - (k1 / elevationCount) * elevationSpanM);
       ctx!.save();
       ctx!.beginPath();
       ctx!.rect(ML, top, PLOT_W, PLOT_H);
       ctx!.clip();
       ctx!.imageSmoothingEnabled = false;
-      for (let i = 0; i < np; i++) {
-        if (k1 <= k0 || cellEdges[i + 1] < x0 || cellEdges[i] > x1) continue;
+      for (let i = 0; i < positionCount; i++) {
+        if (k1 <= k0 || cellEdges[i + 1] < viewMinPositionM || cellEdges[i] > viewMaxPositionM) continue;
         const xLeft = Math.round(xOf(cellEdges[i]));
         const xRight = Math.round(xOf(cellEdges[i + 1]));
         const off = document.createElement("canvas");
         off.width = 1;
-        off.height = nz;
+        off.height = elevationCount;
         const octx = off.getContext("2d");
         if (!octx) continue;
-        const imgData = octx.createImageData(1, nz);
-        for (let j = 0; j < nz; j++) {
-          const v = grid[i][j];
+        const imgData = octx.createImageData(1, elevationCount);
+        for (let j = 0; j < elevationCount; j++) {
+          const value = grid[i][j];
           const idx = j * 4;
-          if (v === null) {
+          if (value === null) {
             imgData.data[idx + 3] = 0;
             continue;
           }
-          const hex = colorOf(v);
+          const hex = colorOf(value);
           imgData.data[idx] = parseInt(hex.slice(1, 3), 16);
           imgData.data[idx + 1] = parseInt(hex.slice(3, 5), 16);
           imgData.data[idx + 2] = parseInt(hex.slice(5, 7), 16);
@@ -249,15 +249,15 @@ export function PetroSectionCanvas({
       ctx!.fillStyle = palette.tick;
       ctx!.textAlign = "right";
       ctx!.textBaseline = "middle";
-      const nzTicks = 5;
-      const zDecimals = tickDecimals((z1 - z0) / nzTicks, 1);
-      for (const z of evenTicks(z0, z1, nzTicks)) {
-        const py = yOf(z);
+      const elevationTickCount = 5;
+      const elevationDecimals = tickDecimals((viewMaxElevationM - viewMinElevationM) / elevationTickCount, 1);
+      for (const elevationM of evenTicks(viewMinElevationM, viewMaxElevationM, elevationTickCount)) {
+        const py = yOf(elevationM);
         ctx!.beginPath();
         ctx!.moveTo(ML - 4, py);
         ctx!.lineTo(ML, py);
         ctx!.stroke();
-        ctx!.fillText(z.toFixed(zDecimals), ML - 7, py);
+        ctx!.fillText(elevationM.toFixed(elevationDecimals), ML - 7, py);
       }
 
       ctx!.save();
@@ -276,7 +276,7 @@ export function PetroSectionCanvas({
     // continuous line interpolated between positions -- each position's
     // water table depth is its own discrete value, not a slope toward its
     // neighbors'.
-    function drawWaterTable({ yOf, top }: { yOf: (z: number) => number; top: number }) {
+    function drawWaterTable({ yOf, top }: { yOf: (elevationM: number) => number; top: number }) {
       ctx!.save();
       ctx!.beginPath();
       ctx!.rect(ML, top, PLOT_W, PLOT_H);
@@ -285,10 +285,10 @@ export function PetroSectionCanvas({
       ctx!.lineWidth = 1.5;
       ctx!.setLineDash([5, 4]);
       ctx!.beginPath();
-      for (let i = 0; i < np; i++) {
+      for (let i = 0; i < positionCount; i++) {
         const xLeft = xOf(cellEdges[i]);
         const xRight = xOf(cellEdges[i + 1]);
-        const y = yOf(section.water_table_elevations[i]);
+        const y = yOf(section.water_table_elevations_m[i]);
         ctx!.moveTo(xLeft, y);
         ctx!.lineTo(xRight, y);
       }
@@ -321,7 +321,7 @@ export function PetroSectionCanvas({
     drawWaterTable(
       drawCategoricalPanel(top2, section.coordination_numbers, (n) => nColors[Math.round(n)] ?? "#999999"),
     );
-    if (marker !== undefined && marker >= x0 && marker <= x1) {
+    if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) {
       for (const top of [top1, top2]) drawMarker(ctx, xOf(marker), top, top + PLOT_H);
     }
 
@@ -329,8 +329,8 @@ export function PetroSectionCanvas({
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    for (const { p, label } of positionTicks(positions, x0, x1)) {
-      const x = xOf(p);
+    for (const { positionM, label } of positionTicks(positionsM, viewMinPositionM, viewMaxPositionM)) {
+      const x = xOf(positionM);
       ctx.beginPath();
       ctx.moveTo(x, top2 + PLOT_H);
       ctx.lineTo(x, top2 + PLOT_H + 4);
@@ -371,7 +371,7 @@ export function PetroSectionCanvas({
       .reverse();
     drawLegend(top2, nItems);
     drawWaterTableLegend(top2, nItems.length);
-  }, [section, palette, scale, TOTAL_W, PLOT_W, nColors, x0, x1, z0, z1, marker]);
+  }, [section, palette, scale, TOTAL_W, PLOT_W, nColors, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
 
   const click = useClick(
     TOTAL_W,
@@ -382,8 +382,8 @@ export function PetroSectionCanvas({
           (panel) => x >= panel.left && x <= panel.left + panel.width && y >= panel.top && y <= panel.top + panel.height,
         );
         if (!inside) return;
-        const positions = section.positions;
-        onPick(positions[nearestIndex(positions, x0 + ((x - ML) / PLOT_W) * (x1 - x0))]);
+        const positionsM = section.positions_m;
+        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
       }),
     zoom.onMouseDown,
   );

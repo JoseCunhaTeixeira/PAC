@@ -36,7 +36,7 @@ class Shot(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str  # its record's file name
-    x: float
+    x_m: float
     use: Use
     why: str
     receivers: int | None = None  # of the window's receivers, those it gives: when stacked
@@ -48,9 +48,9 @@ class WindowSources(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     key: str
-    xmid: float
-    first: float  # m, its first and last receivers
-    last: float
+    xmid_m: float
+    first_x_m: float  # its first and last receivers
+    last_x_m: float
     receivers: int
     passive: bool  # every record serves every window: no shot to choose
     stacked: int  # the records it stacks
@@ -58,25 +58,31 @@ class WindowSources(BaseModel):
     sentences: tuple[Sentence, ...]
 
 
-def window_sources(folder: str, xmid: float) -> WindowSources:
+def window_sources(folder: str, xmid_m: float) -> WindowSources:
     run_folder = folder_path(folder)
-    unit = f"xmid_{xmid:.2f}"
+    unit = f"xmid_{xmid_m:.2f}"
     window = read_window(run_folder / unit)
     manifest = read_manifest(run_folder)
     if window is None or manifest is None:
-        raise ValueError(f"No window.json or run.json for folder={folder}, xmid={xmid}")
+        raise ValueError(f"No window.json or run.json for folder={folder}, xmid={xmid_m}")
     line = line_geometry(manifest)
-    receivers = [
-        line.receivers[index] for index in window.receiver_indices if index < len(line.receivers)
+    receiver_positions_m = [
+        line.receiver_positions_m[index]
+        for index in window.receiver_indices
+        if index < len(line.receiver_positions_m)
     ]
-    first, last = (min(receivers), max(receivers)) if receivers else (xmid, xmid)
+    first_x_m, last_x_m = (
+        (min(receiver_positions_m), max(receiver_positions_m))
+        if receiver_positions_m
+        else (xmid_m, xmid_m)
+    )
     passive = manifest.profile.kind == "passive"
-    shots = () if passive else _shots(manifest, window, line, first, last)
+    shots = () if passive else _shots(manifest, window, line, first_x_m, last_x_m)
     return WindowSources(
         key=unit,
-        xmid=xmid,
-        first=first,
-        last=last,
+        xmid_m=xmid_m,
+        first_x_m=first_x_m,
+        last_x_m=last_x_m,
         receivers=len(window.receiver_indices),
         passive=passive,
         stacked=len(window.records),
@@ -89,20 +95,20 @@ def _shots(
     manifest: RunManifest,
     window: Window,
     line: Line,
-    first: float,
-    last: float,
+    first_x_m: float,
+    last_x_m: float,
 ) -> tuple[Shot, ...]:
-    near, farthest = shot_distances(manifest.processing.windowing)
-    far = math.inf if farthest is None else farthest
+    near_m, farthest_m = shot_distances(manifest.processing.windowing)
+    far_m = math.inf if farthest_m is None else farthest_m
     stacked = {name: index for index, name in enumerate(window.records)}
     width = len(window.receiver_indices)
     shots: list[Shot] = []
     for record in manifest.records:
-        x = line.sources.get(record.name)
-        if x is None:
+        x_m = line.source_positions_m.get(record.name)
+        if x_m is None:
             continue
-        distance = abs(x - window.xmid)
-        away = f"{number(distance, 4)} m from its middle"
+        distance_m = abs(x_m - window.xmid_m)
+        away = f"{number(distance_m, 4)} m from its middle"
         if record.name in stacked:
             own = (
                 window.receiver_indices_by_record[stacked[record.name]]
@@ -115,53 +121,53 @@ def _shots(
                 why = f"used with {given} of its {width} receivers, {away}: " + _traces_text(
                     dropped, line
                 )
-                shots.append(Shot(name=record.name, x=x, use="part", why=why, receivers=given))
+                shots.append(Shot(name=record.name, x_m=x_m, use="part", why=why, receivers=given))
             else:
                 why = f"used, {away}"
-                shots.append(Shot(name=record.name, x=x, use="used", why=why, receivers=given))
+                shots.append(Shot(name=record.name, x_m=x_m, use="used", why=why, receivers=given))
         elif record.name in manifest.exclusions.records:
             shots.append(
-                Shot(name=record.name, x=x, use="excluded", why="left out of every window")
+                Shot(name=record.name, x_m=x_m, use="excluded", why="left out of every window")
             )
         elif record.status == "failed":
             shots.append(
                 Shot(
                     name=record.name,
-                    x=x,
+                    x_m=x_m,
                     use="failed",
                     why=f"failed to preprocess ({record.error or 'no error saved'})",
                 )
             )
-        elif first < x < last:
-            shots.append(Shot(name=record.name, x=x, use="inside", why="within the window"))
-        elif distance <= near:
+        elif first_x_m < x_m < last_x_m:
+            shots.append(Shot(name=record.name, x_m=x_m, use="inside", why="within the window"))
+        elif distance_m <= near_m:
             shots.append(
                 Shot(
                     name=record.name,
-                    x=x,
+                    x_m=x_m,
                     use="near",
-                    why=f"{away}: within the {number(near, 4)} m kept clear",
+                    why=f"{away}: within the {number(near_m, 4)} m kept clear",
                 )
             )
-        elif distance >= far:
+        elif distance_m >= far_m:
             shots.append(
                 Shot(
                     name=record.name,
-                    x=x,
+                    x_m=x_m,
                     use="far",
-                    why=f"{away}: beyond the farthest shot used, {number(far, 4)} m",
+                    why=f"{away}: beyond the farthest shot used, {number(far_m, 4)} m",
                 )
             )
         else:
             shots.append(
                 Shot(
                     name=record.name,
-                    x=x,
+                    x_m=x_m,
                     use="traces",
                     why=f"{away}, but its traces left out leave the window too few receivers",
                 )
             )
-    return tuple(sorted(shots, key=lambda shot: shot.x))
+    return tuple(sorted(shots, key=lambda shot: shot.x_m))
 
 
 def _sentences(
@@ -182,8 +188,8 @@ def _sentences(
     what = "correlation gathers" if manifest.processing.mode == "passive-active" else "images"
     said: list[Sentence] = []
     if used:
-        distances = [abs(shot.x - window.xmid) for shot in used]
-        left = sum(shot.x < window.xmid for shot in used)
+        distances_m = [abs(shot.x_m - window.xmid_m) for shot in used]
+        left = sum(shot.x_m < window.xmid_m for shot in used)
         sides = (
             ("all on its left" if left else "all on its right")
             if left in (0, len(used))
@@ -193,7 +199,7 @@ def _sentences(
             Sentence(
                 mark="info",
                 text=f"Its dispersion image stacks the {what} of {plural(len(used), 'shot')}, "
-                f"{span(min(distances), max(distances), 'm', digits=4)} from its middle, {sides}.",
+                f"{span(min(distances_m), max(distances_m), 'm', digits=4)} from its middle, {sides}.",
             )
         )
     part = [shot for shot in used if shot.use == "part"]
@@ -206,10 +212,10 @@ def _sentences(
                 f"{len(window.receiver_indices)} receivers: their bad traces left out.",
             )
         )
-    near, far = shot_distances(manifest.processing.windowing)
+    near_m, far_m = shot_distances(manifest.processing.windowing)
     reasons = {
-        "far": f"farther than {number(far, 4)} m" if far is not None else "too far",
-        "near": f"within {number(near, 4)} m",
+        "far": f"farther than {number(far_m, 4)} m" if far_m is not None else "too far",
+        "near": f"within {number(near_m, 4)} m",
         "inside": "within the window",
         "excluded": "left out of every window",
         "failed": "failed to preprocess",
@@ -230,7 +236,9 @@ def _sentences(
 def _traces_text(dropped: list[int], line: Line) -> str:
     """The receivers a record's traces were left out at."""
     said = [
-        f"{number(line.receivers[index], 4)} m" if index < len(line.receivers) else f"#{index}"
+        f"{number(line.receiver_positions_m[index], 4)} m"
+        if index < len(line.receiver_positions_m)
+        else f"#{index}"
         for index in dropped
     ]
     return f"{'its trace' if len(said) == 1 else 'its traces'} at {', '.join(said)} left out"

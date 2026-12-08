@@ -22,12 +22,12 @@ export const LANE = {
 export const LANE_BOTTOM = LANE.windowY + LANE.windowH;
 
 /** The line's extent along x: `xs` (its receivers, shots and windows), a margin around. */
-export function lineSpan(xs: readonly number[]): [number, number] {
-  if (xs.length === 0) return [0, 1];
-  const lo = Math.min(...xs);
-  const hi = Math.max(...xs);
-  const pad = (hi - lo) * 0.015 || 1;
-  return [lo - pad, hi + pad];
+export function lineSpan(positionsM: readonly number[]): [number, number] {
+  if (positionsM.length === 0) return [0, 1];
+  const minPositionM = Math.min(...positionsM);
+  const maxPositionM = Math.max(...positionsM);
+  const padM = (maxPositionM - minPositionM) * 0.015 || 1;
+  return [minPositionM - padM, maxPositionM + padM];
 }
 
 // A window's cell, as the rails draw theirs (kit.css's .rail-cell), so that a window looks the
@@ -152,31 +152,31 @@ export function drawCell(
 }
 
 /** The tightest gap between `xs`; Infinity without two apart. */
-function tightestGap(xs: readonly number[]): number {
-  const sorted = [...xs].sort((a, b) => a - b);
-  let gap = Infinity;
-  for (let i = 1; i < sorted.length; i++) if (sorted[i] > sorted[i - 1]) gap = Math.min(gap, sorted[i] - sorted[i - 1]);
-  return gap;
+function tightestGap(positionsM: readonly number[]): number {
+  const sortedPositionsM = [...positionsM].sort((a, b) => a - b);
+  let gapM = Infinity;
+  for (let i = 1; i < sortedPositionsM.length; i++) if (sortedPositionsM[i] > sortedPositionsM[i - 1]) gapM = Math.min(gapM, sortedPositionsM[i] - sortedPositionsM[i - 1]);
+  return gapM;
 }
 
 /** The receivers' usual spacing: the median of their gaps; Infinity without two apart. */
-function receiverSpacing(receivers: readonly number[]): number {
-  const xs = [...receivers].sort((a, b) => a - b);
-  const gaps = xs.slice(1).map((x, i) => x - xs[i]).filter((gap) => gap > 0).sort((a, b) => a - b);
-  return gaps.length ? gaps[Math.floor(gaps.length / 2)] : Infinity;
+function receiverSpacing(receiverPositionsM: readonly number[]): number {
+  const sortedReceiverPositionsM = [...receiverPositionsM].sort((a, b) => a - b);
+  const gapsM = sortedReceiverPositionsM.slice(1).map((x, i) => x - sortedReceiverPositionsM[i]).filter((gap) => gap > 0).sort((a, b) => a - b);
+  return gapsM.length ? gapsM[Math.floor(gapsM.length / 2)] : Infinity;
 }
 
 /** A cell's share of the line, in metres: a receiver's spacing, whatever the windows' step (the
  * tightest gap between windows at most, so that none overlap; that gap without receivers). */
-export function cellMetres(xmids: readonly number[], receivers: readonly number[]): number {
-  return Math.min(tightestGap(xmids), receiverSpacing(receivers));
+export function cellMetres(xmidsM: readonly number[], receiverPositionsM: readonly number[]): number {
+  return Math.min(tightestGap(xmidsM), receiverSpacing(receiverPositionsM));
 }
 
 /** The cells' width on screen: their share of the line, less the rails' gap, never wider than
  * `CELL.maxW`: small cells whatever the step, a larger one leaving larger gaps between them. */
-export function cellWidth(xmids: readonly number[], receivers: readonly number[], span: number, plotW: number): number {
-  const metres = cellMetres(xmids, receivers);
-  const px = Number.isFinite(metres) && span > 0 ? (metres / span) * plotW : 14;
+export function cellWidth(xmidsM: readonly number[], receiverPositionsM: readonly number[], spanM: number, plotW: number): number {
+  const cellLengthM = cellMetres(xmidsM, receiverPositionsM);
+  const px = Number.isFinite(cellLengthM) && spanM > 0 ? (cellLengthM / spanM) * plotW : 14;
   return Math.max(2, Math.min(CELL.maxW, px - CELL.gap));
 }
 
@@ -211,20 +211,20 @@ export function niceTicks(lo: number, hi: number, count: number): number[] {
 
 /** Symbols sized to their spacing on screen, so that a line of many keeps them apart. */
 export function symbolSizes(
-  shots: number[],
-  receivers: number[],
-  view: readonly [number, number],
+  shotPositionsM: number[],
+  receiverPositionsM: number[],
+  viewM: readonly [number, number],
   plotW: number,
 ): { starR: number; triangleR: number } {
-  const spacing = (xs: number[]) => {
-    const sorted = [...xs].sort((a, b) => a - b);
-    let gap = Infinity;
-    for (let i = 1; i < sorted.length; i++) gap = Math.min(gap, sorted[i] - sorted[i - 1]);
-    return Number.isFinite(gap) && gap > 0 ? (gap / (view[1] - view[0])) * plotW : 20;
+  const spacing = (positionsM: number[]) => {
+    const sortedPositionsM = [...positionsM].sort((a, b) => a - b);
+    let gapM = Infinity;
+    for (let i = 1; i < sortedPositionsM.length; i++) gapM = Math.min(gapM, sortedPositionsM[i] - sortedPositionsM[i - 1]);
+    return Number.isFinite(gapM) && gapM > 0 ? (gapM / (viewM[1] - viewM[0])) * plotW : 20;
   };
   return {
-    starR: Math.max(3, Math.min(7, spacing(shots) * 0.55)),
-    triangleR: Math.max(2.5, Math.min(5.5, spacing(receivers) * 0.45)),
+    starR: Math.max(3, Math.min(7, spacing(shotPositionsM) * 0.55)),
+    triangleR: Math.max(2.5, Math.min(5.5, spacing(receiverPositionsM) * 0.45)),
   };
 }
 
@@ -273,12 +273,12 @@ export function drawLaneLabels(ctx: CanvasRenderingContext2D, color: string, sho
  * lanes' labels are written; no baseline. */
 export function drawLineAxis(
   ctx: CanvasRenderingContext2D,
-  view: readonly [number, number],
+  viewM: readonly [number, number],
   plotW: number,
   colors: { axis: string; tick: string; title: string },
   top: number = LANE_BOTTOM,
 ) {
-  const [x0, x1] = view;
+  const [viewMinM, viewMaxM] = viewM;
   const y = top + 4;
   ctx.strokeStyle = colors.axis;
   ctx.lineWidth = 1;
@@ -286,16 +286,16 @@ export function drawLineAxis(
   ctx.fillStyle = colors.tick;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const decimals = tickDecimals((x1 - x0) / 8);
+  const decimals = tickDecimals((viewMaxM - viewMinM) / 8);
   let first = true;
-  for (const t of niceTicks(x0, x1, Math.max(3, Math.floor(plotW / 90)))) {
-    const x = LANE.left + ((t - x0) / (x1 - x0)) * plotW;
+  for (const tickPositionM of niceTicks(viewMinM, viewMaxM, Math.max(3, Math.floor(plotW / 90)))) {
+    const x = LANE.left + ((tickPositionM - viewMinM) / (viewMaxM - viewMinM)) * plotW;
     if (x < LANE.left - 1 || x > LANE.left + plotW + 1) continue;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x, y + 4);
     ctx.stroke();
-    ctx.fillText(first ? `${t.toFixed(decimals)} m` : t.toFixed(decimals), x, y + 7);
+    ctx.fillText(first ? `${tickPositionM.toFixed(decimals)} m` : tickPositionM.toFixed(decimals), x, y + 7);
     first = false;
   }
   // The axis's name as the lanes' labels are written, level with the ticks' values.
@@ -314,43 +314,43 @@ export const ELEVATION = { gap: 14, after: LANE.axisGap, h: 80, top: 18, bottom:
 /** The ground along the line, and the elevations its lane spans. */
 export interface Relief {
   ground: [number, number][]; // (x, z), in x order
-  range: [number, number]; // the ground's, widened to a metre at least
+  elevationRangeM: [number, number]; // the ground's, widened to a metre at least
   flat: boolean; // to the millimetre: drawn straight
 }
 
 /** The ground from the receivers' elevations, extended by the shots beyond them; null without
  * a receiver. */
-export function reliefOf(receivers: [number, number][], shots: [number, number][]): Relief | null {
-  if (receivers.length === 0) return null;
-  const zs = [...receivers, ...shots].map(([, z]) => z);
-  const lo = Math.min(...zs);
-  const hi = Math.max(...zs);
-  const xs = receivers.map(([x]) => x);
-  const first = Math.min(...xs);
-  const last = Math.max(...xs);
-  const ground = [...receivers, ...shots.filter(([x]) => x < first || x > last)].sort((a, b) => a[0] - b[0]);
+export function reliefOf(receiverPointsM: [number, number][], shotPointsM: [number, number][]): Relief | null {
+  if (receiverPointsM.length === 0) return null;
+  const elevationsM = [...receiverPointsM, ...shotPointsM].map(([, zM]) => zM);
+  const minElevationM = Math.min(...elevationsM);
+  const maxElevationM = Math.max(...elevationsM);
+  const receiverPositionsM = receiverPointsM.map(([x]) => x);
+  const firstPositionM = Math.min(...receiverPositionsM);
+  const lastPositionM = Math.max(...receiverPositionsM);
+  const ground = [...receiverPointsM, ...shotPointsM.filter(([positionM]) => positionM < firstPositionM || positionM > lastPositionM)].sort((a, b) => a[0] - b[0]);
   // A metre at least, so that a few centimetres of relief look flat.
-  const half = Math.max(hi - lo, 1) / 2;
-  const mid = (lo + hi) / 2;
-  return { ground, range: [mid - half, mid + half], flat: !(hi - lo > 1e-3) };
+  const halfM = Math.max(maxElevationM - minElevationM, 1) / 2;
+  const midElevationM = (minElevationM + maxElevationM) / 2;
+  return { ground, elevationRangeM: [midElevationM - halfM, midElevationM + halfM], flat: !(maxElevationM - minElevationM > 1e-3) };
 }
 
 /** The y of elevation `z` in the elevation lane at `top`. */
-export function elevationY(relief: Relief, top: number): (z: number) => number {
-  const [lo, hi] = relief.range;
+export function elevationY(relief: Relief, top: number): (elevationM: number) => number {
+  const [minElevationM, maxElevationM] = relief.elevationRangeM;
   const y0 = top + ELEVATION.top;
   const y1 = top + ELEVATION.h - ELEVATION.bottom;
-  return (z: number) => y1 - ((z - lo) / (hi - lo)) * (y1 - y0);
+  return (elevationM: number) => y1 - ((elevationM - minElevationM) / (maxElevationM - minElevationM)) * (y1 - y0);
 }
 
 /** The ground's elevation at `x`, between its points (the nearest end's beyond them). */
-export function groundAt(relief: Relief, x: number): number {
+export function groundAt(relief: Relief, positionM: number): number {
   const { ground } = relief;
-  if (x <= ground[0][0]) return ground[0][1];
+  if (positionM <= ground[0][0]) return ground[0][1];
   for (let i = 1; i < ground.length; i++) {
-    const [xa, za] = ground[i - 1];
-    const [xb, zb] = ground[i];
-    if (x <= xb) return xb > xa ? za + ((x - xa) / (xb - xa)) * (zb - za) : zb;
+    const [startPositionM, startElevationM] = ground[i - 1];
+    const [endPositionM, endElevationM] = ground[i];
+    if (positionM <= endPositionM) return endPositionM > startPositionM ? startElevationM + ((positionM - startPositionM) / (endPositionM - startPositionM)) * (endElevationM - startElevationM) : endElevationM;
   }
   return ground[ground.length - 1][1];
 }
@@ -362,7 +362,7 @@ export function drawElevation(
   ctx: CanvasRenderingContext2D,
   relief: Relief,
   top: number,
-  view: readonly [number, number],
+  viewM: readonly [number, number],
   plotW: number,
   colors: { tick: string; ground: string },
 ) {
@@ -373,14 +373,14 @@ export function drawElevation(
   ctx.textBaseline = "middle";
   ctx.fillText("Elevation", LANE.left - 12, top + ELEVATION.h / 2);
 
-  const [x0, x1] = view;
-  const X = (x: number) => LANE.left + ((x - x0) / (x1 - x0)) * plotW;
+  const [viewMinM, viewMaxM] = viewM;
+  const X = (positionM: number) => LANE.left + ((positionM - viewMinM) / (viewMaxM - viewMinM)) * plotW;
   const bottom = top + ELEVATION.h;
   ctx.save();
   ctx.beginPath();
   ctx.rect(LANE.left, top, plotW, ELEVATION.h);
   ctx.clip();
-  const points = relief.ground.map(([x, z]) => [X(x), Y(z)] as const);
+  const points = relief.ground.map(([positionM, elevationM]) => [X(positionM), Y(elevationM)] as const);
   const highest = Math.min(...points.map(([, y]) => y));
   // The ground: shaded from its line down, fading.
   const shade = ctx.createLinearGradient(0, highest, 0, bottom);
@@ -401,7 +401,7 @@ export function drawElevation(
   ctx.stroke();
 
   // The highest and lowest points in view, their elevations by them, kept inside the plot.
-  const shown = relief.ground.filter(([x]) => x >= x0 && x <= x1);
+  const shown = relief.ground.filter(([positionM]) => positionM >= viewMinM && positionM <= viewMaxM);
   if (shown.length > 0) {
     const high = shown.reduce((a, b) => (b[1] > a[1] ? b : a));
     const low = shown.reduce((a, b) => (b[1] < a[1] ? b : a));
@@ -409,15 +409,15 @@ export function drawElevation(
     ctx.font = CANVAS_FONT;
     ctx.fillStyle = colors.tick;
     ctx.textAlign = "center";
-    const write = ([x, z]: [number, number], y: number, baseline: CanvasTextBaseline) => {
-      const text = `${z.toFixed(decimals)} m`;
+    const write = ([positionM, elevationM]: [number, number], y: number, baseline: CanvasTextBaseline) => {
+      const text = `${elevationM.toFixed(decimals)} m`;
       const half = ctx.measureText(text).width / 2;
       ctx.textBaseline = baseline;
-      ctx.fillText(text, Math.min(Math.max(X(x), LANE.left + half + 2), LANE.left + plotW - half - 2), y);
+      ctx.fillText(text, Math.min(Math.max(X(positionM), LANE.left + half + 2), LANE.left + plotW - half - 2), y);
     };
     if (relief.flat) {
       // One elevation: said once, in the middle.
-      write([(x0 + x1) / 2, high[1]], Y(high[1]) - 5, "bottom");
+      write([(viewMinM + viewMaxM) / 2, high[1]], Y(high[1]) - 5, "bottom");
     } else {
       write(high, Y(high[1]) - 5, "bottom");
       write(low, Y(low[1]) + 5, "top");
@@ -435,13 +435,13 @@ function withAlpha(hex: string, alpha: number): string {
 /** The slope in degrees of the line best through `points` (x, z): a window's ground. */
 export function slopeDegrees(points: [number, number][]): number | null {
   if (points.length < 2) return null;
-  const mx = points.reduce((sum, [x]) => sum + x, 0) / points.length;
-  const mz = points.reduce((sum, [, z]) => sum + z, 0) / points.length;
+  const meanPositionM = points.reduce((sum, [positionM]) => sum + positionM, 0) / points.length;
+  const meanElevationM = points.reduce((sum, [, zM]) => sum + zM, 0) / points.length;
   let sxz = 0;
   let sxx = 0;
-  for (const [x, z] of points) {
-    sxz += (x - mx) * (z - mz);
-    sxx += (x - mx) ** 2;
+  for (const [positionM, elevationM] of points) {
+    sxz += (positionM - meanPositionM) * (elevationM - meanElevationM);
+    sxx += (positionM - meanPositionM) ** 2;
   }
   return sxx > 0 ? (Math.atan(Math.abs(sxz / sxx)) * 180) / Math.PI : null;
 }

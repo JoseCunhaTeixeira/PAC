@@ -9,12 +9,12 @@ export interface SavedFigure {
 
 /** Where in a run its figures are: its root, one of its windows or one of its records. */
 export interface FigurePlace {
-  xmid?: number;
+  xmidM?: number;
   record?: string;
 }
 
 function query(place: FigurePlace): string {
-  if (place.xmid !== undefined) return `?xmid=${place.xmid}`;
+  if (place.xmidM !== undefined) return `?xmid_m=${place.xmidM}`;
   if (place.record !== undefined) return `?record=${encodeURIComponent(place.record)}`;
   return "";
 }

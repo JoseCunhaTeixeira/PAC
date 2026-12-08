@@ -49,33 +49,33 @@ function Form({
   // The settings, kept for this profile when the page is left; frozen while their job runs.
   const kept = `pac.form.passive-active.${profile}`;
   const [running, setRunning] = useState(false);
-  const nyquist = (acquisition.sampling_frequencies[0] ?? 0) / 2;
+  const nyquist = (acquisition.sampling_frequencies_hz[0] ?? 0) / 2;
   const nCpus = navigator.hardwareConcurrency || 1;
 
   // A stage is a step of sigpipe's now, its kind in place of a method: an earlier session's
   // values are not kept (each key's last @).
   const [windowing, setWindowing] = useStoredState(
-    `${kept}.windowing@2`,
+    `${kept}.windowing@3`,
     preset.processing.windowing,
   );
   const [trigger, setTrigger] = useStoredState(
-    `${kept}.trigger@5`,
+    `${kept}.trigger@6`,
     stageOf(preset, "shift"),
   );
   const [muting, setMuting] = useStoredState(
-    `${kept}.muting@4`,
+    `${kept}.muting@5`,
     stageOf(preset, "muting"),
   );
   const [filtering, setFiltering] = useStoredState(
-    `${kept}.filtering@3`,
+    `${kept}.filtering@4`,
     stageOf(preset, "filtering"),
   );
   const [dispersion, setDispersion] = useStoredState(
-    `${kept}.dispersion@3`,
+    `${kept}.dispersion@4`,
     stageOf(preset, "dispersion"),
   );
   const [stacking, setStacking] = useStoredState(
-    `${kept}.stacking@4`,
+    `${kept}.stacking@5`,
     stageOf(preset, "stacking"),
   );
   const [workers, setWorkers] = useStoredState(`${kept}.workers@2`, 1);
@@ -118,8 +118,8 @@ function Form({
               muting={muting}
               setMuting={setMuting}
               trigger={{
-                triggerTime: trigger.trigger_time,
-                setTriggerTime: (triggerTime) => setTrigger({ ...trigger, trigger_time: triggerTime }),
+                triggerTimeS: trigger.trigger_time_s,
+                setTriggerTimeS: (triggerTimeS) => setTrigger({ ...trigger, trigger_time_s: triggerTimeS }),
               }}
             />
             <FilteringRow

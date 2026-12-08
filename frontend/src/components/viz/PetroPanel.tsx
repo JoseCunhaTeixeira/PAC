@@ -23,18 +23,27 @@ import { useJson } from "./useJson";
 // rock physics' shear modulus and Vs, and the picked curves against the soil columns'.
 
 const at = (folder: string) => encodeURIComponent(folder);
-// GPa shear moduli run 0.05 to 0.5: one decimal would round them all away.
-const formatGPa = (v: number) => v.toFixed(2);
+// The shear moduli come in pascals, written in GPa: they run 0.05 to 0.5, so one decimal would
+// round them all away.
+const PA_PER_GPA = 1_000_000_000;
+const formatGPa = (shearModulusPa: number) => (shearModulusPa / PA_PER_GPA).toFixed(2);
 
 /** A section the server failed to make: not one it has none of (a 404). */
 function failed(loaded: { error: string | null; missing: boolean }): boolean {
   return loaded.error !== null && !loaded.missing;
 }
 
-interface Continuous {
-  positions: number[];
-  elevations: number[];
-  values: (number | null)[][];
+interface ContinuousSection {
+  positions_m: number[];
+  elevations_m: number[];
+}
+
+interface ShearModulusSection extends ContinuousSection {
+  shear_moduli_pa: (number | null)[][];
+}
+
+interface ShearVelocitySection extends ContinuousSection {
+  shear_velocities_m_per_s: (number | null)[][];
 }
 
 export function PetroPanel({
@@ -64,26 +73,26 @@ export function PetroPanel({
   // Vs section.
   const [soilSmoothing, setSoilSmoothing] = useState(true);
   const [rockSmoothing, setRockSmoothing] = useState(true);
-  const xmid = selected ? xmidOf(selected) : null;
+  const xmidM = selected ? xmidOf(selected) : null;
   const card = useJson<PetroCard>(
-    xmid !== null ? `${API}/quality/petro/card/${at(folder)}/${xmid}` : null,
+    xmidM !== null ? `${API}/quality/petro/card/${at(folder)}/${xmidM}` : null,
     measured,
   );
   const inverted = done > 0;
   // The line's views take two columns at least.
   const line = done >= 2;
   const saved = useRunFigures(folder);
-  const windowSaved = useRunFigures(folder, xmid !== null ? { xmid } : null);
+  const windowSaved = useRunFigures(folder, xmidM !== null ? { xmidM } : null);
   // The line's sections and comparison as it was saved, read again once the run is measured.
   const section = useJson<PetroSectionData>(
     line ? `${API}/petro_inversion/section/${at(folder)}?lateral_smoothing=${soilSmoothing}` : null,
     measured,
   );
-  const modulus = useJson<Continuous>(
+  const shearModulusLoad = useJson<ShearModulusSection>(
     line ? `${API}/petro_inversion/shear_modulus_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
-  const shearVelocity = useJson<Continuous>(
+  const shearVelocityLoad = useJson<ShearVelocitySection>(
     line ? `${API}/petro_inversion/shear_velocity_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
@@ -91,17 +100,17 @@ export function PetroPanel({
     line ? `${API}/petro_inversion/pseudo_section_comparison/${at(folder)}` : null,
     measured,
   );
-  const pick = (position: number) => {
-    const cell = nearestCell(overview?.cells ?? [], position);
+  const pick = (positionM: number) => {
+    const cell = nearestCell(overview?.cells ?? [], positionM);
     if (cell) onSelect(cell.key);
   };
   const petroCard = card.shown;
   // Smoothed or not, the last sections stay until the next are made.
   const soils = section.shown;
-  const moduli = modulus.shown;
-  const shearVelocities = shearVelocity.shown;
+  const shearModulusSection = shearModulusLoad.shown;
+  const shearVelocitySection = shearVelocityLoad.shown;
   // The rock physics' sections not saved: only the run's Measure saves them.
-  const rockUnsaved = modulus.needsMeasuring || shearVelocity.needsMeasuring;
+  const rockUnsaved = shearModulusLoad.needsMeasuring || shearVelocityLoad.needsMeasuring;
 
   return (
     <>
@@ -126,7 +135,7 @@ export function PetroPanel({
                 details={
                   petroCard && (
                     <SavedFigures
-                      figures={runFigures(folder, windowSaved, "PetroInversion_", xmid !== null ? { xmid } : {})}
+                      figures={runFigures(folder, windowSaved, "PetroInversion_", xmidM !== null ? { xmidM } : {})}
                     />
                   )
                 }
@@ -169,7 +178,7 @@ export function PetroPanel({
             aside={<SmoothingSwitch on={soilSmoothing} onChange={setSoilSmoothing} />}
           >
             {soils ? (
-              <PetroSectionCanvas section={soils} marker={xmid ?? undefined} onPick={pick} />
+              <PetroSectionCanvas section={soils} marker={xmidM ?? undefined} onPick={pick} />
             ) : !line ? (
               <Empty>Needs 2 windows with a soil column.</Empty>
             ) : section.needsMeasuring ? (
@@ -183,7 +192,7 @@ export function PetroPanel({
             )}
             <SavedFigures figures={runFigures(folder, saved, "PetroInversion_Section")} />
           </Card>
-          {(moduli || shearVelocities || failed(modulus) || failed(shearVelocity) || rockUnsaved) && (
+          {(shearModulusSection || shearVelocitySection || failed(shearModulusLoad) || failed(shearVelocityLoad) || rockUnsaved) && (
             <Card
               className="viz-section"
               icon={<LayersIcon size={17} />}
@@ -192,33 +201,33 @@ export function PetroPanel({
               hint="Computed from the soil columns (Hertz-Mindlin)"
               aside={<SmoothingSwitch on={rockSmoothing} onChange={setRockSmoothing} />}
             >
-              {rockUnsaved && <MeasureCallout>{modulus.error ?? shearVelocity.error}</MeasureCallout>}
-              {failed(modulus) && <ErrorBox message={`Shear modulus not loaded: ${modulus.error}`} />}
-              {failed(shearVelocity) && <ErrorBox message={`Vs not loaded: ${shearVelocity.error}`} />}
-              {moduli && (
+              {rockUnsaved && <MeasureCallout>{shearModulusLoad.error ?? shearVelocityLoad.error}</MeasureCallout>}
+              {failed(shearModulusLoad) && <ErrorBox message={`Shear modulus not loaded: ${shearModulusLoad.error}`} />}
+              {failed(shearVelocityLoad) && <ErrorBox message={`Vs not loaded: ${shearVelocityLoad.error}`} />}
+              {shearModulusSection && (
                 <VelocitySectionCanvas
-                  positions={moduli.positions}
-                  elevations={moduli.elevations}
-                  values={moduli.values}
+                  positionsM={shearModulusSection.positions_m}
+                  elevationsM={shearModulusSection.elevations_m}
+                  values={shearModulusSection.shear_moduli_pa}
                   colorLabel="Shear modulus (GPa)"
                   colormap={viridis}
                   height={180}
                   formatValue={formatGPa}
                   link={zoomLink}
-                  marker={xmid ?? undefined}
+                  marker={xmidM ?? undefined}
                   onPick={pick}
                 />
               )}
-              {shearVelocities && (
+              {shearVelocitySection && (
                 <VelocitySectionCanvas
-                  positions={shearVelocities.positions}
-                  elevations={shearVelocities.elevations}
-                  values={shearVelocities.values}
+                  positionsM={shearVelocitySection.positions_m}
+                  elevationsM={shearVelocitySection.elevations_m}
+                  values={shearVelocitySection.shear_velocities_m_per_s}
                   colorLabel="Vs (m/s)"
                   colormap={terrain}
                   height={180}
                   link={zoomLink}
-                  marker={xmid ?? undefined}
+                  marker={xmidM ?? undefined}
                   onPick={pick}
                 />
               )}
@@ -248,7 +257,7 @@ export function PetroPanel({
                 <>
                   <ModeHead
                     mode={comparison.data.mode}
-                    count={comparison.data.positions.length}
+                    count={comparison.data.positions_m.length}
                     total={overview?.cells.length ?? 0}
                     unit="windows"
                   />
@@ -256,7 +265,7 @@ export function PetroPanel({
                     comparison={comparison.data}
                     velocityLabel="Phase velocity (m/s)"
                     mode={comparisonAxis}
-                    marker={xmid ?? undefined}
+                    marker={xmidM ?? undefined}
                     onPick={pick}
                   />
                 </>

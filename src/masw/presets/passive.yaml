@@ -2,10 +2,10 @@
 # kept, whitened, cross-correlated with the first receiver and stacked, then imaged by phase shift.
 mode: passive
 windowing:
-  length: 5
-  step: 1
-  min_distance: null
-  max_distance: null
+  receiver_count: 5
+  receiver_step: 1
+  min_distance_m: null
+  max_distance_m: null
 # Each record once, on the whole line; a filter is a run's own (FilterIIR, before Save). No
 # muting, nor the trigger that goes with it: no shot for a velocity to count from.
 records:
@@ -19,14 +19,14 @@ windows:
   # 1 s segments end to end, whitened and normalized one-bit: a segment's length sets its
   # frequency step (1 Hz; 0.1 s, 10 Hz), and noise bursts outweigh the rest unless whitened.
   - step: SliceSegments
-    segment_duration: 1.0
-    segment_step: 1.0
+    segment_duration_s: 1.0
+    segment_step_s: 1.0
   # Each segment judged by its f-k energy: those whose energy runs along the line are rare in a
   # noise record, and the others blur the correlations. Its scores drawn into the window's folder.
   - step: SelectionFK
     threshold: 0.2
-    min_velocity: null
-    max_velocity: null
+    min_velocity_m_per_s: null
+    max_velocity_m_per_s: null
     flip_negatives: true
   - step: WhitenOnebit
   - step: NormalizeOnebit
@@ -43,10 +43,10 @@ windows:
   - step: Plot
   - step: DispersionPhaseShift
     wave_type: rayleigh
-    min_frequency: 0.0
-    max_frequency: 100.0
-    min_velocity: 1.0
-    max_velocity: 1000.0
+    min_frequency_hz: 0.0
+    max_frequency_hz: 100.0
+    min_velocity_m_per_s: 1.0
+    max_velocity_m_per_s: 1000.0
     velocity_count: 1000
   - step: Plot
     normalize: true

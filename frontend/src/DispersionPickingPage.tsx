@@ -77,7 +77,7 @@ function nextMode(curves: { mode: number }[]): string {
 
 // A position's picks, and who made them: PACo's picker, automatically, or a person, by hand.
 interface PositionPicks {
-  xmid: number;
+  xmid_m: number;
   modes: number[];
   picked_by?: "auto" | "hand" | null;
 }
@@ -86,8 +86,8 @@ export default function DispersionPickingPage() {
   // The run and the position, kept when the page is left.
   const [folder, setFolder] = useStoredState("pac.picking.folder", "");
 
-  const [xmids, setXmids] = useState<number[]>([]);
-  const [xmid, setXmid] = useStoredState<number | null>(
+  const [xmidsM, setXmidsM] = useState<number[]>([]);
+  const [xmidM, setXmidM] = useStoredState<number | null>(
     "pac.picking.xmid",
     null,
   );
@@ -119,14 +119,14 @@ export default function DispersionPickingPage() {
     picks,
   );
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
-  const { receivers, loading: receiversLoading } = useReceivers(folder);
+  const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
 
   const [error, setError] = useState<string | null>(null);
   // The window's mode 0 being picked automatically.
   const [autoPicking, setAutoPicking] = useState(false);
   // The positions ("run|xmid") where the automatic picking found no curve, until one is picked.
   const [autoFailed, setAutoFailed] = useState<ReadonlySet<string>>(new Set());
-  const failedHere = xmid !== null && autoFailed.has(`${folder}|${xmid}`);
+  const failedHere = xmidM !== null && autoFailed.has(`${folder}|${xmidM}`);
   function pickedAt(at: string) {
     setAutoFailed((failed) => {
       const next = new Set(failed);
@@ -181,7 +181,7 @@ export default function DispersionPickingPage() {
       setPositionPicks([]);
     });
     if (!folder) {
-      Promise.resolve().then(() => setXmids([]));
+      Promise.resolve().then(() => setXmidsM([]));
       return;
     }
     Promise.resolve().then(() => setLoadingXmids(true));
@@ -193,7 +193,7 @@ export default function DispersionPickingPage() {
         }
         return res.json();
       })
-      .then((data: number[]) => setXmids(data))
+      .then((data: number[]) => setXmidsM(data))
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
       )
@@ -202,10 +202,10 @@ export default function DispersionPickingPage() {
     refreshPositionPicks(folder);
   }, [folder, refreshModes, refreshPositionPicks]);
 
-  function loadImage(folderName: string, xmidValue: number) {
+  function loadImage(folderName: string, imageXmidM: number) {
     Promise.resolve().then(() => setError(null));
     fetch(
-      `${API}/dispersion_images/${encodeURIComponent(folderName)}/${xmidValue}`,
+      `${API}/dispersion_images/${encodeURIComponent(folderName)}/${imageXmidM}`,
     )
       .then(async (res) => {
         if (!res.ok) {
@@ -225,17 +225,17 @@ export default function DispersionPickingPage() {
   }
 
   useEffect(() => {
-    if (folder && xmid !== null) loadImage(folder, xmid);
-  }, [folder, xmid]);
+    if (folder && xmidM !== null) loadImage(folder, xmidM);
+  }, [folder, xmidM]);
 
   // The window's modes picked automatically, as the assistant picks them: the run's windows
   // labelled together, its mode 0 replaced, its other modes picked by hand kept.
   function handleAutoPick() {
-    if (folder === "" || xmid === null) return;
-    const at = `${folder}|${xmid}`;
+    if (folder === "" || xmidM === null) return;
+    const at = `${folder}|${xmidM}`;
     setAutoPicking(true);
     setError(null);
-    fetch(`${API}/dispersion_images/${encodeURIComponent(folder)}/${xmid}/pick/auto`, { method: "POST" })
+    fetch(`${API}/dispersion_images/${encodeURIComponent(folder)}/${xmidM}/pick/auto`, { method: "POST" })
       .then(async (res) => {
         // No mode found: said beside the image, to be picked by hand.
         if (res.status === 422) {
@@ -262,11 +262,11 @@ export default function DispersionPickingPage() {
   }
 
   function handlePick() {
-    if (!pendingPolygon || mode === null || folder === "" || xmid === null) return;
-    const at = `${folder}|${xmid}`;
+    if (!pendingPolygon || mode === null || folder === "" || xmidM === null) return;
+    const at = `${folder}|${xmidM}`;
     setError(null);
     fetch(
-      `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmid}/pick/lasso`,
+      `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmidM}/pick/lasso`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -295,10 +295,10 @@ export default function DispersionPickingPage() {
   }
 
   function handleDelete(curveMode: number) {
-    if (folder === "" || xmid === null) return;
+    if (folder === "" || xmidM === null) return;
     setError(null);
     fetch(
-      `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmid}/pick/${curveMode}`,
+      `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmidM}/pick/${curveMode}`,
       {
         method: "DELETE",
       },
@@ -329,25 +329,25 @@ export default function DispersionPickingPage() {
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))
         return;
-      if (xmids.length === 0) return;
+      if (xmidsM.length === 0) return;
       event.preventDefault();
-      const at = xmid === null ? -1 : xmids.indexOf(xmid);
+      const at = xmidM === null ? -1 : xmidsM.indexOf(xmidM);
       const next =
         event.key === "ArrowRight"
-          ? Math.min(xmids.length - 1, at + 1)
+          ? Math.min(xmidsM.length - 1, at + 1)
           : Math.max(0, at - 1);
-      setXmid(xmids[next]);
+      setXmidM(xmidsM[next]);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [xmids, xmid, setXmid]);
+  }, [xmidsM, xmidM, setXmidM]);
 
   const picked = positionPicks.filter((position) => position.modes.length > 0);
   // Each window's curve, as its picks are now: by hand the user's, an automatic one by its
   // measures against their limits, none without a curve; and, its image measured, its image
   // apart, above (as Visualization's line); the hover as Visualization's.
   const cells: RailCell[] = positionPicks.map((position) => {
-    const state = states.get(xmidKey(position.xmid));
+    const state = states.get(xmidKey(position.xmid_m));
     const whole = judged(state);
     const hasCurve = position.modes.length > 0;
     const hand = hasCurve && position.picked_by === "hand";
@@ -362,7 +362,7 @@ export default function DispersionPickingPage() {
     const lines = state
       ? state.hover.filter((line) => !MODES_LINE.test(line))
       : [
-          `xmid ${num(position.xmid, 4)} m`,
+          `xmid ${num(position.xmid_m, 4)} m`,
           hasCurve ? (hand ? "Curve: picked by hand" : "Curve: picked automatically") : "Curve: not picked",
         ];
     const at = lines.findIndex((line) => line.startsWith("Curve"));
@@ -376,7 +376,7 @@ export default function DispersionPickingPage() {
         `${n} mode${n > 1 ? "s" : ""} picked: ${position.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ")}`,
       );
     return {
-      xmid: position.xmid,
+      xmidM: position.xmid_m,
       tone,
       title: lines.join("\n"),
       parts: image === undefined ? undefined : [image, curve],
@@ -392,13 +392,13 @@ export default function DispersionPickingPage() {
     ...(imageTones.size ? [{ title: "Image", items: railItems(IMAGE_TONES, imageTones, words("Image")) }] : []),
     { title: "Curve", items: railItems(CURVE_TONES, curveTones, words("Curve")) },
   ];
-  const index = xmid === null ? -1 : xmids.indexOf(xmid);
+  const index = xmidM === null ? -1 : xmidsM.indexOf(xmidM);
   const chooseRun = useCallback(
     (next: string) => {
-      setXmid(null);
+      setXmidM(null);
       setFolder(next);
     },
-    [setFolder, setXmid],
+    [setFolder, setXmidM],
   );
   // A run named in the address, as the assistant's answers link it.
   useRunFromAddress((run) => {
@@ -414,7 +414,7 @@ export default function DispersionPickingPage() {
       actions={<RunSelect folder={folder} onChange={chooseRun} />}
     >
       {error && <Callout tone="error">{error}</Callout>}
-      {folder && !loadingXmids && xmids.length === 0 && (
+      {folder && !loadingXmids && xmidsM.length === 0 && (
         <Callout tone="warn">This run has no window.</Callout>
       )}
 
@@ -441,9 +441,9 @@ export default function DispersionPickingPage() {
             {!statesLoading && !receiversLoading && (
               <PositionRail
                 cells={cells}
-                receivers={receivers}
-                isActive={(x) => x === xmid}
-                onClick={setXmid}
+                receiverPositionsM={receiverPositionsM}
+                isActive={(x) => x === xmidM}
+                onClick={setXmidM}
               />
             )}
           </Card>
@@ -455,12 +455,12 @@ export default function DispersionPickingPage() {
             />
           )}
 
-          {image && xmid !== null && (
+          {image && xmidM !== null && (
             <div className="pick-grid">
               <PlotBox tool={dragMode} onTool={setDragMode}>
               <Card
                 icon={<ImageIcon size={17} />}
-                title={`xmid ${xmid.toFixed(2)} m`}
+                title={`xmid ${xmidM.toFixed(2)} m`}
                 hint={
                   dragMode === "lasso"
                     ? "Lasso a mode: the picker follows its ridge."
@@ -476,7 +476,7 @@ export default function DispersionPickingPage() {
                       className="secondary icon"
                       data-tip="Previous window (←)"
                       disabled={index <= 0}
-                      onClick={() => setXmid(xmids[index - 1])}
+                      onClick={() => setXmidM(xmidsM[index - 1])}
                     >
                       <ArrowLeftIcon size={16} />
                     </button>
@@ -484,8 +484,8 @@ export default function DispersionPickingPage() {
                       type="button"
                       className="secondary icon"
                       data-tip="Next window (→)"
-                      disabled={index < 0 || index >= xmids.length - 1}
-                      onClick={() => setXmid(xmids[index + 1])}
+                      disabled={index < 0 || index >= xmidsM.length - 1}
+                      onClick={() => setXmidM(xmidsM[index + 1])}
                     >
                       <ArrowRightIcon size={16} />
                     </button>
@@ -579,7 +579,7 @@ export default function DispersionPickingPage() {
                         <span className="curve-dot" />
                         <strong>{modeName(curve.wave_type, curve.mode)}</strong>
                         <span className="faint">
-                          {curve.frequencies.length} point{curve.frequencies.length === 1 ? "" : "s"}
+                          {curve.frequencies_hz.length} point{curve.frequencies_hz.length === 1 ? "" : "s"}
                         </span>
                         {curve.picked_by && (
                           <span className="curve-made">
@@ -630,18 +630,18 @@ export default function DispersionPickingPage() {
                     folder={folder}
                     mode={counted.mode}
                     count={counted.window_count}
-                    windows={xmids.length}
+                    windows={xmidsM.length}
                     axis={pseudoMode}
                     version={picks}
-                    marker={xmid ?? undefined}
+                    marker={xmidM ?? undefined}
                     onPick={(position) =>
-                      setXmid(
-                        xmids.reduce(
+                      setXmidM(
+                        xmidsM.reduce(
                           (best, x) =>
                             Math.abs(x - position) < Math.abs(best - position)
                               ? x
                               : best,
-                          xmids[0],
+                          xmidsM[0],
                         ),
                       )
                     }

@@ -31,7 +31,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquis
 
   // The band an IIR filter keeps: from its low cut to its high cut, when both are numbers (an
   // empty high cut is sigpipe's own: not drawn).
-  const band = bandOf(filtering, "FilterIIR") ?? null;
+  const bandHz = bandOf(filtering, "FilterIIR") ?? null;
 
   return (
     <PlotBox>
@@ -53,8 +53,8 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquis
         <SpectrumCanvas
           key={file}
           spectra={spectra}
-          positions={acquisition.receiver_positions.map((position) => position[0])}
-          band={band}
+          receiverPositionsM={acquisition.receiver_positions_m.map((position) => position[0])}
+          bandHz={bandHz}
         />
       )}
     </PlotBox>

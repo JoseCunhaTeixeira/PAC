@@ -59,10 +59,10 @@ def measure_run(folder: str) -> Job:
     return job_manager.submit_measuring(folder)
 
 
-@router.get("/quality/sources/{folder:path}/{xmid}")
-def get_sources(folder: str, xmid: float) -> WindowSources:
+@router.get("/quality/sources/{folder:path}/{xmid_m}")
+def get_sources(folder: str, xmid_m: float) -> WindowSources:
     """The shots the window stacks, and why it leaves out the others."""
-    return _found(lambda: sources.window_sources(folder, xmid))
+    return _found(lambda: sources.window_sources(folder, xmid_m))
 
 
 @router.get("/quality/records/overview/{folder:path}")
@@ -94,9 +94,9 @@ def get_dispersion_overview(folder: str) -> Overview:
     return _found(lambda: dispersion.dispersion_overview(folder))
 
 
-@router.get("/quality/dispersion/card/{folder:path}/{xmid}")
-def get_dispersion_card(folder: str, xmid: float) -> Card:
-    return _found(lambda: dispersion.dispersion_card(folder, xmid))
+@router.get("/quality/dispersion/card/{folder:path}/{xmid_m}")
+def get_dispersion_card(folder: str, xmid_m: float) -> Card:
+    return _found(lambda: dispersion.dispersion_card(folder, xmid_m))
 
 
 @router.get("/quality/inversion/overview/{folder:path}")
@@ -104,65 +104,69 @@ def get_inversion_overview(folder: str) -> Overview:
     return _found(lambda: inversion.inversion_overview(folder))
 
 
-@router.get("/quality/inversion/card/{folder:path}/{xmid}")
-def get_inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -> InversionCard:
+@router.get("/quality/inversion/card/{folder:path}/{xmid_m}")
+def get_inversion_card(
+    folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL
+) -> InversionCard:
     """The window's model (`model`, against depth), its fit, its chains' convergence, and what
     it ran with."""
-    return _found(lambda: inversion.inversion_card(folder, xmid, model))
+    return _found(lambda: inversion.inversion_card(folder, xmid_m, model))
 
 
-@router.get("/quality/inversion/chains/{folder:path}/{xmid}")
-def get_inversion_chains(folder: str, xmid: float) -> Chains:
+@router.get("/quality/inversion/chains/{folder:path}/{xmid_m}")
+def get_inversion_chains(folder: str, xmid_m: float) -> Chains:
     """Each parameter's samples along each chain, and its marginal between the prior's bounds,
     as sigpipe saved them with the window's inversion."""
-    return _found(lambda: inversion.inversion_chains(folder, xmid))
+    return _found(lambda: inversion.inversion_chains(folder, xmid_m))
 
 
-@router.get("/quality/inversion/figure/{folder:path}/{xmid}/{name}")
-def get_inversion_figure(folder: str, xmid: float, name: FigureName) -> FileResponse:
+@router.get("/quality/inversion/figure/{folder:path}/{xmid_m}/{name}")
+def get_inversion_figure(folder: str, xmid_m: float, name: FigureName) -> FileResponse:
     """A figure the window's inversion saved: its posterior marginals, density curves, or the
     dispersion image with the model's modes."""
-    path = _found(lambda: inversion.figure_path(folder, xmid, name))
+    path = _found(lambda: inversion.figure_path(folder, xmid_m, name))
     return FileResponse(path, media_type="image/png")
 
 
 @router.get("/quality/run_figures/{folder:path}")
-def get_run_figures(folder: str, xmid: float | None = None, record: str | None = None) -> list[str]:
+def get_run_figures(
+    folder: str, xmid_m: float | None = None, record: str | None = None
+) -> list[str]:
     """The figures the run saved at its root (its sections, its pseudo-section comparisons), in
-    its window at `xmid` or in its record `record`, by name."""
-    return _found(lambda: figures.run_figures(folder, xmid, record))
+    its window at `xmid_m` or in its record `record`, by name."""
+    return _found(lambda: figures.run_figures(folder, xmid_m, record))
 
 
 @router.get("/quality/run_figure/{folder:path}/{name}")
 def get_run_figure(
-    folder: str, name: str, xmid: float | None = None, record: str | None = None
+    folder: str, name: str, xmid_m: float | None = None, record: str | None = None
 ) -> FileResponse:
     """One of the figures the run saved (run_figures)."""
-    path = _found(lambda: figures.run_figure_path(folder, name, xmid, record))
+    path = _found(lambda: figures.run_figure_path(folder, name, xmid_m, record))
     return FileResponse(path, media_type="image/png")
 
 
-@router.get("/quality/dispersion/gather/{folder:path}/{xmid}")
+@router.get("/quality/dispersion/gather/{folder:path}/{xmid_m}")
 def get_window_gather(
-    folder: str, xmid: float, norm: Literal["trace", "global"] = "trace"
+    folder: str, xmid_m: float, norm: Literal["trace", "global"] = "trace"
 ) -> RecordGather:
     """The stacked correlations a passive or passive-active window's image was made of, each
     trace at its receiver along the line."""
-    return _found(lambda: dispersion.window_gather(folder, xmid, norm))
+    return _found(lambda: dispersion.window_gather(folder, xmid_m, norm))
 
 
-@router.get("/quality/dispersion/selection/{folder:path}/{xmid}")
-def get_window_selection(folder: str, xmid: float) -> Selection:
+@router.get("/quality/dispersion/selection/{folder:path}/{xmid_m}")
+def get_window_selection(folder: str, xmid_m: float) -> Selection:
     """A passive window's fk segment selection, as its job saved it: each segment's f-k ratio,
     kept or not, around the threshold."""
-    return _found(lambda: dispersion.window_selection(folder, xmid))
+    return _found(lambda: dispersion.window_selection(folder, xmid_m))
 
 
-@router.get("/quality/dispersion/spectrum/{folder:path}/{xmid}")
-def get_window_spectra(folder: str, xmid: float) -> TraceSpectra:
+@router.get("/quality/dispersion/spectrum/{folder:path}/{xmid_m}")
+def get_window_spectra(folder: str, xmid_m: float) -> TraceSpectra:
     """The spectra of a passive or passive-active window's stacked correlations, as its job
     saved them."""
-    return _found(lambda: dispersion.window_spectra(folder, xmid))
+    return _found(lambda: dispersion.window_spectra(folder, xmid_m))
 
 
 @router.get("/quality/petro/overview/{folder:path}")
@@ -170,6 +174,6 @@ def get_petro_overview(folder: str) -> Overview:
     return _found(lambda: petro.petro_overview(folder))
 
 
-@router.get("/quality/petro/card/{folder:path}/{xmid}")
-def get_petro_card(folder: str, xmid: float) -> PetroCard:
-    return _found(lambda: petro.petro_card(folder, xmid))
+@router.get("/quality/petro/card/{folder:path}/{xmid_m}")
+def get_petro_card(folder: str, xmid_m: float) -> PetroCard:
+    return _found(lambda: petro.petro_card(folder, xmid_m))

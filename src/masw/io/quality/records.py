@@ -41,7 +41,7 @@ GATHER_SAMPLES = 1_200  # the most samples a trace keeps for the wiggle plot
 class RecordCard(Card):
     """A record's card: its measures, what the windows took of it."""
 
-    x: float | None  # its shot along the line; None: no source (passive)
+    x_m: float | None  # its shot along the line; None: no source (passive)
     windows: tuple[str, ...]  # the windows that stack it
     excluded_traces: tuple[int, ...]
 
@@ -50,7 +50,7 @@ def records_overview(folder: str) -> Overview:
     """Each record at its shot: its measures against their limits, and its median SNR."""
     run_folder = folder_path(folder)
     manifest = _manifest(run_folder, folder)
-    sources = line_geometry(manifest).sources
+    source_positions_m = line_geometry(manifest).source_positions_m
     excluded = set(manifest.exclusions.records)
     cells: list[Cell] = []
     # A record's red: failed to preprocess, or left out of every window.
@@ -58,8 +58,8 @@ def records_overview(folder: str) -> Overview:
     for record in manifest.records:
         report = _report(run_folder, manifest, record.name)
         metrics = report.measures if report is not None else ()
-        band = report.usable_band if report is not None else None
-        snr = next((one.value for one in metrics if one.name == "snr_db"), None)
+        usable_band_hz = report.usable_band_hz if report is not None else None
+        snr_db = next((one.value for one in metrics if one.name == "snr_db"), None)
         if record.status == "failed":
             status = states.add("fail")
             said = ["Failed to preprocess"]
@@ -74,22 +74,26 @@ def records_overview(folder: str) -> Overview:
             said = state_lines(status, metrics)
         hover = [
             record.name
-            + (f" · shot at {number(sources[record.name], 4)} m" if record.name in sources else ""),
+            + (
+                f" · shot at {number(source_positions_m[record.name], 4)} m"
+                if record.name in source_positions_m
+                else ""
+            ),
             *said,
         ]
-        if snr is not None:
-            hover.append(f"Median SNR {number(snr)} dB")
-        if band is not None:
-            hover.append(f"Usable band {span(*band, 'Hz')}")
+        if snr_db is not None:
+            hover.append(f"Median SNR {number(snr_db)} dB")
+        if usable_band_hz is not None:
+            hover.append(f"Usable band {span(*usable_band_hz, 'Hz')}")
         if left := manifest.exclusions.traces.get(record.name, ()):
             hover.append(f"{plural(len(left), 'trace')} left out")
         cells.append(
             Cell(
                 key=record.name,
-                x=sources.get(record.name),
+                x_m=source_positions_m.get(record.name),
                 status=status,
                 hover=tuple(hover),
-                value=snr,
+                value=snr_db,
                 modes=(),
             )
         )
@@ -117,9 +121,9 @@ class RecordGather(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
-    positions: tuple[float, ...]  # m along the line, each trace's receiver
-    source: float | None  # the shot's; None: none (passive)
-    dt: float  # s between the samples kept
+    positions_m: tuple[float, ...]  # along the line, each trace's receiver
+    source_position_m: float | None  # the shot's; None: none (passive)
+    time_step_s: float  # between the samples kept
     traces: tuple[tuple[float, ...], ...]  # each normalized to its largest value, or the record's
     excluded: tuple[int, ...]  # the traces left out of the windows
 
@@ -155,9 +159,9 @@ def gather_of(
     """`stream` as the wiggle plot takes it, the whole of it: every trace at most GATHER_SAMPLES
     samples (kept one in several: the display does not need the rest), normalized by trace or
     over the gather; its source's position when `with_source`."""
-    xt = np.nan_to_num(np.asarray(stream.amplitudes, dtype=float))
-    stride = max(1, -(-xt.shape[1] // GATHER_SAMPLES))
-    kept = xt[:, ::stride]
+    amplitudes = np.nan_to_num(np.asarray(stream.amplitudes, dtype=float))
+    stride = max(1, -(-amplitudes.shape[1] // GATHER_SAMPLES))
+    kept = amplitudes[:, ::stride]
     scale = (
         np.abs(kept).max(axis=1, keepdims=True)
         if norm == "trace"
@@ -165,12 +169,14 @@ def gather_of(
     )
     kept = kept / np.where(scale > 0, scale, 1.0)
     source = stream.acquisition.source
-    ts = stream.times
+    times_s = stream.times_s
     return RecordGather(
         name=name,
-        positions=tuple(round(float(receiver.x), 3) for receiver in stream.acquisition.receivers),
-        source=round(float(source.x), 3) if with_source else None,
-        dt=float(ts[1] - ts[0]) * stride,
+        positions_m=tuple(
+            round(float(receiver.x_m), 3) for receiver in stream.acquisition.receivers
+        ),
+        source_position_m=round(float(source.x_m), 3) if with_source else None,
+        time_step_s=float(times_s[1] - times_s[0]) * stride,
         traces=tuple(tuple(round(float(value), 2) for value in trace) for trace in kept),
         excluded=excluded,
     )
@@ -215,7 +221,7 @@ def record_card(folder: str, name: str) -> RecordCard:
         raise ValueError(f"No record {name} in folder={folder}")
     report = _report(run_folder, manifest, name)
     metrics = report.measures if report is not None else ()
-    sources = line_geometry(manifest).sources
+    source_positions_m = line_geometry(manifest).source_positions_m
     windows = stacking_windows(run_folder).get(name, ())
     excluded_traces = manifest.exclusions.traces.get(name, ())
     left_out = name in manifest.exclusions.records
@@ -228,30 +234,30 @@ def record_card(folder: str, name: str) -> RecordCard:
         said.append(_traces(excluded_traces, manifest))
     said += warnings(metrics)
     if windows:
-        xmids = [xmid_of(unit) for unit in windows]
+        xmids_m = [xmid_of(unit) for unit in windows]
         said.append(
             Sentence(
                 mark="info",
                 text=f"Used by the {plural(len(windows), 'window')} centred from "
-                f"{number(min(xmids), 4)} to {number(max(xmids), 4)} m."
+                f"{number(min(xmids_m), 4)} to {number(max(xmids_m), 4)} m."
                 if len(windows) > 1
-                else f"Used by the window centred at {number(xmids[0], 4)} m.",
+                else f"Used by the window centred at {number(xmids_m[0], 4)} m.",
             )
         )
     elif record.status == "succeeded" and not left_out:
         said.append(
             Sentence(mark="info", text="Used by no window: its shot is beyond the shots used.")
         )
-    x = sources.get(name)
+    x_m = source_positions_m.get(name)
     status: Status = "fail" if record.status == "failed" or left_out else measured_status(metrics)
     return RecordCard(
         key=name,
         status=status,
-        title=name + (f" · shot at {number(x, 4)} m" if x is not None else ""),
+        title=name + (f" · shot at {number(x_m, 4)} m" if x_m is not None else ""),
         sentences=tuple(said),
         measures=metrics,
         no_report=record.status == "succeeded" and not left_out and report is None,
-        x=x,
+        x_m=x_m,
         windows=windows,
         excluded_traces=excluded_traces,
     )
@@ -268,9 +274,11 @@ def _report(run_folder: Path, manifest: RunManifest, name: str) -> SignalReport 
 
 
 def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Sentence:
-    receivers = line_geometry(manifest).receivers
+    receiver_positions_m = line_geometry(manifest).receiver_positions_m
     where = ", ".join(
-        f"{number(receivers[trace], 4)} m" if trace < len(receivers) else f"#{trace}"
+        f"{number(receiver_positions_m[trace], 4)} m"
+        if trace < len(receiver_positions_m)
+        else f"#{trace}"
         for trace in traces
     )
     return Sentence(

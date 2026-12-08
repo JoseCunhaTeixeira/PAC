@@ -14,7 +14,7 @@ import { useContainerWidth } from "./useContainerWidth";
 export type RailTone = "pass" | "note" | "hand" | "auto" | "none" | "off";
 
 export interface RailCell {
-  xmid: number;
+  xmidM: number;
   tone: RailTone;
   title: string;
   /** Its parts said apart, top down (a window's image, its curve): a band each. */
@@ -62,9 +62,9 @@ export function RailLegend({
 }
 
 /** The windows' span: the first's middle to the last's, half a cell's share around. */
-function windowsSpan(xmids: readonly number[], metres: number): [number, number] {
-  const half = Number.isFinite(metres) && metres > 0 ? metres / 2 : 1;
-  return [Math.min(...xmids) - half, Math.max(...xmids) + half];
+function windowsSpan(xmidsM: readonly number[], cellLengthM: number): [number, number] {
+  const halfM = Number.isFinite(cellLengthM) && cellLengthM > 0 ? cellLengthM / 2 : 1;
+  return [Math.min(...xmidsM) - halfM, Math.max(...xmidsM) + halfM];
 }
 
 /** The first window's position under its start, the last's under its end, the middle's under
@@ -75,18 +75,18 @@ function RailAxis({
   width,
 }: {
   cells: RailCell[];
-  left: (xmid: number) => number;
+  left: (xmidM: number) => number;
   width: number;
 }) {
-  const first = cells[0].xmid;
-  const last = cells[cells.length - 1].xmid;
-  const middle = cells[Math.floor(cells.length / 2)].xmid;
+  const first = cells[0].xmidM;
+  const last = cells[cells.length - 1].xmidM;
+  const middleXmidM = cells[Math.floor(cells.length / 2)].xmidM;
   return (
     <div className="rail-axis">
       <span style={{ left: left(first) }}>{first.toFixed(1)} m</span>
       {cells.length > 2 && (
-        <span className="middle" style={{ left: left(middle) + width / 2 }}>
-          {middle.toFixed(1)} m
+        <span className="middle" style={{ left: left(middleXmidM) + width / 2 }}>
+          {middleXmidM.toFixed(1)} m
         </span>
       )}
       <span className="last" style={{ left: left(last) + width }}>
@@ -98,18 +98,18 @@ function RailAxis({
 
 export function PositionRail({
   cells,
-  receivers,
+  receiverPositionsM,
   isActive,
   onClick,
   onPaint,
 }: {
   cells: RailCell[];
   /** The line's receivers: a cell is their spacing wide (the windows' tightest without them). */
-  receivers: readonly number[];
-  isActive: (xmid: number) => boolean;
-  onClick?: (xmid: number) => void;
+  receiverPositionsM: readonly number[];
+  isActive: (xmidM: number) => boolean;
+  onClick?: (xmidM: number) => void;
   /** Several positions at once: each cell the drag crosses set on or off. */
-  onPaint?: (xmid: number, on: boolean) => void;
+  onPaint?: (xmidM: number, on: boolean) => void;
 }) {
   // Its width, measured: the rail is there from the start, its cells as they come.
   const [railRef, width] = useContainerWidth<HTMLDivElement>();
@@ -123,10 +123,10 @@ export function PositionRail({
     return () => window.removeEventListener("mouseup", stop);
   }, []);
 
-  const xmids = cells.map((cell) => cell.xmid);
-  const [x0, x1] = windowsSpan(xmids, cellMetres(xmids, receivers));
-  const w = cellWidth(xmids, receivers, x1 - x0, width);
-  const left = (xmid: number) => ((xmid - x0) / (x1 - x0)) * width - w / 2;
+  const xmidsM = cells.map((cell) => cell.xmidM);
+  const [startM, endM] = windowsSpan(xmidsM, cellMetres(xmidsM, receiverPositionsM));
+  const w = cellWidth(xmidsM, receiverPositionsM, endM - startM, width);
+  const left = (xmidM: number) => ((xmidM - startM) / (endM - startM)) * width - w / 2;
   return (
     <div className="rail" ref={railRef}>
       {cells.length > 0 && width > 0 && (
@@ -145,30 +145,30 @@ export function PositionRail({
                 const count = n > 1 && w >= COUNT_MIN_W ? n : null;
                 return (
                   <button
-                    key={cell.xmid}
+                    key={cell.xmidM}
                     type="button"
                     role="option"
-                    aria-selected={isActive(cell.xmid)}
+                    aria-selected={isActive(cell.xmidM)}
                     disabled={cell.tone === "off"}
                     data-tip={cell.title}
                     data-tip-place="above"
-                    className={`rail-cell ${cell.parts ? "split" : cell.tone}${isActive(cell.xmid) ? " active" : ""}`}
-                    style={{ left: left(cell.xmid), width: w }}
-                    onClick={onPaint ? undefined : () => onClick?.(cell.xmid)}
+                    className={`rail-cell ${cell.parts ? "split" : cell.tone}${isActive(cell.xmidM) ? " active" : ""}`}
+                    style={{ left: left(cell.xmidM), width: w }}
+                    onClick={onPaint ? undefined : () => onClick?.(cell.xmidM)}
                     onMouseDown={
                       onPaint
                         ? (e) => {
                             e.preventDefault(); // no text selection while painting
-                            const on = !isActive(cell.xmid);
+                            const on = !isActive(cell.xmidM);
                             painting.current = on;
-                            onPaint(cell.xmid, on);
+                            onPaint(cell.xmidM, on);
                           }
                         : undefined
                     }
                     onMouseEnter={
                       onPaint
                         ? () => {
-                            if (painting.current !== null && cell.tone !== "off") onPaint(cell.xmid, painting.current);
+                            if (painting.current !== null && cell.tone !== "off") onPaint(cell.xmidM, painting.current);
                           }
                         : undefined
                     }

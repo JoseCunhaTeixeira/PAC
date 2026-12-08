@@ -19,13 +19,12 @@ class WindowRequest(BaseModel):
 
 
 class WindowSummary(BaseModel):
-    xmid: float
+    xmid_m: float
     start_index: int
     end_index: int
-    n_shots: int
-    sources: list[
-        float
-    ]  # x of each shot the window stacks, m (a passive window's: its first receiver)
+    shot_count: int
+    # Each shot the window stacks, its x (a passive window's: its first receiver).
+    source_positions_m: list[float]
 
 
 @router.post("/windows")
@@ -37,11 +36,11 @@ def preview_windows(request: WindowRequest) -> list[WindowSummary]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return [
         WindowSummary(
-            xmid=w.xmid,
+            xmid_m=w.xmid_m,
             start_index=w.receiver_indices[0],
             end_index=w.receiver_indices[-1],
-            n_shots=len(w.records),
-            sources=[acquisition.source.x for acquisition in w.acquisitions],
+            shot_count=len(w.records),
+            source_positions_m=[acquisition.source.x_m for acquisition in w.acquisitions],
         )
         for w in windows
     ]

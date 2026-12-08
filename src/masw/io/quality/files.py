@@ -35,8 +35,8 @@ def pac_inverted(config: Path, unit: str) -> bool:
     window `unit`."""
     if not config.exists():
         return False
-    positions = json.loads(config.read_text(encoding="utf-8")).get("positions") or ()
-    return any(abs(float(one) - xmid_of(unit)) < 1e-6 for one in positions)
+    positions_m = json.loads(config.read_text(encoding="utf-8")).get("positions_m") or ()
+    return any(abs(float(one) - xmid_of(unit)) < 1e-6 for one in positions_m)
 
 
 def folder_path(folder: str) -> Path:
@@ -71,9 +71,11 @@ FORMER_UNBOUNDED_M = 1_000.0
 def shot_distances(windowing: Windowing) -> tuple[float, float | None]:
     """The distances from a window's middle its shots lie within: the nearest (0 for none), the
     farthest (None for none, as an older run's 1000 m)."""
-    near, far = windowing.min_distance, windowing.max_distance
-    farthest = None if far is None or far >= FORMER_UNBOUNDED_M else far
-    return (0.0 if near is None else near), farthest
+    min_distance_m, max_distance_m = windowing.min_distance_m, windowing.max_distance_m
+    farthest_m = (
+        None if max_distance_m is None or max_distance_m >= FORMER_UNBOUNDED_M else max_distance_m
+    )
+    return (0.0 if min_distance_m is None else min_distance_m), farthest_m
 
 
 def fundamental(window: Path) -> DispersionCurve | None:
@@ -92,16 +94,19 @@ def read_window(window: Path) -> Window | None:
 class Line:
     """The profile's geometry along the line."""
 
-    receivers: tuple[float, ...]  # every receiver's x, in order
-    sources: dict[str, float]  # each record's source x, by file name; none for a passive line
+    receiver_positions_m: tuple[float, ...]  # every receiver's x, in order
+    # Each record's source x, by file name; none for a passive line.
+    source_positions_m: dict[str, float]
 
 
 def line_geometry(manifest: RunManifest) -> Line:
     """The line of the run's profile, as the run read it (its run.json)."""
     profile = manifest.profile
     return Line(
-        receivers=tuple(receiver.x for receiver in profile.receivers),
-        sources={
-            record.name: record.source.x for record in profile.records if record.source is not None
+        receiver_positions_m=tuple(receiver.x_m for receiver in profile.receivers),
+        source_positions_m={
+            record.name: record.source.x_m
+            for record in profile.records
+            if record.source is not None
         },
     )

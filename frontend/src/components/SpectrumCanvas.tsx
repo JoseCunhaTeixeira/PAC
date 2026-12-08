@@ -19,7 +19,7 @@ import { vizPalette } from "./viz/palette";
 // colour bar above it), and zooms apart from it.
 
 export interface TraceSpectra {
-  frequencies: number[];
+  frequencies_hz: number[];
   /** Each trace's, in the record's order (traces x frequencies), 0 to 1 of its largest. */
   amplitudes: number[][];
 }
@@ -32,9 +32,9 @@ const LEGEND_W = 120, LEGEND_H = 8;
 
 interface Column {
   trace: number;
-  x: number;
-  left: number;
-  right: number;
+  positionM: number;
+  leftPositionM: number;
+  rightPositionM: number;
 }
 
 /** The first index of ascending `values` at or above `value`. */
@@ -57,8 +57,8 @@ function putSpectra(
   ctx: CanvasRenderingContext2D,
   spectra: TraceSpectra,
   columns: Column[],
-  [x0, x1]: Range,
-  [f0, f1]: Range,
+  [viewMinPositionM, viewMaxPositionM]: Range,
+  [viewMinFrequencyHz, viewMaxFrequencyHz]: Range,
   dpr: number,
   plotW: number,
   plotH: number,
@@ -66,17 +66,17 @@ function putSpectra(
 ) {
   const W = Math.max(1, Math.round(plotW * dpr));
   const H = Math.max(1, Math.round(plotH * dpr));
-  const { frequencies } = spectra;
+  const { frequencies_hz: frequenciesHz } = spectra;
   // Each device row's frequencies, as indices [from, to] into frequencies; none past the spectra.
   const rows: [number, number][] = [];
   for (let py = 0; py < H; py++) {
-    const top = f1 - (py / H) * (f1 - f0);
-    const bottom = f1 - ((py + 1) / H) * (f1 - f0);
-    let from = lowerBound(frequencies, bottom);
-    let to = lowerBound(frequencies, top) - 1;
+    const top = viewMaxFrequencyHz - (py / H) * (viewMaxFrequencyHz - viewMinFrequencyHz);
+    const bottom = viewMaxFrequencyHz - ((py + 1) / H) * (viewMaxFrequencyHz - viewMinFrequencyHz);
+    let from = lowerBound(frequenciesHz, bottom);
+    let to = lowerBound(frequenciesHz, top) - 1;
     if (to < from) {
       const middle = (top + bottom) / 2;
-      from = to = middle < frequencies[0] || middle > frequencies[frequencies.length - 1] ? -1 : nearestIndex(frequencies, middle);
+      from = to = middle < frequenciesHz[0] || middle > frequenciesHz[frequenciesHz.length - 1] ? -1 : nearestIndex(frequenciesHz, middle);
     }
     rows.push([from, to]);
   }
@@ -101,10 +101,10 @@ function putSpectra(
   const data = image.data;
   let c = 0;
   for (let px = 0; px < W; px++) {
-    const x = x0 + ((px + 0.5) / W) * (x1 - x0);
-    while (c < columns.length - 1 && columns[c].right < x) c++;
+    const positionM = viewMinPositionM + ((px + 0.5) / W) * (viewMaxPositionM - viewMinPositionM);
+    while (c < columns.length - 1 && columns[c].rightPositionM < positionM) c++;
     const column = columns[c];
-    if (!column || x < column.left || x > column.right) continue;
+    if (!column || positionM < column.leftPositionM || positionM > column.rightPositionM) continue;
     const rgb = colourOf(column.trace);
     for (let py = 0, from = 0, to = px * 4; py < H; py++, from += 4, to += W * 4) {
       data[to] = rgb[from];
@@ -118,16 +118,16 @@ function putSpectra(
 
 export function SpectrumCanvas({
   spectra,
-  positions,
-  band = null,
+  receiverPositionsM,
+  bandHz: bandHz = null,
   outside = "cut by the filter",
   extent,
 }: {
   spectra: TraceSpectra;
   /** Each trace's receiver along the line, m, in the record's order. */
-  positions: number[];
+  receiverPositionsM: number[];
   /** The band dashed, Hz (a filter's cuts, a record's usable band); none, none drawn. */
-  band?: [number, number] | null;
+  bandHz?: [number, number] | null;
   /** What the hover says outside the band. */
   outside?: string;
   /** Its whole view along x: the line's, as the gather above it has it; else its traces'. */
@@ -148,25 +148,25 @@ export function SpectrumCanvas({
 
   // The traces along the line, each a column reaching halfway to its neighbours.
   const columns = useMemo((): Column[] => {
-    const at = spectra.amplitudes.map((_, i) => positions[i] ?? i);
-    const order = at.map((_, i) => i).sort((a, b) => at[a] - at[b]);
+    const positionsM = spectra.amplitudes.map((_, i) => receiverPositionsM[i] ?? i);
+    const order = positionsM.map((_, i) => i).sort((a, b) => positionsM[a] - positionsM[b]);
     return order.map((trace, k) => {
-      const x = at[trace];
-      const before = k > 0 ? at[order[k - 1]] : null;
-      const after = k < order.length - 1 ? at[order[k + 1]] : null;
-      const half = (before !== null ? x - before : after !== null ? after - x : 2) / 2;
-      const halfAfter = (after !== null ? after - x : before !== null ? x - before : 2) / 2;
-      return { trace, x, left: x - half, right: x + halfAfter };
+      const positionM = positionsM[trace];
+      const beforeM = k > 0 ? positionsM[order[k - 1]] : null;
+      const afterM = k < order.length - 1 ? positionsM[order[k + 1]] : null;
+      const halfBeforeM = (beforeM !== null ? positionM - beforeM : afterM !== null ? afterM - positionM : 2) / 2;
+      const halfAfterM = (afterM !== null ? afterM - positionM : beforeM !== null ? positionM - beforeM : 2) / 2;
+      return { trace, positionM, leftPositionM: positionM - halfBeforeM, rightPositionM: positionM + halfAfterM };
     });
-  }, [spectra, positions]);
+  }, [spectra, receiverPositionsM]);
 
-  const fMin = spectra.frequencies[0] ?? 0;
-  const fMax = spectra.frequencies[spectra.frequencies.length - 1] ?? 1;
-  const xMin = columns[0]?.left ?? 0;
-  const xMax = columns[columns.length - 1]?.right ?? 1;
+  const minFrequencyHz = spectra.frequencies_hz[0] ?? 0;
+  const maxFrequencyHz = spectra.frequencies_hz[spectra.frequencies_hz.length - 1] ?? 1;
+  const minPositionM = columns[0]?.leftPositionM ?? 0;
+  const maxPositionM = columns[columns.length - 1]?.rightPositionM ?? 1;
   const full = useMemo(
-    () => ({ x: extent ?? ([xMin, xMax] as Range), y: [fMin, fMax] as Range }),
-    [extent, xMin, xMax, fMin, fMax],
+    () => ({ x: extent ?? ([minPositionM, maxPositionM] as Range), y: [minFrequencyHz, maxFrequencyHz] as Range }),
+    [extent, minPositionM, maxPositionM, minFrequencyHz, maxFrequencyHz],
   );
   const zoom = useZoom({
     extent: full,
@@ -175,8 +175,8 @@ export function SpectrumCanvas({
     height: TOTAL_H,
     canvas: canvasRef,
   });
-  const [x0, x1] = zoom.view.x;
-  const [f0, f1] = zoom.view.y;
+  const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
+  const [viewMinFrequencyHz, viewMaxFrequencyHz] = zoom.view.y;
 
   // The colour bar's image, 0 on the left: drawn whole, no seams between columns.
   const legend = useMemo(() => {
@@ -206,22 +206,22 @@ export function SpectrumCanvas({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, TOTAL_W, TOTAL_H);
-    const X = (x: number) => ML + ((x - x0) / (x1 - x0)) * PLOT_W;
-    const Y = (f: number) => MT + PLOT_H - ((f - f0) / (f1 - f0)) * PLOT_H;
-    putSpectra(ctx, spectra, columns, [x0, x1], [f0, f1], dpr, PLOT_W, PLOT_H, colour);
+    const X = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
+    const Y = (frequencyHz: number) => MT + PLOT_H - ((frequencyHz - viewMinFrequencyHz) / (viewMaxFrequencyHz - viewMinFrequencyHz)) * PLOT_H;
+    putSpectra(ctx, spectra, columns, [viewMinPositionM, viewMaxPositionM], [viewMinFrequencyHz, viewMaxFrequencyHz], dpr, PLOT_W, PLOT_H, colour);
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(ML, MT, PLOT_W, PLOT_H);
     ctx.clip();
-    if (band) {
+    if (bandHz) {
       ctx.strokeStyle = pass;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 4]);
-      for (const f of band) {
+      for (const frequencyHz of bandHz) {
         ctx.beginPath();
-        ctx.moveTo(ML, Y(f));
-        ctx.lineTo(ML + PLOT_W, Y(f));
+        ctx.moveTo(ML, Y(frequencyHz));
+        ctx.lineTo(ML + PLOT_W, Y(frequencyHz));
         ctx.stroke();
       }
       ctx.setLineDash([]);
@@ -256,25 +256,25 @@ export function SpectrumCanvas({
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    const fTicks = niceTicks(f0, f1, Math.max(3, Math.floor(PLOT_H / 55)));
-    const fDecimals = tickDecimals(fTicks.length > 1 ? fTicks[1] - fTicks[0] : f1 - f0);
-    for (const f of fTicks) {
+    const fTicks = niceTicks(viewMinFrequencyHz, viewMaxFrequencyHz, Math.max(3, Math.floor(PLOT_H / 55)));
+    const fDecimals = tickDecimals(fTicks.length > 1 ? fTicks[1] - fTicks[0] : viewMaxFrequencyHz - viewMinFrequencyHz);
+    for (const frequencyHz of fTicks) {
       ctx.beginPath();
-      ctx.moveTo(ML - 4, Y(f));
-      ctx.lineTo(ML, Y(f));
+      ctx.moveTo(ML - 4, Y(frequencyHz));
+      ctx.lineTo(ML, Y(frequencyHz));
       ctx.stroke();
-      ctx.fillText(f.toFixed(fDecimals), ML - 7, Y(f));
+      ctx.fillText(frequencyHz.toFixed(fDecimals), ML - 7, Y(frequencyHz));
     }
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    const xTicks = niceTicks(x0, x1, Math.max(3, Math.floor(PLOT_W / 90)));
-    const xDecimals = tickDecimals(xTicks.length > 1 ? xTicks[1] - xTicks[0] : x1 - x0);
-    for (const x of xTicks) {
+    const xTicks = niceTicks(viewMinPositionM, viewMaxPositionM, Math.max(3, Math.floor(PLOT_W / 90)));
+    const xDecimals = tickDecimals(xTicks.length > 1 ? xTicks[1] - xTicks[0] : viewMaxPositionM - viewMinPositionM);
+    for (const positionM of xTicks) {
       ctx.beginPath();
-      ctx.moveTo(X(x), MT + PLOT_H);
-      ctx.lineTo(X(x), MT + PLOT_H + 4);
+      ctx.moveTo(X(positionM), MT + PLOT_H);
+      ctx.lineTo(X(positionM), MT + PLOT_H + 4);
       ctx.stroke();
-      ctx.fillText(x.toFixed(xDecimals), X(x), MT + PLOT_H + 6);
+      ctx.fillText(positionM.toFixed(xDecimals), X(positionM), MT + PLOT_H + 6);
     }
     ctx.fillStyle = palette.title;
     ctx.textBaseline = "alphabetic";
@@ -284,7 +284,7 @@ export function SpectrumCanvas({
     ctx.rotate(-Math.PI / 2);
     ctx.fillText("Frequency (Hz)", 0, 0);
     ctx.restore();
-  }, [spectra, legend, colour, columns, band, pass, palette, x0, x1, f0, f1, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H]);
+  }, [spectra, legend, colour, columns, bandHz, pass, palette, viewMinPositionM, viewMaxPositionM, viewMinFrequencyHz, viewMaxFrequencyHz, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H]);
 
   // Over the plot: the receiver under the pointer, the frequency, its amplitude there; whether
   // it lies outside the band.
@@ -292,15 +292,17 @@ export function SpectrumCanvas({
     if (!hoverPos) return null;
     const { x, y } = hoverPos;
     if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return null;
-    const at = x0 + ((x - ML) / PLOT_W) * (x1 - x0);
-    const f = f0 + ((MT + PLOT_H - y) / PLOT_H) * (f1 - f0);
-    const column = columns.find(({ left, right }) => at >= left && at <= right);
+    const pointerPositionM = viewMinPositionM + ((x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
+    const frequencyHz = viewMinFrequencyHz + ((MT + PLOT_H - y) / PLOT_H) * (viewMaxFrequencyHz - viewMinFrequencyHz);
+    const column = columns.find(
+      ({ leftPositionM, rightPositionM }) => pointerPositionM >= leftPositionM && pointerPositionM <= rightPositionM,
+    );
     if (!column) return null;
-    const value = spectra.amplitudes[column.trace]?.[nearestIndex(spectra.frequencies, f)];
-    const cut = band !== null && (f < band[0] || f > band[1]);
+    const value = spectra.amplitudes[column.trace]?.[nearestIndex(spectra.frequencies_hz, frequencyHz)];
+    const cut = bandHz !== null && (frequencyHz < bandHz[0] || frequencyHz > bandHz[1]);
     return {
       title: `Receiver ${column.trace + 1}`,
-      values: `${num(column.x, 4)} m; ${f.toFixed(1)} Hz${value !== undefined ? `; ${value.toFixed(2)}` : ""}`,
+      values: `${num(column.positionM, 4)} m; ${frequencyHz.toFixed(1)} Hz${value !== undefined ? `; ${value.toFixed(2)}` : ""}`,
       notes: cut ? [outside] : [],
     };
   })();

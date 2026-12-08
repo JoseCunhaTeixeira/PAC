@@ -10,9 +10,9 @@ import type { RunCard } from "./types";
  * every page's). */
 export function lineExtent(card: RunCard): Range {
   return lineSpan([
-    ...card.receivers,
-    ...Object.values(card.sources),
-    ...card.windows.flatMap((window) => [window.first, window.last]),
+    ...card.receiver_positions_m,
+    ...Object.values(card.source_positions_m),
+    ...card.windows.flatMap((window) => [window.first_x_m, window.last_x_m]),
   ]);
 }
 

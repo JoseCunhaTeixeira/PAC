@@ -4,12 +4,12 @@ import { bandOf, mutingStages, processingOf, stageOf, stepOf, windowingOf, type 
 // GET /presets/{mode}, as sigpipe answers it: the defaults of each kind of step a form may switch
 // to (a field without a default is absent: SelectionFK's threshold), and the mode's processing.
 const steps: Preset["steps"] = {
-  Shift: { step: "Shift", trigger_time: null },
-  Mute: { step: "Mute", min_time: null, max_time: null, min_velocity: null, max_velocity: null, pulse_duration: null, taper_sample_count: 0 },
-  FilterIIR: { step: "FilterIIR", min_frequency: 0.0, max_frequency: null, order: 4 },
-  SelectionFK: { step: "SelectionFK", min_velocity: null, max_velocity: null, flip_negatives: false },
+  Shift: { step: "Shift", trigger_time_s: null },
+  Mute: { step: "Mute", min_time_s: null, max_time_s: null, min_velocity_m_per_s: null, max_velocity_m_per_s: null, pulse_duration_s: null, taper_sample_count: 0 },
+  FilterIIR: { step: "FilterIIR", min_frequency_hz: 0.0, max_frequency_hz: null, order: 4 },
+  SelectionFK: { step: "SelectionFK", min_velocity_m_per_s: null, max_velocity_m_per_s: null, flip_negatives: false },
   WhitenOnebit: { step: "WhitenOnebit" },
-  WhitenOnebitApodized: { step: "WhitenOnebitApodized", min_frequency: 0.0, max_frequency: null, taper_bandwidth: 5.0 },
+  WhitenOnebitApodized: { step: "WhitenOnebitApodized", min_frequency_hz: 0.0, max_frequency_hz: null, taper_bandwidth_hz: 5.0 },
   NormalizeOnebit: { step: "NormalizeOnebit" },
   StackLinear: { step: "StackLinear" },
   StackPhaseWeighted: { step: "StackPhaseWeighted", coherence_power: 2 },
@@ -18,7 +18,7 @@ const steps: Preset["steps"] = {
   StackImagesRoot: { step: "StackImagesRoot", root_order: 2 },
 };
 
-const windowing = { length: 5, step: 1, min_distance: null, max_distance: null };
+const windowing = { receiver_count: 5, receiver_step: 1, min_distance_m: null, max_distance_m: null };
 // No muting, no filter in a preset's records: those are a run's own.
 const records = {
   steps: [{ step: "DetrendConstant" }, { step: "DetrendLinear" }, { step: "Save" }, { step: "Plot", normalize: null }],
@@ -26,10 +26,10 @@ const records = {
 const dispersion = {
   step: "DispersionPhaseShift",
   wave_type: "rayleigh",
-  min_frequency: 0.0,
-  max_frequency: 100.0,
-  min_velocity: 1.0,
-  max_velocity: 1_000.0,
+  min_frequency_hz: 0.0,
+  max_frequency_hz: 100.0,
+  min_velocity_m_per_s: 1.0,
+  max_velocity_m_per_s: 1_000.0,
   velocity_count: 1_000,
 };
 
@@ -50,8 +50,8 @@ const passive: Preset = {
     records,
     windows: {
       steps: [
-        { step: "SliceSegments", segment_duration: 1.0, segment_step: 1.0 },
-        { step: "SelectionFK", threshold: 0.2, min_velocity: null, max_velocity: null, flip_negatives: true },
+        { step: "SliceSegments", segment_duration_s: 1.0, segment_step_s: 1.0 },
+        { step: "SelectionFK", threshold: 0.2, min_velocity_m_per_s: null, max_velocity_m_per_s: null, flip_negatives: true },
         { step: "WhitenOnebit" },
         { step: "NormalizeOnebit" },
         { step: "ApodizeHanning", taper_fraction: 0.1 },
@@ -94,12 +94,12 @@ describe("a stage's state", () => {
     expect(stageOf(passive, "selection")).toEqual({
       step: "SelectionFK",
       threshold: 0.2,
-      min_velocity: null,
-      max_velocity: null,
+      min_velocity_m_per_s: null,
+      max_velocity_m_per_s: null,
       flip_negatives: true,
     });
     // A stage the preset holds nowhere is off, with its kinds' defaults.
-    expect(stageOf(active, "muting")).toMatchObject({ step: "none", min_time: null, taper_sample_count: 0 });
+    expect(stageOf(active, "muting")).toMatchObject({ step: "none", min_time_s: null, taper_sample_count: 0 });
   });
 
   it("keeps coherence_power when stacking switches to root and back", () => {
@@ -114,12 +114,12 @@ describe("a stage's state", () => {
   });
 
   it("sends WhitenOnebitApodized its own fields and no other kind's", () => {
-    const whitening = { ...stageOf(passive, "whitening"), step: "WhitenOnebitApodized", min_frequency: 5, max_frequency: 40, coherence_power: 2 };
+    const whitening = { ...stageOf(passive, "whitening"), step: "WhitenOnebitApodized", min_frequency_hz: 5, max_frequency_hz: 40, coherence_power: 2 };
     expect(stepOf(passive, whitening)).toEqual({
       step: "WhitenOnebitApodized",
-      min_frequency: 5,
-      max_frequency: 40,
-      taper_bandwidth: 5,
+      min_frequency_hz: 5,
+      max_frequency_hz: 40,
+      taper_bandwidth_hz: 5,
     });
   });
 });
@@ -150,38 +150,38 @@ describe("the processing sent", () => {
 
   it("sends the trigger typed, 0 when left empty", () => {
     const muting = { ...stageOf(active, "muting"), step: "Mute" };
-    const shiftWith = (triggerTime: number | null) => {
-      const trigger = { ...stageOf(active, "shift"), trigger_time: triggerTime };
+    const shiftWith = (triggerTimeS: number | null) => {
+      const trigger = { ...stageOf(active, "shift"), trigger_time_s: triggerTimeS };
       return processingOf(active, windowing, { ...activeStages(), ...mutingStages(trigger, muting) }).records.steps[0];
     };
-    expect(shiftWith(0.05)).toEqual({ step: "Shift", trigger_time: 0.05 });
-    expect(shiftWith(null)).toEqual({ step: "Shift", trigger_time: 0 });
-    expect(shiftWith(Number.NaN)).toEqual({ step: "Shift", trigger_time: 0 });
+    expect(shiftWith(0.05)).toEqual({ step: "Shift", trigger_time_s: 0.05 });
+    expect(shiftWith(null)).toEqual({ step: "Shift", trigger_time_s: 0 });
+    expect(shiftWith(Number.NaN)).toEqual({ step: "Shift", trigger_time_s: 0 });
   });
 
   it("sends the mute's bounds and pulse empty as none, its taper as 0", () => {
-    const muting = { ...stageOf(active, "muting"), step: "Mute", min_time: Number.NaN, max_velocity: 600, pulse_duration: Number.NaN, taper_sample_count: Number.NaN };
+    const muting = { ...stageOf(active, "muting"), step: "Mute", min_time_s: Number.NaN, max_velocity_m_per_s: 600, pulse_duration_s: Number.NaN, taper_sample_count: Number.NaN };
     expect(stepOf(active, muting)).toEqual({
       step: "Mute",
-      min_time: null,
-      max_time: null,
-      min_velocity: null,
-      max_velocity: 600,
-      pulse_duration: null,
+      min_time_s: null,
+      max_time_s: null,
+      min_velocity_m_per_s: null,
+      max_velocity_m_per_s: 600,
+      pulse_duration_s: null,
       taper_sample_count: 0,
     });
   });
 
   it("sends a band's top left empty as none, sigpipe's own, and a number as it is", () => {
-    const open = { ...stageOf(active, "filtering"), step: "FilterIIR", min_frequency: 2, max_frequency: Number.NaN };
-    expect(stepOf(active, open)).toEqual({ step: "FilterIIR", min_frequency: 2, max_frequency: null, order: 4 });
-    const closed = { ...open, max_frequency: 30 };
-    expect(stepOf(active, closed)).toEqual({ step: "FilterIIR", min_frequency: 2, max_frequency: 30, order: 4 });
+    const open = { ...stageOf(active, "filtering"), step: "FilterIIR", min_frequency_hz: 2, max_frequency_hz: Number.NaN };
+    expect(stepOf(active, open)).toEqual({ step: "FilterIIR", min_frequency_hz: 2, max_frequency_hz: null, order: 4 });
+    const closed = { ...open, max_frequency_hz: 30 };
+    expect(stepOf(active, closed)).toEqual({ step: "FilterIIR", min_frequency_hz: 2, max_frequency_hz: 30, order: 4 });
   });
 
   it("leaves a field to fill as it is, for the run to wait for", () => {
-    const dispersion = { ...stageOf(active, "dispersion"), max_frequency: Number.NaN };
-    expect(stepOf(active, dispersion)).toMatchObject({ max_frequency: Number.NaN });
+    const dispersion = { ...stageOf(active, "dispersion"), max_frequency_hz: Number.NaN };
+    expect(stepOf(active, dispersion)).toMatchObject({ max_frequency_hz: Number.NaN });
   });
 
   it("removes the whitening when it is none, and puts it back in its place", () => {
@@ -209,19 +209,19 @@ describe("the processing sent", () => {
   });
 
   it("sends the form's windowing, a shot distance left empty as none", () => {
-    const sent = processingOf(active, { length: 7, step: 2, min_distance: Number.NaN, max_distance: 40 }, activeStages());
-    expect(sent.windowing).toEqual({ length: 7, step: 2, min_distance: null, max_distance: 40 });
-    expect(windowingOf({ length: 7, step: 2, min_distance: 10, max_distance: Number.NaN })).toEqual({
-      length: 7,
-      step: 2,
-      min_distance: 10,
-      max_distance: null,
+    const sent = processingOf(active, { receiver_count: 7, receiver_step: 2, min_distance_m: Number.NaN, max_distance_m: 40 }, activeStages());
+    expect(sent.windowing).toEqual({ receiver_count: 7, receiver_step: 2, min_distance_m: null, max_distance_m: 40 });
+    expect(windowingOf({ receiver_count: 7, receiver_step: 2, min_distance_m: 10, max_distance_m: Number.NaN })).toEqual({
+      receiver_count: 7,
+      receiver_step: 2,
+      min_distance_m: 10,
+      max_distance_m: null,
     });
   });
 });
 
 describe("the band a step keeps", () => {
-  const filtering = { ...stageOf(active, "filtering"), step: "FilterIIR", min_frequency: 5, max_frequency: 40 };
+  const filtering = { ...stageOf(active, "filtering"), step: "FilterIIR", min_frequency_hz: 5, max_frequency_hz: 40 };
 
   it("is its two cuts, when the state is of the kind and both are numbers", () => {
     expect(bandOf(filtering, "FilterIIR")).toEqual([5, 40]);
@@ -229,9 +229,9 @@ describe("the band a step keeps", () => {
 
   it("is none with the kind off, a cut empty or the cuts reversed", () => {
     expect(bandOf({ ...filtering, step: "none" }, "FilterIIR")).toBeUndefined();
-    expect(bandOf({ ...filtering, max_frequency: null }, "FilterIIR")).toBeUndefined();
-    expect(bandOf({ ...filtering, max_frequency: Number.NaN }, "FilterIIR")).toBeUndefined();
-    expect(bandOf({ ...filtering, min_frequency: Number.NaN }, "FilterIIR")).toBeUndefined();
-    expect(bandOf({ ...filtering, max_frequency: 2 }, "FilterIIR")).toBeUndefined();
+    expect(bandOf({ ...filtering, max_frequency_hz: null }, "FilterIIR")).toBeUndefined();
+    expect(bandOf({ ...filtering, max_frequency_hz: Number.NaN }, "FilterIIR")).toBeUndefined();
+    expect(bandOf({ ...filtering, min_frequency_hz: Number.NaN }, "FilterIIR")).toBeUndefined();
+    expect(bandOf({ ...filtering, max_frequency_hz: 2 }, "FilterIIR")).toBeUndefined();
   });
 });

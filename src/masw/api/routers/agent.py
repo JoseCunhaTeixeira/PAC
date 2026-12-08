@@ -117,7 +117,7 @@ class TestOut(BaseModel):
     """A connection test: whether the model answered and how long it took, or the error."""
 
     ok: bool
-    seconds: float | None = None
+    duration_s: float | None = None
     error: str | None = None
 
 
@@ -146,7 +146,7 @@ async def test_settings(given: assistant.AssistantSettingsIn) -> TestOut:
     from paco.llm.chat import chat_model, tried
 
     settings = _model_settings(given)
-    started = time.monotonic()
+    started_s = time.monotonic()
     try:
         # Asked once, within a minute: the popup counts it down.
         with anyio.fail_after(TEST_S):
@@ -155,7 +155,7 @@ async def test_settings(given: assistant.AssistantSettingsIn) -> TestOut:
         return TestOut(ok=False, error=f"No answer within {TEST_S:g} s.")
     except Exception as exc:  # a key refused, a model not there, a server down: said as such
         return TestOut(ok=False, error=f"{type(exc).__name__}: {exc}")
-    return TestOut(ok=True, seconds=round(time.monotonic() - started, 2))
+    return TestOut(ok=True, duration_s=round(time.monotonic() - started_s, 2))
 
 
 def _model_settings(given: assistant.AssistantSettingsIn) -> ModelSettings:

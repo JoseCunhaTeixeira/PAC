@@ -4,27 +4,27 @@
 // layer above the half-space copied below itself, added, removed or moved.
 
 export interface LayerPrior {
-  min_shear_velocity: number;
-  max_shear_velocity: number;
-  fixed_shear_velocity: number | null; // fixed at this value: not sampled
-  min_thickness: number | null; // the half-space: none
-  max_thickness: number | null;
-  fixed_thickness: number | null; // fixed at this value: not sampled
+  min_shear_velocity_m_per_s: number;
+  max_shear_velocity_m_per_s: number;
+  fixed_shear_velocity_m_per_s: number | null; // fixed at this value: not sampled
+  min_thickness_m: number | null; // the half-space: none
+  max_thickness_m: number | null;
+  fixed_thickness_m: number | null; // fixed at this value: not sampled
 }
 
 /** What both layerings share. */
 export interface Prior {
-  max_shear_velocity_drop: number; // a share: 0 never, 1 any
+  max_shear_velocity_drop_fraction: number; // a share: 0 never, 1 any
   compressional_to_shear_ratio: number;
 }
 
 /** The layers the data choose, within these bounds; a bound none is found from the curves. */
 export interface FreeLayers extends Prior {
   layering: "free";
-  min_shear_velocity: number | null;
-  max_shear_velocity: number | null;
-  min_depth: number | null;
-  max_depth: number | null;
+  min_shear_velocity_m_per_s: number | null;
+  max_shear_velocity_m_per_s: number | null;
+  min_depth_m: number | null;
+  max_depth_m: number | null;
   max_layer_count: number;
 }
 

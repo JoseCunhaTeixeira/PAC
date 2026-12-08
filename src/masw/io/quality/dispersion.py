@@ -136,11 +136,13 @@ def dispersion_overview(folder: str) -> Overview:
             # Its image and its curve apart, as its cell's parts, then its curve's figures.
             hover += _part_lines("Image", image, reports.image_measures)
             hover += _part_lines("Curve", picks, _judged(reports.mode_0, picked_by))
-        longest = _wavelengths(reports.mode_0)[1] if reports.mode_0 is not None else None
+        longest_wavelength_m = (
+            _wavelengths(reports.mode_0)[1] if reports.mode_0 is not None else None
+        )
         if mode_0 is not None:
             hover.append(f"{mode_name(mode_0.wave_type, mode_0.mode)}: {_points(mode_0)}")
-        if longest is not None:
-            hover.append(f"λmax / 2 = {number(longest / 2)} m")
+        if longest_wavelength_m is not None:
+            hover.append(f"λmax / 2 = {number(longest_wavelength_m / 2)} m")
         if len(modes) > 1:
             hover.append(
                 f"Also picked: {', '.join(mode_name(one.wave_type, one.mode) for one in found[1:])}"
@@ -148,10 +150,10 @@ def dispersion_overview(folder: str) -> Overview:
         cells.append(
             Cell(
                 key=unit,
-                x=xmid_of(unit),
+                x_m=xmid_of(unit),
                 status=status,
                 hover=tuple(hover),
-                value=longest,
+                value=longest_wavelength_m,
                 parts=parts,
                 modes=modes,
             )
@@ -217,13 +219,13 @@ def _image_sentences(image: ImageReport | None) -> list[Sentence]:
     the share of its columns coherent, in its table)."""
     if image is None:
         return [Sentence(mark="fail", text="No dispersion image.")]
-    if image.coherent_band is None:
+    if image.coherent_band_hz is None:
         return [Sentence(mark="warn", text="No coherent band in its dispersion image.")]
     return [
         Sentence(
             mark="info",
-            text=f"Its dispersion image is coherent from {number(image.coherent_band[0])} to "
-            f"{number(image.coherent_band[1])} Hz.",
+            text=f"Its dispersion image is coherent from {number(image.coherent_band_hz[0])} to "
+            f"{number(image.coherent_band_hz[1])} Hz.",
         )
     ]
 
@@ -231,22 +233,22 @@ def _image_sentences(image: ImageReport | None) -> list[Sentence]:
 def _wavelengths(mode_0: CurveReport) -> tuple[float, float]:
     """The shortest and the longest wavelength of a window's mode 0, as sigpipe measured it (its
     points by wavelength)."""
-    return float(mode_0.wavelengths[0]), float(mode_0.wavelengths[-1])
+    return float(mode_0.wavelengths_m[0]), float(mode_0.wavelengths_m[-1])
 
 
-def dispersion_card(folder: str, xmid: float) -> Card:
+def dispersion_card(folder: str, xmid_m: float) -> Card:
     run_folder = folder_path(folder)
-    unit = f"xmid_{xmid:.2f}"
+    unit = f"xmid_{xmid_m:.2f}"
     window = run_folder / unit
     if not window.is_dir():
-        raise ValueError(f"No window for folder={folder}, xmid={xmid}")
+        raise ValueError(f"No window for folder={folder}, xmid={xmid_m}")
     curves = load_curves(window)
     mode_0 = next((one for one in curves if one.mode == 0), None)
     agent = agent_picks(run_folder)
     picked_by = pick_origin(window, curves, agent)
     origins: dict[int, Origin] = {curve.mode: mode_origin(window, curve, agent) for curve in curves}
     reports = _window_reports(window, mode_0 is not None)
-    title = f"xmid {number(xmid, 4)} m"
+    title = f"xmid {number(xmid_m, 4)} m"
     # What its files hold, shown; what only its reports hold, none without them.
     said = [] if reports.no_report else _image_sentences(reports.image)
     said += _picks(curves, picked_by, None if reports.no_report else reports.mode_0, origins)
@@ -270,10 +272,10 @@ def dispersion_card(folder: str, xmid: float) -> Card:
 
 def _points(curve: DispersionCurve) -> str:
     """A curve's points and band, as its file holds them: "53 points, 6-41.5 Hz"."""
-    frequencies = curve.frequencies
+    frequencies_hz = curve.frequencies_hz
     return (
-        f"{plural(len(frequencies), 'point')}, "
-        f"{span(float(frequencies.min()), float(frequencies.max()), 'Hz')}"
+        f"{plural(len(frequencies_hz), 'point')}, "
+        f"{span(float(frequencies_hz.min()), float(frequencies_hz.max()), 'Hz')}"
     )
 
 
@@ -297,19 +299,19 @@ def _picks(
         Sentence(mark=mark, text=f"{named} picked {PICKED[picked_by or 'hand']}: {_points(first)}.")
     ]
     if mode_0 is not None:
-        shortest, longest = _wavelengths(mode_0)
+        shortest_wavelength_m, longest_wavelength_m = _wavelengths(mode_0)
         said.append(
             Sentence(
                 mark="info",
-                text=f"Its wavelengths from {number(shortest)} to {number(longest)} m: λmax / 2 "
-                f"= {number(longest / 2)} m.",
+                text=f"Its wavelengths from {number(shortest_wavelength_m)} to "
+                f"{number(longest_wavelength_m)} m: λmax / 2 = {number(longest_wavelength_m / 2)} m.",
             )
         )
-    if mode_0 is not None and mode_0.min_wavelength is not None:
+    if mode_0 is not None and mode_0.min_wavelength_m is not None:
         said.append(
             Sentence(
                 mark="info",
-                text=f"Under {number(mode_0.min_wavelength)} m, wavelengths may alias at this "
+                text=f"Under {number(mode_0.min_wavelength_m)} m, wavelengths may alias at this "
                 "receiver spacing.",
             )
         )
@@ -359,7 +361,10 @@ def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:
     open_: list[str] = []
     for label, said in labels.items():
         band = span(
-            float(said.get("min_frequency", 0.0)), float(said.get("max_frequency", 0.0)), "Hz", 4
+            float(said.get("min_frequency_hz", 0.0)),
+            float(said.get("max_frequency_hz", 0.0)),
+            "Hz",
+            4,
         )
         value = said.get("margin")
         if isinstance(value, int | float):
@@ -387,29 +392,29 @@ def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:
     return sentences
 
 
-def window_selection(folder: str, xmid: float) -> Selection:
-    """Window `xmid`'s fk segment selection as its job saved it (a passive window with the fk
+def window_selection(folder: str, xmid_m: float) -> Selection:
+    """Window `xmid_m`'s fk segment selection as its job saved it (a passive window with the fk
     selection on); a ValueError else."""
-    found = load_selection(folder_path(folder) / f"xmid_{xmid:.2f}")
+    found = load_selection(folder_path(folder) / f"xmid_{xmid_m:.2f}")
     if found is None:
-        raise ValueError(f"No fk selection saved for folder={folder}, xmid={xmid}")
+        raise ValueError(f"No fk selection saved for folder={folder}, xmid={xmid_m}")
     return found
 
 
-def window_spectra(folder: str, xmid: float) -> TraceSpectra:
-    """The spectra of the stacked correlations window `xmid`'s image was made of (passive and
+def window_spectra(folder: str, xmid_m: float) -> TraceSpectra:
+    """The spectra of the stacked correlations window `xmid_m`'s image was made of (passive and
     passive-active), as its job saved them."""
     return saved_spectra(
-        folder_path(folder) / f"xmid_{xmid:.2f}", f"window xmid={xmid} in folder={folder}"
+        folder_path(folder) / f"xmid_{xmid_m:.2f}", f"window xmid={xmid_m} in folder={folder}"
     )
 
 
-def window_gather(folder: str, xmid: float, norm: str = "trace") -> RecordGather:
-    """The stacked correlations window `xmid`'s image was made of (passive and passive-active:
+def window_gather(folder: str, xmid_m: float, norm: str = "trace") -> RecordGather:
+    """The stacked correlations window `xmid_m`'s image was made of (passive and passive-active:
     its Stream_0000.hdf5), as the wiggle plot takes them, the whole of them; the virtual source
     its star. None in an active window: a ValueError."""
-    path = folder_path(folder) / f"xmid_{xmid:.2f}" / STREAM_FILE
+    path = folder_path(folder) / f"xmid_{xmid_m:.2f}" / STREAM_FILE
     if not path.exists():
-        raise ValueError(f"No stacked correlations for folder={folder}, xmid={xmid}")
+        raise ValueError(f"No stacked correlations for folder={folder}, xmid={xmid_m}")
     stream = Stream.load(path)
-    return gather_of(stream, f"xmid {xmid:g} m", norm)
+    return gather_of(stream, f"xmid {xmid_m:g} m", norm)

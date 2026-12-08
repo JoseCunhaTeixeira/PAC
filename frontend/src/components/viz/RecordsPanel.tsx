@@ -63,9 +63,9 @@ function RunGather({
 /** sigpipe's TraceSpectra, as the API answers it: the band drawn over the spectra, none without
  * both its bounds. */
 interface Spectra extends TraceSpectra {
-  positions: number[];
-  min_frequency: number | null;
-  max_frequency: number | null;
+  positions_m: number[];
+  min_frequency_hz: number | null;
+  max_frequency_hz: number | null;
 }
 
 /** The spectra a job saved beside a record or a window's stacked correlations, under their
@@ -104,10 +104,10 @@ export function SavedSpectrum({
         <SpectrumCanvas
           key={shown}
           spectra={spectra.shown}
-          positions={spectra.shown.positions}
-          band={
-            spectra.shown.min_frequency !== null && spectra.shown.max_frequency !== null
-              ? [spectra.shown.min_frequency, spectra.shown.max_frequency]
+          receiverPositionsM={spectra.shown.positions_m}
+          bandHz={
+            spectra.shown.min_frequency_hz !== null && spectra.shown.max_frequency_hz !== null
+              ? [spectra.shown.min_frequency_hz, spectra.shown.max_frequency_hz]
               : null
           }
           outside={outside}
@@ -156,8 +156,8 @@ export function Normalization({
 }
 
 interface RawGather {
-  dt: number;
-  n_samples: number;
+  time_step_s: number;
+  sample_count: number;
   traces: number[][];
 }
 
@@ -182,22 +182,22 @@ export function Gather({ profile, file }: { profile: string; file: string }) {
   const data = useMemo((): GatherData | null => {
     if (!raw.shown || !acquisition.data) return null;
     const index = acquisition.data.files.indexOf(traced);
-    const source = acquisition.data.kind === "active" ? acquisition.data.source_positions[index]?.[0] ?? null : null;
+    const sourcePositionM = acquisition.data.kind === "active" ? acquisition.data.source_positions_m[index]?.[0] ?? null : null;
     // At most about 1200 samples a trace: the plot shows no more.
-    const stride = Math.max(1, Math.ceil(raw.shown.n_samples / 1200));
+    const stride = Math.max(1, Math.ceil(raw.shown.sample_count / 1200));
     return {
-      positions: acquisition.data.receiver_positions.map((position) => position[0]),
-      source,
-      dt: raw.shown.dt * stride,
+      positions_m: acquisition.data.receiver_positions_m.map((position) => position[0]),
+      source_position_m: sourcePositionM,
+      time_step_s: raw.shown.time_step_s * stride,
       traces: raw.shown.traces.map((trace) => trace.filter((_, i) => i % stride === 0)),
       excluded: [],
     };
   }, [raw.shown, acquisition.data, traced]);
   const extent = useMemo((): Range => {
-    const xs = [...(data?.positions ?? []), ...(data?.source !== null && data?.source !== undefined ? [data.source] : [])];
-    if (xs.length === 0) return [0, 1];
-    const lo = Math.min(...xs);
-    const hi = Math.max(...xs);
+    const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m !== null && data?.source_position_m !== undefined ? [data.source_position_m] : [])];
+    if (extentPositionsM.length === 0) return [0, 1];
+    const lo = Math.min(...extentPositionsM);
+    const hi = Math.max(...extentPositionsM);
     const pad = (hi - lo) * 0.015 || 1;
     return [lo - pad, hi + pad];
   }, [data]);
@@ -228,7 +228,7 @@ export function Gather({ profile, file }: { profile: string; file: string }) {
             <SpectrumCanvas
               key={spectral}
               spectra={spectra.shown}
-              positions={data.positions}
+              receiverPositionsM={data.positions_m}
               extent={extent}
             />
           </div>

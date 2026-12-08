@@ -48,10 +48,10 @@ CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 BAND_NAMES = {3: ("short", "middle", "long")}
 # How a curve falls outside a model's range, in words.
 GAPS: dict[RangeGap, str] = {
-    "starts_late": "starts above {start:g} Hz",
-    "ends_early": "ends below {end:g} Hz",
-    "too_slow": "is slower than {slowest:.0f} m/s",
-    "too_fast": "is faster than {fastest:.0f} m/s",
+    "starts_late": "starts above {start_hz:g} Hz",
+    "ends_early": "ends below {end_hz:g} Hz",
+    "too_slow": "is slower than {slowest_m_per_s:.0f} m/s",
+    "too_fast": "is faster than {fastest_m_per_s:.0f} m/s",
 }
 
 
@@ -61,9 +61,9 @@ class SoilColumn(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     soils: tuple[str, ...]
-    thicknesses: tuple[float, ...]  # m
+    thicknesses_m: tuple[float, ...]
     coordination_numbers: tuple[float, ...]  # the grains'
-    water_table_depth: float
+    water_table_depth_m: float
 
 
 class PetroCard(Card):
@@ -85,16 +85,16 @@ def petro_overview(folder: str) -> Overview:
     states = States(none="not inverted")
     for unit in window_folders(run_folder):
         window = run_folder / unit
-        x = xmid_of(unit)
+        xmid_m = xmid_of(unit)
         gaps = comparison.coverage.get(unit, ())
         column = _column(window)
         model_file = window / MODEL_FILE
         report = SoilReport.load(report_path(model_file)) if reported(model_file) else None
-        hover = [f"xmid {number(x, 4)} m"]
+        hover = [f"xmid {number(xmid_m, 4)} m"]
         if column is None:
             states.add("none")
             cells.append(
-                Cell(key=unit, x=x, status="none", hover=(*hover, "Not inverted"), modes=())
+                Cell(key=unit, x_m=xmid_m, status="none", hover=(*hover, "Not inverted"), modes=())
             )
             continue
         if report is None:
@@ -106,7 +106,7 @@ def petro_overview(folder: str) -> Overview:
         if gaps and card is not None:
             hover.append("Outside the model's range: " + _gaps_text(card, gaps))
         hover.append(" / ".join(column.soils) + ", top down")
-        hover.append(f"Water table at {number(column.water_table_depth)} m")
+        hover.append(f"Water table at {number(column.water_table_depth_m)} m")
         misfits = (
             [band.misfit for band in report.petro.fit.bands if band.misfit is not None]
             if report is not None
@@ -117,11 +117,11 @@ def petro_overview(folder: str) -> Overview:
         cells.append(
             Cell(
                 key=unit,
-                x=x,
+                x_m=xmid_m,
                 status=status,
                 hover=tuple(hover),
-                value=column.water_table_depth,
-                total=sum(column.thicknesses) or None,
+                value=column.water_table_depth_m,
+                total=sum(column.thicknesses_m) or None,
                 modes=(),
             )
         )
@@ -139,12 +139,12 @@ def petro_overview(folder: str) -> Overview:
     )
 
 
-def petro_card(folder: str, xmid: float) -> PetroCard:
+def petro_card(folder: str, xmid_m: float) -> PetroCard:
     run_folder = folder_path(folder)
-    unit = f"xmid_{xmid:.2f}"
+    unit = f"xmid_{xmid_m:.2f}"
     window = run_folder / unit
     if not window.is_dir():
-        raise ValueError(f"No window for folder={folder}, xmid={xmid}")
+        raise ValueError(f"No window for folder={folder}, xmid={xmid_m}")
     limits = SoilLimits()
     comparison = _comparison(run_folder)
     model, card = comparison.silex_model, comparison.card
@@ -169,7 +169,7 @@ def petro_card(folder: str, xmid: float) -> PetroCard:
         key=unit,
         settings=_model_setting(comparison) if column is not None else (),
         status=measured_status(metrics) if report is not None else "none",
-        title=f"xmid {number(xmid, 4)} m",
+        title=f"xmid {number(xmid_m, 4)} m",
         sentences=tuple(said),
         measures=metrics,
         no_report=column is not None and report is None,
@@ -191,9 +191,9 @@ def _column(window: Path) -> SoilColumn | None:
         return None
     return SoilColumn(
         soils=tuple(soil_name(soil) for soil in model.soils),
-        thicknesses=tuple(model.thicknesses.tolist()),
+        thicknesses_m=tuple(model.thicknesses_m.tolist()),
         coordination_numbers=tuple(model.coordination_numbers.tolist()),
-        water_table_depth=model.water_table_depth,
+        water_table_depth_m=model.water_table_depth_m,
     )
 
 
@@ -225,19 +225,14 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
     found = list(comparison.coverage.values())
     covered = sum(1 for gaps in found if not gaps)
     counts: Counter[RangeGap] = Counter(gap for gaps in found for gap in gaps)
-    start, end = card.band_needed
-    slowest, fastest = card.velocities_allowed
-    left_out = ", ".join(
-        f"{count} {GAPS[gap].format(start=start, end=end, slowest=slowest, fastest=fastest)}"
-        for gap, count in counts.most_common()
-    )
+    left_out = ", ".join(f"{count} {_gap_text(card, gap)}" for gap, count in counts.most_common())
     return (
         Setting(
             key="model",
             label="Silex model",
             value=model,
-            detail=f"trained on {span(card.min_frequency, card.max_frequency, 'Hz')} · "
-            f"{span(card.min_velocity, card.max_velocity, 'm/s')} · covers {covered} of the "
+            detail=f"trained on {span(card.min_frequency_hz, card.max_frequency_hz, 'Hz')} · "
+            f"{span(card.min_velocity_m_per_s, card.max_velocity_m_per_s, 'm/s')} · covers {covered} of the "
             f"{plural(len(found), 'picked curve')}",
             why=f"the others: {left_out}" if left_out else "",
             origin="you",
@@ -246,12 +241,13 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
 
 
 def _coverage(card: SilexCard, curve: DispersionCurve, gaps: tuple[RangeGap, ...]) -> Sentence:
-    low, high = float(curve.frequencies.min()), float(curve.frequencies.max())
+    min_frequency_hz = float(curve.frequencies_hz.min())
+    max_frequency_hz = float(curve.frequencies_hz.max())
     if not gaps:
         return Sentence(
             mark="pass",
-            text=f"The Silex model {card.name} covers its curve, {number(low)} to "
-            f"{number(high)} Hz.",
+            text=f"The Silex model {card.name} covers its curve, {number(min_frequency_hz)} to "
+            f"{number(max_frequency_hz)} Hz.",
         )
     return Sentence(
         mark="warn",
@@ -259,27 +255,35 @@ def _coverage(card: SilexCard, curve: DispersionCurve, gaps: tuple[RangeGap, ...
     )
 
 
-def _gaps_text(card: SilexCard, gaps: tuple[RangeGap, ...]) -> str:
-    start, end = card.band_needed
-    slowest, fastest = card.velocities_allowed
-    return " and ".join(
-        GAPS[gap].format(start=start, end=end, slowest=slowest, fastest=fastest) for gap in gaps
+def _gap_text(card: SilexCard, gap: RangeGap) -> str:
+    """How a curve falls outside the model's range, in words, with the range's ends."""
+    start_hz, end_hz = card.band_needed
+    slowest_m_per_s, fastest_m_per_s = card.velocities_allowed_m_per_s
+    return GAPS[gap].format(
+        start_hz=start_hz,
+        end_hz=end_hz,
+        slowest_m_per_s=slowest_m_per_s,
+        fastest_m_per_s=fastest_m_per_s,
     )
+
+
+def _gaps_text(card: SilexCard, gaps: tuple[RangeGap, ...]) -> str:
+    return " and ".join(_gap_text(card, gap) for gap in gaps)
 
 
 def _column_sentences(column: SoilColumn) -> list[Sentence]:
     """The soil column top down, each layer with its thickness and N; its water table."""
     layers = [
-        f"{soil} {number(thickness)} m (N {number(coordination_number)})"
-        for soil, thickness, coordination_number in zip(
-            column.soils, column.thicknesses, column.coordination_numbers, strict=False
+        f"{soil} {number(thickness_m)} m (N {number(coordination_number)})"
+        for soil, thickness_m, coordination_number in zip(
+            column.soils, column.thicknesses_m, column.coordination_numbers, strict=False
         )
     ]
-    if len(column.soils) > len(column.thicknesses):
+    if len(column.soils) > len(column.thicknesses_m):
         layers.append(f"{column.soils[-1]} below")
     return [
         Sentence(mark="info", text=f"Soil column, top down: {', '.join(layers)}."),
-        Sentence(mark="info", text=f"Water table at {number(column.water_table_depth)} m."),
+        Sentence(mark="info", text=f"Water table at {number(column.water_table_depth_m)} m."),
     ]
 
 

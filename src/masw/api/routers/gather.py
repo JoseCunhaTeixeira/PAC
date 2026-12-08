@@ -29,8 +29,8 @@ def _record_path(folder: str, file: str) -> Path:
 
 
 class GatherResponse(BaseModel):
-    dt: float
-    n_samples: int
+    time_step_s: float
+    sample_count: int
     traces: list[list[float]]
 
 
@@ -39,14 +39,14 @@ def get_gather(
     folder: str, file: str, norm: Literal["trace", "global"] = "trace"
 ) -> GatherResponse:
     stream = read(str(_record_path(folder, file)))
-    dt = float(stream[0].stats.delta)
+    time_step_s = float(stream[0].stats.delta)
 
     data = np.array([tr.data for tr in stream], dtype=float)
 
     # Downsample in time to keep the payload small.
     step = max(1, data.shape[1] // 800)
     data = data[:, ::step]
-    dt *= step
+    time_step_s *= step
 
     # Normalise to [-1, 1] for display, either trace-by-trace or globally.
     if norm == "trace":
@@ -57,12 +57,14 @@ def get_gather(
     normalized = data / peak
 
     return GatherResponse(
-        dt=dt, n_samples=normalized.shape[1], traces=np.round(normalized, 4).tolist()
+        time_step_s=time_step_s,
+        sample_count=normalized.shape[1],
+        traces=np.round(normalized, 4).tolist(),
     )
 
 
 class SpectrumResponse(BaseModel):
-    frequencies: list[float]  # Hz, 0 to Nyquist
+    frequencies_hz: list[float]  # 0 to Nyquist
     # Each trace's amplitude spectrum, in the file's order (traces x frequencies), 0 to 1 of its
     # largest.
     amplitudes: list[list[float]]
@@ -76,7 +78,8 @@ def get_spectrum(folder: str, file: str) -> SpectrumResponse:
     preview)."""
     stream = read(str(_record_path(folder, file)))
     data = np.array([tr.data for tr in stream], dtype=float)
-    frequencies, amplitudes = trace_spectra(data, 1.0 / float(stream[0].stats.delta))
+    frequencies_hz, amplitudes = trace_spectra(data, 1.0 / float(stream[0].stats.delta))
     return SpectrumResponse(
-        frequencies=np.round(frequencies, 3).tolist(), amplitudes=np.round(amplitudes, 3).tolist()
+        frequencies_hz=np.round(frequencies_hz, 3).tolist(),
+        amplitudes=np.round(amplitudes, 3).tolist(),
     )

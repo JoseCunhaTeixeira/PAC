@@ -17,57 +17,69 @@ from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.files import Save
 from sigpipe.pipelines.steps.records import Shift
 
-SAMPLING = 1_000.0  # Hz
-N_RECEIVERS = 12
-SPACING = 1.0  # m
-VELOCITY = 200.0  # m/s, the surface wave of the shots
-FREQUENCY = 20.0  # Hz, the wavelet's centre
-SOURCES = {"1.mseed": -2.0, "2.mseed": 13.0}  # m, before the line and past it
+SAMPLING_FREQUENCY_HZ = 1_000.0
+RECEIVER_COUNT = 12
+RECEIVER_SPACING_M = 1.0
+VELOCITY_M_PER_S = 200.0  # the surface wave of the shots
+FREQUENCY_HZ = 20.0  # the wavelet's centre
+SOURCE_POSITIONS_M = {"1.mseed": -2.0, "2.mseed": 13.0}  # before the line and past it
 
 
-def _write(path: Path, xt: np.ndarray) -> None:
+def _write(path: Path, amplitudes: np.ndarray) -> None:
     traces = [
         Trace(
             data=row.astype(np.float32),
-            header={"sampling_rate": SAMPLING, "starttime": UTCDateTime(0), "station": f"R{i:02d}"},
+            header={
+                "sampling_rate": SAMPLING_FREQUENCY_HZ,
+                "starttime": UTCDateTime(0),
+                "station": f"R{i:02d}",
+            },
         )
-        for i, row in enumerate(xt)
+        for i, row in enumerate(amplitudes)
     ]
     ObspyStream(traces).write(str(path), format="MSEED")  # pyright: ignore[reportUnknownMemberType]
 
 
-def _shot(source_x: float, rng: np.random.Generator) -> np.ndarray:
-    """A causal wavelet moving out at VELOCITY from `source_x`, over weak noise, 1 s long."""
-    ts = np.arange(int(SAMPLING)) / SAMPLING
-    offsets = np.abs(np.arange(N_RECEIVERS) * SPACING - source_x)
-    xt = rng.standard_normal((N_RECEIVERS, ts.size)) * 0.01
-    for i, offset in enumerate(offsets):
-        tau = ts - offset / VELOCITY
+def _shot(source_x_m: float, rng: np.random.Generator) -> np.ndarray:
+    """A causal wavelet moving out at VELOCITY_M_PER_S from `source_x_m`, over weak noise, 1 s
+    long."""
+    times_s = np.arange(int(SAMPLING_FREQUENCY_HZ)) / SAMPLING_FREQUENCY_HZ
+    offsets_m = np.abs(np.arange(RECEIVER_COUNT) * RECEIVER_SPACING_M - source_x_m)
+    amplitudes = rng.standard_normal((RECEIVER_COUNT, times_s.size)) * 0.01
+    for i, offset_m in enumerate(offsets_m):
+        delay_s = times_s - offset_m / VELOCITY_M_PER_S
         pulse = np.where(
-            tau >= 0, tau * np.exp(-2 * FREQUENCY * tau) * np.cos(2 * np.pi * FREQUENCY * tau), 0.0
+            delay_s >= 0,
+            delay_s
+            * np.exp(-2 * FREQUENCY_HZ * delay_s)
+            * np.cos(2 * np.pi * FREQUENCY_HZ * delay_s),
+            0.0,
         )
-        xt[i] += pulse / (np.exp(-1) / (2 * FREQUENCY)) / np.sqrt(offset)
-    return xt
+        amplitudes[i] += pulse / (np.exp(-1) / (2 * FREQUENCY_HZ)) / np.sqrt(offset_m)
+    return amplitudes
 
 
 def write_profiles(root: Path) -> None:
     """Two profiles in `root`: `shots` (active: two shots, one at each end) and `noise` (passive:
     4 s of ambient noise)."""
     rng = np.random.default_rng(0)
-    receivers = [{"x": i * SPACING, "z": 0.0} for i in range(N_RECEIVERS)]
+    receivers = [{"x_m": i * RECEIVER_SPACING_M, "z_m": 0.0} for i in range(RECEIVER_COUNT)]
 
     shots = root / "shots"
     shots.mkdir()
-    for name, x in SOURCES.items():
-        _write(shots / name, _shot(x, rng))
+    for name, x_m in SOURCE_POSITIONS_M.items():
+        _write(shots / name, _shot(x_m, rng))
     (shots / "receiver_positions.yaml").write_text(yaml.safe_dump(receivers), encoding="utf-8")
     (shots / "source_positions.yaml").write_text(
-        yaml.safe_dump({name: {"x": x, "z": 0.0} for name, x in SOURCES.items()}), encoding="utf-8"
+        yaml.safe_dump(
+            {name: {"x_m": x_m, "z_m": 0.0} for name, x_m in SOURCE_POSITIONS_M.items()}
+        ),
+        encoding="utf-8",
     )
 
     noise = root / "noise"
     noise.mkdir()
-    _write(noise / "1.mseed", rng.standard_normal((N_RECEIVERS, int(4 * SAMPLING))))
+    _write(noise / "1.mseed", rng.standard_normal((RECEIVER_COUNT, int(4 * SAMPLING_FREQUENCY_HZ))))
     (noise / "receiver_positions.yaml").write_text(yaml.safe_dump(receivers), encoding="utf-8")
 
 

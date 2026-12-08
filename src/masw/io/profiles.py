@@ -17,13 +17,13 @@ class Acquisition(BaseModel):
 
     folder_path: Path
     files: list[str]
-    durations: list[float]
-    sampling_frequencies: list[float]
-    source_positions: list[PositionXZ]
-    receiver_positions: list[PositionXZ]
-    # Each record's trigger, s after its first sample, from its file (SEG-2's DELAY); None when
-    # the file does not say. The muting moves the record's time origin by it.
-    triggers: list[float | None]
+    durations_s: list[float]
+    sampling_frequencies_hz: list[float]
+    source_positions_m: list[PositionXZ]
+    receiver_positions_m: list[PositionXZ]
+    # Each record's trigger, after its first sample, from its file (SEG-2's DELAY); None when the
+    # file does not say. The muting moves the record's time origin by it.
+    trigger_times_s: list[float | None]
     kind: str
     modes: list[str]
 
@@ -36,15 +36,15 @@ def load_acquisition(folder_name: str) -> Acquisition:
     return Acquisition(
         folder_path=folder,
         files=[record.name for record in profile.records],
-        durations=[record.duration for record in profile.records],
-        sampling_frequencies=[record.sampling_frequency for record in profile.records],
-        source_positions=[
-            (record.source.x, record.source.z)
+        durations_s=[record.duration_s for record in profile.records],
+        sampling_frequencies_hz=[record.sampling_frequency_hz for record in profile.records],
+        source_positions_m=[
+            (record.source.x_m, record.source.z_m)
             for record in profile.records
             if record.source is not None
         ],
-        receiver_positions=[(receiver.x, receiver.z) for receiver in profile.receivers],
-        triggers=[record.trigger_time for record in profile.records],
+        receiver_positions_m=[(receiver.x_m, receiver.z_m) for receiver in profile.receivers],
+        trigger_times_s=[record.trigger_time_s for record in profile.records],
         kind=profile.kind.value,
         modes=[mode.value for mode in profile.modes],
     )

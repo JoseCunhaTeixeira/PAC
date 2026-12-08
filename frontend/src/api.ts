@@ -6,13 +6,13 @@ export type Position = [number, number];
 export interface Acquisition {
   folder_path: string;
   files: string[];
-  durations: number[];
-  sampling_frequencies: number[];
-  source_positions: Position[];
-  receiver_positions: Position[];
+  durations_s: number[];
+  sampling_frequencies_hz: number[];
+  source_positions_m: Position[];
+  receiver_positions_m: Position[];
   // Each record's trigger, s after its first sample, from its file; null: not said (absent
   // from an older backend).
-  triggers?: (number | null)[];
+  trigger_times_s?: (number | null)[];
   kind: string; // "active" or "passive"
   modes: string[]; // the modes it can be processed in
 }
@@ -23,27 +23,27 @@ export function profileName(acquisition: Acquisition): string {
 }
 
 export interface Windowing {
-  length: number;
-  step: number;
+  receiver_count: number;
+  receiver_step: number;
   // m from a window's middle; null (NaN in its field): none, the nearest from 0, the farthest at
   // any distance.
-  min_distance: number | null;
-  max_distance: number | null;
+  min_distance_m: number | null;
+  max_distance_m: number | null;
 }
 
 export interface Muting {
-  min_time: number | null;
-  max_time: number | null;
-  min_velocity: number | null;
-  max_velocity: number | null;
-  pulse_duration: number | null; // null: one sample
+  min_time_s: number | null;
+  max_time_s: number | null;
+  min_velocity_m_per_s: number | null;
+  max_velocity_m_per_s: number | null;
+  pulse_duration_s: number | null; // null: one sample
   taper_sample_count: number | null; // null: none
 }
 
 export interface Dispersion {
-  min_frequency: number;
-  max_frequency: number;
-  min_velocity: number;
-  max_velocity: number;
+  min_frequency_hz: number;
+  max_frequency_hz: number;
+  min_velocity_m_per_s: number;
+  max_velocity_m_per_s: number;
   velocity_count: number;
 }

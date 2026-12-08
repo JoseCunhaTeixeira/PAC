@@ -97,18 +97,18 @@ from .synthetic import processing
 client = TestClient(app)
 
 BOX: dict[str, Any] = {
-    "min_frequency": 10,
-    "max_frequency": 60,
-    "min_velocity": 100,
-    "max_velocity": 400,
+    "min_frequency_hz": 10,
+    "max_frequency_hz": 60,
+    "min_velocity_m_per_s": 100,
+    "max_velocity_m_per_s": 400,
     "mode": 0,
 }
 # A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s; two short chains.
 PRIOR = {
     "layering": "fixed",
     "layers": [
-        {"max_shear_velocity": 400, "max_thickness": 5},
-        {"max_shear_velocity": 400, "min_thickness": None, "max_thickness": None},
+        {"max_shear_velocity_m_per_s": 400, "max_thickness_m": 5},
+        {"max_shear_velocity_m_per_s": 400, "min_thickness_m": None, "max_thickness_m": None},
     ],
 }
 SAMPLING = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
@@ -217,27 +217,28 @@ def run() -> str:
     the bundled Silex model; its output folder."""
     request = {
         "profile": "shots",
-        "processing": processing("active", length=6, step=3),
+        "processing": processing("active", receiver_count=6, receiver_step=3),
         "workers": 2,
     }
     job = _wait(client.post("/run", json=request).json())
     assert job["state"] == "succeeded"
     folder: str = job["run"]
-    for xmid in (2.5, 5.5):
+    for xmid_m in (2.5, 5.5):
         assert (
-            client.post(f"/dispersion_images/{folder}/{xmid}/pick/box", json=BOX).status_code == 200
+            client.post(f"/dispersion_images/{folder}/{xmid_m}/pick/box", json=BOX).status_code
+            == 200
         )
     config = {
         "folder": folder,
-        "positions": [2.5, 5.5],
+        "positions_m": [2.5, 5.5],
         "modes": [0],
         "prior": PRIOR,
         "sampling": SAMPLING,
-        "n_workers": 2,
+        "workers": 2,
     }
     assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
     (model,) = client.get("/petro_inversion/models").json()
-    petro = {"folder": folder, "positions": [2.5, 5.5], "model_name": model, "n_workers": 2}
+    petro = {"folder": folder, "positions_m": [2.5, 5.5], "model_name": model, "workers": 2}
     assert _wait(client.post("/petro_inversion/run", json=petro).json())["state"] == "succeeded"
     return folder
 
@@ -250,7 +251,7 @@ def test_the_runs_are_listed_by_profile(run: str) -> None:
     assert profiles["noise"]["runs"] == [] and profiles["noise"]["records"] is True
     entry = next(one for one in profiles["shots"]["runs"] if one["folder"] == run)
     assert entry["mode"] == "active" and entry["windows"] == 3 and "made_by" not in entry
-    assert entry["window_length"] == 6  # receivers, as the run's form set them
+    assert entry["window_receiver_count"] == 6  # receivers, as the run's form set them
     started = [one["started_at"] for one in profiles["shots"]["runs"]]
     assert started == sorted(started, reverse=True)  # the newest first
 
@@ -313,9 +314,9 @@ def test_a_run_card_says_who_set_each_setting(run: str) -> None:
         "windows inverted",
     )
     # The line: every receiver, both shots, each window's first and last receivers.
-    assert card["receivers"] == [float(x) for x in range(12)]
-    assert card["sources"] == {"1.mseed": -2.0, "2.mseed": 13.0}
-    assert [(one["xmid"], one["first"], one["last"]) for one in card["windows"]] == [
+    assert card["receiver_positions_m"] == [float(x_m) for x_m in range(12)]
+    assert card["source_positions_m"] == {"1.mseed": -2.0, "2.mseed": 13.0}
+    assert [(one["xmid_m"], one["first_x_m"], one["last_x_m"]) for one in card["windows"]] == [
         (2.5, 0.0, 5.0),
         (5.5, 3.0, 8.0),
         (8.5, 6.0, 11.0),
@@ -327,7 +328,7 @@ def test_a_run_card_says_who_set_each_setting(run: str) -> None:
 def test_a_window_says_which_shots_it_stacks(run: str) -> None:
     sources = client.get(f"/quality/sources/{run}/5.5").json()
 
-    assert (sources["first"], sources["last"], sources["receivers"]) == (3.0, 8.0, 6)
+    assert (sources["first_x_m"], sources["last_x_m"], sources["receivers"]) == (3.0, 8.0, 6)
     assert sources["passive"] is False and sources["stacked"] == 2
     assert [(one["name"], one["use"]) for one in sources["shots"]] == [
         ("1.mseed", "used"),
@@ -343,7 +344,7 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     folder = _copy(run, "reach")
     target = OUTPUT_DIR / folder
     manifest = json.loads((target / "run.json").read_text(encoding="utf-8"))
-    manifest["processing"]["windowing"]["max_distance"] = 10.0
+    manifest["processing"]["windowing"]["max_distance_m"] = 10.0
     manifest["exclusions"] = {"records": ["1.mseed"], "traces": {}}
     (target / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
     window = json.loads((target / "xmid_2.50" / "window.json").read_text(encoding="utf-8"))
@@ -406,8 +407,8 @@ def test_a_passive_window_stacks_every_record() -> None:
                 "processing": processing(
                     "passive",
                     windows={SelectionFK: SelectionFK(threshold=0.0, flip_negatives=True)},
-                    length=6,
-                    step=6,
+                    receiver_count=6,
+                    receiver_step=6,
                 ),
                 "workers": 1,
             },
@@ -415,7 +416,7 @@ def test_a_passive_window_stacks_every_record() -> None:
     )
     assert job["state"] == "succeeded"
     card = client.get(f"/quality/run/{job['run']}").json()
-    assert card["sources"] == {} and card["reach"] is None
+    assert card["source_positions_m"] == {} and card["reach_m"] is None
     # Its settings in a passive line's order: no shots; the filter off, as by default, not said.
     assert [one["key"] for one in card["settings"]] == [
         "windows",
@@ -433,25 +434,25 @@ def test_a_passive_window_stacks_every_record() -> None:
     assert said["slicing"] == ("Segments", "1 s", "every 1 s")
     assert said["selection"] == ("Segment selection", "threshold 0", "")
     assert said["stacking"] == ("Stacking", "phase-weighted", "")
-    xmid = card["windows"][0]["xmid"]
+    xmid_m = card["windows"][0]["xmid_m"]
 
-    sources = client.get(f"/quality/sources/{job['run']}/{xmid}").json()
+    sources = client.get(f"/quality/sources/{job['run']}/{xmid_m}").json()
 
     assert sources["passive"] is True and sources["shots"] == []
     assert _texts(sources)[1] == "On a passive line, every record serves every window."
     # Its stacked correlations' spectra, as the job saved them: each trace's, 0 to 1.
-    spectra = client.get(f"/quality/dispersion/spectrum/{job['run']}/{xmid}").json()
-    assert len(spectra["amplitudes"]) == len(spectra["positions"]) > 1
-    assert {len(one) for one in spectra["amplitudes"]} == {len(spectra["frequencies"])}
+    spectra = client.get(f"/quality/dispersion/spectrum/{job['run']}/{xmid_m}").json()
+    assert len(spectra["amplitudes"]) == len(spectra["positions_m"]) > 1
+    assert {len(one) for one in spectra["amplitudes"]} == {len(spectra["frequencies_hz"])}
     assert max(max(one) for one in spectra["amplitudes"]) == 1.0
-    assert spectra["min_frequency"] is None and spectra["max_frequency"] is None
+    assert spectra["min_frequency_hz"] is None and spectra["max_frequency_hz"] is None
     # Its fk selection, as the job saved it: every segment's ratio, kept or not; measured on its
     # card, in its table, not said again in a sentence.
-    selection = client.get(f"/quality/dispersion/selection/{job['run']}/{xmid}").json()
+    selection = client.get(f"/quality/dispersion/selection/{job['run']}/{xmid_m}").json()
     assert selection["threshold"] == 0.0
     assert selection["segment_count"] == len(selection["ratios"]) > 0
     assert selection["kept_count"] == sum(selection["kept"])
-    window = client.get(f"/quality/dispersion/card/{job['run']}/{xmid}").json()
+    window = client.get(f"/quality/dispersion/card/{job['run']}/{xmid_m}").json()
     assert not any("fk selection" in text for text in _texts(window))
     metrics = _measures(window)
     assert metrics["fk_segments"]["value"] == selection["segment_count"]
@@ -461,9 +462,9 @@ def test_a_passive_window_stacks_every_record() -> None:
     limits = SignalLimits()
     assert metrics["fk_kept"]["threshold"] == limits.min_fk_kept_share
     assert metrics["fk_kept"]["of"] == "selection"
-    snr = metrics["snr_db"]
-    assert snr["of"] == "signal" and snr["threshold"] == limits.min_snr_db
-    assert "the virtual source's own aside" in snr["over"]
+    snr_measure = metrics["snr_db"]
+    assert snr_measure["of"] == "signal" and snr_measure["threshold"] == limits.min_snr_db
+    assert "the virtual source's own aside" in snr_measure["over"]
     assert {"lateral_coherence", "usable_band_hz", "dead_traces"} <= set(metrics)
 
 
@@ -474,7 +475,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     # Measured by sigpipe as it preprocessed them, each report beside its record.
     assert len(list((OUTPUT_DIR / run).glob("records/*/Stream_Report_0000.json"))) == 2
     cells = overview["cells"]
-    assert [(one["key"], one["x"]) for one in cells] == [("1.mseed", -2.0), ("2.mseed", 13.0)]
+    assert [(one["key"], one["x_m"]) for one in cells] == [("1.mseed", -2.0), ("2.mseed", 13.0)]
     # The synthetic wavelet stands far above its noise.
     assert all(one["status"] == "pass" and one["value"] > 6 for one in cells)
     assert overview["track"]["limit"] == SignalLimits().min_snr_db
@@ -497,9 +498,9 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     assert client.get(f"/quality/records/card/{run}/nope.mseed").status_code == 404
     # Its spectra, preprocessed, as the job saved them: each trace's, its usable band drawn.
     spectra = client.get(f"/quality/records/spectrum/{run}/1.mseed").json()
-    assert len(spectra["positions"]) == len(spectra["amplitudes"]) == 12
-    assert spectra["frequencies"][0] == 0.0
-    assert spectra["min_frequency"] is not None and spectra["max_frequency"] is not None
+    assert len(spectra["positions_m"]) == len(spectra["amplitudes"]) == 12
+    assert spectra["frequencies_hz"][0] == 0.0
+    assert spectra["min_frequency_hz"] is not None and spectra["max_frequency_hz"] is not None
     assert client.get(f"/quality/records/spectrum/{run}/nope.mseed").status_code == 404
     # A run from before the spectra were saved: the run's Measure saves them.
     saved = OUTPUT_DIR / run / "records" / "2" / SPECTRA_FILE
@@ -519,22 +520,23 @@ def test_a_records_card_shows_its_report(run: str) -> None:
     unit = OUTPUT_DIR / run / "records" / "1" / STREAM_FILE
     report = SignalReport.load(report_path(unit)) if reported(unit) else None
     # An active line's: each trace's distance from the shot and its SNR.
-    assert report is not None and report.trace_distances is not None
+    assert report is not None and report.trace_distances_m is not None
     assert report.trace_snrs_db is not None
 
     card = client.get(f"/quality/records/card/{run}/1.mseed").json()
 
     shown = [(one["name"], one["value"], one["passed"], one["over"]) for one in card["measures"]]
     assert shown == [(m.name, m.value, m.passed, m.over) for m in report.measures]
-    snr = next(one for one in report.measures if one.name == "snr_db")
-    assert snr.of == "signal" and "; in its usable band within the images', " in snr.over
+    snr_measure = next(one for one in report.measures if one.name == "snr_db")
+    assert snr_measure.of == "signal"
+    assert "; in its usable band within the images', " in snr_measure.over
 
 
 def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     overview = client.get(f"/quality/dispersion/overview/{run}").json()
 
     assert overview["summary"] == "3 windows · 2 picked by hand · 2 within limits · 1 not picked"
-    cells = {one["x"]: one for one in overview["cells"]}
+    cells = {one["x_m"]: one for one in overview["cells"]}
     assert cells[8.5]["status"] == "none" and cells[8.5]["value"] is None
     # A curve picked by hand, as it is; its image by its measures: beyond limits that are
     # information, still within its limits, the warning a line of its own.
@@ -551,7 +553,10 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     # Its modes, a dot each under its cell; none without a curve.
     assert cells[2.5]["modes"] == [0] and cells[8.5]["modes"] == []
     # Its image and its curve apart, as their legends say.
-    assert [cells[x]["parts"] for x in (2.5, 8.5)] == [["pass", "hand"], ["pass", "none"]]
+    assert [cells[xmid_m]["parts"] for xmid_m in (2.5, 8.5)] == [
+        ["pass", "hand"],
+        ["pass", "none"],
+    ]
     image, curve = overview["parts"]
     assert image["title"] == "Image" and image["legend"] == {"pass": "within limits"}
     assert curve["title"] == "Curve" and curve["legend"]["hand"] == "picked by hand"
@@ -570,7 +575,7 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     assert [one["name"] for one in card["measures"]] == [
         one.name for one in (*image_report.measures, *curve_report.measures)
     ]
-    band = image_report.coherent_band
+    band = image_report.coherent_band_hz
     assert band is not None and band[0] < 20 < band[1]
     measures = _measures(card)
     assert {"coherent_columns", "competing_ridges"} <= set(measures)
@@ -597,10 +602,10 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     # history saying each mode's labels.
     image = load_image(window)
     (mode_0,) = load_curves(window)
-    frequencies = np.linspace(30.0, 50.0, 11)
+    frequencies_hz = np.linspace(30.0, 50.0, 11)
     mode_1 = DispersionCurve(
-        frequencies=frequencies,
-        velocities=np.full(frequencies.size, 380.0),
+        frequencies_hz=frequencies_hz,
+        velocities_m_per_s=np.full(frequencies_hz.size, 380.0),
         wave_type="rayleigh",
         velocity_type="phase",
         mode=1,
@@ -610,8 +615,8 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     mark_auto(window, wave_type="rayleigh", modes=[mode_0.mode, mode_1.mode])
     labels: dict[str, Any] = {
         "modes": {
-            "rayleigh_0": {"min_frequency": 8.0, "max_frequency": 50.0, "margin": 12.5},
-            "rayleigh_1": {"min_frequency": 30.0, "max_frequency": 50.0, "margin": 0.4},
+            "rayleigh_0": {"min_frequency_hz": 8.0, "max_frequency_hz": 50.0, "margin": 12.5},
+            "rayleigh_1": {"min_frequency_hz": 30.0, "max_frequency_hz": 50.0, "margin": 0.4},
         },
         "anchors": [],
     }
@@ -715,7 +720,7 @@ def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
     overview = client.get(f"/quality/inversion/overview/{run}").json()
 
     assert overview["summary"].startswith("3 windows · ")
-    cells = {one["x"]: one for one in overview["cells"]}
+    cells = {one["x_m"]: one for one in overview["cells"]}
     assert cells[8.5]["status"] == "none" and cells[8.5]["hover"][-1] == "Not inverted"
     assert 0 <= cells[2.5]["value"] <= cells[2.5]["total"]
     assert overview["track"]["kind"] == "depth"
@@ -740,23 +745,29 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
     card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
     measured = client.get(f"/quality/inversion/card/{run}/5.5").json()
 
-    cell = next(one for one in overview["cells"] if one["x"] == 5.5)
+    cell = next(one for one in overview["cells"] if one["x_m"] == 5.5)
     assert (cell["status"], cell["hover"][-1]) == ("none", "No report")
     assert "1 without a report" in overview["summary"].split(" · ")
     assert overview["legend"]["none"] == "not inverted or no report"
     # What its files hold, as its measured card shows it; what only its report holds, not shown.
     assert card["inverted"] is True and card["no_report"] is True and card["status"] == "none"
     assert measured["no_report"] is False
-    keys = ("title", "settings", "prior", "sampling", "moves", "curve")
+    keys = ("title", "settings", "prior", "sampling", "move_acceptance_fractions", "curve")
     for key in keys:
         assert card[key] == measured[key], key
     assert card["figures"] == measured["figures"] and card["figures"]
-    from_report = ("interface_shares", "informed_depth")
+    from_report = ("interface_shares", "informed_depth_m")
     assert {key: value for key, value in card["profile"].items() if key not in from_report} == {
         key: value for key, value in measured["profile"].items() if key not in from_report
     }
-    assert card["profile"]["interface_shares"] == [] and card["profile"]["informed_depth"] is None
-    assert card["measures"] == card["convergence"] == card["fits"] == card["acceptance_rates"] == []
+    assert card["profile"]["interface_shares"] == [] and card["profile"]["informed_depth_m"] is None
+    assert (
+        card["measures"]
+        == card["convergence"]
+        == card["fits"]
+        == card["acceptance_fractions"]
+        == []
+    )
     assert set(_texts(card)) < set(_texts(measured))  # how it ran: here, nothing tuned or fixed
     assert (
         path.read_text(encoding="utf-8") == saved and path.stat().st_mtime_ns == older
@@ -788,17 +799,21 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     # Visualization only reads: none of them shown, none made.
     profile = card["profile"]
     assert profile["interface_shares"] == []
-    assert card["curve"]["spread_frequencies"] == card["curve"]["spread_low_velocities"] == []
+    assert (
+        card["curve"]["spread_frequencies_hz"]
+        == card["curve"]["spread_low_velocities_m_per_s"]
+        == []
+    )
     # The depth informed is the one it measured, as in the run's own card and section.
     current = client.get(f"/quality/inversion/card/{run}/5.5").json()
-    assert profile["informed_depth"] == current["profile"]["informed_depth"]
+    assert profile["informed_depth_m"] == current["profile"]["informed_depth_m"]
     sentences = [text for text in _texts(card) if text.startswith("The data inform")]
     assert sentences == [text for text in _texts(current) if text.startswith("The data inform")]
     assert sentences
-    column = next(one for one in section["windows"] if one["position"] == 5.5)
+    column = next(one for one in section["windows"] if one["position_m"] == 5.5)
     own = client.get(f"/inversion/velocity_section/{run}").json()
-    assert column["informed_depth"] == next(
-        one["informed_depth"] for one in own["windows"] if one["position"] == 5.5
+    assert column["informed_depth_m"] == next(
+        one["informed_depth_m"] for one in own["windows"] if one["position_m"] == 5.5
     )
     after = load_result(window)
     assert after is not None and after.dispersion_spreads == ()
@@ -840,7 +855,7 @@ def test_a_windows_and_a_records_figures_are_listed_and_served(run: str) -> None
     ]
     served = client.get(f"/quality/run_figure/{run}/Stream_0000.png?record={record}")
     assert served.status_code == 200 and served.headers["content-type"] == "image/png"
-    assert client.get(f"/quality/run_figures/{run}?xmid=2.5").json() == [
+    assert client.get(f"/quality/run_figures/{run}?xmid_m=2.5").json() == [
         "DispersionImage_0000.png",
         "PetroInversion_Window_0000.png",
     ]
@@ -883,44 +898,59 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
 
     assert card["inverted"] is True and card["title"] == "xmid 2.5 m · 1 layer over a half-space"
     assert len(card["prior"]["layers"]) == 2
-    assert len(card["acceptance_rates"]) == SAMPLING["chain_count"]
+    assert len(card["acceptance_fractions"]) == SAMPLING["chain_count"]
     # The layers given: no moves of a layer count, nor tempered copies.
-    assert card["moves"] == {} and card["move_steps"] == {} and card["exchanges"] is None
+    assert card["move_acceptance_fractions"] == {} and card["move_step_fractions"] == {}
+    assert card["exchange_fraction"] is None
     # The acceptance among the measures, the chains' median: reported, the layers given.
     acceptance = [one for one in card["measures"] if one["name"] == "acceptance"]
-    assert [(one["threshold"], one["unit"]) for one in acceptance] == [(None, "%")]
+    assert [(one["threshold"], one["unit"]) for one in acceptance] == [(None, "")]
     profile = card["profile"]
     # The ensemble by default: each depth's median of the kept models; its fit named.
-    assert profile["model"] == "ensemble" and profile["top_depths"][0] == 0
+    assert profile["model"] == "ensemble" and profile["top_depths_m"][0] == 0
     assert any(
         text.startswith(("The median of the ensemble fits", "The median of the ensemble misfits"))
         for text in _texts(card)
     )
-    assert len(profile["top_depths"]) == len(profile["shear_velocities"]) <= 401
+    assert len(profile["top_depths_m"]) == len(profile["shear_velocities_m_per_s"]) <= 401
     # The kept models' 10th and 90th percentiles at each depth (sigpipe's band, every 5 cm), as
     # the curve's band.
-    depths = profile["spread_depths"]
-    lows, highs = profile["spread_low_shear_velocities"], profile["spread_high_shear_velocities"]
-    assert 0 < len(depths) == len(lows) == len(highs) <= 400
-    assert depths[0] == 0.025 and depths[-1] < profile["max_depth"]
-    assert all(low <= high for low, high in zip(lows, highs, strict=True))
-    # Their relative uncertainty U at the same depths, %.
-    assert len(profile["shear_velocity_uncertainties"]) == len(depths)
+    depths_m = profile["spread_depths_m"]
+    low_shear_velocities_m_per_s = profile["spread_low_shear_velocities_m_per_s"]
+    high_shear_velocities_m_per_s = profile["spread_high_shear_velocities_m_per_s"]
+    assert 0 < len(depths_m) == len(low_shear_velocities_m_per_s) <= 400
+    assert len(high_shear_velocities_m_per_s) == len(depths_m)
+    assert depths_m[0] == 0.025 and depths_m[-1] < profile["max_depth_m"]
+    assert all(
+        low_m_per_s <= high_m_per_s
+        for low_m_per_s, high_m_per_s in zip(
+            low_shear_velocities_m_per_s, high_shear_velocities_m_per_s, strict=True
+        )
+    )
+    # Their relative uncertainty U at the same depths.
+    assert len(profile["shear_velocity_uncertainties"]) == len(depths_m)
     assert all(one >= 0 for one in profile["shear_velocity_uncertainties"])
-    # Where they place interfaces, % of them per 0.5 m from the surface down.
-    assert profile["interface_depth_step"] == 0.5 and profile["interface_shares"]
-    assert all(0 <= one <= 100 for one in profile["interface_shares"])
-    assert profile["max_half_space_depth"] == 5.0 and profile["max_depth"] > 0
+    # Where they place interfaces, the share of them per 0.5 m from the surface down.
+    assert profile["interface_depth_step_m"] == 0.5 and profile["interface_shares"]
+    assert all(0 <= one <= 1 for one in profile["interface_shares"])
+    assert profile["max_half_space_depth_m"] == 5.0 and profile["max_depth_m"] > 0
     curve = card["curve"]
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
-    assert len(curve["observed_frequencies"]) == len(curve["observed_velocities"]) > 0
-    assert len(curve["observed_velocity_stds"]) == len(curve["observed_frequencies"])
-    assert len(curve["predicted_frequencies"]) == len(curve["predicted_velocities"]) > 0
+    assert len(curve["observed_frequencies_hz"]) == len(curve["observed_velocities_m_per_s"]) > 0
+    assert len(curve["observed_velocity_stds_m_per_s"]) == len(curve["observed_frequencies_hz"])
+    assert len(curve["predicted_frequencies_hz"]) == len(curve["predicted_velocities_m_per_s"]) > 0
     # The kept models' spread around it, as the saved density figure draws it: their 10th and
     # 90th percentiles at the picked frequencies.
-    lows, highs = curve["spread_low_velocities"], curve["spread_high_velocities"]
-    assert 0 < len(curve["spread_frequencies"]) == len(lows) == len(highs)
-    assert all(low <= high for low, high in zip(lows, highs, strict=True))
+    low_velocities_m_per_s = curve["spread_low_velocities_m_per_s"]
+    high_velocities_m_per_s = curve["spread_high_velocities_m_per_s"]
+    assert 0 < len(curve["spread_frequencies_hz"]) == len(low_velocities_m_per_s)
+    assert len(high_velocities_m_per_s) == len(low_velocities_m_per_s)
+    assert all(
+        low_m_per_s <= high_m_per_s
+        for low_m_per_s, high_m_per_s in zip(
+            low_velocities_m_per_s, high_velocities_m_per_s, strict=True
+        )
+    )
     rows = [row["parameter"] for row in card["convergence"]]
     # Vs at the depths the curve resolves first, where the chains are judged; then the layers'
     # own values, the noise factor.
@@ -929,7 +959,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     vs1 = card["convergence"][rows.index("vs1")]
     # The resulting model beside its prior: the posterior's median within its middle 80 %.
     assert vs1["prior"] == [100, 400] and 100 <= vs1["low"] <= vs1["median"] <= vs1["high"] <= 400
-    assert vs1["step"] > 0 and vs1["step_unit"] == ""  # m/s, as the layer's own
+    assert vs1["step"] > 0 and vs1["step_relative"] is False  # m/s, as the layer's own
     assert card["figures"] == ["marginals", "density_curves", "dispersion_image", "chains"]
     # The median of the ensemble alone said: no layered median.
     assert not any(text.startswith("Layered median") for text in _texts(card))
@@ -977,9 +1007,9 @@ def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
     (observed,), (phase,) = result.observed_curves, result.dispersion_spreads
     slower = phase.replace(
         velocity_type="group",
-        low_velocities=0.8 * phase.low_velocities,
-        median_velocities=0.8 * phase.median_velocities,
-        high_velocities=0.8 * phase.high_velocities,
+        low_velocities_m_per_s=0.8 * phase.low_velocities_m_per_s,
+        median_velocities_m_per_s=0.8 * phase.median_velocities_m_per_s,
+        high_velocities_m_per_s=0.8 * phase.high_velocities_m_per_s,
     )
     result.replace(
         observed_curves=(observed, observed.replace(velocity_type="group")),
@@ -989,45 +1019,53 @@ def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
     curve = client.get(f"/quality/inversion/card/{folder}/2.5").json()["curve"]
 
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "group", 0)
-    known = np.isfinite(slower.low_velocities) & np.isfinite(slower.high_velocities)
-    assert curve["spread_low_velocities"] == pytest.approx(slower.low_velocities[known], abs=1e-3)
-    assert curve["spread_high_velocities"] == pytest.approx(slower.high_velocities[known], abs=1e-3)
+    known = np.isfinite(slower.low_velocities_m_per_s) & np.isfinite(slower.high_velocities_m_per_s)
+    assert curve["spread_low_velocities_m_per_s"] == pytest.approx(
+        slower.low_velocities_m_per_s[known], abs=1e-3
+    )
+    assert curve["spread_high_velocities_m_per_s"] == pytest.approx(
+        slower.high_velocities_m_per_s[known], abs=1e-3
+    )
 
 
 def test_the_velocity_section_answers_with_the_sections_names(run: str) -> None:
     section = client.get(f"/inversion/velocity_section/{run}").json()
 
     assert set(section) == {
-        "positions",
-        "elevations",
-        "shear_velocities",
+        "positions_m",
+        "elevations_m",
+        "shear_velocities_m_per_s",
         "shear_velocity_uncertainties",
         "interface_shares",
-        "floor_elevations",
+        "floor_elevations_m",
         "windows",
-        "informed_elevations",
+        "informed_elevations_m",
     }
     assert {key for window in section["windows"] for key in window} == {
-        "position",
-        "ground_elevation",
-        "max_depth",
-        "informed_depth",
+        "position_m",
+        "ground_elevation_m",
+        "max_depth_m",
+        "informed_depth_m",
     }
 
 
 def test_the_soil_section_answers_with_the_grids_names(run: str) -> None:
     section = client.get(f"/petro_inversion/section/{run}").json()
-    shear_velocities = client.get(f"/petro_inversion/shear_velocity_section/{run}")
+    shear_velocities_m_per_s = client.get(f"/petro_inversion/shear_velocity_section/{run}")
 
     assert set(section) == {
-        "positions",
-        "elevations",
+        "positions_m",
+        "elevations_m",
         "soil_names",
         "coordination_numbers",
-        "water_table_elevations",
+        "water_table_elevations_m",
     }
-    assert shear_velocities.status_code == 200
-    assert set(shear_velocities.json()) == {"positions", "elevations", "values"}
+    assert shear_velocities_m_per_s.status_code == 200
+    assert set(shear_velocities_m_per_s.json()) == {
+        "positions_m",
+        "elevations_m",
+        "shear_velocities_m_per_s",
+    }
     assert client.get(f"/petro_inversion/vs_section/{run}").status_code == 404
 
 
@@ -1036,17 +1074,17 @@ def test_the_profile_names_its_shear_velocities(run: str) -> None:
 
     assert set(profile) == {
         "model",
-        "top_depths",
-        "shear_velocities",
-        "spread_depths",
-        "spread_low_shear_velocities",
-        "spread_high_shear_velocities",
+        "top_depths_m",
+        "shear_velocities_m_per_s",
+        "spread_depths_m",
+        "spread_low_shear_velocities_m_per_s",
+        "spread_high_shear_velocities_m_per_s",
         "shear_velocity_uncertainties",
         "interface_shares",
-        "interface_depth_step",
-        "max_depth",
-        "informed_depth",
-        "max_half_space_depth",
+        "interface_depth_step_m",
+        "max_depth_m",
+        "informed_depth_m",
+        "max_half_space_depth_m",
     }
 
 
@@ -1091,7 +1129,7 @@ def test_a_pick_says_in_its_history_what_it_made_in_full(run: str) -> None:
     assert answer.status_code == 200, answer.text
     change = read_changes(OUTPUT_DIR / folder / "xmid_8.50")[-1]
     assert change.how == "box"
-    assert set(change.result) == {"point_count", "frequency_band", "wavelength_band"}
+    assert set(change.result) == {"point_count", "frequency_band_hz", "wavelength_band_m"}
 
 
 def test_measuring_a_run_from_before_names_upgrade_runs(run: str) -> None:
@@ -1109,7 +1147,7 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
 
     (model,) = client.get("/petro_inversion/models").json()
     assert overview["summary"].startswith(f"3 windows · soil model {model} · ")
-    cells = {one["x"]: one for one in overview["cells"]}
+    cells = {one["x_m"]: one for one in overview["cells"]}
     assert cells[8.5]["status"] == "none" and cells[2.5]["value"] > 0
 
     card = client.get(f"/quality/petro/card/{run}/2.5").json()
@@ -1118,9 +1156,11 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     assert setting["origin"] == "you"
     assert card["model"] == model and card["fit"]["model"] == "petro"
     column = card["column"]
-    assert len(column["soils"]) == len(column["thicknesses"]) == len(column["coordination_numbers"])
-    assert column["water_table_depth"] > 0
-    assert card["curve"]["mode"] == 0 and len(card["curve"]["predicted_frequencies"]) > 0
+    assert (
+        len(column["soils"]) == len(column["thicknesses_m"]) == len(column["coordination_numbers"])
+    )
+    assert column["water_table_depth_m"] > 0
+    assert card["curve"]["mode"] == 0 and len(card["curve"]["predicted_frequencies_hz"]) > 0
     # Its fit and its water table against sigpipe's soil limits.
     assert card["measures"] and card["status"] in ("pass", "note")
     sentence = next(text for text in _texts(card) if text.startswith("Soil column, top down: "))
@@ -1138,9 +1178,9 @@ def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
     measured = client.get(f"/quality/petro/card/{run}/2.5").json()
 
     # Its cell: no report, its column's water table and soils as its file holds them.
-    cell = next(one for one in overview["cells"] if one["x"] == 2.5)
+    cell = next(one for one in overview["cells"] if one["x_m"] == 2.5)
     assert (cell["status"], cell["hover"][1]) == ("none", "No report")
-    assert cell["value"] == card["column"]["water_table_depth"] > 0
+    assert cell["value"] == card["column"]["water_table_depth_m"] > 0
     # What its files hold, as its measured card shows it; what only its report holds, not shown.
     assert card["no_report"] is True and card["status"] == "none"
     assert measured["no_report"] is False
@@ -1195,33 +1235,33 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
     folder = _copy(run, "free")
     config = {
         "folder": folder,
-        "positions": [2.5],
+        "positions_m": [2.5],
         "modes": [0],
         "prior": {"layering": "free"},
         "sampling": {"iteration_count": 1_500, "chain_count": 2},
-        "n_workers": 1,
+        "workers": 1,
     }
     assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
 
     card = client.get(f"/quality/inversion/card/{folder}/2.5").json()
 
-    assert {"birth", "death", "vs", "noise"} <= set(card["moves"])
-    assert set(card["move_steps"]) == {"interface", "vs", "noise", "shift", "stretch"}
-    assert card["exchanges"] is not None
+    assert {"birth", "death", "vs", "noise"} <= set(card["move_acceptance_fractions"])
+    assert set(card["move_step_fractions"]) == {"interface", "vs", "noise", "shift", "stretch"}
+    assert card["exchange_fraction"] is not None
     rows = {row["parameter"]: row for row in card["convergence"]}
-    assert all(row["step_unit"] == "%" for name, row in rows.items() if name.startswith("vs@"))
-    assert rows["noise"]["step_unit"] == "%" and rows["layers"]["step"] is None
-    # The chains' median acceptance: a warning outside 20 to 30 % (their steps aim at 30 %).
+    assert all(row["step_relative"] for name, row in rows.items() if name.startswith("vs@"))
+    assert rows["noise"]["step_relative"] and rows["layers"]["step"] is None
+    # The chains' median acceptance: a warning outside 0.2 to 0.3 (their steps aim at 0.3).
     acceptance = [one for one in card["measures"] if one["name"] == "acceptance"]
-    assert [(one["threshold"], one["bound"]) for one in acceptance] == [(20, "min"), (30, "max")]
+    assert [(one["threshold"], one["bound"]) for one in acceptance] == [(0.2, "min"), (0.3, "max")]
 
 
 def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) -> None:
     manifest = read_manifest(OUTPUT_DIR / run)
     assert manifest is not None
-    muting = Mute(min_velocity=100.0, max_velocity=800.0)
-    filtering = FilterIIR(min_frequency=5.0, max_frequency=50.0)
-    sent = processing("active", Shift(), muting, filtering, length=6, step=3)
+    muting = Mute(min_velocity_m_per_s=100.0, max_velocity_m_per_s=800.0)
+    filtering = FilterIIR(min_frequency_hz=5.0, max_frequency_hz=50.0)
+    sent = processing("active", Shift(), muting, filtering, receiver_count=6, receiver_step=3)
     filtered = manifest.replace(processing=LineProcessing.model_validate(sent))
 
     card = {one.key: one for one in processing_settings(filtered)}
@@ -1265,14 +1305,19 @@ def test_each_step_is_said_from_its_values() -> None:
         processing(
             "active",
             Shift(),
-            Mute(min_time=0.01, max_time=0.5, min_velocity=100.0, max_velocity=800.0),
+            Mute(
+                min_time_s=0.01,
+                max_time_s=0.5,
+                min_velocity_m_per_s=100.0,
+                max_velocity_m_per_s=800.0,
+            ),
             windows={
                 DispersionPhaseShift: DispersionPhaseShift(
                     wave_type="rayleigh",
-                    min_frequency=4.0,
-                    max_frequency=60.0,
-                    min_velocity=80.0,
-                    max_velocity=700.0,
+                    min_frequency_hz=4.0,
+                    max_frequency_hz=60.0,
+                    min_velocity_m_per_s=80.0,
+                    max_velocity_m_per_s=700.0,
                 )
             },
         )
@@ -1281,8 +1326,10 @@ def test_each_step_is_said_from_its_values() -> None:
         processing(
             "passive",
             windows={
-                SelectionFK: SelectionFK(threshold=0.2, min_velocity=100.0, max_velocity=800.0),
-                WhitenOnebit: WhitenOnebitApodized(min_frequency=5.0, max_frequency=50.0),
+                SelectionFK: SelectionFK(
+                    threshold=0.2, min_velocity_m_per_s=100.0, max_velocity_m_per_s=800.0
+                ),
+                WhitenOnebit: WhitenOnebitApodized(min_frequency_hz=5.0, max_frequency_hz=50.0),
             },
         )
     )
@@ -1304,7 +1351,7 @@ def test_each_step_is_said_from_its_values() -> None:
     )
     # The trigger, said with its mute; a trigger without one: its delay.
     assert step_words("trigger", said_active) is None
-    shifted = Pipeline(steps=(Shift(trigger_time=0.0026),))
+    shifted = Pipeline(steps=(Shift(trigger_time_s=0.0026),))
     assert step_words("trigger", (shifted,)) == ("Trigger", ("delay 2.6 ms",))
 
 
@@ -1320,7 +1367,7 @@ def test_every_view_reads_what_was_saved_and_computes_nothing(
         f"/quality/records/card/{run}/1.mseed",
         f"/quality/records/spectrum/{run}/1.mseed",
         f"/quality/dispersion/overview/{run}",
-        *(f"/quality/dispersion/card/{run}/{xmid}" for xmid in (2.5, 5.5, 8.5)),
+        *(f"/quality/dispersion/card/{run}/{xmid_m}" for xmid_m in (2.5, 5.5, 8.5)),
         f"/quality/inversion/overview/{run}",
         f"/quality/inversion/card/{run}/2.5",
         f"/quality/inversion/chains/{run}/2.5",
@@ -1407,19 +1454,19 @@ def test_a_stopped_job_leaves_the_line_made_of_the_window_that_finished(
             (model,) = client.get("/petro_inversion/models").json()
             config = {
                 "folder": folder,
-                "positions": [2.5, 5.5],
+                "positions_m": [2.5, 5.5],
                 "model_name": model,
-                "n_workers": 1,
+                "workers": 1,
             }
             run_petro_inversion(PetroInversionRunConfig.model_validate(config), on_progress, stop)
         else:
             config = {
                 "folder": folder,
-                "positions": [2.5, 5.5],
+                "positions_m": [2.5, 5.5],
                 "modes": [0],
                 "prior": PRIOR,
                 "sampling": SAMPLING,
-                "n_workers": 1,
+                "workers": 1,
             }
             run_inversion(InversionRunConfig.model_validate(config), on_progress, stop)
 
@@ -1457,7 +1504,7 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
         release.wait(10)
 
     monkeypatch.setattr(history, "save_line_figures", draw)
-    box = {**BOX, "min_wavelength": None, "max_wavelength": None}
+    box = {**BOX, "min_wavelength_m": None, "max_wavelength_m": None}
 
     # A pick answered on a daemon thread, as the test client's workers are.
     worker = threading.Thread(target=pick_box, args=(folder, 8.5), kwargs=box, daemon=True)
@@ -1475,13 +1522,13 @@ def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
     folder = _copy(run, "two-picks")
     box: dict[str, Any] = {
         **BOX,
-        "min_frequency": 12,
-        "min_wavelength": None,
-        "max_wavelength": None,
+        "min_frequency_hz": 12,
+        "min_wavelength_m": None,
+        "max_wavelength_m": None,
     }
 
-    def pick(xmid: float) -> DispersionCurve:
-        return pick_box(folder, xmid, **box)
+    def pick(xmid_m: float) -> DispersionCurve:
+        return pick_box(folder, xmid_m, **box)
 
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(pick, (2.5, 8.5)))

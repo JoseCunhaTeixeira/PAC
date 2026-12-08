@@ -57,9 +57,9 @@ export default function PetroInversionPage() {
       cancelled = true;
     };
   }, [setFolder]);
-  const [xmids, setXmids] = useState<number[]>([]);
+  const [xmidsM, setXmidsM] = useState<number[]>([]);
   const [positionPicks, setPositionPicks] = useState<
-    { xmid: number; modes: number[] }[]
+    { xmid_m: number; modes: number[] }[]
   >([]);
   // Each run's positions, the model and the workers, kept when the page is left.
   const [selections, setSelections] = useStoredState<Record<string, number[]>>(
@@ -67,19 +67,19 @@ export default function PetroInversionPage() {
     {},
   );
   const selectedPositions: Record<number, boolean> = Object.fromEntries(
-    (selections[folder] ?? []).map((xmid) => [xmid, true]),
+    (selections[folder] ?? []).map((xmidM) => [xmidM, true]),
   );
   const setSelectedPositions = (update: Update<Record<number, boolean>>) =>
     setSelections((all) => {
       const previous = Object.fromEntries(
-        (all[folder] ?? []).map((xmid) => [xmid, true]),
+        (all[folder] ?? []).map((xmidM) => [xmidM, true]),
       );
       const next = typeof update === "function" ? update(previous) : update;
       return {
         ...all,
         [folder]: Object.keys(next)
           .map(Number)
-          .filter((xmid) => next[xmid]),
+          .filter((xmidM) => next[xmidM]),
       };
     });
   const [models, setModels] = useState<string[]>([]);
@@ -95,7 +95,7 @@ export default function PetroInversionPage() {
     runs,
   );
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
-  const { receivers, loading: receiversLoading } = useReceivers(folder);
+  const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
   // Starts true so the first render after picking a folder doesn't flash
   // "No picked dispersion data found" before the effect below runs.
   const [loadingPicks, setLoadingPicks] = useState(true);
@@ -119,14 +119,14 @@ export default function PetroInversionPage() {
     Promise.resolve().then(() => setLoadingPicks(true));
     fetch(`${API}/xmids/${encodeURIComponent(folderName)}`)
       .then((res) => json<number[]>(res))
-      .then(setXmids)
+      .then(setXmidsM)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
       );
     fetch(
       `${API}/dispersion_picks_by_position/${encodeURIComponent(folderName)}`,
     )
-      .then((res) => json<{ xmid: number; modes: number[] }[]>(res))
+      .then((res) => json<{ xmid_m: number; modes: number[] }[]>(res))
       .then(setPositionPicks)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
@@ -136,37 +136,37 @@ export default function PetroInversionPage() {
 
   useEffect(() => {
     Promise.resolve().then(() => {
-      setXmids([]);
+      setXmidsM([]);
       setPositionPicks([]);
       setError(null);
     });
     if (folder) refresh(folder);
   }, [folder, refresh]);
 
-  const eligible = xmids.filter((xmid) => {
-    const picks = positionPicks.find((one) => one.xmid === xmid);
+  const eligible = xmidsM.filter((xmidM) => {
+    const picks = positionPicks.find((one) => one.xmid_m === xmidM);
     return !!picks && picks.modes.includes(0);
   });
-  const selectedXmids = eligible.filter((xmid) => selectedPositions[xmid]);
+  const selectedXmidsM = eligible.filter((xmidM) => selectedPositions[xmidM]);
   const maxWorkers =
-    selectedXmids.length > 0 ? Math.min(nCpus, selectedXmids.length) : nCpus;
+    selectedXmidsM.length > 0 ? Math.min(nCpus, selectedXmidsM.length) : nCpus;
   // Fewer positions than workers: as many workers, for good (more positions later do not raise
   // them).
   if (nWorkers > maxWorkers) setNWorkers(maxWorkers);
-  const cells: RailCell[] = xmids.map((xmid) => {
-    const can = eligible.includes(xmid);
-    const state = states.get(xmidKey(xmid));
+  const cells: RailCell[] = xmidsM.map((xmidM) => {
+    const can = eligible.includes(xmidM);
+    const state = states.get(xmidKey(xmidM));
     const measured = judged(state);
     const lines = !can
-      ? [`xmid ${num(xmid, 4)} m`, "No fundamental mode picked"]
+      ? [`xmid ${num(xmidM, 4)} m`, "No fundamental mode picked"]
       : state && measured
         ? state.hover
         : [
-            `xmid ${num(xmid, 4)} m`,
+            `xmid ${num(xmidM, 4)} m`,
             ...(state?.hover.slice(1) ?? ["Not inverted"]),
           ];
     return {
-      xmid,
+      xmidM,
       tone: !can ? "off" : (measured ?? "none"),
       title: lines.join("\n"),
     };
@@ -175,13 +175,13 @@ export default function PetroInversionPage() {
 
   const config = {
     folder,
-    positions: selectedXmids,
+    positions_m: selectedXmidsM,
     model_name: modelName,
-    n_workers: nWorkers,
+    workers: nWorkers,
   };
   const missing: string[] = [];
   if (!modelName) missing.push("a Silex model");
-  if (selectedXmids.length === 0) missing.push("a window");
+  if (selectedXmidsM.length === 0) missing.push("a window");
 
   return (
     <Page
@@ -218,7 +218,7 @@ export default function PetroInversionPage() {
             >
               <div className="rail-head" style={{ marginTop: 0 }}>
                 <span className="muted">
-                  <b>{selectedXmids.length}</b> of {eligible.length} windows
+                  <b>{selectedXmidsM.length}</b> of {eligible.length} windows
                 </span>
                 <span className="rail-actions">
                   <button
@@ -227,7 +227,7 @@ export default function PetroInversionPage() {
                     onClick={() =>
                       setSelectedPositions(
                         Object.fromEntries(
-                          eligible.map((xmid) => [xmid, true]),
+                          eligible.map((xmidM) => [xmidM, true]),
                         ),
                       )
                     }
@@ -246,12 +246,12 @@ export default function PetroInversionPage() {
               {!statesLoading && !receiversLoading && (
                 <PositionRail
                   cells={cells}
-                  receivers={receivers}
-                  isActive={(xmid) =>
-                    !!selectedPositions[xmid] && eligible.includes(xmid)
+                  receiverPositionsM={receiverPositionsM}
+                  isActive={(xmidM) =>
+                    !!selectedPositions[xmidM] && eligible.includes(xmidM)
                   }
-                  onPaint={(xmid, on) =>
-                    setSelectedPositions((prev) => ({ ...prev, [xmid]: on }))
+                  onPaint={(xmidM, on) =>
+                    setSelectedPositions((prev) => ({ ...prev, [xmidM]: on }))
                   }
                 />
               )}
@@ -296,8 +296,8 @@ export default function PetroInversionPage() {
             summary={
               <>
                 <span>
-                  <b>{selectedXmids.length}</b>{" "}
-                  {selectedXmids.length === 1 ? "window" : "windows"} to
+                  <b>{selectedXmidsM.length}</b>{" "}
+                  {selectedXmidsM.length === 1 ? "window" : "windows"} to
                   invert
                 </span>
                 <WorkersField

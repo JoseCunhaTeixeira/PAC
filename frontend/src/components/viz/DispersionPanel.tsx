@@ -27,20 +27,20 @@ const at = (folder: string) => encodeURIComponent(folder);
 
 /** The stacked correlations a passive or passive-active window's image was made of, each trace
  * at its receiver; nothing in an active window (it stacks images, not correlations). */
-function WindowGather({ folder, xmid }: { folder: string; xmid: number }) {
+function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
   const [norm, setNorm] = useState<"trace" | "global">("trace");
   const [gain, setGain] = useState(1);
   const [xZoom, setXZoom] = useState<Range | null>(null);
-  const gather = useJson<GatherData>(`${API}/quality/dispersion/gather/${at(folder)}/${xmid}?norm=${norm}`);
-  const shown = useShownUnit(xmid, gather.loading);
-  const positions = gather.shown?.positions;
+  const gather = useJson<GatherData>(`${API}/quality/dispersion/gather/${at(folder)}/${xmidM}?norm=${norm}`);
+  const shown = useShownUnit(xmidM, gather.loading);
+  const positionsM = gather.shown?.positions_m;
   const extent = useMemo((): Range => {
-    const xs = positions && positions.length > 0 ? positions : [0, 1];
-    const low = Math.min(...xs);
-    const high = Math.max(...xs);
-    const pad = Math.max((high - low) / Math.max(xs.length - 1, 1), 0.5);
+    const extentPositionsM = positionsM && positionsM.length > 0 ? positionsM : [0, 1];
+    const low = Math.min(...extentPositionsM);
+    const high = Math.max(...extentPositionsM);
+    const pad = Math.max((high - low) / Math.max(extentPositionsM.length - 1, 1), 0.5);
     return [low - pad, high + pad];
-  }, [positions]);
+  }, [positionsM]);
   if (!gather.shown) return null;
   return (
     <PlotBox>
@@ -59,7 +59,7 @@ function WindowGather({ folder, xmid }: { folder: string; xmid: number }) {
           onGain={setGain}
         />
         <SavedSpectrum
-          url={`${API}/quality/dispersion/spectrum/${at(folder)}/${xmid}`}
+          url={`${API}/quality/dispersion/spectrum/${at(folder)}/${xmidM}`}
           title="Stacked correlations · their spectrum"
           outside="outside the band"
           extent={extent}
@@ -82,10 +82,10 @@ interface Selection {
 /** A passive window's fk segment selection, as its job saved it: each segment's f-k ratio (in
  * the order the window met them, record after record), kept, kept and flipped, or left out,
  * around ±its threshold; nothing without one. */
-function WindowSelection({ folder, xmid }: { folder: string; xmid: number }) {
+function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
   const palette = vizPalette(useTheme());
-  const selection = useJson<Selection>(`${API}/quality/dispersion/selection/${at(folder)}/${xmid}`);
-  const shown = useShownUnit(xmid, selection.loading);
+  const selection = useJson<Selection>(`${API}/quality/dispersion/selection/${at(folder)}/${xmidM}`);
+  const shown = useShownUnit(xmidM, selection.loading);
   const data = selection.shown;
   if (!data) return null;
   const points = (take: (ratio: number, kept: boolean) => boolean) =>
@@ -172,24 +172,24 @@ export function DispersionPanel({
   sources: WindowSources | null;
   onSelect: (key: string) => void;
 }) {
-  const xmid = selected ? xmidOf(selected) : null;
+  const xmidM = selected ? xmidOf(selected) : null;
   const card = useJson<WindowCard>(
-    xmid !== null ? `${API}/quality/dispersion/card/${at(folder)}/${xmid}` : null,
+    xmidM !== null ? `${API}/quality/dispersion/card/${at(folder)}/${xmidM}` : null,
     measured,
   );
-  const image = useJson<DispersionImage>(xmid !== null ? `${API}/dispersion_images/${at(folder)}/${xmid}` : null);
+  const image = useJson<DispersionImage>(xmidM !== null ? `${API}/dispersion_images/${at(folder)}/${xmidM}` : null);
   const shown = card.shown;
   // The image's own zoom, back to the whole image with the next window's.
-  const imaged = useShownUnit(xmid, image.loading);
+  const imaged = useShownUnit(xmidM, image.loading);
   const counts = useJson<ModeCount[]>(`${API}/dispersion_image_modes/${at(folder)}`);
   const modes = counts.data ?? [];
   const windows = overview?.cells.length ?? 0;
-  const place = xmid !== null ? { xmid } : null;
+  const place = xmidM !== null ? { xmidM } : null;
   const figures = useRunFigures(folder, place);
   const runSaved = useRunFigures(folder);
   const [axis, setAxis] = useState<"frequency" | "wavelength">("frequency");
-  const pick = (position: number) => {
-    const cell = nearestCell(overview?.cells ?? [], position);
+  const pick = (positionM: number) => {
+    const cell = nearestCell(overview?.cells ?? [], positionM);
     if (cell) onSelect(cell.key);
   };
 
@@ -233,8 +233,8 @@ export function DispersionPanel({
                 )}
               </div>
             </PlotBox>
-            {xmid !== null && <WindowGather folder={folder} xmid={xmid} />}
-            {xmid !== null && <WindowSelection folder={folder} xmid={xmid} />}
+            {xmidM !== null && <WindowGather folder={folder} xmidM={xmidM} />}
+            {xmidM !== null && <WindowSelection folder={folder} xmidM={xmidM} />}
           </UnitCard>
         </div>
       )}
@@ -267,7 +267,7 @@ export function DispersionPanel({
                 windows={windows}
                 axis={axis}
                 version={measured}
-                marker={xmid ?? undefined}
+                marker={xmidM ?? undefined}
                 onPick={pick}
               />
             ))}
