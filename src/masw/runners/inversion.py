@@ -26,7 +26,7 @@ from masw.logging_config import setup_logging
 from masw.models.inversion import InversionRunConfig
 from masw.runners.computing import WindowError
 from sigpipe.algorithms.inversion.seismic.mcmc import Ran
-from sigpipe.base.stopping import Stopped
+from sigpipe.algorithms.tasks import Stopped
 from sigpipe.dataio.inversion.window import WindowParts, finish_window
 from sigpipe.dataio.run.history import STAGE_FILES
 from sigpipe.runs.line import save_line, save_line_figures
