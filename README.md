@@ -77,7 +77,7 @@ docker compose -f docker-compose.prod.yml up -d
 ```
 What this does: `-f docker-compose.prod.yml` points Docker at the file you just downloaded, and `-d` runs PAC in the background so you get your terminal back. The first start downloads the images and can take a few minutes; after that it's nearly instant. PAC then keeps running (and even comes back automatically after a reboot) until you stop it in Step "Stop PAC" below.
 
-**Step 4 — Open the app.** Go to http://localhost:5173 in your browser. Two test profiles, `active_test_profile` and `passive_test_profile`, are already there so you can try PAC immediately (see [Adding your own data](#adding-your-own-data)). If the page doesn't load right away, wait a moment and refresh — or see [Troubleshooting](#troubleshooting).
+**Step 4 — Open the app.** Go to http://localhost:5173 in your browser. Two test profiles, `test_active_profile` and `test_passive_profile`, are already there so you can try PAC immediately (see [Adding your own data](#adding-your-own-data)). If the page doesn't load right away, wait a moment and refresh — or see [Troubleshooting](#troubleshooting).
 
 #### Everyday commands (optional)
 None of these are needed just to use PAC — it keeps running by itself. Use them when you want to inspect, update, or stop the app. Always run them from inside your `pac` folder.
@@ -187,7 +187,7 @@ The **Visualization** page shows one run: its settings, each with who set it (yo
 
 To process your own data, simply drop a profile folder like the above into `data/input/` — no restart needed.
 
-**About the test profiles:** an empty `data/input` (a freshly created folder, as in Option 1) gets seeded on first start with two test profiles, so there's something to try immediately: `active_test_profile` (25 shots on 96 receivers) and `passive_test_profile` (10 records of ambient noise on the same receivers), light copies of real lines. A `data/input` that already has content — your own profile folders, or the test profiles committed with the source code in Option 2 — is left untouched; add your own profile folders alongside or instead of the test profiles.
+**About the test profiles:** an empty `data/input` (a freshly created folder, as in Option 1) gets seeded on first start with two test profiles, so there's something to try immediately: `test_active_profile` (25 shots on 96 receivers) and `test_passive_profile` (10 records of ambient noise on the same receivers), light copies of real lines. A `data/input` that already has content — your own profile folders, or the test profiles committed with the source code in Option 2 — is left untouched; add your own profile folders alongside or instead of the test profiles.
 
 **About your results:** they are written to `data/output` on your computer, so stopping or removing the containers keeps them.
 

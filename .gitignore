@@ -1,7 +1,7 @@
 data/input/*
 !data/input/.gitkeep
-!data/input/active_test_profile
-!data/input/passive_test_profile
+!data/input/test_active_profile
+!data/input/test_passive_profile
 
 data/output/*
 !data/output/.gitkeep
