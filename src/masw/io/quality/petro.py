@@ -80,7 +80,7 @@ def petro_overview(folder: str) -> Overview:
     """Each window at its middle: its fit against the limit, and its water table's depth."""
     run_folder = folder_path(folder)
     comparison = _comparison(run_folder)
-    model, card = comparison.silex_model, comparison.card
+    card = comparison.card
     cells: list[Cell] = []
     states = States(none="not inverted")
     for unit in window_folders(run_folder):
@@ -128,7 +128,7 @@ def petro_overview(folder: str) -> Overview:
     inverted = sum(state != "none" for state in states.found)
     said = [
         plural(len(cells), "window"),
-        *([f"soil model {model}"] if model is not None and inverted else []),
+        *([f"soil model {card.name}"] if card is not None and inverted else []),
         *states.counts(),
     ]
     return Overview(
@@ -147,7 +147,7 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
         raise ValueError(f"No window for folder={folder}, xmid={xmid_m}")
     limits = SoilLimits()
     comparison = _comparison(run_folder)
-    model, card = comparison.silex_model, comparison.card
+    card = comparison.card
     curve = fundamental(window)
     gaps = comparison.coverage.get(unit, ())
     # What its files hold, shown; what only its report holds, none without it.
@@ -173,7 +173,7 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
         sentences=tuple(said),
         measures=metrics,
         no_report=column is not None and report is None,
-        model=model,
+        model=card.name if card is not None else None,
         column=column,
         curve=_curve(window, curve),
         fit=report.petro.fit if report is not None else None,
@@ -217,11 +217,9 @@ def _comparison(run_folder: Path) -> PetroComparison:
 def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
     """The Silex model the run's windows were inverted with, the same for them all: what it was
     trained on, and how many of the line's picked curves it covers."""
-    model, card = comparison.silex_model, comparison.card
-    if model is None:
-        return ()
+    card = comparison.card
     if card is None:
-        return (Setting(key="model", label="Silex model", value=model, why="", origin="you"),)
+        return ()
     found = list(comparison.coverage.values())
     covered = sum(1 for gaps in found if not gaps)
     counts: Counter[RangeGap] = Counter(gap for gaps in found for gap in gaps)
@@ -230,7 +228,7 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
         Setting(
             key="model",
             label="Silex model",
-            value=model,
+            value=card.name,
             detail=f"trained on {span(card.min_frequency_hz, card.max_frequency_hz, 'Hz')} · "
             f"{span(card.min_velocity_m_per_s, card.max_velocity_m_per_s, 'm/s')} · covers {covered} of the "
             f"{plural(len(found), 'picked curve')}",
@@ -257,7 +255,7 @@ def _coverage(card: SilexCard, curve: DispersionCurve, gaps: tuple[RangeGap, ...
 
 def _gap_text(card: SilexCard, gap: RangeGap) -> str:
     """How a curve falls outside the model's range, in words, with the range's ends."""
-    start_hz, end_hz = card.band_needed
+    start_hz, end_hz = card.band_needed_hz
     slowest_m_per_s, fastest_m_per_s = card.velocities_allowed_m_per_s
     return GAPS[gap].format(
         start_hz=start_hz,

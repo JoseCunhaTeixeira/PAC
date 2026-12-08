@@ -26,7 +26,7 @@ def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
     if curve is None or len(curve.frequencies_hz) == 0:
         return {}
     frequencies_hz = curve.frequencies_hz
-    wavelengths_m = curve.velocities_m_per_s / frequencies_hz
+    wavelengths_m = curve.wavelengths_m
     return {
         "point_count": int(frequencies_hz.size),
         "frequency_band_hz": [

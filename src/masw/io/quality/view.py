@@ -36,7 +36,7 @@ WORDS: dict[PartState, str] = {
 INFORMATION: dict[str, str] = {
     "band_at_fmin": "coherent band at the lowest frequency",
     "band_at_fmax": "coherent band at the highest frequency",
-    "band_share_of_usable": "coherent band narrower than the usable band",
+    "band_fraction_of_usable": "coherent band narrower than the usable band",
     "competing_ridges": "second ridge",
     "aliased_points": "points in the aliasing zone",
     "beyond_reach_points": "points beyond the window's reach",

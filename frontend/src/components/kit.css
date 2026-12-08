@@ -744,6 +744,13 @@ button.ghost:hover:not(:disabled) {
   color: var(--text);
 }
 
+/* A choice with an action beside it (a Silex model, and importing one). */
+.field-with-action {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
 /* An action apart from those beside it (the lasso's steps, the automatic pick): tinted. */
 button.tinted {
   background: var(--info-bg);

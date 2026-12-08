@@ -190,11 +190,11 @@ export interface ModelFit {
   lowest_missing_frequency_hz: number | null;
 }
 
-export interface BoundShare {
+export interface BoundFraction {
   parameter: string;
   bound: "min" | "max";
   value: number;
-  share: number;
+  fraction: number;
 }
 
 export interface ShearVelocityProfile {
@@ -206,10 +206,10 @@ export interface ShearVelocityProfile {
   spread_depths_m: number[];
   spread_low_shear_velocities_m_per_s: number[];
   spread_high_shear_velocities_m_per_s: number[];
-  shear_velocity_uncertainties: number[];
-  // Per `interface_depth_step_m` from the surface down: the share of the kept models placing a
+  relative_uncertainties: number[];
+  // Per `interface_depth_step_m` from the surface down: the fraction of the kept models placing a
   // layer boundary there.
-  interface_shares: number[];
+  interface_fractions: number[];
   interface_depth_step_m: number;
   max_depth_m: number;
   informed_depth_m: number | null;
@@ -257,14 +257,14 @@ export interface InversionCard extends Card {
   sampling: Sampling | null;
   acceptance_fractions: number[];
   /** When the data chose the layers: each move's acceptance and relative step, the chains'
-   * medians, and the share of the exchanges between tempered copies accepted. */
+   * medians, and the fraction of the exchanges between tempered copies accepted. */
   move_acceptance_fractions?: Record<string, number>;
   move_step_fractions?: Record<string, number>;
   exchange_fraction?: number | null;
   chain_sample_count: number;
   convergence: Convergence[];
   fits: ModelFit[];
-  bound_shares: BoundShare[];
+  bound_fractions: BoundFraction[];
   profile: ShearVelocityProfile | null;
   curve: FitCurve | null;
   figures: FigureName[];

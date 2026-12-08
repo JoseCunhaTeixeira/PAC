@@ -1,13 +1,13 @@
 import logging
+from typing import Annotated
 
-import numpy as np
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Body, HTTPException
 
 from masw.api.jobs import Job, job_manager
 from masw.io import petro_inversion as io
+from masw.io import silex_models
+from masw.io.silex_models import SilexModelEntry
 from masw.models.petro_inversion import PetroInversionRunConfig
-from sigpipe.figures.grounds import ROCK_PHYSICS_QUANTITIES
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
@@ -17,18 +17,26 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["petro_inversion"])
 
 
-class ShearModulusSectionOut(BaseModel):
-    """The shear modulus along the line in Pa (sigpipe's grid holds GPa): a cell outside a column
-    None."""
-
-    positions_m: list[float]
-    elevations_m: list[float]
-    shear_moduli_pa: list[list[float | None]]
+@router.get("/petro/models")
+def get_silex_models() -> list[SilexModelEntry]:
+    """The Silex models to invert with: those sigpipe bundles, then the site's own imported, each
+    with its card (what it was trained on)."""
+    return silex_models.list_models()
 
 
-@router.get("/petro_inversion/models")
-def get_silex_models() -> list[str]:
-    return io.list_silex_models()
+@router.post("/petro/models", status_code=201)
+def import_silex_model(
+    archive: Annotated[bytes, Body(media_type="application/zip")],
+) -> SilexModelEntry:
+    """A site's own Silex model, imported: the zip of its folder (network.keras, card.json and
+    vocabulary.json), checked by sigpipe (a 422 saying each problem) and copied into PAC's data
+    under its card's name (a 409 when a model has that name, bundled or imported)."""
+    try:
+        return silex_models.import_model(archive)
+    except silex_models.NameTaken as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/petro_inversion/run", status_code=202)
@@ -45,19 +53,8 @@ def get_petro_section(folder: str, lateral_smoothing: bool = False) -> PetroGrid
 
 
 @router.get("/petro_inversion/shear_modulus_section/{folder:path}")
-def get_shear_modulus_section(
-    folder: str, lateral_smoothing: bool = False
-) -> ShearModulusSectionOut:
-    section = _rock_physics(folder, "shear_modulus", lateral_smoothing)
-    # The values from the section's units to SI, NaN (a cell outside a column) as JSON's null.
-    pascals = section.values / ROCK_PHYSICS_QUANTITIES["shear_modulus"].scale
-    cells = pascals.astype(object)
-    cells[np.isnan(pascals)] = None
-    return ShearModulusSectionOut(
-        positions_m=section.positions_m.tolist(),
-        elevations_m=section.elevations_m.tolist(),
-        shear_moduli_pa=cells.tolist(),
-    )
+def get_shear_modulus_section(folder: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
+    return _rock_physics(folder, "shear_modulus_pa", lateral_smoothing)
 
 
 @router.get("/petro_inversion/shear_velocity_section/{folder:path}")

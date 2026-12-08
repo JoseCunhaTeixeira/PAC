@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, NoReturn
 
 import h5py
@@ -70,6 +71,7 @@ from sigpipe.applications.line.picking import (
 )
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
+from sigpipe.figures.grounds import ThinnedProfile, thinned_profile
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
@@ -95,7 +97,7 @@ from sigpipe.pipelines.steps.records import (
 )
 from sigpipe.running.tasks import Stopped
 
-from .synthetic import processing
+from .synthetic import BUNDLED_MODEL, ZIP, processing, silex_model_zip
 
 client = TestClient(app)
 
@@ -240,8 +242,12 @@ def run() -> str:
         "workers": 2,
     }
     assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
-    (model,) = client.get("/petro_inversion/models").json()
-    petro = {"folder": folder, "positions_m": [2.5, 5.5], "model_name": model, "workers": 2}
+    petro = {
+        "folder": folder,
+        "positions_m": [2.5, 5.5],
+        "model_name": BUNDLED_MODEL,
+        "workers": 2,
+    }
     assert _wait(client.post("/petro_inversion/run", json=petro).json())["state"] == "succeeded"
     return folder
 
@@ -459,11 +465,11 @@ def test_a_passive_window_stacks_every_record() -> None:
     assert not any("fk selection" in text for text in _texts(window))
     metrics = _measures(window)
     assert metrics["fk_segments"]["value"] == selection["segment_count"]
-    assert metrics["fk_kept"]["value"] == round(selection["kept_share"], 4)
+    assert metrics["fk_kept"]["value"] == round(selection["kept_fraction"], 4)
     # Against sigpipe's limits: the share kept; the stacked correlations measured as a record
     # is, from the virtual source, as the job saved them.
     limits = SignalLimits()
-    assert metrics["fk_kept"]["threshold"] == limits.min_fk_kept_share
+    assert metrics["fk_kept"]["threshold"] == limits.min_fk_kept_fraction
     assert metrics["fk_kept"]["of"] == "selection"
     snr_measure = metrics["snr_db"]
     assert snr_measure["of"] == "signal" and snr_measure["threshold"] == limits.min_snr_db
@@ -783,11 +789,13 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
     for key in keys:
         assert card[key] == measured[key], key
     assert card["figures"] == measured["figures"] and card["figures"]
-    from_report = ("interface_shares", "informed_depth_m")
+    from_report = ("interface_fractions", "informed_depth_m")
     assert {key: value for key, value in card["profile"].items() if key not in from_report} == {
         key: value for key, value in measured["profile"].items() if key not in from_report
     }
-    assert card["profile"]["interface_shares"] == [] and card["profile"]["informed_depth_m"] is None
+    assert (
+        card["profile"]["interface_fractions"] == [] and card["profile"]["informed_depth_m"] is None
+    )
     assert (
         card["measures"]
         == card["convergence"]
@@ -809,7 +817,7 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     # As an older inversion still is, once converted: measured without the interfaces its kept
     # models place; and as it was saved, without the band of its models' curves.
     measured = json.loads(saved)
-    measured["inversion"] |= {"interface_shares": []}
+    measured["inversion"] |= {"interface_fractions": []}
     older = json.dumps(measured)
     result = load_result(window)
     assert result is not None
@@ -825,7 +833,7 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
 
     # Visualization only reads: none of them shown, none made.
     profile = card["profile"]
-    assert profile["interface_shares"] == []
+    assert profile["interface_fractions"] == []
     assert (
         card["curve"]["spread_frequencies_hz"]
         == card["curve"]["spread_low_velocities_m_per_s"]
@@ -955,11 +963,11 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
         )
     )
     # Their relative uncertainty U at the same depths.
-    assert len(profile["shear_velocity_uncertainties"]) == len(depths_m)
-    assert all(one >= 0 for one in profile["shear_velocity_uncertainties"])
-    # Where they place interfaces, the share of them per 0.5 m from the surface down.
-    assert profile["interface_depth_step_m"] == 0.5 and profile["interface_shares"]
-    assert all(0 <= one <= 1 for one in profile["interface_shares"])
+    assert len(profile["relative_uncertainties"]) == len(depths_m)
+    assert all(one >= 0 for one in profile["relative_uncertainties"])
+    # Where they place interfaces, the fraction of them per 0.5 m from the surface down.
+    assert profile["interface_depth_step_m"] == 0.5 and profile["interface_fractions"]
+    assert all(0 <= one <= 1 for one in profile["interface_fractions"])
     assert profile["max_half_space_depth_m"] == 5.0 and profile["max_depth_m"] > 0
     curve = card["curve"]
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
@@ -1067,7 +1075,7 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
         "grid",
         "windows",
         "informed_elevations_m",
-        "interface_shares",
+        "interface_fractions",
         "shear_velocity_uncertainties",
     }
     assert set(answer["grid"]) == {
@@ -1084,7 +1092,7 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
         "ground_elevation_m",
         "max_depth_m",
         "informed_depth_m",
-        "interface_shares",
+        "interface_fractions",
     }
 
 
@@ -1099,9 +1107,11 @@ def test_the_soil_sections_answer_with_sigpipes_grids(run: str) -> None:
     assert RockPhysicsGrid.model_validate(shear_velocities.json()) == get_rock_physics_section(
         run, "shear_velocity_m_per_s"
     )
-    # The shear moduli in pascals, the grid holds GPa: PAC's own answer, until sigpipe's grid
-    # holds SI units.
-    assert set(shear_moduli.json()) == {"positions_m", "elevations_m", "shear_moduli_pa"}
+    # The shear moduli in pascals, as the grid holds them.
+    assert shear_moduli.status_code == 200
+    assert RockPhysicsGrid.model_validate(shear_moduli.json()) == get_rock_physics_section(
+        run, "shear_modulus_pa"
+    )
     assert client.get(f"/petro_inversion/vs_section/{run}").status_code == 404
 
 
@@ -1115,13 +1125,27 @@ def test_the_profile_names_its_shear_velocities(run: str) -> None:
         "spread_depths_m",
         "spread_low_shear_velocities_m_per_s",
         "spread_high_shear_velocities_m_per_s",
-        "shear_velocity_uncertainties",
-        "interface_shares",
+        "relative_uncertainties",
+        "interface_fractions",
         "interface_depth_step_m",
         "max_depth_m",
         "informed_depth_m",
         "max_half_space_depth_m",
     }
+
+
+def test_the_profile_is_sigpipes_thinned_profile(run: str) -> None:
+    profile = client.get(f"/quality/inversion/card/{run}/2.5").json()["profile"]
+    result = load_result(OUTPUT_DIR / run / "xmid_2.50")
+    assert result is not None
+
+    thinned = thinned_profile(result.model("ensemble"), result.shear_velocity_spread)
+
+    # The layers and the kept models' spread, thinned as sigpipe thins them, as sigpipe's object.
+    answered = ThinnedProfile.model_validate(
+        {name: profile[name] for name in ThinnedProfile.model_fields}
+    )
+    assert answered == thinned and answered.top_depths_m[0] == 0
 
 
 def _result_before(run: str, suffix: str) -> str:
@@ -1181,16 +1205,15 @@ def test_measuring_a_run_from_before_names_upgrade_runs(run: str) -> None:
 def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> None:
     overview = client.get(f"/quality/petro/overview/{run}").json()
 
-    (model,) = client.get("/petro_inversion/models").json()
-    assert overview["summary"].startswith(f"3 windows · soil model {model} · ")
+    assert overview["summary"].startswith(f"3 windows · soil model {BUNDLED_MODEL} · ")
     cells = {one["x_m"]: one for one in overview["cells"]}
     assert cells[8.5]["status"] == "none" and cells[2.5]["value"] > 0
 
     card = client.get(f"/quality/petro/card/{run}/2.5").json()
     (setting,) = card["settings"]
-    assert setting["value"] == model and setting["detail"].startswith("trained on ")
+    assert setting["value"] == BUNDLED_MODEL and setting["detail"].startswith("trained on ")
     assert setting["origin"] == "you"
-    assert card["model"] == model and card["fit"]["model"] == "petro"
+    assert card["model"] == BUNDLED_MODEL and card["fit"]["model"] == "petro"
     column = card["column"]
     assert (
         len(column["soils"]) == len(column["thicknesses_m"]) == len(column["coordination_numbers"])
@@ -1464,13 +1487,38 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
 
 def test_the_runs_jobs_leave_its_line_saved(run: str) -> None:
     run_folder = OUTPUT_DIR / run
-    (model,) = client.get("/petro_inversion/models").json()
 
     # Each of the line's products saved, made of its windows as they are.
     assert unsaved(run_folder) == ()
     assert all((run_folder / kind.FILE).exists() for kind in PRODUCTS)
     comparison = load_product(run_folder, PetroComparison)
-    assert comparison is not None and comparison.silex_model == model
+    assert comparison is not None and comparison.card is not None
+    assert comparison.card.name == BUNDLED_MODEL
+
+
+def test_a_run_inverted_with_an_imported_model_names_it_and_is_measured_with_it(
+    run: str, imported_models: Path
+) -> None:
+    folder = _copy(run, "imported-model")
+    assert client.post("/petro/models", content=silex_model_zip("site_a"), headers=ZIP).is_success
+    config = {"folder": folder, "positions_m": [2.5], "model_name": "site_a", "workers": 1}
+
+    job = _wait(client.post("/petro_inversion/run", json=config).json())
+
+    # The line saved with the imported model's card, its name on the page.
+    assert job["state"] == "succeeded" and job["errors"] == []
+    comparison = load_product(OUTPUT_DIR / folder, PetroComparison)
+    assert comparison is not None and comparison.card is not None
+    assert comparison.card.name == "site_a"
+    summary = client.get(f"/quality/petro/overview/{folder}").json()["summary"]
+    assert summary.startswith("3 windows · soil model site_a · ")
+    card = client.get(f"/quality/petro/card/{folder}/2.5").json()
+    assert card["model"] == "site_a" and card["settings"][0]["value"] == "site_a"
+    # Measured again with it, the model the run's configuration names; without it, saying so.
+    assert _wait(client.post(f"/quality/measure/{folder}").json())["state"] == "succeeded"
+    shutil.rmtree(imported_models / "site_a")
+    failed = _wait(client.post(f"/quality/measure/{folder}").json())
+    assert failed["state"] == "failed" and "Unknown Silex model 'site_a'" in failed["error"]
 
 
 @pytest.mark.parametrize("petro", [False, True], ids=["seismic", "petrophysical"])
@@ -1487,11 +1535,10 @@ def test_a_stopped_job_leaves_the_line_made_of_the_window_that_finished(
 
     with pytest.raises(Stopped):
         if petro:
-            (model,) = client.get("/petro_inversion/models").json()
             config = {
                 "folder": folder,
                 "positions_m": [2.5, 5.5],
-                "model_name": model,
+                "model_name": BUNDLED_MODEL,
                 "workers": 1,
             }
             run_petro_inversion(PetroInversionRunConfig.model_validate(config), on_progress, stop)

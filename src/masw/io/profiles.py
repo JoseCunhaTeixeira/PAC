@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from masw.io.paths import INPUT_DIR
 from sigpipe.io.profile_folder import profile_folder, read_profile
+from sigpipe.objects.acquisition.profile import Profile
 
 type PositionXZ = tuple[float, float]
 
@@ -28,11 +29,33 @@ class Acquisition(BaseModel):
     modes: list[str]
 
 
+# What a profile's folder holds, each file by its name, size and modification time.
+type Listing = tuple[tuple[str, int, int], ...]
+# Each profile's folder, with what it held when sigpipe read it.
+_PROFILES: dict[Path, tuple[Listing, Profile]] = {}
+
+
+def load_profile(folder_name: str) -> tuple[Path, Profile]:
+    """Profile `folder_name`, its folder and what sigpipe reads of it; raises sigpipe's
+    ProfileError (a ValueError) when it is unknown or malformed. sigpipe reads the header of each
+    record (a second for a hundred), and a computing page asks for the profile at every record it
+    previews: read again only when the folder's files change."""
+    folder = profile_folder(INPUT_DIR, folder_name)
+    listing: Listing = tuple(
+        (entry.name, stat.st_size, stat.st_mtime_ns)
+        for entry in sorted(folder.iterdir())
+        for stat in (entry.stat(),)
+    )
+    held = _PROFILES.get(folder)
+    if held is None or held[0] != listing:
+        held = _PROFILES[folder] = (listing, read_profile(folder))
+    return folder, held[1]
+
+
 def load_acquisition(folder_name: str) -> Acquisition:
     """Profile `folder_name`; raises sigpipe's ProfileError (a ValueError) when it is unknown or
     malformed."""
-    folder = profile_folder(INPUT_DIR, folder_name)
-    profile = read_profile(folder)
+    folder, profile = load_profile(folder_name)
     return Acquisition(
         folder_path=folder,
         files=[record.name for record in profile.records],

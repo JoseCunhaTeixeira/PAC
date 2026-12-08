@@ -8,12 +8,6 @@ import { LineGather, type GatherData, type MuteOverlay } from "./viz/LineGather"
 // trace at its receiver along the line, the shot a star above it), what the muting and the
 // trigger's shift remove veiled. The wheel zooms; a drag does what the preview's tools say.
 
-interface RawGather {
-  time_step_s: number;
-  sample_count: number;
-  traces: number[][];
-}
-
 export function MuteGather({
   acquisition,
   muting,
@@ -35,7 +29,7 @@ export function MuteGather({
 
   const [internalFile, setInternalFile] = useState(acquisition.files[0] ?? "");
   const file = fileProp ?? internalFile;
-  const [raw, setRaw] = useState<RawGather | null>(null);
+  const [data, setData] = useState<GatherData | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The zoom along the line, back to the whole record with another shot.
   const [zoomed, setZoomed] = useState<{ file: string; x: Range | null }>({ file, x: null });
@@ -59,23 +53,11 @@ export function MuteGather({
         }
         return res.json();
       })
-      .then((data: RawGather) => setRaw(data))
+      .then((gather: GatherData) => setData(gather))
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   }, [file, folder, norm]);
 
   const index = acquisition.files.indexOf(file);
-  const data = useMemo((): GatherData | null => {
-    if (!raw) return null;
-    // At most about 1200 samples a trace: the plot shows no more.
-    const stride = Math.max(1, Math.ceil(raw.sample_count / 1200));
-    return {
-      positions_m: acquisition.receiver_positions_m.map((position) => position[0]),
-      source_position_m: acquisition.kind === "active" ? (acquisition.source_positions_m[index]?.[0] ?? null) : null,
-      time_step_s: raw.time_step_s * stride,
-      traces: raw.traces.map((trace) => trace.filter((_, i) => i % stride === 0)),
-      excluded: [],
-    };
-  }, [raw, acquisition, index]);
 
   // Each trace's offset along the ground (x, z), as sigpipe measures it: on a slope, longer than
   // the horizontal distance.
@@ -83,9 +65,11 @@ export function MuteGather({
   // bound left empty is none.
   const shift = trigger !== null && Number.isFinite(trigger) ? trigger : (acquisition.trigger_times_s?.[index] ?? 0);
   const mute = useMemo((): MuteOverlay | undefined => {
-    if ((!muting && shift === 0) || !raw) return undefined;
+    if ((!muting && shift === 0) || !data) return undefined;
     const source = acquisition.source_positions_m[index] ?? [0, 0];
-    const durationS = (raw.sample_count - 1) * raw.time_step_s;
+    // The record's own: its duration, and its sample (the muting's pulse and taper, in samples).
+    const durationS = acquisition.durations_s[index];
+    const sampleS = 1 / acquisition.sampling_frequencies_hz[index];
     const given = (value: number | null | undefined, none: number) =>
       value !== null && value !== undefined && Number.isFinite(value) ? value : none;
     return {
@@ -94,11 +78,11 @@ export function MuteGather({
       maxTimeS: Math.min(given(muting?.max_time_s, durationS), durationS - Math.max(0, shift)),
       minVelocityMPerS: given(muting?.min_velocity_m_per_s, 0),
       maxVelocityMPerS: given(muting?.max_velocity_m_per_s, 0),
-      pulseDurationS: given(muting?.pulse_duration_s, raw.time_step_s),
-      taperDurationS: given(muting?.taper_sample_count, 0) * raw.time_step_s,
+      pulseDurationS: given(muting?.pulse_duration_s, sampleS),
+      taperDurationS: given(muting?.taper_sample_count, 0) * sampleS,
       shift,
     };
-  }, [muting, shift, raw, acquisition, index]);
+  }, [muting, shift, data, acquisition, index]);
 
   const extent = useMemo((): Range => {
     const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m != null ? [data.source_position_m] : [])];

@@ -64,7 +64,7 @@ const METRICS: Record<string, [string, string]> = {
   ],
   background: ["Background level", "The image away from its ridge, against the ridge's peak\n0 when clean, 1 as strong as the ridge"],
   stripes: ["Background stripes", "How much that level jumps from a frequency to the next\n0 when even"],
-  band_share_of_usable: [
+  band_fraction_of_usable: [
     "Coherent band / usable band",
     "The coherent band's width over the records' usable band, within the image's frequencies",
   ],
@@ -76,11 +76,11 @@ const METRICS: Record<string, [string, string]> = {
   sharpness: ["Sharpness", "How narrow the ridge is, against a plane wave's through the window\n1 when as narrow"],
   prominence: ["Prominence", "How much the ridge stands over the rest of its frequency, against a plane wave's"],
   on_data: ["Points on the ridge's top", "The share of the picked points at their frequency's brightest value, within 10 %"],
-  constant_wavelength: [
+  constant_wavelength_fraction: [
     "Points at constant wavelength",
     "The share of the points where velocity grows like frequency\nA wavelength set by the window, not by the ground",
   ],
-  n_points: ["Points picked", "The points of the pick kept on its ridge"],
+  point_count: ["Points picked", "The points of the pick kept on its ridge"],
   aliased_points: [
     "Points in the aliasing zone",
     "The share of the curve's points at wavelengths under twice the receiver spacing",
@@ -92,7 +92,7 @@ const METRICS: Record<string, [string, string]> = {
   curve_points: ["Points of the curve", "The pick resampled by wavelength: what the inversion fits"],
   wavelength_ratio: ["Longest / shortest wavelength", "How wide a range of wavelengths the curve spans"],
   max_jump: ["Largest step", "The largest velocity step from a point to the next, relative\nA jump to another mode"],
-  air_wave_share: ["Points at the air wave's speed", "The share of the points near 340 m/s: the air wave, not the ground"],
+  air_wave_fraction: ["Points at the air wave's speed", "The share of the points near 340 m/s: the air wave, not the ground"],
   trend: ["Normal dispersion", "The rank correlation of velocity with wavelength\nAbove 0 when velocity grows with wavelength"],
   uncertainty: ["Median uncertainty", "The points' velocity uncertainty over their velocity, the median"],
   near_offset_m: [
@@ -114,7 +114,7 @@ const METRICS: Record<string, [string, string]> = {
     "Lag-1 autocorrelation",
     "How much each sample repeats the one before it, the most over the depths watched",
   ],
-  samples_per_chain: ["Samples per chain", "The models each chain keeps after its burn-in"],
+  sample_count_per_chain: ["Samples per chain", "The models each chain keeps after its burn-in"],
   at_bound: [
     "Samples at a bound",
     "The share of a parameter's samples at the edge of its allowed range, the most over the parameters",
@@ -178,19 +178,19 @@ export function metricTip(name: string): string {
   return metricWords(name)[1];
 }
 
-// Shares shown as percentages; a boolean metric (1 or 0) as yes or no.
-const SHARES = new Set([
+// Fractions shown as percentages; a boolean metric (1 or 0) as yes or no.
+const FRACTIONS = new Set([
   "coherent_columns",
   "ridge_at_vmin",
   "ridge_at_vmax",
   "competing_ridges",
-  "band_share_of_usable",
+  "band_fraction_of_usable",
   "fk_kept",
   "on_data",
-  "constant_wavelength",
+  "constant_wavelength_fraction",
   "aliased_points",
   "beyond_reach_points",
-  "air_wave_share",
+  "air_wave_fraction",
   "uncertainty",
   "at_bound",
   "acceptance",
@@ -229,9 +229,9 @@ export function measured(metric: Measure): boolean {
 export function metricValue(metric: Measure, value: number | null = metric.value): string {
   if (value == null) return WHOLE.has(metric.name) ? "the whole model" : "not measured";
   if (BOOLEANS.has(metric.name)) return value ? "yes" : "no";
-  // A share in whole percents; a small one to two significant digits, never 0 when some are
+  // A fraction in whole percents; a small one to two significant digits, never 0 when some are
   // (the fk selection's 1 segment of 2736: 0.04 %).
-  if (SHARES.has(metric.name) && metric.unit === "")
+  if (FRACTIONS.has(metric.name) && metric.unit === "")
     return value > 0 && value < 0.1 ? `${num(100 * value, 2)} %` : pct(value);
   if (metric.unit === "s") return `${num(value * 1000)} ms`;
   return metric.unit ? `${num(value)} ${metric.unit}` : num(value);

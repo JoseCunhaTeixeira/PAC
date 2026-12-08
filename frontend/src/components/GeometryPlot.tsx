@@ -45,8 +45,8 @@ interface WindowSummary {
 type Hit = { row: "shot" | "receiver" | "window"; index: number };
 
 // The lanes, symbols and axis every line plot shares (lineDraw.ts): Visualization's alike.
-const ML = LANE.left;
-const MR = LANE.right;
+const MARGIN_LEFT_PX = LANE.left;
+const MARGIN_RIGHT_PX = LANE.right;
 const SHOT_Y = LANE.shotY;
 const WINDOW_Y = LANE.windowY;
 const ELEVATION_TOP = LANE_BOTTOM + ELEVATION.gap;
@@ -79,7 +79,7 @@ export function GeometryPlot({
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const width = Math.max(360, Math.floor(containerWidth || 900));
-  const plotW = width - ML - MR;
+  const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
 
   // Read via a ref: a parent often passes a fresh inline callback, which would otherwise
   // retrigger the debounced fetch below on every render.
@@ -147,7 +147,7 @@ export function GeometryPlot({
   // The line's extent as every page's (lineDraw's), so that a window is as wide here as there.
   const extent = useMemo((): Range => lineSpan([...receiverPositionsM, ...shots.map((shot) => shot.positionM)]), [receiverPositionsM, shots]);
   const full = useMemo(() => ({ x: extent, y: [0, 1] as Range }), [extent]);
-  const plots: PlotRect[] = [{ left: ML, top: 0, width: plotW, height: axisTop - lift, xAxis: LANE.axisH }];
+  const plots: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: 0, width: plotW, height: axisTop - lift, xAxis: LANE.axisH }];
   const zoom = useZoom({
     extent: full,
     plots,
@@ -160,14 +160,14 @@ export function GeometryPlot({
     canvas: canvasRef,
   });
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
-  const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
+  const xOf = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
   // Symbols sized to their spacing on screen, as in Visualization.
   const { starR, triangleR } = symbolSizes(shots.map((shot) => shot.positionM), receiverPositionsM, [viewMinPositionM, viewMaxPositionM], plotW);
 
   // What is under the pointer: a shot, a receiver or a window, by lane; under the windows, the
   // nearest window too.
   function hitAt(px: number, py: number): Hit | null {
-    if (px < ML - 6 || px > ML + plotW + 6) return null;
+    if (px < MARGIN_LEFT_PX - 6 || px > MARGIN_LEFT_PX + plotW + 6) return null;
     const nearest = (positionsM: number[], tolerance: number) => {
       let best = -1;
       let distance = tolerance;
@@ -246,13 +246,13 @@ export function GeometryPlot({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.translate(0, -lift);
-    const px = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
+    const px = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
     drawLaneLabels(ctx, axes.tick, showSources);
     if (relief) drawElevation(ctx, relief, ELEVATION_TOP, [viewMinPositionM, viewMaxPositionM], plotW, { tick: axes.tick, ground: palette.muted });
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ML, lift, plotW, height);
+    ctx.rect(MARGIN_LEFT_PX, lift, plotW, height);
     ctx.clip();
 
     // The window under the pointer: a band down every lane over its receivers, and the

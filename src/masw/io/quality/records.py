@@ -7,7 +7,6 @@ the selected record's card."""
 
 from pathlib import Path
 
-import numpy as np
 from pydantic import BaseModel, ConfigDict
 
 from masw.io.quality.files import NeedsMeasuring, folder_path, line_geometry, read_manifest
@@ -30,12 +29,11 @@ from masw.io.quality.view import (
 )
 from sigpipe.applications.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
 from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.figures.records import GATHER_SAMPLES, gather_view
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.measures.report import SignalReport, report_path, reported
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
-
-GATHER_SAMPLES = 1_200  # the most samples a trace keeps for the wiggle plot
 
 
 class RecordCard(Card):
@@ -129,8 +127,8 @@ class RecordGather(BaseModel):
 
 
 def record_gather(folder: str, name: str, norm: str = "trace") -> RecordGather:
-    """Record `name` preprocessed, every trace at most GATHER_SAMPLES samples (kept one in
-    several: the display does not need the rest), normalized by trace or over the record."""
+    """Record `name` preprocessed, as sigpipe's gather view shows it (gather_of), normalized by
+    trace or over the record."""
     run_folder = folder_path(folder)
     manifest = _manifest(run_folder, folder)
     record = next((one for one in manifest.records if one.name == name), None)
@@ -156,28 +154,16 @@ def gather_of(
     with_source: bool = True,
     excluded: tuple[int, ...] = (),
 ) -> RecordGather:
-    """`stream` as the wiggle plot takes it, the whole of it: every trace at most GATHER_SAMPLES
-    samples (kept one in several: the display does not need the rest), normalized by trace or
-    over the gather; its source's position when `with_source`."""
-    amplitudes = np.nan_to_num(np.asarray(stream.amplitudes, dtype=float))
-    stride = max(1, -(-amplitudes.shape[1] // GATHER_SAMPLES))
-    kept = amplitudes[:, ::stride]
-    scale = (
-        np.abs(kept).max(axis=1, keepdims=True)
-        if norm == "trace"
-        else np.full((kept.shape[0], 1), np.abs(kept).max())
-    )
-    kept = kept / np.where(scale > 0, scale, 1.0)
-    source = stream.acquisition.source
-    times_s = stream.times_s
+    """`stream` as the wiggle plot takes it, the whole of it: sigpipe's gather view (every trace
+    at most GATHER_SAMPLES samples, normalized by trace or over the gather), its values rounded for
+    the answer; its source's position when `with_source`."""
+    view = gather_view(stream, GATHER_SAMPLES, per_trace=norm == "trace")
     return RecordGather(
         name=name,
-        positions_m=tuple(
-            round(float(receiver.x_m), 3) for receiver in stream.acquisition.receivers
-        ),
-        source_position_m=round(float(source.x_m), 3) if with_source else None,
-        time_step_s=float(times_s[1] - times_s[0]) * stride,
-        traces=tuple(tuple(round(float(value), 2) for value in trace) for trace in kept),
+        positions_m=tuple(round(receiver.x_m, 3) for receiver in view.acquisition.receivers),
+        source_position_m=round(view.acquisition.source.x_m, 3) if with_source else None,
+        time_step_s=1 / view.sampling_frequency_hz,
+        traces=tuple(tuple(round(float(value), 2) for value in trace) for trace in view.amplitudes),
         excluded=excluded,
     )
 

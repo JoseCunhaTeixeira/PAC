@@ -58,21 +58,21 @@ function coordinationNumberColors(values: number[]): Record<number, string> {
   return out;
 }
 
-const ML = 60, MR = 130, MT = 16, MB = 40, PANEL_GAP = 40, LEGEND_ITEM_H = 18;
+const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 130, MARGIN_TOP_PX = 16, MARGIN_BOTTOM_PX = 40, PANEL_GAP = 40, LEGEND_ITEM_H = 18;
 const PLOT_H = 170;
 const BASE_W = 830; // the drawing's width until its card is measured
 const FONT = CANVAS_FONT;
-const TOTAL_H = MT + 2 * PLOT_H + PANEL_GAP + MB;
+const TOTAL_H = MARGIN_TOP_PX + 2 * PLOT_H + PANEL_GAP + MARGIN_BOTTOM_PX;
 // The two panels share their axes: a zoom in one zooms both. Each has its
 // elevation ticks on the left; the position ticks are under the lower one only.
 function panels(plotW: number): PlotRect[] {
   return [0, 1].map((i) => ({
-    left: ML,
-    top: MT + i * (PLOT_H + PANEL_GAP),
+    left: MARGIN_LEFT_PX,
+    top: MARGIN_TOP_PX + i * (PLOT_H + PANEL_GAP),
     width: plotW,
     height: PLOT_H,
-    xAxis: i === 1 ? MB : 0,
-    yAxis: ML,
+    xAxis: i === 1 ? MARGIN_BOTTOM_PX : 0,
+    yAxis: MARGIN_LEFT_PX,
   }));
 }
 
@@ -97,7 +97,7 @@ export function PetroSectionCanvas({
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   // As wide as its card, the text at its own size.
   const TOTAL_W = Math.max(480, Math.round(containerWidth || BASE_W));
-  const PLOT_W = TOTAL_W - ML - MR;
+  const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const PANELS = panels(PLOT_W);
   const scale = 1;
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);
@@ -131,11 +131,11 @@ export function PetroSectionCanvas({
 
   const hover = useMemo(() => {
     if (!hoverPos) return null;
-    if (hoverPos.x < ML || hoverPos.x > ML + PLOT_W) return null;
+    if (hoverPos.x < MARGIN_LEFT_PX || hoverPos.x > MARGIN_LEFT_PX + PLOT_W) return null;
 
     const { positions_m: positionsM, elevations_m: elevationsM } = section;
 
-    const top1 = MT;
+    const top1 = MARGIN_TOP_PX;
     const top2 = top1 + PLOT_H + PANEL_GAP;
 
     let panel: "soil" | "n";
@@ -150,7 +150,7 @@ export function PetroSectionCanvas({
       return null;
     }
 
-    const positionM = viewMinPositionM + ((hoverPos.x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
+    const positionM = viewMinPositionM + ((hoverPos.x - MARGIN_LEFT_PX) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
     const elevationM = viewMaxElevationM - ((hoverPos.y - top) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
 
     const positionIndex = nearestIndex(positionsM, positionM);
@@ -196,7 +196,7 @@ export function PetroSectionCanvas({
 
     const minPositionM = positionsM[0];
     const maxPositionM = positionsM[positionCount - 1];
-    const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
+    const xOf = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
 
     const cellEdges: number[] = new Array(positionCount + 1);
     cellEdges[0] = minPositionM;
@@ -217,7 +217,7 @@ export function PetroSectionCanvas({
       const yBottom = yOf(maxElevationM - (endRow / elevationCount) * elevationSpanM);
       ctx!.save();
       ctx!.beginPath();
-      ctx!.rect(ML, top, PLOT_W, PLOT_H);
+      ctx!.rect(MARGIN_LEFT_PX, top, PLOT_W, PLOT_H);
       ctx!.clip();
       ctx!.imageSmoothingEnabled = false;
       for (let i = 0; i < positionCount; i++) {
@@ -251,7 +251,7 @@ export function PetroSectionCanvas({
 
       ctx!.strokeStyle = palette.axis;
       ctx!.lineWidth = 1;
-      ctx!.strokeRect(ML, top, PLOT_W, PLOT_H);
+      ctx!.strokeRect(MARGIN_LEFT_PX, top, PLOT_W, PLOT_H);
 
       ctx!.fillStyle = palette.tick;
       ctx!.textAlign = "right";
@@ -261,10 +261,10 @@ export function PetroSectionCanvas({
       for (const elevationM of evenTicks(viewMinElevationM, viewMaxElevationM, elevationTickCount)) {
         const py = yOf(elevationM);
         ctx!.beginPath();
-        ctx!.moveTo(ML - 4, py);
-        ctx!.lineTo(ML, py);
+        ctx!.moveTo(MARGIN_LEFT_PX - 4, py);
+        ctx!.lineTo(MARGIN_LEFT_PX, py);
         ctx!.stroke();
-        ctx!.fillText(elevationM.toFixed(elevationDecimals), ML - 7, py);
+        ctx!.fillText(elevationM.toFixed(elevationDecimals), MARGIN_LEFT_PX - 7, py);
       }
 
       ctx!.save();
@@ -286,7 +286,7 @@ export function PetroSectionCanvas({
     function drawWaterTable({ yOf, top }: { yOf: (elevationM: number) => number; top: number }) {
       ctx!.save();
       ctx!.beginPath();
-      ctx!.rect(ML, top, PLOT_W, PLOT_H);
+      ctx!.rect(MARGIN_LEFT_PX, top, PLOT_W, PLOT_H);
       ctx!.clip();
       ctx!.strokeStyle = "darkblue";
       ctx!.lineWidth = 1.5;
@@ -304,7 +304,7 @@ export function PetroSectionCanvas({
     }
 
     function drawWaterTableLegend(top: number, afterCount: number) {
-      const legendX = ML + PLOT_W + 16;
+      const legendX = MARGIN_LEFT_PX + PLOT_W + 16;
       const y = top + 8 + afterCount * LEGEND_ITEM_H;
       ctx!.save();
       ctx!.strokeStyle = "darkblue";
@@ -321,7 +321,7 @@ export function PetroSectionCanvas({
       ctx!.fillText("Water table", legendX + 18, y);
     }
 
-    const top1 = MT;
+    const top1 = MARGIN_TOP_PX;
     const top2 = top1 + PLOT_H + PANEL_GAP;
 
     drawWaterTable(drawCategoricalPanel(top1, soilNames, (s) => SOIL_COLORS[s] ?? "#999999"));
@@ -347,11 +347,11 @@ export function PetroSectionCanvas({
     ctx.fillStyle = palette.title;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText("Position (m)", ML + PLOT_W / 2, TOTAL_H - 4);
+    ctx.fillText("Position (m)", MARGIN_LEFT_PX + PLOT_W / 2, TOTAL_H - 4);
 
     // Categorical legends: swatch + label, stacked vertically.
     function drawLegend(top: number, items: { color: string; label: string }[]) {
-      const legendX = ML + PLOT_W + 16;
+      const legendX = MARGIN_LEFT_PX + PLOT_W + 16;
       ctx!.textAlign = "left";
       ctx!.textBaseline = "middle";
       items.forEach((item, i) => {
@@ -390,7 +390,7 @@ export function PetroSectionCanvas({
         );
         if (!inside) return;
         const positionsM = section.positions_m;
-        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
+        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - MARGIN_LEFT_PX) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
       }),
     zoom.onMouseDown,
   );

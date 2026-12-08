@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API } from "./api";
 import { ArrowRightIcon, CpuIcon, OutcropIcon } from "./components/icons";
@@ -22,7 +22,7 @@ import {
   useStageStates,
   xmidKey,
 } from "./components/railStates";
-import { num } from "./components/viz/format";
+import { num, range } from "./components/viz/format";
 import { WorkersField } from "./components/computing";
 import { RunPanel } from "./components/RunPanel";
 import { runningJob } from "./components/jobs";
@@ -30,8 +30,23 @@ import { useStoredState } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
 import { modeName, WAVE_TYPE } from "./components/modes";
 
-// Petrophysical inversion: the fundamental mode's curves, a Silex model, then the run. Its
-// results are read in Visualization.
+// Petrophysical inversion: the fundamental mode's curves, a Silex model (sigpipe's, or a site's
+// own, imported), then the run. Its results are read in Visualization.
+
+/** sigpipe's SilexCard: what a Silex model was trained on (the fields the page shows). */
+interface SilexCard {
+  name: string;
+  min_frequency_hz: number;
+  max_frequency_hz: number;
+  min_velocity_m_per_s: number;
+  max_velocity_m_per_s: number;
+}
+
+/** A Silex model to invert with: where it comes from, and its card, which names it. */
+interface SilexModel {
+  source: "bundled" | "imported";
+  card: SilexCard;
+}
 
 // A value, or how to change the previous one.
 type Update<T> = T | ((previous: T) => T);
@@ -82,8 +97,12 @@ export default function PetroInversionPage() {
           .filter((xmidM) => next[xmidM]),
       };
     });
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<SilexModel[]>([]);
   const [modelName, setModelName] = useStoredState("pac.petro.model", "");
+  // A site's model on its way in: its zip chosen, sent, checked; what the check refused of it.
+  const modelFile = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const [workerCount, setWorkerCount] = useStoredState("pac.petro.workers", 1);
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
   const [error, setError] = useState<string | null>(null);
@@ -102,18 +121,44 @@ export default function PetroInversionPage() {
   const cpuCount = navigator.hardwareConcurrency || 1;
 
   useEffect(() => {
-    fetch(`${API}/petro_inversion/models`)
-      .then((res) => json<string[]>(res))
+    fetch(`${API}/petro/models`)
+      .then((res) => json<SilexModel[]>(res))
       .then((data) => {
         setModels(data);
-        setModelName(
-          (current) => current || (data.length === 1 ? data[0] : ""),
+        // The model kept from before while it is still listed, else the only one there is.
+        setModelName((current) =>
+          data.some((model) => model.card.name === current)
+            ? current
+            : data.length === 1
+              ? data[0].card.name
+              : "",
         );
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
       );
   }, [setModelName]);
+
+  // Sends the zip of a model's folder: sigpipe checks it, PAC keeps it and lists it, and it is
+  // the model chosen; or the check says what is wrong with it.
+  const importModel = (zip: File) => {
+    setImporting(true);
+    setImportError(null);
+    fetch(`${API}/petro/models`, {
+      method: "POST",
+      headers: { "Content-Type": "application/zip" },
+      body: zip,
+    })
+      .then((res) => json<SilexModel>(res))
+      .then((model) => {
+        setModels((current) => [...current, model]);
+        setModelName(model.card.name);
+      })
+      .catch((err) =>
+        setImportError(err instanceof Error ? err.message : String(err)),
+      )
+      .finally(() => setImporting(false));
+  };
 
   const refresh = useCallback((folderName: string) => {
     Promise.resolve().then(() => setLoadingPicks(true));
@@ -179,6 +224,7 @@ export default function PetroInversionPage() {
     model_name: modelName,
     workers: workerCount,
   };
+  const chosenModel = models.find((model) => model.card.name === modelName);
   const missing: string[] = [];
   if (!modelName) missing.push("a Silex model");
   if (selectedXmidsM.length === 0) missing.push("a window");
@@ -260,26 +306,61 @@ export default function PetroInversionPage() {
             <Card
               step={2}
               title="Silex model"
-              hint="The deep-learning model."
+              hint="The deep-learning model: sigpipe's, or your site's own, imported as a zip of its folder (network.keras, card.json and vocabulary.json)."
             >
-              {models.length === 0 ? (
-                <Callout tone="warn">No Silex model found.</Callout>
-              ) : (
-                <div style={{ maxWidth: 360 }}>
-                  <SelectField
-                    value={modelName}
-                    onChange={setModelName}
-                    icon={<CpuIcon size={15} />}
-                    hint="Each model is trained for one site: every new site needs its own training and model."
-                  >
-                    <option value="">Choose a model…</option>
-                    {models.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
+              <div className="field-with-action">
+                {models.length === 0 ? (
+                  <Callout tone="warn">No Silex model found.</Callout>
+                ) : (
+                  <div style={{ maxWidth: 360, flex: 1 }}>
+                    <SelectField
+                      value={modelName}
+                      onChange={setModelName}
+                      icon={<CpuIcon size={15} />}
+                      hint="Each model is trained for one site: every new site needs its own training and model."
+                    >
+                      <option value="">Choose a model…</option>
+                      {models.map(({ card }) => (
+                        <option key={card.name} value={card.name}>
+                          {card.name}
+                        </option>
+                      ))}
+                    </SelectField>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={importing}
+                  data-tip={"A site's own Silex model\nThe zip of its folder: network.keras, card.json and vocabulary.json\nsigpipe checks it; PAC keeps it with its data, under its card's name"}
+                  onClick={() => modelFile.current?.click()}
+                >
+                  {importing ? "Importing…" : "Import a model"}
+                </button>
+                <input
+                  ref={modelFile}
+                  type="file"
+                  accept=".zip,application/zip"
+                  hidden
+                  onChange={(event) => {
+                    const zip = event.target.files?.[0];
+                    // The same file chosen again is a change too.
+                    event.target.value = "";
+                    if (zip) importModel(zip);
+                  }}
+                />
+              </div>
+              {chosenModel && (
+                <p className="muted">
+                  Trained on {range([chosenModel.card.min_frequency_hz, chosenModel.card.max_frequency_hz], "Hz")} ·{" "}
+                  {range([chosenModel.card.min_velocity_m_per_s, chosenModel.card.max_velocity_m_per_s], "m/s")}
+                  {chosenModel.source === "imported" && " · imported"}
+                </p>
+              )}
+              {importError && (
+                <Callout tone="error" title="This model was not imported">
+                  <span style={{ whiteSpace: "pre-line" }}>{importError}</span>
+                </Callout>
               )}
             </Card>
           </fieldset>

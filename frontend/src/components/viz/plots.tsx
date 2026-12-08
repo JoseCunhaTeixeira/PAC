@@ -85,13 +85,13 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
     },
   ];
   // Their relative uncertainty U, in percents.
-  const uncertaintyPercents = profile.shear_velocity_uncertainties.map((uncertainty) => 100 * uncertainty);
+  const uncertaintyPercents = profile.relative_uncertainties.map((uncertainty) => 100 * uncertainty);
   const uncertain = depthsM.map((depthM, i): [number, number] => [uncertaintyPercents[i], depthM]);
   const maxUncertaintyPercent = Math.max(10, ...uncertaintyPercents);
   const unlabelled = refs.map((ref) => ({ ...ref, label: "" }));
   const uncertaintyColour = palette.uncertainty;
-  // Where they place layer boundaries: the share of them per interface_depth_step_m, as steps.
-  const interfacePercents = profile.interface_shares.map((share) => 100 * share);
+  // Where they place layer boundaries: the fraction of them per interface_depth_step_m, as steps.
+  const interfacePercents = profile.interface_fractions.map((fraction) => 100 * fraction);
   const boundaries = interfacePercents.flatMap((percent, k): [number, number][] => [
     [percent, k * profile.interface_depth_step_m],
     [percent, (k + 1) * profile.interface_depth_step_m],

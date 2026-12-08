@@ -1,5 +1,6 @@
 """PAC without PACo's old workflow: PAC takes the chat alone from PACo, and a run the old agent
-made (its QC log, its study's journal) opens in Visualization as any run does."""
+made (its QC log, its study's journal) opens in Visualization as any run does. PAC without a
+computation of its own: sigpipe reads the records and computes."""
 
 import ast
 import json
@@ -25,6 +26,8 @@ OLD_WORDS = re.compile(
 )
 # What PAC takes from PACo: its chat.
 CHAT = frozenset({"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server"})
+# What PAC leaves to sigpipe: reading records, and every computation on them.
+COMPUTING = frozenset({"numpy", "scipy", "obspy"})
 
 
 def _imported(path: Path) -> set[str]:
@@ -47,6 +50,17 @@ def test_pac_imports_only_the_chat_from_paco() -> None:
     )
 
     assert outside == []
+
+
+def test_pac_neither_reads_records_nor_computes() -> None:
+    computing = sorted(
+        (name, str(path.relative_to(SOURCE)))
+        for path in SOURCE.rglob("*.py")
+        for name in _imported(path)
+        if name.split(".")[0] in COMPUTING
+    )
+
+    assert computing == []
 
 
 def test_pac_says_nothing_of_the_old_agents_gates() -> None:

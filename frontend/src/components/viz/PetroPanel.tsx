@@ -33,15 +33,8 @@ function failed(loaded: { error: string | null; missing: boolean }): boolean {
   return loaded.error !== null && !loaded.missing;
 }
 
-/** The shear modulus along the line, in pascals (the answer's own: sigpipe's grid holds GPa). */
-interface ShearModulusSection {
-  positions_m: number[];
-  elevations_m: number[];
-  shear_moduli_pa: (number | null)[][];
-}
-
-/** sigpipe's RockPhysicsGrid: a rock-physics quantity along the line, in the section's units (the
- * Vs section's, m/s); a cell outside a column null. */
+/** sigpipe's RockPhysicsGrid: a rock-physics quantity along the line, in its SI unit (the shear
+ * modulus's Pa, Vs's m/s); a cell outside a column null. */
 interface RockPhysicsGrid {
   positions_m: number[];
   elevations_m: number[];
@@ -90,7 +83,7 @@ export function PetroPanel({
     line ? `${API}/petro_inversion/section/${at(folder)}?lateral_smoothing=${soilSmoothing}` : null,
     measured,
   );
-  const shearModulusLoad = useJson<ShearModulusSection>(
+  const shearModulusLoad = useJson<RockPhysicsGrid>(
     line ? `${API}/petro_inversion/shear_modulus_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
@@ -210,7 +203,7 @@ export function PetroPanel({
                 <VelocitySectionCanvas
                   positionsM={shearModulusSection.positions_m}
                   elevationsM={shearModulusSection.elevations_m}
-                  values={shearModulusSection.shear_moduli_pa}
+                  values={shearModulusSection.values}
                   colorLabel="Shear modulus (GPa)"
                   colormap={viridis}
                   height={180}

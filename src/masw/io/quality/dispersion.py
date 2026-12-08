@@ -216,7 +216,7 @@ def _status(image: PartState, curve: PartState) -> Status:
 
 def _image_sentences(image: ImageReport | None) -> list[Sentence]:
     """What a window's image report says of it: the band where it is coherent (its measures,
-    the share of its columns coherent, in its table)."""
+    the fraction of its columns coherent, in its table)."""
     if image is None:
         return [Sentence(mark="fail", text="No dispersion image.")]
     if image.coherent_band_hz is None:

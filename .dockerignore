@@ -14,3 +14,5 @@ data/output
 *.egg-info
 # The assistant's settings, the API key with them: mounted, never built into the image.
 data/settings
+# A site's own Silex models: mounted, never built into the image.
+data/silex_models

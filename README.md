@@ -12,7 +12,7 @@ PAC runs entirely **on your own computer**. You start it once, then use it throu
 - **Signal processing tools:** uses an automatic source detection algorithm combined with seismic interferometry.
 - **Automated dispersion analysis:** extracts and visualizes dispersion images and curves.
 - **Seismic inversion:** turns dispersion curves into shear-wave velocity profiles by Bayesian inversion (sigpipe). The number of layers is chosen by the data, or set by you; each model's dispersion curve is computed by sigpipe's compiled core (surf96, in Rust).
-- **Petrophysical inversion:** computes soil profiles from dispersion data using the AI inversion model from [silex](https://github.com/JoseCunhaTeixeira/silex).
+- **Petrophysical inversion:** computes soil profiles from dispersion data using the AI inversion model from [silex](https://github.com/JoseCunhaTeixeira/silex): the model bundled with sigpipe, or your site's own, imported on the page as a zip of its folder.
 - **User-friendly interface:** streamlined workflow with visualization capabilities.
 - **Agent:** PACo, an AI assistant you ask in plain words about MASW and PAC. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
 
@@ -42,17 +42,17 @@ Both options give you the exact same app at http://localhost:5173.
 ### Option 1: Run the published docker images (recommended, no clone needed)
 A backend image and a frontend image are built and published to GitHub Container Registry on every push to `main` ([`ghcr.io/josecunhateixeira/pac-backend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-backend), [`ghcr.io/josecunhateixeira/pac-frontend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-frontend)). Docker downloads and runs them for you — no source code needed. (Every commit is also tagged `sha-<short-sha>`, to pin a version.)
 
-**Step 1 — Create a folder for PAC.** Pick any location you like (home folder, Documents, …). Inside it, PAC needs three data subfolders: `data/input` (where you'll put your seismic records), `data/output` (where PAC writes its results) and `data/settings` (where the agent keeps its settings).
+**Step 1 — Create a folder for PAC.** Pick any location you like (home folder, Documents, …). Inside it, PAC needs four data subfolders: `data/input` (where you'll put your seismic records), `data/output` (where PAC writes its results), `data/settings` (where the agent keeps its settings) and `data/silex_models` (where PAC keeps the Silex models you import).
 
 On macOS or Linux:
 ```sh
-# Creates a "pac" folder containing data/input, data/output and data/settings, then enters it.
-mkdir -p pac/data/input pac/data/output pac/data/settings
+# Creates a "pac" folder containing data/input, data/output, data/settings and data/silex_models, then enters it.
+mkdir -p pac/data/input pac/data/output pac/data/settings pac/data/silex_models
 cd pac
 ```
 On Windows (PowerShell):
 ```powershell
-mkdir pac\data\input, pac\data\output, pac\data\settings
+mkdir pac\data\input, pac\data\output, pac\data\settings, pac\data\silex_models
 cd pac
 ```
 You can also create the same folders with Finder / File Explorer if you prefer — just make sure to open your terminal inside the `pac` folder afterwards, because the next commands must run from there.

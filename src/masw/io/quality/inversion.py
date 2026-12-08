@@ -8,12 +8,10 @@ its measures from the report sigpipe saves beside it (its ModelReport), its chai
 sigpipe saves with it (load_chains)."""
 
 import logging
-import statistics
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal
 
-import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from masw.io.paths import FileUnreadable
@@ -51,6 +49,7 @@ from sigpipe.applications.line.inversion import (
     load_result,
     picked_curve,
 )
+from sigpipe.figures.grounds import ThinnedProfile, thinned_profile
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, VelocityType, WaveType
 from sigpipe.objects.inversion.chains import Chains
 from sigpipe.objects.inversion.inversion import (
@@ -61,12 +60,11 @@ from sigpipe.objects.inversion.inversion import (
     InversionResult,
     ModelName,
     Sampling,
-    ShearVelocitySpread,
 )
 from sigpipe.objects.measures.limits import ModelLimits
 from sigpipe.objects.measures.report import (
     INTERFACE_DEPTH_STEP_M,
-    BoundShare,
+    BoundFraction,
     InversionMeasures,
     ModelFit,
     ModelReport,
@@ -76,7 +74,6 @@ from sigpipe.objects.measures.report import (
 
 logger = logging.getLogger(__name__)
 
-PROFILE_POINTS = 400  # the most layers a profile keeps of a smooth model
 BAND_NAMES = {3: ("short", "middle", "long")}
 # A model's name in a sentence.
 MODEL_WORDS: dict[str, str] = {
@@ -95,25 +92,17 @@ FIGURES: dict[FigureName, str] = {
 }
 
 
-class ShearVelocityProfile(BaseModel):
-    """A window's model against depth, for the profile plot: its shear velocities by layer, the
-    kept models' spread (their 10th and 90th percentiles, as the curve's), how deep the models go
-    and how deep the data inform them."""
-
-    model_config = ConfigDict(frozen=True)
+class ShearVelocityProfile(ThinnedProfile):
+    """A window's model against depth, for the profile plot: sigpipe's thinned profile (the model's
+    shear velocities by layer, the kept models' spread of them: their 10th and 90th percentiles,
+    as the curve's, and their relative uncertainty U = (P90 - P10) / (2 P50)) with the model's
+    name, where the kept models place layer boundaries, how deep the models go and how deep the
+    data inform them."""
 
     model: ModelName
-    top_depths_m: tuple[float, ...]  # each layer's top, the half-space's last
-    shear_velocities_m_per_s: tuple[float, ...]
-    spread_depths_m: tuple[float, ...]
-    # Their 10th and 90th percentiles at each depth.
-    spread_low_shear_velocities_m_per_s: tuple[float, ...]
-    spread_high_shear_velocities_m_per_s: tuple[float, ...]
-    # Their relative uncertainty at each depth, U = (P90 - P10) / (2 P50).
-    shear_velocity_uncertainties: tuple[float, ...]
-    # Per `interface_depth_step_m` from the surface down: the share of the kept models placing a
+    # Per `interface_depth_step_m` from the surface down: the fraction of the kept models placing a
     # layer boundary there.
-    interface_shares: tuple[float, ...] = ()
+    interface_fractions: tuple[float, ...] = ()
     interface_depth_step_m: float = INTERFACE_DEPTH_STEP_M
     max_depth_m: float  # the bottom of the models sigpipe builds
     informed_depth_m: float | None  # how deep the data inform them; None: to the bottom, or unknown
@@ -171,7 +160,7 @@ class InversionCard(Card):
     sampling: Sampling | None
     acceptance_fractions: tuple[float, ...]  # per chain
     # When the data chose the layers: each move's acceptance and step (relative to the value), the
-    # chains' medians, and the share of the exchanges between tempered copies accepted; none in
+    # chains' medians, and the fraction of the exchanges between tempered copies accepted; none in
     # older runs.
     move_acceptance_fractions: dict[str, float] = Field(default_factory=dict)
     move_step_fractions: dict[str, float] = Field(default_factory=dict)
@@ -181,7 +170,7 @@ class InversionCard(Card):
     # The monitored model's (the ensemble's; the smooth median's in older measures), then the
     # layered median's.
     fits: tuple[ModelFit, ...]
-    bound_shares: tuple[BoundShare, ...]  # the most piled first
+    bound_fractions: tuple[BoundFraction, ...]  # the most piled first
     profile: ShearVelocityProfile | None
     curve: FitCurve | None
     figures: tuple[FigureName, ...]  # the figures the inversion saved
@@ -361,10 +350,10 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     measures = report.inversion if report is not None else None
     metrics = report.measures if report is not None else ()
     said: list[Sentence] = []
-    if measures is not None:
-        said += _depth_sentences(prior, measures, limits)
-        said += _fit_sentences(measures, limits, model)
-        said.append(_convergence_sentence(measures, limits))
+    if report is not None:
+        said += _depth_sentences(prior, report.inversion, limits)
+        said += _fit_sentences(report.inversion, limits, model)
+        said.append(_convergence_sentence(report, limits))
     if fixed := _fixed(prior):
         said.append(Sentence(mark="info", text=f"Fixed, not sampled: {fixed}."))
     said += warnings(metrics)
@@ -391,7 +380,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         chain_sample_count=measures.chain_sample_count if measures is not None else 0,
         convergence=_rows(prior, measures) if measures is not None else (),
         fits=measures.fits if measures is not None else (),
-        bound_shares=measures.bound_shares if measures is not None else (),
+        bound_fractions=measures.bound_fractions if measures is not None else (),
         profile=_profile(result, model, measures),
         curve=_curve(window, result, model),
         figures=tuple(name for name, file in FIGURES.items() if (window / file).exists()),
@@ -431,7 +420,7 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
         chain_sample_count=0,
         convergence=(),
         fits=(),
-        bound_shares=(),
+        bound_fractions=(),
         profile=None,
         curve=None,
         figures=(),
@@ -447,7 +436,7 @@ def _depth_sentences(
     hover."""
     bottom_depth_m = measures.max_depth_m
     informed_depth_m = measures.useful_depth_m
-    enough_depth_m = limits.min_useful_share * model_depth(prior)
+    enough_depth_m = limits.min_useful_fraction * model_depth(prior)
     if informed_depth_m is None:
         return [
             Sentence(
@@ -512,13 +501,12 @@ def _fit_sentences(
     return said
 
 
-def _convergence_sentence(measures: InversionMeasures, limits: ModelLimits) -> Sentence:
-    """Whether the chains agree on Vs at the depths watched, and hold enough independent
-    samples; their numbers in the measures."""
-    rhat, ess, _ = _convergence(measures)
-    agree = rhat is not None and rhat <= limits.max_rhat
-    enough = ess is None or ess >= limits.min_ess
-    watched = len(measures.watched_series)
+def _convergence_sentence(report: ModelReport, limits: ModelLimits) -> Sentence:
+    """Whether the chains agree on Vs at the depths watched (the report's worst R-hat), and hold
+    enough independent samples (its fewest); their numbers in the measures."""
+    agree = report.worst_rhat is not None and report.worst_rhat <= limits.max_rhat
+    enough = report.min_ess is None or report.min_ess >= limits.min_ess
+    watched = len(report.inversion.watched_series)
     at = f" on Vs at the {plural(watched, 'depth')} watched" if watched else ""
     if not agree:
         return Sentence(mark="warn", text=f"The chains disagree{at}.")
@@ -546,53 +534,18 @@ def _fixed(prior: AnyPrior) -> str:
 def _profile(
     result: InversionResult, model: ModelName, measures: InversionMeasures | None
 ) -> ShearVelocityProfile:
-    """Inversion `result`'s `model` against depth, the kept models' spread about it; its
-    measures' interfaces and the depth informed with them (`measures`, its report's: none
-    without it)."""
-    prior, velocity = result.prior, result.model(model)
-    top_depths_m = np.concatenate(([0.0], np.cumsum(velocity.thicknesses_m)[:-1]))
-    stride = max(1, -(-top_depths_m.size // PROFILE_POINTS))
-    keep = np.unique(
-        np.concatenate((np.arange(0, top_depths_m.size, stride), [top_depths_m.size - 1]))
-    )
-    depths_m, low_shear_velocities_m_per_s, high_shear_velocities_m_per_s, uncertainties = (
-        _models_spread(result.shear_velocity_spread)
-    )
+    """Inversion `result`'s `model` against depth, the kept models' spread about it (sigpipe's
+    thinned_profile); its measures' interfaces and the depth informed with them (`measures`, its
+    report's: none without it)."""
+    prior = result.prior
+    thinned = thinned_profile(result.model(model), result.shear_velocity_spread)
     return ShearVelocityProfile(
+        **dict(thinned),
         model=model,
-        top_depths_m=tuple(round(float(value), 3) for value in top_depths_m[keep]),
-        shear_velocities_m_per_s=tuple(
-            round(float(value), 1) for value in velocity.shear_velocities_m_per_s[keep]
-        ),
-        spread_depths_m=tuple(round(float(value), 3) for value in depths_m),
-        spread_low_shear_velocities_m_per_s=tuple(
-            round(float(value), 1) for value in low_shear_velocities_m_per_s
-        ),
-        spread_high_shear_velocities_m_per_s=tuple(
-            round(float(value), 1) for value in high_shear_velocities_m_per_s
-        ),
-        shear_velocity_uncertainties=tuple(round(float(value), 3) for value in uncertainties),
-        interface_shares=tuple(round(share, 3) for share in measures.interface_shares)
-        if measures is not None
-        else (),
+        interface_fractions=measures.interface_fractions if measures is not None else (),
         max_depth_m=measures.max_depth_m if measures is not None else prior.bottom_depth_m,
         informed_depth_m=measures.useful_depth_m if measures is not None else None,
         max_half_space_depth_m=model_depth(prior),
-    )
-
-
-def _models_spread(
-    spread: ShearVelocitySpread,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """The kept models' shear velocities (`spread`, saved with the inversion) at PROFILE_POINTS
-    depths at most, as their 10th and 90th percentiles (the curve's band's) and their relative
-    uncertainty U: depths, lows, highs, U."""
-    keep = np.arange(0, spread.depths_m.size, max(1, -(-spread.depths_m.size // PROFILE_POINTS)))
-    return (
-        spread.depths_m[keep],
-        spread.low_shear_velocities_m_per_s[keep],
-        spread.high_shear_velocities_m_per_s[keep],
-        spread.uncertainties()[keep],
     )
 
 
@@ -626,12 +579,10 @@ def fit_curve(
     spread_low_velocities_m_per_s: tuple[float, ...] = ()
     spread_high_velocities_m_per_s: tuple[float, ...] = ()
     if spread is not None:
-        known = np.isfinite(spread.low_velocities_m_per_s) & np.isfinite(
-            spread.high_velocities_m_per_s
-        )
-        spread_frequencies_hz = _rounded(spread.frequencies_hz[known])
-        spread_low_velocities_m_per_s = _rounded(spread.low_velocities_m_per_s[known])
-        spread_high_velocities_m_per_s = _rounded(spread.high_velocities_m_per_s[known])
+        reached = spread.reached()
+        spread_frequencies_hz = _rounded(reached.frequencies_hz)
+        spread_low_velocities_m_per_s = _rounded(reached.low_velocities_m_per_s)
+        spread_high_velocities_m_per_s = _rounded(reached.high_velocities_m_per_s)
     return FitCurve(
         wave_type=observed.wave_type,
         velocity_type=observed.velocity_type,
@@ -653,33 +604,8 @@ def fit_curve(
     )
 
 
-def _rounded(values: Iterable[float] | np.ndarray) -> tuple[float, ...]:
+def _rounded(values: Iterable[float]) -> tuple[float, ...]:
     return tuple(round(float(value), 3) for value in values)
-
-
-def _convergence(measures: InversionMeasures) -> tuple[float | None, float | None, float | None]:
-    """The chains' worst R-hat, fewest effective samples (on the series judged) and median
-    acceptance."""
-    judged = _judged(measures)
-    rhats = [
-        value for name, value in measures.rhats.items() if value is not None and name in judged
-    ]
-    esses = [
-        value
-        for name, value in measures.effective_sample_sizes.items()
-        if value is not None and name in judged
-    ]
-    median_acceptance_fraction = (
-        round(statistics.median(measures.acceptance_fractions), 4)
-        if measures.acceptance_fractions
-        else None
-    )
-    return max(rhats, default=None), min(esses, default=None), median_acceptance_fraction
-
-
-def _judged(measures: InversionMeasures) -> set[str]:
-    """The series the chains are judged on: Vs at depths; every one for older runs."""
-    return set(measures.watched_series) or set(measures.rhats)
 
 
 def _layers(layer_count: int) -> str:

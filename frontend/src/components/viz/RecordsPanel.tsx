@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { API, type Acquisition } from "../../api";
+import { API } from "../../api";
 import { PlotBox, Segmented } from "../kit";
 import { SpectrumCanvas, type TraceSpectra } from "../SpectrumCanvas";
 import type { Range } from "../useZoom";
@@ -155,44 +155,24 @@ export function Normalization({
   );
 }
 
-interface RawGather {
-  time_step_s: number;
-  sample_count: number;
-  traces: number[][];
-}
-
 /** A profile's record as recorded, along the line (a profile no run has processed yet), and
  * under it its spectrum, each trace's, at its receiver, each zoomed on its own: as a run's
  * record. */
 export function Gather({ profile, file }: { profile: string; file: string }) {
-  const acquisition = useJson<Acquisition>(`${API}/acquisitions/${encodeURIComponent(profile)}`);
   const [norm, setNorm] = useState<"trace" | "global">("trace");
   const [gain, setGain] = useState(1);
   // The zoom along the line, back to the whole record with another shot.
   const [zoomed, setZoomed] = useState<{ file: string; x: Range | null }>({ file, x: null });
   const xZoom = zoomed.file === file ? zoomed.x : null;
   const setXZoom = (x: Range | null) => setZoomed({ file, x });
-  const raw = useJson<RawGather>(
+  const gather = useJson<GatherData>(
     `${API}/gather/${encodeURIComponent(profile)}/${encodeURIComponent(file)}?norm=${norm}`,
   );
   const spectra = useJson<TraceSpectra>(`${API}/spectrum/${encodeURIComponent(profile)}/${encodeURIComponent(file)}`);
   // While the next record loads, the last one's traces and spectrum, with its own shot.
-  const traced = useShownUnit(file, raw.loading);
+  const traced = useShownUnit(file, gather.loading);
   const spectral = useShownUnit(file, spectra.loading);
-  const data = useMemo((): GatherData | null => {
-    if (!raw.shown || !acquisition.data) return null;
-    const index = acquisition.data.files.indexOf(traced);
-    const sourcePositionM = acquisition.data.kind === "active" ? acquisition.data.source_positions_m[index]?.[0] ?? null : null;
-    // At most about 1200 samples a trace: the plot shows no more.
-    const stride = Math.max(1, Math.ceil(raw.shown.sample_count / 1200));
-    return {
-      positions_m: acquisition.data.receiver_positions_m.map((position) => position[0]),
-      source_position_m: sourcePositionM,
-      time_step_s: raw.shown.time_step_s * stride,
-      traces: raw.shown.traces.map((trace) => trace.filter((_, i) => i % stride === 0)),
-      excluded: [],
-    };
-  }, [raw.shown, acquisition.data, traced]);
+  const data = gather.shown;
   const extent = useMemo((): Range => {
     const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m !== null && data?.source_position_m !== undefined ? [data.source_position_m] : [])];
     if (extentPositionsM.length === 0) return [0, 1];
@@ -201,12 +181,12 @@ export function Gather({ profile, file }: { profile: string; file: string }) {
     const pad = (maxPositionM - minPositionM) * 0.015 || 1;
     return [minPositionM - pad, maxPositionM + pad];
   }, [data]);
-  if (acquisition.error || raw.error) return <Empty>{acquisition.error ?? raw.error}</Empty>;
+  if (gather.error) return <Empty>{gather.error}</Empty>;
   if (!data) return <Skeleton height={440} />;
   return (
     <>
       <PlotBox>
-        <div className={raw.loading ? "viz-stale" : undefined}>
+        <div className={gather.loading ? "viz-stale" : undefined}>
           <PlotHead title={`${traced} · as recorded`}>
             <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
           </PlotHead>

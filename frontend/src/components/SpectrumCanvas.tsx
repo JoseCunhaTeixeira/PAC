@@ -25,7 +25,7 @@ export interface TraceSpectra {
 }
 
 // A gather's margins (LineGather), the colour bar in the top one.
-const ML = 84, MR = 16, MT = 30, MB = 46;
+const MARGIN_LEFT_PX = 84, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 46;
 const BASE_W = 716; // the drawing's width until its card is measured
 const FONT = CANVAS_FONT;
 const LEGEND_W = 120, LEGEND_H = 8;
@@ -49,7 +49,7 @@ function lowerBound(values: number[], value: number): number {
   return low;
 }
 
-/** The spectra on show, put device pixel by device pixel in the plot (its top left at ML, MT):
+/** The spectra on show, put device pixel by device pixel in the plot (its top left at MARGIN_LEFT_PX, MARGIN_TOP_PX):
  * each pixel column its trace's, each row the largest of the frequencies it covers (a narrow
  * peak kept, as the saved figure's groups keep it). No seams between the traces, no frequency
  * skipped: drawn scaled, a column a trace, they showed as a grid. */
@@ -113,7 +113,7 @@ function putSpectra(
       data[to + 3] = traceColours[from + 3];
     }
   }
-  ctx.putImageData(image, Math.round(ML * dpr), Math.round(MT * dpr));
+  ctx.putImageData(image, Math.round(MARGIN_LEFT_PX * dpr), Math.round(MARGIN_TOP_PX * dpr));
 }
 
 export function SpectrumCanvas({
@@ -140,10 +140,10 @@ export function SpectrumCanvas({
   const colour = theme === "dark" ? bone : boneR;
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const TOTAL_W = Math.max(420, Math.round(containerWidth || BASE_W));
-  const PLOT_W = TOTAL_W - ML - MR;
+  const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const PLOT_H = Math.round(Math.min(420, Math.max(260, PLOT_W * 0.45)));
-  const TOTAL_H = MT + PLOT_H + MB;
-  const PLOTS: PlotRect[] = [{ left: ML, top: MT, width: PLOT_W, height: PLOT_H, xAxis: MB, yAxis: ML }];
+  const TOTAL_H = MARGIN_TOP_PX + PLOT_H + MARGIN_BOTTOM_PX;
+  const PLOTS: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(1);
 
   // The traces along the line, each a column reaching halfway to its neighbours.
@@ -206,13 +206,13 @@ export function SpectrumCanvas({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, TOTAL_W, TOTAL_H);
-    const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
-    const yOf = (frequencyHz: number) => MT + PLOT_H - ((frequencyHz - viewMinFrequencyHz) / (viewMaxFrequencyHz - viewMinFrequencyHz)) * PLOT_H;
+    const xOf = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
+    const yOf = (frequencyHz: number) => MARGIN_TOP_PX + PLOT_H - ((frequencyHz - viewMinFrequencyHz) / (viewMaxFrequencyHz - viewMinFrequencyHz)) * PLOT_H;
     putSpectra(ctx, spectra, columns, [viewMinPositionM, viewMaxPositionM], [viewMinFrequencyHz, viewMaxFrequencyHz], dpr, PLOT_W, PLOT_H, colour);
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ML, MT, PLOT_W, PLOT_H);
+    ctx.rect(MARGIN_LEFT_PX, MARGIN_TOP_PX, PLOT_W, PLOT_H);
     ctx.clip();
     if (bandHz) {
       ctx.strokeStyle = pass;
@@ -220,8 +220,8 @@ export function SpectrumCanvas({
       ctx.setLineDash([6, 4]);
       for (const frequencyHz of bandHz) {
         ctx.beginPath();
-        ctx.moveTo(ML, yOf(frequencyHz));
-        ctx.lineTo(ML + PLOT_W, yOf(frequencyHz));
+        ctx.moveTo(MARGIN_LEFT_PX, yOf(frequencyHz));
+        ctx.lineTo(MARGIN_LEFT_PX + PLOT_W, yOf(frequencyHz));
         ctx.stroke();
       }
       ctx.setLineDash([]);
@@ -229,8 +229,8 @@ export function SpectrumCanvas({
     ctx.restore();
 
     // The colour bar above the plot, on its right: 0 to each trace's largest.
-    const legendX = ML + PLOT_W - LEGEND_W - 12;
-    const legendY = (MT - LEGEND_H) / 2 - 2;
+    const legendX = MARGIN_LEFT_PX + PLOT_W - LEGEND_W - 12;
+    const legendY = (MARGIN_TOP_PX - LEGEND_H) / 2 - 2;
     ctx.drawImage(legend, 0, 0, legend.width, 1, legendX, legendY, LEGEND_W, LEGEND_H);
     ctx.strokeStyle = palette.axis;
     ctx.lineWidth = 1;
@@ -249,9 +249,9 @@ export function SpectrumCanvas({
     // Axes.
     ctx.strokeStyle = palette.axis;
     ctx.beginPath();
-    ctx.moveTo(ML, MT);
-    ctx.lineTo(ML, MT + PLOT_H);
-    ctx.lineTo(ML + PLOT_W, MT + PLOT_H);
+    ctx.moveTo(MARGIN_LEFT_PX, MARGIN_TOP_PX);
+    ctx.lineTo(MARGIN_LEFT_PX, MARGIN_TOP_PX + PLOT_H);
+    ctx.lineTo(MARGIN_LEFT_PX + PLOT_W, MARGIN_TOP_PX + PLOT_H);
     ctx.stroke();
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "right";
@@ -260,10 +260,10 @@ export function SpectrumCanvas({
     const frequencyDecimals = tickDecimals(frequencyTicks.length > 1 ? frequencyTicks[1] - frequencyTicks[0] : viewMaxFrequencyHz - viewMinFrequencyHz);
     for (const frequencyHz of frequencyTicks) {
       ctx.beginPath();
-      ctx.moveTo(ML - 4, yOf(frequencyHz));
-      ctx.lineTo(ML, yOf(frequencyHz));
+      ctx.moveTo(MARGIN_LEFT_PX - 4, yOf(frequencyHz));
+      ctx.lineTo(MARGIN_LEFT_PX, yOf(frequencyHz));
       ctx.stroke();
-      ctx.fillText(frequencyHz.toFixed(frequencyDecimals), ML - 7, yOf(frequencyHz));
+      ctx.fillText(frequencyHz.toFixed(frequencyDecimals), MARGIN_LEFT_PX - 7, yOf(frequencyHz));
     }
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
@@ -271,16 +271,16 @@ export function SpectrumCanvas({
     const xDecimals = tickDecimals(xTicks.length > 1 ? xTicks[1] - xTicks[0] : viewMaxPositionM - viewMinPositionM);
     for (const positionM of xTicks) {
       ctx.beginPath();
-      ctx.moveTo(xOf(positionM), MT + PLOT_H);
-      ctx.lineTo(xOf(positionM), MT + PLOT_H + 4);
+      ctx.moveTo(xOf(positionM), MARGIN_TOP_PX + PLOT_H);
+      ctx.lineTo(xOf(positionM), MARGIN_TOP_PX + PLOT_H + 4);
       ctx.stroke();
-      ctx.fillText(positionM.toFixed(xDecimals), xOf(positionM), MT + PLOT_H + 6);
+      ctx.fillText(positionM.toFixed(xDecimals), xOf(positionM), MARGIN_TOP_PX + PLOT_H + 6);
     }
     ctx.fillStyle = palette.title;
     ctx.textBaseline = "alphabetic";
-    ctx.fillText("Position (m)", ML + PLOT_W / 2, TOTAL_H - 4);
+    ctx.fillText("Position (m)", MARGIN_LEFT_PX + PLOT_W / 2, TOTAL_H - 4);
     ctx.save();
-    ctx.translate(16, MT + PLOT_H / 2);
+    ctx.translate(16, MARGIN_TOP_PX + PLOT_H / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.fillText("Frequency (Hz)", 0, 0);
     ctx.restore();
@@ -291,9 +291,9 @@ export function SpectrumCanvas({
   const tip = ((): Tip | null => {
     if (!hoverPos) return null;
     const { x, y } = hoverPos;
-    if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return null;
-    const pointerPositionM = viewMinPositionM + ((x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
-    const frequencyHz = viewMinFrequencyHz + ((MT + PLOT_H - y) / PLOT_H) * (viewMaxFrequencyHz - viewMinFrequencyHz);
+    if (x < MARGIN_LEFT_PX || x > MARGIN_LEFT_PX + PLOT_W || y < MARGIN_TOP_PX || y > MARGIN_TOP_PX + PLOT_H) return null;
+    const pointerPositionM = viewMinPositionM + ((x - MARGIN_LEFT_PX) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
+    const frequencyHz = viewMinFrequencyHz + ((MARGIN_TOP_PX + PLOT_H - y) / PLOT_H) * (viewMaxFrequencyHz - viewMinFrequencyHz);
     const column = columns.find(
       ({ leftPositionM, rightPositionM }) => pointerPositionM >= leftPositionM && pointerPositionM <= rightPositionM,
     );

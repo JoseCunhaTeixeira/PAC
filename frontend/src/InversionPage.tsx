@@ -351,7 +351,7 @@ export default function InversionPage() {
     checkedRatio !== undefined && ratio > checkedRatio
       ? `Above ${checkedRatio}, modes may be misidentified`
       : undefined;
-  // The layers' rules, whichever the layering: how far Vs may drop (a share, shown in %, to
+  // The layers' rules, whichever the layering: how far Vs may drop (a fraction, shown in %, to
   // 0.01 %), and Vp/Vs.
   const layerRules = (
     <>

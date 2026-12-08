@@ -70,8 +70,8 @@ interface LineSection {
   windows: SectionWindow[];
   // Per column: the elevation down to which the data inform it, smoothed as the section.
   informed_elevations_m: (number | null)[];
-  // The share of the kept models with an interface, a fraction (null: not known).
-  interface_shares: (number | null)[][];
+  // The fraction of the kept models with an interface (null: not known).
+  interface_fractions: (number | null)[][];
   // The kept models' relative uncertainty of their shear velocities, U = (P90 - P10) / (2 P50),
   // a fraction (null: not known): the depth informed read from it.
   shear_velocity_uncertainties: (number | null)[][];
@@ -208,7 +208,7 @@ const BOUND_LABELS: Record<string, string> = {
 };
 
 function BoundsTable({ card }: { card: InversionCard }) {
-  const piled = card.bound_shares.filter((share) => share.share > 0);
+  const piled = card.bound_fractions.filter((bound) => bound.fraction > 0);
   if (!piled.length) return null;
   return (
     <div className="viz-table-wrap">
@@ -221,13 +221,13 @@ function BoundsTable({ card }: { card: InversionCard }) {
           </tr>
         </thead>
         <tbody>
-          {piled.map((share) => (
-            <tr key={`${share.parameter}-${share.bound}`}>
-              <td>{BOUND_LABELS[share.parameter] ?? parameterLabel(share.parameter)}</td>
+          {piled.map((bound) => (
+            <tr key={`${bound.parameter}-${bound.bound}`}>
+              <td>{BOUND_LABELS[bound.parameter] ?? parameterLabel(bound.parameter)}</td>
               <td className="num">
-                {share.bound} {num(share.value)}
+                {bound.bound} {num(bound.value)}
               </td>
-              <td className="num">{num(100 * share.share)} %</td>
+              <td className="num">{num(100 * bound.fraction)} %</td>
             </tr>
           ))}
         </tbody>
@@ -521,11 +521,11 @@ export function InversionPanel({
                   onPick={pick}
                   informed={overlay}
                 />
-                {sectioned.interface_shares.some((row) => row.some((value) => value !== null)) ? (
+                {sectioned.interface_fractions.some((row) => row.some((value) => value !== null)) ? (
                   <VelocitySectionCanvas
                     positionsM={sectioned.grid.positions_m}
                     elevationsM={sectioned.grid.elevations_m}
-                    values={sectioned.interface_shares}
+                    values={sectioned.interface_fractions}
                     colorLabel="Interfaces (%)"
                     formatValue={formatPercents}
                     colormap={interfaceColours}

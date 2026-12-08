@@ -11,6 +11,11 @@ data/output/*
 data/settings/*
 !data/settings/.gitkeep
 
+# The Silex models the petro page imports (a site's own, its network with them): the folder
+# alone is tracked.
+data/silex_models/*
+!data/silex_models/.gitkeep
+
 logs/
 
 .claude/

@@ -18,7 +18,7 @@ import {
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 
-const ML = 60, MR = 120, MT = 16, MB = 40;
+const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 120, MARGIN_TOP_PX = 16, MARGIN_BOTTOM_PX = 40;
 const BASE_W = 820; // the drawing's width until its card is measured
 const FONT = CANVAS_FONT;
 
@@ -31,14 +31,14 @@ const DEFAULT_FORMAT_VALUE = (value: number) => value.toFixed(0);
 
 /** sigpipe's SectionWindow: a window's column in the sections: its middle, its ground's
  * elevation, how deep its model reaches and how deep the data inform it (m; null: not measured),
- * and per step of depth the share of its kept models with an interface there. The answer leaves
+ * and per step of depth the fraction of its kept models with an interface there. The answer leaves
  * out its spread of shear velocities, which no page draws. */
 export interface SectionWindow {
   position_m: number;
   ground_elevation_m: number;
   max_depth_m: number;
   informed_depth_m: number | null;
-  interface_shares: (number | null)[];
+  interface_fractions: (number | null)[];
 }
 
 /** The depth the data inform, over a section: `informed_elevations_m`, per column of its grid,
@@ -151,10 +151,10 @@ export function VelocitySectionCanvas({
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   // As wide as its card, the text at its own size.
   const TOTAL_W = Math.max(480, Math.round(containerWidth || BASE_W));
-  const PLOT_W = TOTAL_W - ML - MR;
+  const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const scale = 1;
   const PLOT_H = height;
-  const TOTAL_H = MT + PLOT_H + MB;
+  const TOTAL_H = MARGIN_TOP_PX + PLOT_H + MARGIN_BOTTOM_PX;
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);
 
   // The full view: positions left to right, elevations from the highest at
@@ -165,7 +165,7 @@ export function VelocitySectionCanvas({
   const elevationExtentM = topElevationM - elevationsM[elevationsM.length - 1] || 1;
   const zoom = useZoom({
     extent: { x: [firstPositionM, firstPositionM + positionExtentM], y: [topElevationM - elevationExtentM, topElevationM] },
-    plots: [{ left: ML, top: MT, width: PLOT_W, height: PLOT_H, xAxis: MB, yAxis: ML }],
+    plots: [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }],
     width: TOTAL_W,
     height: TOTAL_H,
     link,
@@ -180,14 +180,14 @@ export function VelocitySectionCanvas({
   const hover = useMemo(() => {
     if (!hoverPos) return null;
     if (
-      hoverPos.x < ML || hoverPos.x > ML + PLOT_W ||
-      hoverPos.y < MT || hoverPos.y > MT + PLOT_H
+      hoverPos.x < MARGIN_LEFT_PX || hoverPos.x > MARGIN_LEFT_PX + PLOT_W ||
+      hoverPos.y < MARGIN_TOP_PX || hoverPos.y > MARGIN_TOP_PX + PLOT_H
     ) {
       return null;
     }
 
-    const positionM = viewMinPositionM + ((hoverPos.x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
-    const elevationM = viewMaxElevationM - ((hoverPos.y - MT) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
+    const positionM = viewMinPositionM + ((hoverPos.x - MARGIN_LEFT_PX) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
+    const elevationM = viewMaxElevationM - ((hoverPos.y - MARGIN_TOP_PX) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
 
     const positionIndex = nearestIndex(positionsM, positionM);
     const elevationIndex = nearestIndex(elevationsM, elevationM);
@@ -232,13 +232,13 @@ export function VelocitySectionCanvas({
     const minElevationM = elevationsM[elevationsM.length - 1];
     const maxElevationM = elevationsM[0];
     const elevationSpanM = maxElevationM - minElevationM || 1;
-    const yOf = (elevationM: number) => MT + ((viewMaxElevationM - elevationM) / (viewMaxElevationM - viewMinElevationM)) * PLOT_H;
+    const yOf = (elevationM: number) => MARGIN_TOP_PX + ((viewMaxElevationM - elevationM) / (viewMaxElevationM - viewMinElevationM)) * PLOT_H;
 
     // Plot exactly between min(position) and max(position), like
     // PseudoSectionCanvas/PseudoSectionComparisonCanvas.
     const minPositionM = positionsM[0];
     const maxPositionM = positionsM[positionCount - 1];
-    const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
+    const xOf = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
 
     // Midpoint boundaries, clipped to plot limits
     const cellEdges: number[] = new Array(positionCount + 1);
@@ -264,7 +264,7 @@ export function VelocitySectionCanvas({
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ML, MT, PLOT_W, PLOT_H);
+    ctx.rect(MARGIN_LEFT_PX, MARGIN_TOP_PX, PLOT_W, PLOT_H);
     ctx.clip();
     ctx.imageSmoothingEnabled = false;
     for (let i = firstColumn; i < endColumn && endRow > firstRow; i++) {
@@ -302,13 +302,13 @@ export function VelocitySectionCanvas({
       drawInformed(ctx, informed.informed_elevations_m, informed.floor_elevations_m, cellEdges, xOf, yOf, minElevationM, palette);
     }
     ctx.restore();
-    if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) drawMarker(ctx, xOf(marker), MT, MT + PLOT_H);
+    if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) drawMarker(ctx, xOf(marker), MARGIN_TOP_PX, MARGIN_TOP_PX + PLOT_H);
 
     // axes
     ctx.strokeStyle = palette.axis;
     ctx.lineWidth = 1;
     ctx.font = FONT;
-    ctx.strokeRect(ML, MT, PLOT_W, PLOT_H);
+    ctx.strokeRect(MARGIN_LEFT_PX, MARGIN_TOP_PX, PLOT_W, PLOT_H);
 
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "right";
@@ -318,10 +318,10 @@ export function VelocitySectionCanvas({
     for (const elevationM of evenTicks(viewMinElevationM, viewMaxElevationM, elevationTickCount)) {
       const py = yOf(elevationM);
       ctx.beginPath();
-      ctx.moveTo(ML - 4, py);
-      ctx.lineTo(ML, py);
+      ctx.moveTo(MARGIN_LEFT_PX - 4, py);
+      ctx.lineTo(MARGIN_LEFT_PX, py);
       ctx.stroke();
-      ctx.fillText(elevationM.toFixed(elevationDecimals), ML - 7, py);
+      ctx.fillText(elevationM.toFixed(elevationDecimals), MARGIN_LEFT_PX - 7, py);
     }
 
     ctx.textAlign = "center";
@@ -329,14 +329,14 @@ export function VelocitySectionCanvas({
     for (const { positionM, label } of positionTicks(positionsM, viewMinPositionM, viewMaxPositionM)) {
       const x = xOf(positionM);
       ctx.beginPath();
-      ctx.moveTo(x, MT + PLOT_H);
-      ctx.lineTo(x, MT + PLOT_H + 4);
+      ctx.moveTo(x, MARGIN_TOP_PX + PLOT_H);
+      ctx.lineTo(x, MARGIN_TOP_PX + PLOT_H + 4);
       ctx.stroke();
-      ctx.fillText(label, x, MT + PLOT_H + 6);
+      ctx.fillText(label, x, MARGIN_TOP_PX + PLOT_H + 6);
     }
 
     // color legend
-    const legendX = ML + PLOT_W + 20;
+    const legendX = MARGIN_LEFT_PX + PLOT_W + 20;
     const legendWidth = 14;
     const legendRowCount = 256;
     const legendCanvas = document.createElement("canvas");
@@ -355,31 +355,31 @@ export function VelocitySectionCanvas({
         legendImageData.data[byteIndex + 3] = 255;
       }
       legendContext.putImageData(legendImageData, 0, 0);
-      ctx.drawImage(legendCanvas, 0, 0, 1, legendRowCount, legendX, MT, legendWidth, PLOT_H);
+      ctx.drawImage(legendCanvas, 0, 0, 1, legendRowCount, legendX, MARGIN_TOP_PX, legendWidth, PLOT_H);
     }
     ctx.strokeStyle = palette.axis;
-    ctx.strokeRect(legendX, MT, legendWidth, PLOT_H);
+    ctx.strokeRect(legendX, MARGIN_TOP_PX, legendWidth, PLOT_H);
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const legendTickCount = 4;
     for (let i = 0; i <= legendTickCount; i++) {
       const value = minValue + (i / legendTickCount) * valueSpan;
-      const py = MT + PLOT_H - (i / legendTickCount) * PLOT_H;
+      const py = MARGIN_TOP_PX + PLOT_H - (i / legendTickCount) * PLOT_H;
       ctx.fillText(formatValue(value), legendX + legendWidth + 6, py);
     }
 
     ctx.fillStyle = palette.title;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText("Position (m)", ML + PLOT_W / 2, TOTAL_H - 4);
+    ctx.fillText("Position (m)", MARGIN_LEFT_PX + PLOT_W / 2, TOTAL_H - 4);
     ctx.save();
-    ctx.translate(16, MT + PLOT_H / 2);
+    ctx.translate(16, MARGIN_TOP_PX + PLOT_H / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.fillText("Elevation (m)", 0, 0);
     ctx.restore();
     ctx.save();
-    ctx.translate(TOTAL_W - 14, MT + PLOT_H / 2);
+    ctx.translate(TOTAL_W - 14, MARGIN_TOP_PX + PLOT_H / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
     ctx.fillText(colorLabel, 0, 0);
@@ -391,8 +391,8 @@ export function VelocitySectionCanvas({
     TOTAL_H,
     onPick &&
       ((x, y) => {
-        if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return;
-        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
+        if (x < MARGIN_LEFT_PX || x > MARGIN_LEFT_PX + PLOT_W || y < MARGIN_TOP_PX || y > MARGIN_TOP_PX + PLOT_H) return;
+        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - MARGIN_LEFT_PX) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
       }),
     zoom.onMouseDown,
   );

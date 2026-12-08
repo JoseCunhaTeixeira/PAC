@@ -14,7 +14,7 @@ export interface LayerPrior {
 
 /** What both layerings share. */
 export interface Prior {
-  max_shear_velocity_drop_fraction: number; // a share: 0 never, 1 any
+  max_shear_velocity_drop_fraction: number; // a fraction: 0 never, 1 any
   compressional_to_shear_ratio: number;
 }
 

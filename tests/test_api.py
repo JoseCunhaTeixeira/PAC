@@ -7,6 +7,7 @@ import shutil
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -20,8 +21,10 @@ from masw.bookkeeping import locks
 from masw.bookkeeping.locks import run_lock
 from masw.bookkeeping.origin import hand_modes
 from masw.io.paths import output_folder
+from masw.io.profiles import load_profile
 from masw.presets import preset
 from sigpipe.algorithms.dispersion.picking.line import mode_curves
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, load_image
 from sigpipe.applications.line.inversion import RESULT_FILE
 from sigpipe.applications.line.picking import (
@@ -30,7 +33,8 @@ from sigpipe.applications.line.picking import (
     label_run,
     load_curves,
 )
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing, read_record
+from sigpipe.figures.records import GATHER_SAMPLES, gather_view
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
 from sigpipe.objects.dispersion.picking import LineRules, Picking
@@ -54,7 +58,15 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebitApodized,
 )
 
-from .synthetic import RECEIVER_COUNT, SAMPLING_FREQUENCY_HZ, SOURCE_POSITIONS_M, processing
+from .synthetic import (
+    BUNDLED_MODEL,
+    RECEIVER_COUNT,
+    SAMPLING_FREQUENCY_HZ,
+    SOURCE_POSITIONS_M,
+    ZIP,
+    processing,
+    silex_model_zip,
+)
 
 client = TestClient(app)
 # A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s, as the form sends it.
@@ -116,7 +128,39 @@ def test_a_records_spectrum_is_previewed_for_its_filter() -> None:
     assert len(amplitudes) == RECEIVER_COUNT
     assert {len(row) for row in amplitudes} == {len(frequencies_hz)}
     assert all(max(row) == 1.0 and min(row) >= 0.0 for row in amplitudes)
+    # At its receivers along the line, sigpipe's TraceSpectra, no band drawn over it.
+    assert spectrum["positions_m"] == [x_m for x_m, _ in shots["receiver_positions_m"]]
+    assert spectrum["min_frequency_hz"] is None and spectrum["max_frequency_hz"] is None
     assert client.get("/spectrum/shots/nope.dat").status_code == 404
+
+
+@pytest.mark.parametrize("norm", ["trace", "global"])
+@pytest.mark.parametrize(
+    ("profile_name", "file", "source_position_m"),
+    [("shots", "1.mseed", -2.0), ("noise", "1.mseed", None)],
+)
+def test_a_records_gather_is_sigpipes_view_of_it(
+    profile_name: str, file: str, source_position_m: float | None, norm: str
+) -> None:
+    folder, profile = load_profile(profile_name)
+    stream = read_record(folder, profile, profile.record(file))
+    view = gather_view(stream, GATHER_SAMPLES, per_trace=norm == "trace")
+
+    gather = client.get(f"/gather/{profile_name}/{file}", params={"norm": norm}).json()
+
+    # Each trace at its receiver, the shot where a shot was (a passive record has none); the
+    # noise's 4 000 samples resampled to 1 000, its time step 4 times as long.
+    assert gather["name"] == file and gather["excluded"] == []
+    assert gather["positions_m"] == [receiver.x_m for receiver in profile.receivers]
+    assert gather["source_position_m"] == source_position_m
+    assert gather["time_step_s"] == 1 / view.sampling_frequency_hz
+    assert np.array(gather["traces"]).shape == view.amplitudes.shape
+    assert view.amplitudes.shape[1] <= GATHER_SAMPLES
+    # Its values as sigpipe gives them, to the hundredth.
+    assert np.allclose(gather["traces"], view.amplitudes, atol=0.006)
+    peaks = np.abs(gather["traces"]).max(axis=1)
+    assert np.all(peaks == 1.0) if norm == "trace" else peaks.max() == 1.0
+    assert client.get(f"/gather/{profile_name}/nope.dat").status_code == 404
 
 
 # A profile in a request is one of the input folder's: a name reaching out of it, as "../input"
@@ -663,8 +707,8 @@ def test_an_inversion_gives_a_section(run: str) -> None:
         one for row in answer["shear_velocity_uncertainties"] for one in row if one is not None
     ]
     assert uncertain and all(0 <= one < 5 for one in uncertain)
-    shares = [one for row in answer["interface_shares"] for one in row if one is not None]
-    assert shares and all(0 <= one <= 1 for one in shares)
+    fractions = [one for row in answer["interface_fractions"] for one in row if one is not None]
+    assert fractions and all(0 <= one <= 1 for one in fractions)
     smoothed = client.get(f"/inversion/velocity_section/{run}", params={"lateral_smoothing": True})
     assert smoothed.status_code == 200
     # Smoothed as the section: a level per column of its finer grid.
@@ -785,8 +829,12 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
         assert (
             client.post(f"/dispersion_images/{run}/{xmid_m}/pick/box", json=box).status_code == 200
         )
-    (model,) = client.get("/petro_inversion/models").json()
-    config = {"folder": run, "positions_m": [2.5, 5.5], "model_name": model, "workers": 2}
+    config = {
+        "folder": run,
+        "positions_m": [2.5, 5.5],
+        "model_name": BUNDLED_MODEL,
+        "workers": 2,
+    }
 
     job = _wait(client.post("/petro_inversion/run", json=config).json())
 
@@ -797,16 +845,17 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     assert section.positions_m.tolist() == [2.5, 5.5]
     soils = {str(soil) for soil in section.soil_names.ravel() if soil}
     assert soils and soils <= {"clay", "loam", "silt", "sand"}
-    # The Vs of the soil columns, sigpipe's RockPhysicsGrid; the shear moduli, in pascals, as PAC
-    # scales them (the grid holds GPa).
+    # The Vs of the soil columns and their shear moduli (in pascals), sigpipe's RockPhysicsGrid.
     velocities = RockPhysicsGrid.model_validate(
         client.get(f"/petro_inversion/shear_velocity_section/{run}").json()
     )
     assert velocities.positions_m.tolist() == [2.5, 5.5]
     assert np.isfinite(velocities.values).any()
-    moduli = client.get(f"/petro_inversion/shear_modulus_section/{run}").json()
-    assert moduli["positions_m"] == [2.5, 5.5]
-    assert any(value is not None for row in moduli["shear_moduli_pa"] for value in row)
+    moduli = RockPhysicsGrid.model_validate(
+        client.get(f"/petro_inversion/shear_modulus_section/{run}").json()
+    )
+    assert moduli.positions_m.tolist() == [2.5, 5.5]
+    assert np.isfinite(moduli.values).any() and np.nanmax(moduli.values) > 1e6
     # Smoothed along the line, as the Vs section: more columns, between the two windows.
     smoothed = PetroGrid.model_validate(
         client.get(f"/petro_inversion/section/{run}", params={"lateral_smoothing": True}).json()
@@ -820,15 +869,94 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
         ).json()
     )
     assert len(smoothed_velocities.positions_m) == len(smoothed_velocities.values) > 2
-    smoothed_moduli = client.get(
-        f"/petro_inversion/shear_modulus_section/{run}", params={"lateral_smoothing": True}
-    ).json()
-    assert len(smoothed_moduli["positions_m"]) == len(smoothed_moduli["shear_moduli_pa"]) > 2
+    smoothed_moduli = RockPhysicsGrid.model_validate(
+        client.get(
+            f"/petro_inversion/shear_modulus_section/{run}", params={"lateral_smoothing": True}
+        ).json()
+    )
+    assert len(smoothed_moduli.positions_m) == len(smoothed_moduli.values) > 2
     # The picked curves against the soil columns' where both are: the two windows inverted.
     comparison = ComparisonGrids.model_validate(
         client.get(f"/petro_inversion/pseudo_section_comparison/{run}").json()
     )
     assert comparison.positions_m.tolist() == [2.5, 5.5]
+
+
+# A site's own Silex model, imported on the petro page as a zip of its folder.
+
+
+def _models() -> list[tuple[str, str]]:
+    """The models the petro page lists, each as (where it comes from, its name)."""
+    return [(one["source"], one["card"]["name"]) for one in client.get("/petro/models").json()]
+
+
+@pytest.mark.parametrize("in_a_folder", [True, False], ids=["folder_zipped", "files_zipped"])
+def test_an_imported_model_is_listed_beside_the_bundled_ones(
+    imported_models: Path, in_a_folder: bool
+) -> None:
+    assert _models() == [("bundled", BUNDLED_MODEL)]
+
+    answer = client.post(
+        "/petro/models", content=silex_model_zip("site_a", in_a_folder), headers=ZIP
+    )
+
+    assert answer.status_code == 201, answer.text
+    assert (answer.json()["source"], answer.json()["card"]["name"]) == ("imported", "site_a")
+    assert _models() == [("bundled", BUNDLED_MODEL), ("imported", "site_a")]
+    # Copied into PAC's data under its card's name, its files alone; each listed with its card.
+    assert sorted(path.name for path in imported_models.iterdir()) == ["site_a"]
+    assert {path.name for path in (imported_models / "site_a").iterdir()} == set(MODEL_FILES)
+    bundled, imported = (one["card"] for one in client.get("/petro/models").json())
+    assert imported == bundled | {"name": "site_a"} and bundled["min_frequency_hz"] > 0
+
+
+def test_a_model_named_as_a_bundled_one_is_refused(imported_models: Path) -> None:
+    answer = client.post("/petro/models", content=silex_model_zip(BUNDLED_MODEL), headers=ZIP)
+
+    assert answer.status_code == 409 and BUNDLED_MODEL in answer.json()["detail"]
+    assert _models() == [("bundled", BUNDLED_MODEL)] and not any(imported_models.glob("*"))
+
+
+@pytest.mark.usefixtures("imported_models")
+def test_a_model_named_as_an_imported_one_is_refused() -> None:
+    assert (
+        client.post("/petro/models", content=silex_model_zip("site_a"), headers=ZIP).status_code
+        == 201
+    )
+
+    answer = client.post("/petro/models", content=silex_model_zip("site_a"), headers=ZIP)
+
+    assert answer.status_code == 409 and "site_a" in answer.json()["detail"]
+    assert _models() == [("bundled", BUNDLED_MODEL), ("imported", "site_a")]
+
+
+@pytest.mark.parametrize("without", MODEL_FILES)
+def test_a_model_sigpipe_refuses_is_refused_with_its_sentences(
+    imported_models: Path, without: str
+) -> None:
+    content = silex_model_zip("site_a", without=without)
+
+    answer = client.post("/petro/models", content=content, headers=ZIP)
+
+    assert answer.status_code == 422
+    assert f"{without} is missing" in answer.json()["detail"]
+    assert _models() == [("bundled", BUNDLED_MODEL)] and not any(imported_models.glob("*"))
+
+
+def test_something_that_is_no_zip_is_refused_as_such(imported_models: Path) -> None:
+    answer = client.post("/petro/models", content=b"not a zip", headers=ZIP)
+
+    assert answer.status_code == 422 and "zip" in answer.json()["detail"]
+    assert not any(imported_models.glob("*"))
+
+
+def test_a_petrophysical_inversion_with_an_unknown_model_fails_naming_the_models(run: str) -> None:
+    config = {"folder": run, "positions_m": [2.5], "model_name": "nope", "workers": 1}
+
+    job = _wait(client.post("/petro_inversion/run", json=config).json())
+
+    assert job["state"] == "failed"
+    assert "Unknown Silex model 'nope'" in job["error"] and BUNDLED_MODEL in job["error"]
 
 
 # Stopping: at once, what finished kept, nothing half-written (sigpipe.running.stopping).

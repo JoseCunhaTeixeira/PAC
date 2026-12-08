@@ -12,6 +12,7 @@ from masw.bookkeeping.locks import writing
 from masw.io.dispersion_images import xmid_folder
 from masw.io.paths import output_folder
 from masw.io.quality.petro import CONFIG_FILE
+from masw.io.silex_models import model_folder
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.computing import WindowError
 from sigpipe.applications.line.manifest import PetroOutcome
@@ -30,26 +31,29 @@ def run_petro_inversion(
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
     """sigpipe's petrophysical inversion of the selected positions (sigpipe.applications.line.petro), with
-    PAC's config and outcome files. Stopped once `stop` is set: the positions that finished
-    kept, the others as they were. Stopped or not, the line saved again with its figures
-    (sigpipe's save_line, with the job's model): the soil sections over every window holding a
-    model, those inverted before included, and the model's coverage of each window's curve,
-    those that failed included. The job holds the run while it writes it, shared with PAC's
-    pages (the assistant kept out meanwhile); one the assistant writes fails the job, saying
-    so."""
+    PAC's config and outcome files, on the Silex model the config names (bundled or imported: an
+    unknown name fails the job, saying which models there are). Stopped once `stop` is set: the
+    positions that finished kept, the others as they were. Stopped or not, the line saved again
+    with its figures (sigpipe's save_line, with the job's model): the soil sections over every
+    window holding a model, those inverted before included, and the model's coverage of each
+    window's curve, those that failed included. The job holds the run while it writes it, shared
+    with PAC's pages (the assistant kept out meanwhile); one the assistant writes fails the job,
+    saying so."""
+    model_dir = model_folder(config.model_name)
     out_dir = output_folder(config.folder)
     with writing(out_dir):
         try:
-            return _run_petro_inversion(config, on_progress, stop)
+            return _run_petro_inversion(config, model_dir, on_progress, stop)
         finally:
             try:
-                save_line_figures(out_dir, save_line(out_dir, config.model_name))
+                save_line_figures(out_dir, save_line(out_dir, model_dir))
             except Exception:
                 logger.exception("Failed to save the line of folder=%s", config.folder)
 
 
 def _run_petro_inversion(
     config: PetroInversionRunConfig,
+    model_dir: Path,
     on_progress: ProgressCallback | None,
     stop: threading.Event | None,
 ) -> list[WindowError]:
@@ -93,7 +97,7 @@ def _run_petro_inversion(
 
     try:
         outcomes = invert_line_petro(
-            out_dir, list(xmids_m), config.model_name, config.workers, on_window, stop
+            out_dir, list(xmids_m), model_dir, config.workers, on_window, stop
         )
     except Stopped as stopped:
         finished = cast(tuple[PetroOutcome, ...], stopped.kept or ())

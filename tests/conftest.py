@@ -5,6 +5,7 @@ import atexit
 import os
 import shutil
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import matplotlib
@@ -17,6 +18,8 @@ os.environ["MASW_INPUT_DIR"] = str(_ROOT / "input")
 os.environ["MASW_OUTPUT_DIR"] = str(_ROOT / "output")
 # The assistant's settings popup saves there, never in PAC's own data folder.
 os.environ["PAC_SETTINGS_DIR"] = str(_ROOT / "settings")
+# The Silex models the petro page imports go there, never in PAC's own data folder.
+os.environ["MASW_SILEX_MODELS_DIR"] = str(_ROOT / "silex_models")
 (_ROOT / "input").mkdir()
 (_ROOT / "output").mkdir()
 
@@ -38,3 +41,13 @@ def no_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
 
     for settings in (ModelSettings, Settings):
         monkeypatch.setitem(settings.model_config, "env_file", None)
+
+
+@pytest.fixture
+def imported_models() -> Iterator[Path]:
+    """The folder the petro page imports Silex models into (a scratch one, set above), empty again
+    after the test."""
+    from masw.io.paths import SILEX_MODELS_DIR
+
+    yield SILEX_MODELS_DIR
+    shutil.rmtree(SILEX_MODELS_DIR, ignore_errors=True)

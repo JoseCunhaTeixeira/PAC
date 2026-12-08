@@ -49,10 +49,10 @@ function kept(mute: MuteOverlay, i: number): [number, number] {
   return [Math.max(0, from), to];
 }
 
-const ML = 84;
-const MR = 16;
-const MT = 26;
-const MB = 46; // the ticks' values, then the axis's title
+const MARGIN_LEFT_PX = 84;
+const MARGIN_RIGHT_PX = 16;
+const MARGIN_TOP_PX = 26;
+const MARGIN_BOTTOM_PX = 46; // the ticks' values, then the axis's title
 
 export function LineGather({
   data,
@@ -84,8 +84,8 @@ export function LineGather({
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const width = Math.max(320, Math.floor(containerWidth || 800));
-  const plotW = width - ML - MR;
-  const plotH = height - MT - MB;
+  const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
+  const plotH = height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX;
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
   const samples = data.traces[0]?.length ?? 0;
   const durationS = Math.max(data.time_step_s * Math.max(samples - 1, 1), 1e-6);
@@ -93,7 +93,7 @@ export function LineGather({
   // traces.
   const [ownY, setOwnY] = useState<Range | null>(null);
   const full = useMemo(() => ({ x: extent, y: [0, durationS] as Range }), [extent, durationS]);
-  const plots: PlotRect[] = [{ left: ML, top: MT, width: plotW, height: plotH, xAxis: MB, yAxis: ML }];
+  const plots: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: plotW, height: plotH, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
   const zoom = useZoom({
     extent: full,
     plots,
@@ -110,8 +110,8 @@ export function LineGather({
 
   // The trace under the pointer, or the sensor over the plot: its receiver, highlighted.
   const pointed = useMemo(() => {
-    if (!mouse || mouse.x < ML || mouse.x > ML + plotW || mouse.y < 0 || mouse.y > MT + plotH) return null;
-    const pointerPositionM = viewMinPositionM + ((mouse.x - ML) / plotW) * (viewMaxPositionM - viewMinPositionM);
+    if (!mouse || mouse.x < MARGIN_LEFT_PX || mouse.x > MARGIN_LEFT_PX + plotW || mouse.y < 0 || mouse.y > MARGIN_TOP_PX + plotH) return null;
+    const pointerPositionM = viewMinPositionM + ((mouse.x - MARGIN_LEFT_PX) / plotW) * (viewMaxPositionM - viewMinPositionM);
     let best = -1;
     data.positions_m.forEach((positionM, i) => {
       if (best < 0 || Math.abs(positionM - pointerPositionM) < Math.abs(data.positions_m[best] - pointerPositionM)) best = i;
@@ -127,8 +127,8 @@ export function LineGather({
     if (excluded.has(pointed)) notes.push("left out of the windows");
     // In the plot, the time under the pointer, and whether the muting removes it.
     let timeText = "";
-    if (mouse.y >= MT) {
-      const timeS = viewStartTimeS + ((mouse.y - MT) / plotH) * (viewEndTimeS - viewStartTimeS);
+    if (mouse.y >= MARGIN_TOP_PX) {
+      const timeS = viewStartTimeS + ((mouse.y - MARGIN_TOP_PX) / plotH) * (viewEndTimeS - viewStartTimeS);
       timeText = `; ${num(timeS * 1000, 4)} ms`;
       if (mute) {
         const [from, to] = kept(mute, pointed);
@@ -150,8 +150,8 @@ export function LineGather({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
-    const yOf = (timeS: number) => MT + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH;
+    const xOf = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
+    const yOf = (timeS: number) => MARGIN_TOP_PX + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH;
 
     // Each trace's half-width: under half the tightest spacing on screen.
     let gap = Infinity;
@@ -164,12 +164,12 @@ export function LineGather({
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ML, MT, plotW, plotH);
+    ctx.rect(MARGIN_LEFT_PX, MARGIN_TOP_PX, plotW, plotH);
     ctx.clip();
     const ink = theme === "dark" ? "#e6e6ea" : "#1c1c20";
     data.traces.forEach((trace, i) => {
       const base = xOf(data.positions_m[i]);
-      if (base < ML - amplitude || base > ML + plotW + amplitude) return;
+      if (base < MARGIN_LEFT_PX - amplitude || base > MARGIN_LEFT_PX + plotW + amplitude) return;
       const out = excluded.has(i);
       // Positive lobes filled (variable area), the whole wiggle stroked.
       if (!out) {
@@ -230,7 +230,7 @@ export function LineGather({
     // and the shot.
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ML - 8, 0, plotW + 16, MT);
+    ctx.rect(MARGIN_LEFT_PX - 8, 0, plotW + 16, MARGIN_TOP_PX);
     ctx.clip();
     data.positions_m.forEach((positionM, i) => {
       const x = xOf(positionM);
@@ -238,9 +238,9 @@ export function LineGather({
       const r = on ? 5 : 3.5;
       ctx.fillStyle = excluded.has(i) ? palette.status.fail : on ? palette.ink : palette.muted;
       ctx.beginPath();
-      ctx.moveTo(x - r, MT - 4 - r * 1.7);
-      ctx.lineTo(x + r, MT - 4 - r * 1.7);
-      ctx.lineTo(x, MT - 4);
+      ctx.moveTo(x - r, MARGIN_TOP_PX - 4 - r * 1.7);
+      ctx.lineTo(x + r, MARGIN_TOP_PX - 4 - r * 1.7);
+      ctx.lineTo(x, MARGIN_TOP_PX - 4);
       ctx.closePath();
       ctx.fill();
     });
@@ -264,7 +264,7 @@ export function LineGather({
     // Axes: position along the line, time down.
     ctx.strokeStyle = axes.axis;
     ctx.lineWidth = 1;
-    ctx.strokeRect(ML + 0.5, MT + 0.5, plotW - 1, plotH - 1);
+    ctx.strokeRect(MARGIN_LEFT_PX + 0.5, MARGIN_TOP_PX + 0.5, plotW - 1, plotH - 1);
     ctx.font = CANVAS_FONT;
     ctx.fillStyle = axes.tick;
     ctx.textAlign = "center";
@@ -273,12 +273,12 @@ export function LineGather({
     const positionDecimals = tickDecimals((viewMaxPositionM - viewMinPositionM) / 8);
     for (const tickPositionM of positionTicksM) {
       const x = xOf(tickPositionM);
-      if (x < ML - 1 || x > ML + plotW + 1) continue;
+      if (x < MARGIN_LEFT_PX - 1 || x > MARGIN_LEFT_PX + plotW + 1) continue;
       ctx.beginPath();
-      ctx.moveTo(x, MT + plotH);
-      ctx.lineTo(x, MT + plotH + 4);
+      ctx.moveTo(x, MARGIN_TOP_PX + plotH);
+      ctx.lineTo(x, MARGIN_TOP_PX + plotH + 4);
       ctx.stroke();
-      ctx.fillText(tickPositionM.toFixed(positionDecimals), x, MT + plotH + 6);
+      ctx.fillText(tickPositionM.toFixed(positionDecimals), x, MARGIN_TOP_PX + plotH + 6);
     }
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
@@ -286,21 +286,21 @@ export function LineGather({
     const timeDecimals = tickDecimals((viewEndTimeS - viewStartTimeS) / 6);
     for (const tickTimeS of timeTicksS) {
       const y = yOf(tickTimeS);
-      if (y < MT - 1 || y > MT + plotH + 1) continue;
+      if (y < MARGIN_TOP_PX - 1 || y > MARGIN_TOP_PX + plotH + 1) continue;
       ctx.beginPath();
-      ctx.moveTo(ML - 4, y);
-      ctx.lineTo(ML, y);
+      ctx.moveTo(MARGIN_LEFT_PX - 4, y);
+      ctx.lineTo(MARGIN_LEFT_PX, y);
       ctx.stroke();
-      ctx.fillText(tickTimeS.toFixed(timeDecimals), ML - 7, y);
+      ctx.fillText(tickTimeS.toFixed(timeDecimals), MARGIN_LEFT_PX - 7, y);
     }
     // The axes' titles, alike: position under, time left.
     ctx.font = CANVAS_FONT;
     ctx.fillStyle = axes.title;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText("Position (m)", ML + plotW / 2, height - 6);
+    ctx.fillText("Position (m)", MARGIN_LEFT_PX + plotW / 2, height - 6);
     ctx.save();
-    ctx.translate(18, MT + plotH / 2);
+    ctx.translate(18, MARGIN_TOP_PX + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

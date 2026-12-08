@@ -1,7 +1,10 @@
 """Synthetic profiles for the MASW layer, written as PAC keeps them: records (MiniSEED here), a
 receiver_positions.yaml, and for shots a source_positions.yaml; a line's processing as PAC's
-forms send it."""
+forms send it; a site's Silex model as the petro page imports it."""
 
+import io
+import json
+import zipfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -12,6 +15,12 @@ from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
 
 from masw.presets import preset
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
+    CARD_FILE,
+    MODEL_FILES,
+    bundled_silex_model_dir,
+    list_bundled_silex_models,
+)
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.files import Save
@@ -23,6 +32,8 @@ RECEIVER_SPACING_M = 1.0
 VELOCITY_M_PER_S = 200.0  # the surface wave of the shots
 FREQUENCY_HZ = 20.0  # the wavelet's centre
 SOURCE_POSITIONS_M = {"1.mseed": -2.0, "2.mseed": 13.0}  # before the line and past it
+ZIP = {"Content-Type": "application/zip"}  # a model's zip as the petro page sends it
+BUNDLED_MODEL = list_bundled_silex_models()[0]  # the Silex model the tests invert with
 
 
 def _write(path: Path, amplitudes: np.ndarray) -> None:
@@ -106,3 +117,17 @@ def processing(
         ),
     )
     return line.model_dump(mode="json")
+
+
+def silex_model_zip(name: str, in_a_folder: bool = True, without: str | None = None) -> bytes:
+    """A zip of a Silex model's folder: sigpipe's bundled model under card name `name`, its files
+    in a folder of the zip (as a folder zipped) or at its root, file `without` left out."""
+    bundled = bundled_silex_model_dir(BUNDLED_MODEL)
+    card = json.loads((bundled / CARD_FILE).read_text(encoding="utf-8")) | {"name": name}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for file in MODEL_FILES:
+            if file != without:
+                data = json.dumps(card) if file == CARD_FILE else (bundled / file).read_bytes()
+                archive.writestr(f"{name}/{file}" if in_a_folder else file, data)
+    return buffer.getvalue()

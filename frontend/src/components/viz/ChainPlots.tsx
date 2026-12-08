@@ -15,7 +15,7 @@ import type { ChainTraces, Marginal } from "./types";
 // parameter's marginal between its prior's bounds (the chains pooled, each chain's outline
 // over it; a flat prior would fill the dashed level).
 
-const ML = 56, MR = 10, MT = 8, MB = 34;
+const MARGIN_LEFT_PX = 56, MARGIN_RIGHT_PX = 10, MARGIN_TOP_PX = 8, MARGIN_BOTTOM_PX = 34;
 
 /** Whole ticks about `count` apart over [`low`, `high`], each a multiple of 1, 2 or 5 times a power of 10. */
 function roundTicks(low: number, high: number, count: number): number[] {
@@ -70,8 +70,8 @@ export function ChainTracesCanvas({
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const width = Math.max(280, Math.floor(containerWidth || 600));
-  const plotW = width - ML - MR;
-  const plotH = height - MT - MB;
+  const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
+  const plotH = height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX;
   const [mouse, handlers] = useLogical(width, height);
 
   const sampleCount = Math.max(0, ...traces.values.map((chain) => chain.length));
@@ -82,14 +82,14 @@ export function ChainTracesCanvas({
     const pad = (maxValue - minValue) * 0.06 || Math.abs(maxValue) * 0.05 || 1;
     return { x: [0, Math.max(1, (sampleCount - 1) * traces.sample_step)] as const, y: [minValue - pad, maxValue + pad] as const };
   }, [traces, sampleCount]);
-  const plots: PlotRect[] = [{ left: ML, top: MT, width: plotW, height: plotH, xAxis: MB, yAxis: ML }];
+  const plots: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: plotW, height: plotH, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
   const zoom = useZoom({ extent, plots, width, height, resetKey: traces.parameter, canvas: canvasRef });
   const [viewMinSample, viewMaxSample] = zoom.view.x;
   const [viewMinValue, viewMaxValue] = zoom.view.y;
 
   const hover = useMemo(() => {
-    if (!mouse || mouse.x < ML || mouse.x > ML + plotW || mouse.y < MT || mouse.y > MT + plotH) return null;
-    const sample = viewMinSample + ((mouse.x - ML) / plotW) * (viewMaxSample - viewMinSample);
+    if (!mouse || mouse.x < MARGIN_LEFT_PX || mouse.x > MARGIN_LEFT_PX + plotW || mouse.y < MARGIN_TOP_PX || mouse.y > MARGIN_TOP_PX + plotH) return null;
+    const sample = viewMinSample + ((mouse.x - MARGIN_LEFT_PX) / plotW) * (viewMaxSample - viewMinSample);
     const k = Math.max(0, Math.min(sampleCount - 1, Math.round(sample / traces.sample_step)));
     const tip: Tip = {
       values: `sample ${k * traces.sample_step}`,
@@ -110,20 +110,20 @@ export function ChainTracesCanvas({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const xOf = (x: number) => ML + ((x - viewMinSample) / (viewMaxSample - viewMinSample)) * plotW;
-    const yOf = (y: number) => MT + plotH - ((y - viewMinValue) / (viewMaxValue - viewMinValue)) * plotH;
+    const xOf = (x: number) => MARGIN_LEFT_PX + ((x - viewMinSample) / (viewMaxSample - viewMinSample)) * plotW;
+    const yOf = (y: number) => MARGIN_TOP_PX + plotH - ((y - viewMinValue) / (viewMaxValue - viewMinValue)) * plotH;
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ML, MT, plotW, plotH);
+    ctx.rect(MARGIN_LEFT_PX, MARGIN_TOP_PX, plotW, plotH);
     ctx.clip();
     if (prior) {
       ctx.strokeStyle = palette.limit;
       ctx.setLineDash([4, 3]);
       for (const bound of prior) {
         ctx.beginPath();
-        ctx.moveTo(ML, yOf(bound));
-        ctx.lineTo(ML + plotW, yOf(bound));
+        ctx.moveTo(MARGIN_LEFT_PX, yOf(bound));
+        ctx.lineTo(MARGIN_LEFT_PX + plotW, yOf(bound));
         ctx.stroke();
       }
       ctx.setLineDash([]);
@@ -144,22 +144,22 @@ export function ChainTracesCanvas({
     ctx.restore();
 
     ctx.strokeStyle = axes.axis;
-    ctx.strokeRect(ML + 0.5, MT + 0.5, plotW - 1, plotH - 1);
+    ctx.strokeRect(MARGIN_LEFT_PX + 0.5, MARGIN_TOP_PX + 0.5, plotW - 1, plotH - 1);
     ctx.fillStyle = axes.tick;
     ctx.font = CANVAS_FONT;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     const yDecimals = tickDecimals((viewMaxValue - viewMinValue) / 3);
-    for (const t of evenTicks(viewMinValue, viewMaxValue, 3)) ctx.fillText(t.toFixed(yDecimals), ML - 5, yOf(t));
+    for (const t of evenTicks(viewMinValue, viewMaxValue, 3)) ctx.fillText(t.toFixed(yDecimals), MARGIN_LEFT_PX - 5, yOf(t));
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    for (const t of roundTicks(viewMinSample, viewMaxSample, 5)) ctx.fillText(written(t), xOf(t), MT + plotH + 4);
+    for (const t of roundTicks(viewMinSample, viewMaxSample, 5)) ctx.fillText(written(t), xOf(t), MARGIN_TOP_PX + plotH + 4);
     ctx.fillStyle = axes.title;
     ctx.font = CANVAS_FONT;
     ctx.textBaseline = "bottom";
-    ctx.fillText("Saved sample", ML + plotW / 2, height - 1);
+    ctx.fillText("Saved sample", MARGIN_LEFT_PX + plotW / 2, height - 1);
     ctx.save();
-    ctx.translate(12, MT + plotH / 2);
+    ctx.translate(12, MARGIN_TOP_PX + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textBaseline = "middle";
     ctx.fillText(parameterLabel(traces.parameter), 0, 0);
@@ -187,7 +187,7 @@ export function ChainTracesCanvas({
   );
 }
 
-const SM_ML = 34, SM_MR = 8, SM_MT = 18, SM_MB = 18, SM_H = 120;
+const SMALL_MARGIN_LEFT_PX = 34, SMALL_MARGIN_RIGHT_PX = 8, SMALL_MARGIN_TOP_PX = 18, SMALL_MARGIN_BOTTOM_PX = 18, SM_H = 120;
 
 /** Every parameter's marginal, small multiples as many a row as fit. */
 export function MarginalsGrid({ marginals }: { marginals: Marginal[] }) {
@@ -210,8 +210,8 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
   const axes = canvasPalette(theme);
   const palette = vizPalette(theme);
   const height = SM_H;
-  const plotW = width - SM_ML - SM_MR;
-  const plotH = height - SM_MT - SM_MB;
+  const plotW = width - SMALL_MARGIN_LEFT_PX - SMALL_MARGIN_RIGHT_PX;
+  const plotH = height - SMALL_MARGIN_TOP_PX - SMALL_MARGIN_BOTTOM_PX;
   const [mouse, handlers] = useLogical(width, height);
 
   const bins = marginal.counts[0]?.length ?? 0;
@@ -226,7 +226,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
   const top = Math.max(1, ...pooled, ...marginal.counts.flat().map((count) => count * chainCount));
   const zoom = useZoom({
     extent: { x: [marginal.min_value, marginal.max_value], y: [0, top * 1.08] },
-    plots: [{ left: SM_ML, top: SM_MT, width: plotW, height: plotH, xAxis: SM_MB, yAxis: SM_ML }],
+    plots: [{ left: SMALL_MARGIN_LEFT_PX, top: SMALL_MARGIN_TOP_PX, width: plotW, height: plotH, xAxis: SMALL_MARGIN_BOTTOM_PX, yAxis: SMALL_MARGIN_LEFT_PX }],
     width,
     height,
     canvas: canvasRef,
@@ -235,8 +235,8 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
   const [viewMinCount, viewMaxCount] = zoom.view.y;
 
   const hover = useMemo(() => {
-    if (!mouse || mouse.x < SM_ML || mouse.x > SM_ML + plotW || mouse.y < SM_MT || mouse.y > SM_MT + plotH) return null;
-    const x = viewMinValue + ((mouse.x - SM_ML) / plotW) * (viewMaxValue - viewMinValue);
+    if (!mouse || mouse.x < SMALL_MARGIN_LEFT_PX || mouse.x > SMALL_MARGIN_LEFT_PX + plotW || mouse.y < SMALL_MARGIN_TOP_PX || mouse.y > SMALL_MARGIN_TOP_PX + plotH) return null;
+    const x = viewMinValue + ((mouse.x - SMALL_MARGIN_LEFT_PX) / plotW) * (viewMaxValue - viewMinValue);
     const b = Math.max(0, Math.min(bins - 1, Math.floor((x - marginal.min_value) / binW)));
     const binStart = marginal.min_value + b * binW;
     const tip: Tip = {
@@ -262,12 +262,12 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const xOf = (x: number) => SM_ML + ((x - viewMinValue) / (viewMaxValue - viewMinValue)) * plotW;
-    const yOf = (y: number) => SM_MT + plotH - ((y - viewMinCount) / (viewMaxCount - viewMinCount)) * plotH;
+    const xOf = (x: number) => SMALL_MARGIN_LEFT_PX + ((x - viewMinValue) / (viewMaxValue - viewMinValue)) * plotW;
+    const yOf = (y: number) => SMALL_MARGIN_TOP_PX + plotH - ((y - viewMinCount) / (viewMaxCount - viewMinCount)) * plotH;
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(SM_ML, SM_MT, plotW, plotH);
+    ctx.rect(SMALL_MARGIN_LEFT_PX, SMALL_MARGIN_TOP_PX, plotW, plotH);
     ctx.clip();
     ctx.fillStyle = palette.seriesSoft;
     pooled.forEach((count, b) => {
@@ -293,29 +293,29 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     ctx.strokeStyle = palette.limit;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(SM_ML, yOf(total / Math.max(bins, 1)));
-    ctx.lineTo(SM_ML + plotW, yOf(total / Math.max(bins, 1)));
+    ctx.moveTo(SMALL_MARGIN_LEFT_PX, yOf(total / Math.max(bins, 1)));
+    ctx.lineTo(SMALL_MARGIN_LEFT_PX + plotW, yOf(total / Math.max(bins, 1)));
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
 
     ctx.strokeStyle = axes.axis;
-    ctx.strokeRect(SM_ML + 0.5, SM_MT + 0.5, plotW - 1, plotH - 1);
+    ctx.strokeRect(SMALL_MARGIN_LEFT_PX + 0.5, SMALL_MARGIN_TOP_PX + 0.5, plotW - 1, plotH - 1);
     ctx.fillStyle = axes.title;
     ctx.font = CANVAS_FONT;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(parameterLabel(marginal.parameter), SM_ML, 2);
+    ctx.fillText(parameterLabel(marginal.parameter), SMALL_MARGIN_LEFT_PX, 2);
     ctx.fillStyle = axes.tick;
     ctx.font = CANVAS_FONT;
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
-    ctx.fillText(num(viewMinValue), SM_ML, SM_MT + plotH + 3);
+    ctx.fillText(num(viewMinValue), SMALL_MARGIN_LEFT_PX, SMALL_MARGIN_TOP_PX + plotH + 3);
     ctx.textAlign = "right";
-    ctx.fillText(num(viewMaxValue), SM_ML + plotW, SM_MT + plotH + 3);
+    ctx.fillText(num(viewMaxValue), SMALL_MARGIN_LEFT_PX + plotW, SMALL_MARGIN_TOP_PX + plotH + 3);
     ctx.textBaseline = "middle";
-    ctx.fillText(total ? `${((100 * viewMaxCount) / total).toFixed(0)}%` : "", SM_ML - 3, SM_MT + 4);
-    ctx.fillText("0", SM_ML - 3, SM_MT + plotH);
+    ctx.fillText(total ? `${((100 * viewMaxCount) / total).toFixed(0)}%` : "", SMALL_MARGIN_LEFT_PX - 3, SMALL_MARGIN_TOP_PX + 4);
+    ctx.fillText("0", SMALL_MARGIN_LEFT_PX - 3, SMALL_MARGIN_TOP_PX + plotH);
   }, [marginal, pooled, total, bins, binW, chainCount, width, height, plotW, plotH, viewMinValue, viewMaxValue, viewMinCount, viewMaxCount, palette, axes]);
 
   return (

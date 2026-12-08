@@ -39,7 +39,7 @@ export interface PlotRef {
   dash?: number[];
 }
 
-const ML = 54, MR = 12, MT = 10, MB = 38;
+const MARGIN_LEFT_PX = 54, MARGIN_RIGHT_PX = 12, MARGIN_TOP_PX = 10, MARGIN_BOTTOM_PX = 38;
 
 export function LinePlot({
   series,
@@ -79,9 +79,9 @@ export function LinePlot({
   const palette = canvasPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const width = Math.max(minWidth, Math.floor(containerWidth || 360));
-  const marginLeftPx = yAxis ? ML : 6;
-  const plotW = width - marginLeftPx - MR;
-  const plotH = height - MT - MB;
+  const marginLeftPx = yAxis ? MARGIN_LEFT_PX : 6;
+  const plotW = width - marginLeftPx - MARGIN_RIGHT_PX;
+  const plotH = height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX;
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
 
   const extent = useMemo(() => {
@@ -111,7 +111,7 @@ export function LinePlot({
     };
     return { x: fit(xValues, xRange), y: fit(yValues, yRange) };
   }, [series, areas, refs, xRange, yRange]);
-  const plots: PlotRect[] = [{ left: marginLeftPx, top: MT, width: plotW, height: plotH, xAxis: MB, yAxis: yAxis ? ML : 0 }];
+  const plots: PlotRect[] = [{ left: marginLeftPx, top: MARGIN_TOP_PX, width: plotW, height: plotH, xAxis: MARGIN_BOTTOM_PX, yAxis: yAxis ? MARGIN_LEFT_PX : 0 }];
   // Sharing y: its x zoom its own, back to all of it with new data (`resetKey`).
   const [ownX, setOwnX] = useState<{ key: unknown; x: Range | null }>({ key: resetKey, x: null });
   const xZoom = Object.is(ownX.key, resetKey) ? ownX.x : null;
@@ -123,10 +123,10 @@ export function LinePlot({
   const [viewMinY, viewMaxY] = zoom.view.y;
 
   const hover = useMemo((): Tip | null => {
-    if (!mouse || mouse.x < marginLeftPx || mouse.x > marginLeftPx + plotW || mouse.y < MT || mouse.y > MT + plotH) return null;
+    if (!mouse || mouse.x < marginLeftPx || mouse.x > marginLeftPx + plotW || mouse.y < MARGIN_TOP_PX || mouse.y > MARGIN_TOP_PX + plotH) return null;
     const xOf = (x: number) => marginLeftPx + ((x - viewMinX) / (viewMaxX - viewMinX)) * plotW;
     const yOf = (y: number) =>
-      yDown ? MT + ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH : MT + plotH - ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH;
+      yDown ? MARGIN_TOP_PX + ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH : MARGIN_TOP_PX + plotH - ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH;
     let best: { label: string; point: [number, number]; error: number | null; distancePx: number } | null = null;
     for (const one of series) {
       if (one.quiet) continue;
@@ -137,7 +137,7 @@ export function LinePlot({
       }
     }
     const x = viewMinX + ((mouse.x - marginLeftPx) / plotW) * (viewMaxX - viewMinX);
-    const t = (mouse.y - MT) / plotH;
+    const t = (mouse.y - MARGIN_TOP_PX) / plotH;
     const y = yDown ? viewMinY + t * (viewMaxY - viewMinY) : viewMaxY - t * (viewMaxY - viewMinY);
     // x; y with their axes' units, a pick's y with its uncertainty: the series nearest named
     // first, when one is that near.
@@ -161,7 +161,7 @@ export function LinePlot({
     ctx.clearRect(0, 0, width, height);
     const xOf = (x: number) => marginLeftPx + ((x - viewMinX) / (viewMaxX - viewMinX)) * plotW;
     const yOf = (y: number) =>
-      yDown ? MT + ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH : MT + plotH - ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH;
+      yDown ? MARGIN_TOP_PX + ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH : MARGIN_TOP_PX + plotH - ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH;
 
     // Grid and ticks.
     const xTicks = ticks(viewMinX, viewMaxX, Math.max(3, Math.floor(plotW / 70)));
@@ -170,8 +170,8 @@ export function LinePlot({
     ctx.lineWidth = 1;
     for (const t of xTicks) {
       ctx.beginPath();
-      ctx.moveTo(xOf(t), MT);
-      ctx.lineTo(xOf(t), MT + plotH);
+      ctx.moveTo(xOf(t), MARGIN_TOP_PX);
+      ctx.lineTo(xOf(t), MARGIN_TOP_PX + plotH);
       ctx.stroke();
     }
     for (const t of yTicks) {
@@ -183,7 +183,7 @@ export function LinePlot({
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(marginLeftPx, MT, plotW, plotH);
+    ctx.rect(marginLeftPx, MARGIN_TOP_PX, plotW, plotH);
     ctx.clip();
     for (const area of areas) {
       if (area.polygon.length < 3) continue;
@@ -199,8 +199,8 @@ export function LinePlot({
       ctx.setLineDash(ref.dash ?? [5, 4]);
       ctx.beginPath();
       if (ref.axis === "x") {
-        ctx.moveTo(xOf(ref.at), MT);
-        ctx.lineTo(xOf(ref.at), MT + plotH);
+        ctx.moveTo(xOf(ref.at), MARGIN_TOP_PX);
+        ctx.lineTo(xOf(ref.at), MARGIN_TOP_PX + plotH);
       } else {
         ctx.moveTo(marginLeftPx, yOf(ref.at));
         ctx.lineTo(marginLeftPx + plotW, yOf(ref.at));
@@ -215,7 +215,7 @@ export function LinePlot({
         ctx.fillText(ref.label, marginLeftPx + plotW - 4, yOf(ref.at) - 2);
       } else {
         ctx.save();
-        ctx.translate(xOf(ref.at) + 3, MT + 4);
+        ctx.translate(xOf(ref.at) + 3, MARGIN_TOP_PX + 4);
         ctx.rotate(Math.PI / 2);
         ctx.textAlign = "left";
         ctx.textBaseline = "bottom";
@@ -256,13 +256,13 @@ export function LinePlot({
     // Axes.
     ctx.strokeStyle = palette.axis;
     ctx.lineWidth = 1;
-    ctx.strokeRect(marginLeftPx + 0.5, MT + 0.5, plotW - 1, plotH - 1);
+    ctx.strokeRect(marginLeftPx + 0.5, MARGIN_TOP_PX + 0.5, plotW - 1, plotH - 1);
     ctx.font = CANVAS_FONT;
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     const xDecimals = tickDecimals(xTicks.length > 1 ? xTicks[1] - xTicks[0] : 1);
-    for (const t of xTicks) ctx.fillText(t.toFixed(xDecimals), xOf(t), MT + plotH + 4);
+    for (const t of xTicks) ctx.fillText(t.toFixed(xDecimals), xOf(t), MARGIN_TOP_PX + plotH + 4);
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     const yDecimals = tickDecimals(yTicks.length > 1 ? yTicks[1] - yTicks[0] : 1);
@@ -274,7 +274,7 @@ export function LinePlot({
     ctx.fillText(xLabel, marginLeftPx + plotW / 2, height - 2);
     if (yAxis) {
       ctx.save();
-      ctx.translate(13, MT + plotH / 2);
+      ctx.translate(13, MARGIN_TOP_PX + plotH / 2);
       ctx.rotate(-Math.PI / 2);
       ctx.textBaseline = "middle";
       ctx.fillText(yLabel, 0, 0);

@@ -17,7 +17,7 @@ COPY src ./src
 # The test profiles, baked in once: the entrypoint seeds an empty data/input with them. The data
 # folders themselves are the user's, mounted; data/settings keeps the assistant's settings.
 COPY data/input ./data_demo_input
-RUN mkdir -p data/input data/output data/settings
+RUN mkdir -p data/input data/output data/settings data/silex_models
 RUN uv sync --frozen --no-dev
 
 FROM python:3.14-slim-bookworm AS runtime

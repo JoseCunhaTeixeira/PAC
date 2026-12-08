@@ -28,8 +28,8 @@ import type { Cell, RunCard, Shot, WindowSources } from "./types";
 // click selects: no zoom of its own (no tools, no wheel), the records' gathers' along the line.
 
 // The lanes every line plot shares (lineDraw.ts).
-const ML = LANE.left;
-const MR = LANE.right;
+const MARGIN_LEFT_PX = LANE.left;
+const MARGIN_RIGHT_PX = LANE.right;
 const SHOT_Y = LANE.shotY;
 const WINDOW_Y = LANE.windowY;
 const WINDOW_H = LANE.windowH;
@@ -73,7 +73,7 @@ export function ProfilePlot({
   const palette = vizPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const width = Math.max(320, Math.floor(containerWidth || 800));
-  const plotW = width - ML - MR;
+  const plotW = width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const bottom = WINDOW_Y + WINDOW_H;
   const axisTop = bottom + LANE.axisGap;
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
@@ -90,7 +90,7 @@ export function ProfilePlot({
   // The whole line, whatever the plots under it zoom on.
   const [lineStartM, lineEndM] = useMemo(() => lineExtent(card), [card]);
   const xOf = useCallback(
-    (positionM: number) => ML + ((positionM - lineStartM) / (lineEndM - lineStartM)) * plotW,
+    (positionM: number) => MARGIN_LEFT_PX + ((positionM - lineStartM) / (lineEndM - lineStartM)) * plotW,
     [lineStartM, lineEndM, plotW],
   );
 
@@ -119,7 +119,7 @@ export function ProfilePlot({
   );
 
   function hitAt(px: number, py: number): Hit | null {
-    if (px < ML - 4 || px > ML + plotW + 4) return null;
+    if (px < MARGIN_LEFT_PX - 4 || px > MARGIN_LEFT_PX + plotW + 4) return null;
     const nearest = (positionsM: number[], tolerance: number) => {
       let best = -1;
       let distance = tolerance;
@@ -204,7 +204,7 @@ export function ProfilePlot({
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ML, lift, plotW, height);
+    ctx.rect(MARGIN_LEFT_PX, lift, plotW, height);
     ctx.clip();
 
     // The selected window: a band down every row over its receivers, and the reach its shots

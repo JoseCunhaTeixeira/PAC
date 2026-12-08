@@ -29,6 +29,8 @@ services:
       - ./data/input:/app/data/input
       - ./data/output:/app/data/output
       - ./data/settings:/app/data/settings
+      # The Silex models a site imports on the petro page.
+      - ./data/silex_models:/app/data/silex_models
     restart: unless-stopped
 
   frontend:

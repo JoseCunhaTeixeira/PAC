@@ -47,7 +47,7 @@ export interface WindowPicks {
 }
 
 // The top margin holds the colour bar.
-const ML = 60, MR = 16, MT = 30, MB = 38;
+const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 38;
 const LEGEND_W = 120, LEGEND_H = 8;
 const BASE_W = 716; // the drawing's width until its card is measured
 const FONT = CANVAS_FONT;
@@ -79,11 +79,11 @@ export function DispersionImageCanvas({
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   // As wide as its card, the text at its own size; the height follows, within bounds.
   const TOTAL_W = Math.max(420, Math.round(containerWidth || BASE_W));
-  const PLOT_W = TOTAL_W - ML - MR;
+  const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const PLOT_H = Math.round(Math.min(540, Math.max(360, PLOT_W * 0.6)));
-  const TOTAL_H = MT + PLOT_H + MB;
+  const TOTAL_H = MARGIN_TOP_PX + PLOT_H + MARGIN_BOTTOM_PX;
   // The axis strips take the whole margins under and left of the plot.
-  const PLOTS: PlotRect[] = [{ left: ML, top: MT, width: PLOT_W, height: PLOT_H, xAxis: MB, yAxis: ML }];
+  const PLOTS: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
   const scale = 1;
   const lasso = dragMode === "lasso" && onLassoComplete !== undefined;
   // The pointer: the zoom's cursor, and what the image holds under it.
@@ -105,10 +105,10 @@ export function DispersionImageCanvas({
   const [viewMinFrequencyHz, viewMaxFrequencyHz] = zoom.view.x;
   const [viewMinVelocityMPerS, viewMaxVelocityMPerS] = zoom.view.y;
 
-  const xOf = (frequencyHz: number) => ML + ((frequencyHz - viewMinFrequencyHz) / (viewMaxFrequencyHz - viewMinFrequencyHz)) * PLOT_W;
-  const yOf = (velocityMPerS: number) => MT + PLOT_H - ((velocityMPerS - viewMinVelocityMPerS) / (viewMaxVelocityMPerS - viewMinVelocityMPerS)) * PLOT_H;
-  const frequencyHzAt = (px: number) => viewMinFrequencyHz + ((px - ML) / PLOT_W) * (viewMaxFrequencyHz - viewMinFrequencyHz);
-  const velocityMPerSAt = (py: number) => viewMinVelocityMPerS + ((MT + PLOT_H - py) / PLOT_H) * (viewMaxVelocityMPerS - viewMinVelocityMPerS);
+  const xOf = (frequencyHz: number) => MARGIN_LEFT_PX + ((frequencyHz - viewMinFrequencyHz) / (viewMaxFrequencyHz - viewMinFrequencyHz)) * PLOT_W;
+  const yOf = (velocityMPerS: number) => MARGIN_TOP_PX + PLOT_H - ((velocityMPerS - viewMinVelocityMPerS) / (viewMaxVelocityMPerS - viewMinVelocityMPerS)) * PLOT_H;
+  const frequencyHzAt = (px: number) => viewMinFrequencyHz + ((px - MARGIN_LEFT_PX) / PLOT_W) * (viewMaxFrequencyHz - viewMinFrequencyHz);
+  const velocityMPerSAt = (py: number) => viewMinVelocityMPerS + ((MARGIN_TOP_PX + PLOT_H - py) / PLOT_H) * (viewMaxVelocityMPerS - viewMinVelocityMPerS);
 
   // The colour bar's image: the amplitude (normalized per frequency) from 0 on the left, in the
   // colours the heatmap gives it (its square's, below).
@@ -152,7 +152,7 @@ export function DispersionImageCanvas({
     // Everything in data units is clipped to the plot, which a zoom cuts through.
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ML, MT, PLOT_W, PLOT_H);
+    ctx.rect(MARGIN_LEFT_PX, MARGIN_TOP_PX, PLOT_W, PLOT_H);
     ctx.clip();
 
     const heatmap = heatmapRef.current;
@@ -284,8 +284,8 @@ export function DispersionImageCanvas({
 
     // The colour bar above the image, on its right.
     {
-      const legendX = ML + PLOT_W - LEGEND_W - 12;
-      const legendY = (MT - LEGEND_H) / 2 - 2;
+      const legendX = MARGIN_LEFT_PX + PLOT_W - LEGEND_W - 12;
+      const legendY = (MARGIN_TOP_PX - LEGEND_H) / 2 - 2;
       ctx.drawImage(legend, 0, 0, legend.width, 1, legendX, legendY, LEGEND_W, LEGEND_H);
       ctx.strokeStyle = palette.axis;
       ctx.lineWidth = 1;
@@ -307,11 +307,11 @@ export function DispersionImageCanvas({
     ctx.font = FONT;
     ctx.textBaseline = "middle";
     picks.curves.forEach((curve, i) => {
-      const entryY = MT + 14 + i * 17;
+      const entryY = MARGIN_TOP_PX + 14 + i * 17;
       ctx.fillStyle = CURVE_COLORS[i % CURVE_COLORS.length];
-      ctx.fillRect(ML + PLOT_W - 80, entryY - 4, 10, 8);
+      ctx.fillRect(MARGIN_LEFT_PX + PLOT_W - 80, entryY - 4, 10, 8);
       ctx.fillStyle = palette.title;
-      ctx.fillText(modeName(curve.wave_type, curve.mode), ML + PLOT_W - 64, entryY);
+      ctx.fillText(modeName(curve.wave_type, curve.mode), MARGIN_LEFT_PX + PLOT_W - 64, entryY);
     });
 
     // axes
@@ -321,9 +321,9 @@ export function DispersionImageCanvas({
     ctx.fillStyle = palette.tick;
 
     ctx.beginPath();
-    ctx.moveTo(ML, MT);
-    ctx.lineTo(ML, MT + PLOT_H);
-    ctx.lineTo(ML + PLOT_W, MT + PLOT_H);
+    ctx.moveTo(MARGIN_LEFT_PX, MARGIN_TOP_PX);
+    ctx.lineTo(MARGIN_LEFT_PX, MARGIN_TOP_PX + PLOT_H);
+    ctx.lineTo(MARGIN_LEFT_PX + PLOT_W, MARGIN_TOP_PX + PLOT_H);
     ctx.stroke();
 
     ctx.textAlign = "right";
@@ -333,10 +333,10 @@ export function DispersionImageCanvas({
     for (const velocityMPerS of evenTicks(viewMinVelocityMPerS, viewMaxVelocityMPerS, velocityTickCount)) {
       const y = yOf(velocityMPerS);
       ctx.beginPath();
-      ctx.moveTo(ML - 4, y);
-      ctx.lineTo(ML, y);
+      ctx.moveTo(MARGIN_LEFT_PX - 4, y);
+      ctx.lineTo(MARGIN_LEFT_PX, y);
       ctx.stroke();
-      ctx.fillText(velocityMPerS.toFixed(velocityDecimals), ML - 7, y);
+      ctx.fillText(velocityMPerS.toFixed(velocityDecimals), MARGIN_LEFT_PX - 7, y);
     }
 
     ctx.textAlign = "center";
@@ -346,18 +346,18 @@ export function DispersionImageCanvas({
     for (const frequencyHz of evenTicks(viewMinFrequencyHz, viewMaxFrequencyHz, frequencyTickCount)) {
       const x = xOf(frequencyHz);
       ctx.beginPath();
-      ctx.moveTo(x, MT + PLOT_H);
-      ctx.lineTo(x, MT + PLOT_H + 4);
+      ctx.moveTo(x, MARGIN_TOP_PX + PLOT_H);
+      ctx.lineTo(x, MARGIN_TOP_PX + PLOT_H + 4);
       ctx.stroke();
-      ctx.fillText(frequencyHz.toFixed(frequencyDecimals), x, MT + PLOT_H + 6);
+      ctx.fillText(frequencyHz.toFixed(frequencyDecimals), x, MARGIN_TOP_PX + PLOT_H + 6);
     }
 
     ctx.fillStyle = palette.title;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText("Frequency (Hz)", ML + PLOT_W / 2, TOTAL_H - 4);
+    ctx.fillText("Frequency (Hz)", MARGIN_LEFT_PX + PLOT_W / 2, TOTAL_H - 4);
     ctx.save();
-    ctx.translate(16, MT + PLOT_H / 2);
+    ctx.translate(16, MARGIN_TOP_PX + PLOT_H / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.fillText(VELOCITY_AXES[image.velocity_type], 0, 0);
     ctx.restore();
@@ -376,8 +376,8 @@ export function DispersionImageCanvas({
     const canvas = canvasRef.current;
     const scaleX = canvas && canvas.clientWidth ? TOTAL_W / canvas.clientWidth : 1;
     const scaleY = canvas && canvas.clientHeight ? TOTAL_H / canvas.clientHeight : 1;
-    const px = Math.min(Math.max(offsetX * scaleX, ML), ML + PLOT_W);
-    const py = Math.min(Math.max(offsetY * scaleY, MT), MT + PLOT_H);
+    const px = Math.min(Math.max(offsetX * scaleX, MARGIN_LEFT_PX), MARGIN_LEFT_PX + PLOT_W);
+    const py = Math.min(Math.max(offsetY * scaleY, MARGIN_TOP_PX), MARGIN_TOP_PX + PLOT_H);
     // In data units, through the view on show: the same (frequency,
     // velocity) polygon whatever the zoom.
     return [frequencyHzAt(px), velocityMPerSAt(py)];
@@ -431,7 +431,7 @@ export function DispersionImageCanvas({
   const wavelengthTip = ((): Tip | null => {
     if (!hoverPos) return null;
     const { x, y } = hoverPos;
-    if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return null;
+    if (x < MARGIN_LEFT_PX || x > MARGIN_LEFT_PX + PLOT_W || y < MARGIN_TOP_PX || y > MARGIN_TOP_PX + PLOT_H) return null;
     const near = (wavelengthM: number | null) => {
       if (wavelengthM === null) return false;
       // Pixels from the line v = f λ, across it or along it, whichever is shorter.
@@ -461,7 +461,7 @@ export function DispersionImageCanvas({
   const dataTip = ((): Tip | null => {
     if (!hoverPos) return null;
     const { x, y } = hoverPos;
-    if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return null;
+    if (x < MARGIN_LEFT_PX || x > MARGIN_LEFT_PX + PLOT_W || y < MARGIN_TOP_PX || y > MARGIN_TOP_PX + PLOT_H) return null;
     const frequencyHz = frequencyHzAt(x);
     const velocityMPerS = velocityMPerSAt(y);
     let pick: { label: string; frequencyHz: number; velocityMPerS: number; velocityStdMPerS: number | null; distancePx: number } | null = null;

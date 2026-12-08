@@ -76,21 +76,21 @@ function verticalLabel(ctx: CanvasRenderingContext2D, text: string, x: number, c
   ctx.restore();
 }
 
-const ML = 60, MR = 130, MT = 16, MB = 40, PANEL_GAP = 30;
+const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 130, MARGIN_TOP_PX = 16, MARGIN_BOTTOM_PX = 40, PANEL_GAP = 30;
 const PLOT_H = 130;
 const BASE_W = 830; // the drawing's width until its card is measured
 const FONT = CANVAS_FONT;
-const TOTAL_H = MT + 3 * PLOT_H + 2 * PANEL_GAP + MB;
+const TOTAL_H = MARGIN_TOP_PX + 3 * PLOT_H + 2 * PANEL_GAP + MARGIN_BOTTOM_PX;
 // The three panels share their axes: a zoom in one zooms them all. Each has
 // its own ticks, in the gap under it and the margin left of it.
 function panels(plotW: number): PlotRect[] {
   return [0, 1, 2].map((i) => ({
-    left: ML,
-    top: MT + i * (PLOT_H + PANEL_GAP),
+    left: MARGIN_LEFT_PX,
+    top: MARGIN_TOP_PX + i * (PLOT_H + PANEL_GAP),
     width: plotW,
     height: PLOT_H,
-    xAxis: i < 2 ? PANEL_GAP : MB,
-    yAxis: ML,
+    xAxis: i < 2 ? PANEL_GAP : MARGIN_BOTTOM_PX,
+    yAxis: MARGIN_LEFT_PX,
   }));
 }
 
@@ -120,7 +120,7 @@ export function PseudoSectionComparisonCanvas({
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   // As wide as its card, the text at its own size.
   const TOTAL_W = Math.max(480, Math.round(containerWidth || BASE_W));
-  const PLOT_W = TOTAL_W - ML - MR;
+  const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
   const PANELS = panels(PLOT_W);
   const scale = 1;
   const { pos: hoverPos, onMouseMove, onMouseLeave } = useCanvasHover(scale);
@@ -147,7 +147,7 @@ export function PseudoSectionComparisonCanvas({
 
   const hover = useMemo(() => {
     if (!hoverPos) return null;
-    if (hoverPos.x < ML || hoverPos.x > ML + PLOT_W) return null;
+    if (hoverPos.x < MARGIN_LEFT_PX || hoverPos.x > MARGIN_LEFT_PX + PLOT_W) return null;
 
     const { positions_m: positionsM } = comparison;
     const { axisValues: ys, observed, predicted, residual } = along(
@@ -155,7 +155,7 @@ export function PseudoSectionComparisonCanvas({
       mode,
     );
 
-    const top1 = MT;
+    const top1 = MARGIN_TOP_PX;
     const top2 = top1 + PLOT_H + PANEL_GAP;
     const top3 = top2 + PLOT_H + PANEL_GAP;
 
@@ -181,7 +181,7 @@ export function PseudoSectionComparisonCanvas({
       return null;
     }
 
-    const positionM = viewMinPositionM + ((hoverPos.x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
+    const positionM = viewMinPositionM + ((hoverPos.x - MARGIN_LEFT_PX) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
     const hoveredAxisValue = invertY
       ? viewMinAxisValue + ((hoverPos.y - top) / PLOT_H) * (viewMaxAxisValue - viewMinAxisValue)
       : viewMinAxisValue + ((top + PLOT_H - hoverPos.y) / PLOT_H) * (viewMaxAxisValue - viewMinAxisValue);
@@ -232,7 +232,7 @@ export function PseudoSectionComparisonCanvas({
     const maxPositionM = positionsM[positionCount - 1];
 
     const xOf = (positionM: number) =>
-      ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
+      MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
 
     // Cell boundaries clipped to the actual position range
     const cellEdges: number[] = new Array(positionCount + 1);
@@ -289,7 +289,7 @@ export function PseudoSectionComparisonCanvas({
       const yBottom = yOf(rowTop + (endRow / axisValueCount) * (rowBottom - rowTop));
       ctx.save();
       ctx.beginPath();
-      ctx.rect(ML, top, PLOT_W, PLOT_H);
+      ctx.rect(MARGIN_LEFT_PX, top, PLOT_W, PLOT_H);
       ctx.clip();
       for (let i = firstColumn; i < endColumn && endRow > firstRow; i++) {
         const xLeft = xOf(cellEdges[i]);
@@ -322,7 +322,7 @@ export function PseudoSectionComparisonCanvas({
 
       ctx.strokeStyle = palette.axis;
       ctx.lineWidth = 1;
-      ctx.strokeRect(ML, top, PLOT_W, PLOT_H);
+      ctx.strokeRect(MARGIN_LEFT_PX, top, PLOT_W, PLOT_H);
 
       ctx.fillStyle = palette.tick;
       ctx.textAlign = "right";
@@ -332,10 +332,10 @@ export function PseudoSectionComparisonCanvas({
       for (const axisValue of evenTicks(viewMinAxisValue, viewMaxAxisValue, axisTickCount)) {
         const py = yOf(axisValue);
         ctx.beginPath();
-        ctx.moveTo(ML - 4, py);
-        ctx.lineTo(ML, py);
+        ctx.moveTo(MARGIN_LEFT_PX - 4, py);
+        ctx.lineTo(MARGIN_LEFT_PX, py);
         ctx.stroke();
-        ctx.fillText(axisValue.toFixed(axisDecimals), ML - 7, py);
+        ctx.fillText(axisValue.toFixed(axisDecimals), MARGIN_LEFT_PX - 7, py);
       }
 
       ctx.textAlign = "center";
@@ -351,7 +351,7 @@ export function PseudoSectionComparisonCanvas({
 
       // color legend — offscreen image + drawImage, like the pcolormesh
       // columns above, to avoid antialiasing seams from per-row fillRect.
-      const legendX = ML + PLOT_W + 20;
+      const legendX = MARGIN_LEFT_PX + PLOT_W + 20;
       const legendWidth = 14;
       const legendRowCount = 256;
       const legendCanvas = document.createElement("canvas");
@@ -389,7 +389,7 @@ export function PseudoSectionComparisonCanvas({
       verticalLabel(ctx, invertY ? "Wavelength (m)" : "Frequency (Hz)", 16, top + PLOT_H / 2, PLOT_H - 8);
     }
 
-    const top1 = MT;
+    const top1 = MARGIN_TOP_PX;
     const top2 = top1 + PLOT_H + PANEL_GAP;
     const top3 = top2 + PLOT_H + PANEL_GAP;
 
@@ -400,7 +400,7 @@ export function PseudoSectionComparisonCanvas({
     ctx.fillStyle = palette.title;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText("Position (m)", ML + PLOT_W / 2, TOTAL_H - 4);
+    ctx.fillText("Position (m)", MARGIN_LEFT_PX + PLOT_W / 2, TOTAL_H - 4);
   }, [comparison, mode, invertY, velocityLabel, palette, scale, TOTAL_W, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue, marker]);
 
   const click = useClick(
@@ -413,7 +413,7 @@ export function PseudoSectionComparisonCanvas({
         );
         if (!inside) return;
         const positionsM = comparison.positions_m;
-        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
+        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - MARGIN_LEFT_PX) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
       }),
     zoom.onMouseDown,
   );
