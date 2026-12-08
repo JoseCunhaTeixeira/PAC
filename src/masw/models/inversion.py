@@ -1,9 +1,10 @@
-from pydantic import BaseModel, Field, NonNegativeInt
+from pydantic import Field, NonNegativeInt
 
+from masw.models.request import Request
 from sigpipe.objects.inversion.inversion import AnyPrior, Sampling
 
 
-class InversionRunConfig(BaseModel):
+class InversionRunConfig(Request):
     folder: str
     positions_m: list[float] = Field(min_length=1)
     modes: list[NonNegativeInt] = Field(min_length=1)

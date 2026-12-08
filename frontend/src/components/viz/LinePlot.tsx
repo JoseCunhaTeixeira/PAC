@@ -79,39 +79,39 @@ export function LinePlot({
   const palette = canvasPalette(theme);
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const width = Math.max(minWidth, Math.floor(containerWidth || 360));
-  const ml = yAxis ? ML : 6;
-  const plotW = width - ml - MR;
+  const marginLeftPx = yAxis ? ML : 6;
+  const plotW = width - marginLeftPx - MR;
   const plotH = height - MT - MB;
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
 
   const extent = useMemo(() => {
-    const xs: number[] = [];
-    const ys: number[] = [];
+    const xValues: number[] = [];
+    const yValues: number[] = [];
     for (const one of series) {
       one.points.forEach(([x, y], i) => {
-        xs.push(x);
-        ys.push(y);
+        xValues.push(x);
+        yValues.push(y);
         const error = one.errors?.[i];
-        if (error != null) ys.push(y - error, y + error);
+        if (error != null) yValues.push(y - error, y + error);
       });
     }
     for (const area of areas) for (const [x, y] of area.polygon) {
-      xs.push(x);
-      ys.push(y);
+      xValues.push(x);
+      yValues.push(y);
     }
-    for (const ref of refs) (ref.axis === "x" ? xs : ys).push(ref.at);
+    for (const ref of refs) (ref.axis === "x" ? xValues : yValues).push(ref.at);
     const fit = (values: number[], given?: Range): [number, number] => {
       if (given) return [given[0], given[1]];
       const finite = values.filter(Number.isFinite);
       if (finite.length === 0) return [0, 1];
-      const lo = Math.min(...finite);
-      const hi = Math.max(...finite);
-      const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.1 || 1;
-      return [lo - pad, hi + pad];
+      const minValue = Math.min(...finite);
+      const maxValue = Math.max(...finite);
+      const pad = (maxValue - minValue) * 0.06 || Math.abs(maxValue) * 0.1 || 1;
+      return [minValue - pad, maxValue + pad];
     };
-    return { x: fit(xs, xRange), y: fit(ys, yRange) };
+    return { x: fit(xValues, xRange), y: fit(yValues, yRange) };
   }, [series, areas, refs, xRange, yRange]);
-  const plots: PlotRect[] = [{ left: ml, top: MT, width: plotW, height: plotH, xAxis: MB, yAxis: yAxis ? ML : 0 }];
+  const plots: PlotRect[] = [{ left: marginLeftPx, top: MT, width: plotW, height: plotH, xAxis: MB, yAxis: yAxis ? ML : 0 }];
   // Sharing y: its x zoom its own, back to all of it with new data (`resetKey`).
   const [ownX, setOwnX] = useState<{ key: unknown; x: Range | null }>({ key: resetKey, x: null });
   const xZoom = Object.is(ownX.key, resetKey) ? ownX.x : null;
@@ -119,33 +119,33 @@ export function LinePlot({
     ? alongLine(xZoom, (next) => setOwnX({ key: resetKey, x: next }), depthLink.y, depthLink.setY, extent)
     : undefined;
   const zoom = useZoom({ extent, plots, width, height, yDown, resetKey, canvas: canvasRef, link });
-  const [x0, x1] = zoom.view.x;
-  const [y0, y1] = zoom.view.y;
+  const [viewMinX, viewMaxX] = zoom.view.x;
+  const [viewMinY, viewMaxY] = zoom.view.y;
 
   const hover = useMemo((): Tip | null => {
-    if (!mouse || mouse.x < ml || mouse.x > ml + plotW || mouse.y < MT || mouse.y > MT + plotH) return null;
-    const X = (x: number) => ml + ((x - x0) / (x1 - x0)) * plotW;
-    const Y = (y: number) =>
-      yDown ? MT + ((y - y0) / (y1 - y0)) * plotH : MT + plotH - ((y - y0) / (y1 - y0)) * plotH;
-    let best: { label: string; point: [number, number]; error: number | null; d: number } | null = null;
+    if (!mouse || mouse.x < marginLeftPx || mouse.x > marginLeftPx + plotW || mouse.y < MT || mouse.y > MT + plotH) return null;
+    const xOf = (x: number) => marginLeftPx + ((x - viewMinX) / (viewMaxX - viewMinX)) * plotW;
+    const yOf = (y: number) =>
+      yDown ? MT + ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH : MT + plotH - ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH;
+    let best: { label: string; point: [number, number]; error: number | null; distancePx: number } | null = null;
     for (const one of series) {
       if (one.quiet) continue;
       for (let i = 0; i < one.points.length; i++) {
         const point = one.points[i];
-        const d = Math.hypot(X(point[0]) - mouse.x, Y(point[1]) - mouse.y);
-        if (d < 14 && (!best || d < best.d)) best = { label: one.label, point, error: one.errors?.[i] ?? null, d };
+        const distancePx = Math.hypot(xOf(point[0]) - mouse.x, yOf(point[1]) - mouse.y);
+        if (distancePx < 14 && (!best || distancePx < best.distancePx)) best = { label: one.label, point, error: one.errors?.[i] ?? null, distancePx: distancePx };
       }
     }
-    const x = x0 + ((mouse.x - ml) / plotW) * (x1 - x0);
+    const x = viewMinX + ((mouse.x - marginLeftPx) / plotW) * (viewMaxX - viewMinX);
     const t = (mouse.y - MT) / plotH;
-    const y = yDown ? y0 + t * (y1 - y0) : y1 - t * (y1 - y0);
+    const y = yDown ? viewMinY + t * (viewMaxY - viewMinY) : viewMaxY - t * (viewMaxY - viewMinY);
     // x; y with their axes' units, a pick's y with its uncertainty: the series nearest named
     // first, when one is that near.
     const [px, py] = best ? best.point : [x, y];
     const error = best?.error != null ? ` ± ${num(best.error)}` : "";
     const values = `${withUnit(xLabel, num(px))}; ${withUnit(yLabel, `${num(py)}${error}`)}`;
     return best ? { title: best.label, values } : { values };
-  }, [mouse, series, x0, x1, y0, y1, plotW, plotH, yDown, xLabel, yLabel, ml]);
+  }, [mouse, series, viewMinX, viewMaxX, viewMinY, viewMaxY, plotW, plotH, yDown, xLabel, yLabel, marginLeftPx]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -159,37 +159,37 @@ export function LinePlot({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const X = (x: number) => ml + ((x - x0) / (x1 - x0)) * plotW;
-    const Y = (y: number) =>
-      yDown ? MT + ((y - y0) / (y1 - y0)) * plotH : MT + plotH - ((y - y0) / (y1 - y0)) * plotH;
+    const xOf = (x: number) => marginLeftPx + ((x - viewMinX) / (viewMaxX - viewMinX)) * plotW;
+    const yOf = (y: number) =>
+      yDown ? MT + ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH : MT + plotH - ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH;
 
     // Grid and ticks.
-    const xTicks = ticks(x0, x1, Math.max(3, Math.floor(plotW / 70)));
-    const yTicks = ticks(Math.min(y0, y1), Math.max(y0, y1), Math.max(3, Math.floor(plotH / 45)));
+    const xTicks = ticks(viewMinX, viewMaxX, Math.max(3, Math.floor(plotW / 70)));
+    const yTicks = ticks(Math.min(viewMinY, viewMaxY), Math.max(viewMinY, viewMaxY), Math.max(3, Math.floor(plotH / 45)));
     ctx.strokeStyle = theme === "dark" ? "#2a2c31" : "#eeeef0";
     ctx.lineWidth = 1;
     for (const t of xTicks) {
       ctx.beginPath();
-      ctx.moveTo(X(t), MT);
-      ctx.lineTo(X(t), MT + plotH);
+      ctx.moveTo(xOf(t), MT);
+      ctx.lineTo(xOf(t), MT + plotH);
       ctx.stroke();
     }
     for (const t of yTicks) {
       ctx.beginPath();
-      ctx.moveTo(ml, Y(t));
-      ctx.lineTo(ml + plotW, Y(t));
+      ctx.moveTo(marginLeftPx, yOf(t));
+      ctx.lineTo(marginLeftPx + plotW, yOf(t));
       ctx.stroke();
     }
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(ml, MT, plotW, plotH);
+    ctx.rect(marginLeftPx, MT, plotW, plotH);
     ctx.clip();
     for (const area of areas) {
       if (area.polygon.length < 3) continue;
       ctx.fillStyle = area.color;
       ctx.beginPath();
-      area.polygon.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(X(x), Y(y)) : ctx.lineTo(X(x), Y(y))));
+      area.polygon.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(xOf(x), yOf(y)) : ctx.lineTo(xOf(x), yOf(y))));
       ctx.closePath();
       ctx.fill();
     }
@@ -199,11 +199,11 @@ export function LinePlot({
       ctx.setLineDash(ref.dash ?? [5, 4]);
       ctx.beginPath();
       if (ref.axis === "x") {
-        ctx.moveTo(X(ref.at), MT);
-        ctx.lineTo(X(ref.at), MT + plotH);
+        ctx.moveTo(xOf(ref.at), MT);
+        ctx.lineTo(xOf(ref.at), MT + plotH);
       } else {
-        ctx.moveTo(ml, Y(ref.at));
-        ctx.lineTo(ml + plotW, Y(ref.at));
+        ctx.moveTo(marginLeftPx, yOf(ref.at));
+        ctx.lineTo(marginLeftPx + plotW, yOf(ref.at));
       }
       ctx.stroke();
       ctx.setLineDash([]);
@@ -212,10 +212,10 @@ export function LinePlot({
       if (ref.axis === "y") {
         ctx.textAlign = "right";
         ctx.textBaseline = "bottom";
-        ctx.fillText(ref.label, ml + plotW - 4, Y(ref.at) - 2);
+        ctx.fillText(ref.label, marginLeftPx + plotW - 4, yOf(ref.at) - 2);
       } else {
         ctx.save();
-        ctx.translate(X(ref.at) + 3, MT + 4);
+        ctx.translate(xOf(ref.at) + 3, MT + 4);
         ctx.rotate(Math.PI / 2);
         ctx.textAlign = "left";
         ctx.textBaseline = "bottom";
@@ -231,7 +231,7 @@ export function LinePlot({
       if (one.line !== false && one.points.length > 1) {
         ctx.setLineDash(one.dash ?? []);
         ctx.beginPath();
-        one.points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(X(x), Y(y)) : ctx.lineTo(X(x), Y(y))));
+        one.points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(xOf(x), yOf(y)) : ctx.lineTo(xOf(x), yOf(y))));
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -241,12 +241,12 @@ export function LinePlot({
           if (error != null && error > 0) {
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(X(x), Y(y - error));
-            ctx.lineTo(X(x), Y(y + error));
+            ctx.moveTo(xOf(x), yOf(y - error));
+            ctx.lineTo(xOf(x), yOf(y + error));
             ctx.stroke();
           }
           ctx.beginPath();
-          ctx.arc(X(x), Y(y), 2.6, 0, 2 * Math.PI);
+          ctx.arc(xOf(x), yOf(y), 2.6, 0, 2 * Math.PI);
           ctx.fill();
         });
       }
@@ -256,22 +256,22 @@ export function LinePlot({
     // Axes.
     ctx.strokeStyle = palette.axis;
     ctx.lineWidth = 1;
-    ctx.strokeRect(ml + 0.5, MT + 0.5, plotW - 1, plotH - 1);
+    ctx.strokeRect(marginLeftPx + 0.5, MT + 0.5, plotW - 1, plotH - 1);
     ctx.font = CANVAS_FONT;
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     const xDecimals = tickDecimals(xTicks.length > 1 ? xTicks[1] - xTicks[0] : 1);
-    for (const t of xTicks) ctx.fillText(t.toFixed(xDecimals), X(t), MT + plotH + 4);
+    for (const t of xTicks) ctx.fillText(t.toFixed(xDecimals), xOf(t), MT + plotH + 4);
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     const yDecimals = tickDecimals(yTicks.length > 1 ? yTicks[1] - yTicks[0] : 1);
-    if (yAxis) for (const t of yTicks) ctx.fillText(t.toFixed(yDecimals), ml - 5, Y(t));
+    if (yAxis) for (const t of yTicks) ctx.fillText(t.toFixed(yDecimals), marginLeftPx - 5, yOf(t));
     ctx.fillStyle = palette.title;
     ctx.font = CANVAS_FONT;
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    ctx.fillText(xLabel, ml + plotW / 2, height - 2);
+    ctx.fillText(xLabel, marginLeftPx + plotW / 2, height - 2);
     if (yAxis) {
       ctx.save();
       ctx.translate(13, MT + plotH / 2);
@@ -280,7 +280,7 @@ export function LinePlot({
       ctx.fillText(yLabel, 0, 0);
       ctx.restore();
     }
-  }, [series, areas, refs, width, height, plotW, plotH, x0, x1, y0, y1, yDown, palette, theme, xLabel, yLabel, ml, yAxis]);
+  }, [series, areas, refs, width, height, plotW, plotH, viewMinX, viewMaxX, viewMinY, viewMaxY, yDown, palette, theme, xLabel, yLabel, marginLeftPx, yAxis]);
 
   return (
     <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
@@ -307,14 +307,14 @@ export function LinePlot({
   );
 }
 
-/** Round ticks about `count` apart over [lo, hi]. */
-function ticks(lo: number, hi: number, count: number): number[] {
-  const raw = (hi - lo) / count;
-  if (!(raw > 0) || !Number.isFinite(raw)) return [lo];
+/** Round ticks about `count` apart over [`low`, `high`]. */
+function ticks(low: number, high: number, count: number): number[] {
+  const raw = (high - low) / count;
+  if (!(raw > 0) || !Number.isFinite(raw)) return [low];
   const power = 10 ** Math.floor(Math.log10(raw));
-  const m = raw / power;
-  const step = (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * power;
+  const mantissa = raw / power;
+  const step = (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
   const found: number[] = [];
-  for (let t = Math.ceil(lo / step) * step; t <= hi + step * 1e-9; t += step) found.push(+t.toFixed(10));
+  for (let t = Math.ceil(low / step) * step; t <= high + step * 1e-9; t += step) found.push(+t.toFixed(10));
   return found;
 }

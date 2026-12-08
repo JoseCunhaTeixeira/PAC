@@ -24,7 +24,7 @@ export interface Bounds {
   lt?: number;
 }
 
-const finite = (n: number | undefined): n is number => n !== undefined && Number.isFinite(n);
+const finite = (value: number | undefined): value is number => value !== undefined && Number.isFinite(value);
 
 /** Each side's tighter bound: its value, and whether the value itself is out. */
 function sidesOf({ min, max, gt, lt }: Bounds) {
@@ -37,38 +37,38 @@ function sidesOf({ min, max, gt, lt }: Bounds) {
 export const bound = (value: number | null | undefined) =>
   value !== null && value !== undefined && Number.isFinite(value) ? value : null;
 
-/** Whether `n` keeps to `bounds`. */
-export function within(n: number, bounds: Bounds): boolean {
+/** Whether `value` keeps to `bounds`. */
+export function within(value: number, bounds: Bounds): boolean {
   const { low, high } = sidesOf(bounds);
-  return (!low || (low.strict ? n > low.at : n >= low.at)) && (!high || (high.strict ? n < high.at : n <= high.at));
+  return (!low || (low.strict ? value > low.at : value >= low.at)) && (!high || (high.strict ? value < high.at : value <= high.at));
 }
 
 /** A field's bounds in symbols, a side a line, as its hover says them ("≥ 0 s", then "≤ 2.999
  * s"; "> 300 m/s") and its issue the side it breaks. */
 export function boundsOf(bounds: Bounds, unit?: string): string | undefined {
-  const u = unit ? ` ${unit}` : "";
+  const unitSuffix = unit ? ` ${unit}` : "";
   const { low, high } = sidesOf(bounds);
   const said = [
-    low && `${low.strict ? ">" : "≥"} ${written(low.at)}${u}`,
-    high && `${high.strict ? "<" : "≤"} ${written(high.at)}${u}`,
+    low && `${low.strict ? ">" : "≥"} ${written(low.at)}${unitSuffix}`,
+    high && `${high.strict ? "<" : "≤"} ${written(high.at)}${unitSuffix}`,
   ].filter(Boolean);
   return said.length ? said.join("\n") : undefined;
 }
 
-/** What is wrong with `n`, in a few words; null when nothing is: a bound broken, said as its
+/** What is wrong with `value`, in a few words; null when nothing is: a bound broken, said as its
  * line of the hover ("≤ 2.999 s"). */
 export function issueOf(
-  n: number,
+  value: number,
   bounds: Bounds,
   { optional, unit, whole = false }: { optional?: string; unit?: string; whole?: boolean },
 ): string | null {
-  if (Number.isNaN(n)) return optional === undefined ? "Required" : null;
-  if (whole && !Number.isInteger(n)) return "A whole number";
+  if (Number.isNaN(value)) return optional === undefined ? "Required" : null;
+  if (whole && !Number.isInteger(value)) return "A whole number";
   const { low, high } = sidesOf(bounds);
-  if (low && !within(n, low.strict ? { gt: low.at } : { min: low.at })) {
+  if (low && !within(value, low.strict ? { gt: low.at } : { min: low.at })) {
     return boundsOf(low.strict ? { gt: low.at } : { min: low.at }, unit) ?? null;
   }
-  if (high && !within(n, high.strict ? { lt: high.at } : { max: high.at })) {
+  if (high && !within(value, high.strict ? { lt: high.at } : { max: high.at })) {
     return boundsOf(high.strict ? { lt: high.at } : { max: high.at }, unit) ?? null;
   }
   return null;
@@ -89,8 +89,8 @@ export function thousands(text: string): string {
 }
 
 /** A number as a hover or a field writes it: no trailing zeros, six decimals at most. */
-export const written = (n: number) =>
-  thousands(n.toLocaleString("en-US", { maximumFractionDigits: 6, useGrouping: false }));
+export const written = (value: number) =>
+  thousands(value.toLocaleString("en-US", { maximumFractionDigits: 6, useGrouping: false }));
 
 const same = (a: number, b: number) => a === b || (Number.isNaN(a) && Number.isNaN(b));
 
@@ -129,9 +129,9 @@ export function useNumberDraft({
   // Whether the field was wrong when entered: its issue then shows as it is typed.
   const [flagged, setFlagged] = useState(false);
   const typed = draft !== null && same(draft.value, value) ? draft.text : null;
-  const n = typed === null ? value : typed === "" ? Number.NaN : Number(typed);
+  const currentValue = typed === null ? value : typed === "" ? Number.NaN : Number(typed);
   const bounds = { min, max, gt, lt };
-  const issue = issueOf(n, bounds, { optional, unit, whole });
+  const issue = issueOf(currentValue, bounds, { optional, unit, whole });
   const shown = issue !== null && (!focused || flagged) ? issue : null;
 
   const mark = useContext(WrongNumbers)?.mark;
@@ -145,9 +145,9 @@ export function useNumberDraft({
 
   // A number typed beyond a bound that has moved since (the workers' when more windows are
   // selected), within it now: taken.
-  const due = typed !== null && Number.isFinite(n) && within(n, bounds) && !same(n, value);
+  const due = typed !== null && Number.isFinite(currentValue) && within(currentValue, bounds) && !same(currentValue, value);
   useEffect(() => {
-    if (due) onChange(n);
+    if (due) onChange(currentValue);
   });
 
   return {
@@ -162,10 +162,10 @@ export function useNumberDraft({
       "aria-invalid": shown ? true : undefined,
       onChange: (event: ChangeEvent<HTMLInputElement>) => {
         const text = event.target.value;
-        const m = text === "" ? Number.NaN : Number(text);
-        const taken = Number.isNaN(m) || within(m, bounds);
-        if (taken) onChange(m);
-        setDraft({ text, value: taken ? m : value });
+        const parsed = text === "" ? Number.NaN : Number(text);
+        const taken = Number.isNaN(parsed) || within(parsed, bounds);
+        if (taken) onChange(parsed);
+        setDraft({ text, value: taken ? parsed : value });
       },
       onFocus: () => {
         setFocused(true);
@@ -175,7 +175,7 @@ export function useNumberDraft({
         setFocused(false);
         setFlagged(false);
         // A number beyond the bounds stays as typed; any other shows as the value.
-        if (!(Number.isFinite(n) && !within(n, bounds))) setDraft(null);
+        if (!(Number.isFinite(currentValue) && !within(currentValue, bounds))) setDraft(null);
       },
     },
   } as const;

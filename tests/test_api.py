@@ -24,10 +24,19 @@ from masw.presets import preset
 from sigpipe.algorithms.dispersion.picking.line import mode_curves
 from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, load_image
 from sigpipe.applications.line.inversion import RESULT_FILE
-from sigpipe.applications.line.picking import CURVES_FILE, anchor_curves, label_run
+from sigpipe.applications.line.picking import (
+    CURVES_FILE,
+    anchor_curves,
+    label_run,
+    load_curves,
+)
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
 from sigpipe.objects.dispersion.picking import LineRules, Picking
+from sigpipe.objects.dispersion.sections import ComparisonGrids, PseudoSection
+from sigpipe.objects.grounds.petro_model import PetroGrid
+from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
 from sigpipe.objects.inversion.inversion import FixedLayers, FreeLayers, LayerPrior, Sampling
 from sigpipe.pipelines.steps.dispersion import (
     DispersionPhaseShift,
@@ -254,6 +263,62 @@ def test_every_setting_a_form_sends_is_checked_by_its_name_in_full() -> None:
     assert error["loc"][-2:] == ["Mute", "tmin"]
 
 
+def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
+    polygon = [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)]
+    box = {
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
+        "mode": 0,
+    }
+    processed = {"profile": "shots", "processing": processing("active", receiver_count=6)}
+    assistant = {"provider": "server", "model": "a-model", "base_url": "http://localhost:1"}
+    # Every request body of the API, valid.
+    requests: dict[tuple[str, str], dict[str, Any]] = {
+        ("POST", "/config"): processed,
+        ("POST", "/run"): processed | {"workers": 1},
+        ("POST", "/windows"): {
+            "profile": "shots",
+            "windowing": {"receiver_count": 6, "receiver_step": 3},
+        },
+        ("POST", f"/dispersion_images/{run}/2.5/pick/lasso"): {"polygon": polygon, "mode": 0},
+        ("POST", f"/dispersion_images/{run}/2.5/pick/box"): box,
+        ("POST", "/inversion/run"): {
+            "folder": run,
+            "positions_m": [2.5],
+            "modes": [0],
+            "prior": TWO_LAYERS,
+            "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2},
+            "workers": 1,
+        },
+        ("POST", "/petro_inversion/run"): {
+            "folder": run,
+            "positions_m": [2.5],
+            "model_name": "a-model",
+            "workers": 1,
+        },
+        ("POST", "/agent/sessions/any/messages"): {"text": "Hello"},
+        ("PUT", "/agent/settings"): assistant,
+        ("POST", "/agent/settings/test"): assistant,
+    }
+    jobs = client.get("/jobs").json()
+
+    answers = {
+        request: client.request(request[0], request[1], json=body | {"unknown": 1})
+        for request, body in requests.items()
+    }
+
+    # Refused, for that field alone, at its place in the body; no job started.
+    assert {request: answer.status_code for request, answer in answers.items()} == dict.fromkeys(
+        requests, 422
+    )
+    for request, answer in answers.items():
+        (error,) = answer.json()["detail"]
+        assert (error["type"], error["loc"]) == ("extra_forbidden", ["body", "unknown"]), request
+    assert client.get("/jobs").json() == jobs
+
+
 @pytest.fixture(scope="module")
 def run() -> str:
     """shots processed in three windows; its output folder."""
@@ -290,11 +355,11 @@ def test_a_run_is_listed_first_and_holds_its_windows(run: str) -> None:
 
 
 def test_the_picks_replace_their_modes_curve(run: str) -> None:
-    image = client.get(f"/dispersion_images/{run}/2.5").json()
+    picks = client.get(f"/dispersion_picks/{run}/2.5").json()
     # Where the checks' flags start: two spacings, and three window lengths (6 receivers 1 m
     # apart, 5 m long).
-    assert image["curves"] == []
-    assert (image["min_wavelength_m"], image["max_wavelength_m"]) == (2.0, 15.0)
+    assert picks["curves"] == []
+    assert (picks["min_wavelength_m"], picks["max_wavelength_m"]) == (2.0, 15.0)
 
     box = {
         "min_frequency_hz": 10,
@@ -355,27 +420,22 @@ def test_a_lasso_pick_takes_a_mode_number(run: str) -> None:
     mode_0, mode_1 = picked["curves"]
     assert (mode_0["mode"], mode_1["mode"]) == (0, 1)
     assert (mode_1["wave_type"], mode_1["velocity_type"]) == ("rayleigh", "phase")
-    assert picked["wave_type"] == "rayleigh"
 
 
-def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
+def test_the_image_answer_is_sigpipes_image(run: str) -> None:
+    answer = client.get(f"/dispersion_images/{run}/2.5").json()
+
+    # sigpipe's DispersionImage as the window saved it, by value, its acquisition with it: no
+    # field of PAC's beside its own.
+    image = DispersionImage.model_validate(answer)
+    assert image == load_image(output_folder(run) / "xmid_2.50")
+    assert image.velocity_type == "phase"
+    assert image.energies.shape == (len(image.frequencies_hz), len(image.velocities_m_per_s))
+
+
+def test_a_windows_picks_answer_with_sigpipes_curves_and_who_picked_each(run: str) -> None:
     folder = f"{run}-fields"
     shutil.copytree(output_folder(run), output_folder(folder))
-    image = client.get(f"/dispersion_images/{folder}/2.5").json()
-    assert set(image) == {
-        "energies",
-        "frequencies_hz",
-        "velocities_m_per_s",
-        "wave_type",
-        "velocity_type",
-        "curves",
-        "min_wavelength_m",
-        "max_wavelength_m",
-    }
-    assert image["velocity_type"] == "phase"
-    assert len(image["energies"]) == len(image["frequencies_hz"])
-    assert len(image["energies"][0]) == len(image["velocities_m_per_s"])
-
     box = {
         "min_frequency_hz": 10,
         "max_frequency_hz": 60,
@@ -383,22 +443,20 @@ def test_a_windows_image_answers_with_the_images_fields(run: str) -> None:
         "max_velocity_m_per_s": 400,
         "mode": 0,
     }
-    (curve,) = client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).json()["curves"]
-    assert set(curve) == {
-        "wave_type",
-        "velocity_type",
-        "mode",
-        "frequencies_hz",
-        "velocities_m_per_s",
-        "velocity_stds_m_per_s",
-        "picked_by",
-    }
-    assert curve["velocity_type"] == "phase"
-    assert (
-        len(curve["velocities_m_per_s"])
-        == len(curve["velocity_stds_m_per_s"])
-        == len(curve["frequencies_hz"])
-    )
+
+    picked = client.post(f"/dispersion_images/{folder}/2.5/pick/box", json=box).json()
+
+    # The window's picks, as a pick answers and as they are read again: sigpipe's curves as
+    # saved, by value; who picked each, by its mode; where the checks' flags start.
+    assert client.get(f"/dispersion_picks/{folder}/2.5").json() == picked
+    assert set(picked) == {"curves", "picked_by", "min_wavelength_m", "max_wavelength_m"}
+    curves = [DispersionCurve.model_validate(one) for one in picked["curves"]]
+    assert curves == list(load_curves(output_folder(folder) / "xmid_2.50"))
+    (curve,) = curves
+    assert (curve.wave_type, curve.velocity_type, curve.mode) == ("rayleigh", "phase", 0)
+    assert curve.velocity_stds_m_per_s is not None
+    assert len(curve.velocities_m_per_s) == len(curve.velocity_stds_m_per_s)
+    assert picked["picked_by"] == {"0": "hand"}
 
 
 def test_a_box_pick_keeps_the_windows_other_modes(run: str) -> None:
@@ -485,8 +543,8 @@ def test_a_run_another_program_writes_is_refused_saying_so(
     # Nothing saved; the page told who writes the run.
     assert refused.status_code == 409
     assert "being written by a script" in refused.json()["detail"]
-    image = client.get(f"/dispersion_images/{run}/8.5").json()
-    assert 2 not in [one["mode"] for one in image["curves"]]
+    picks = client.get(f"/dispersion_picks/{run}/8.5").json()
+    assert 2 not in [one["mode"] for one in picks["curves"]]
 
 
 def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
@@ -566,10 +624,11 @@ def test_an_inversion_gives_a_section(run: str) -> None:
         assert (
             client.post(f"/dispersion_images/{run}/{xmid_m}/pick/box", json=box).status_code == 200
         )
-    # The picks' pseudo-section, of one wave's mode, as it says: along the line's windows.
-    pseudo = client.get(f"/dispersion_pseudo_section/{run}/0").json()
-    assert (pseudo["wave_type"], pseudo["mode"]) == ("rayleigh", 0)
-    assert pseudo["positions_m"] == [2.5, 5.5, 8.5]
+    # The picks' pseudo-section, sigpipe's, of one wave's mode, as it says: along the line's
+    # windows.
+    pseudo = PseudoSection.model_validate(client.get(f"/dispersion_pseudo_section/{run}/0").json())
+    assert (pseudo.wave_type, pseudo.mode) == ("rayleigh", 0)
+    assert pseudo.positions_m.tolist() == [2.5, 5.5, 8.5]
     config = {
         "folder": run,
         "positions_m": [2.5, 5.5],
@@ -583,42 +642,46 @@ def test_an_inversion_gives_a_section(run: str) -> None:
 
     assert job["state"] == "succeeded" and job["errors"] == []
     assert _inverted(run, "inversion") == [True, True, False]
-    section = client.get(f"/inversion/velocity_section/{run}").json()
-    assert section["positions_m"] == [2.5, 5.5]
-    shear_velocities_m_per_s = section["shear_velocities_m_per_s"]
+    answer = client.get(f"/inversion/velocity_section/{run}").json()
+    # sigpipe's LineSection: its grid, its windows' columns, what the data inform.
+    LineSection.model_validate(answer)
+    grid = answer["grid"]
+    assert grid["positions_m"] == [2.5, 5.5]
+    shear_velocities_m_per_s = grid["shear_velocities_m_per_s"]
     assert all(
         100 <= one <= 400 for row in shear_velocities_m_per_s for one in row if one is not None
     )
     # Each window's column: how deep its data inform its model, of the depth modelled, as
     # sigpipe measured it (its report, beside the model).
-    assert [one["position_m"] for one in section["windows"]] == [2.5, 5.5]
-    assert all(0 <= one["informed_depth_m"] <= one["max_depth_m"] for one in section["windows"])
+    assert [one["position_m"] for one in answer["windows"]] == [2.5, 5.5]
+    assert all(0 <= one["informed_depth_m"] <= one["max_depth_m"] for one in answer["windows"])
     assert (output_folder(run) / "xmid_2.50" / "SeismicInversion_Report_0000.json").exists()
-    assert len(section["informed_elevations_m"]) == len(section["positions_m"])
-    # The kept models' relative uncertainty of Vs, % (the depth informed read from it), and
-    # where they put interfaces (the job counted them).
+    assert len(answer["informed_elevations_m"]) == len(grid["positions_m"])
+    # The kept models' relative uncertainty of Vs, a fraction (the depth informed read from it),
+    # and where they put interfaces (the job counted them).
     uncertain = [
-        one for row in section["shear_velocity_uncertainties"] for one in row if one is not None
+        one for row in answer["shear_velocity_uncertainties"] for one in row if one is not None
     ]
-    assert uncertain and all(0 <= one < 500 for one in uncertain)
-    shares = [one for row in section["interface_shares"] for one in row if one is not None]
-    assert shares and all(0 <= one <= 100 for one in shares)
+    assert uncertain and all(0 <= one < 5 for one in uncertain)
+    shares = [one for row in answer["interface_shares"] for one in row if one is not None]
+    assert shares and all(0 <= one <= 1 for one in shares)
     smoothed = client.get(f"/inversion/velocity_section/{run}", params={"lateral_smoothing": True})
     assert smoothed.status_code == 200
     # Smoothed as the section: a level per column of its finer grid.
-    assert len(smoothed.json()["informed_elevations_m"]) == len(smoothed.json()["positions_m"]) > 2
+    smoothed_section = LineSection.model_validate(smoothed.json())
+    assert len(smoothed_section.informed_elevations_m) == len(smoothed_section.grid.positions_m) > 2
     # The picked curves against the models' where both are: the two windows inverted.
-    comparison = client.get(f"/inversion/pseudo_section_comparison/{run}/0").json()
-    assert (comparison["wave_type"], comparison["mode"]) == ("rayleigh", 0)
-    assert comparison["positions_m"] == [2.5, 5.5]
+    comparison = ComparisonGrids.model_validate(
+        client.get(f"/inversion/pseudo_section_comparison/{run}/0").json()
+    )
+    assert (comparison.wave_type, comparison.mode) == ("rayleigh", 0)
+    assert comparison.positions_m.tolist() == [2.5, 5.5]
     # Along wavelength too, as many rows.
-    wavelengths_m = comparison["wavelengths_m"]
-    assert len(wavelengths_m) == len(comparison["frequencies_hz"]) and wavelengths_m == sorted(
+    wavelengths_m = comparison.wavelengths_m.tolist()
+    assert len(wavelengths_m) == len(comparison.frequencies_hz) and wavelengths_m == sorted(
         wavelengths_m
     )
-    assert len(comparison["observed_phase_velocities_by_wavelength_m_per_s"][0]) == len(
-        wavelengths_m
-    )
+    assert comparison.observed_phase_velocities_by_wavelength_m_per_s.shape[1] == len(wavelengths_m)
 
 
 def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
@@ -729,41 +792,43 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
 
     assert job["state"] == "succeeded" and job["errors"] == []
     assert _inverted(run, "petro") == [True, True, False]
-    section = client.get(f"/petro_inversion/section/{run}").json()
-    # The soil grid's own fields (sigpipe's PetroGrid).
-    assert set(section) == {
-        "positions_m",
-        "elevations_m",
-        "soil_names",
-        "coordination_numbers",
-        "water_table_elevations_m",
-    }
-    assert section["positions_m"] == [2.5, 5.5]
-    soils = {soil for row in section["soil_names"] for soil in row if soil is not None}
+    # The soil grid, sigpipe's PetroGrid: a cell outside a column holds no soil, its name "".
+    section = PetroGrid.model_validate(client.get(f"/petro_inversion/section/{run}").json())
+    assert section.positions_m.tolist() == [2.5, 5.5]
+    soils = {str(soil) for soil in section.soil_names.ravel() if soil}
     assert soils and soils <= {"clay", "loam", "silt", "sand"}
-    sections = {
-        "shear_modulus_section": "shear_moduli_pa",
-        "shear_velocity_section": "shear_velocities_m_per_s",
-    }
-    for quantity, values in sections.items():
-        grid = client.get(f"/petro_inversion/{quantity}/{run}").json()
-        assert grid["positions_m"] == [2.5, 5.5]
-        assert any(value is not None for row in grid[values] for value in row)
+    # The Vs of the soil columns, sigpipe's RockPhysicsGrid; the shear moduli, in pascals, as PAC
+    # scales them (the grid holds GPa).
+    velocities = RockPhysicsGrid.model_validate(
+        client.get(f"/petro_inversion/shear_velocity_section/{run}").json()
+    )
+    assert velocities.positions_m.tolist() == [2.5, 5.5]
+    assert np.isfinite(velocities.values).any()
+    moduli = client.get(f"/petro_inversion/shear_modulus_section/{run}").json()
+    assert moduli["positions_m"] == [2.5, 5.5]
+    assert any(value is not None for row in moduli["shear_moduli_pa"] for value in row)
     # Smoothed along the line, as the Vs section: more columns, between the two windows.
-    smoothed = client.get(
-        f"/petro_inversion/section/{run}", params={"lateral_smoothing": True}
-    ).json()
-    assert smoothed["positions_m"][0] == 2.5 and smoothed["positions_m"][-1] == 5.5
-    assert len(smoothed["positions_m"]) == len(smoothed["soil_names"]) > 2
-    assert {soil for row in smoothed["soil_names"] for soil in row if soil is not None} <= soils
-    for quantity, values in sections.items():
-        grid = client.get(
-            f"/petro_inversion/{quantity}/{run}", params={"lateral_smoothing": True}
+    smoothed = PetroGrid.model_validate(
+        client.get(f"/petro_inversion/section/{run}", params={"lateral_smoothing": True}).json()
+    )
+    assert smoothed.positions_m[0] == 2.5 and smoothed.positions_m[-1] == 5.5
+    assert len(smoothed.positions_m) == len(smoothed.soil_names) > 2
+    assert {str(soil) for soil in smoothed.soil_names.ravel() if soil} <= soils
+    smoothed_velocities = RockPhysicsGrid.model_validate(
+        client.get(
+            f"/petro_inversion/shear_velocity_section/{run}", params={"lateral_smoothing": True}
         ).json()
-        assert len(grid["positions_m"]) == len(grid[values]) > 2
+    )
+    assert len(smoothed_velocities.positions_m) == len(smoothed_velocities.values) > 2
+    smoothed_moduli = client.get(
+        f"/petro_inversion/shear_modulus_section/{run}", params={"lateral_smoothing": True}
+    ).json()
+    assert len(smoothed_moduli["positions_m"]) == len(smoothed_moduli["shear_moduli_pa"]) > 2
     # The picked curves against the soil columns' where both are: the two windows inverted.
-    comparison = client.get(f"/petro_inversion/pseudo_section_comparison/{run}").json()
-    assert comparison["positions_m"] == [2.5, 5.5]
+    comparison = ComparisonGrids.model_validate(
+        client.get(f"/petro_inversion/pseudo_section_comparison/{run}").json()
+    )
+    assert comparison.positions_m.tolist() == [2.5, 5.5]
 
 
 # Stopping: at once, what finished kept, nothing half-written (sigpipe.running.stopping).

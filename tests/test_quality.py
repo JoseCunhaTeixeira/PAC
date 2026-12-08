@@ -23,6 +23,7 @@ from masw.bookkeeping.history import read_changes
 from masw.bookkeeping.origin import EDITS_FILE, mark_auto, mark_edited
 from masw.io.dispersion_images import pick_box
 from masw.io.paths import OUTPUT_DIR
+from masw.io.petro_inversion import get_petro_section, get_rock_physics_section
 from masw.io.quality.files import read_manifest
 from masw.io.quality.runs import processing_settings
 from masw.io.quality.settings import step_words
@@ -70,6 +71,8 @@ from sigpipe.applications.line.picking import (
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
+from sigpipe.objects.grounds.petro_model import PetroGrid
+from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.measures.report import (
     CurveReport,
@@ -648,6 +651,30 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     assert not any("leave open" in text for text in texts)
 
 
+def test_a_label_without_its_band_is_said_not_recorded_never_read_from_zero(run: str) -> None:
+    folder = _copy(run, "labels-band")
+    window = OUTPUT_DIR / folder / "xmid_2.50"
+    (mode_0,) = load_curves(window)
+    mark_auto(window, wave_type="rayleigh", modes=[mode_0.mode])
+    # A record of the line's labels that holds no lowest frequency (as an older PAC wrote it).
+    said: dict[str, Any] = {
+        "labels": {
+            "modes": {"rayleigh_0": {"max_frequency_hz": 50.0, "margin": 3.0}},
+            "anchors": [],
+        }
+    }
+    record_pick(window, "auto", mode_0.mode, said, mode_0, None, ())
+
+    texts = _texts(client.get(f"/quality/dispersion/card/{folder}/2.5").json())
+
+    # Said as it is: no band recorded, none made up for it (not 0 to 50 Hz).
+    assert (
+        "Labelled with the line's other windows: rayleigh_0 with no band recorded (margin 3)."
+        in texts
+    )
+    assert not any(f"0{DASH}50 Hz" in text for text in texts)
+
+
 def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
     # PACo's first workflow recorded its picks in the run's QC log alone, an attempt's last line
     # its state: a window it picked is automatic until a person changes it; its judgements of a
@@ -697,8 +724,8 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
 
     by_position = client.get(f"/dispersion_picks_by_position/{folder}").json()
     assert [one["picked_by"] for one in by_position] == ["auto", "hand", None]
-    (curve,) = client.get(f"/dispersion_images/{folder}/2.5").json()["curves"]
-    assert curve["picked_by"] == "auto"
+    picks = client.get(f"/dispersion_picks/{folder}/2.5").json()
+    assert picks["picked_by"] == {"0": "auto"}
     card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
     assert any(text.startswith("rayleigh_0 picked automatically: ") for text in _texts(card))
     overview = client.get(f"/quality/dispersion/overview/{folder}").json()
@@ -1028,44 +1055,53 @@ def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
     )
 
 
-def test_the_velocity_section_answers_with_the_sections_names(run: str) -> None:
-    section = client.get(f"/inversion/velocity_section/{run}").json()
+def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it(
+    run: str,
+) -> None:
+    answer = client.get(f"/inversion/velocity_section/{run}").json()
 
-    assert set(section) == {
+    # sigpipe's LineSection, but for what the page does not draw: each window's spread of
+    # velocities (thousands of depths a window) and the grid of their stds.
+    LineSection.model_validate(answer)
+    assert set(answer) == {
+        "grid",
+        "windows",
+        "informed_elevations_m",
+        "interface_shares",
+        "shear_velocity_uncertainties",
+    }
+    assert set(answer["grid"]) == {
         "positions_m",
         "elevations_m",
         "shear_velocities_m_per_s",
-        "shear_velocity_uncertainties",
-        "interface_shares",
+        "ground_elevations_m",
         "floor_elevations_m",
-        "windows",
-        "informed_elevations_m",
+        "compressional_velocities_m_per_s",
+        "densities_kg_per_m3",
     }
-    assert {key for window in section["windows"] for key in window} == {
+    assert {key for window in answer["windows"] for key in window} == {
         "position_m",
         "ground_elevation_m",
         "max_depth_m",
         "informed_depth_m",
+        "interface_shares",
     }
 
 
-def test_the_soil_section_answers_with_the_grids_names(run: str) -> None:
+def test_the_soil_sections_answer_with_sigpipes_grids(run: str) -> None:
     section = client.get(f"/petro_inversion/section/{run}").json()
-    shear_velocities_m_per_s = client.get(f"/petro_inversion/shear_velocity_section/{run}")
+    shear_velocities = client.get(f"/petro_inversion/shear_velocity_section/{run}")
+    shear_moduli = client.get(f"/petro_inversion/shear_modulus_section/{run}")
 
-    assert set(section) == {
-        "positions_m",
-        "elevations_m",
-        "soil_names",
-        "coordination_numbers",
-        "water_table_elevations_m",
-    }
-    assert shear_velocities_m_per_s.status_code == 200
-    assert set(shear_velocities_m_per_s.json()) == {
-        "positions_m",
-        "elevations_m",
-        "shear_velocities_m_per_s",
-    }
+    assert PetroGrid.model_validate(section) == get_petro_section(run)
+    assert set(section) == set(PetroGrid.model_fields)
+    assert shear_velocities.status_code == 200
+    assert RockPhysicsGrid.model_validate(shear_velocities.json()) == get_rock_physics_section(
+        run, "shear_velocity_m_per_s"
+    )
+    # The shear moduli in pascals, the grid holds GPa: PAC's own answer, until sigpipe's grid
+    # holds SI units.
+    assert set(shear_moduli.json()) == {"positions_m", "elevations_m", "shear_moduli_pa"}
     assert client.get(f"/petro_inversion/vs_section/{run}").status_code == 404
 
 

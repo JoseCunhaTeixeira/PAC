@@ -62,7 +62,7 @@ export function GeometryPlot({
 }: {
   acquisition: Acquisition;
   windowing: Windowing;
-  onCount?: (n: number) => void;
+  onCount?: (windowCount: number) => void;
   showSources?: boolean;
   /** What a window stacks: shots, or noise records. */
   unit?: string;
@@ -121,20 +121,20 @@ export function GeometryPlot({
   }, [acquisition, windowing, settled]);
 
   const receiverPoints = useMemo(
-    () => acquisition.receiver_positions_m.map(([xM, zM]): [number, number] => [xM, zM]),
+    () => acquisition.receiver_positions_m.map(([positionM, elevationM]): [number, number] => [positionM, elevationM]),
     [acquisition],
   );
   const receiverPositionsM = useMemo(() => receiverPoints.map(([x]) => x), [receiverPoints]);
   const shots = useMemo(
     () =>
       showSources
-        ? acquisition.source_positions_m.map(([xM, zM], i) => ({ xM, zM, name: acquisition.files[i] ?? `shot ${i + 1}` }))
+        ? acquisition.source_positions_m.map(([positionM, elevationM], i) => ({ positionM, elevationM, name: acquisition.files[i] ?? `shot ${i + 1}` }))
         : [],
     [acquisition, showSources],
   );
   // The elevation lane; the hovers say elevations and slopes when the line is not flat.
   const relief = useMemo(
-    () => reliefOf(receiverPoints, shots.map((shot): [number, number] => [shot.xM, shot.zM])),
+    () => reliefOf(receiverPoints, shots.map((shot): [number, number] => [shot.positionM, shot.elevationM])),
     [receiverPoints, shots],
   );
   const lanesBottom = relief ? ELEVATION_TOP + ELEVATION.h : LANE_BOTTOM;
@@ -145,7 +145,7 @@ export function GeometryPlot({
   const lift = showSources ? 0 : LANE.receiverY - SHOT_Y;
   const height = axisTop + LANE.axisH - lift;
   // The line's extent as every page's (lineDraw's), so that a window is as wide here as there.
-  const extent = useMemo((): Range => lineSpan([...receiverPositionsM, ...shots.map((shot) => shot.xM)]), [receiverPositionsM, shots]);
+  const extent = useMemo((): Range => lineSpan([...receiverPositionsM, ...shots.map((shot) => shot.positionM)]), [receiverPositionsM, shots]);
   const full = useMemo(() => ({ x: extent, y: [0, 1] as Range }), [extent]);
   const plots: PlotRect[] = [{ left: ML, top: 0, width: plotW, height: axisTop - lift, xAxis: LANE.axisH }];
   const zoom = useZoom({
@@ -160,9 +160,9 @@ export function GeometryPlot({
     canvas: canvasRef,
   });
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
-  const X = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
+  const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
   // Symbols sized to their spacing on screen, as in Visualization.
-  const { starR, triangleR } = symbolSizes(shots.map((shot) => shot.xM), receiverPositionsM, [viewMinPositionM, viewMaxPositionM], plotW);
+  const { starR, triangleR } = symbolSizes(shots.map((shot) => shot.positionM), receiverPositionsM, [viewMinPositionM, viewMaxPositionM], plotW);
 
   // What is under the pointer: a shot, a receiver or a window, by lane; under the windows, the
   // nearest window too.
@@ -172,16 +172,16 @@ export function GeometryPlot({
       let best = -1;
       let distance = tolerance;
       positionsM.forEach((positionM, i) => {
-        const d = Math.abs(X(positionM) - px);
-        if (d <= distance) {
+        const distancePx = Math.abs(xOf(positionM) - px);
+        if (distancePx <= distance) {
           best = i;
-          distance = d;
+          distance = distancePx;
         }
       });
       return best;
     };
     if (showSources && py < (SHOT_Y + LANE.receiverY) / 2) {
-      const i = nearest(shots.map((shot) => shot.xM), 8);
+      const i = nearest(shots.map((shot) => shot.positionM), 8);
       return i >= 0 ? { row: "shot", index: i } : null;
     }
     if (py < WINDOW_Y - 4) {
@@ -202,10 +202,10 @@ export function GeometryPlot({
     if (!hit) return null;
     if (hit.row === "shot") {
       const shot = shots[hit.index];
-      const stacking = windows.filter((w) => (w.source_positions_m ?? []).some((positionM) => same(positionM, shot.xM))).length;
+      const stacking = windows.filter((w) => (w.source_positions_m ?? []).some((positionM) => same(positionM, shot.positionM))).length;
       return {
         title: `Shot ${shot.name}`,
-        values: `${shot.xM.toFixed(2)} m${sloped ? `; elevation ${shot.zM.toFixed(2)} m` : ""}`,
+        values: `${shot.positionM.toFixed(2)} m${sloped ? `; elevation ${shot.elevationM.toFixed(2)} m` : ""}`,
         notes: windows.some((w) => w.source_positions_m) ? [`stacked by ${stacking} of the ${windows.length} windows`] : [],
       };
     }
@@ -261,10 +261,10 @@ export function GeometryPlot({
       if (showSources) {
         ctx.fillStyle = palette.reach;
         for (const side of [-1, 1]) {
-          const a = px(picked.xmid_m + side * nearDistanceM);
+          const nearPx = px(picked.xmid_m + side * nearDistanceM);
           // Any distance: to the line's end, and past it.
-          const b = px(picked.xmid_m + side * Math.min(farDistanceM, 10 * (viewMaxPositionM - viewMinPositionM)));
-          ctx.fillRect(Math.min(a, b), SHOT_Y - 11, Math.abs(b - a), 22);
+          const farPx = px(picked.xmid_m + side * Math.min(farDistanceM, 10 * (viewMaxPositionM - viewMinPositionM)));
+          ctx.fillRect(Math.min(nearPx, farPx), SHOT_Y - 11, Math.abs(farPx - nearPx), 22);
         }
       }
       const first = receiverPositionsM[picked.start_index];
@@ -279,10 +279,10 @@ export function GeometryPlot({
     if (showSources) {
       const stacked = new Set((picked?.source_positions_m ?? []).map((positionM) => positionM.toFixed(3)));
       shots.forEach((shot, i) => {
-        const on = !picked || !picked.source_positions_m || stacked.has(shot.xM.toFixed(3));
+        const on = !picked || !picked.source_positions_m || stacked.has(shot.positionM.toFixed(3));
         const hovered = hit?.row === "shot" && hit.index === i;
         ctx.fillStyle = on ? palette.series : palette.faint;
-        starPath(ctx, px(shot.xM), SHOT_Y, hovered ? starR * 1.35 : starR);
+        starPath(ctx, px(shot.positionM), SHOT_Y, hovered ? starR * 1.35 : starR);
         ctx.fill();
       });
     }
@@ -307,7 +307,7 @@ export function GeometryPlot({
 
     // The hovered element: a guide down the lanes.
     if (hit) {
-      const x = px(hit.row === "shot" ? shots[hit.index].xM : hit.row === "receiver" ? receiverPositionsM[hit.index] : windows[hit.index].xmid_m);
+      const x = px(hit.row === "shot" ? shots[hit.index].positionM : hit.row === "receiver" ? receiverPositionsM[hit.index] : windows[hit.index].xmid_m);
       ctx.strokeStyle = palette.hover;
       ctx.lineWidth = 1;
       ctx.beginPath();

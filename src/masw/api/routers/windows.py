@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from masw.io.paths import INPUT_DIR
+from masw.models.request import Request
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.io.profile_folder import ProfileError, profile_folder, read_profile
 from sigpipe.objects.acquisition.window import Windowing
@@ -13,7 +14,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["windows"])
 
 
-class WindowRequest(BaseModel):
+class WindowRequest(Request):
     profile: str
     windowing: Windowing
 

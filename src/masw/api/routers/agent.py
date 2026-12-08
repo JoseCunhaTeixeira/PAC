@@ -20,6 +20,7 @@ from masw.agent import (
     sessions,
     status,
 )
+from masw.models.request import Request
 
 if TYPE_CHECKING:
     from paco.llm.settings import ModelSettings
@@ -36,7 +37,7 @@ class SessionOut(BaseModel):
     id: str
 
 
-class MessageIn(BaseModel):
+class MessageIn(Request):
     text: str = Field(min_length=1)
 
 

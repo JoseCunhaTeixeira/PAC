@@ -160,7 +160,7 @@ export default function InversionPage() {
     null,
   );
   const [defaults, setDefaults] = useState<InversionDefaults | null>(null);
-  const [nWorkers, setNWorkers] = useStoredState("pac.inversion.workers", 1);
+  const [workerCount, setWorkerCount] = useStoredState("pac.inversion.workers", 1);
   const layering = settings?.layering ?? "free";
   const free = settings?.freeLayers;
   const fixed = settings?.fixedLayers;
@@ -205,7 +205,7 @@ export default function InversionPage() {
   );
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
-  const nCpus = navigator.hardwareConcurrency || 1;
+  const cpuCount = navigator.hardwareConcurrency || 1;
 
   useEffect(() => {
     fetch(`${API}/inversion/defaults`)
@@ -281,10 +281,10 @@ export default function InversionPage() {
   const chainsEach = layering === "free" ? (sampling?.chain_count ?? 0) : 1;
   const maxWorkers =
     selectedXmidsM.length > 0 && chainsEach > 0
-      ? Math.min(nCpus, selectedXmidsM.length * chainsEach)
-      : nCpus;
+      ? Math.min(cpuCount, selectedXmidsM.length * chainsEach)
+      : cpuCount;
   // Fewer chains than workers: as many workers, for good (more chains later do not raise them).
-  if (nWorkers > maxWorkers) setNWorkers(maxWorkers);
+  if (workerCount > maxWorkers) setWorkerCount(maxWorkers);
   const cells: RailCell[] = xmidsM.map((xmidM) => {
     const picks = positionPicks.find((one) => one.xmid_m === xmidM);
     const can = eligible.includes(xmidM);
@@ -322,7 +322,7 @@ export default function InversionPage() {
           }
         : fixed,
     sampling,
-    workers: nWorkers,
+    workers: workerCount,
   };
 
   const missing: string[] = [];
@@ -631,7 +631,7 @@ export default function InversionPage() {
             itemLabelSingular="window"
             label="Invert"
             missing={missing}
-            onDone={() => setRuns((n) => n + 1)}
+            onDone={() => setRuns((previousCount) => previousCount + 1)}
             summary={
               <>
                 <span>
@@ -639,8 +639,8 @@ export default function InversionPage() {
                   {selectedXmidsM.length === 1 ? "window" : "windows"} to invert
                 </span>
                 <WorkersField
-                  workers={nWorkers}
-                  setWorkers={setNWorkers}
+                  workers={workerCount}
+                  setWorkers={setWorkerCount}
                   maxWorkers={maxWorkers}
                   tip="Chains run in parallel, across the windows"
                 />

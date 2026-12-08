@@ -84,7 +84,7 @@ export default function PetroInversionPage() {
     });
   const [models, setModels] = useState<string[]>([]);
   const [modelName, setModelName] = useStoredState("pac.petro.model", "");
-  const [nWorkers, setNWorkers] = useStoredState("pac.petro.workers", 1);
+  const [workerCount, setWorkerCount] = useStoredState("pac.petro.workers", 1);
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
   const [error, setError] = useState<string | null>(null);
   // Which positions are inverted, and their checks, as Visualization shows them; again after a run.
@@ -99,7 +99,7 @@ export default function PetroInversionPage() {
   // Starts true so the first render after picking a folder doesn't flash
   // "No picked dispersion data found" before the effect below runs.
   const [loadingPicks, setLoadingPicks] = useState(true);
-  const nCpus = navigator.hardwareConcurrency || 1;
+  const cpuCount = navigator.hardwareConcurrency || 1;
 
   useEffect(() => {
     fetch(`${API}/petro_inversion/models`)
@@ -149,10 +149,10 @@ export default function PetroInversionPage() {
   });
   const selectedXmidsM = eligible.filter((xmidM) => selectedPositions[xmidM]);
   const maxWorkers =
-    selectedXmidsM.length > 0 ? Math.min(nCpus, selectedXmidsM.length) : nCpus;
+    selectedXmidsM.length > 0 ? Math.min(cpuCount, selectedXmidsM.length) : cpuCount;
   // Fewer positions than workers: as many workers, for good (more positions later do not raise
   // them).
-  if (nWorkers > maxWorkers) setNWorkers(maxWorkers);
+  if (workerCount > maxWorkers) setWorkerCount(maxWorkers);
   const cells: RailCell[] = xmidsM.map((xmidM) => {
     const can = eligible.includes(xmidM);
     const state = states.get(xmidKey(xmidM));
@@ -177,7 +177,7 @@ export default function PetroInversionPage() {
     folder,
     positions_m: selectedXmidsM,
     model_name: modelName,
-    workers: nWorkers,
+    workers: workerCount,
   };
   const missing: string[] = [];
   if (!modelName) missing.push("a Silex model");
@@ -292,7 +292,7 @@ export default function PetroInversionPage() {
             itemLabelSingular="window"
             label="Invert"
             missing={missing}
-            onDone={() => setRuns((n) => n + 1)}
+            onDone={() => setRuns((previousCount) => previousCount + 1)}
             summary={
               <>
                 <span>
@@ -301,8 +301,8 @@ export default function PetroInversionPage() {
                   invert
                 </span>
                 <WorkersField
-                  workers={nWorkers}
-                  setWorkers={setNWorkers}
+                  workers={workerCount}
+                  setWorkers={setWorkerCount}
                   maxWorkers={maxWorkers}
                   tip="Windows inverted in parallel"
                 />

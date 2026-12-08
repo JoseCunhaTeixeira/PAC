@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from masw.io.paths import PROJECT_ROOT
 from masw.io.private import is_private, make_private, write_private
+from masw.models.request import Request
 from sigpipe.io.text import read_hand_written
 
 logger = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ class AssistantSettings(BaseModel):
     key_set: bool = False
 
 
-class AssistantSettingsIn(BaseModel):
+class AssistantSettingsIn(Request):
     """The settings as the popup sends them: `api_key` None keeps the key set, empty removes
     it."""
 

@@ -125,16 +125,16 @@ export function PseudoSectionCanvas({
       ? viewMinAxisValue + ((hoverPos.y - MT) / PLOT_H) * (viewMaxAxisValue - viewMinAxisValue)
       : viewMinAxisValue + ((MT + PLOT_H - hoverPos.y) / PLOT_H) * (viewMaxAxisValue - viewMinAxisValue);
 
-    const posIdx = nearestIndex(positionsM, positionM);
-    const yIdx = nearestIndex(axisValues, yValue);
-    const value = velocitiesMPerS[posIdx]?.[yIdx] ?? null;
+    const positionIndex = nearestIndex(positionsM, positionM);
+    const axisIndex = nearestIndex(axisValues, yValue);
+    const value = velocitiesMPerS[positionIndex]?.[axisIndex] ?? null;
 
     return {
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positionsM[posIdx].toFixed(2)} m`,
-        values: `${axisValues[yIdx].toFixed(2)} ${yUnit}; ${value === null ? "—" : value.toFixed(1)} m/s`,
+        title: `xmid ${positionsM[positionIndex].toFixed(2)} m`,
+        values: `${axisValues[axisIndex].toFixed(2)} ${yUnit}; ${value === null ? "—" : value.toFixed(1)} m/s`,
       },
     };
   }, [hoverPos, section, mode, scale, PLOT_H, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue]);
@@ -191,19 +191,19 @@ export function PseudoSectionCanvas({
 
     // Only the cells on show: a column's rows run from rowTop at the top of
     // the plot to rowBottom, and the plot's edges clip those they cut through.
-    const [i0, i1] = visibleColumns(columnEdges, viewMinPositionM, viewMaxPositionM);
+    const [firstColumn, endColumn] = visibleColumns(columnEdges, viewMinPositionM, viewMaxPositionM);
     const rowTop = invertY ? minAxisValue : minAxisValue + axisSpan;
     const rowBottom = invertY ? minAxisValue + axisSpan : minAxisValue;
-    const [k0, k1] = visibleCells(rowCount, rowTop, rowBottom, viewMinAxisValue, viewMaxAxisValue);
-    const yTop = yOf(rowTop + (k0 / rowCount) * (rowBottom - rowTop));
-    const yBottom = yOf(rowTop + (k1 / rowCount) * (rowBottom - rowTop));
+    const [firstRow, endRow] = visibleCells(rowCount, rowTop, rowBottom, viewMinAxisValue, viewMaxAxisValue);
+    const yTop = yOf(rowTop + (firstRow / rowCount) * (rowBottom - rowTop));
+    const yBottom = yOf(rowTop + (endRow / rowCount) * (rowBottom - rowTop));
 
     // The colour scale spans the values on show: all of them in the full
     // view, those in the window when zoomed. The image's rows are the data's
     // entries top down for wavelengths, bottom up for frequencies.
-    const [j0, j1] = invertY ? [k0, k1] : [rowCount - k1, rowCount - k0];
+    const [firstEntry, endEntry] = invertY ? [firstRow, endRow] : [rowCount - endRow, rowCount - firstRow];
     const [minVelocityMPerS, maxVelocityMPerS] =
-      valueRange(velocitiesMPerS, i0, i1, j0, j1) || valueRange(velocitiesMPerS, 0, positionCount, 0, rowCount) || [0, 1];
+      valueRange(velocitiesMPerS, firstColumn, endColumn, firstEntry, endEntry) || valueRange(velocitiesMPerS, 0, positionCount, 0, rowCount) || [0, 1];
     const velocitySpanMPerS = maxVelocityMPerS - minVelocityMPerS || 1;
 
     ctx.save();
@@ -211,45 +211,45 @@ export function PseudoSectionCanvas({
     ctx.rect(ML, MT, PLOT_W, PLOT_H);
     ctx.clip();
 
-    for (let i = i0; i < i1 && k1 > k0; i++) {
+    for (let i = firstColumn; i < endColumn && endRow > firstRow; i++) {
       const xLeft = xOf(columnEdges[i]);
       const xRight = xOf(columnEdges[i + 1]);
 
-      const off = document.createElement("canvas");
-      off.width = 1;
-      off.height = rowCount;
+      const columnCanvas = document.createElement("canvas");
+      columnCanvas.width = 1;
+      columnCanvas.height = rowCount;
 
-      const octx = off.getContext("2d");
-      if (!octx) continue;
+      const columnContext = columnCanvas.getContext("2d");
+      if (!columnContext) continue;
 
-      const imgData = octx.createImageData(1, rowCount);
+      const imageData = columnContext.createImageData(1, rowCount);
 
       for (let j = 0; j < rowCount; j++) {
         const velocityMPerS = velocitiesMPerS[i][j];
         const y = invertY ? j : rowCount - 1 - j;
-        const idx = y * 4;
+        const byteIndex = y * 4;
 
         if (velocityMPerS === null) {
-          imgData.data[idx + 3] = 0;
+          imageData.data[byteIndex + 3] = 0;
           continue;
         }
 
         const [r, g, b] = cividis((velocityMPerS - minVelocityMPerS) / velocitySpanMPerS);
 
-        imgData.data[idx] = r;
-        imgData.data[idx + 1] = g;
-        imgData.data[idx + 2] = b;
-        imgData.data[idx + 3] = 255;
+        imageData.data[byteIndex] = r;
+        imageData.data[byteIndex + 1] = g;
+        imageData.data[byteIndex + 2] = b;
+        imageData.data[byteIndex + 3] = 255;
       }
 
-      octx.putImageData(imgData, 0, 0);
+      columnContext.putImageData(imageData, 0, 0);
 
       ctx.drawImage(
-        off,
+        columnCanvas,
         0,
-        k0,
+        firstRow,
         1,
-        k1 - k0,
+        endRow - firstRow,
         xLeft,
         yTop,
         Math.max(1, xRight - xLeft),
@@ -268,9 +268,9 @@ export function PseudoSectionCanvas({
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    const nyTicks = 6;
-    const yDecimals = tickDecimals((viewMaxAxisValue - viewMinAxisValue) / nyTicks, 1);
-    for (const y of evenTicks(viewMinAxisValue, viewMaxAxisValue, nyTicks)) {
+    const axisTickCount = 6;
+    const yDecimals = tickDecimals((viewMaxAxisValue - viewMinAxisValue) / axisTickCount, 1);
+    for (const y of evenTicks(viewMinAxisValue, viewMaxAxisValue, axisTickCount)) {
       const py = yOf(y);
       ctx.beginPath();
       ctx.moveTo(ML - 4, py);
@@ -295,36 +295,36 @@ export function PseudoSectionCanvas({
     // tiling many 1px fillRects leaves visible seams once the canvas is
     // rasterized at a non-integer scale (fractional container widths).
     const legendX = ML + PLOT_W + 20;
-    const legendW = 14;
-    const legendRes = 256;
-    const legendOff = document.createElement("canvas");
-    legendOff.width = 1;
-    legendOff.height = legendRes;
-    const legendOctx = legendOff.getContext("2d");
-    if (legendOctx) {
-      const legendImg = legendOctx.createImageData(1, legendRes);
-      for (let py = 0; py < legendRes; py++) {
-        const t = 1 - py / (legendRes - 1);
+    const legendWidth = 14;
+    const legendRowCount = 256;
+    const legendCanvas = document.createElement("canvas");
+    legendCanvas.width = 1;
+    legendCanvas.height = legendRowCount;
+    const legendContext = legendCanvas.getContext("2d");
+    if (legendContext) {
+      const legendImageData = legendContext.createImageData(1, legendRowCount);
+      for (let py = 0; py < legendRowCount; py++) {
+        const t = 1 - py / (legendRowCount - 1);
         const [r, g, b] = cividis(t);
-        const idx = py * 4;
-        legendImg.data[idx] = r;
-        legendImg.data[idx + 1] = g;
-        legendImg.data[idx + 2] = b;
-        legendImg.data[idx + 3] = 255;
+        const byteIndex = py * 4;
+        legendImageData.data[byteIndex] = r;
+        legendImageData.data[byteIndex + 1] = g;
+        legendImageData.data[byteIndex + 2] = b;
+        legendImageData.data[byteIndex + 3] = 255;
       }
-      legendOctx.putImageData(legendImg, 0, 0);
-      ctx.drawImage(legendOff, 0, 0, 1, legendRes, legendX, MT, legendW, PLOT_H);
+      legendContext.putImageData(legendImageData, 0, 0);
+      ctx.drawImage(legendCanvas, 0, 0, 1, legendRowCount, legendX, MT, legendWidth, PLOT_H);
     }
     ctx.strokeStyle = palette.axis;
-    ctx.strokeRect(legendX, MT, legendW, PLOT_H);
+    ctx.strokeRect(legendX, MT, legendWidth, PLOT_H);
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    const nLegendTicks = 4;
-    for (let i = 0; i <= nLegendTicks; i++) {
-      const legendVelocityMPerS = minVelocityMPerS + (i / nLegendTicks) * velocitySpanMPerS;
-      const py = MT + PLOT_H - (i / nLegendTicks) * PLOT_H;
-      ctx.fillText(legendVelocityMPerS.toFixed(0), legendX + legendW + 6, py);
+    const legendTickCount = 4;
+    for (let i = 0; i <= legendTickCount; i++) {
+      const legendVelocityMPerS = minVelocityMPerS + (i / legendTickCount) * velocitySpanMPerS;
+      const py = MT + PLOT_H - (i / legendTickCount) * PLOT_H;
+      ctx.fillText(legendVelocityMPerS.toFixed(0), legendX + legendWidth + 6, py);
     }
 
     ctx.fillStyle = palette.title;

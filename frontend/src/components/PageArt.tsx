@@ -38,12 +38,12 @@ const NOISE = [
 ];
 const SOIL = { left: FIRST - 40, right: RIGHT + 10, top: GROUND, bottom: GROUND + 60 };
 
-function star(cx: number, cy: number, outer: number): string {
+function star(centreX: number, centreY: number, outer: number): string {
   const points: string[] = [];
   for (let k = 0; k < 10; k++) {
     const r = k % 2 === 0 ? outer : outer * 0.42;
     const a = -Math.PI / 2 + (k * Math.PI) / 5;
-    points.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+    points.push(`${(centreX + r * Math.cos(a)).toFixed(1)},${(centreY + r * Math.sin(a)).toFixed(1)}`);
   }
   return points.join(" ");
 }
@@ -212,10 +212,10 @@ function Strata() {
   );
 }
 
-function wave(x0: number, length: number, amplitude: number, y: number): string {
+function wave(startX: number, length: number, amplitude: number, y: number): string {
   const points: string[] = [];
   for (let i = 0; i <= 40; i++) {
-    const x = x0 + (i / 40) * length;
+    const x = startX + (i / 40) * length;
     const envelope = Math.sin((Math.PI * i) / 40);
     points.push(`${x.toFixed(1)},${(y + amplitude * envelope * Math.sin(i * 0.9)).toFixed(1)}`);
   }

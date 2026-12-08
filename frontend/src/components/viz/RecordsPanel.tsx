@@ -196,10 +196,10 @@ export function Gather({ profile, file }: { profile: string; file: string }) {
   const extent = useMemo((): Range => {
     const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m !== null && data?.source_position_m !== undefined ? [data.source_position_m] : [])];
     if (extentPositionsM.length === 0) return [0, 1];
-    const lo = Math.min(...extentPositionsM);
-    const hi = Math.max(...extentPositionsM);
-    const pad = (hi - lo) * 0.015 || 1;
-    return [lo - pad, hi + pad];
+    const minPositionM = Math.min(...extentPositionsM);
+    const maxPositionM = Math.max(...extentPositionsM);
+    const pad = (maxPositionM - minPositionM) * 0.015 || 1;
+    return [minPositionM - pad, maxPositionM + pad];
   }, [data]);
   if (acquisition.error || raw.error) return <Empty>{acquisition.error ?? raw.error}</Empty>;
   if (!data) return <Skeleton height={440} />;

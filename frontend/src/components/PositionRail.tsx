@@ -125,8 +125,8 @@ export function PositionRail({
 
   const xmidsM = cells.map((cell) => cell.xmidM);
   const [startM, endM] = windowsSpan(xmidsM, cellMetres(xmidsM, receiverPositionsM));
-  const w = cellWidth(xmidsM, receiverPositionsM, endM - startM, width);
-  const left = (xmidM: number) => ((xmidM - startM) / (endM - startM)) * width - w / 2;
+  const cellWidthPx = cellWidth(xmidsM, receiverPositionsM, endM - startM, width);
+  const left = (xmidM: number) => ((xmidM - startM) / (endM - startM)) * width - cellWidthPx / 2;
   return (
     <div className="rail" ref={railRef}>
       {cells.length > 0 && width > 0 && (
@@ -141,8 +141,8 @@ export function PositionRail({
               {cells.map((cell) => {
                 // How many modes were picked in it, in its curve's band, when more than one (a
                 // cell wide enough).
-                const n = cell.modes?.length ?? 0;
-                const count = n > 1 && w >= COUNT_MIN_W ? n : null;
+                const modeCount = cell.modes?.length ?? 0;
+                const count = modeCount > 1 && cellWidthPx >= COUNT_MIN_W ? modeCount : null;
                 return (
                   <button
                     key={cell.xmidM}
@@ -153,7 +153,7 @@ export function PositionRail({
                     data-tip={cell.title}
                     data-tip-place="above"
                     className={`rail-cell ${cell.parts ? "split" : cell.tone}${isActive(cell.xmidM) ? " active" : ""}`}
-                    style={{ left: left(cell.xmidM), width: w }}
+                    style={{ left: left(cell.xmidM), width: cellWidthPx }}
                     onClick={onPaint ? undefined : () => onClick?.(cell.xmidM)}
                     onMouseDown={
                       onPaint
@@ -185,7 +185,7 @@ export function PositionRail({
               })}
             </div>
           </div>
-          <RailAxis cells={cells} left={left} width={w} />
+          <RailAxis cells={cells} left={left} width={cellWidthPx} />
         </>
       )}
     </div>

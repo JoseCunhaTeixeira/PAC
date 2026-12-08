@@ -89,7 +89,7 @@ export function MuteGather({
     const given = (value: number | null | undefined, none: number) =>
       value !== null && value !== undefined && Number.isFinite(value) ? value : none;
     return {
-      offsetsM: acquisition.receiver_positions_m.map(([xM, zM]) => Math.hypot(xM - source[0], zM - source[1])),
+      offsetsM: acquisition.receiver_positions_m.map(([positionM, elevationM]) => Math.hypot(positionM - source[0], elevationM - source[1])),
       minTimeS: given(muting?.min_time_s, 0),
       maxTimeS: Math.min(given(muting?.max_time_s, durationS), durationS - Math.max(0, shift)),
       minVelocityMPerS: given(muting?.min_velocity_m_per_s, 0),
@@ -103,10 +103,10 @@ export function MuteGather({
   const extent = useMemo((): Range => {
     const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m != null ? [data.source_position_m] : [])];
     if (extentPositionsM.length === 0) return [0, 1];
-    const lo = Math.min(...extentPositionsM);
-    const hi = Math.max(...extentPositionsM);
-    const pad = (hi - lo) * 0.015 || 1;
-    return [lo - pad, hi + pad];
+    const minPositionM = Math.min(...extentPositionsM);
+    const maxPositionM = Math.max(...extentPositionsM);
+    const pad = (maxPositionM - minPositionM) * 0.015 || 1;
+    return [minPositionM - pad, maxPositionM + pad];
   }, [data]);
 
   return (

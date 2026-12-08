@@ -354,25 +354,26 @@ def _latest_labels(
 
 def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:
     """The line's labels of the window's automatic curves: each mode's band and margin (how much
-    worse the next best labelling is), a label the images leave open said apart."""
+    worse the next best labelling is), a label the images leave open said apart. A band a record
+    holds no end of is said not recorded, none made up."""
     if not labels:
         return []
     parts: list[str] = []
     open_: list[str] = []
     for label, said in labels.items():
-        band = span(
-            float(said.get("min_frequency_hz", 0.0)),
-            float(said.get("max_frequency_hz", 0.0)),
-            "Hz",
-            4,
+        low, high = said.get("min_frequency_hz"), said.get("max_frequency_hz")
+        where = (
+            f"at {span(float(low), float(high), 'Hz', 4)}"
+            if isinstance(low, int | float) and isinstance(high, int | float)
+            else "with no band recorded"
         )
         value = said.get("margin")
         if isinstance(value, int | float):
-            parts.append(f"{label} at {band} (margin {number(value)})")
+            parts.append(f"{label} {where} (margin {number(value)})")
             if value < OPEN_MARGIN:
                 open_.append(label)
         else:
-            parts.append(f"{label} at {band}")
+            parts.append(f"{label} {where}")
     sentences = [
         Sentence(
             mark="info",

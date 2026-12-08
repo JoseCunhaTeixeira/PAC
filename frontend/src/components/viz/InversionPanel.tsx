@@ -6,12 +6,12 @@ import { afmhotR, purples, terrain } from "../colormaps";
 import { LayersIcon, StrataIcon } from "../icons";
 import { BoxTools, Card, PlotBox, Segmented } from "../kit";
 import { ModeHead } from "../PseudoSectionCanvas";
-import { PseudoSectionComparisonCanvas, type PseudoSectionComparisonData } from "../PseudoSectionComparisonCanvas";
+import { PseudoSectionComparisonCanvas, type ComparisonGrids } from "../PseudoSectionComparisonCanvas";
 import { useZoomLink } from "../useZoom";
 import {
   VelocitySectionCanvas,
   type InformedOverlay,
-  type InformedWindow,
+  type SectionWindow,
 } from "../VelocitySectionCanvas";
 import { ChainLegend, ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
 import { DEPTH_INFORMED_TIP, MODEL_LABELS, num, parameterLabel, xmidOf } from "./format";
@@ -50,20 +50,31 @@ const formatPercents = (fraction: number) => (100 * fraction).toFixed(0);
 // the others too (sigpipe's measures read the layered median).
 const MODEL: ModelName = "ensemble";
 
-interface VelocitySection {
+/** sigpipe's VelocityGrid: the shear velocities by position and elevation (a cell outside a
+ * column null), each column's ground and floor. The answer leaves out the velocities' stds, which
+ * no page draws. */
+interface VelocityGrid {
   positions_m: number[];
   elevations_m: number[];
   shear_velocities_m_per_s: (number | null)[][];
-  // The kept models' relative uncertainty of their shear velocities, U = (P90 - P10) / (2 P50),
-  // %: the depth informed read from it.
-  shear_velocity_uncertainties: (number | null)[][];
-  // The share of the kept models with an interface, % (null: not known).
-  interface_shares: (number | null)[][];
+  ground_elevations_m: number[];
   floor_elevations_m: number[]; // per column, the elevation its models end at
+  compressional_velocities_m_per_s: (number | null)[][] | null;
+  densities_kg_per_m3: (number | null)[][] | null;
+}
+
+/** sigpipe's LineSection: the windows' models as a section, and what the data inform of it. */
+interface LineSection {
+  grid: VelocityGrid;
   // Each window's column, how deep its data inform it as its inversion measured.
-  windows: InformedWindow[];
+  windows: SectionWindow[];
   // Per column: the elevation down to which the data inform it, smoothed as the section.
   informed_elevations_m: (number | null)[];
+  // The share of the kept models with an interface, a fraction (null: not known).
+  interface_shares: (number | null)[][];
+  // The kept models' relative uncertainty of their shear velocities, U = (P90 - P10) / (2 P50),
+  // a fraction (null: not known): the depth informed read from it.
+  shear_velocity_uncertainties: (number | null)[][];
 }
 
 /** The legend's swatch of the veil: the Vs colours seen through it. */
@@ -76,7 +87,7 @@ function veiled(veil: string): string {
 // measured (samples kept, acceptance, convergence, steps, bounds, fits) only with it.
 function ModelTable({ card }: { card: InversionCard }) {
   // The half-space's own row, when the layers were given.
-  const n = card.prior?.layering === "fixed" ? card.prior.layers.length : 0;
+  const layerCount = card.prior?.layering === "fixed" ? card.prior.layers.length : 0;
   return (
     <div className="viz-section">
       <ul className="viz-step-lines viz-model-facts">
@@ -109,7 +120,7 @@ function ModelTable({ card }: { card: InversionCard }) {
                 <tr key={row.parameter}>
                   <td>
                     {parameterLabel(row.parameter)}
-                    {row.parameter === `vs${n}` ? " (half-space)" : ""}
+                    {row.parameter === `vs${layerCount}` ? " (half-space)" : ""}
                   </td>
                   <td className="num">
                     {row.fixed != null ? (
@@ -289,7 +300,7 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
             </select>
           </label>
           <span className="viz-small viz-muted">
-            <ChainLegend n={traces?.values.length ?? 0} />
+            <ChainLegend chainCount={traces?.values.length ?? 0} />
           </span>
           <BoxTools />
         </div>
@@ -341,7 +352,7 @@ export function InversionPanel({
     xmidM !== null ? `${API}/quality/inversion/card/${at(folder)}/${xmidM}?model=${model}` : null,
     measured,
   );
-  const section = useJson<VelocitySection>(
+  const section = useJson<LineSection>(
     `${API}/inversion/velocity_section/${at(folder)}?lateral_smoothing=${smoothing}`,
     measured,
   );
@@ -352,7 +363,7 @@ export function InversionPanel({
       ? {
           informed_elevations_m: sectioned.informed_elevations_m,
           windows: sectioned.windows,
-          floor_elevations_m: sectioned.floor_elevations_m,
+          floor_elevations_m: sectioned.grid.floor_elevations_m,
         }
       : undefined;
   const counts = useJson<ModeCount[]>(`${API}/dispersion_image_modes/${at(folder)}`);
@@ -485,9 +496,9 @@ export function InversionPanel({
             {sectioned ? (
               <>
                 <VelocitySectionCanvas
-                  positionsM={sectioned.positions_m}
-                  elevationsM={sectioned.elevations_m}
-                  values={sectioned.shear_velocities_m_per_s}
+                  positionsM={sectioned.grid.positions_m}
+                  elevationsM={sectioned.grid.elevations_m}
+                  values={sectioned.grid.shear_velocities_m_per_s}
                   colorLabel="Vs (m/s)"
                   colormap={terrain}
                   height={200}
@@ -498,8 +509,8 @@ export function InversionPanel({
                   informed={overlay}
                 />
                 <VelocitySectionCanvas
-                  positionsM={sectioned.positions_m}
-                  elevationsM={sectioned.elevations_m}
+                  positionsM={sectioned.grid.positions_m}
+                  elevationsM={sectioned.grid.elevations_m}
                   values={sectioned.shear_velocity_uncertainties}
                   colorLabel="Vs uncertainty (%)"
                   formatValue={formatPercents}
@@ -512,8 +523,8 @@ export function InversionPanel({
                 />
                 {sectioned.interface_shares.some((row) => row.some((value) => value !== null)) ? (
                   <VelocitySectionCanvas
-                    positionsM={sectioned.positions_m}
-                    elevationsM={sectioned.elevations_m}
+                    positionsM={sectioned.grid.positions_m}
+                    elevationsM={sectioned.grid.elevations_m}
                     values={sectioned.interface_shares}
                     colorLabel="Interfaces (%)"
                     formatValue={formatPercents}
@@ -616,7 +627,7 @@ function ComparedSection({
   marker?: number;
   onPick: (positionM: number) => void;
 }) {
-  const comparison = useJson<PseudoSectionComparisonData>(
+  const comparison = useJson<ComparisonGrids>(
     `${API}/inversion/pseudo_section_comparison/${at(folder)}/${mode}`,
     measured,
   );

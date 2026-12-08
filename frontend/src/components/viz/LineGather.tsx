@@ -150,8 +150,8 @@ export function LineGather({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const X = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
-    const Y = (timeS: number) => MT + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH;
+    const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
+    const yOf = (timeS: number) => MT + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH;
 
     // Each trace's half-width: under half the tightest spacing on screen.
     let gap = Infinity;
@@ -168,16 +168,16 @@ export function LineGather({
     ctx.clip();
     const ink = theme === "dark" ? "#e6e6ea" : "#1c1c20";
     data.traces.forEach((trace, i) => {
-      const base = X(data.positions_m[i]);
+      const base = xOf(data.positions_m[i]);
       if (base < ML - amplitude || base > ML + plotW + amplitude) return;
       const out = excluded.has(i);
       // Positive lobes filled (variable area), the whole wiggle stroked.
       if (!out) {
         ctx.fillStyle = ink;
         ctx.beginPath();
-        ctx.moveTo(base, Y(first * data.time_step_s));
-        for (let j = first; j <= last; j++) ctx.lineTo(base + Math.max(0, trace[j]) * scale, Y(j * data.time_step_s));
-        ctx.lineTo(base, Y(last * data.time_step_s));
+        ctx.moveTo(base, yOf(first * data.time_step_s));
+        for (let j = first; j <= last; j++) ctx.lineTo(base + Math.max(0, trace[j]) * scale, yOf(j * data.time_step_s));
+        ctx.lineTo(base, yOf(last * data.time_step_s));
         ctx.closePath();
         ctx.fill();
       }
@@ -187,7 +187,7 @@ export function LineGather({
       ctx.beginPath();
       for (let j = first; j <= last; j++) {
         const px = base + trace[j] * scale;
-        const py = Y(j * data.time_step_s);
+        const py = yOf(j * data.time_step_s);
         if (j === first) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
@@ -203,9 +203,9 @@ export function LineGather({
       const veil = new Path2D();
       const half = new Path2D();
       const band = (path: Path2D, left: number, from: number, to: number) =>
-        path.rect(left, Y(from), slot + 1, Y(to) - Y(from));
+        path.rect(left, yOf(from), slot + 1, yOf(to) - yOf(from));
       data.positions_m.forEach((positionM, i) => {
-        const left = X(positionM) - slot / 2 - 0.5;
+        const left = xOf(positionM) - slot / 2 - 0.5;
         const [from, to] = kept(mute, i);
         if (to <= from) {
           band(veil, left, 0, end);
@@ -233,7 +233,7 @@ export function LineGather({
     ctx.rect(ML - 8, 0, plotW + 16, MT);
     ctx.clip();
     data.positions_m.forEach((positionM, i) => {
-      const x = X(positionM);
+      const x = xOf(positionM);
       const on = i === pointed;
       const r = on ? 5 : 3.5;
       ctx.fillStyle = excluded.has(i) ? palette.status.fail : on ? palette.ink : palette.muted;
@@ -245,7 +245,7 @@ export function LineGather({
       ctx.fill();
     });
     if (data.source_position_m !== null) {
-      const x = X(data.source_position_m);
+      const x = xOf(data.source_position_m);
       ctx.fillStyle = palette.series;
       ctx.beginPath();
       for (let k = 0; k < 10; k++) {
@@ -272,7 +272,7 @@ export function LineGather({
     const positionTicksM = niceTicks(viewMinPositionM, viewMaxPositionM, Math.max(3, Math.floor(plotW / 90)));
     const positionDecimals = tickDecimals((viewMaxPositionM - viewMinPositionM) / 8);
     for (const tickPositionM of positionTicksM) {
-      const x = X(tickPositionM);
+      const x = xOf(tickPositionM);
       if (x < ML - 1 || x > ML + plotW + 1) continue;
       ctx.beginPath();
       ctx.moveTo(x, MT + plotH);
@@ -285,7 +285,7 @@ export function LineGather({
     const timeTicksS = niceTicks(viewStartTimeS, viewEndTimeS, Math.max(3, Math.floor(plotH / 55)));
     const timeDecimals = tickDecimals((viewEndTimeS - viewStartTimeS) / 6);
     for (const tickTimeS of timeTicksS) {
-      const y = Y(tickTimeS);
+      const y = yOf(tickTimeS);
       if (y < MT - 1 || y > MT + plotH + 1) continue;
       ctx.beginPath();
       ctx.moveTo(ML - 4, y);

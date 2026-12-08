@@ -4,8 +4,8 @@ import { terrain, viridis } from "../colormaps";
 import { LayersIcon, OutcropIcon, StrataIcon } from "../icons";
 import { Card, Segmented } from "../kit";
 import { ModeHead } from "../PseudoSectionCanvas";
-import { PetroSectionCanvas, type PetroSectionData } from "../PetroSectionCanvas";
-import { PseudoSectionComparisonCanvas, type PseudoSectionComparisonData } from "../PseudoSectionComparisonCanvas";
+import { PetroSectionCanvas, type PetroGrid } from "../PetroSectionCanvas";
+import { PseudoSectionComparisonCanvas, type ComparisonGrids } from "../PseudoSectionComparisonCanvas";
 import { useZoomLink } from "../useZoom";
 import { VelocitySectionCanvas } from "../VelocitySectionCanvas";
 import { xmidOf } from "./format";
@@ -33,17 +33,19 @@ function failed(loaded: { error: string | null; missing: boolean }): boolean {
   return loaded.error !== null && !loaded.missing;
 }
 
-interface ContinuousSection {
+/** The shear modulus along the line, in pascals (the answer's own: sigpipe's grid holds GPa). */
+interface ShearModulusSection {
   positions_m: number[];
   elevations_m: number[];
-}
-
-interface ShearModulusSection extends ContinuousSection {
   shear_moduli_pa: (number | null)[][];
 }
 
-interface ShearVelocitySection extends ContinuousSection {
-  shear_velocities_m_per_s: (number | null)[][];
+/** sigpipe's RockPhysicsGrid: a rock-physics quantity along the line, in the section's units (the
+ * Vs section's, m/s); a cell outside a column null. */
+interface RockPhysicsGrid {
+  positions_m: number[];
+  elevations_m: number[];
+  values: (number | null)[][];
 }
 
 export function PetroPanel({
@@ -84,7 +86,7 @@ export function PetroPanel({
   const saved = useRunFigures(folder);
   const windowSaved = useRunFigures(folder, xmidM !== null ? { xmidM } : null);
   // The line's sections and comparison as it was saved, read again once the run is measured.
-  const section = useJson<PetroSectionData>(
+  const section = useJson<PetroGrid>(
     line ? `${API}/petro_inversion/section/${at(folder)}?lateral_smoothing=${soilSmoothing}` : null,
     measured,
   );
@@ -92,11 +94,11 @@ export function PetroPanel({
     line ? `${API}/petro_inversion/shear_modulus_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
-  const shearVelocityLoad = useJson<ShearVelocitySection>(
+  const shearVelocityLoad = useJson<RockPhysicsGrid>(
     line ? `${API}/petro_inversion/shear_velocity_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
-  const comparison = useJson<PseudoSectionComparisonData>(
+  const comparison = useJson<ComparisonGrids>(
     line ? `${API}/petro_inversion/pseudo_section_comparison/${at(folder)}` : null,
     measured,
   );
@@ -222,7 +224,7 @@ export function PetroPanel({
                 <VelocitySectionCanvas
                   positionsM={shearVelocitySection.positions_m}
                   elevationsM={shearVelocitySection.elevations_m}
-                  values={shearVelocitySection.shear_velocities_m_per_s}
+                  values={shearVelocitySection.values}
                   colorLabel="Vs (m/s)"
                   colormap={terrain}
                   height={180}

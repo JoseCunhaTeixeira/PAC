@@ -11,18 +11,21 @@ import { HoverTooltip } from "./HoverTooltip";
 import type { Tip } from "./tips";
 import { modeName, VELOCITY_AXES, type VelocityType, type WaveType } from "./modes";
 
-/** A mode's curve, of one wave, by its velocity type. */
+/** How a curve was picked: automatically ("auto") or by hand ("hand"). */
+export type Origin = "auto" | "hand";
+
+/** sigpipe's DispersionCurve, the fields drawn: a mode's curve, of one wave, by its velocity
+ * type. */
 export interface DispersionCurve {
   wave_type: WaveType;
   velocity_type: VelocityType;
   mode: number;
   frequencies_hz: number[];
   velocities_m_per_s: number[];
-  velocity_stds_m_per_s?: number[] | null;
-  /** How it was picked: automatically ("auto") or by hand ("hand"). */
-  picked_by?: "auto" | "hand" | null;
+  velocity_stds_m_per_s: number[] | null;
 }
 
+/** sigpipe's DispersionImage, the fields drawn. */
 export interface DispersionImage {
   /** energies[i][j] at frequencies[i] and velocities[j]. */
   energies: number[][];
@@ -30,8 +33,14 @@ export interface DispersionImage {
   velocities_m_per_s: number[];
   wave_type: WaveType;
   velocity_type: VelocityType;
+}
+
+/** A window's picks, beside its image (PAC's answer of its own): sigpipe's curves as saved, who
+ * picked each (by its mode), and where the checks' flags start. */
+export interface WindowPicks {
   curves: DispersionCurve[];
-  /** Where the checks' flags start: under it the aliasing zone; null for an unknown geometry. */
+  picked_by: Record<number, Origin>;
+  /** Under it the aliasing zone; null for an unknown geometry. */
   min_wavelength_m: number | null;
   /** Over it, beyond the window's reach. */
   max_wavelength_m: number | null;
@@ -47,11 +56,14 @@ const CURVE_COLORS = ["#ffffff", "#ff5050", "#50ff90", "#ffd24d", "#5ab8ff", "#f
 
 export function DispersionImageCanvas({
   image,
+  picks,
   pendingPolygon = null,
   onLassoComplete,
   dragMode = "pan",
 }: {
   image: DispersionImage;
+  /** The window's picks, drawn on its image. */
+  picks: WindowPicks;
   pendingPolygon?: [number, number][] | null;
   // Without it the image has no lasso: a drag only zooms.
   onLassoComplete?: (polygon: [number, number][]) => void;
@@ -101,19 +113,19 @@ export function DispersionImageCanvas({
   // The colour bar's image: the amplitude (normalized per frequency) from 0 on the left, in the
   // colours the heatmap gives it (its square's, below).
   const legend = useMemo(() => {
-    const off = document.createElement("canvas");
-    off.width = 256;
-    off.height = 1;
-    const octx = off.getContext("2d");
-    if (octx) {
-      const data = octx.createImageData(256, 1);
+    const legendCanvas = document.createElement("canvas");
+    legendCanvas.width = 256;
+    legendCanvas.height = 1;
+    const legendContext = legendCanvas.getContext("2d");
+    if (legendContext) {
+      const data = legendContext.createImageData(256, 1);
       for (let px = 0; px < 256; px++) {
         const [r, g, b] = gistSternR((px / 255) ** 2);
         data.data.set([r, g, b, 255], px * 4);
       }
-      octx.putImageData(data, 0, 0);
+      legendContext.putImageData(data, 0, 0);
     }
-    return off;
+    return legendCanvas;
   }, []);
 
   // build the heatmap once per image, at native (nf x nv) resolution
@@ -155,14 +167,14 @@ export function DispersionImageCanvas({
       const halfVelocityStepMPerS = velocityCount > 1 ? (maxVelocityMPerS - minVelocityMPerS) / (velocityCount - 1) / 2 : 0.5;
       const edgeMinFrequencyHz = minFrequencyHz - halfFrequencyStepHz, edgeMaxFrequencyHz = maxFrequencyHz + halfFrequencyStepHz;
       const edgeMinVelocityMPerS = minVelocityMPerS - halfVelocityStepMPerS, edgeMaxVelocityMPerS = maxVelocityMPerS + halfVelocityStepMPerS;
-      const [c0, c1] = visibleCells(frequencyCount, edgeMinFrequencyHz, edgeMaxFrequencyHz, viewMinFrequencyHz, viewMaxFrequencyHz);
-      const [r0, r1] = visibleCells(velocityCount, edgeMaxVelocityMPerS, edgeMinVelocityMPerS, viewMinVelocityMPerS, viewMaxVelocityMPerS);
-      if (c1 > c0 && r1 > r0) {
-        const edgeFrequencyHz = (c: number) => edgeMinFrequencyHz + (c / frequencyCount) * (edgeMaxFrequencyHz - edgeMinFrequencyHz);
-        const edgeVelocityMPerS = (r: number) => edgeMaxVelocityMPerS - (r / velocityCount) * (edgeMaxVelocityMPerS - edgeMinVelocityMPerS);
-        const x0 = xOf(edgeFrequencyHz(c0)), x1 = xOf(edgeFrequencyHz(c1));
-        const y0 = yOf(edgeVelocityMPerS(r0)), y1 = yOf(edgeVelocityMPerS(r1));
-        ctx.drawImage(heatmap, c0, r0, c1 - c0, r1 - r0, x0, y0, x1 - x0, y1 - y0);
+      const [firstColumn, endColumn] = visibleCells(frequencyCount, edgeMinFrequencyHz, edgeMaxFrequencyHz, viewMinFrequencyHz, viewMaxFrequencyHz);
+      const [firstRow, endRow] = visibleCells(velocityCount, edgeMaxVelocityMPerS, edgeMinVelocityMPerS, viewMinVelocityMPerS, viewMaxVelocityMPerS);
+      if (endColumn > firstColumn && endRow > firstRow) {
+        const edgeFrequencyHz = (column: number) => edgeMinFrequencyHz + (column / frequencyCount) * (edgeMaxFrequencyHz - edgeMinFrequencyHz);
+        const edgeVelocityMPerS = (row: number) => edgeMaxVelocityMPerS - (row / velocityCount) * (edgeMaxVelocityMPerS - edgeMinVelocityMPerS);
+        const imageLeft = xOf(edgeFrequencyHz(firstColumn)), imageRight = xOf(edgeFrequencyHz(endColumn));
+        const imageTop = yOf(edgeVelocityMPerS(firstRow)), imageBottom = yOf(edgeVelocityMPerS(endRow));
+        ctx.drawImage(heatmap, firstColumn, firstRow, endColumn - firstColumn, endRow - firstRow, imageLeft, imageTop, imageRight - imageLeft, imageBottom - imageTop);
       }
     }
 
@@ -200,11 +212,11 @@ export function DispersionImageCanvas({
       ctx.restore();
       if (lastPoint) wavelengthLabels.push({ x: lastPoint[0], y: lastPoint[1], text: labelText });
     }
-    drawWavelengthBound(image.min_wavelength_m, "λmin");
-    drawWavelengthBound(image.max_wavelength_m, "λmax");
+    drawWavelengthBound(picks.min_wavelength_m, "λmin");
+    drawWavelengthBound(picks.max_wavelength_m, "λmax");
 
     // curves
-    image.curves.forEach((curve, i) => {
+    picks.curves.forEach((curve, i) => {
       const color = CURVE_COLORS[i % CURVE_COLORS.length];
 
       // error bar whiskers, drawn under the curve line
@@ -294,12 +306,12 @@ export function DispersionImageCanvas({
     // legend
     ctx.font = FONT;
     ctx.textBaseline = "middle";
-    image.curves.forEach((curve, i) => {
-      const ly = MT + 14 + i * 17;
+    picks.curves.forEach((curve, i) => {
+      const entryY = MT + 14 + i * 17;
       ctx.fillStyle = CURVE_COLORS[i % CURVE_COLORS.length];
-      ctx.fillRect(ML + PLOT_W - 80, ly - 4, 10, 8);
+      ctx.fillRect(ML + PLOT_W - 80, entryY - 4, 10, 8);
       ctx.fillStyle = palette.title;
-      ctx.fillText(modeName(curve.wave_type, curve.mode), ML + PLOT_W - 64, ly);
+      ctx.fillText(modeName(curve.wave_type, curve.mode), ML + PLOT_W - 64, entryY);
     });
 
     // axes
@@ -354,7 +366,7 @@ export function DispersionImageCanvas({
   useEffect(() => {
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingPolygon, image, theme, scale, viewMinFrequencyHz, viewMaxFrequencyHz, viewMinVelocityMPerS, viewMaxVelocityMPerS, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H]);
+  }, [pendingPolygon, image, picks, theme, scale, viewMinFrequencyHz, viewMaxFrequencyHz, viewMinVelocityMPerS, viewMaxVelocityMPerS, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H]);
 
   function clampedDataPoint(offsetX: number, offsetY: number): [number, number] {
     // offsetX/Y are in displayed CSS pixels; rescale to the logical
@@ -374,11 +386,11 @@ export function DispersionImageCanvas({
   // A lasso within a few pixels is a click (a double-click's, say), which
   // keeps the pending lasso.
   function isClick(polygon: [number, number][]) {
-    const xs = polygon.map(([frequencyHz]) => xOf(frequencyHz));
-    const ys = polygon.map(([, velocityMPerS]) => yOf(velocityMPerS));
-    const w = (Math.max(...xs) - Math.min(...xs)) * scale;
-    const h = (Math.max(...ys) - Math.min(...ys)) * scale;
-    return w < CLICK_PX && h < CLICK_PX;
+    const pixelXs = polygon.map(([frequencyHz]) => xOf(frequencyHz));
+    const pixelYs = polygon.map(([, velocityMPerS]) => yOf(velocityMPerS));
+    const widthPx = (Math.max(...pixelXs) - Math.min(...pixelXs)) * scale;
+    const heightPx = (Math.max(...pixelYs) - Math.min(...pixelYs)) * scale;
+    return widthPx < CLICK_PX && heightPx < CLICK_PX;
   }
 
   function onMouseDown(e: React.MouseEvent<HTMLCanvasElement>) {
@@ -434,12 +446,12 @@ export function DispersionImageCanvas({
       const velocityMPerS = frequencyHz * wavelengthM;
       return `${frequencyHz.toFixed(1)} Hz; ${velocityMPerS.toFixed(0)} m/s${amplitudeAt(frequencyHz, velocityMPerS)}; λ ${metres(wavelengthM)}`;
     };
-    if (image.min_wavelength_m !== null && near(image.min_wavelength_m)) {
-      const wavelengthM = image.min_wavelength_m;
+    if (picks.min_wavelength_m !== null && near(picks.min_wavelength_m)) {
+      const wavelengthM = picks.min_wavelength_m;
       return { title: "λmin", values: onLine(wavelengthM), notes: [`2 receiver spacings (${metres(wavelengthM / 2)})`] };
     }
-    if (image.max_wavelength_m !== null && near(image.max_wavelength_m)) {
-      const wavelengthM = image.max_wavelength_m;
+    if (picks.max_wavelength_m !== null && near(picks.max_wavelength_m)) {
+      const wavelengthM = picks.max_wavelength_m;
       return { title: "λmax", values: onLine(wavelengthM), notes: [`3 window lengths (${metres(wavelengthM / 3)})`] };
     }
     return null;
@@ -452,17 +464,17 @@ export function DispersionImageCanvas({
     if (x < ML || x > ML + PLOT_W || y < MT || y > MT + PLOT_H) return null;
     const frequencyHz = frequencyHzAt(x);
     const velocityMPerS = velocityMPerSAt(y);
-    let pick: { label: string; frequencyHz: number; velocityMPerS: number; velocityStdMPerS: number | null; d: number } | null = null;
-    for (const curve of image.curves) {
+    let pick: { label: string; frequencyHz: number; velocityMPerS: number; velocityStdMPerS: number | null; distancePx: number } | null = null;
+    for (const curve of picks.curves) {
       for (let k = 0; k < curve.frequencies_hz.length; k++) {
-        const d = Math.hypot(xOf(curve.frequencies_hz[k]) - x, yOf(curve.velocities_m_per_s[k]) - y);
-        if (d <= 6 && (!pick || d < pick.d)) {
+        const distancePx = Math.hypot(xOf(curve.frequencies_hz[k]) - x, yOf(curve.velocities_m_per_s[k]) - y);
+        if (distancePx <= 6 && (!pick || distancePx < pick.distancePx)) {
           pick = {
             label: modeName(curve.wave_type, curve.mode),
             frequencyHz: curve.frequencies_hz[k],
             velocityMPerS: curve.velocities_m_per_s[k],
             velocityStdMPerS: curve.velocity_stds_m_per_s?.[k] ?? null,
-            d,
+            distancePx: distancePx,
           };
         }
       }

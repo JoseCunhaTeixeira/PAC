@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { canvasPalette, useTheme } from "../../theme";
 import { useContainerWidth } from "../useContainerWidth";
 import { CLICK_PX } from "../useZoom";
@@ -80,7 +80,7 @@ export function ProfilePlot({
   const down = useRef<{ x: number; y: number } | null>(null);
 
   const shots = useMemo(
-    () => Object.entries(card.source_positions_m).map(([name, xM]) => ({ name, xM })).sort((a, b) => a.xM - b.xM),
+    () => Object.entries(card.source_positions_m).map(([name, positionM]) => ({ name, positionM })).sort((a, b) => a.positionM - b.positionM),
     [card.source_positions_m],
   );
   // A line without shots (passive): no shots' lane, everything drawn that much higher (its
@@ -89,7 +89,10 @@ export function ProfilePlot({
   const height = axisTop + AXIS_H - lift;
   // The whole line, whatever the plots under it zoom on.
   const [lineStartM, lineEndM] = useMemo(() => lineExtent(card), [card]);
-  const xOf = (positionM: number) => ML + ((positionM - lineStartM) / (lineEndM - lineStartM)) * plotW;
+  const xOf = useCallback(
+    (positionM: number) => ML + ((positionM - lineStartM) / (lineEndM - lineStartM)) * plotW,
+    [lineStartM, lineEndM, plotW],
+  );
 
   // The cells by key, and those at a position along the line, in order.
   const placed = useMemo(
@@ -121,16 +124,16 @@ export function ProfilePlot({
       let best = -1;
       let distance = tolerance;
       positionsM.forEach((positionM, i) => {
-        const d = Math.abs(xOf(positionM) - px);
-        if (d <= distance) {
+        const distancePx = Math.abs(xOf(positionM) - px);
+        if (distancePx <= distance) {
           best = i;
-          distance = d;
+          distance = distancePx;
         }
       });
       return best;
     };
     if (py >= SHOT_Y - 12 && py <= SHOT_Y + 10) {
-      const i = nearest(shots.map((shot) => shot.xM), 7);
+      const i = nearest(shots.map((shot) => shot.positionM), 7);
       return i >= 0 ? { row: "shot", index: i } : null;
     }
     if (py > SHOT_Y + 10 && py < WINDOW_Y - 2) {
@@ -154,14 +157,14 @@ export function ProfilePlot({
       const shot = shots[hit.index];
       if (mode === "records") {
         const cell = recordCells.get(shot.name);
-        return cell ? cellTip(cell.hover) : { title: shot.name, values: `${num(shot.xM, 4)} m` };
+        return cell ? cellTip(cell.hover) : { title: shot.name, values: `${num(shot.positionM, 4)} m` };
       }
       const use = shotUse.get(shot.name);
       const notes: string[] = [];
       if (use) notes.push(use.why);
-      else if (selectedWindow) notes.push(`${num(Math.abs(shot.xM - selectedWindow.xmid_m), 4)} m from the window's middle`);
+      else if (selectedWindow) notes.push(`${num(Math.abs(shot.positionM - selectedWindow.xmid_m), 4)} m from the window's middle`);
       if (onShot) notes.push("click to open its record");
-      return { title: `Shot ${shot.name}`, values: `${num(shot.xM, 4)} m`, notes };
+      return { title: `Shot ${shot.name}`, values: `${num(shot.positionM, 4)} m`, notes };
     }
     if (hit.row === "receiver") {
       const x = card.receiver_positions_m[hit.index];
@@ -196,7 +199,6 @@ export function ProfilePlot({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.translate(0, -lift);
-    const X = (positionM: number) => ML + ((positionM - lineStartM) / (lineEndM - lineStartM)) * plotW;
 
     drawLaneLabels(ctx, axes.tick, shots.length > 0);
 
@@ -212,14 +214,14 @@ export function ProfilePlot({
       if (card.reach_m && card.reach_m[1] !== null && shots.length) {
         const [, farDistanceM] = card.reach_m;
         ctx.fillStyle = palette.reach;
-        const l = X(selectedWindow.xmid_m - farDistanceM);
-        const r = X(selectedWindow.xmid_m + farDistanceM);
-        ctx.fillRect(l, SHOT_Y - 11, r - l, 22);
+        const leftPx = xOf(selectedWindow.xmid_m - farDistanceM);
+        const rightPx = xOf(selectedWindow.xmid_m + farDistanceM);
+        ctx.fillRect(leftPx, SHOT_Y - 11, rightPx - leftPx, 22);
       }
       ctx.fillStyle = palette.selected;
-      const l = X(selectedWindow.first_x_m) - 4;
-      const r = X(selectedWindow.last_x_m) + 4;
-      ctx.fillRect(l, SHOT_Y - 12, r - l, bottom - SHOT_Y + 12);
+      const leftPx = xOf(selectedWindow.first_x_m) - 4;
+      const rightPx = xOf(selectedWindow.last_x_m) + 4;
+      ctx.fillRect(leftPx, SHOT_Y - 12, rightPx - leftPx, bottom - SHOT_Y + 12);
     }
 
     // The window under the pointer, as the computing pages show it: a band over its receivers
@@ -227,23 +229,23 @@ export function ProfilePlot({
     const hovered = hit?.row === "window" ? card.windows[hit.index] : undefined;
     if (hovered && hovered !== selectedWindow) {
       ctx.fillStyle = palette.selected;
-      const l = X(hovered.first_x_m) - 4;
-      const r = X(hovered.last_x_m) + 4;
-      ctx.fillRect(l, SHOT_Y - 12, r - l, bottom - SHOT_Y + 12);
+      const leftPx = xOf(hovered.first_x_m) - 4;
+      const rightPx = xOf(hovered.last_x_m) + 4;
+      ctx.fillRect(leftPx, SHOT_Y - 12, rightPx - leftPx, bottom - SHOT_Y + 12);
     }
 
     // Symbols sized to their spacing on screen: a line of many shots or receivers keeps them
     // apart.
-    const { starR, triangleR } = symbolSizes(shots.map((shot) => shot.xM), card.receiver_positions_m, [lineStartM, lineEndM], plotW);
+    const { starR, triangleR } = symbolSizes(shots.map((shot) => shot.positionM), card.receiver_positions_m, [lineStartM, lineEndM], plotW);
 
     // Shots: stars. How the selected window uses each, by colour: stacked (blue), some of its
     // traces left out (hollow blue), left out or failed (red), left with too few receivers
     // (amber), out of its reach or inside it (grey). On the records' stage, each record's state.
     shots.forEach((shot, i) => {
-      const x = X(shot.xM);
+      const x = xOf(shot.positionM);
       let fill: string | null = palette.status.none;
       let stroke: string | null = null;
-      let r = starR;
+      let rightPx = starR;
       if (mode === "records") {
         const cell = recordCells.get(shot.name);
         fill = cell ? palette.status[cell.status] : palette.status.none;
@@ -258,16 +260,16 @@ export function ProfilePlot({
             fill = palette.use[use.use];
           } else {
             fill = palette.faint;
-            r = starR * 0.8;
+            rightPx = starR * 0.8;
           }
         }
       }
       // The shot under the pointer: bigger, and a grey one darker.
       if (hit?.row === "shot" && hit.index === i) {
-        r = starR * 1.35;
+        rightPx = starR * 1.35;
         if (fill === palette.faint || fill === palette.status.none) fill = palette.muted;
       }
-      starPath(ctx, x, SHOT_Y, r);
+      starPath(ctx, x, SHOT_Y, rightPx);
       if (fill) {
         ctx.fillStyle = fill;
         ctx.fill();
@@ -293,7 +295,7 @@ export function ProfilePlot({
     card.receiver_positions_m.forEach((positionM, i) => {
       const inWindow = within(positionM, selectedWindow) || within(positionM, hovered);
       const pointed = hit?.row === "receiver" && hit.index === i;
-      receiverPath(ctx, X(positionM), triangleR, pointed ? triangleR * 1.35 : inWindow ? triangleR * 1.25 : triangleR);
+      receiverPath(ctx, xOf(positionM), triangleR, pointed ? triangleR * 1.35 : inWindow ? triangleR * 1.25 : triangleR);
       ctx.fillStyle = inWindow ? palette.series : pointed ? palette.ink : palette.muted;
       ctx.fill();
     });
@@ -314,14 +316,14 @@ export function ProfilePlot({
       const strength = chosen ? "active" : window === hovered ? "hover" : "rest";
       // How many modes were picked in it, written in its curve's band when more than one.
       const modes = cellOf.get(window.key)?.modes?.length ?? 0;
-      drawCell(ctx, theme, X(window.xmid_m), cellW, tones, strength, chosen, modes > 1 ? String(modes) : undefined);
+      drawCell(ctx, theme, xOf(window.xmid_m), cellW, tones, strength, chosen, modes > 1 ? String(modes) : undefined);
     }
 
     // The selected cell's guide down to the axis.
     const selectedPositionM =
-      mode === "windows" ? selectedWindow?.xmid_m : shots.find((shot) => shot.name === selected)?.xM;
+      mode === "windows" ? selectedWindow?.xmid_m : shots.find((shot) => shot.name === selected)?.positionM;
     if (selectedPositionM !== undefined) {
-      const x = X(selectedPositionM);
+      const x = xOf(selectedPositionM);
       ctx.strokeStyle = palette.selectedEdge;
       ctx.globalAlpha = 0.55;
       ctx.lineWidth = 1;
@@ -338,10 +340,10 @@ export function ProfilePlot({
     if (hit) {
       const x =
         hit.row === "shot"
-          ? X(shots[hit.index].xM)
+          ? xOf(shots[hit.index].positionM)
           : hit.row === "receiver"
-            ? X(card.receiver_positions_m[hit.index])
-            : X(card.windows[hit.index].xmid_m);
+            ? xOf(card.receiver_positions_m[hit.index])
+            : xOf(card.windows[hit.index].xmid_m);
       ctx.strokeStyle = palette.hover;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -353,7 +355,7 @@ export function ProfilePlot({
 
     drawLineAxis(ctx, [lineStartM, lineEndM], plotW, axes, axisTop);
   }, [
-    width, height, lift, plotW, bottom, axisTop, lineStartM, lineEndM, axes, palette, theme, shots, card, mode, selected, sources,
+    width, height, lift, plotW, bottom, axisTop, lineStartM, lineEndM, xOf, axes, palette, theme, shots, card, mode, selected, sources,
     shotUse, recordCells, windowCells, selectedWindow, stacked, cellW, hit,
   ]);
 

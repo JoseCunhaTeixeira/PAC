@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { API } from "./api";
+import { API, fetchJson } from "./api";
 import {
   DispersionImageCanvas,
   type DispersionImage,
+  type Origin,
+  type WindowPicks,
 } from "./components/DispersionImageCanvas";
 import { PICK_TOOLS } from "./components/dragTools";
 import {
@@ -79,7 +81,7 @@ function nextMode(curves: { mode: number }[]): string {
 interface PositionPicks {
   xmid_m: number;
   modes: number[];
-  picked_by?: "auto" | "hand" | null;
+  picked_by?: Origin | null;
 }
 
 export default function DispersionPickingPage() {
@@ -93,6 +95,8 @@ export default function DispersionPickingPage() {
   );
 
   const [image, setImage] = useState<DispersionImage | null>(null);
+  // The window's picks, drawn on its image.
+  const [windowPicks, setWindowPicks] = useState<WindowPicks | null>(null);
   const [pendingPolygon, setPendingPolygon] = useState<
     [number, number][] | null
   >(null);
@@ -112,11 +116,11 @@ export default function DispersionPickingPage() {
   >("pac.picking.axis", "frequency");
   const [positionPicks, setPositionPicks] = useState<PositionPicks[]>([]);
   // Each window's checks, as Visualization shows them; again after every pick and deletion.
-  const [picks, setPicks] = useState(0);
+  const [pickCount, setPickCount] = useState(0);
   const { states, loading: statesLoading, parts } = useStageStates(
     folder,
     "dispersion",
-    picks,
+    pickCount,
   );
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
@@ -140,15 +144,8 @@ export default function DispersionPickingPage() {
 
   const refreshModes = useCallback(
     (folderName: string) => {
-      fetch(`${API}/dispersion_image_modes/${encodeURIComponent(folderName)}`)
-        .then(async (res) => {
-          if (!res.ok) {
-            const body = await res.json().catch(() => null);
-            throw new Error(body?.detail ?? `HTTP ${res.status}`);
-          }
-          return res.json();
-        })
-        .then((data: ModeCount[]) => setModeCounts(data))
+      fetchJson<ModeCount[]>(`${API}/dispersion_image_modes/${encodeURIComponent(folderName)}`)
+        .then(setModeCounts)
         .catch((err) =>
           setError(err instanceof Error ? err.message : String(err)),
         );
@@ -157,17 +154,10 @@ export default function DispersionPickingPage() {
   );
 
   const refreshPositionPicks = useCallback((folderName: string) => {
-    fetch(
+    fetchJson<PositionPicks[]>(
       `${API}/dispersion_picks_by_position/${encodeURIComponent(folderName)}`,
     )
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data: PositionPicks[]) => setPositionPicks(data))
+      .then(setPositionPicks)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
       );
@@ -177,6 +167,7 @@ export default function DispersionPickingPage() {
     // The position is the run's own: choosing another run clears it (chooseRun).
     Promise.resolve().then(() => {
       setImage(null);
+      setWindowPicks(null);
       setModeCounts([]);
       setPositionPicks([]);
     });
@@ -185,15 +176,8 @@ export default function DispersionPickingPage() {
       return;
     }
     Promise.resolve().then(() => setLoadingXmids(true));
-    fetch(`${API}/xmids/${encodeURIComponent(folder)}`)
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data: number[]) => setXmidsM(data))
+    fetchJson<number[]>(`${API}/xmids/${encodeURIComponent(folder)}`)
+      .then(setXmidsM)
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
       )
@@ -202,22 +186,19 @@ export default function DispersionPickingPage() {
     refreshPositionPicks(folder);
   }, [folder, refreshModes, refreshPositionPicks]);
 
+  // The window's image and its picks, set together: the picks never over another window's image.
   function loadImage(folderName: string, imageXmidM: number) {
     Promise.resolve().then(() => setError(null));
-    fetch(
-      `${API}/dispersion_images/${encodeURIComponent(folderName)}/${imageXmidM}`,
-    )
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data: DispersionImage) => {
-        setImage(data);
+    const windowPath = `${encodeURIComponent(folderName)}/${imageXmidM}`;
+    Promise.all([
+      fetchJson<DispersionImage>(`${API}/dispersion_images/${windowPath}`),
+      fetchJson<WindowPicks>(`${API}/dispersion_picks/${windowPath}`),
+    ])
+      .then(([loadedImage, loadedPicks]) => {
+        setImage(loadedImage);
+        setWindowPicks(loadedPicks);
         setPendingPolygon(null);
-        setModeText(nextMode(data.curves));
+        setModeText(nextMode(loadedPicks.curves));
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
@@ -248,14 +229,14 @@ export default function DispersionPickingPage() {
         }
         return res.json();
       })
-      .then((data: DispersionImage | null) => {
+      .then((data: WindowPicks | null) => {
         if (data === null) return;
         pickedAt(at);
-        setImage(data);
+        setWindowPicks(data);
         setModeText(nextMode(data.curves));
         refreshModes(folder);
         refreshPositionPicks(folder);
-        setPicks((n) => n + 1);
+        setPickCount((previousCount) => previousCount + 1);
       })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setAutoPicking(false));
@@ -265,7 +246,7 @@ export default function DispersionPickingPage() {
     if (!pendingPolygon || mode === null || folder === "" || xmidM === null) return;
     const at = `${folder}|${xmidM}`;
     setError(null);
-    fetch(
+    fetchJson<WindowPicks>(
       `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmidM}/pick/lasso`,
       {
         method: "POST",
@@ -273,21 +254,14 @@ export default function DispersionPickingPage() {
         body: JSON.stringify({ polygon: pendingPolygon, mode }),
       },
     )
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data: DispersionImage) => {
+      .then((data) => {
         pickedAt(at);
-        setImage(data);
+        setWindowPicks(data);
         setPendingPolygon(null);
         setModeText(nextMode(data.curves));
         refreshModes(folder);
         refreshPositionPicks(folder);
-        setPicks((n) => n + 1);
+        setPickCount((previousCount) => previousCount + 1);
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
@@ -297,25 +271,18 @@ export default function DispersionPickingPage() {
   function handleDelete(curveMode: number) {
     if (folder === "" || xmidM === null) return;
     setError(null);
-    fetch(
+    fetchJson<WindowPicks>(
       `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmidM}/pick/${curveMode}`,
       {
         method: "DELETE",
       },
     )
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data: DispersionImage) => {
-        setImage(data);
+      .then((data) => {
+        setWindowPicks(data);
         setModeText(nextMode(data.curves));
         refreshModes(folder);
         refreshPositionPicks(folder);
-        setPicks((n) => n + 1);
+        setPickCount((previousCount) => previousCount + 1);
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : String(err)),
@@ -368,12 +335,12 @@ export default function DispersionPickingPage() {
     const at = lines.findIndex((line) => line.startsWith("Curve"));
     const now = !hasCurve ? "Curve: not picked" : hand ? "Curve: picked by hand" : undefined;
     if (now !== undefined && at >= 0) lines[at] = now;
-    const n = position.modes.length;
+    const modeCount = position.modes.length;
     if (hasCurve)
       lines.splice(
         at >= 0 ? at + 1 : lines.length,
         0,
-        `${n} mode${n > 1 ? "s" : ""} picked: ${position.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ")}`,
+        `${modeCount} mode${modeCount > 1 ? "s" : ""} picked: ${position.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ")}`,
       );
     return {
       xmidM: position.xmid_m,
@@ -448,14 +415,14 @@ export default function DispersionPickingPage() {
             )}
           </Card>
 
-          {!image && (
+          {(!image || !windowPicks) && (
             <Empty
               icon={<CrosshairIcon size={22} />}
               title="Choose a window"
             />
           )}
 
-          {image && xmidM !== null && (
+          {image && windowPicks && xmidM !== null && (
             <div className="pick-grid">
               <PlotBox tool={dragMode} onTool={setDragMode}>
               <Card
@@ -494,6 +461,7 @@ export default function DispersionPickingPage() {
               >
                 <DispersionImageCanvas
                   image={image}
+                  picks={windowPicks}
                   pendingPolygon={pendingPolygon}
                   onLassoComplete={setPendingPolygon}
                   dragMode={dragMode}
@@ -570,24 +538,22 @@ export default function DispersionPickingPage() {
               </PlotBox>
 
               <Card icon={<SpectrumIcon size={17} />} title="Picked curves">
-                {image.curves.length === 0 ? (
+                {windowPicks.curves.length === 0 ? (
                   <p className="faint">None yet.</p>
                 ) : (
                   <ul className="curve-list">
-                    {image.curves.map((curve) => (
+                    {windowPicks.curves.map((curve) => (
                       <li key={curve.mode}>
                         <span className="curve-dot" />
                         <strong>{modeName(curve.wave_type, curve.mode)}</strong>
                         <span className="faint">
                           {curve.frequencies_hz.length} point{curve.frequencies_hz.length === 1 ? "" : "s"}
                         </span>
-                        {curve.picked_by && (
-                          <span className="curve-made">
-                            <span className={`viz-origin ${curve.picked_by === "hand" ? "you" : "default"}`}>
-                              {PICKED[curve.picked_by]}
-                            </span>
+                        <span className="curve-made">
+                          <span className={`viz-origin ${windowPicks.picked_by[curve.mode] === "hand" ? "you" : "default"}`}>
+                            {PICKED[windowPicks.picked_by[curve.mode]]}
                           </span>
-                        )}
+                        </span>
                         <button
                           type="button"
                           className="danger icon"
@@ -632,7 +598,7 @@ export default function DispersionPickingPage() {
                     count={counted.window_count}
                     windows={xmidsM.length}
                     axis={pseudoMode}
-                    version={picks}
+                    version={pickCount}
                     marker={xmidM ?? undefined}
                     onPick={(position) =>
                       setXmidM(

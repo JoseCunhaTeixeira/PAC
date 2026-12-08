@@ -19,8 +19,8 @@ const BONE = new Uint8Array([0,0,0,1,1,1,2,2,2,3,3,4,4,3,5,4,4,6,5,5,7,6,6,9,7,7
 
 function sample(table: Uint8Array, t: number): [number, number, number] {
   const clamped = Math.min(Math.max(t, 0), 1);
-  const idx = Math.min(Math.round(clamped * 255), 255) * 3;
-  return [table[idx], table[idx + 1], table[idx + 2]];
+  const tableIndex = Math.min(Math.round(clamped * 255), 255) * 3;
+  return [table[tableIndex], table[tableIndex + 1], table[tableIndex + 2]];
 }
 
 export function gistSternR(t: number): [number, number, number] {
@@ -66,8 +66,8 @@ export function purples(t: number): [number, number, number] {
   const clamped = Math.min(Math.max(t, 0), 1);
   const upper = PURPLES.findIndex(([at]) => at >= clamped);
   if (upper <= 0) return PURPLES[0][1];
-  const [a, from] = PURPLES[upper - 1];
-  const [b, to] = PURPLES[upper];
-  const w = (clamped - a) / (b - a);
-  return [0, 1, 2].map((i) => Math.round(from[i] + (to[i] - from[i]) * w)) as [number, number, number];
+  const [fromStop, from] = PURPLES[upper - 1];
+  const [toStop, to] = PURPLES[upper];
+  const fraction = (clamped - fromStop) / (toStop - fromStop);
+  return [0, 1, 2].map((i) => Math.round(from[i] + (to[i] - from[i]) * fraction)) as [number, number, number];
 }

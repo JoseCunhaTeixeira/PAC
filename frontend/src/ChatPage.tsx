@@ -821,11 +821,11 @@ function TurnView({
 }
 
 /** A count in few figures: 950, 1.2k, 894k, 1.2M. */
-function counted(n: number): string {
-  if (n < 1000) return String(n);
-  if (n < 10_000) return `${(n / 1000).toFixed(1)}k`;
-  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
-  return `${(n / 1_000_000).toFixed(1)}M`;
+function counted(value: number): string {
+  if (value < 1000) return String(value);
+  if (value < 10_000) return `${(value / 1000).toFixed(1)}k`;
+  if (value < 1_000_000) return `${Math.round(value / 1000)}k`;
+  return `${(value / 1_000_000).toFixed(1)}M`;
 }
 
 /** An answer's tokens: "894k tokens in (767k cached), 13k out". */

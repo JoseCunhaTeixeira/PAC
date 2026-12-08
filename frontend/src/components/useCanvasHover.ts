@@ -31,13 +31,13 @@ export function useCanvasHover(scale: number) {
 }
 
 /** Index of the array element closest to `value` (array need not be sorted). */
-export function nearestIndex(arr: number[], value: number): number {
+export function nearestIndex(values: number[], value: number): number {
   let best = 0;
   let bestDist = Infinity;
-  for (let i = 0; i < arr.length; i++) {
-    const d = Math.abs(arr[i] - value);
-    if (d < bestDist) {
-      bestDist = d;
+  for (let i = 0; i < values.length; i++) {
+    const distance = Math.abs(values[i] - value);
+    if (distance < bestDist) {
+      bestDist = distance;
       best = i;
     }
   }

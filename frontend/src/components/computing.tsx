@@ -254,7 +254,7 @@ export function WindowsCard({
   acquisition: Acquisition;
   windowing: Windowing;
   setWindowing: (windowing: Windowing) => void;
-  onCount: (n: number) => void;
+  onCount: (windowCount: number) => void;
   showSources: boolean;
   unit?: string;
 }) {
@@ -501,9 +501,9 @@ export function MuteSketch({ scale = 1 }: { scale?: number }) {
   const slowAt = (x: number) => g.shot + g.width + (x - g.left) * g.slow;
   const first = (x: number) => Math.max(fastAt(x), g.from);
   const last = (x: number) => Math.min(slowAt(x), g.to);
-  const xs = Array.from({ length: 49 }, (_, i) => g.left + ((g.right - g.left) * i) / 48);
+  const sampleXs = Array.from({ length: 49 }, (_, i) => g.left + ((g.right - g.left) * i) / 48);
   const points = (edge: (x: number) => number, back: (x: number) => number) =>
-    [...xs.map((x) => [x, edge(x)]), ...[...xs].reverse().map((x) => [x, back(x)])]
+    [...sampleXs.map((x) => [x, edge(x)]), ...[...sampleXs].reverse().map((x) => [x, back(x)])]
       .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
       .join(" ");
   const text = (x: number, y: number, words: string, anchor: "start" | "end" | "middle" = "start", slope = 0) => (
@@ -512,8 +512,8 @@ export function MuteSketch({ scale = 1 }: { scale?: number }) {
     </text>
   );
   // A time span as a bracket: on the left, opening right; on the right, opening left.
-  const bracket = (x: number, y0: number, y1: number, side: "left" | "right") => (
-    <path className="bracket" d={side === "left" ? `M${x},${y0}h-4V${y1}h4` : `M${x},${y0}h4V${y1}h-4`} />
+  const bracket = (x: number, startY: number, endY: number, side: "left" | "right") => (
+    <path className="bracket" d={side === "left" ? `M${x},${startY}h-4V${endY}h4` : `M${x},${startY}h4V${endY}h-4`} />
   );
   const along = (at: number) => g.left + (g.right - g.left) * at;
   return (
@@ -710,7 +710,7 @@ export function WorkersField({
   tip = "Windows computed in parallel",
 }: {
   workers: number;
-  setWorkers: (n: number) => void;
+  setWorkers: (workerCount: number) => void;
   maxWorkers: number;
   tip?: string;
 }) {

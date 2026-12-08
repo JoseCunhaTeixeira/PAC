@@ -100,7 +100,7 @@ export function cellColour(theme: Theme, tone: CellTone, strength: CellStrength,
   return withAlpha(base, (band ? BAND_MIXES : MIXES[tone])[i] / 100);
 }
 
-/** A window's cell centred on `x`, `w` wide, as the rails draw theirs: its tones top down (one,
+/** A window's cell centred on `x`, `widthPx` wide, as the rails draw theirs: its tones top down (one,
  * or a band each), at `strength`, `label` written small in the last (its curve's: how many modes
  * were picked in it, when more than one); selected, edged as a rail's (1 px of the text's colour and a faint ring);
  * under the pointer, 12 % taller. */
@@ -108,33 +108,33 @@ export function drawCell(
   ctx: CanvasRenderingContext2D,
   theme: Theme,
   x: number,
-  w: number,
+  widthPx: number,
   tones: readonly CellTone[],
   strength: CellStrength,
   selected = false,
   label?: string,
 ): void {
-  const h = LANE.windowH * (strength === "hover" ? 1.12 : 1);
-  const top = LANE.windowY + (LANE.windowH - h) / 2;
-  const left = x - w / 2;
-  const band = tones.length <= 1 ? h : (h - CELL.bandGap * (tones.length - 1)) / tones.length;
+  const heightPx = LANE.windowH * (strength === "hover" ? 1.12 : 1);
+  const top = LANE.windowY + (LANE.windowH - heightPx) / 2;
+  const left = x - widthPx / 2;
+  const band = tones.length <= 1 ? heightPx : (heightPx - CELL.bandGap * (tones.length - 1)) / tones.length;
   if (tones.length <= 1) {
     ctx.fillStyle = cellColour(theme, tones[0] ?? "none", strength);
-    roundedRect(ctx, left, top, w, h, CELL.radius);
+    roundedRect(ctx, left, top, widthPx, heightPx, CELL.radius);
     ctx.fill();
   } else {
     tones.forEach((tone, i) => {
       ctx.fillStyle = cellColour(theme, tone, strength, true);
-      roundedRect(ctx, left, top + i * (band + CELL.bandGap), w, band, CELL.bandRadius);
+      roundedRect(ctx, left, top + i * (band + CELL.bandGap), widthPx, band, CELL.bandRadius);
       ctx.fill();
     });
   }
-  if (label && w >= COUNT_MIN_W) {
+  if (label && widthPx >= COUNT_MIN_W) {
     ctx.font = CELL_FONT;
     ctx.fillStyle = TOKENS[theme].text;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, x, top + h - band / 2 + 0.5);
+    ctx.fillText(label, x, top + heightPx - band / 2 + 0.5);
   }
   if (selected) {
     // The edge inside the cell, the ring against it outside: each `CELL.edge` wide, as a rail's
@@ -143,10 +143,10 @@ export function drawCell(
     const half = CELL.edge / 2;
     ctx.lineWidth = CELL.edge;
     ctx.strokeStyle = tokens.text;
-    roundedRect(ctx, left + half, top + half, w - CELL.edge, h - CELL.edge, CELL.radius - half);
+    roundedRect(ctx, left + half, top + half, widthPx - CELL.edge, heightPx - CELL.edge, CELL.radius - half);
     ctx.stroke();
     ctx.strokeStyle = withAlpha(tokens.text, 0.16);
-    roundedRect(ctx, left - half, top - half, w + CELL.edge, h + CELL.edge, CELL.radius + half);
+    roundedRect(ctx, left - half, top - half, widthPx + CELL.edge, heightPx + CELL.edge, CELL.radius + half);
     ctx.stroke();
   }
 }
@@ -185,27 +185,27 @@ export function roundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  w: number,
-  h: number,
-  r: number,
+  widthPx: number,
+  heightPx: number,
+  radiusPx: number,
 ): void {
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
+  ctx.roundRect(x, y, widthPx, heightPx, Math.max(0, Math.min(radiusPx, widthPx / 2, heightPx / 2)));
 }
 
 /** A round step near `raw`: 1, 2 or 5 times a power of ten. */
 function niceStep(raw: number): number {
   const power = 10 ** Math.floor(Math.log10(raw));
-  const m = raw / power;
-  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * power;
+  const mantissa = raw / power;
+  return (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
 }
 
-export function niceTicks(lo: number, hi: number, count: number): number[] {
-  const raw = (hi - lo) / count;
-  if (!(raw > 0)) return [lo];
+export function niceTicks(low: number, high: number, count: number): number[] {
+  const raw = (high - low) / count;
+  if (!(raw > 0)) return [low];
   const step = niceStep(raw);
   const ticks: number[] = [];
-  for (let t = Math.ceil(lo / step) * step; t <= hi + step * 1e-9; t += step) ticks.push(+t.toFixed(9));
+  for (let t = Math.ceil(low / step) * step; t <= high + step * 1e-9; t += step) ticks.push(+t.toFixed(9));
   return ticks;
 }
 
@@ -228,11 +228,11 @@ export function symbolSizes(
   };
 }
 
-/** A five-pointed star centred on (`x`, `y`), `r` its points' radius: a path to fill. */
-export function starPath(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+/** A five-pointed star centred on (`x`, `y`), `radiusPx` its points' radius: a path to fill. */
+export function starPath(ctx: CanvasRenderingContext2D, x: number, y: number, radiusPx: number) {
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
-    const radius = i % 2 === 0 ? r : r * 0.45;
+    const radius = i % 2 === 0 ? radiusPx : radiusPx * 0.45;
     const angle = -Math.PI / 2 + (i * Math.PI) / 5;
     const px = x + radius * Math.cos(angle);
     const py = y + radius * Math.sin(angle);
@@ -242,19 +242,19 @@ export function starPath(ctx: CanvasRenderingContext2D, x: number, y: number, r:
   ctx.closePath();
 }
 
-/** An inverted triangle `r` wide, its point at (`x`, `tip`): a path to fill. */
-export function trianglePath(ctx: CanvasRenderingContext2D, x: number, tip: number, r: number) {
+/** An inverted triangle `radiusPx` wide, its point at (`x`, `tip`): a path to fill. */
+export function trianglePath(ctx: CanvasRenderingContext2D, x: number, tip: number, radiusPx: number) {
   ctx.beginPath();
-  ctx.moveTo(x - r, tip - r * 1.7);
-  ctx.lineTo(x + r, tip - r * 1.7);
+  ctx.moveTo(x - radiusPx, tip - radiusPx * 1.7);
+  ctx.lineTo(x + radiusPx, tip - radiusPx * 1.7);
   ctx.lineTo(x, tip);
   ctx.closePath();
 }
 
-/** A receiver on the receivers' lane: an inverted triangle `r` wide, its point where the lane's
+/** A receiver on the receivers' lane: an inverted triangle `radiusPx` wide, its point where the lane's
  * size `size` puts every point, at the same height. */
-export function receiverPath(ctx: CanvasRenderingContext2D, x: number, size: number, r: number) {
-  trianglePath(ctx, x, LANE.receiverY + size * 0.9, r);
+export function receiverPath(ctx: CanvasRenderingContext2D, x: number, size: number, radiusPx: number) {
+  trianglePath(ctx, x, LANE.receiverY + size * 0.9, radiusPx);
 }
 
 /** The lanes' labels, left of the plot. */
@@ -322,7 +322,7 @@ export interface Relief {
  * a receiver. */
 export function reliefOf(receiverPointsM: [number, number][], shotPointsM: [number, number][]): Relief | null {
   if (receiverPointsM.length === 0) return null;
-  const elevationsM = [...receiverPointsM, ...shotPointsM].map(([, zM]) => zM);
+  const elevationsM = [...receiverPointsM, ...shotPointsM].map(([, elevationM]) => elevationM);
   const minElevationM = Math.min(...elevationsM);
   const maxElevationM = Math.max(...elevationsM);
   const receiverPositionsM = receiverPointsM.map(([x]) => x);
@@ -338,9 +338,9 @@ export function reliefOf(receiverPointsM: [number, number][], shotPointsM: [numb
 /** The y of elevation `z` in the elevation lane at `top`. */
 export function elevationY(relief: Relief, top: number): (elevationM: number) => number {
   const [minElevationM, maxElevationM] = relief.elevationRangeM;
-  const y0 = top + ELEVATION.top;
-  const y1 = top + ELEVATION.h - ELEVATION.bottom;
-  return (elevationM: number) => y1 - ((elevationM - minElevationM) / (maxElevationM - minElevationM)) * (y1 - y0);
+  const topPx = top + ELEVATION.top;
+  const bottomPx = top + ELEVATION.h - ELEVATION.bottom;
+  return (elevationM: number) => bottomPx - ((elevationM - minElevationM) / (maxElevationM - minElevationM)) * (bottomPx - topPx);
 }
 
 /** The ground's elevation at `x`, between its points (the nearest end's beyond them). */
@@ -366,7 +366,7 @@ export function drawElevation(
   plotW: number,
   colors: { tick: string; ground: string },
 ) {
-  const Y = elevationY(relief, top);
+  const yOf = elevationY(relief, top);
   ctx.font = CANVAS_FONT;
   ctx.fillStyle = colors.tick;
   ctx.textAlign = "right";
@@ -374,13 +374,13 @@ export function drawElevation(
   ctx.fillText("Elevation", LANE.left - 12, top + ELEVATION.h / 2);
 
   const [viewMinM, viewMaxM] = viewM;
-  const X = (positionM: number) => LANE.left + ((positionM - viewMinM) / (viewMaxM - viewMinM)) * plotW;
+  const xOf = (positionM: number) => LANE.left + ((positionM - viewMinM) / (viewMaxM - viewMinM)) * plotW;
   const bottom = top + ELEVATION.h;
   ctx.save();
   ctx.beginPath();
   ctx.rect(LANE.left, top, plotW, ELEVATION.h);
   ctx.clip();
-  const points = relief.ground.map(([positionM, elevationM]) => [X(positionM), Y(elevationM)] as const);
+  const points = relief.ground.map(([positionM, elevationM]) => [xOf(positionM), yOf(elevationM)] as const);
   const highest = Math.min(...points.map(([, y]) => y));
   // The ground: shaded from its line down, fading.
   const shade = ctx.createLinearGradient(0, highest, 0, bottom);
@@ -413,14 +413,14 @@ export function drawElevation(
       const text = `${elevationM.toFixed(decimals)} m`;
       const half = ctx.measureText(text).width / 2;
       ctx.textBaseline = baseline;
-      ctx.fillText(text, Math.min(Math.max(X(positionM), LANE.left + half + 2), LANE.left + plotW - half - 2), y);
+      ctx.fillText(text, Math.min(Math.max(xOf(positionM), LANE.left + half + 2), LANE.left + plotW - half - 2), y);
     };
     if (relief.flat) {
       // One elevation: said once, in the middle.
-      write([(viewMinM + viewMaxM) / 2, high[1]], Y(high[1]) - 5, "bottom");
+      write([(viewMinM + viewMaxM) / 2, high[1]], yOf(high[1]) - 5, "bottom");
     } else {
-      write(high, Y(high[1]) - 5, "bottom");
-      write(low, Y(low[1]) + 5, "top");
+      write(high, yOf(high[1]) - 5, "bottom");
+      write(low, yOf(low[1]) + 5, "top");
     }
   }
   ctx.restore();
@@ -428,20 +428,20 @@ export function drawElevation(
 
 /** A hex colour ("#5a5a60") at opacity `alpha`. */
 function withAlpha(hex: string, alpha: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  const colorValue = parseInt(hex.slice(1), 16);
+  return `rgba(${(colorValue >> 16) & 255}, ${(colorValue >> 8) & 255}, ${colorValue & 255}, ${alpha})`;
 }
 
 /** The slope in degrees of the line best through `points` (x, z): a window's ground. */
 export function slopeDegrees(points: [number, number][]): number | null {
   if (points.length < 2) return null;
   const meanPositionM = points.reduce((sum, [positionM]) => sum + positionM, 0) / points.length;
-  const meanElevationM = points.reduce((sum, [, zM]) => sum + zM, 0) / points.length;
-  let sxz = 0;
-  let sxx = 0;
+  const meanElevationM = points.reduce((sum, [, elevationM]) => sum + elevationM, 0) / points.length;
+  let crossDeviationSumM2 = 0;
+  let squaredDeviationSumM2 = 0;
   for (const [positionM, elevationM] of points) {
-    sxz += (positionM - meanPositionM) * (elevationM - meanElevationM);
-    sxx += (positionM - meanPositionM) ** 2;
+    crossDeviationSumM2 += (positionM - meanPositionM) * (elevationM - meanElevationM);
+    squaredDeviationSumM2 += (positionM - meanPositionM) ** 2;
   }
-  return sxx > 0 ? (Math.atan(Math.abs(sxz / sxx)) * 180) / Math.PI : null;
+  return squaredDeviationSumM2 > 0 ? (Math.atan(Math.abs(crossDeviationSumM2 / squaredDeviationSumM2)) * 180) / Math.PI : null;
 }

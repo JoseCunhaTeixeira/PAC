@@ -81,13 +81,15 @@ def test_the_old_names_are_refused_by_name() -> None:
 
 def test_an_older_pages_settings_are_refused_never_run_with_the_defaults() -> None:
     # An older page's form, its settings under parameters (InversionParameters' fields): its
-    # prior and its sampling missing, named so, never sigpipe's defaults in their place.
+    # prior and its sampling missing, and its parameters unknown, each named so, never sigpipe's
+    # defaults in their place.
     config = {key: value for key, value in _config().items() if key not in ("prior", "sampling")}
     old = {"layering": "free", "n_iterations": 2_000, "n_burnin_iterations": 500, "n_chains": 5}
     response = client.post("/inversion/run", json=config | {"parameters": old})
 
     assert response.status_code == 422
-    assert [error["loc"] for error in response.json()["detail"]] == [
-        ["body", "prior"],
-        ["body", "sampling"],
+    assert [(error["type"], error["loc"]) for error in response.json()["detail"]] == [
+        ("missing", ["body", "prior"]),
+        ("missing", ["body", "sampling"]),
+        ("extra_forbidden", ["body", "parameters"]),
     ]

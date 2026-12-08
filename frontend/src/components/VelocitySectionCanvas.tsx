@@ -29,13 +29,16 @@ const FONT = CANVAS_FONT;
 // whole, in m/s, as the pseudo-sections' colour bars write them.
 const DEFAULT_FORMAT_VALUE = (value: number) => value.toFixed(0);
 
-/** A window's column, for the depth its data inform: its middle, its ground's elevation, how
- * deep its model reaches and how deep the data inform it (m; null: not measured). */
-export interface InformedWindow {
+/** sigpipe's SectionWindow: a window's column in the sections: its middle, its ground's
+ * elevation, how deep its model reaches and how deep the data inform it (m; null: not measured),
+ * and per step of depth the share of its kept models with an interface there. The answer leaves
+ * out its spread of shear velocities, which no page draws. */
+export interface SectionWindow {
   position_m: number;
   ground_elevation_m: number;
   max_depth_m: number;
   informed_depth_m: number | null;
+  interface_shares: (number | null)[];
 }
 
 /** The depth the data inform, over a section: `informed_elevations_m`, per column of its grid,
@@ -43,13 +46,13 @@ export interface InformedWindow {
  * known), and `windows`, what each window's own measures say, for the hover. */
 export interface InformedOverlay {
   informed_elevations_m: (number | null)[];
-  windows: InformedWindow[];
+  windows: SectionWindow[];
   // Per column, the elevation its models end at: the veil goes no deeper.
   floor_elevations_m?: number[];
 }
 
 /** What the hover says of `one`'s depth informed; null: nothing measured. */
-function informedText(one: InformedWindow): string | null {
+function informedText(one: SectionWindow): string | null {
   if (one.informed_depth_m === null) return null;
   const metres = (value: number) => `${+value.toFixed(2)} m`;
   if (one.informed_depth_m >= one.max_depth_m - 1e-6) return `informed to ${metres(one.max_depth_m)} (its bottom)`;
@@ -186,9 +189,9 @@ export function VelocitySectionCanvas({
     const positionM = viewMinPositionM + ((hoverPos.x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
     const elevationM = viewMaxElevationM - ((hoverPos.y - MT) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
 
-    const posIdx = nearestIndex(positionsM, positionM);
-    const zIdx = nearestIndex(elevationsM, elevationM);
-    const value = values[posIdx]?.[zIdx] ?? null;
+    const positionIndex = nearestIndex(positionsM, positionM);
+    const elevationIndex = nearestIndex(elevationsM, elevationM);
+    const value = values[positionIndex]?.[elevationIndex] ?? null;
     const windows = informed?.windows ?? [];
     const column = windows.length
       ? windows[nearestIndex(windows.map((one) => one.position_m), positionM)]
@@ -199,8 +202,8 @@ export function VelocitySectionCanvas({
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positionsM[posIdx].toFixed(2)} m`,
-        values: `${elevationsM[zIdx].toFixed(2)} m; ${value === null ? "—" : withUnit(colorLabel, formatValue(value))}`,
+        title: `xmid ${positionsM[positionIndex].toFixed(2)} m`,
+        values: `${elevationsM[elevationIndex].toFixed(2)} m; ${value === null ? "—" : withUnit(colorLabel, formatValue(value))}`,
         notes: said ? [said] : [],
       },
     };
@@ -245,15 +248,15 @@ export function VelocitySectionCanvas({
 
     // Only the cells on show: a column's rows run from zMax at the top down
     // by zSpan, and the plot's edges clip those they cut through.
-    const [i0, i1] = visibleColumns(cellEdges, viewMinPositionM, viewMaxPositionM);
-    const [k0, k1] = visibleCells(elevationCount, maxElevationM, maxElevationM - elevationSpanM, viewMinElevationM, viewMaxElevationM);
-    const yTop = yOf(maxElevationM - (k0 / elevationCount) * elevationSpanM);
-    const yBottom = yOf(maxElevationM - (k1 / elevationCount) * elevationSpanM);
+    const [firstColumn, endColumn] = visibleColumns(cellEdges, viewMinPositionM, viewMaxPositionM);
+    const [firstRow, endRow] = visibleCells(elevationCount, maxElevationM, maxElevationM - elevationSpanM, viewMinElevationM, viewMaxElevationM);
+    const yTop = yOf(maxElevationM - (firstRow / elevationCount) * elevationSpanM);
+    const yBottom = yOf(maxElevationM - (endRow / elevationCount) * elevationSpanM);
 
     // The colour scale spans the values on show: all of them in the full
     // view, those in the window when zoomed. An end the user fixed stays.
     const [autoMin, autoMax] =
-      valueRange(values, i0, i1, k0, k1) || valueRange(values, 0, positionCount, 0, elevationCount) || [0, 1];
+      valueRange(values, firstColumn, endColumn, firstRow, endRow) || valueRange(values, 0, positionCount, 0, elevationCount) || [0, 1];
     const minValue = fixedMin ?? autoMin;
     const maxValue = fixedMax ?? autoMax;
     // (A fixed end beyond all the values on show leaves them at one end of the colours.)
@@ -264,34 +267,34 @@ export function VelocitySectionCanvas({
     ctx.rect(ML, MT, PLOT_W, PLOT_H);
     ctx.clip();
     ctx.imageSmoothingEnabled = false;
-    for (let i = i0; i < i1 && k1 > k0; i++) {
+    for (let i = firstColumn; i < endColumn && endRow > firstRow; i++) {
       // Rounded to whole pixels so adjacent columns share an exact integer
       // boundary -- left as floats, each column's edge gets anti-aliased
       // against the background independently, leaving a thin seam of
       // blended color between every pair of columns.
       const xLeft = Math.round(xOf(cellEdges[i]));
       const xRight = Math.round(xOf(cellEdges[i + 1]));
-      const off = document.createElement("canvas");
-      off.width = 1;
-      off.height = elevationCount;
-      const octx = off.getContext("2d");
-      if (!octx) continue;
-      const imgData = octx.createImageData(1, elevationCount);
+      const columnCanvas = document.createElement("canvas");
+      columnCanvas.width = 1;
+      columnCanvas.height = elevationCount;
+      const columnContext = columnCanvas.getContext("2d");
+      if (!columnContext) continue;
+      const imageData = columnContext.createImageData(1, elevationCount);
       for (let j = 0; j < elevationCount; j++) {
         const value = values[i][j];
-        const idx = j * 4;
+        const byteIndex = j * 4;
         if (value === null) {
-          imgData.data[idx + 3] = 0;
+          imageData.data[byteIndex + 3] = 0;
           continue;
         }
         const [r, g, b] = colormap((value - minValue) / valueSpan);
-        imgData.data[idx] = r;
-        imgData.data[idx + 1] = g;
-        imgData.data[idx + 2] = b;
-        imgData.data[idx + 3] = 255;
+        imageData.data[byteIndex] = r;
+        imageData.data[byteIndex + 1] = g;
+        imageData.data[byteIndex + 2] = b;
+        imageData.data[byteIndex + 3] = 255;
       }
-      octx.putImageData(imgData, 0, 0);
-      ctx.drawImage(off, 0, k0, 1, k1 - k0, xLeft, yTop, Math.max(1, xRight - xLeft), yBottom - yTop);
+      columnContext.putImageData(imageData, 0, 0);
+      ctx.drawImage(columnCanvas, 0, firstRow, 1, endRow - firstRow, xLeft, yTop, Math.max(1, xRight - xLeft), yBottom - yTop);
     }
     ctx.imageSmoothingEnabled = true;
     // (A backend from before the informed elevations sends none: nothing drawn.)
@@ -334,36 +337,36 @@ export function VelocitySectionCanvas({
 
     // color legend
     const legendX = ML + PLOT_W + 20;
-    const legendW = 14;
-    const legendRes = 256;
-    const legendOff = document.createElement("canvas");
-    legendOff.width = 1;
-    legendOff.height = legendRes;
-    const legendOctx = legendOff.getContext("2d");
-    if (legendOctx) {
-      const legendImg = legendOctx.createImageData(1, legendRes);
-      for (let py = 0; py < legendRes; py++) {
-        const t = 1 - py / (legendRes - 1);
+    const legendWidth = 14;
+    const legendRowCount = 256;
+    const legendCanvas = document.createElement("canvas");
+    legendCanvas.width = 1;
+    legendCanvas.height = legendRowCount;
+    const legendContext = legendCanvas.getContext("2d");
+    if (legendContext) {
+      const legendImageData = legendContext.createImageData(1, legendRowCount);
+      for (let py = 0; py < legendRowCount; py++) {
+        const t = 1 - py / (legendRowCount - 1);
         const [r, g, b] = colormap(t);
-        const idx = py * 4;
-        legendImg.data[idx] = r;
-        legendImg.data[idx + 1] = g;
-        legendImg.data[idx + 2] = b;
-        legendImg.data[idx + 3] = 255;
+        const byteIndex = py * 4;
+        legendImageData.data[byteIndex] = r;
+        legendImageData.data[byteIndex + 1] = g;
+        legendImageData.data[byteIndex + 2] = b;
+        legendImageData.data[byteIndex + 3] = 255;
       }
-      legendOctx.putImageData(legendImg, 0, 0);
-      ctx.drawImage(legendOff, 0, 0, 1, legendRes, legendX, MT, legendW, PLOT_H);
+      legendContext.putImageData(legendImageData, 0, 0);
+      ctx.drawImage(legendCanvas, 0, 0, 1, legendRowCount, legendX, MT, legendWidth, PLOT_H);
     }
     ctx.strokeStyle = palette.axis;
-    ctx.strokeRect(legendX, MT, legendW, PLOT_H);
+    ctx.strokeRect(legendX, MT, legendWidth, PLOT_H);
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    const nLegendTicks = 4;
-    for (let i = 0; i <= nLegendTicks; i++) {
-      const value = minValue + (i / nLegendTicks) * valueSpan;
-      const py = MT + PLOT_H - (i / nLegendTicks) * PLOT_H;
-      ctx.fillText(formatValue(value), legendX + legendW + 6, py);
+    const legendTickCount = 4;
+    for (let i = 0; i <= legendTickCount; i++) {
+      const value = minValue + (i / legendTickCount) * valueSpan;
+      const py = MT + PLOT_H - (i / legendTickCount) * PLOT_H;
+      ctx.fillText(formatValue(value), legendX + legendWidth + 6, py);
     }
 
     ctx.fillStyle = palette.title;

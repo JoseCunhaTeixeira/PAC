@@ -7,10 +7,12 @@ import { evenTicks, positionTicks, tickDecimals, useZoom, visibleCells, type Plo
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 
-export interface PetroSectionData {
+/** sigpipe's PetroGrid: the soils (their names, "" outside a column's model) and coordination
+ * numbers (null outside) by position and elevation, and each column's water table's elevation. */
+export interface PetroGrid {
   positions_m: number[];
   elevations_m: number[];
-  soil_names: (string | null)[][];
+  soil_names: string[][];
   coordination_numbers: (number | null)[][];
   water_table_elevations_m: number[];
 }
@@ -41,12 +43,12 @@ const TAB20 = [
 ];
 
 /** An N value as said on hover: a blow count, or smoothed along the line, to a tenth. */
-function nText(n: number | null): string {
-  if (n === null) return "—";
-  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+function coordinationNumberText(coordinationNumber: number | null): string {
+  if (coordinationNumber === null) return "—";
+  return Number.isInteger(coordinationNumber) ? String(coordinationNumber) : coordinationNumber.toFixed(1);
 }
 
-function nValueColors(values: number[]): Record<number, string> {
+function coordinationNumberColors(values: number[]): Record<number, string> {
   const sorted = Array.from(new Set(values.map((value) => Math.round(value)))).sort((a, b) => a - b);
   const palette = sorted.length <= 10 ? TAB10 : TAB20;
   const out: Record<number, string> = {};
@@ -83,7 +85,7 @@ export function PetroSectionCanvas({
   marker,
   onPick,
 }: {
-  section: PetroSectionData;
+  section: PetroGrid;
   // A position to mark down both panels (the selected window), and what a click on a column
   // (not a zoom's drag) selects: its position.
   marker?: number;
@@ -117,10 +119,15 @@ export function PetroSectionCanvas({
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewMinElevationM, viewMaxElevationM] = zoom.view.y;
 
-  const nColors = useMemo(() => {
+  const colorsByCoordinationNumber = useMemo(() => {
     const values = section.coordination_numbers.flatMap((row) => row.filter((value): value is number => value !== null));
-    return nValueColors(values);
+    return coordinationNumberColors(values);
   }, [section.coordination_numbers]);
+  // A cell outside a column has no soil: its name "", none drawn.
+  const soilNames = useMemo(
+    () => section.soil_names.map((row) => row.map((name) => name || null)),
+    [section.soil_names],
+  );
 
   const hover = useMemo(() => {
     if (!hoverPos) return null;
@@ -146,20 +153,20 @@ export function PetroSectionCanvas({
     const positionM = viewMinPositionM + ((hoverPos.x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
     const elevationM = viewMaxElevationM - ((hoverPos.y - top) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
 
-    const posIdx = nearestIndex(positionsM, positionM);
-    const zIdx = nearestIndex(elevationsM, elevationM);
+    const positionIndex = nearestIndex(positionsM, positionM);
+    const elevationIndex = nearestIndex(elevationsM, elevationM);
 
     const value =
       panel === "soil"
-        ? `${section.soil_names[posIdx]?.[zIdx] ?? "—"}`
-        : `N ${nText(section.coordination_numbers[posIdx]?.[zIdx] ?? null)}`;
+        ? `${section.soil_names[positionIndex]?.[elevationIndex] || "—"}`
+        : `N ${coordinationNumberText(section.coordination_numbers[positionIndex]?.[elevationIndex] ?? null)}`;
 
     return {
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positionsM[posIdx].toFixed(2)} m`,
-        values: `${elevationsM[zIdx].toFixed(2)} m; ${value}`,
+        title: `xmid ${positionsM[positionIndex].toFixed(2)} m`,
+        values: `${elevationsM[elevationIndex].toFixed(2)} m; ${value}`,
       },
     };
   }, [hoverPos, section, scale, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM]);
@@ -205,39 +212,39 @@ export function PetroSectionCanvas({
 
       // Only the cells on show: a column's rows run from zMax at the top
       // down by zSpan, and the panel's edges clip those they cut through.
-      const [k0, k1] = visibleCells(elevationCount, maxElevationM, maxElevationM - elevationSpanM, viewMinElevationM, viewMaxElevationM);
-      const yTop = yOf(maxElevationM - (k0 / elevationCount) * elevationSpanM);
-      const yBottom = yOf(maxElevationM - (k1 / elevationCount) * elevationSpanM);
+      const [firstRow, endRow] = visibleCells(elevationCount, maxElevationM, maxElevationM - elevationSpanM, viewMinElevationM, viewMaxElevationM);
+      const yTop = yOf(maxElevationM - (firstRow / elevationCount) * elevationSpanM);
+      const yBottom = yOf(maxElevationM - (endRow / elevationCount) * elevationSpanM);
       ctx!.save();
       ctx!.beginPath();
       ctx!.rect(ML, top, PLOT_W, PLOT_H);
       ctx!.clip();
       ctx!.imageSmoothingEnabled = false;
       for (let i = 0; i < positionCount; i++) {
-        if (k1 <= k0 || cellEdges[i + 1] < viewMinPositionM || cellEdges[i] > viewMaxPositionM) continue;
+        if (endRow <= firstRow || cellEdges[i + 1] < viewMinPositionM || cellEdges[i] > viewMaxPositionM) continue;
         const xLeft = Math.round(xOf(cellEdges[i]));
         const xRight = Math.round(xOf(cellEdges[i + 1]));
-        const off = document.createElement("canvas");
-        off.width = 1;
-        off.height = elevationCount;
-        const octx = off.getContext("2d");
-        if (!octx) continue;
-        const imgData = octx.createImageData(1, elevationCount);
+        const columnCanvas = document.createElement("canvas");
+        columnCanvas.width = 1;
+        columnCanvas.height = elevationCount;
+        const columnContext = columnCanvas.getContext("2d");
+        if (!columnContext) continue;
+        const imageData = columnContext.createImageData(1, elevationCount);
         for (let j = 0; j < elevationCount; j++) {
           const value = grid[i][j];
-          const idx = j * 4;
+          const byteIndex = j * 4;
           if (value === null) {
-            imgData.data[idx + 3] = 0;
+            imageData.data[byteIndex + 3] = 0;
             continue;
           }
           const hex = colorOf(value);
-          imgData.data[idx] = parseInt(hex.slice(1, 3), 16);
-          imgData.data[idx + 1] = parseInt(hex.slice(3, 5), 16);
-          imgData.data[idx + 2] = parseInt(hex.slice(5, 7), 16);
-          imgData.data[idx + 3] = 255;
+          imageData.data[byteIndex] = parseInt(hex.slice(1, 3), 16);
+          imageData.data[byteIndex + 1] = parseInt(hex.slice(3, 5), 16);
+          imageData.data[byteIndex + 2] = parseInt(hex.slice(5, 7), 16);
+          imageData.data[byteIndex + 3] = 255;
         }
-        octx.putImageData(imgData, 0, 0);
-        ctx!.drawImage(off, 0, k0, 1, k1 - k0, xLeft, yTop, Math.max(1, xRight - xLeft), yBottom - yTop);
+        columnContext.putImageData(imageData, 0, 0);
+        ctx!.drawImage(columnCanvas, 0, firstRow, 1, endRow - firstRow, xLeft, yTop, Math.max(1, xRight - xLeft), yBottom - yTop);
       }
       ctx!.imageSmoothingEnabled = true;
       ctx!.restore();
@@ -317,9 +324,9 @@ export function PetroSectionCanvas({
     const top1 = MT;
     const top2 = top1 + PLOT_H + PANEL_GAP;
 
-    drawWaterTable(drawCategoricalPanel(top1, section.soil_names, (s) => SOIL_COLORS[s] ?? "#999999"));
+    drawWaterTable(drawCategoricalPanel(top1, soilNames, (s) => SOIL_COLORS[s] ?? "#999999"));
     drawWaterTable(
-      drawCategoricalPanel(top2, section.coordination_numbers, (n) => nColors[Math.round(n)] ?? "#999999"),
+      drawCategoricalPanel(top2, section.coordination_numbers, (coordinationNumber) => colorsByCoordinationNumber[Math.round(coordinationNumber)] ?? "#999999"),
     );
     if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) {
       for (const top of [top1, top2]) drawMarker(ctx, xOf(marker), top, top + PLOT_H);
@@ -363,15 +370,15 @@ export function PetroSectionCanvas({
     drawWaterTableLegend(top1, soilItems.length);
 
     // Object.entries on numeric-like keys always iterates ascending
-    // regardless of insertion order, so nColors' entries come out lowest N
+    // regardless of insertion order, so colorsByCoordinationNumber's entries come out lowest N
     // first -- reversed here so the legend reads highest-N-at-top,
     // lowest-N-at-bottom (drawLegend draws top-to-bottom in array order).
-    const nItems = Object.entries(nColors)
-      .map(([n, color]) => ({ color, label: `N = ${n}` }))
+    const coordinationNumberItems = Object.entries(colorsByCoordinationNumber)
+      .map(([coordinationNumber, color]) => ({ color, label: `N = ${coordinationNumber}` }))
       .reverse();
-    drawLegend(top2, nItems);
-    drawWaterTableLegend(top2, nItems.length);
-  }, [section, palette, scale, TOTAL_W, PLOT_W, nColors, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
+    drawLegend(top2, coordinationNumberItems);
+    drawWaterTableLegend(top2, coordinationNumberItems.length);
+  }, [section, soilNames, palette, scale, TOTAL_W, PLOT_W, colorsByCoordinationNumber, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
 
   const click = useClick(
     TOTAL_W,

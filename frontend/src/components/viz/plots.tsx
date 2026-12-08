@@ -58,13 +58,13 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
   const informedDepthM = profile.informed_depth_m;
   if (informedDepthM !== null && informedDepthM < bottomDepthM) {
     // Below the depth the data inform, the kept models' Vs uncertainty over the limit.
-    const veil = (lo: number, hi: number): PlotArea => ({
+    const veil = (low: number, high: number): PlotArea => ({
       color: palette.selected,
       polygon: [
-        [lo, informedDepthM],
-        [hi, informedDepthM],
-        [hi, bottomDepthM * 1.1],
-        [lo, bottomDepthM * 1.1],
+        [low, informedDepthM],
+        [high, informedDepthM],
+        [high, bottomDepthM * 1.1],
+        [low, bottomDepthM * 1.1],
       ],
     });
     areas.push(veil(minShearVelocityMPerS - (maxShearVelocityMPerS - minShearVelocityMPerS), maxShearVelocityMPerS + (maxShearVelocityMPerS - minShearVelocityMPerS)));
@@ -314,7 +314,7 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
     return Math.max(20, ((thicknessM ?? totalThicknessM * 0.2) / (totalThicknessM * 1.2)) * height);
   });
   const scale = height / wanted.reduce((a, b) => a + b, 0);
-  const boxes = wanted.map((h) => h * scale);
+  const boxes = wanted.map((wantedHeightPx) => wantedHeightPx * scale);
   const tops = boxes.map((_, i) => boxes.slice(0, i).reduce((a, b) => a + b, 0));
   // The water table in the box of the layer it lies in.
   let water: number | null = null;

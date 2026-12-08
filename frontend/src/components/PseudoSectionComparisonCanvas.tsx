@@ -22,7 +22,7 @@ import type { WaveType } from "./modes";
 /** A mode's picked phase velocities against the modelled along the line, of one wave: picked,
  * modelled and their residual (a fraction of the modelled) by position and frequency, and by
  * position and wavelength (sigpipe's ComparisonGrids). */
-export interface PseudoSectionComparisonData {
+export interface ComparisonGrids {
   wave_type: WaveType;
   mode: number;
   positions_m: number[];
@@ -37,7 +37,7 @@ export interface PseudoSectionComparisonData {
 }
 
 /** The comparison along `mode`'s axis: its values, and the three grids on them. */
-function along(comparison: PseudoSectionComparisonData, mode: "frequency" | "wavelength") {
+function along(comparison: ComparisonGrids, mode: "frequency" | "wavelength") {
   return mode === "frequency"
     ? {
         axisValues: comparison.frequencies_hz,
@@ -53,10 +53,10 @@ function along(comparison: PseudoSectionComparisonData, mode: "frequency" | "wav
       };
 }
 
-/** `text` written up the canvas, centred on (x, cy): on two lines when longer than `room`. */
-function verticalLabel(ctx: CanvasRenderingContext2D, text: string, x: number, cy: number, room: number) {
+/** `text` written up the canvas, centred on (x, centreY): on two lines when longer than `room`. */
+function verticalLabel(ctx: CanvasRenderingContext2D, text: string, x: number, centreY: number, room: number) {
   ctx.save();
-  ctx.translate(x, cy);
+  ctx.translate(x, centreY);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
@@ -105,7 +105,7 @@ export function PseudoSectionComparisonCanvas({
   marker,
   onPick,
 }: {
-  comparison: PseudoSectionComparisonData;
+  comparison: ComparisonGrids;
   velocityLabel: string;
   /** The vertical axis: frequency, up, or wavelength, down like a depth (as a pseudo-section's). */
   mode?: "frequency" | "wavelength";
@@ -182,20 +182,20 @@ export function PseudoSectionComparisonCanvas({
     }
 
     const positionM = viewMinPositionM + ((hoverPos.x - ML) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
-    const freq = invertY
+    const hoveredAxisValue = invertY
       ? viewMinAxisValue + ((hoverPos.y - top) / PLOT_H) * (viewMaxAxisValue - viewMinAxisValue)
       : viewMinAxisValue + ((top + PLOT_H - hoverPos.y) / PLOT_H) * (viewMaxAxisValue - viewMinAxisValue);
 
-    const posIdx = nearestIndex(positionsM, positionM);
-    const fIdx = nearestIndex(ys, freq);
-    const value = grid[posIdx]?.[fIdx] ?? null;
+    const positionIndex = nearestIndex(positionsM, positionM);
+    const axisIndex = nearestIndex(ys, hoveredAxisValue);
+    const value = grid[positionIndex]?.[axisIndex] ?? null;
 
     return {
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positionsM[posIdx].toFixed(2)} m`,
-        values: `${ys[fIdx].toFixed(2)} ${invertY ? "m" : "Hz"}; ${
+        title: `xmid ${positionsM[positionIndex].toFixed(2)} m`,
+        values: `${ys[axisIndex].toFixed(2)} ${invertY ? "m" : "Hz"}; ${
           value === null ? "—" : withUnit(label, (writtenPerValue * value).toFixed(1))
         }`,
       },
@@ -249,11 +249,11 @@ export function PseudoSectionComparisonCanvas({
     // wavelength) to rowBottom, and each panel's edges clip those they cut
     // through. The image's rows are the data's entries bottom up for
     // frequencies, top down for wavelengths.
-    const [i0, i1] = visibleColumns(cellEdges, viewMinPositionM, viewMaxPositionM);
+    const [firstColumn, endColumn] = visibleColumns(cellEdges, viewMinPositionM, viewMaxPositionM);
     const rowTop = invertY ? minAxisValue : minAxisValue + axisSpan;
     const rowBottom = invertY ? minAxisValue + axisSpan : minAxisValue;
-    const [k0, k1] = visibleCells(axisValueCount, rowTop, rowBottom, viewMinAxisValue, viewMaxAxisValue);
-    const [j0, j1] = invertY ? [k0, k1] : [axisValueCount - k1, axisValueCount - k0];
+    const [firstRow, endRow] = visibleCells(axisValueCount, rowTop, rowBottom, viewMinAxisValue, viewMaxAxisValue);
+    const [firstEntry, endEntry] = invertY ? [firstRow, endRow] : [axisValueCount - endRow, axisValueCount - firstRow];
 
     // The colour scales span the values on show: all of them in the full
     // view, those in the window when zoomed.
@@ -261,12 +261,12 @@ export function PseudoSectionComparisonCanvas({
       a && b ? [Math.min(a[0], b[0]), Math.max(a[1], b[1])] : (a ?? b);
     // Obs and pred share one color scale so the two panels are directly comparable.
     const [minVelocityMPerS, maxVelocityMPerS] =
-      merge(valueRange(observed, i0, i1, j0, j1), valueRange(predicted, i0, i1, j0, j1)) ??
+      merge(valueRange(observed, firstColumn, endColumn, firstEntry, endEntry), valueRange(predicted, firstColumn, endColumn, firstEntry, endEntry)) ??
       merge(valueRange(observed, 0, positionCount, 0, axisValueCount), valueRange(predicted, 0, positionCount, 0, axisValueCount)) ??
       [0, 1];
     // The residuals' scale stays symmetric about zero.
-    const residuals = valueRange(residual, i0, i1, j0, j1) ?? valueRange(residual, 0, positionCount, 0, axisValueCount);
-    const resLim = (residuals && Math.max(Math.abs(residuals[0]), Math.abs(residuals[1]))) || 1;
+    const residuals = valueRange(residual, firstColumn, endColumn, firstEntry, endEntry) ?? valueRange(residual, 0, positionCount, 0, axisValueCount);
+    const residualLimit = (residuals && Math.max(Math.abs(residuals[0]), Math.abs(residuals[1]))) || 1;
 
     function drawPanel(
       ctx: CanvasRenderingContext2D,
@@ -285,37 +285,37 @@ export function PseudoSectionComparisonCanvas({
       const yOf = (axisValue: number) =>
         invertY ? top + ((axisValue - viewMinAxisValue) / (viewMaxAxisValue - viewMinAxisValue)) * PLOT_H : top + PLOT_H - ((axisValue - viewMinAxisValue) / (viewMaxAxisValue - viewMinAxisValue)) * PLOT_H;
 
-      const yTop = yOf(rowTop + (k0 / axisValueCount) * (rowBottom - rowTop));
-      const yBottom = yOf(rowTop + (k1 / axisValueCount) * (rowBottom - rowTop));
+      const yTop = yOf(rowTop + (firstRow / axisValueCount) * (rowBottom - rowTop));
+      const yBottom = yOf(rowTop + (endRow / axisValueCount) * (rowBottom - rowTop));
       ctx.save();
       ctx.beginPath();
       ctx.rect(ML, top, PLOT_W, PLOT_H);
       ctx.clip();
-      for (let i = i0; i < i1 && k1 > k0; i++) {
+      for (let i = firstColumn; i < endColumn && endRow > firstRow; i++) {
         const xLeft = xOf(cellEdges[i]);
         const xRight = xOf(cellEdges[i + 1]);
-        const off = document.createElement("canvas");
-        off.width = 1;
-        off.height = axisValueCount;
-        const octx = off.getContext("2d");
-        if (!octx) continue;
-        const imgData = octx.createImageData(1, axisValueCount);
+        const columnCanvas = document.createElement("canvas");
+        columnCanvas.width = 1;
+        columnCanvas.height = axisValueCount;
+        const columnContext = columnCanvas.getContext("2d");
+        if (!columnContext) continue;
+        const imageData = columnContext.createImageData(1, axisValueCount);
         for (let j = 0; j < axisValueCount; j++) {
           const value = grid[i][j];
           const y = invertY ? j : axisValueCount - 1 - j;
-          const idx = y * 4;
+          const byteIndex = y * 4;
           if (value === null) {
-            imgData.data[idx + 3] = 0;
+            imageData.data[byteIndex + 3] = 0;
             continue;
           }
           const [r, g, b] = colormap((value - minValue) / valueSpan);
-          imgData.data[idx] = r;
-          imgData.data[idx + 1] = g;
-          imgData.data[idx + 2] = b;
-          imgData.data[idx + 3] = 255;
+          imageData.data[byteIndex] = r;
+          imageData.data[byteIndex + 1] = g;
+          imageData.data[byteIndex + 2] = b;
+          imageData.data[byteIndex + 3] = 255;
         }
-        octx.putImageData(imgData, 0, 0);
-        ctx.drawImage(off, 0, k0, 1, k1 - k0, xLeft, yTop, Math.max(1, xRight - xLeft), yBottom - yTop);
+        columnContext.putImageData(imageData, 0, 0);
+        ctx.drawImage(columnCanvas, 0, firstRow, 1, endRow - firstRow, xLeft, yTop, Math.max(1, xRight - xLeft), yBottom - yTop);
       }
       ctx.restore();
       if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) drawMarker(ctx, xOf(marker), top, top + PLOT_H);
@@ -328,14 +328,14 @@ export function PseudoSectionComparisonCanvas({
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       const axisTickCount = 4;
-      const fDecimals = tickDecimals((viewMaxAxisValue - viewMinAxisValue) / axisTickCount, 1);
+      const axisDecimals = tickDecimals((viewMaxAxisValue - viewMinAxisValue) / axisTickCount, 1);
       for (const axisValue of evenTicks(viewMinAxisValue, viewMaxAxisValue, axisTickCount)) {
         const py = yOf(axisValue);
         ctx.beginPath();
         ctx.moveTo(ML - 4, py);
         ctx.lineTo(ML, py);
         ctx.stroke();
-        ctx.fillText(axisValue.toFixed(fDecimals), ML - 7, py);
+        ctx.fillText(axisValue.toFixed(axisDecimals), ML - 7, py);
       }
 
       ctx.textAlign = "center";
@@ -352,36 +352,36 @@ export function PseudoSectionComparisonCanvas({
       // color legend — offscreen image + drawImage, like the pcolormesh
       // columns above, to avoid antialiasing seams from per-row fillRect.
       const legendX = ML + PLOT_W + 20;
-      const legendW = 14;
-      const legendRes = 256;
-      const legendOff = document.createElement("canvas");
-      legendOff.width = 1;
-      legendOff.height = legendRes;
-      const legendOctx = legendOff.getContext("2d");
-      if (legendOctx) {
-        const legendImg = legendOctx.createImageData(1, legendRes);
-        for (let py = 0; py < legendRes; py++) {
-          const t = 1 - py / (legendRes - 1);
+      const legendWidth = 14;
+      const legendRowCount = 256;
+      const legendCanvas = document.createElement("canvas");
+      legendCanvas.width = 1;
+      legendCanvas.height = legendRowCount;
+      const legendContext = legendCanvas.getContext("2d");
+      if (legendContext) {
+        const legendImageData = legendContext.createImageData(1, legendRowCount);
+        for (let py = 0; py < legendRowCount; py++) {
+          const t = 1 - py / (legendRowCount - 1);
           const [r, g, b] = colormap(t);
-          const idx = py * 4;
-          legendImg.data[idx] = r;
-          legendImg.data[idx + 1] = g;
-          legendImg.data[idx + 2] = b;
-          legendImg.data[idx + 3] = 255;
+          const byteIndex = py * 4;
+          legendImageData.data[byteIndex] = r;
+          legendImageData.data[byteIndex + 1] = g;
+          legendImageData.data[byteIndex + 2] = b;
+          legendImageData.data[byteIndex + 3] = 255;
         }
-        legendOctx.putImageData(legendImg, 0, 0);
-        ctx.drawImage(legendOff, 0, 0, 1, legendRes, legendX, top, legendW, PLOT_H);
+        legendContext.putImageData(legendImageData, 0, 0);
+        ctx.drawImage(legendCanvas, 0, 0, 1, legendRowCount, legendX, top, legendWidth, PLOT_H);
       }
       ctx.strokeStyle = palette.axis;
-      ctx.strokeRect(legendX, top, legendW, PLOT_H);
+      ctx.strokeRect(legendX, top, legendWidth, PLOT_H);
       ctx.fillStyle = palette.tick;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      const nLegendTicks = 4;
-      for (let i = 0; i <= nLegendTicks; i++) {
-        const value = minValue + (i / nLegendTicks) * valueSpan;
-        const py = top + PLOT_H - (i / nLegendTicks) * PLOT_H;
-        ctx.fillText((writtenPerValue * value).toFixed(decimals), legendX + legendW + 6, py);
+      const legendTickCount = 4;
+      for (let i = 0; i <= legendTickCount; i++) {
+        const value = minValue + (i / legendTickCount) * valueSpan;
+        const py = top + PLOT_H - (i / legendTickCount) * PLOT_H;
+        ctx.fillText((writtenPerValue * value).toFixed(decimals), legendX + legendWidth + 6, py);
       }
 
       ctx.fillStyle = palette.title;
@@ -395,7 +395,7 @@ export function PseudoSectionComparisonCanvas({
 
     drawPanel(ctx, top1, observed, minVelocityMPerS, maxVelocityMPerS, cividis, `Picked ${velocityLabel.toLowerCase()}`, 1, 0);
     drawPanel(ctx, top2, predicted, minVelocityMPerS, maxVelocityMPerS, cividis, `Modelled ${velocityLabel.toLowerCase()}`, 1, 0);
-    drawPanel(ctx, top3, residual, -resLim, resLim, bwr, "Residual (%)", 100, 1);
+    drawPanel(ctx, top3, residual, -residualLimit, residualLimit, bwr, "Residual (%)", 100, 1);
 
     ctx.fillStyle = palette.title;
     ctx.textAlign = "center";

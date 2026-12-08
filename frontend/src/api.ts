@@ -1,5 +1,16 @@
 export const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
+/** `url`'s JSON (`init`: the request, a pick's POST or DELETE); a failed answer an Error saying
+ * what the server detailed, else its status. */
+export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.detail ?? `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
 // [x, z] in meters; y is always 0 and is hardcoded on the backend, not tracked here.
 export type Position = [number, number];
 

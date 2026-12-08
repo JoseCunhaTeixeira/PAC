@@ -39,14 +39,14 @@ interface Column {
 
 /** The first index of ascending `values` at or above `value`. */
 function lowerBound(values: number[], value: number): number {
-  let lo = 0;
-  let hi = values.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (values[mid] < value) lo = mid + 1;
-    else hi = mid;
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (values[middle] < value) low = middle + 1;
+    else high = middle;
   }
-  return lo;
+  return low;
 }
 
 /** The spectra on show, put device pixel by device pixel in the plot (its top left at ML, MT):
@@ -64,14 +64,14 @@ function putSpectra(
   plotH: number,
   colour: (t: number) => [number, number, number],
 ) {
-  const W = Math.max(1, Math.round(plotW * dpr));
-  const H = Math.max(1, Math.round(plotH * dpr));
+  const pixelWidth = Math.max(1, Math.round(plotW * dpr));
+  const pixelHeight = Math.max(1, Math.round(plotH * dpr));
   const { frequencies_hz: frequenciesHz } = spectra;
   // Each device row's frequencies, as indices [from, to] into frequencies; none past the spectra.
   const rows: [number, number][] = [];
-  for (let py = 0; py < H; py++) {
-    const top = viewMaxFrequencyHz - (py / H) * (viewMaxFrequencyHz - viewMinFrequencyHz);
-    const bottom = viewMaxFrequencyHz - ((py + 1) / H) * (viewMaxFrequencyHz - viewMinFrequencyHz);
+  for (let py = 0; py < pixelHeight; py++) {
+    const top = viewMaxFrequencyHz - (py / pixelHeight) * (viewMaxFrequencyHz - viewMinFrequencyHz);
+    const bottom = viewMaxFrequencyHz - ((py + 1) / pixelHeight) * (viewMaxFrequencyHz - viewMinFrequencyHz);
     let from = lowerBound(frequenciesHz, bottom);
     let to = lowerBound(frequenciesHz, top) - 1;
     if (to < from) {
@@ -86,31 +86,31 @@ function putSpectra(
     const found = colours.get(trace);
     if (found) return found;
     const amplitudes = spectra.amplitudes[trace] ?? [];
-    const rgb = new Uint8ClampedArray(H * 4);
+    const traceColours = new Uint8ClampedArray(pixelHeight * 4);
     rows.forEach(([from, to], py) => {
       if (from < 0) return;
       let most = 0;
       for (let j = from; j <= to; j++) most = Math.max(most, amplitudes[j] ?? 0);
       const [r, g, b] = colour(most);
-      rgb.set([r, g, b, 255], py * 4);
+      traceColours.set([r, g, b, 255], py * 4);
     });
-    colours.set(trace, rgb);
-    return rgb;
+    colours.set(trace, traceColours);
+    return traceColours;
   };
-  const image = ctx.createImageData(W, H);
+  const image = ctx.createImageData(pixelWidth, pixelHeight);
   const data = image.data;
-  let c = 0;
-  for (let px = 0; px < W; px++) {
-    const positionM = viewMinPositionM + ((px + 0.5) / W) * (viewMaxPositionM - viewMinPositionM);
-    while (c < columns.length - 1 && columns[c].rightPositionM < positionM) c++;
-    const column = columns[c];
+  let columnIndex = 0;
+  for (let px = 0; px < pixelWidth; px++) {
+    const positionM = viewMinPositionM + ((px + 0.5) / pixelWidth) * (viewMaxPositionM - viewMinPositionM);
+    while (columnIndex < columns.length - 1 && columns[columnIndex].rightPositionM < positionM) columnIndex++;
+    const column = columns[columnIndex];
     if (!column || positionM < column.leftPositionM || positionM > column.rightPositionM) continue;
-    const rgb = colourOf(column.trace);
-    for (let py = 0, from = 0, to = px * 4; py < H; py++, from += 4, to += W * 4) {
-      data[to] = rgb[from];
-      data[to + 1] = rgb[from + 1];
-      data[to + 2] = rgb[from + 2];
-      data[to + 3] = rgb[from + 3];
+    const traceColours = colourOf(column.trace);
+    for (let py = 0, from = 0, to = px * 4; py < pixelHeight; py++, from += 4, to += pixelWidth * 4) {
+      data[to] = traceColours[from];
+      data[to + 1] = traceColours[from + 1];
+      data[to + 2] = traceColours[from + 2];
+      data[to + 3] = traceColours[from + 3];
     }
   }
   ctx.putImageData(image, Math.round(ML * dpr), Math.round(MT * dpr));
@@ -180,18 +180,18 @@ export function SpectrumCanvas({
 
   // The colour bar's image, 0 on the left: drawn whole, no seams between columns.
   const legend = useMemo(() => {
-    const off = document.createElement("canvas");
-    off.width = 256;
-    off.height = 1;
-    const octx = off.getContext("2d");
-    if (!octx) return off;
-    const data = octx.createImageData(256, 1);
+    const legendCanvas = document.createElement("canvas");
+    legendCanvas.width = 256;
+    legendCanvas.height = 1;
+    const legendContext = legendCanvas.getContext("2d");
+    if (!legendContext) return legendCanvas;
+    const data = legendContext.createImageData(256, 1);
     for (let px = 0; px < 256; px++) {
       const [r, g, b] = colour(px / 255);
       data.data.set([r, g, b, 255], px * 4);
     }
-    octx.putImageData(data, 0, 0);
-    return off;
+    legendContext.putImageData(data, 0, 0);
+    return legendCanvas;
   }, [colour]);
 
   useEffect(() => {
@@ -206,8 +206,8 @@ export function SpectrumCanvas({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, TOTAL_W, TOTAL_H);
-    const X = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
-    const Y = (frequencyHz: number) => MT + PLOT_H - ((frequencyHz - viewMinFrequencyHz) / (viewMaxFrequencyHz - viewMinFrequencyHz)) * PLOT_H;
+    const xOf = (positionM: number) => ML + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * PLOT_W;
+    const yOf = (frequencyHz: number) => MT + PLOT_H - ((frequencyHz - viewMinFrequencyHz) / (viewMaxFrequencyHz - viewMinFrequencyHz)) * PLOT_H;
     putSpectra(ctx, spectra, columns, [viewMinPositionM, viewMaxPositionM], [viewMinFrequencyHz, viewMaxFrequencyHz], dpr, PLOT_W, PLOT_H, colour);
 
     ctx.save();
@@ -220,8 +220,8 @@ export function SpectrumCanvas({
       ctx.setLineDash([6, 4]);
       for (const frequencyHz of bandHz) {
         ctx.beginPath();
-        ctx.moveTo(ML, Y(frequencyHz));
-        ctx.lineTo(ML + PLOT_W, Y(frequencyHz));
+        ctx.moveTo(ML, yOf(frequencyHz));
+        ctx.lineTo(ML + PLOT_W, yOf(frequencyHz));
         ctx.stroke();
       }
       ctx.setLineDash([]);
@@ -256,14 +256,14 @@ export function SpectrumCanvas({
     ctx.fillStyle = palette.tick;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    const fTicks = niceTicks(viewMinFrequencyHz, viewMaxFrequencyHz, Math.max(3, Math.floor(PLOT_H / 55)));
-    const fDecimals = tickDecimals(fTicks.length > 1 ? fTicks[1] - fTicks[0] : viewMaxFrequencyHz - viewMinFrequencyHz);
-    for (const frequencyHz of fTicks) {
+    const frequencyTicks = niceTicks(viewMinFrequencyHz, viewMaxFrequencyHz, Math.max(3, Math.floor(PLOT_H / 55)));
+    const frequencyDecimals = tickDecimals(frequencyTicks.length > 1 ? frequencyTicks[1] - frequencyTicks[0] : viewMaxFrequencyHz - viewMinFrequencyHz);
+    for (const frequencyHz of frequencyTicks) {
       ctx.beginPath();
-      ctx.moveTo(ML - 4, Y(frequencyHz));
-      ctx.lineTo(ML, Y(frequencyHz));
+      ctx.moveTo(ML - 4, yOf(frequencyHz));
+      ctx.lineTo(ML, yOf(frequencyHz));
       ctx.stroke();
-      ctx.fillText(frequencyHz.toFixed(fDecimals), ML - 7, Y(frequencyHz));
+      ctx.fillText(frequencyHz.toFixed(frequencyDecimals), ML - 7, yOf(frequencyHz));
     }
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
@@ -271,10 +271,10 @@ export function SpectrumCanvas({
     const xDecimals = tickDecimals(xTicks.length > 1 ? xTicks[1] - xTicks[0] : viewMaxPositionM - viewMinPositionM);
     for (const positionM of xTicks) {
       ctx.beginPath();
-      ctx.moveTo(X(positionM), MT + PLOT_H);
-      ctx.lineTo(X(positionM), MT + PLOT_H + 4);
+      ctx.moveTo(xOf(positionM), MT + PLOT_H);
+      ctx.lineTo(xOf(positionM), MT + PLOT_H + 4);
       ctx.stroke();
-      ctx.fillText(positionM.toFixed(xDecimals), X(positionM), MT + PLOT_H + 6);
+      ctx.fillText(positionM.toFixed(xDecimals), xOf(positionM), MT + PLOT_H + 6);
     }
     ctx.fillStyle = palette.title;
     ctx.textBaseline = "alphabetic";

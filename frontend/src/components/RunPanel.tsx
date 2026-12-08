@@ -162,12 +162,12 @@ export function RunPanel({
       .then(async (res) => {
         if (res.status === 422) {
           const body = await res.json();
-          const msg = Array.isArray(body.detail)
+          const message = Array.isArray(body.detail)
             ? body.detail
                 .map((e: { loc: (string | number)[]; msg: string }) => `${e.loc.slice(1).join(".")}: ${e.msg}`)
                 .join("; ")
             : String(body.detail);
-          throw new Error("Invalid settings: " + msg);
+          throw new Error("Invalid settings: " + message);
         }
         if (!res.ok) {
           const body = await res.json().catch(() => null);
@@ -205,7 +205,7 @@ export function RunPanel({
   // anywhere in the settings (NaN, which JSON would send as null): the run waits for them.
   const wrong = Math.max(useWrongCount(), unfilled(config) ? 1 : 0);
   const blocked = missing.length > 0 || wrong > 0;
-  const pct = job && job.total > 0 ? Math.round((job.completed / job.total) * 100) : 0;
+  const percent = job && job.total > 0 ? Math.round((job.completed / job.total) * 100) : 0;
   const failed = job?.errors.length ?? 0;
   // A stopped processing job keeps a run only when windows had finished.
   const kept = job?.state === "stopped" && job.completed > 0 && (job.kind !== "processing" || !!job.run);
@@ -218,7 +218,7 @@ export function RunPanel({
           {running ? (
             <>
               <div className="progress" aria-label="Progress">
-                <span style={{ width: `${pct}%` }} />
+                <span style={{ width: `${percent}%` }} />
               </div>
               <span>
                 <b>

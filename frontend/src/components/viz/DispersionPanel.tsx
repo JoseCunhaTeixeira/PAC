@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { API } from "../../api";
-import { DispersionImageCanvas, type DispersionImage } from "../DispersionImageCanvas";
+import { DispersionImageCanvas, type DispersionImage, type WindowPicks } from "../DispersionImageCanvas";
 import { StrataIcon } from "../icons";
 import { Card, PlotBox, Segmented } from "../kit";
 import type { Range } from "../useZoom";
@@ -178,9 +178,18 @@ export function DispersionPanel({
     measured,
   );
   const image = useJson<DispersionImage>(xmidM !== null ? `${API}/dispersion_images/${at(folder)}/${xmidM}` : null);
+  const picks = useJson<WindowPicks>(xmidM !== null ? `${API}/dispersion_picks/${at(folder)}/${xmidM}` : null);
   const shown = card.shown;
+  // The image and the picks of a window, shown together: while the next window's load, the last
+  // pair stays, never the picks over another window's image.
+  const imageLoading = image.loading || picks.loading;
+  const imageData = useMemo(
+    () => (image.data && picks.data ? { image: image.data, picks: picks.data } : null),
+    [image.data, picks.data],
+  );
+  const shownImage = useShownUnit(imageData, imageLoading);
   // The image's own zoom, back to the whole image with the next window's.
-  const imaged = useShownUnit(xmidM, image.loading);
+  const imaged = useShownUnit(xmidM, imageLoading);
   const counts = useJson<ModeCount[]>(`${API}/dispersion_image_modes/${at(folder)}`);
   const modes = counts.data ?? [];
   const windows = overview?.cells.length ?? 0;
@@ -220,13 +229,13 @@ export function DispersionPanel({
             }
           >
             <PlotBox>
-              <div style={{ marginTop: 16 }} className={image.loading ? "viz-stale" : undefined}>
+              <div style={{ marginTop: 16 }} className={imageLoading ? "viz-stale" : undefined}>
                 <PlotHead
                   title="Dispersion image"
                 />
-                {image.shown ? (
-                  <DispersionImageCanvas key={imaged} image={image.shown} />
-                ) : image.error ? (
+                {shownImage ? (
+                  <DispersionImageCanvas key={imaged} image={shownImage.image} picks={shownImage.picks} />
+                ) : image.error || picks.error ? (
                   <Empty>No dispersion image for this window.</Empty>
                 ) : (
                   <Skeleton height={300} />

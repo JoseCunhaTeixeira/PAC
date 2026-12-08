@@ -35,12 +35,12 @@ function still(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function star(cx: number, cy: number, outer: number, inner: number): string {
+function star(centreX: number, centreY: number, outer: number, inner: number): string {
   const points: string[] = [];
   for (let k = 0; k < 10; k++) {
     const r = k % 2 === 0 ? outer : inner;
     const a = -Math.PI / 2 + (k * Math.PI) / 5;
-    points.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+    points.push(`${(centreX + r * Math.cos(a)).toFixed(1)},${(centreY + r * Math.sin(a)).toFixed(1)}`);
   }
   return points.join(" ");
 }

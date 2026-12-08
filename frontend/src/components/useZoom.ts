@@ -103,9 +103,9 @@ function sameView(a: View, b: View) {
 }
 
 function clampRange(range: Range, full: Range): Range | null {
-  const lo = Math.max(range[0], full[0]);
-  const hi = Math.min(range[1], full[1]);
-  return hi > lo ? [lo, hi] : null;
+  const low = Math.max(range[0], full[0]);
+  const high = Math.min(range[1], full[1]);
+  return high > low ? [low, high] : null;
 }
 
 /** `zoom` within `full`: kept when inside, clamped when partly outside, null
@@ -117,74 +117,74 @@ function clampView(zoom: View, full: View): View | null {
   return { x, y };
 }
 
-const clamp = (value: number, lo: number, hi: number) => Math.min(Math.max(value, lo), hi);
+const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
 function regionAt(plots: PlotRect[], x: number, y: number): { plot: PlotRect; region: Region } | null {
   for (const plot of plots) {
     const { left, top, width, height } = plot;
-    const inX = x >= left && x <= left + width;
-    const inY = y >= top && y <= top + height;
-    if (inX && inY) return { plot, region: "plot" };
-    if (inX && y > top + height && y <= top + height + (plot.xAxis ?? 0)) return { plot, region: "x" };
-    if (inY && x < left && x >= left - (plot.yAxis ?? 0)) return { plot, region: "y" };
+    const withinX = x >= left && x <= left + width;
+    const withinY = y >= top && y <= top + height;
+    if (withinX && withinY) return { plot, region: "plot" };
+    if (withinX && y > top + height && y <= top + height + (plot.xAxis ?? 0)) return { plot, region: "x" };
+    if (withinY && x < left && x >= left - (plot.yAxis ?? 0)) return { plot, region: "y" };
   }
   return null;
 }
 
-/** What a drag `sx` by `sy` CSS pixels zooms, or null while it is a click. */
-function dragAxes(region: Region, sx: number, sy: number): Axes | null {
-  if (region !== "plot") return (region === "x" ? sx : sy) < CLICK_PX ? null : region;
-  if (sx < CLICK_PX && sy < CLICK_PX) return null;
-  if (sx < THIN_PX || sy < THIN_PX) return sx >= sy ? "x" : "y";
+/** What a drag `dragWidthPx` by `dragHeightPx` CSS pixels zooms, or null while it is a click. */
+function dragAxes(region: Region, dragWidthPx: number, dragHeightPx: number): Axes | null {
+  if (region !== "plot") return (region === "x" ? dragWidthPx : dragHeightPx) < CLICK_PX ? null : region;
+  if (dragWidthPx < CLICK_PX && dragHeightPx < CLICK_PX) return null;
+  if (dragWidthPx < THIN_PX || dragHeightPx < THIN_PX) return dragWidthPx >= dragHeightPx ? "x" : "y";
   return "xy";
 }
 
 /** The rectangle, or for one axis a band across the whole plot, in CSS pixels. */
 function selectionBox(plot: PlotRect, start: Point, end: Point, axes: Axes, cssPerPx: number): SelectionBox {
-  const [x0, x1] =
+  const [leftPx, rightPx] =
     axes === "y" ? [plot.left, plot.left + plot.width] : [Math.min(start.x, end.x), Math.max(start.x, end.x)];
-  const [y0, y1] =
+  const [topPx, bottomPx] =
     axes === "x" ? [plot.top, plot.top + plot.height] : [Math.min(start.y, end.y), Math.max(start.y, end.y)];
-  return { left: x0 * cssPerPx, top: y0 * cssPerPx, width: (x1 - x0) * cssPerPx, height: (y1 - y0) * cssPerPx };
+  return { left: leftPx * cssPerPx, top: topPx * cssPerPx, width: (rightPx - leftPx) * cssPerPx, height: (bottomPx - topPx) * cssPerPx };
 }
 
 /** The view a released drag zooms to; null when there is nothing to zoom. */
 function zoomTo(drag: Drag, end: Point, axes: Axes): View | null {
   const { plot, start, view, extent, yDown } = drag;
-  const [vx0, vx1] = view.x;
-  const [vy0, vy1] = view.y;
-  const xAt = (px: number) => vx0 + ((px - plot.left) / plot.width) * (vx1 - vx0);
+  const [viewMinX, viewMaxX] = view.x;
+  const [viewMinY, viewMaxY] = view.y;
+  const xAt = (px: number) => viewMinX + ((px - plot.left) / plot.width) * (viewMaxX - viewMinX);
   const yAt = (py: number) => {
     const t = (py - plot.top) / plot.height;
-    return yDown ? vy0 + t * (vy1 - vy0) : vy1 - t * (vy1 - vy0);
+    return yDown ? viewMinY + t * (viewMaxY - viewMinY) : viewMaxY - t * (viewMaxY - viewMinY);
   };
   const sorted = (a: number, b: number): Range => (a < b ? [a, b] : [b, a]);
   const next: View = {
     x: axes === "y" ? view.x : sorted(xAt(start.x), xAt(end.x)),
     y: axes === "x" ? view.y : sorted(yAt(start.y), yAt(end.y)),
   };
-  const tooSmall = (r: Range, full: Range) => r[1] - r[0] < (full[1] - full[0]) * MIN_ZOOM_FRACTION;
+  const tooSmall = (viewRange: Range, full: Range) => viewRange[1] - viewRange[0] < (full[1] - full[0]) * MIN_ZOOM_FRACTION;
   if (tooSmall(next.x, extent.x) || tooSmall(next.y, extent.y)) return null;
   return clampView(next, extent);
 }
 
-/** `range` moved by `by` (data units), kept within `full` at the same width. */
-function shifted(range: Range, by: number, full: Range): Range {
+/** `range` moved by `shift` (data units), kept within `full` at the same width. */
+function shifted(range: Range, shift: number, full: Range): Range {
   const width = range[1] - range[0];
   if (width >= full[1] - full[0]) return full;
-  const lo = clamp(range[0] + by, full[0], full[1] - width);
-  return [lo, lo + width];
+  const start = clamp(range[0] + shift, full[0], full[1] - width);
+  return [start, start + width];
 }
 
 /** The view a pan drag from `start` to `end` (logical pixels) moves to: the data follow the
  * mouse, along one axis from its strip. */
 function panTo(drag: Drag, end: Point): View | null {
   const { plot, start, view, extent, yDown, region } = drag;
-  const dx = ((end.x - start.x) / plot.width) * (view.x[1] - view.x[0]);
-  const dy = ((end.y - start.y) / plot.height) * (view.y[1] - view.y[0]);
+  const shiftX = ((end.x - start.x) / plot.width) * (view.x[1] - view.x[0]);
+  const shiftY = ((end.y - start.y) / plot.height) * (view.y[1] - view.y[0]);
   const next: View = {
-    x: region === "y" ? view.x : shifted(view.x, -dx, extent.x),
-    y: region === "x" ? view.y : shifted(view.y, yDown ? -dy : dy, extent.y),
+    x: region === "y" ? view.x : shifted(view.x, -shiftX, extent.x),
+    y: region === "x" ? view.y : shifted(view.y, yDown ? -shiftY : shiftY, extent.y),
   };
   return clampView(next, extent);
 }
@@ -286,19 +286,19 @@ export function useZoom({
   // stops at the plot's edges, and a release anywhere ends the drag.
   useEffect(() => {
     if (!drag) return;
-    const { el, plot, region, start, width: w, height: h } = drag;
+    const { el, plot, region, start, width: widthPx, height: heightPx } = drag;
 
     const at = (ev: MouseEvent) => {
       const box = el.getBoundingClientRect();
-      const x = ((ev.clientX - box.left) / box.width) * w;
-      const y = ((ev.clientY - box.top) / box.height) * h;
+      const x = ((ev.clientX - box.left) / box.width) * widthPx;
+      const y = ((ev.clientY - box.top) / box.height) * heightPx;
       // A zoom box stops at the plot's edges; a pan follows the mouse anywhere.
       return drag.kind === "pan"
-        ? { x, y, cssPerPx: box.width / w }
+        ? { x, y, cssPerPx: box.width / widthPx }
         : {
             x: clamp(x, plot.left, plot.left + plot.width),
             y: clamp(y, plot.top, plot.top + plot.height),
-            cssPerPx: box.width / w,
+            cssPerPx: box.width / widthPx,
           };
     };
     const axesTo = (end: { x: number; y: number; cssPerPx: number }) =>
@@ -373,30 +373,30 @@ export function useZoom({
   /** The wheel at a plot: zooms in or out about the cursor, along one axis over its strip;
    * whether it did (the page then does not scroll). `el` is the drawing. */
   const onWheel = useCallback((ev: WheelEvent, el: Element): boolean => {
-    const { view: current, extent: full, plots: rects, width: w, height: h, yDown: down } = latest.current;
+    const { view: current, extent: full, plots: rects, width: widthPx, height: heightPx, yDown: down } = latest.current;
     const box = el.getBoundingClientRect();
-    const px = ((ev.clientX - box.left) / box.width) * w;
-    const py = ((ev.clientY - box.top) / box.height) * h;
+    const px = ((ev.clientX - box.left) / box.width) * widthPx;
+    const py = ((ev.clientY - box.top) / box.height) * heightPx;
     const hit = regionAt(rects, px, py);
     if (!hit || ev.deltaY === 0) return false;
     const { plot, region } = hit;
-    const pixels = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? h : 1);
+    const pixels = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? heightPx : 1);
     const factor = Math.exp(pixels * WHEEL_RATE);
     const scale = latest.current.onScaleWheel;
     if (ev.ctrlKey && scale) {
       scale(factor);
       return true;
     }
-    const [x0, x1] = current.x;
-    const [y0, y1] = current.y;
-    const xAt = x0 + ((clamp(px, plot.left, plot.left + plot.width) - plot.left) / plot.width) * (x1 - x0);
+    const [viewMinX, viewMaxX] = current.x;
+    const [viewMinY, viewMaxY] = current.y;
+    const xAt = viewMinX + ((clamp(px, plot.left, plot.left + plot.width) - plot.left) / plot.width) * (viewMaxX - viewMinX);
     const t = (clamp(py, plot.top, plot.top + plot.height) - plot.top) / plot.height;
-    const yAt = down ? y0 + t * (y1 - y0) : y1 - t * (y1 - y0);
+    const yAt = down ? viewMinY + t * (viewMaxY - viewMinY) : viewMaxY - t * (viewMaxY - viewMinY);
     const next: View = {
       x: region === "y" ? current.x : scaled(current.x, xAt, factor),
       y: region === "x" ? current.y : scaled(current.y, yAt, factor),
     };
-    const tooSmall = (r: Range, whole: Range) => r[1] - r[0] < (whole[1] - whole[0]) * MIN_ZOOM_FRACTION;
+    const tooSmall = (viewRange: Range, whole: Range) => viewRange[1] - viewRange[0] < (whole[1] - whole[0]) * MIN_ZOOM_FRACTION;
     if (tooSmall(next.x, full.x) || tooSmall(next.y, full.y)) return true;
     latest.current.setZoom(clampView(next, full));
     latest.current.onZoom?.();
@@ -444,65 +444,65 @@ export function useZoom({
   };
 }
 
-/** The cells [first, end) of a regular grid that a view [lo, hi] shows: `n`
- * cells whose edges run linearly from `a` (edge 0) to `b` (edge n), in either
+/** The cells [first, end) of a regular grid that a view [`viewStart`, `viewEnd`] shows: `cellCount`
+ * cells whose edges run linearly from `axisStart` (edge 0) to `axisEnd` (edge `cellCount`), in either
  * direction. Clamped to the grid. */
-export function visibleCells(n: number, a: number, b: number, lo: number, hi: number): [number, number] {
-  const ka = ((lo - a) / (b - a)) * n;
-  const kb = ((hi - a) / (b - a)) * n;
-  return [Math.max(0, Math.floor(Math.min(ka, kb))), Math.min(n, Math.ceil(Math.max(ka, kb)))];
+export function visibleCells(cellCount: number, axisStart: number, axisEnd: number, viewStart: number, viewEnd: number): [number, number] {
+  const startCell = ((viewStart - axisStart) / (axisEnd - axisStart)) * cellCount;
+  const endCell = ((viewEnd - axisStart) / (axisEnd - axisStart)) * cellCount;
+  return [Math.max(0, Math.floor(Math.min(startCell, endCell))), Math.min(cellCount, Math.ceil(Math.max(startCell, endCell)))];
 }
 
-/** The columns [first, end) that a view [lo, hi] shows, of a grid whose
+/** The columns [first, end) that a view [`viewStart`, `viewEnd`] shows, of a grid whose
  * ascending cell edges (one more than its columns) are `edges`. */
-export function visibleColumns(edges: number[], lo: number, hi: number): [number, number] {
+export function visibleColumns(edges: number[], viewStart: number, viewEnd: number): [number, number] {
   let first = 0;
-  while (first < edges.length - 1 && edges[first + 1] < lo) first++;
+  while (first < edges.length - 1 && edges[first + 1] < viewStart) first++;
   let end = edges.length - 1;
-  while (end > first && edges[end - 1] > hi) end--;
+  while (end > first && edges[end - 1] > viewEnd) end--;
   return [first, end];
 }
 
-/** Min and max of `grid[i][j]` over columns [i0, i1) and entries [j0, j1),
+/** Min and max of `grid[i][j]` over columns [`firstColumn`, `endColumn`) and entries [`firstEntry`, `endEntry`),
  * nulls skipped; null when there is no value. A colour scale fitted to what
  * a zoom shows, or with the full ranges, to all the data. */
 export function valueRange(
   grid: (number | null)[][],
-  i0: number,
-  i1: number,
-  j0: number,
-  j1: number,
+  firstColumn: number,
+  endColumn: number,
+  firstEntry: number,
+  endEntry: number,
 ): [number, number] | null {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let i = i0; i < i1; i++) {
+  let lowest = Infinity;
+  let highest = -Infinity;
+  for (let i = firstColumn; i < endColumn; i++) {
     const column = grid[i];
     if (!column) continue;
-    for (let j = j0; j < j1; j++) {
+    for (let j = firstEntry; j < endEntry; j++) {
       const value = column[j];
       if (value == null) continue;
-      if (value < lo) lo = value;
-      if (value > hi) hi = value;
+      if (value < lowest) lowest = value;
+      if (value > highest) highest = value;
     }
   }
-  return lo <= hi ? [lo, hi] : null;
+  return lowest <= highest ? [lowest, highest] : null;
 }
 
-/** `n` + 1 evenly spaced ticks from `lo` to `hi`, both ends included. */
-/** Round ticks over [lo, hi], about `count` of them, each step 1, 2 or 5 times a power of ten. */
-export function niceTicks(lo: number, hi: number, count: number): number[] {
-  const raw = (hi - lo) / count;
-  if (!(raw > 0)) return [lo];
+/** `count` + 1 evenly spaced ticks from `low` to `high`, both ends included. */
+/** Round ticks over [`low`, `high`], about `count` of them, each step 1, 2 or 5 times a power of ten. */
+export function niceTicks(low: number, high: number, count: number): number[] {
+  const raw = (high - low) / count;
+  if (!(raw > 0)) return [low];
   const power = 10 ** Math.floor(Math.log10(raw));
-  const m = raw / power;
-  const step = (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * power;
+  const mantissa = raw / power;
+  const step = (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
   const ticks: number[] = [];
-  for (let t = Math.ceil(lo / step) * step; t <= hi + step * 1e-9; t += step) ticks.push(+t.toFixed(9));
+  for (let t = Math.ceil(low / step) * step; t <= high + step * 1e-9; t += step) ticks.push(+t.toFixed(9));
   return ticks;
 }
 
-export function evenTicks(lo: number, hi: number, n: number): number[] {
-  return Array.from({ length: n + 1 }, (_, i) => lo + (i / n) * (hi - lo));
+export function evenTicks(low: number, high: number, count: number): number[] {
+  return Array.from({ length: count + 1 }, (_, i) => low + (i / count) * (high - low));
 }
 
 /** Decimals that keep ticks `step` apart distinct in their labels, and at least `min`. */
@@ -511,15 +511,15 @@ export function tickDecimals(step: number, min = 0): number {
   return Math.min(8, Math.max(min, Math.ceil(-Math.log10(step) - 1e-9)));
 }
 
-/** Indices of up to `max` + 1 values of an ascending grid inside [lo, hi],
+/** Indices of up to `max` + 1 values of an ascending grid inside [`low`, `high`],
  * evenly spread, both ends of that stretch included. Empty when none is inside. */
-export function gridTickIndices(grid: number[], lo: number, hi: number, max: number): number[] {
+export function gridTickIndices(grid: number[], low: number, high: number, max: number): number[] {
   // The full view's ends are the grid's own ends, give or take rounding.
-  const eps = (hi - lo) * 1e-9;
+  const eps = (high - low) * 1e-9;
   let first = -1;
   let last = -1;
   for (let i = 0; i < grid.length; i++) {
-    if (grid[i] >= lo - eps && grid[i] <= hi + eps) {
+    if (grid[i] >= low - eps && grid[i] <= high + eps) {
       if (first < 0) first = i;
       last = i;
     }
@@ -534,9 +534,9 @@ export function gridTickIndices(grid: number[], lo: number, hi: number, max: num
  * full view (up to 9, one decimal), or at even steps once a zoom shows fewer
  * than two of them. */
 export function positionTicks(positionsM: number[], minPositionM: number, maxPositionM: number): { positionM: number; label: string }[] {
-  const idx = gridTickIndices(positionsM, minPositionM, maxPositionM, 8);
-  if (idx.length >= 2 || idx.length === positionsM.length) {
-    return idx.map((k) => ({ positionM: positionsM[k], label: positionsM[k].toFixed(1) }));
+  const tickIndices = gridTickIndices(positionsM, minPositionM, maxPositionM, 8);
+  if (tickIndices.length >= 2 || tickIndices.length === positionsM.length) {
+    return tickIndices.map((k) => ({ positionM: positionsM[k], label: positionsM[k].toFixed(1) }));
   }
   const decimals = tickDecimals((maxPositionM - minPositionM) / 6, 1);
   return evenTicks(minPositionM, maxPositionM, 6).map((positionM) => ({ positionM, label: positionM.toFixed(decimals) }));
