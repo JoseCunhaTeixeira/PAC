@@ -305,11 +305,11 @@ function soilColour(soil: string): string {
 
 export function SoilColumnView({ column }: { column: SoilColumn }) {
   const height = 280;
-  const total = column.thicknesses_m.reduce((a, b) => a + b, 0) || 1;
+  const total = column.thicknesses.reduce((a, b) => a + b, 0) || 1;
   // Each layer as tall as its thickness, at least a label's height; the half-space a fifth
   // more; all scaled into the column.
   const wanted = column.soils.map((_, i) => {
-    const thickness = column.thicknesses_m[i];
+    const thickness = column.thicknesses[i];
     return Math.max(20, ((thickness ?? total * 0.2) / (total * 1.2)) * height);
   });
   const scale = height / wanted.reduce((a, b) => a + b, 0);
@@ -319,9 +319,9 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
   let water: number | null = null;
   let depth = 0;
   for (let i = 0; i < column.soils.length; i++) {
-    const thickness = column.thicknesses_m[i] ?? Infinity;
-    if (column.water_table_m <= depth + thickness || i === column.soils.length - 1) {
-      const within = Number.isFinite(thickness) ? (column.water_table_m - depth) / thickness : 0;
+    const thickness = column.thicknesses[i] ?? Infinity;
+    if (column.water_table_depth <= depth + thickness || i === column.soils.length - 1) {
+      const within = Number.isFinite(thickness) ? (column.water_table_depth - depth) / thickness : 0;
       water = tops[i] + Math.min(1, Math.max(0, within)) * boxes[i];
       break;
     }
@@ -338,15 +338,15 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
             <div key={i} style={{ background: soilColour(soil), height: boxes[i] }}>
               <span>{soil}</span>
               <span>
-                {column.thicknesses_m[i] !== undefined ? `${num(column.thicknesses_m[i])} m` : "below"}
-                {column.ns[i] !== undefined ? ` · N ${column.ns[i]}` : ""}
+                {column.thicknesses[i] !== undefined ? `${num(column.thicknesses[i])} m` : "below"}
+                {column.coordination_numbers[i] !== undefined ? ` · N ${column.coordination_numbers[i]}` : ""}
               </span>
             </div>
           ))}
         </div>
         {water !== null && (
           <div className="viz-water" style={{ top: water }}>
-            <span>water table {num(column.water_table_m)} m</span>
+            <span>water table {num(column.water_table_depth)} m</span>
           </div>
         )}
       </div>

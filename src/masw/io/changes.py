@@ -9,15 +9,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sigpipe.algorithms.inversion.measuring import informed_depth
-from sigpipe.algorithms.quality.model import ModelReport
-from sigpipe.algorithms.quality.soil import SoilReport
+from sigpipe.algorithms.measures.model import informed_depth
 from sigpipe.dataio.inversion.files import RESULT_FILE
-from sigpipe.dataio.petro_model.files import MODEL_FILE
+from sigpipe.dataio.petro_model.files import MODEL_FILE, load_petro_model
 from sigpipe.dataio.run.history import Change, Stage, record_change
-from sigpipe.dataio.run.reports import load_report
+from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.objects.inversion import AnyPrior, Sampling
+from sigpipe.objects.petro_model import soil_name
+from sigpipe.objects.report import ModelReport, SoilReport
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
@@ -28,9 +28,9 @@ def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
     frequencies = curve.frequencies
     wavelengths = curve.velocities / frequencies
     return {
-        "n_points": int(frequencies.size),
-        "band_hz": [round(float(frequencies.min()), 3), round(float(frequencies.max()), 3)],
-        "wavelength_m": [round(float(wavelengths.min()), 2), round(float(wavelengths.max()), 2)],
+        "point_count": int(frequencies.size),
+        "frequency_band": [round(float(frequencies.min()), 3), round(float(frequencies.max()), 3)],
+        "wavelength_band": [round(float(wavelengths.min()), 2), round(float(wavelengths.max()), 2)],
     }
 
 
@@ -85,16 +85,17 @@ def record_inversion(
 def model_result(window: Path) -> dict[str, Any]:
     """A model's summary, as its history says it: its layers, the depth it was modelled to and
     informed to, its worst misfit; empty without its report."""
-    report = load_report(window / RESULT_FILE, ModelReport)
+    unit = window / RESULT_FILE
+    report = ModelReport.load(report_path(unit)) if reported(unit) else None
     if report is None:
         return {}
     measures = report.inversion
     informed = informed_depth(measures)
     misfits = [band.misfit for band in measures.fits[0].bands if band.misfit is not None]
     return {
-        "layers": len(measures.vs_layers),
-        "depth_m": round(measures.depth_max_m, 2),
-        "informed_m": round(informed, 2) if informed is not None else None,
+        "layer_count": len(measures.layered_shear_velocities),
+        "max_depth": round(measures.max_depth, 2),
+        "informed_depth": round(informed, 2),
         "misfit": round(max(misfits), 3) if misfits else None,
     }
 
@@ -118,8 +119,12 @@ def record_soils(window: Path, model_name: str, aside: str | None) -> None:
 def soils_result(window: Path) -> dict[str, Any]:
     """A soil column's summary: its soils, top down, and the water table's depth; empty
     without its report."""
-    report = load_report(window / MODEL_FILE, SoilReport)
-    if report is None:
+    unit = window / MODEL_FILE
+    report = SoilReport.load(report_path(unit)) if reported(unit) else None
+    column = load_petro_model(window)
+    if report is None or column is None:
         return {}
-    column = report.petro
-    return {"soils": list(column.soils), "water_table_m": round(column.water_table_m, 2)}
+    return {
+        "soils": [soil_name(soil) for soil in column.soils],
+        "water_table_depth": round(report.petro.water_table_depth, 2),
+    }

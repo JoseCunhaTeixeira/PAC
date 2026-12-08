@@ -80,10 +80,10 @@ function ModelTable({ card }: { card: InversionCard }) {
       <ul className="viz-step-lines viz-model-facts">
         <li>
           {card.sampling?.chain_count} chains
-          {card.samples_per_chain > 0 && `, ${written(card.samples_per_chain)} samples each kept`}
+          {card.chain_sample_count > 0 && `, ${written(card.chain_sample_count)} samples each kept`}
         </li>
-        {card.acceptance.length > 0 && (
-          <li>Moves accepted by each chain: {card.acceptance.map((rate) => `${num(rate)} %`).join(" · ")}</li>
+        {card.acceptance_rates.length > 0 && (
+          <li>Moves accepted by each chain: {card.acceptance_rates.map((rate) => `${num(rate)} %`).join(" · ")}</li>
         )}
         {card.exchanges != null && <li>Exchanges between tempered copies: {num(card.exchanges)} %</li>}
       </ul>
@@ -196,7 +196,7 @@ const BOUND_LABELS: Record<string, string> = {
 };
 
 function BoundsTable({ card }: { card: InversionCard }) {
-  const piled = card.at_bounds.filter((share) => share.share > 0);
+  const piled = card.bound_shares.filter((share) => share.share > 0);
   if (!piled.length) return null;
   return (
     <div className="viz-table-wrap">
@@ -237,7 +237,7 @@ function FitsTable({ card }: { card: InversionCard }) {
             <th data-tip={"Each model's curve against the picks\nIn uncertainties"}>Fit</th>
             <th className="num">Misfit</th>
             {bands.map((band, i) => (
-              <th key={i} className="num" data-tip={`Wavelengths ${num(band.wavelength_m[0])}–${num(band.wavelength_m[1])} m`}>
+              <th key={i} className="num" data-tip={`Wavelengths ${num(band.wavelength_band[0])}–${num(band.wavelength_band[1])} m`}>
                 {bands.length === 3 ? BAND_LABELS[i] : `Band ${i + 1}`}
               </th>
             ))}
@@ -254,7 +254,7 @@ function FitsTable({ card }: { card: InversionCard }) {
                   {num(band.misfit)}
                 </td>
               ))}
-              <td className="num">{fit.n_missing}</td>
+              <td className="num">{fit.missing_point_count}</td>
             </tr>
           ))}
         </tbody>

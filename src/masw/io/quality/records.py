@@ -1,5 +1,5 @@
 """The quality of a run's records, as sigpipe measured each as it preprocessed it (its report,
-beside it: sigpipe.algorithms.quality.signal's dead, clipped and NaN traces, the SNR and usable
+beside it: sigpipe.algorithms.measures.traces' dead, clipped and NaN traces, the SNR and usable
 band from a surface-wave window against a noise window, the neighbouring traces' coherence, the
 trigger the first breaks point to), against their limits, and the records and traces the run
 left out. Shown along the line at each record's shot: the records strip of Visualization, and
@@ -28,10 +28,11 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.algorithms.quality.measures import SignalLimits, SignalReport
 from sigpipe.dataio.run import RunManifest, xmid_of
-from sigpipe.dataio.run.reports import load_report
+from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra
+from sigpipe.objects.limits import SignalLimits
+from sigpipe.objects.report import SignalReport
 from sigpipe.objects.stream import Stream
 from sigpipe.transformers.composites import PREPROCESSED
 
@@ -58,7 +59,7 @@ def records_overview(folder: str) -> Overview:
     for record in manifest.records:
         report = _report(run_folder, manifest, record.name)
         metrics = report.measures if report is not None else ()
-        band = report.band if report is not None else None
+        band = report.usable_band if report is not None else None
         snr = next((one.value for one in metrics if one.name == "snr_db"), None)
         if record.status == "failed":
             status = states.add("fail")
@@ -277,7 +278,8 @@ def _report(run_folder: Path, manifest: RunManifest, name: str) -> SignalReport 
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         return None
-    return load_report(run_folder / record.folder / PREPROCESSED, SignalReport)
+    unit = run_folder / record.folder / PREPROCESSED
+    return SignalReport.load(report_path(unit)) if reported(unit) else None
 
 
 def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Sentence:

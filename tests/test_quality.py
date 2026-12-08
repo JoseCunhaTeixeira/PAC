@@ -29,23 +29,15 @@ from masw.models.inversion import InversionRunConfig
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.inversion import run_inversion
 from masw.runners.petro_inversion import run_petro_inversion
-from sigpipe.algorithms.inversion.measuring import USEFUL_REFERENCE
-from sigpipe.algorithms.inversion.petro.silex_catalog import range_gaps
+from sigpipe.algorithms.inversion.petro.catalog import range_gaps
+from sigpipe.algorithms.measures.curve import measure_curve
+from sigpipe.algorithms.measures.image import coherent_columns, measure_image
+from sigpipe.algorithms.measures.model import measure_inversion, measure_model
+from sigpipe.algorithms.measures.pick import measure_pick
+from sigpipe.algorithms.measures.signal import line_reach, measure_signal, selection_measures
+from sigpipe.algorithms.measures.soil import measure_petro, measure_soil
+from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.algorithms.presets import make_preset
-from sigpipe.algorithms.quality.curve import CurveReport, measure_curve
-from sigpipe.algorithms.quality.image import ImageReport, coherent_columns, measure_image
-from sigpipe.algorithms.quality.measures import (
-    Measure,
-    SignalLimits,
-    SignalReport,
-    line_reach,
-    measure_signal,
-    selection_measures,
-)
-from sigpipe.algorithms.quality.model import ModelReport, measure_model
-from sigpipe.algorithms.quality.pick import measure_pick
-from sigpipe.algorithms.quality.signal import trace_snrs
-from sigpipe.algorithms.quality.soil import measure_soil
 from sigpipe.dataio.dispersion.picks import (
     CURVES_FILE,
     PseudoSections,
@@ -62,7 +54,6 @@ from sigpipe.dataio.inversion.line import (
     line_section,
     velocity_grid,
 )
-from sigpipe.dataio.inversion.measuring import measure_inversion
 from sigpipe.dataio.inversion.window import CHAINS_FILE, chain_series, window_chains
 from sigpipe.dataio.petro_model.line import (
     PetroComparison,
@@ -73,15 +64,16 @@ from sigpipe.dataio.petro_model.line import (
     rock_physics_grid,
 )
 from sigpipe.dataio.petro_model.line import comparison_grids as petro_comparison_grids
-from sigpipe.dataio.petro_model.measuring import measure_petro
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
-from sigpipe.dataio.run.reports import load_report
+from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.dataio.signal_plotting import stream_spectra
 from sigpipe.objects.dispersion import DispersionCurve, DispersionCurves, pseudo_section
+from sigpipe.objects.limits import SignalLimits
+from sigpipe.objects.report import CurveReport, ImageReport, Measure, ModelReport, SignalReport
 from sigpipe.runs import Stopped
 from sigpipe.runs.line import PRODUCTS, save_line, unsaved
 from sigpipe.transformers.composites import PREPROCESSED
@@ -506,8 +498,11 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
 def test_a_records_card_shows_its_report(run: str) -> None:
     # Measured by sigpipe as it preprocessed the record (one definition, saved beside it): the
     # card shows its report's measures, value for value, each saying what it covers.
-    report = load_report(OUTPUT_DIR / run / "records" / "1" / PREPROCESSED, SignalReport)
-    assert report is not None and report.snrs is not None  # an active line's
+    unit = OUTPUT_DIR / run / "records" / "1" / PREPROCESSED
+    report = SignalReport.load(report_path(unit)) if reported(unit) else None
+    # An active line's: each trace's distance from the shot and its SNR.
+    assert report is not None and report.trace_distances is not None
+    assert report.trace_snrs_db is not None
 
     card = client.get(f"/quality/records/card/{run}/1.mseed").json()
 
@@ -550,13 +545,15 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     assert card["settings"] == []
     # Its image's measures, and its curve's, as sigpipe saved them beside them (their reports).
     window = OUTPUT_DIR / run / "xmid_2.50"
-    image_report = load_report(window / IMAGE_FILE, ImageReport)
-    curve_report = load_report(window / CURVES_FILE, CurveReport)
+    image_file, curves_file = window / IMAGE_FILE, window / CURVES_FILE
+    image_report = ImageReport.load(report_path(image_file)) if reported(image_file) else None
+    curve_report = CurveReport.load(report_path(curves_file)) if reported(curves_file) else None
     assert image_report is not None and curve_report is not None
     assert [one["name"] for one in card["measures"]] == [
         one.name for one in (*image_report.measures, *curve_report.measures)
     ]
-    assert image_report.band is not None and image_report.band[0] < 20 < image_report.band[1]
+    band = image_report.coherent_band
+    assert band is not None and band[0] < 20 < band[1]
     measures = _measures(card)
     assert {"coherent_columns", "competing_ridges"} <= set(measures)
     assert {"sharpness", "on_data", "wavelength_ratio"} <= set(measures)
@@ -686,8 +683,8 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
 def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
     # sigpipe saved it beside the window's inversion; Visualization only reads it.
     path = OUTPUT_DIR / run / "xmid_2.50" / "SeismicInversion_Report_0000.json"
-    measures = ModelReport.model_validate_json(path.read_text(encoding="utf-8")).inversion
-    assert measures.samples_per_chain > 0 and measures.useful_reference == USEFUL_REFERENCE
+    measures = ModelReport.load(path).inversion
+    assert measures.chain_sample_count > 0
     saved = path.stat().st_mtime_ns
 
     overview = client.get(f"/quality/inversion/overview/{run}").json()
@@ -734,7 +731,7 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
         key: value for key, value in measured["profile"].items() if key not in from_report
     }
     assert card["profile"]["interface_shares"] == [] and card["profile"]["informed_depth"] is None
-    assert card["measures"] == card["convergence"] == card["fits"] == card["acceptance"] == []
+    assert card["measures"] == card["convergence"] == card["fits"] == card["acceptance_rates"] == []
     assert set(_texts(card)) < set(_texts(measured))  # how it ran: here, nothing tuned or fixed
     assert (
         path.read_text(encoding="utf-8") == saved and path.stat().st_mtime_ns == older
@@ -746,14 +743,10 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     window = OUTPUT_DIR / folder / "xmid_5.50"
     path = window / "SeismicInversion_Report_0000.json"
     saved = path.read_text(encoding="utf-8")
-    # As an older inversion was measured: the depth read against a prior, no interfaces; and as
-    # it was saved, without the band of its models' curves.
+    # As an older inversion still is, once converted: measured without the interfaces its kept
+    # models place; and as it was saved, without the band of its models' curves.
     measured = json.loads(saved)
-    measured["inversion"] |= {
-        "useful_reference": "curve",
-        "useful_depth_m": 0.123,
-        "interfaces": [],
-    }
+    measured["inversion"] |= {"interface_shares": []}
     older = json.dumps(measured)
     result = load_result(window)
     assert result is not None
@@ -769,11 +762,19 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
 
     # Visualization only reads: none of them shown, none made.
     profile = card["profile"]
-    assert profile["informed_depth"] is None and profile["interface_shares"] == []
+    assert profile["interface_shares"] == []
     assert card["curve"]["spread_frequencies"] == card["curve"]["spread_low_velocities"] == []
-    assert not any(text.startswith("The data inform") for text in _texts(card))
+    # The depth informed is the one it measured, as in the run's own card and section.
+    current = client.get(f"/quality/inversion/card/{run}/5.5").json()
+    assert profile["informed_depth"] == current["profile"]["informed_depth"]
+    sentences = [text for text in _texts(card) if text.startswith("The data inform")]
+    assert sentences == [text for text in _texts(current) if text.startswith("The data inform")]
+    assert sentences
     column = next(one for one in section["windows"] if one["position"] == 5.5)
-    assert column["informed_depth"] is None
+    own = client.get(f"/inversion/velocity_section/{run}").json()
+    assert column["informed_depth"] == next(
+        one["informed_depth"] for one in own["windows"] if one["position"] == 5.5
+    )
     after = load_result(window)
     assert after is not None and after.dispersion_spreads == ()
     assert path.read_text(encoding="utf-8") == older
@@ -857,7 +858,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
 
     assert card["inverted"] is True and card["title"] == "xmid 2.5 m · 1 layer over a half-space"
     assert len(card["prior"]["layers"]) == 2
-    assert len(card["acceptance"]) == SAMPLING["chain_count"]
+    assert len(card["acceptance_rates"]) == SAMPLING["chain_count"]
     # The layers given: no moves of a layer count, nor tempered copies.
     assert card["moves"] == {} and card["move_steps"] == {} and card["exchanges"] is None
     # The acceptance among the measures, the chains' median: reported, the layers given.
@@ -915,7 +916,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
 
     chains = client.get(f"/quality/inversion/chains/{run}/2.5").json()
     assert [one["parameter"] for one in chains["traces"]] == rows
-    per_chain = card["samples_per_chain"]
+    per_chain = card["chain_sample_count"]
     for traces in chains["traces"]:
         assert len(traces["values"]) == SAMPLING["chain_count"]
         assert all(
@@ -1057,6 +1058,17 @@ def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
     assert [change.how for change in read_changes(OUTPUT_DIR / folder / "xmid_8.50")] == ["box"]
 
 
+def test_a_pick_says_in_its_history_what_it_made_in_full(run: str) -> None:
+    folder = _copy(run, "pick-history")
+
+    answer = client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX)
+
+    assert answer.status_code == 200, answer.text
+    change = read_changes(OUTPUT_DIR / folder / "xmid_8.50")[-1]
+    assert change.how == "box"
+    assert set(change.result) == {"point_count", "frequency_band", "wavelength_band"}
+
+
 def test_measuring_a_run_from_before_names_upgrade_runs(run: str) -> None:
     folder = _result_before(run, "measure-before")
 
@@ -1081,14 +1093,14 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     assert setting["origin"] == "you"
     assert card["model"] == model and card["fit"]["model"] == "petro"
     column = card["column"]
-    assert len(column["soils"]) == len(column["thicknesses_m"]) == len(column["ns"])
-    assert column["water_table_m"] > 0
+    assert len(column["soils"]) == len(column["thicknesses"]) == len(column["coordination_numbers"])
+    assert column["water_table_depth"] > 0
     assert card["curve"]["mode"] == 0 and len(card["curve"]["predicted_frequencies"]) > 0
     # Its fit and its water table against sigpipe's soil limits.
     assert card["measures"] and card["status"] in ("pass", "note")
     sentence = next(text for text in _texts(card) if text.startswith("Soil column, top down: "))
     # Each layer's N as a number is written: a whole one without decimals.
-    assert all(f"(N {n:g})" in sentence for n in column["ns"])
+    assert all(f"(N {n:g})" in sentence for n in column["coordination_numbers"])
 
 
 def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
@@ -1103,7 +1115,7 @@ def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
     # Its cell: no report, its column's water table and soils as its file holds them.
     cell = next(one for one in overview["cells"] if one["x"] == 2.5)
     assert (cell["status"], cell["hover"][1]) == ("none", "No report")
-    assert cell["value"] == card["column"]["water_table_m"] > 0
+    assert cell["value"] == card["column"]["water_table_depth"] > 0
     # What its files hold, as its measured card shows it; what only its report holds, not shown.
     assert card["no_report"] is True and card["status"] == "none"
     assert measured["no_report"] is False

@@ -1,5 +1,5 @@
 """The quality of a run's seismic inversions: what sigpipe measures of each window's posterior
-(sigpipe.algorithms.inversion.measuring: fits by band, R-hat, effective samples, autocorrelation,
+(sigpipe.algorithms.measures.model: fits by band, R-hat, effective samples, autocorrelation,
 acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the
 model itself and the curve it gives back, the chains, and the prior and sampling it was inverted with.
 Shown along the line at each window's middle: the inversion strip of Visualization, and the
@@ -35,14 +35,7 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.algorithms.inversion.measuring import (
-    INTERFACE_DEPTH_STEP,
-    BoundShare,
-    InversionMeasures,
-    ModelFit,
-    informed_depth,
-)
-from sigpipe.algorithms.quality.model import ModelLimits, ModelReport, model_depth
+from sigpipe.algorithms.measures.model import INTERFACE_DEPTH_STEP, informed_depth, model_depth
 from sigpipe.dataio.inversion.files import RESULT_FILE, load_result
 from sigpipe.dataio.inversion.line import DEFAULT_MODEL, is_inverted, picked_curve, predicted_curve
 from sigpipe.dataio.inversion.window import (
@@ -56,7 +49,7 @@ from sigpipe.dataio.inversion.window import (
     series_priors,
 )
 from sigpipe.dataio.run import window_folders, xmid_of
-from sigpipe.dataio.run.reports import load_report
+from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.objects.dispersion import DispersionCurve, VelocityType, WaveType
 from sigpipe.objects.inversion import (
     AnyPrior,
@@ -68,6 +61,8 @@ from sigpipe.objects.inversion import (
     Sampling,
     ShearVelocitySpread,
 )
+from sigpipe.objects.limits import ModelLimits
+from sigpipe.objects.report import BoundShare, InversionMeasures, ModelFit, ModelReport
 
 logger = logging.getLogger(__name__)
 
@@ -164,18 +159,18 @@ class InversionCard(Card):
     inverted: bool
     prior: AnyPrior | None  # as run: the free layering's bounds found from the curves
     sampling: Sampling | None
-    acceptance: tuple[float, ...]  # %, per chain
+    acceptance_rates: tuple[float, ...]  # %, per chain
     # When the data chose the layers: each move's acceptance (%) and step (relative, %), the
     # chains' medians, and the exchanges between tempered copies accepted (%); none in older runs.
     moves: dict[str, float] = Field(default_factory=dict)
     move_steps: dict[str, float] = Field(default_factory=dict)
     exchanges: float | None = None
-    samples_per_chain: int
+    chain_sample_count: int
     convergence: tuple[Convergence, ...]
     # The monitored model's (the ensemble's; the smooth median's in older measures), then the
     # layered median's.
     fits: tuple[ModelFit, ...]
-    at_bounds: tuple[BoundShare, ...]  # the most piled first
+    bound_shares: tuple[BoundShare, ...]  # the most piled first
     profile: ShearVelocityProfile | None
     curve: FitCurve | None
     figures: tuple[FigureName, ...]  # the figures the inversion saved
@@ -192,9 +187,9 @@ def window_result(window: Path) -> InversionResult | None:
 
 def window_report(window: Path) -> ModelReport | None:
     """Window `window`'s inversion's report (sigpipe's, beside its result); None when none is as
-    new as its result: an inversion saved without its report, not measured. Measures an older
-    rule read the depth informed with are shown without it (informed_depth)."""
-    return load_report(window / RESULT_FILE, ModelReport)
+    new as its result: an inversion saved without its report, not measured."""
+    unit = window / RESULT_FILE
+    return ModelReport.load(report_path(unit)) if reported(unit) else None
 
 
 def inversion_overview(folder: str) -> Overview:
@@ -221,17 +216,16 @@ def inversion_overview(folder: str) -> Overview:
             continue
         measures, metrics = report.inversion, report.measures
         status = states.add(measured_status(metrics))
-        bottom = measures.depth_max_m
+        bottom = measures.max_depth
         useful = informed_depth(measures)
         hover = [f"xmid {number(x, 4)} m", *state_lines(status, metrics)]
-        layers = _layers(len(measures.vs_layers))
+        layers = _layers(len(measures.layered_shear_velocities))
         hover.append(f"{layers[:1].upper()}{layers[1:]}, modelled to {number(bottom)} m")
-        if useful is not None:
-            informed.append(useful)
-            hover.append(
-                f"Informed to {number(useful)} m"
-                + (", its bottom" if measures.useful_depth_m is None else "")
-            )
+        informed.append(useful)
+        hover.append(
+            f"Informed to {number(useful)} m"
+            + (", its bottom" if measures.useful_depth is None else "")
+        )
         misfits = [band.misfit for band in measures.fits[0].bands if band.misfit is not None]
         if misfits:
             hover.append(f"Misfit {number(max(misfits), 2)} at worst")
@@ -359,16 +353,16 @@ def inversion_card(folder: str, xmid: float, model: ModelName = DEFAULT_MODEL) -
         inverted=True,
         prior=prior,
         sampling=sampling,
-        acceptance=measures.acceptance if measures is not None else (),
+        acceptance_rates=measures.acceptance_rates if measures is not None else (),
         moves=dict(result.move_acceptance_rates),
-        move_steps=_relative_steps(measures.steps)
+        move_steps=_relative_steps(measures.step_sizes)
         if measures is not None and isinstance(prior, FreeLayers)
         else {},
         exchanges=result.exchange_rate,
-        samples_per_chain=measures.samples_per_chain if measures is not None else 0,
+        chain_sample_count=measures.chain_sample_count if measures is not None else 0,
         convergence=_rows(prior, measures) if measures is not None else (),
         fits=measures.fits if measures is not None else (),
-        at_bounds=measures.at_bounds if measures is not None else (),
+        bound_shares=measures.bound_shares if measures is not None else (),
         profile=_profile(result, model, measures),
         curve=_curve(window, result, model),
         figures=tuple(name for name, file in FIGURES.items() if (window / file).exists()),
@@ -404,11 +398,11 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
         inverted=False,
         prior=None,
         sampling=None,
-        acceptance=(),
-        samples_per_chain=0,
+        acceptance_rates=(),
+        chain_sample_count=0,
         convergence=(),
         fits=(),
-        at_bounds=(),
+        bound_shares=(),
         profile=None,
         curve=None,
         figures=(),
@@ -422,10 +416,8 @@ def _depth_sentences(
     uncertainty of Vs, U(z) = (P90 - P10) / (2 P50), gets above a limit, but at an interface they
     place at depths a little apart (sigpipe's useful_depth); its definition, on the measure's
     hover."""
-    if informed_depth(measures) is None:
-        return []
-    bottom = measures.depth_max_m
-    useful = measures.useful_depth_m
+    bottom = measures.max_depth
+    useful = measures.useful_depth
     enough = limits.min_useful_share * model_depth(prior)
     if useful is None:
         return [
@@ -471,17 +463,17 @@ def _fit_sentences(
                 text=f"{who} misfits its curve: {worst:.2f}{where}, {limit} allowed.",
             )
         )
-    if fit.n_missing:
+    if fit.missing_point_count:
         below = (
-            f" below {number(fit.lowest_missing_hz)} Hz"
-            if fit.lowest_missing_hz is not None
+            f" below {number(fit.lowest_missing_frequency)} Hz"
+            if fit.lowest_missing_frequency is not None
             else ""
         )
         said.append(
             Sentence(
                 mark="warn",
-                text=f"The model has no fundamental mode at {plural(fit.n_missing, 'picked point')}"
-                f"{below}.",
+                text="The model has no fundamental mode at "
+                f"{plural(fit.missing_point_count, 'picked point')}{below}.",
             )
         )
     return said
@@ -493,7 +485,7 @@ def _convergence_sentence(measures: InversionMeasures, limits: ModelLimits) -> S
     rhat, ess, _ = _convergence(measures)
     agree = rhat is not None and rhat <= limits.max_rhat
     enough = ess is None or ess >= limits.min_ess
-    watched = len(measures.watched)
+    watched = len(measures.watched_series)
     at = f" on Vs at the {plural(watched, 'depth')} watched" if watched else ""
     if not agree:
         return Sentence(mark="warn", text=f"The chains disagree{at}.")
@@ -537,13 +529,11 @@ def _profile(
         spread_low_shear_velocities=tuple(round(float(value), 1) for value in lows),
         spread_high_shear_velocities=tuple(round(float(value), 1) for value in highs),
         shear_velocity_uncertainties=tuple(round(100 * float(value), 1) for value in uncertainties),
-        interface_shares=tuple(round(100 * share, 1) for share in measures.interfaces)
+        interface_shares=tuple(round(100 * share, 1) for share in measures.interface_shares)
         if measures is not None
         else (),
-        max_depth=measures.depth_max_m if measures is not None else prior.bottom,
-        informed_depth=measures.useful_depth_m
-        if measures is not None and informed_depth(measures) is not None
-        else None,
+        max_depth=measures.max_depth if measures is not None else prior.bottom,
+        informed_depth=measures.useful_depth if measures is not None else None,
         max_half_space_depth=model_depth(prior),
     )
 
@@ -619,15 +609,25 @@ def _convergence(measures: InversionMeasures) -> tuple[float | None, float | Non
     """The chains' worst R-hat, fewest effective samples (on the series judged) and median
     acceptance."""
     judged = _judged(measures)
-    rhats = [value for name, value in measures.rhat.items() if value is not None and name in judged]
-    esses = [value for name, value in measures.ess.items() if value is not None and name in judged]
-    acceptance = round(statistics.median(measures.acceptance), 2) if measures.acceptance else None
+    rhats = [
+        value for name, value in measures.rhats.items() if value is not None and name in judged
+    ]
+    esses = [
+        value
+        for name, value in measures.effective_sample_sizes.items()
+        if value is not None and name in judged
+    ]
+    acceptance = (
+        round(statistics.median(measures.acceptance_rates), 2)
+        if measures.acceptance_rates
+        else None
+    )
     return max(rhats, default=None), min(esses, default=None), acceptance
 
 
 def _judged(measures: InversionMeasures) -> set[str]:
     """The series the chains are judged on: Vs at depths; every one for older runs."""
-    return set(measures.watched) or set(measures.rhat)
+    return set(measures.watched_series) or set(measures.rhats)
 
 
 def _layers(n_layers: int) -> str:
@@ -656,10 +656,10 @@ def _rows(prior: AnyPrior, measures: InversionMeasures) -> tuple[Convergence, ..
     """Each series' prior, posterior and sampling, as its report measured them: Vs at the
     depths watched, then the layers' own values when given (Vs first, top down; a value fixed, as
     it was), the number of layers, the noise factor."""
-    priors = series_priors(prior, measures.rhat)
+    priors = series_priors(prior, measures.rhats)
     fixed = prior.fixed_values()
     rows: list[Convergence] = []
-    for name in sorted(set(measures.rhat) | set(fixed), key=series_order):
+    for name in sorted(set(measures.rhats) | set(fixed), key=series_order):
         if name in fixed:
             rows.append(
                 Convergence(
@@ -677,7 +677,7 @@ def _rows(prior: AnyPrior, measures: InversionMeasures) -> tuple[Convergence, ..
                 )
             )
             continue
-        step, step_unit = _step(name, prior, measures.steps)
+        step, step_unit = _step(name, prior, measures.step_sizes)
         low, median, high = measures.percentiles.get(name, (None, None, None))
         rows.append(
             Convergence(
@@ -686,9 +686,9 @@ def _rows(prior: AnyPrior, measures: InversionMeasures) -> tuple[Convergence, ..
                 median=median,
                 low=low,
                 high=high,
-                rhat=measures.rhat.get(name),
-                ess=measures.ess.get(name),
-                autocorrelation=measures.autocorrelation.get(name),
+                rhat=measures.rhats.get(name),
+                ess=measures.effective_sample_sizes.get(name),
+                autocorrelation=measures.autocorrelations.get(name),
                 step=step,
                 step_unit=step_unit,
             )

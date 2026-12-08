@@ -35,7 +35,7 @@
 - Produces: `Card.no_report: bool = False`; `NO_REPORT = "no report"` (the legend's word; `UNMEASURED` and `NOT_MEASURED` gone); `States.add_no_report()`; the overview counts "N without a report".
 
 - [x] **Step 1: Write the failing tests**, on the module's run (each on its own copy):
-  - `test_an_inversion_newer_than_its_report_shows_its_files_and_no_report`: the card `inverted`, `no_report`, status `none`, no measures, convergence, fits or acceptance; its title, settings, parameters, tuning, moves, curve and figures the measured card's; its profile the measured one's but `interface_shares` empty and `informed_depth` None.
+  - `test_an_inversion_newer_than_its_report_shows_its_files_and_no_report`: the card `inverted`, `no_report`, status `none`, no measures, convergence, fits or acceptance rates; its title, settings, parameters, tuning, moves, curve and figures the measured card's; its profile the measured one's but `interface_shares` empty and `informed_depth` None.
   - `test_a_soil_column_without_its_report_shows_its_column`: the card's column the model file's (soils by `soil_name`, thicknesses, coordination numbers, water table depth), `no_report`, no fit, no measures; its cell "No report", its value the water table.
   - `test_a_run_saved_without_its_reports_says_so_until_it_is_measured`: every stage's overview "N without a report", legend "no report"; every card `no_report`, status none, what its files hold shown; after Measure, each as the measured run's.
   - A measured window's cards: `no_report` false, the rest as before.

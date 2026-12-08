@@ -1,7 +1,7 @@
 """The quality of a run's dispersion images and picks, as sigpipe measured them (each unit's report,
-beside it): each window's image (sigpipe.algorithms.quality.image: the coherent band, peaks on the
+beside it): each window's image (sigpipe.algorithms.measures.image: the coherent band, peaks on the
 grid's edges, competing ridges; on a passive or passive-active line its stacked correlations and
-their fk selection with it) and its picked mode 0 (sigpipe.algorithms.quality.curve), against their
+their fk selection with it) and its picked mode 0 (sigpipe.algorithms.measures.curve), against their
 limits; each picked curve's points and band, and who picked each: automatically, or a person by hand
 in PAC. Shown along the line at each window's middle: the dispersion strip of Visualization, and the
 selected window's card."""
@@ -38,17 +38,15 @@ from masw.io.quality.view import (
     warnings,
     worst,
 )
-from sigpipe.algorithms.quality.curve import CurveReport
-from sigpipe.algorithms.quality.image import ImageReport
-from sigpipe.algorithms.quality.measures import Measure, SignalReport
 from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
 from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import Origin
-from sigpipe.dataio.run.reports import load_report
+from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
+from sigpipe.objects.report import CurveReport, ImageReport, Measure, SignalReport
 from sigpipe.objects.selection import Selection
 from sigpipe.objects.stream import Stream
 from sigpipe.transformers.composites import PREPROCESSED
@@ -79,15 +77,20 @@ class WindowReports(BaseModel):
 
 def _window_reports(window: Path, picked: bool) -> WindowReports:
     """Window `window`'s reports; `picked`: its mode 0 picked."""
-    image = load_report(window / IMAGE_FILE, ImageReport)
-    correlations = load_report(window / PREPROCESSED, SignalReport)
-    mode_0 = load_report(window / CURVES_FILE, CurveReport)
+    image_file = window / IMAGE_FILE
+    correlations_file = window / PREPROCESSED
+    curves_file = window / CURVES_FILE
+    image = ImageReport.load(report_path(image_file)) if reported(image_file) else None
+    correlations = (
+        SignalReport.load(report_path(correlations_file)) if reported(correlations_file) else None
+    )
+    mode_0 = CurveReport.load(report_path(curves_file)) if reported(curves_file) else None
     return WindowReports(
         image=image,
         correlations=correlations,
         mode_0=mode_0,
-        no_report=(image is None and (window / IMAGE_FILE).exists())
-        or (correlations is None and (window / PREPROCESSED).exists())
+        no_report=(image is None and image_file.exists())
+        or (correlations is None and correlations_file.exists())
         or (mode_0 is None and picked),
     )
 
@@ -205,13 +208,13 @@ def _image_sentences(image: ImageReport | None) -> list[Sentence]:
     the share of its columns coherent, in its table)."""
     if image is None:
         return [Sentence(mark="fail", text="No dispersion image.")]
-    if image.band is None:
+    if image.coherent_band is None:
         return [Sentence(mark="warn", text="No coherent band in its dispersion image.")]
     return [
         Sentence(
             mark="info",
-            text=f"Its dispersion image is coherent from {number(image.band[0])} to "
-            f"{number(image.band[1])} Hz.",
+            text=f"Its dispersion image is coherent from {number(image.coherent_band[0])} to "
+            f"{number(image.coherent_band[1])} Hz.",
         )
     ]
 
@@ -293,12 +296,12 @@ def _picks(
                 f"= {number(longest / 2)} m.",
             )
         )
-    if mode_0 is not None and mode_0.shortest is not None:
+    if mode_0 is not None and mode_0.min_wavelength is not None:
         said.append(
             Sentence(
                 mark="info",
-                text=f"Under {number(mode_0.shortest)} m, wavelengths may alias at this receiver "
-                "spacing.",
+                text=f"Under {number(mode_0.min_wavelength)} m, wavelengths may alias at this "
+                "receiver spacing.",
             )
         )
     grouped: dict[str, list[DispersionCurve]] = {}

@@ -176,8 +176,8 @@ export interface RecordCard extends Card {
 }
 
 export interface BandFit {
-  wavelength_m: [number, number];
-  n_points: number;
+  wavelength_band: [number, number];
+  point_count: number;
   misfit: number | null;
   residual: number | null;
 }
@@ -185,9 +185,9 @@ export interface BandFit {
 export interface ModelFit {
   model: string;
   misfit: number | null;
-  n_missing: number;
+  missing_point_count: number;
   bands: BandFit[];
-  lowest_missing_hz: number | null;
+  lowest_missing_frequency: number | null;
 }
 
 export interface BoundShare {
@@ -255,16 +255,16 @@ export interface InversionCard extends Card {
   inverted: boolean;
   prior: AnyPrior | null; // as run: the free layering's bounds found from the curves
   sampling: Sampling | null;
-  acceptance: number[];
+  acceptance_rates: number[];
   /** When the data chose the layers: each move's acceptance (%) and relative step (%), the
    * chains' medians, and the exchanges between tempered copies (%). */
   moves?: Record<string, number>;
   move_steps?: Record<string, number>;
   exchanges?: number | null;
-  samples_per_chain: number;
+  chain_sample_count: number;
   convergence: Convergence[];
   fits: ModelFit[];
-  at_bounds: BoundShare[];
+  bound_shares: BoundShare[];
   profile: ShearVelocityProfile | null;
   curve: FitCurve | null;
   figures: FigureName[];
@@ -292,9 +292,9 @@ export interface Chains {
 
 export interface SoilColumn {
   soils: string[];
-  thicknesses_m: number[];
-  ns: number[];
-  water_table_m: number;
+  thicknesses: number[];
+  coordination_numbers: number[];
+  water_table_depth: number;
 }
 
 export interface PetroCard extends Card {
