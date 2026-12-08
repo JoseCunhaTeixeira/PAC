@@ -12,10 +12,10 @@ from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
 
 from masw.presets import preset
-from sigpipe.objects.profile import ProcessingMode
+from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.files import Save
-from sigpipe.pipelines.steps.processing import Shift
+from sigpipe.pipelines.steps.records import Shift
 
 SAMPLING = 1_000.0  # Hz
 N_RECEIVERS = 12

@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from masw.io.paths import INPUT_DIR
-from sigpipe.objects.profile_folder import profile_folder, read_profile
+from sigpipe.io.profile_folder import profile_folder, read_profile
 
 type PositionXZ = tuple[float, float]
 

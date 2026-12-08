@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from masw.io.paths import PROJECT_ROOT
 from masw.io.private import is_private, make_private, write_private
-from sigpipe.text import read_hand_written
+from sigpipe.io.text import read_hand_written
 
 logger = logging.getLogger(__name__)
 

@@ -7,15 +7,15 @@ from masw.api.jobs import Job, job_manager
 from masw.api.routers.dispersion_images import nan_to_none, rounded
 from masw.io import inversion as io
 from masw.models.inversion import InversionRunConfig
-from sigpipe.objects.dispersion import WaveType
-from sigpipe.objects.inversion import (
+from sigpipe.objects.dispersion.dispersion import WaveType
+from sigpipe.objects.dispersion.sections import ComparisonGrids
+from sigpipe.objects.inversion.inversion import (
     HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
     FixedLayers,
     FreeLayers,
     LayerPrior,
     Sampling,
 )
-from sigpipe.objects.products import ComparisonGrids
 
 logger = logging.getLogger(__name__)
 

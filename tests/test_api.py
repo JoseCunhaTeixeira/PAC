@@ -21,20 +21,20 @@ from masw.bookkeeping.locks import run_lock
 from masw.bookkeeping.origin import hand_modes
 from masw.io.paths import output_folder
 from masw.presets import preset
-from sigpipe.objects.inversion import FixedLayers, FreeLayers, LayerPrior, Sampling
-from sigpipe.objects.picking import LineRules, Picking
-from sigpipe.objects.profile import ProcessingMode
-from sigpipe.pipelines.line.folder import IMAGE_FILE
-from sigpipe.pipelines.line.inversion import RESULT_FILE
-from sigpipe.pipelines.line.picking import CURVES_FILE, anchor_curves, label_run, mode_curves
-from sigpipe.pipelines.line.processing import LineProcessing
-from sigpipe.pipelines.line.stopping import REPLACED_FOLDER
-from sigpipe.pipelines.steps.imaging import (
+from sigpipe.algorithms.dispersion.picking.line import mode_curves
+from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, load_image
+from sigpipe.applications.line.inversion import RESULT_FILE
+from sigpipe.applications.line.picking import CURVES_FILE, anchor_curves, label_run
+from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.objects.dispersion.picking import LineRules, Picking
+from sigpipe.objects.inversion.inversion import FixedLayers, FreeLayers, LayerPrior, Sampling
+from sigpipe.pipelines.steps.dispersion import (
     DispersionPhaseShift,
     StackImagesLinear,
     StackImagesRoot,
 )
-from sigpipe.pipelines.steps.processing import (
+from sigpipe.pipelines.steps.records import (
     FilterIIR,
     Mute,
     SelectionFK,
@@ -495,7 +495,7 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
 
     auto = client.post(f"/dispersion_images/{folder}/5.5/pick/auto").json()
 
-    # Its mode 0 replaced by the line's modes (sigpipe.pipelines.line.picking: the run's windows
+    # Its mode 0 replaced by the line's modes (sigpipe.applications.line.picking: the run's windows
     # labelled together, the curves a person picked their anchors, but the window's own mode 0 asked
     # again), its mode 1 a person picked kept; the window said picked automatically.
     window = output_folder(folder) / "xmid_5.50"
@@ -505,7 +505,7 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     labels = label_run(folders, LineRules(), anchors)
     expected = next(
         curve
-        for curve in mode_curves(window, labels[window.name], Picking().wavelength_step)
+        for curve in mode_curves(load_image(window), labels[window.name], Picking().wavelength_step)
         if curve.mode == 0
     )
     mode_0, mode_1 = auto["curves"]
@@ -738,7 +738,7 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     assert comparison["positions"] == [2.5, 5.5]
 
 
-# Stopping: at once, what finished kept, nothing half-written (sigpipe.pipelines.line.stopping).
+# Stopping: at once, what finished kept, nothing half-written (sigpipe.running.stopping).
 
 
 def _once(check: Callable[[dict[str, Any]], bool], job: dict[str, Any]) -> dict[str, Any]:

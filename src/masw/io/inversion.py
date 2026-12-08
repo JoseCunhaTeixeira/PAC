@@ -1,13 +1,10 @@
 """The inversions of an output folder (a run), as PAC's pages read them: the line's section and
-comparisons as sigpipe saved them (sigpipe.pipelines.line.inversion_products)."""
+comparisons as sigpipe saved them (sigpipe.applications.line.inversion_products)."""
 
 from masw.io.quality.files import line_product
-from sigpipe.objects.products import (
-    ComparisonGrids,
-    InversionComparisons,
-    InversionSection,
-    LineSection,
-)
+from sigpipe.applications.line.inversion_products import InversionComparisons, InversionSection
+from sigpipe.objects.dispersion.sections import ComparisonGrids
+from sigpipe.objects.grounds.sections import LineSection
 
 
 def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSection:

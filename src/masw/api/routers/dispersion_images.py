@@ -10,8 +10,16 @@ from masw.bookkeeping.origin import Origin
 from masw.io import dispersion_images as io
 from masw.io.folders import get_output_folders, get_xmid_folders
 from masw.io.paths import FileUnreadable
-from sigpipe.algorithms.resolution import longest_reached_wavelength, min_resolvable_wavelength
-from sigpipe.objects.dispersion import DispersionCurve, DispersionImage, VelocityType, WaveType
+from sigpipe.algorithms.dispersion.resolution import (
+    longest_reached_wavelength,
+    min_resolvable_wavelength,
+)
+from sigpipe.objects.dispersion.dispersion import (
+    DispersionCurve,
+    DispersionImage,
+    VelocityType,
+    WaveType,
+)
 
 logger = logging.getLogger(__name__)
 

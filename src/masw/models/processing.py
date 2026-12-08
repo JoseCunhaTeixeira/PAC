@@ -1,10 +1,10 @@
 from pydantic import BaseModel, Field
 
-from sigpipe.pipelines.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing
 
 
 class ProcessingRequest(BaseModel):
-    """A profile processed by a line's processing (sigpipe.pipelines.line.processing: its mode,
+    """A profile processed by a line's processing (sigpipe.applications.line.processing: its mode,
     its windows and its steps, the one schema of PAC's forms), on `workers` processes."""
 
     profile: str

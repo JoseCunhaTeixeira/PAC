@@ -28,12 +28,12 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.objects.limits import SignalLimits
-from sigpipe.objects.report import SignalReport, report_path, reported
-from sigpipe.objects.spectra import TraceSpectra
-from sigpipe.objects.stream import Stream
-from sigpipe.pipelines.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
-from sigpipe.pipelines.line.manifest import RunManifest
+from sigpipe.applications.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.objects.measures.limits import SignalLimits
+from sigpipe.objects.measures.report import SignalReport, report_path, reported
+from sigpipe.objects.records.spectra import TraceSpectra
+from sigpipe.objects.records.stream import Stream
 
 GATHER_SAMPLES = 1_200  # the most samples a trace keeps for the wiggle plot
 

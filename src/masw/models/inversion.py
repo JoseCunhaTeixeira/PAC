@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, NonNegativeInt
 
-from sigpipe.objects.inversion import AnyPrior, Sampling
+from sigpipe.objects.inversion.inversion import AnyPrior, Sampling
 
 
 class InversionRunConfig(BaseModel):

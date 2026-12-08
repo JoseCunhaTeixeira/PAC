@@ -1,7 +1,7 @@
 """The quality of a run's petrophysical inversions: which picked curves the Silex model covers
 (its trained band and velocities, as the line's PetroComparison saved them), each window's soil
 column and the fit of the curve it gives back to the pick by band of wavelength
-(sigpipe.pipelines.line.petro, as for the seismic models), against their limits. Shown
+(sigpipe.applications.line.petro, as for the seismic models), against their limits. Shown
 along the line at each window's middle: the petrophysics strip of Visualization, and the
 selected window's card."""
 
@@ -30,15 +30,15 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.objects.dispersion import DispersionCurve
-from sigpipe.objects.limits import SoilLimits
-from sigpipe.objects.petro_model import soil_name
-from sigpipe.objects.products import PetroComparison
-from sigpipe.objects.report import ModelFit, SoilReport, report_path, reported
-from sigpipe.objects.silex import RangeGap, SilexCard
-from sigpipe.pipelines.line.folder import window_folders, xmid_of
-from sigpipe.pipelines.line.petro import MODEL_FILE, load_modeled_curve, load_petro_model
-from sigpipe.pipelines.line.products import load_product
+from sigpipe.applications.line.folder import window_folders, xmid_of
+from sigpipe.applications.line.petro import MODEL_FILE, load_modeled_curve, load_petro_model
+from sigpipe.applications.line.petro_products import PetroComparison
+from sigpipe.applications.line.products import load_product
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
+from sigpipe.objects.grounds.petro_model import soil_name
+from sigpipe.objects.inversion.silex import RangeGap, SilexCard
+from sigpipe.objects.measures.limits import SoilLimits
+from sigpipe.objects.measures.report import ModelFit, SoilReport, report_path, reported
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 BAND_NAMES = {3: ("short", "middle", "long")}

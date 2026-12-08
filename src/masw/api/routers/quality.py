@@ -18,11 +18,11 @@ from masw.io.quality.records import RecordCard, RecordGather
 from masw.io.quality.runs import ProfileRuns, RunCard
 from masw.io.quality.sources import WindowSources
 from masw.io.quality.view import Card, Overview
-from sigpipe.algorithms.sections.velocity import DEFAULT_MODEL
-from sigpipe.objects.chains import Chains
-from sigpipe.objects.inversion import ModelName
-from sigpipe.objects.selection import Selection
-from sigpipe.objects.spectra import TraceSpectra
+from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
+from sigpipe.objects.inversion.chains import Chains
+from sigpipe.objects.inversion.inversion import ModelName
+from sigpipe.objects.records.selection import Selection
+from sigpipe.objects.records.spectra import TraceSpectra
 
 router = APIRouter(tags=["quality"])
 

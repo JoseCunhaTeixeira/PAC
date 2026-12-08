@@ -1,9 +1,9 @@
 """Seismic inversions of a run's positions, as PAC's inversion job does them: sigpipe's inversion
-of each position (invert_line, sigpipe.pipelines.line.inversion: every position's chains share
+of each position (invert_line, sigpipe.applications.line.inversion: every position's chains share
 the job's workers, each on whichever is free, the costliest first; a window's files replace its
 own only once it succeeded), with what is PAC's around it: its config and outcome files, the run
 held while the job writes it, each window's history, and, stopped or not, the line saved again
-with its figures (sigpipe's save_line). Stoppable: see sigpipe.pipelines.line.stopping."""
+with its figures (sigpipe's save_line). Stoppable: see sigpipe.running.stopping."""
 
 import json
 import logging
@@ -20,10 +20,10 @@ from masw.io.dispersion_images import xmid_folder
 from masw.io.paths import output_folder
 from masw.models.inversion import InversionRunConfig
 from masw.runners.computing import WindowError
-from sigpipe.algorithms.tasks import Stopped
-from sigpipe.pipelines.line.inversion import invert_line
-from sigpipe.pipelines.line.manifest import InversionOutcome
-from sigpipe.pipelines.line.products import save_line, save_line_figures
+from sigpipe.applications.line.inversion import invert_line
+from sigpipe.applications.line.manifest import InversionOutcome
+from sigpipe.applications.line.products import save_line, save_line_figures
+from sigpipe.running.tasks import Stopped
 
 logger = logging.getLogger(__name__)
 

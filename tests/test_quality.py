@@ -31,9 +31,11 @@ from masw.models.inversion import InversionRunConfig
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.inversion import run_inversion
 from masw.runners.petro_inversion import run_petro_inversion
-from sigpipe.algorithms.imaging.spectra import stream_spectra
-from sigpipe.algorithms.inversion.petro.catalog import range_gaps
-from sigpipe.algorithms.inversion.seismic.chains import chain_series, inversion_chains
+from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
+from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
+from sigpipe.algorithms.grounds.sections.velocity import line_section, velocity_grid
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import range_gaps
+from sigpipe.algorithms.inversion.dispersion.seismic.chains import chain_series, inversion_chains
 from sigpipe.algorithms.measures.curve import measure_curve
 from sigpipe.algorithms.measures.image import coherent_columns, measure_image
 from sigpipe.algorithms.measures.model import measure_inversion, measure_model
@@ -41,14 +43,28 @@ from sigpipe.algorithms.measures.pick import measure_pick
 from sigpipe.algorithms.measures.signal import line_reach, measure_signal, selection_measures
 from sigpipe.algorithms.measures.soil import measure_petro, measure_soil
 from sigpipe.algorithms.measures.traces import trace_snrs
-from sigpipe.algorithms.sections.comparison import grids_of
-from sigpipe.algorithms.sections.petro import petro_grid, rock_physics_grid
-from sigpipe.algorithms.sections.velocity import line_section, velocity_grid
-from sigpipe.algorithms.tasks import Stopped
-from sigpipe.objects.dispersion import DispersionCurve, DispersionCurves, pseudo_section
-from sigpipe.objects.limits import SignalLimits
-from sigpipe.objects.products import PetroComparison, PseudoSections
-from sigpipe.objects.report import (
+from sigpipe.algorithms.records.spectra import stream_spectra
+from sigpipe.applications.line.folder import IMAGE_FILE, SPECTRA_FILE, STREAM_FILE, load_image
+from sigpipe.applications.line.inversion import CHAINS_FILE, RESULT_FILE, load_result
+from sigpipe.applications.line.inversion_products import (
+    comparison_grids,
+    inversion_comparisons,
+    inversion_section,
+)
+from sigpipe.applications.line.petro_products import (
+    PetroComparison,
+    petro_comparison,
+    petro_models,
+    petro_sections,
+)
+from sigpipe.applications.line.petro_products import comparison_grids as petro_comparison_grids
+from sigpipe.applications.line.picking import CURVES_FILE, load_curves, save_curves
+from sigpipe.applications.line.picking_products import PseudoSections, pseudo_sections
+from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
+from sigpipe.objects.measures.limits import SignalLimits
+from sigpipe.objects.measures.report import (
     CurveReport,
     ImageReport,
     Measure,
@@ -57,22 +73,9 @@ from sigpipe.objects.report import (
     report_path,
     reported,
 )
-from sigpipe.pipelines.line.folder import IMAGE_FILE, SPECTRA_FILE, STREAM_FILE, load_image
-from sigpipe.pipelines.line.inversion import CHAINS_FILE, RESULT_FILE, load_result
-from sigpipe.pipelines.line.inversion_products import (
-    comparison_grids,
-    inversion_comparisons,
-    inversion_section,
-)
-from sigpipe.pipelines.line.petro_products import comparison_grids as petro_comparison_grids
-from sigpipe.pipelines.line.petro_products import petro_comparison, petro_models, petro_sections
-from sigpipe.pipelines.line.picking import CURVES_FILE, load_curves, save_curves
-from sigpipe.pipelines.line.picking_products import pseudo_sections
-from sigpipe.pipelines.line.processing import LineProcessing
-from sigpipe.pipelines.line.products import PRODUCTS, load_product, save_line, unsaved
 from sigpipe.pipelines.pipeline import Pipeline
-from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
-from sigpipe.pipelines.steps.processing import (
+from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
+from sigpipe.pipelines.steps.records import (
     FilterIIR,
     Mute,
     SelectionFK,
@@ -80,6 +83,7 @@ from sigpipe.pipelines.steps.processing import (
     WhitenOnebit,
     WhitenOnebitApodized,
 )
+from sigpipe.running.tasks import Stopped
 
 from .synthetic import processing
 

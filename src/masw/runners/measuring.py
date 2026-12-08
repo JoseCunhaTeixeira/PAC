@@ -9,10 +9,10 @@ from masw.io.paths import INPUT_DIR, FileUnreadable
 from masw.io.quality.files import folder_path
 from masw.io.quality.petro import model_of
 from masw.runners.computing import WindowError
-from sigpipe.objects.profile_folder import profile_folder
-from sigpipe.pipelines.line.folder import MANIFEST_FILE
-from sigpipe.pipelines.line.manifest import RunManifest
-from sigpipe.pipelines.line.measuring import measure_run
+from sigpipe.applications.line.folder import MANIFEST_FILE
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.measuring import measure_run
+from sigpipe.io.profile_folder import profile_folder
 
 
 def run_measuring(folder: str) -> list[WindowError]:

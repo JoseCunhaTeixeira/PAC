@@ -21,9 +21,9 @@ from masw.io.quality.files import (
     shot_distances,
 )
 from masw.io.quality.view import Sentence, number, plural, span
-from sigpipe.objects.window import Window
-from sigpipe.pipelines.line.folder import window_folders
-from sigpipe.pipelines.line.manifest import RunManifest
+from sigpipe.applications.line.folder import window_folders
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.objects.acquisition.window import Window
 
 # How a window uses a shot: stacks it (with all its receivers, or with some left out), or not,
 # and why.

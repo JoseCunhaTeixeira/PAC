@@ -19,9 +19,9 @@ from masw.bookkeeping.origin import (
     mark_edited,
     pick_origin,
 )
-from sigpipe.objects.acquisition import UNKNOWN_ACQUISITION
-from sigpipe.objects.dispersion import DispersionCurve, DispersionCurves
-from sigpipe.pipelines.line.picking import CURVES_FILE, load_curves
+from sigpipe.applications.line.picking import CURVES_FILE, load_curves
+from sigpipe.objects.acquisition.acquisition import UNKNOWN_ACQUISITION
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
 
 
 def _origin(window: Path, mode: int, picked_at: datetime | None = None) -> Origin:

@@ -37,7 +37,7 @@ from masw.api.routers import (
 )
 from masw.io.quality.files import NeedsMeasuring
 from masw.logging_config import setup_logging
-from sigpipe.workers import one_thread_each
+from sigpipe.running.workers import one_thread_each
 
 logger = logging.getLogger(__name__)
 # How long PAC waits at shutdown for its conversations to end (their transcripts saved), in all.

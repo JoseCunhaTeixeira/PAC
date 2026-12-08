@@ -16,9 +16,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from sigpipe.objects.dispersion import DispersionCurve, WaveType, mode_name
+from sigpipe.applications.line.picking import load_curves
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, WaveType, mode_name
 from sigpipe.objects.model import write_atomic
-from sigpipe.pipelines.line.picking import load_curves
 
 EDITS_FILE = "picks_edited.json"
 AUTO_FILE = "picks_auto.json"

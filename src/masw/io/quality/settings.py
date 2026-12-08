@@ -6,15 +6,15 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from masw.io.quality.view import number, span
-from sigpipe.objects.window import Windowing
+from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.step import Step
-from sigpipe.pipelines.steps.imaging import (
+from sigpipe.pipelines.steps.dispersion import (
     DispersionPhaseShift,
     StackImagesLinear,
     StackImagesRoot,
 )
-from sigpipe.pipelines.steps.processing import (
+from sigpipe.pipelines.steps.records import (
     FilterIIR,
     Mute,
     NormalizeOnebit,

@@ -14,8 +14,8 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import TextIO
 
-from sigpipe.locking import lock_file, unlock_file
-from sigpipe.pipelines.line.folder import RunError
+from sigpipe.applications.line.folder import RunError
+from sigpipe.running.locking import lock_file, unlock_file
 
 RUN_LOCK = ".run.lock"
 # How often a writer waiting for the run tries again.

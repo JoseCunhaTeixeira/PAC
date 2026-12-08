@@ -18,7 +18,7 @@ from masw.bookkeeping.history import (
     record_change,
     redone,
 )
-from sigpipe.pipelines.line.stopping import REPLACED_FOLDER
+from sigpipe.applications.line.folder import REPLACED_FOLDER
 
 
 def _run(tmp_path: Path) -> Path:
@@ -123,7 +123,7 @@ def test_picks_changed_by_hand_erase_what_was_made_of_the_old_ones(tmp_path: Pat
     assert {path.name for path in _replaced(window, "petro_inversion").iterdir()} == {
         "PetroInversion_Model_0000.json"
     }
-    # The line's files left to whoever saves the line again (pipelines.line.products: its products
+    # The line's files left to whoever saves the line again (applications.line.products: its products
     # record what they were made of); the run's configuration kept.
     assert (run / "SeismicInversion_VelocitySection_0000.png").exists()
     assert (run / "seismic_inversion_config.json").exists()

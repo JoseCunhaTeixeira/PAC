@@ -20,23 +20,23 @@ from masw.bookkeeping.origin import (
 from masw.io.folders import get_xmid_folders
 from masw.io.paths import FileUnreadable, output_folder
 from masw.io.quality.files import line_product
-from sigpipe.algorithms.picking.box import pick_box as box
-from sigpipe.algorithms.picking.lasso import pick_lasso as lasso
-from sigpipe.objects.dispersion import DispersionCurve, DispersionImage, PseudoSection, WaveType
-from sigpipe.objects.picking import LineRules, Picking
-from sigpipe.objects.products import PseudoSections
-from sigpipe.pipelines.line.folder import IMAGE_FILE, load_image
-from sigpipe.pipelines.line.picking import (
+from sigpipe.algorithms.dispersion.picking.box import pick_box as box
+from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
+from sigpipe.algorithms.dispersion.picking.line import mode_curves
+from sigpipe.applications.line.folder import IMAGE_FILE, load_image, set_aside
+from sigpipe.applications.line.picking import (
     anchor_curves,
     label_run,
     labels_said,
     load_curves,
-    mode_curves,
     remove_pick,
     save_modes,
     save_pick,
 )
-from sigpipe.pipelines.line.stopping import set_aside
+from sigpipe.applications.line.picking_products import PseudoSections
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage, WaveType
+from sigpipe.objects.dispersion.picking import LineRules, Picking
+from sigpipe.objects.dispersion.sections import PseudoSection
 
 
 def xmid_folder(folder: str, xmid: float) -> Path:
@@ -203,7 +203,7 @@ class NoCurveFound(ValueError):
 
 def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
     """The window's modes picked automatically, as PACo picks them: the run's windows labelled
-    together (sigpipe.pipelines.line.picking: mode 0, mode 1, mode 2 where the images hold them,
+    together (sigpipe.applications.line.picking: mode 0, mode 1, mode 2 where the images hold them,
     read from the neighbouring images too), the curves a person picked in the others the labels'
     anchors. The window's mode 0 is replaced when the labels give it one (the user asked it); its
     other curves a person picked stay as they are; each automatic curve's mode marked picked
@@ -223,7 +223,7 @@ def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
     # The window's own mode 0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
     labels = label_run(folders, LineRules(), anchors)
-    curves = mode_curves(window, labels[window.name], Picking().wavelength_step)
+    curves = mode_curves(load_image(window), labels[window.name], Picking().wavelength_step)
     if not curves:
         raise NoCurveFound(f"The automatic picking found no mode at xmid {xmid:g} m.")
     if any(curve.mode == 0 for curve in curves):

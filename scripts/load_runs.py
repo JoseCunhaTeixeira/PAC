@@ -16,11 +16,11 @@ from functools import partial
 from pathlib import Path
 
 from masw.bookkeeping.history import read_changes
-from sigpipe.pipelines.line.folder import IMAGE_FILE, MANIFEST_FILE, load_image, window_folders
-from sigpipe.pipelines.line.inversion import load_result
-from sigpipe.pipelines.line.manifest import RunManifest
-from sigpipe.pipelines.line.petro import load_modeled_curve, load_petro_model, load_rock_physics
-from sigpipe.pipelines.line.picking import load_curves
+from sigpipe.applications.line.folder import IMAGE_FILE, MANIFEST_FILE, load_image, window_folders
+from sigpipe.applications.line.inversion import load_result
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.petro import load_modeled_curve, load_petro_model, load_rock_physics
+from sigpipe.applications.line.picking import load_curves
 
 
 def _window_loaders(folder: Path) -> list[Callable[[], object]]:

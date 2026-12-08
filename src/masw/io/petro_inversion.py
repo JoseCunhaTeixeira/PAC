@@ -1,17 +1,13 @@
 """The petrophysical inversions of an output folder (a run), as PAC's pages read them: the Silex
 models sigpipe bundles, and the line's sections and comparison as sigpipe saved them
-(sigpipe.pipelines.line.petro_products)."""
+(sigpipe.applications.line.petro_products)."""
 
 from masw.io.quality.files import line_product
-from sigpipe.algorithms.inversion.petro.catalog import list_bundled_silex_models
-from sigpipe.objects.petro_model import PetroGrid
-from sigpipe.objects.products import (
-    ComparisonGrids,
-    PetroComparison,
-    PetroSections,
-    RockPhysicsGrid,
-    RockPhysicsQuantity,
-)
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import list_bundled_silex_models
+from sigpipe.applications.line.petro_products import PetroComparison, PetroSections
+from sigpipe.objects.dispersion.sections import ComparisonGrids
+from sigpipe.objects.grounds.petro_model import PetroGrid
+from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
 
 # What a section says with fewer than two windows holding a soil column.
 TOO_FEW = "Needs 2 windows with a soil column."

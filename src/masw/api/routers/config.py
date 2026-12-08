@@ -12,12 +12,12 @@ from pydantic_core import to_jsonable_python
 from masw.io.paths import INPUT_DIR
 from masw.models.processing import ProcessingRequest
 from masw.presets import preset
-from sigpipe.objects.profile import ProcessingMode
-from sigpipe.objects.profile_folder import ProfileError, profile_folder, read_profile
-from sigpipe.pipelines.line.processing import LineError, LineProcessing, check_line
+from sigpipe.applications.line.processing import LineError, LineProcessing, check_line
+from sigpipe.io.profile_folder import ProfileError, profile_folder, read_profile
+from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.pipelines.step import Step
-from sigpipe.pipelines.steps.imaging import StackImagesLinear, StackImagesRoot
-from sigpipe.pipelines.steps.processing import (
+from sigpipe.pipelines.steps.dispersion import StackImagesLinear, StackImagesRoot
+from sigpipe.pipelines.steps.records import (
     FilterIIR,
     Mute,
     NormalizeOnebit,

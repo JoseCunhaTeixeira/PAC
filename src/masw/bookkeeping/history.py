@@ -23,13 +23,11 @@ from pydantic import Field, ValidationError
 
 from masw.bookkeeping.locks import RunBusy, writing
 from masw.io.paths import FileUnreadable
-from sigpipe.locking import lock_file, unlock_file
+from sigpipe.applications.line.folder import STAGE_FILES, LineProduct, Stage, replaced_folder
+from sigpipe.applications.line.inversion import load_result
+from sigpipe.applications.line.products import save_line, save_line_figures
 from sigpipe.objects.model import Model
-from sigpipe.objects.products import LineProduct, Stage
-from sigpipe.pipelines.line.folder import STAGE_FILES
-from sigpipe.pipelines.line.inversion import load_result
-from sigpipe.pipelines.line.products import save_line, save_line_figures
-from sigpipe.pipelines.line.stopping import replaced_folder
+from sigpipe.running.locking import lock_file, unlock_file
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +86,7 @@ def forget(window: Path, stage: Stage, *, results: bool = True, into: Path | Non
     (attempts/<n>_<stage>/) and with `results` the results at the top of its folder
     (STAGE_FILES) set aside in its replaced/<time>_<stage>/ (`into`: the folder a change set
     aside what it replaced in already). The line's products made of them are no longer current
-    (sigpipe.pipelines.line.products saves them again)."""
+    (sigpipe.applications.line.products saves them again)."""
     archives = window / ATTEMPTS_FOLDER
     aside = into if into is not None else replaced_folder(window, stage)
     attempt = re.compile(rf"\d+_{stage}")

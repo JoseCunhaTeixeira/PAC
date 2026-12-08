@@ -39,8 +39,16 @@ from masw.io.quality.view import (
     warnings,
     worst,
 )
-from sigpipe.objects.dispersion import DispersionCurve, mode_name
-from sigpipe.objects.report import (
+from sigpipe.applications.line.folder import (
+    IMAGE_FILE,
+    STREAM_FILE,
+    load_selection,
+    window_folders,
+    xmid_of,
+)
+from sigpipe.applications.line.picking import CURVES_FILE, load_curves
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, mode_name
+from sigpipe.objects.measures.report import (
     CurveReport,
     ImageReport,
     Measure,
@@ -48,17 +56,9 @@ from sigpipe.objects.report import (
     report_path,
     reported,
 )
-from sigpipe.objects.selection import Selection
-from sigpipe.objects.spectra import TraceSpectra
-from sigpipe.objects.stream import Stream
-from sigpipe.pipelines.line.folder import (
-    IMAGE_FILE,
-    STREAM_FILE,
-    load_selection,
-    window_folders,
-    xmid_of,
-)
-from sigpipe.pipelines.line.picking import CURVES_FILE, load_curves
+from sigpipe.objects.records.selection import Selection
+from sigpipe.objects.records.spectra import TraceSpectra
+from sigpipe.objects.records.stream import Stream
 
 # A mode's label the images leave open: the next best labelling of the line costs less than this
 # more (about one point's disagreement with a neighbour).

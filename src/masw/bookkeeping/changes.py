@@ -11,13 +11,13 @@ from typing import Any
 
 from masw.bookkeeping.history import Change, record_change
 from sigpipe.algorithms.measures.model import informed_depth
-from sigpipe.objects.dispersion import DispersionCurve
-from sigpipe.objects.inversion import AnyPrior, Sampling
-from sigpipe.objects.petro_model import soil_name
-from sigpipe.objects.products import Stage
-from sigpipe.objects.report import ModelReport, SoilReport, report_path, reported
-from sigpipe.pipelines.line.inversion import RESULT_FILE
-from sigpipe.pipelines.line.petro import MODEL_FILE, load_petro_model
+from sigpipe.applications.line.folder import Stage
+from sigpipe.applications.line.inversion import RESULT_FILE
+from sigpipe.applications.line.petro import MODEL_FILE, load_petro_model
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
+from sigpipe.objects.grounds.petro_model import soil_name
+from sigpipe.objects.inversion.inversion import AnyPrior, Sampling
+from sigpipe.objects.measures.report import ModelReport, SoilReport, report_path, reported
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:

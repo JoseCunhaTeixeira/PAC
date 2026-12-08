@@ -3,8 +3,8 @@ file a mode (active.yaml, passive.yaml, passive-active.yaml) beside this module.
 
 from pathlib import Path
 
-from sigpipe.objects.profile import ProcessingMode
-from sigpipe.pipelines.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.objects.acquisition.profile import ProcessingMode
 
 
 def preset(mode: ProcessingMode) -> LineProcessing:

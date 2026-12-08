@@ -8,8 +8,8 @@ from obspy import read
 from pydantic import BaseModel
 
 from masw.io.paths import INPUT_DIR
-from sigpipe.algorithms.imaging.spectra import trace_spectra
-from sigpipe.objects.profile_folder import ProfileError, profile_folder
+from sigpipe.algorithms.records.spectra import trace_spectra
+from sigpipe.io.profile_folder import ProfileError, profile_folder
 
 logger = logging.getLogger(__name__)
 

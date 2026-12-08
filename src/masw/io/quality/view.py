@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from sigpipe.objects.report import Measure
+from sigpipe.objects.measures.report import Measure
 
 # A unit's state, read from its measures against their limits (sigpipe's): within them (pass),
 # beyond one (note), failed or left out (fail), without a result (none).

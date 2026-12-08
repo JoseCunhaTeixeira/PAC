@@ -3,7 +3,7 @@
 import pytest
 
 from masw.presets import preset
-from sigpipe.objects.profile import ProcessingMode
+from sigpipe.objects.acquisition.profile import ProcessingMode
 
 
 @pytest.mark.parametrize("mode", list(ProcessingMode))

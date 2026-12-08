@@ -4,9 +4,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from masw.io.paths import INPUT_DIR
-from sigpipe.algorithms.windowing import build_windows
-from sigpipe.objects.profile_folder import ProfileError, profile_folder, read_profile
-from sigpipe.objects.window import Windowing
+from sigpipe.algorithms.acquisition.windowing import build_windows
+from sigpipe.io.profile_folder import ProfileError, profile_folder, read_profile
+from sigpipe.objects.acquisition.window import Windowing
 
 logger = logging.getLogger(__name__)
 

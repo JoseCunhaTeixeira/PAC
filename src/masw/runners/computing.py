@@ -1,6 +1,6 @@
 """A profile processed, as PAC's run job does it: sigpipe's line runner
-(sigpipe.pipelines.line.runner), and its failed windows as the job's errors, each with its
-traceback. Stoppable: see sigpipe.pipelines.line.stopping."""
+(sigpipe.applications.line.runner), and its failed windows as the job's errors, each with its
+traceback. Stoppable: see sigpipe.running.stopping."""
 
 import logging
 import threading
@@ -10,9 +10,9 @@ from pathlib import Path
 
 from masw.io.paths import INPUT_DIR, OUTPUT_DIR, PACKAGES
 from masw.models.processing import ProcessingRequest
-from sigpipe.objects.profile_folder import profile_folder, read_profile
-from sigpipe.pipelines.line.manifest import WindowOutcome
-from sigpipe.pipelines.line.runner import run_line
+from sigpipe.applications.line.manifest import WindowOutcome
+from sigpipe.applications.line.runner import run_line
+from sigpipe.io.profile_folder import profile_folder, read_profile
 
 logger = logging.getLogger(__name__)
 

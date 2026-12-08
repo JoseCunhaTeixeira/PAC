@@ -8,7 +8,7 @@ from masw.api.routers.dispersion_images import nan_to_none
 from masw.api.routers.inversion import PseudoSectionComparisonOut, comparison_out
 from masw.io import petro_inversion as io
 from masw.models.petro_inversion import PetroInversionRunConfig
-from sigpipe.objects.products import RockPhysicsQuantity
+from sigpipe.objects.grounds.sections import RockPhysicsQuantity
 
 logger = logging.getLogger(__name__)
 

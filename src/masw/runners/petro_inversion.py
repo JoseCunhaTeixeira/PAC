@@ -14,10 +14,10 @@ from masw.io.paths import output_folder
 from masw.io.quality.petro import CONFIG_FILE
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.computing import WindowError
-from sigpipe.algorithms.tasks import Stopped
-from sigpipe.pipelines.line.manifest import PetroOutcome
-from sigpipe.pipelines.line.petro import invert_line_petro
-from sigpipe.pipelines.line.products import save_line, save_line_figures
+from sigpipe.applications.line.manifest import PetroOutcome
+from sigpipe.applications.line.petro import invert_line_petro
+from sigpipe.applications.line.products import save_line, save_line_figures
+from sigpipe.running.tasks import Stopped
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def run_petro_inversion(
     on_progress: ProgressCallback | None = None,
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
-    """sigpipe's petrophysical inversion of the selected positions (sigpipe.pipelines.line.petro), with
+    """sigpipe's petrophysical inversion of the selected positions (sigpipe.applications.line.petro), with
     PAC's config and outcome files. Stopped once `stop` is set: the positions that finished
     kept, the others as they were. Stopped or not, the line saved again with its figures
     (sigpipe's save_line, with the job's model): the soil sections over every window holding a
