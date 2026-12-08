@@ -48,7 +48,6 @@ from sigpipe.dataio.inversion.window import (
     series_order,
     series_priors,
 )
-from sigpipe.dataio.run import window_folders, xmid_of
 from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.objects.dispersion import DispersionCurve, VelocityType, WaveType
 from sigpipe.objects.inversion import (
@@ -63,6 +62,7 @@ from sigpipe.objects.inversion import (
 )
 from sigpipe.objects.limits import ModelLimits
 from sigpipe.objects.report import BoundShare, InversionMeasures, ModelFit, ModelReport
+from sigpipe.pipelines.line.folder import window_folders, xmid_of
 
 logger = logging.getLogger(__name__)
 

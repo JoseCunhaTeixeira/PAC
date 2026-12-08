@@ -88,7 +88,7 @@ export function RunPanel({
     onDoneRef.current = onDone;
   }, [onDone]);
   const kind = KIND_OF[runUrl];
-  const mode = (config as { mode?: unknown } | null)?.mode;
+  const mode = (config as { processing?: { mode?: unknown } } | null)?.processing?.mode;
   // What the page runs on: a computing page's profile, an inversion page's run.
   const target = (config as { profile?: unknown; folder?: unknown } | null)?.profile ?? (config as { folder?: unknown } | null)?.folder;
   // The last job this page started, kept for this tab: found again with its result.

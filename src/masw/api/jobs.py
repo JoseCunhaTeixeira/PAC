@@ -16,8 +16,8 @@ from masw.runners.computing import WindowError, run_compute
 from masw.runners.inversion import run_inversion
 from masw.runners.measuring import run_measuring
 from masw.runners.petro_inversion import run_petro_inversion
-from sigpipe.dataio.run import RunManifest
-from sigpipe.runs import Stopped
+from sigpipe.algorithms.tasks import Stopped
+from sigpipe.pipelines.line.manifest import RunManifest
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ class Job(BaseModel):
 
 class JobManager:
     """PAC's jobs, one at a time in a background thread: each can be stopped (see
-    sigpipe.runs.stopping), a job not started yet cancelled outright."""
+    sigpipe.pipelines.line.stopping), a job not started yet cancelled outright."""
 
     def __init__(self) -> None:
         self._executor = ThreadPoolExecutor(max_workers=1)
@@ -59,7 +59,7 @@ class JobManager:
         self._futures: dict[str, Future[list[WindowError]]] = {}
 
     def submit(self, request: ProcessingRequest) -> Job:
-        job = self._new_job("processing", request.profile, request.mode.value)
+        job = self._new_job("processing", request.profile, request.processing.mode.value)
         stop = self._stops[job.id]
 
         def work() -> list[WindowError]:

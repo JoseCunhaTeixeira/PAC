@@ -1,6 +1,6 @@
-"""A profile processed, as PAC's run job does it: sigpipe's run (sigpipe.runs), and its
-failed windows as the job's errors, each with its traceback. Stoppable: see
-sigpipe.runs.stopping."""
+"""A profile processed, as PAC's run job does it: sigpipe's line runner
+(sigpipe.pipelines.line.runner), and its failed windows as the job's errors, each with its
+traceback. Stoppable: see sigpipe.pipelines.line.stopping."""
 
 import logging
 import threading
@@ -10,14 +10,11 @@ from pathlib import Path
 
 from masw.io.paths import OUTPUT_DIR, PACKAGES, workspace
 from masw.models.processing import ProcessingRequest
-from sigpipe.dataio.run import WindowOutcome
-from sigpipe.objects.dispersion import WaveType
-from sigpipe.runs import run_processing
+from sigpipe.dataio.profile import load_profile
+from sigpipe.pipelines.line.manifest import WindowOutcome
+from sigpipe.pipelines.line.runner import run_line
 
 logger = logging.getLogger(__name__)
-
-# The waves PAC's lines are of, its images' and curves': Rayleigh waves.
-WAVE_TYPE: WaveType = "rayleigh"
 
 ProgressCallback = Callable[[int, int, "WindowError | None"], None]
 
@@ -39,16 +36,18 @@ def run_compute(
     `stop` is set (with the run's manifest when windows had finished, which it keeps)."""
     logger.info(
         "Starting %s processing of %s, %d workers",
-        request.mode.value,
+        request.processing.mode.value,
         request.profile,
         request.workers,
     )
-    manifest = run_processing(
-        request.profile,
-        request.mode,
-        request.overrides,
-        workspace(request.workers),
-        wave_type=WAVE_TYPE,
+    folders = workspace(request.workers)
+    profile = load_profile(request.profile, folders)
+    manifest = run_line(
+        request.processing,
+        profile,
+        folders.input_dir / profile.name,
+        folders.output_dir / profile.name,
+        workers=folders.workers,
         on_progress=None
         if on_progress is None
         else lambda done, total: on_progress(done, total, None),

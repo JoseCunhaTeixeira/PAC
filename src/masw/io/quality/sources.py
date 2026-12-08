@@ -16,14 +16,14 @@ from masw.io.quality.files import (
     Line,
     folder_path,
     line_geometry,
-    preset_stage,
     read_manifest,
     read_window,
     shot_distances,
 )
 from masw.io.quality.view import Sentence, number, plural, span
-from sigpipe.dataio.run import RunManifest, window_folders
 from sigpipe.objects.window import Window
+from sigpipe.pipelines.line.folder import window_folders
+from sigpipe.pipelines.line.manifest import RunManifest
 
 # How a window uses a shot: stacks it (with all its receivers, or with some left out), or not,
 # and why.
@@ -92,7 +92,7 @@ def _shots(
     first: float,
     last: float,
 ) -> tuple[Shot, ...]:
-    near, farthest = shot_distances(preset_stage(manifest, "windowing"))
+    near, farthest = shot_distances(manifest.processing.windowing)
     far = math.inf if farthest is None else farthest
     stacked = {name: index for index, name in enumerate(window.records)}
     width = len(window.receiver_indices)
@@ -179,7 +179,7 @@ def _sentences(
             Sentence(mark="info", text="On a passive line, every record serves every window."),
         )
     used = [shot for shot in shots if shot.use in ("used", "part")]
-    what = "correlation gathers" if manifest.preset.mode == "passive-active" else "images"
+    what = "correlation gathers" if manifest.processing.mode == "passive-active" else "images"
     said: list[Sentence] = []
     if used:
         distances = [abs(shot.x - window.xmid) for shot in used]
@@ -206,7 +206,7 @@ def _sentences(
                 f"{len(window.receiver_indices)} receivers: their bad traces left out.",
             )
         )
-    near, far = shot_distances(preset_stage(manifest, "windowing"))
+    near, far = shot_distances(manifest.processing.windowing)
     reasons = {
         "far": f"farther than {number(far, 4)} m" if far is not None else "too far",
         "near": f"within {number(near, 4)} m",

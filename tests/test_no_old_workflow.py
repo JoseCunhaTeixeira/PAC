@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 from masw.api.main import app
 from masw.io.paths import OUTPUT_DIR
 
+from .synthetic import processing
+
 client = TestClient(app)
 SOURCE = Path(__file__).parents[1] / "src" / "masw"
 FRONTEND = Path(__file__).parents[1] / "frontend" / "src"
@@ -74,8 +76,7 @@ def _wait(job: dict[str, Any]) -> dict[str, Any]:
 def test_a_run_the_old_agent_made_opens() -> None:
     request = {
         "profile": "shots",
-        "mode": "active",
-        "overrides": {"windowing": {"length": 6, "step": 3}},
+        "processing": processing("active", length=6, step=3),
     }
     job = _wait(client.post("/run", json=request).json())
     assert job["state"] == "succeeded"

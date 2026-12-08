@@ -53,3 +53,6 @@ jobs:
 
       - name: TypeScript build
         run: npx tsc -b
+
+      - name: Vitest
+        run: npm test

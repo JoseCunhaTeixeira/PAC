@@ -1,20 +1,19 @@
-"""A run's files as the Quality views read them: its folder and manifest (run.json), the values
-its preset gave each stage, each window's picked fundamental mode and window.json (the records it
+"""A run's files as the Quality views read them: its folder and manifest (run.json), the shots
+its windows stack, each window's picked fundamental mode and window.json (the records it
 stacks), the line's geometry (where every receiver and every shot of the profile lies), and the
 line's products as sigpipe saved them."""
 
 import json
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
 
 from masw.io.paths import output_folder
 from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.products import LineProduct, load_product
 from sigpipe.objects.dispersion import DispersionCurve
-from sigpipe.objects.window import Window
+from sigpipe.objects.window import Window, Windowing
+from sigpipe.pipelines.line.folder import xmid_of
+from sigpipe.pipelines.line.manifest import RunManifest
 
 MANIFEST_FILE = "run.json"
 WINDOW_FILE = "window.json"
@@ -69,31 +68,12 @@ def read_manifest(folder: Path) -> RunManifest | None:
 FORMER_UNBOUNDED_M = 1_000.0
 
 
-def shot_distances(windowing: Mapping[str, Any]) -> tuple[float, float | None]:
+def shot_distances(windowing: Windowing) -> tuple[float, float | None]:
     """The distances from a window's middle its shots lie within: the nearest (0 for none), the
     farthest (None for none, as an older run's 1000 m)."""
-    near, far = windowing.get("min_distance"), windowing.get("max_distance")
-    farthest = None if far is None or float(far) >= FORMER_UNBOUNDED_M else float(far)
-    return (0.0 if near is None else float(near)), farthest
-
-
-def preset_stage(manifest: RunManifest | None, stage: str) -> dict[str, Any]:
-    """The values the run's pipelines received for one stage of its preset (windowing, dispersion...)."""
-    if manifest is None:
-        return {}
-    values: object = manifest.preset.model_dump(mode="json").get(stage)
-    return cast(dict[str, Any], values) if isinstance(values, dict) else {}
-
-
-def merged(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
-    """`base` with `overrides` on it, nested dictionaries merged key by key."""
-    result = dict(base)
-    for key, value in overrides.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            result[key] = merged(result[key], cast(dict[str, Any], value))
-        else:
-            result[key] = value
-    return result
+    near, far = windowing.min_distance, windowing.max_distance
+    farthest = None if far is None or far >= FORMER_UNBOUNDED_M else far
+    return (0.0 if near is None else near), farthest
 
 
 def fundamental(window: Path) -> DispersionCurve | None:

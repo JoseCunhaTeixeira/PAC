@@ -1,15 +1,12 @@
-from typing import Any
-
 from pydantic import BaseModel, Field
 
-from sigpipe.objects.profile import ProcessingMode
+from sigpipe.pipelines.line.processing import LineProcessing
 
 
 class ProcessingRequest(BaseModel):
-    """A profile processed in one of its modes, with the settings changed from the preset's
-    (sigpipe.algorithms.presets: the one schema of PAC's forms and PACo's agent)."""
+    """A profile processed by a line's processing (sigpipe.pipelines.line.processing: its mode,
+    its windows and its steps, the one schema of PAC's forms), on `workers` processes."""
 
     profile: str
-    mode: ProcessingMode
-    overrides: dict[str, Any] = {}
+    processing: LineProcessing
     workers: int = Field(default=1, gt=0)

@@ -1,0 +1,193 @@
+import { useEffect, useState } from "react";
+import { API, type Dispersion, type Windowing } from "./api";
+import { bound } from "./components/numbers";
+
+// sigpipe's processing of a line, as the forms edit it: its mode, its windowing and two pipelines
+// of typed steps, the records' (run once on each whole record) and the windows' (run on each
+// window's records). A step is its kind (`step`) and its settings; a form's stage switches between
+// the kinds of one of them (a filter, a stacking) and keeps the values of every kind.
+
+export interface Step {
+  step: string;
+  [setting: string]: unknown;
+}
+
+export interface LineProcessing {
+  mode: string;
+  windowing: Windowing;
+  records: { steps: Step[] };
+  windows: { steps: Step[] };
+}
+
+/** What GET /presets/{mode} answers: the mode's processing, and the defaults of each kind of step
+ * a form may switch to (a field without a default is absent). */
+export interface Preset {
+  processing: LineProcessing;
+  steps: Record<string, Step | undefined>;
+}
+
+export function usePreset(mode: string) {
+  const [preset, setPreset] = useState<Preset | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API}/presets/${mode}`)
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(body?.detail ?? `HTTP ${res.status}`);
+        return body as Preset;
+      })
+      .then((data) => {
+        if (!cancelled) setPreset(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+
+  return { preset, error };
+}
+
+/** A stage's form state: the kind of step it is on (`step`, "none" when off) and the values of all
+ * its kinds, so that switching kind changes `step` alone and keeps them. */
+export type StageState = { step: string };
+
+// A bound may be empty (null, or NaN in its field): none, no stand-in value.
+export interface MutingState extends StageState { min_time: number | null; max_time: number | null; min_velocity: number | null; max_velocity: number | null; pulse_duration: number | null; taper_sample_count: number | null; }
+// Empty (null, or NaN once emptied): 0, no shift.
+export interface TriggerState extends StageState { trigger_time: number | null; }
+// A top left empty (null, or NaN once emptied) is sigpipe's own: the filter's, the whitening's.
+export interface FilteringState extends StageState { min_frequency: number; max_frequency: number | null; order: number; }
+export interface StackingState extends StageState { coherence_power: number; root_order: number; }
+export interface SelectionState extends StageState { threshold: number; min_velocity: number | null; max_velocity: number | null; flip_negatives: boolean; }
+export interface WhiteningState extends StageState { min_frequency: number; max_frequency: number | null; taper_bandwidth: number; }
+export interface SlicingState extends StageState { segment_duration: number; segment_step: number | null; }
+export type DispersionState = StageState & Dispersion;
+
+/** Each stage's state, by the stage's name. */
+export interface StageStates {
+  shift: TriggerState;
+  muting: MutingState;
+  filtering: FilteringState;
+  slicing: SlicingState;
+  selection: SelectionState;
+  whitening: WhiteningState;
+  normalization: StageState;
+  stacking: StackingState;
+  imageStacking: StackingState;
+  dispersion: DispersionState;
+}
+
+/** The kinds of step each stage switches between. The records' stages come first, in the order a
+ * preset lacking them gets them (see processingOf). */
+export const STAGES: Record<keyof StageStates, readonly string[]> = {
+  shift: ["Shift"],
+  muting: ["Mute"],
+  filtering: ["FilterIIR"],
+  slicing: ["SliceSegments"],
+  selection: ["SelectionFK"],
+  whitening: ["WhitenOnebit", "WhitenOnebitApodized"],
+  normalization: ["NormalizeOnebit"],
+  stacking: ["StackLinear", "StackPhaseWeighted", "StackRoot"],
+  imageStacking: ["StackImagesLinear", "StackImagesRoot"],
+  dispersion: ["DispersionPhaseShift"],
+};
+
+/** The first step of the processing (the records', then the windows') that is of one of `kinds`. */
+function heldStep(processing: LineProcessing, kinds: readonly string[]): Step | undefined {
+  return [...processing.records.steps, ...processing.windows.steps].find(({ step }) => kinds.includes(step));
+}
+
+/** A stage's form state from the preset: the defaults of all its kinds, overlaid with the preset's
+ * own step of the stage. It is on that step's kind, or "none" when the preset holds none. */
+export function stageOf<Stage extends keyof StageStates>(preset: Preset, stage: Stage): StageStates[Stage] {
+  const kinds = STAGES[stage];
+  const held = heldStep(preset.processing, kinds);
+  const defaults = Object.assign({}, ...kinds.map((kind) => preset.steps[kind]));
+  return { ...defaults, ...held, step: held?.step ?? "none" } as StageStates[Stage];
+}
+
+// What a field left empty is sent as, by kind of step: none (null) for a bound, a pulse of one
+// sample and a band's top, which sigpipe leaves open or derives; 0 for the trigger's shift and a
+// taper. Any other field is to be filled: its field says so, and the run waits for it.
+const EMPTY: Record<string, Record<string, number | null>> = {
+  Shift: { trigger_time: 0 },
+  Mute: { min_time: null, max_time: null, min_velocity: null, max_velocity: null, pulse_duration: null, taper_sample_count: 0 },
+  FilterIIR: { max_frequency: null },
+  SelectionFK: { min_velocity: null, max_velocity: null },
+  WhitenOnebitApodized: { max_frequency: null },
+};
+
+/** The step a stage's state gives: null when it is "none", else its kind with its own fields only,
+ * the defaults' and the preset's step's (SelectionFK's threshold has no default). */
+export function stepOf(preset: Preset, state: StageState): Step | null {
+  const kind = state.step;
+  if (kind === "none") return null;
+  const own = heldStep(preset.processing, [kind]);
+  const fields = new Set(["step", ...Object.keys(preset.steps[kind] ?? {}), ...Object.keys(own ?? {})]);
+  const values: Record<string, unknown> = state;
+  const empty = EMPTY[kind] ?? {};
+  const sent = (field: string) =>
+    field in empty && bound(values[field] as number | null) === null ? empty[field] : values[field];
+  return Object.fromEntries([...fields].map((field) => [field, sent(field)])) as Step;
+}
+
+/** The muting row's two stages, on and off together: the mute, and the trigger's shift with it. */
+export function mutingStages(trigger: TriggerState, muting: MutingState): Pick<StageStates, "shift" | "muting"> {
+  return { shift: { ...trigger, step: muting.step === "none" ? "none" : "Shift" }, muting };
+}
+
+/** A windowing as sigpipe takes it: a shot distance left empty is none. */
+export function windowingOf(windowing: Windowing): Windowing {
+  return { ...windowing, min_distance: bound(windowing.min_distance), max_distance: bound(windowing.max_distance) };
+}
+
+/** The processing a form sends: the preset's, with the form's windowing and the step each stage
+ * gives. A stage the preset holds replaces its step in place, or removes it when it is "none", so
+ * that a stage switched off then on goes back to its place (the preset is always the template,
+ * never an edited processing). A stage the preset does not hold (a run's own: the muting, the
+ * filter) is inserted in the records, the shift first, the others just before the first Save,
+ * after the detrends. */
+export function processingOf(preset: Preset, windowing: Windowing, states: Partial<StageStates>): LineProcessing {
+  const { processing } = preset;
+  const stages = (Object.keys(STAGES) as (keyof StageStates)[]).flatMap((name) => {
+    const state = states[name];
+    return state ? [{ kinds: STAGES[name], step: stepOf(preset, state) }] : [];
+  });
+  const replaced = (steps: Step[]) =>
+    steps.flatMap((held) => {
+      const stage = stages.find(({ kinds }) => kinds.includes(held.step));
+      return stage === undefined ? [held] : stage.step === null ? [] : [stage.step];
+    });
+
+  let records = replaced(processing.records.steps);
+  for (const { kinds, step } of stages) {
+    if (step === null || heldStep(processing, kinds)) continue;
+    const save = records.findIndex(({ step: kind }) => kind === "Save");
+    const at = step.step === "Shift" ? 0 : save === -1 ? records.length : save;
+    records = [...records.slice(0, at), step, ...records.slice(at)];
+  }
+
+  return {
+    ...processing,
+    windowing: windowingOf(windowing),
+    records: { ...processing.records, steps: records },
+    windows: { ...processing.windows, steps: replaced(processing.windows.steps) },
+  };
+}
+
+/** The band a filter or a tapered whitening keeps: its low and high cuts, when the state is on
+ * `kind` and both are numbers. A top left empty is sigpipe's own, not known here. */
+export function bandOf(
+  state: { step: string; min_frequency: number; max_frequency: number | null },
+  kind: string,
+): [number, number] | undefined {
+  const high = bound(state.max_frequency);
+  return state.step === kind && Number.isFinite(state.min_frequency) && high !== null && high > state.min_frequency
+    ? [state.min_frequency, high]
+    : undefined;
+}

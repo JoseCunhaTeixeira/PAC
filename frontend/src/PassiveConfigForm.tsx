@@ -1,14 +1,4 @@
 import { useState } from "react";
-import { type Dispersion, type Windowing } from "./api";
-import {
-  bound,
-  buildFilteringParams,
-  buildWindowing,
-  buildNormalizationParams,
-  buildSelectionParams,
-  buildStackingParams,
-  buildWhiteningParams,
-} from "./builders";
 import {
   DispersionRows,
   FilteringRow,
@@ -32,22 +22,20 @@ import {
   NumberField,
   Segmented,
 } from "./components/kit";
-import { written } from "./components/numbers";
+import { bound, written } from "./components/numbers";
 import { shortestRecord } from "./components/records";
 import { RunPanel } from "./components/RunPanel";
 import { useStoredState } from "./components/stored";
 import {
-  type FilteringState,
-  type PresetDefaults,
-  type SelectionState,
-  type StackingState,
-  type WhiteningState,
-  stage,
+  bandOf,
+  processingOf,
+  stageOf,
   usePreset,
-} from "./presets";
+  type Preset,
+} from "./processing";
 
 export function ConfigForm({ acquisition, profile, onRunning }: FormProps) {
-  const { preset, error } = usePreset("passive", profile);
+  const { preset, error } = usePreset("passive");
   if (error)
     return (
       <Callout tone="error" title="The settings could not load">
@@ -70,62 +58,61 @@ function Form({
   profile,
   preset,
   onRunning,
-}: FormProps & { preset: PresetDefaults }) {
+}: FormProps & { preset: Preset }) {
   // The settings, kept for this profile when the page is left; frozen while their job runs.
   const kept = `pac.form.passive.${profile}`;
   const [running, setRunning] = useState(false);
   const nyquist = (acquisition.sampling_frequencies[0] ?? 0) / 2;
   const nCpus = navigator.hardwareConcurrency || 1;
 
+  // A stage is a step of sigpipe's now, its kind in place of a method: an earlier session's
+  // values are not kept (each key's last @).
   const [windowing, setWindowing] = useStoredState(
-    `${kept}.windowing`,
-    stage<Windowing>(preset, "windowing"),
+    `${kept}.windowing@2`,
+    preset.processing.windowing,
   );
-  // Since the settings' names are in full (each stage's last @), an earlier session's values,
-  // stored under the short ones, are not kept.
   const [filtering, setFiltering] = useStoredState(
-    `${kept}.filtering@2`,
-    stage<FilteringState>(preset, "filtering"),
+    `${kept}.filtering@3`,
+    stageOf(preset, "filtering"),
   );
   // The step, empty: the segment's length, segments end to end.
   const [slicing, setSlicing] = useState(() => {
-    const given = stage<{ segment_duration: number; segment_step: number }>(preset, "slicing");
-    return {
-      segment_duration: given.segment_duration,
-      segment_step: given.segment_step === given.segment_duration ? null : given.segment_step,
-    } as { segment_duration: number; segment_step: number | null };
+    const given = stageOf(preset, "slicing");
+    return { ...given, segment_step: given.segment_step === given.segment_duration ? null : given.segment_step };
   });
   // What the records hold (see records.ts): a segment within the shortest record; its
   // frequency step, 1/segment.
   const data = shortestRecord(acquisition);
   const segment = bound(slicing.segment_duration);
-  // @3: the selection always on, an earlier session's stored "off" is not kept.
   const [selection, setSelection] = useStoredState(
-    `${kept}.selection@4`,
-    stage<SelectionState>(preset, "selection"),
+    `${kept}.selection@5`,
+    stageOf(preset, "selection"),
   );
   const [whitening, setWhitening] = useStoredState(
-    `${kept}.whitening@2`,
-    stage<WhiteningState>(preset, "whitening"),
+    `${kept}.whitening@3`,
+    stageOf(preset, "whitening"),
   );
   const [normalization, setNormalization] = useStoredState(
-    `${kept}.normalization`,
-    stage<{ method: string }>(preset, "normalization"),
+    `${kept}.normalization@2`,
+    stageOf(preset, "normalization"),
   );
-  // The band the filter and the whitening keep: the image overlaps it (sigpipe checks it).
-  const filtered = filtering.method === "iir" ? [filtering.min_frequency, filtering.max_frequency] : [0, nyquist];
-  const whitened = whitening.method === "onebit_apod" ? [whitening.min_frequency, whitening.max_frequency] : [0, nyquist];
-  const keptBand: [number, number] = [Math.max(filtered[0], whitened[0]), Math.min(filtered[1], whitened[1])];
+  // The band the filter and the whitening keep, when both their cuts are numbers: the image
+  // overlaps it (sigpipe checks it).
+  const filtered = bandOf(filtering, "FilterIIR");
+  const whitened = bandOf(whitening, "WhitenOnebitApodized");
+  const keptBand: [number, number] = [
+    Math.max(filtered?.[0] ?? 0, whitened?.[0] ?? 0),
+    Math.min(filtered?.[1] ?? nyquist, whitened?.[1] ?? nyquist),
+  ];
   const [dispersion, setDispersion] = useStoredState(
-    `${kept}.dispersion@2`,
-    stage<Dispersion>(preset, "dispersion"),
+    `${kept}.dispersion@3`,
+    stageOf(preset, "dispersion"),
   );
-  // @2: phase-weighted by default, an earlier session's stored stack is not kept.
   const [stacking, setStacking] = useStoredState(
-    `${kept}.stacking@3`,
-    stage<StackingState>(preset, "stacking"),
+    `${kept}.stacking@4`,
+    stageOf(preset, "stacking"),
   );
-  const [workers, setWorkers] = useStoredState(`${kept}.workers`, 1);
+  const [workers, setWorkers] = useStoredState(`${kept}.workers@2`, 1);
   const [nPositions, setNPositions] = useState(0);
 
   // At most one worker a window.
@@ -134,21 +121,20 @@ function Form({
   if (workers > maxWorkers) setWorkers(maxWorkers);
   const config = {
     profile,
-    mode: "passive",
-    overrides: {
+    processing: processingOf(
+      preset,
       // No shot: no distances to them, no velocities from them.
-      windowing: buildWindowing({ ...windowing, min_distance: null, max_distance: null }),
-      filtering: buildFilteringParams(filtering),
-      slicing: {
-        segment_duration: slicing.segment_duration,
-        segment_step: bound(slicing.segment_step) ?? slicing.segment_duration,
+      { ...windowing, min_distance: null, max_distance: null },
+      {
+        filtering,
+        slicing: { ...slicing, segment_step: bound(slicing.segment_step) ?? slicing.segment_duration },
+        selection,
+        whitening,
+        normalization,
+        stacking,
+        dispersion,
       },
-      selection: buildSelectionParams({ ...selection, method: "fk" }),
-      whitening: buildWhiteningParams(whitening),
-      normalization: buildNormalizationParams(normalization),
-      stacking: buildStackingParams(stacking),
-      dispersion,
-    },
+    ),
     workers,
   };
 
@@ -257,17 +243,17 @@ function Form({
                 <Segmented
                   size="sm"
                   label="Whitening"
-                  value={whitening.method}
-                  onChange={(method) => setWhitening({ ...whitening, method })}
+                  value={whitening.step}
+                  onChange={(step) => setWhitening({ ...whitening, step })}
                   options={[
                     { value: "none", label: "Off" },
-                    { value: "onebit", label: "One-bit" },
-                    { value: "onebit_apod", label: "One-bit, tapered" },
+                    { value: "WhitenOnebit", label: "One-bit" },
+                    { value: "WhitenOnebitApodized", label: "One-bit, tapered" },
                   ]}
                 />
               }
             >
-              {whitening.method === "onebit_apod" && (
+              {whitening.step === "WhitenOnebitApodized" && (
                 <Fields>
                   <NumberField
                     label="From"
@@ -282,7 +268,8 @@ function Form({
                   <NumberField
                     label="To"
                     unit="Hz"
-                    value={whitening.max_frequency}
+                    value={whitening.max_frequency ?? Number.NaN}
+                    optional="Nyquist"
                     onChange={(v) => setWhitening({ ...whitening, max_frequency: v })}
                     min={segment !== null ? whitening.min_frequency + 2 / segment : undefined}
                     gt={segment !== null ? undefined : whitening.min_frequency}
@@ -298,7 +285,7 @@ function Form({
                       setWhitening({ ...whitening, taper_bandwidth: v })
                     }
                     gt={0}
-                    lt={whitening.max_frequency > whitening.min_frequency ? whitening.max_frequency - whitening.min_frequency : undefined}
+                    lt={whitened ? whitened[1] - whitened[0] : undefined}
                     max={nyquist / 4}
                     step={1}
                   />
@@ -313,13 +300,13 @@ function Form({
                 <Segmented
                   size="sm"
                   label="Normalization"
-                  value={normalization.method}
-                  onChange={(method) =>
-                    setNormalization({ ...normalization, method })
+                  value={normalization.step}
+                  onChange={(step) =>
+                    setNormalization({ ...normalization, step })
                   }
                   options={[
                     { value: "none", label: "Off" },
-                    { value: "onebit", label: "One-bit" },
+                    { value: "NormalizeOnebit", label: "One-bit" },
                   ]}
                 />
               }

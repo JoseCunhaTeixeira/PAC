@@ -21,13 +21,30 @@ from masw.io.paths import output_folder
 from sigpipe.dataio.dispersion.modes import hand_curves, label_run, mode_curves
 from sigpipe.dataio.dispersion.picks import CURVES_FILE
 from sigpipe.dataio.inversion.files import RESULT_FILE
-from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import REPLACED_FOLDER
 from sigpipe.dataio.run.writing import run_lock
 from sigpipe.objects.inversion import FixedLayers, FreeLayers, LayerPrior, Sampling
 from sigpipe.objects.picking import LineRules, Picking
+from sigpipe.objects.profile import ProcessingMode
+from sigpipe.pipelines.line.folder import IMAGE_FILE
+from sigpipe.pipelines.line.processing import LineProcessing, preset
+from sigpipe.pipelines.steps.imaging import (
+    DispersionPhaseShift,
+    StackImagesLinear,
+    StackImagesRoot,
+)
+from sigpipe.pipelines.steps.processing import (
+    FilterIIR,
+    Mute,
+    SelectionFK,
+    Shift,
+    StackPhaseWeighted,
+    StackRoot,
+    WhitenOnebit,
+    WhitenOnebitApodized,
+)
 
-from .synthetic import N_RECEIVERS, SAMPLING, SOURCES
+from .synthetic import N_RECEIVERS, SAMPLING, SOURCES, processing
 
 client = TestClient(app)
 # A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s, as the form sends it.
@@ -88,21 +105,19 @@ def test_a_records_spectrum_is_previewed_for_its_filter() -> None:
     assert client.get("/spectrum/shots/nope.dat").status_code == 404
 
 
-def test_a_form_starts_from_the_preset_fitted_to_its_profile() -> None:
-    preset = client.get("/presets/passive-active", params={"profile": "shots"}).json()
+def test_get_preset_answers_the_saved_pipeline() -> None:
+    answer = client.get("/presets/passive-active").json()
 
-    values, methods = preset["values"], preset["methods"]
-    assert values["mode"] == "passive-active"
-    assert values["windowing"]["length"] == 5
-    assert "correlation_window" not in values  # removed: the muting's velocities cut the same
-    # Each method with its own values, those the profile derives filled in; a bound left out,
-    # none (no stand-in value).
-    assert methods["muting"]["mute"]["max_time"] is None
-    assert methods["muting"]["mute"]["pulse_duration"] == pytest.approx(1 / SAMPLING)  # one sample
-    assert methods["filtering"]["iir"]["max_frequency"] == pytest.approx(0.95 * SAMPLING / 2)
-    assert set(methods["stacking"]) == {"linear", "phase_weighted", "root"}
-    refused = client.get("/presets/active", params={"profile": "noise"})
-    assert refused.status_code == 422 and "does not fit passive profile" in refused.json()["detail"]
+    assert LineProcessing.model_validate(answer["processing"]) == preset(
+        ProcessingMode.PASSIVE_ACTIVE
+    )
+    # Each step a form switches to, with its defaults: a value the data give left to None; a
+    # field without a default absent, the preset's own.
+    steps = answer["steps"]
+    assert steps["StackRoot"] == {"step": "StackRoot", "root_order": 2}
+    assert steps["FilterIIR"]["max_frequency"] is None
+    assert steps["Mute"]["pulse_duration"] is None and steps["Shift"]["trigger_time"] is None
+    assert "threshold" not in steps["SelectionFK"]
 
 
 def test_the_windows_are_previewed_and_the_settings_checked() -> None:
@@ -113,78 +128,95 @@ def test_the_windows_are_previewed_and_the_settings_checked() -> None:
     assert all(window["n_shots"] == 2 for window in windows)
     assert all(len(window["sources"]) == 2 for window in windows)
 
-    request = {"profile": "shots", "mode": "active", "overrides": {"windowing": {"length": 6}}}
+    request = {"profile": "shots", "processing": processing("active", length=6)}
     assert client.post("/config", json=request).json() == {"valid": True, "mode": "active"}
-    request["overrides"] = {"windowing": {"lenght": 6}}
-    invalid = client.post("/config", json=request)
-    assert (
-        invalid.status_code == 422
-        and "windowing.lenght: unknown parameter" in invalid.json()["detail"]
-    )
+    # A mode the profile cannot run, refused with sigpipe's check.
+    refused = client.post("/config", json={"profile": "noise", "processing": processing("active")})
+    assert refused.status_code == 422 and "does not fit passive profile" in refused.json()["detail"]
+    # A window too long for the line, said with its length.
+    too_long = {"profile": "shots", "processing": processing("active", length=40)}
+    refused = client.post("/config", json=too_long)
+    assert refused.status_code == 422 and "40" in refused.json()["detail"]
+
+
+def test_a_run_with_an_unknown_step_is_refused_with_its_name() -> None:
+    sent = processing("active")
+    sent["records"]["steps"][1]["step"] = "DetrendLiner"
+    for url in ("/config", "/run"):
+        refused = client.post(url, json={"profile": "shots", "processing": sent})
+        assert refused.status_code == 422 and "DetrendLiner" in json.dumps(refused.json())
+    # A setting's misspelled name, refused at its place.
+    sent = processing("active", length=6)
+    sent["windowing"]["lenght"] = 6
+    refused = client.post("/config", json={"profile": "shots", "processing": sent})
+    (error,) = refused.json()["detail"]
+    assert error["loc"][-2:] == ["windowing", "lenght"]
 
 
 def test_every_setting_a_form_sends_is_checked_by_its_name_in_full() -> None:
-    muting = {
-        "method": "mute",
-        "min_time": 0.01,
-        "max_time": 0.9,
-        "min_velocity": 100,
-        "max_velocity": 800,
-        "pulse_duration": 0.01,
-        "taper_sample_count": 3,
-    }
-    filtering = {"method": "iir", "min_frequency": 5, "max_frequency": 100, "order": 4}
-    dispersion = {
-        "min_frequency": 5,
-        "max_frequency": 80,
-        "min_velocity": 50,
-        "max_velocity": 600,
-        "velocity_count": 1_200,
-    }
+    trigger = Shift(trigger_time=0.002)
+    muting = Mute(
+        min_time=0.01,
+        max_time=0.9,
+        min_velocity=100,
+        max_velocity=800,
+        pulse_duration=0.01,
+        taper_sample_count=3,
+    )
+    filtering = FilterIIR(min_frequency=5, max_frequency=100, order=4)
+    dispersion = DispersionPhaseShift(
+        wave_type="rayleigh",
+        min_frequency=5,
+        max_frequency=80,
+        min_velocity=50,
+        max_velocity=600,
+        velocity_count=1_200,
+    )
     forms = {
-        ("shots", "active"): {
-            "trigger": {"trigger_time": 0.002},
-            "muting": muting,
-            "filtering": filtering,
-            "dispersion": dispersion,
-            "image_stacking": {"method": "root", "root_order": 3},
-        },
-        ("shots", "passive-active"): {
-            "trigger": {"trigger_time": 0.002},
-            "muting": muting,
-            "filtering": filtering,
-            "stacking": {"method": "phase_weighted", "coherence_power": 3},
-            "dispersion": dispersion,
-        },
-        ("noise", "passive"): {
-            "filtering": filtering,
-            "selection": {
-                "method": "fk",
-                "threshold": 0.3,
-                "min_velocity": 50,
-                "max_velocity": 900,
+        ("shots", "active"): processing(
+            "active",
+            trigger,
+            muting,
+            filtering,
+            windows={
+                DispersionPhaseShift: dispersion,
+                StackImagesLinear: StackImagesRoot(root_order=3),
             },
-            "whitening": {
-                "method": "onebit_apod",
-                "min_frequency": 5,
-                "max_frequency": 200,
-                "taper_bandwidth": 4,
+        ),
+        ("shots", "passive-active"): processing(
+            "passive-active",
+            trigger,
+            muting,
+            filtering,
+            windows={
+                StackPhaseWeighted: StackPhaseWeighted(coherence_power=3),
+                DispersionPhaseShift: dispersion,
             },
-            "stacking": {"method": "root", "root_order": 3},
-            "dispersion": dispersion,
-        },
+        ),
+        ("noise", "passive"): processing(
+            "passive",
+            filtering,
+            windows={
+                SelectionFK: SelectionFK(threshold=0.3, min_velocity=50, max_velocity=900),
+                WhitenOnebit: WhitenOnebitApodized(
+                    min_frequency=5, max_frequency=200, taper_bandwidth=4
+                ),
+                StackPhaseWeighted: StackRoot(root_order=3),
+                DispersionPhaseShift: dispersion,
+            },
+        ),
     }
 
-    for (profile, mode), overrides in forms.items():
-        request = {"profile": profile, "mode": mode, "overrides": overrides}
+    for (profile, mode), sent in forms.items():
+        request = {"profile": profile, "processing": sent}
         assert client.post("/config", json=request).json() == {"valid": True, "mode": mode}
-    # A short name, as an earlier form sent it, is refused: with the names allowed.
-    short = {"muting": {"method": "mute", "tmin": 0.01}}
-    invalid = client.post(
-        "/config", json={"profile": "shots", "mode": "active", "overrides": short}
-    )
+    # A short name, as an earlier form sent it, is refused at its place.
+    short = forms["shots", "active"]
+    short["records"]["steps"][3] |= {"tmin": 0.01}
+    invalid = client.post("/config", json={"profile": "shots", "processing": short})
     assert invalid.status_code == 422
-    assert "muting.tmin: unknown parameter. Allowed: min_time, max_time" in invalid.json()["detail"]
+    (error,) = invalid.json()["detail"]
+    assert error["loc"][-2:] == ["Mute", "tmin"]
 
 
 @pytest.fixture(scope="module")
@@ -192,8 +224,7 @@ def run() -> str:
     """shots processed in three windows; its output folder."""
     request = {
         "profile": "shots",
-        "mode": "active",
-        "overrides": {"windowing": {"length": 6, "step": 3}},
+        "processing": processing("active", length=6, step=3),
         "workers": 2,
     }
     started = client.post("/run", json=request)
@@ -680,7 +711,7 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     assert comparison["positions"] == [2.5, 5.5]
 
 
-# Stopping: at once, what finished kept, nothing half-written (sigpipe.runs.stopping).
+# Stopping: at once, what finished kept, nothing half-written (sigpipe.pipelines.line.stopping).
 
 
 def _once(check: Callable[[dict[str, Any]], bool], job: dict[str, Any]) -> dict[str, Any]:
@@ -696,8 +727,7 @@ def _once(check: Callable[[dict[str, Any]], bool], job: dict[str, Any]) -> dict[
 def test_a_stopped_run_keeps_the_windows_that_finished() -> None:
     request = {
         "profile": "shots",
-        "mode": "active",
-        "overrides": {"windowing": {"length": 6, "step": 1}},
+        "processing": processing("active", length=6, step=1),
         "workers": 1,
     }
     job = _once(lambda one: one["completed"] >= 1, client.post("/run", json=request).json())
@@ -719,8 +749,7 @@ def test_a_stopped_run_keeps_the_windows_that_finished() -> None:
 def test_a_job_stopped_before_it_starts_never_runs() -> None:
     request = {
         "profile": "shots",
-        "mode": "active",
-        "overrides": {"windowing": {"length": 6, "step": 1}},
+        "processing": processing("active", length=6, step=1),
         "workers": 1,
     }
     first = client.post("/run", json=request).json()

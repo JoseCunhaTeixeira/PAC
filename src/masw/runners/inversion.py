@@ -3,7 +3,7 @@ chains share the job's workers, each on whichever is free, the costliest first (
 Scheduler); once a position's chains are in, its files and measures are made in a worker too,
 into a staging folder whose files replace the window's only once it succeeded; then, stopped
 or not, the line saved again with its figures (sigpipe's save_line). Stoppable: see
-sigpipe.runs.stopping."""
+sigpipe.pipelines.line.stopping."""
 
 import json
 import logging
@@ -29,9 +29,9 @@ from sigpipe.algorithms.inversion.seismic.mcmc import Ran
 from sigpipe.algorithms.tasks import Stopped
 from sigpipe.dataio.inversion.window import WindowParts, finish_window
 from sigpipe.dataio.run.history import STAGE_FILES
-from sigpipe.runs.line import save_line, save_line_figures
-from sigpipe.runs.scheduling import Scheduler, Split
-from sigpipe.runs.stopping import commit, staging, undo
+from sigpipe.pipelines.line.products import save_line, save_line_figures
+from sigpipe.pipelines.line.scheduling import Scheduler, Split
+from sigpipe.pipelines.line.stopping import commit, staging, undo
 from sigpipe.workers import one_thread_each
 
 logger = logging.getLogger(__name__)

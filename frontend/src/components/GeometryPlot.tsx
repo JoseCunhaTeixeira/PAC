@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API, type Acquisition, type Windowing, profileName } from "../api";
-import { bound, buildWindowing } from "../builders";
+import { bound } from "./numbers";
+import { windowingOf } from "../processing";
 import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
 import { AlertCircleIcon } from "./icons";
@@ -98,7 +99,7 @@ export function GeometryPlot({
       fetch(`${API}/windows`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile: profileName(acquisition), windowing: buildWindowing(windowing) }),
+        body: JSON.stringify({ profile: profileName(acquisition), windowing: windowingOf(windowing) }),
       })
         .then(async (res) => {
           const body = await res.json().catch(() => null);

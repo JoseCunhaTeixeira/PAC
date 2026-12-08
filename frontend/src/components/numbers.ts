@@ -33,6 +33,10 @@ function sidesOf({ min, max, gt, lt }: Bounds) {
   return { low, high };
 }
 
+/** A field's value as sent: a field left empty (NaN, or null) is none. */
+export const bound = (value: number | null | undefined) =>
+  value !== null && value !== undefined && Number.isFinite(value) ? value : null;
+
 /** Whether `n` keeps to `bounds`. */
 export function within(n: number, bounds: Bounds): boolean {
   const { low, high } = sidesOf(bounds);

@@ -5,44 +5,38 @@ every receiver, every shot, every window's receivers."""
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from masw.io.folders import get_input_folders, get_output_folders
 from masw.io.paths import INPUT_DIR
 from masw.io.pick_origin import PICKED, agent_picks, pick_origin
-from masw.io.quality.files import (
-    folder_path,
-    line_geometry,
-    preset_stage,
-    read_manifest,
-    shot_distances,
-)
-from masw.io.quality.settings import SEP, shots_used, step_words
+from masw.io.quality.files import folder_path, line_geometry, read_manifest, shot_distances
+from masw.io.quality.settings import SEP, STAGES, shots_used, stage_step, step_words
 from masw.io.quality.view import SetBy, Setting, plural, receivers
-from sigpipe.algorithms.presets.making import make_preset
 from sigpipe.dataio.dispersion.picks import CURVES_FILE, PseudoSections, load_curves
 from sigpipe.dataio.inversion.line import InversionComparisons, InversionSection, is_inverted
 from sigpipe.dataio.petro_model.files import MODEL_FILE
 from sigpipe.dataio.petro_model.line import PetroComparison, PetroSections
-from sigpipe.dataio.run import RunManifest, window_folders, xmid_of
 from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.run.products import LineProduct
 from sigpipe.objects.dispersion import WaveType, mode_name
-from sigpipe.runs.line import unsaved
-from sigpipe.runs.measuring import unmeasured
+from sigpipe.pipelines.line.folder import window_folders, xmid_of
+from sigpipe.pipelines.line.manifest import RunManifest
+from sigpipe.pipelines.line.measuring import unmeasured
+from sigpipe.pipelines.line.processing import preset
+from sigpipe.pipelines.line.products import unsaved
+from sigpipe.pipelines.step import Step
 
 type StageKey = Literal["records", "dispersion", "inversion", "petro"]
 
 DEFAULT = "the preset's default"
 PAC = "set by the user"
 ALL_RECORDS = "every record, none left out"
-# The tiles' keys, where a step's name is not its tile's.
-_KEYS = {"dispersion": "band", "muting": "mute"}
 
 
 class RunEntry(BaseModel):
@@ -161,7 +155,7 @@ def run_card(folder: str) -> RunCard:
         folder=folder,
         profile=manifest.profile.name,
         run_id=manifest.run_id,
-        mode=manifest.preset.mode,
+        mode=manifest.processing.mode,
         started_at=manifest.started_at,
         finished_at=manifest.finished_at,
         records=(INPUT_DIR / manifest.profile.name).is_dir(),
@@ -172,32 +166,36 @@ def run_card(folder: str) -> RunCard:
         receivers=line.receivers,
         sources=line.sources,
         windows=_windows(manifest, line.receivers),
-        reach=shot_distances(preset_stage(manifest, "windowing")) if line.sources else None,
+        reach=shot_distances(manifest.processing.windowing) if line.sources else None,
     )
 
 
 def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
     """The run's settings in plain words, in the order its records went through them, each with
     where it comes from: its windows, the records used, the shots the windows stack, then each
-    step of its method in its order (PAC's pages'); a step off by default and left off is not
-    said."""
-    preset: dict[str, Any] = manifest.preset.model_dump(mode="json")
-    defaults: dict[str, Any] = make_preset(manifest.preset.mode).model_dump(mode="json")
+    stage of its steps in its order (PAC's pages'); a stage its mode's preset leaves out and the
+    run too is not said."""
+    processing = manifest.processing
+    default = preset(processing.mode)
+    ran = (processing.records, processing.windows)
+    preset_steps = (default.records, default.windows)
 
-    def origin(stage: str, keys: Sequence[str] | None = None) -> tuple[SetBy, str]:
-        """Where the values of `stage` (its `keys`, or all) come from: the preset's default, as
-        the preset has them, else the user."""
-        same = all(
-            _same(preset[stage].get(key), defaults.get(stage, {}).get(key))
-            for key in (keys if keys is not None else preset[stage])
-        )
+    def origin(same: bool) -> tuple[SetBy, str]:
+        """Who set a setting: the preset, when the run's is the preset's, else the user."""
         return ("default", DEFAULT) if same else ("you", PAC)
 
+    def windowing_origin(*keys: str) -> tuple[SetBy, str]:
+        return origin(
+            all(
+                _same(getattr(processing.windowing, key), getattr(default.windowing, key))
+                for key in keys
+            )
+        )
+
     spacing = manifest.profile.receiver_spacing
-    windowing: dict[str, Any] = preset["windowing"]
-    length, step = int(windowing["length"]), int(windowing["step"])
-    sized, stepped = origin("windowing", ["length"]), origin("windowing", ["step"])
-    missing = manifest.n_positions - len(manifest.windows)
+    length, step = processing.windowing.length, processing.windowing.step
+    sized, stepped = windowing_origin("length"), windowing_origin("step")
+    missing = manifest.position_count - len(manifest.windows)
     reasons = [sized[1]]
     if stepped[1] != DEFAULT:
         reasons.append(f"one every {receivers(step, spacing, length=False)}: {stepped[1]}")
@@ -220,37 +218,42 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
         _records(manifest),
     ]
     if manifest.profile.kind == "active":
-        where, why = origin("windowing", ["min_distance", "max_distance"])
+        where, why = windowing_origin("min_distance", "max_distance")
         settings.append(
             Setting(
                 key="reach",
                 label="Shots used",
-                value=shots_used(windowing),
+                value=shots_used(processing.windowing),
                 detail="from each window's middle",
                 why=why,
                 origin=where,
             )
         )
-    for name in preset:
-        found = step_words(name, preset) if name not in ("mode", "windowing") else None
-        if found is None:
+    for key in STAGES:
+        step, preset_step = stage_step(ran, key), stage_step(preset_steps, key)
+        found = step_words(key, ran)
+        # A stage the preset leaves out and the run too.
+        if found is None or (step is None and preset_step is None):
             continue
         label, (value, *detail) = found
-        where, why = origin(name)
-        # A step off and left so.
-        if value == "none" and why == DEFAULT:
-            continue
+        where, why = origin(_same_step(step, preset_step))
         settings.append(
             Setting(
-                key=_KEYS.get(name, name),
-                label=label,
-                value=value,
-                detail=SEP.join(detail),
-                why=why,
-                origin=where,
+                key=key, label=label, value=value, detail=SEP.join(detail), why=why, origin=where
             )
         )
     return tuple(settings)
+
+
+def _same_step(step: Step | None, preset_step: Step | None) -> bool:
+    """A run's step as its preset's: none in both, or one kind with the same values (a value the
+    preset leaves to the data, None, takes any)."""
+    if step is None or preset_step is None:
+        return step is preset_step
+    values, defaults = step.model_dump(), preset_step.model_dump()
+    return values["step"] == defaults["step"] and all(
+        _same(values[key], defaults[key]) for key in values
+    )
 
 
 def _records(manifest: RunManifest) -> Setting:
@@ -280,8 +283,8 @@ def _records(manifest: RunManifest) -> Setting:
 
 
 def _same(value: object, default: object) -> bool:
-    """A value as the preset's default has it; a default derived from the profile (None) takes
-    any value."""
+    """A value as the preset's default has it; a default the data give (None) takes any
+    value."""
     if default is None:
         return True
     if isinstance(value, int | float) and isinstance(default, int | float):
@@ -318,8 +321,7 @@ def _stages(run_folder: Path, manifest: RunManifest) -> tuple[StageCount, ...]:
 def _windows(manifest: RunManifest, receivers: tuple[float, ...]) -> tuple[LineWindow, ...]:
     """Each window's middle and its first and last receivers, as sigpipe builds them: `length`
     receivers every `step` receivers."""
-    windowing = preset_stage(manifest, "windowing")
-    length, step = int(windowing["length"]), int(windowing["step"])
+    length, step = manifest.processing.windowing.length, manifest.processing.windowing.step
     ends = [
         (receivers[start], receivers[start + length - 1])
         for start in range(0, len(receivers) - length + 1, step)
@@ -346,14 +348,13 @@ def _entry(folder: str, path: Path, manifest: RunManifest | None) -> RunEntry:
             mode=None,
             windows=len(window_folders(path)),
         )
-    length = preset_stage(manifest, "windowing").get("length")
     return RunEntry(
         folder=folder,
         run_id=manifest.run_id,
         started_at=manifest.started_at,
-        mode=manifest.preset.mode,
+        mode=manifest.processing.mode,
         windows=len(manifest.windows),
-        window_length=int(length) if length is not None else None,
+        window_length=manifest.processing.windowing.length,
     )
 
 

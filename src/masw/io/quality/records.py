@@ -28,13 +28,13 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.dataio.run import RunManifest, xmid_of
 from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.report import SignalReport
 from sigpipe.objects.stream import Stream
-from sigpipe.transformers.composites import PREPROCESSED
+from sigpipe.pipelines.line.folder import STREAM_FILE, xmid_of
+from sigpipe.pipelines.line.manifest import RunManifest
 
 GATHER_SAMPLES = 1_200  # the most samples a trace keeps for the wiggle plot
 
@@ -133,7 +133,7 @@ def record_gather(folder: str, name: str, norm: str = "trace") -> RecordGather:
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         raise ValueError(f"No preprocessed record {name} in folder={folder}")
-    path = run_folder / record.folder / PREPROCESSED
+    path = run_folder / record.folder / STREAM_FILE
     if not path.exists():
         raise ValueError(f"No preprocessed file for record {name} in folder={folder}")
     stream = Stream.load(path)
@@ -278,7 +278,7 @@ def _report(run_folder: Path, manifest: RunManifest, name: str) -> SignalReport 
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         return None
-    unit = run_folder / record.folder / PREPROCESSED
+    unit = run_folder / record.folder / STREAM_FILE
     return SignalReport.load(report_path(unit)) if reported(unit) else None
 
 

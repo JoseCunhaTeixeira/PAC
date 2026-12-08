@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { API, type Acquisition } from "../api";
-import type { FilteringState } from "../presets";
+import { bandOf, type FilteringState } from "../processing";
 import { BoxTools, PlotBox } from "./kit";
 import { SpectrumCanvas, type TraceSpectra } from "./SpectrumCanvas";
 
@@ -29,11 +29,9 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquis
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   }, [file, folder]);
 
-  // The band an IIR filter keeps: from its low cut to its high cut.
-  const band: [number, number] | null =
-    filtering.method === "iir" && filtering.max_frequency > filtering.min_frequency
-      ? [filtering.min_frequency, filtering.max_frequency]
-      : null;
+  // The band an IIR filter keeps: from its low cut to its high cut, when both are numbers (an
+  // empty high cut is sigpipe's own: not drawn).
+  const band = bandOf(filtering, "FilterIIR") ?? null;
 
   return (
     <PlotBox>

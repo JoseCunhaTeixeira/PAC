@@ -17,7 +17,7 @@ from sigpipe.dataio.inversion.files import load_result
 from sigpipe.dataio.run.history import Stage, forget
 from sigpipe.dataio.run.products import LineProduct
 from sigpipe.dataio.run.writing import RunBusy, run_lock
-from sigpipe.runs.line import save_line, save_line_figures
+from sigpipe.pipelines.line.products import save_line, save_line_figures
 
 logger = logging.getLogger(__name__)
 

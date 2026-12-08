@@ -1,12 +1,21 @@
 """Synthetic profiles for the MASW layer, written as PAC keeps them: records (MiniSEED here), a
-receiver_positions.yaml, and for shots a source_positions.yaml."""
+receiver_positions.yaml, and for shots a source_positions.yaml; a line's processing as PAC's
+forms send it."""
 
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import yaml
 from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
+
+from sigpipe.objects.profile import ProcessingMode
+from sigpipe.pipelines.line.processing import preset
+from sigpipe.pipelines.step import Step
+from sigpipe.pipelines.steps.files import Save
+from sigpipe.pipelines.steps.processing import Shift
 
 SAMPLING = 1_000.0  # Hz
 N_RECEIVERS = 12
@@ -60,3 +69,28 @@ def write_profiles(root: Path) -> None:
     noise.mkdir()
     _write(noise / "1.mseed", rng.standard_normal((N_RECEIVERS, int(4 * SAMPLING))))
     (noise / "receiver_positions.yaml").write_text(yaml.safe_dump(receivers), encoding="utf-8")
+
+
+def processing(
+    mode: str,
+    *records: Step,
+    windows: Mapping[type[Step], Step] | None = None,
+    **windowing: float,
+) -> dict[str, Any]:
+    """sigpipe's preset of `mode` as PAC's forms send it: its windows `windowing`; the steps
+    `records` added to each record's (a Shift first, the others before its Save); each of the
+    windows' steps of a kind in `windows` replaced by the step it maps to."""
+    line = preset(ProcessingMode(mode))
+    kept = line.records.steps
+    at = next(index for index, step in enumerate(kept) if isinstance(step, Save))
+    shifts = tuple(step for step in records if isinstance(step, Shift))
+    others = tuple(step for step in records if not isinstance(step, Shift))
+    replacing = windows or {}
+    line = line.replace(
+        windowing=line.windowing.replace(**windowing),
+        records=line.records.replace(steps=(*shifts, *kept[:at], *others, *kept[at:])),
+        windows=line.windows.replace(
+            steps=tuple(replacing.get(type(step), step) for step in line.windows.steps)
+        ),
+    )
+    return line.model_dump(mode="json")

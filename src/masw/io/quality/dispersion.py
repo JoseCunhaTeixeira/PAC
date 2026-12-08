@@ -39,8 +39,6 @@ from masw.io.quality.view import (
     worst,
 )
 from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
-from sigpipe.dataio.run import window_folders, xmid_of
-from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import Origin
 from sigpipe.dataio.run.reports import report_path, reported
@@ -49,7 +47,7 @@ from sigpipe.objects.dispersion import DispersionCurve, mode_name
 from sigpipe.objects.report import CurveReport, ImageReport, Measure, SignalReport
 from sigpipe.objects.selection import Selection
 from sigpipe.objects.stream import Stream
-from sigpipe.transformers.composites import PREPROCESSED
+from sigpipe.pipelines.line.folder import IMAGE_FILE, STREAM_FILE, window_folders, xmid_of
 
 # A mode's label the images leave open: the next best labelling of the line costs less than this
 # more (about one point's disagreement with a neighbour).
@@ -78,7 +76,7 @@ class WindowReports(BaseModel):
 def _window_reports(window: Path, picked: bool) -> WindowReports:
     """Window `window`'s reports; `picked`: its mode 0 picked."""
     image_file = window / IMAGE_FILE
-    correlations_file = window / PREPROCESSED
+    correlations_file = window / STREAM_FILE
     curves_file = window / CURVES_FILE
     image = ImageReport.load(report_path(image_file)) if reported(image_file) else None
     correlations = (
@@ -399,7 +397,7 @@ def window_gather(folder: str, xmid: float, norm: str = "trace") -> RecordGather
     """The stacked correlations window `xmid`'s image was made of (passive and passive-active:
     its Stream_0000.hdf5), as the wiggle plot takes them, the whole of them; the virtual source
     its star. None in an active window: a ValueError."""
-    path = folder_path(folder) / f"xmid_{xmid:.2f}" / PREPROCESSED
+    path = folder_path(folder) / f"xmid_{xmid:.2f}" / STREAM_FILE
     if not path.exists():
         raise ValueError(f"No stacked correlations for folder={folder}, xmid={xmid}")
     stream = Stream.load(path)

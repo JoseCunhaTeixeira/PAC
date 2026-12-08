@@ -1,12 +1,4 @@
 import { useState } from "react";
-import { type Dispersion, type Windowing } from "./api";
-import {
-  buildFilteringParams,
-  buildWindowing,
-  buildMutingParams,
-  buildStackingParams,
-  buildTriggerParams,
-} from "./builders";
 import {
   DispersionRows,
   FilteringRow,
@@ -21,17 +13,16 @@ import { Callout, Card } from "./components/kit";
 import { RunPanel } from "./components/RunPanel";
 import { useStoredState } from "./components/stored";
 import {
-  type FilteringState,
-  type MutingState,
-  type PresetDefaults,
-  type StackingState,
-  stage,
-  triggerDefault,
+  bandOf,
+  mutingStages,
+  processingOf,
+  stageOf,
   usePreset,
-} from "./presets";
+  type Preset,
+} from "./processing";
 
 export function ConfigForm({ acquisition, profile, onRunning }: FormProps) {
-  const { preset, error } = usePreset("active", profile);
+  const { preset, error } = usePreset("active");
   if (error)
     return (
       <Callout tone="error" title="The settings could not load">
@@ -54,44 +45,40 @@ function Form({
   profile,
   preset,
   onRunning,
-}: FormProps & { preset: PresetDefaults }) {
+}: FormProps & { preset: Preset }) {
   // The settings, kept for this profile when the page is left; frozen while their job runs.
   const kept = `pac.form.active.${profile}`;
   const [running, setRunning] = useState(false);
   const nyquist = (acquisition.sampling_frequencies[0] ?? 0) / 2;
   const nCpus = navigator.hardwareConcurrency || 1;
 
+  // A stage is a step of sigpipe's now, its kind in place of a method: an earlier session's
+  // values are not kept (each key's last @).
   const [windowing, setWindowing] = useStoredState(
-    `${kept}.windowing`,
-    stage<Windowing>(preset, "windowing"),
+    `${kept}.windowing@2`,
+    preset.processing.windowing,
   );
-  // @2: since the bounds may be empty and the trigger the files', an earlier session's
-  // stand-in values are not kept. Nor, since the settings' names are in full (each stage's last
-  // @), are the values it stored under the short ones.
   const [trigger, setTrigger] = useStoredState(
-    `${kept}.trigger@4`,
-    triggerDefault(preset),
+    `${kept}.trigger@5`,
+    stageOf(preset, "shift"),
   );
   const [muting, setMuting] = useStoredState(
-    `${kept}.muting@3`,
-    stage<MutingState>(preset, "muting"),
+    `${kept}.muting@4`,
+    stageOf(preset, "muting"),
   );
   const [filtering, setFiltering] = useStoredState(
-    `${kept}.filtering@2`,
-    stage<FilteringState>(preset, "filtering"),
+    `${kept}.filtering@3`,
+    stageOf(preset, "filtering"),
   );
   const [dispersion, setDispersion] = useStoredState(
-    `${kept}.dispersion@2`,
-    stage<Dispersion>(preset, "dispersion"),
+    `${kept}.dispersion@3`,
+    stageOf(preset, "dispersion"),
   );
-  // Older backends have no image stacking stage: linear, as they stack.
   const [imageStacking, setImageStacking] = useStoredState(
-    `${kept}.imageStacking@2`,
-    preset.values.image_stacking
-      ? stage<StackingState>(preset, "image_stacking")
-      : { method: "linear", coherence_power: 2, root_order: 2 },
+    `${kept}.imageStacking@3`,
+    stageOf(preset, "imageStacking"),
   );
-  const [workers, setWorkers] = useStoredState(`${kept}.workers`, 1);
+  const [workers, setWorkers] = useStoredState(`${kept}.workers@2`, 1);
   const [nPositions, setNPositions] = useState(0);
 
   // At most one worker a window.
@@ -100,17 +87,12 @@ function Form({
   if (workers > maxWorkers) setWorkers(maxWorkers);
   const config = {
     profile,
-    mode: "active",
-    overrides: {
-      windowing: buildWindowing(windowing),
-      trigger: buildTriggerParams(trigger, muting),
-      muting: buildMutingParams(muting),
-      filtering: buildFilteringParams(filtering),
+    processing: processingOf(preset, windowing, {
+      ...mutingStages(trigger, muting),
+      filtering,
       dispersion,
-      ...(preset.values.image_stacking
-        ? { image_stacking: buildStackingParams(imageStacking) }
-        : {}),
-    },
+      imageStacking,
+    }),
     workers,
   };
 
@@ -137,7 +119,7 @@ function Form({
               setMuting={setMuting}
               trigger={{
                 triggerTime: trigger.trigger_time,
-                setTriggerTime: (triggerTime) => setTrigger({ trigger_time: triggerTime }),
+                setTriggerTime: (triggerTime) => setTrigger({ ...trigger, trigger_time: triggerTime }),
               }}
             />
             <FilteringRow
@@ -159,17 +141,15 @@ function Form({
               dispersion={dispersion}
               setDispersion={setDispersion}
               nyquist={nyquist}
-              kept={filtering.method === "iir" ? [filtering.min_frequency, filtering.max_frequency] : undefined}
+              kept={bandOf(filtering, "FilterIIR")}
             />
-            {preset.values.image_stacking && (
-              <StackingRow
-                title="Dispersion image stacking"
-                hint={"How the shots' dispersion images add up\nLinear: every shot counts\nRoot: what most shots share"}
-                stacking={imageStacking}
-                setStacking={setImageStacking}
-                phaseWeighted={false}
-              />
-            )}
+            <StackingRow
+              title="Dispersion image stacking"
+              hint={"How the shots' dispersion images add up\nLinear: every shot counts\nRoot: what most shots share"}
+              stacking={imageStacking}
+              setStacking={setImageStacking}
+              images
+            />
           </div>
         </Card>
       </fieldset>

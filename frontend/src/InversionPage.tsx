@@ -39,6 +39,7 @@ import {
   useStageStates,
   xmidKey,
 } from "./components/railStates";
+import { bound } from "./components/numbers";
 import { num } from "./components/viz/format";
 import { RunPanel } from "./components/RunPanel";
 import { runningJob } from "./components/jobs";
@@ -90,10 +91,6 @@ const DROP_TIP =
 const RATIO_TIP = "Vp over Vs in every layer";
 // sigpipe keeps a model every SAVE_EVERY iterations after the burn-in.
 const SAVE_EVERY = 150;
-
-// A bound left empty (NaN in the form) is sent as none: the curves set it.
-const bound = (value: number | null) =>
-  value !== null && Number.isFinite(value) ? value : null;
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -318,6 +315,7 @@ export default function InversionPage() {
       layering === "free" && free
         ? {
             ...free,
+            // A bound left empty is none: the curves set it.
             min_shear_velocity: bound(free.min_shear_velocity),
             max_shear_velocity: bound(free.max_shear_velocity),
             max_depth: bound(free.max_depth),

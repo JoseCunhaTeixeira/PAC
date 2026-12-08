@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, type Acquisition, type Dispersion, type Windowing } from "../api";
-import { bound } from "../builders";
-import type { FilteringState, MutingState, StackingState } from "../presets";
+import { API, type Acquisition, type Windowing } from "../api";
+import { type DispersionState, type FilteringState, type MutingState, type StackingState } from "../processing";
+import { bound } from "./numbers";
 import { GeometryPlot } from "./GeometryPlot";
 import { ArrowRightIcon, CpuIcon, FilterIcon, FolderIcon, InfoIcon, RulerIcon, ScissorsIcon, SpectrumIcon, StackIcon } from "./icons";
 import { BoxTools, Callout, Card, Empty, Fields, NumberField, NumberInput, Page, PlotBox, Segmented, SelectField, Stat, Stats } from "./kit";
@@ -214,7 +214,7 @@ function AcquisitionCard({ acquisition, showSources }: { acquisition: Acquisitio
   );
 }
 
-/** A stage's row: its name and use, its method on the right, its values under. */
+/** A stage's row: its name and use, its kind of step on the right, its values under. */
 export function Row({
   icon,
   title,
@@ -372,15 +372,15 @@ export function MutingRow({
         <Segmented
           size="sm"
           label="Muting"
-          value={muting.method}
-          onChange={(method) => setMuting({ ...muting, method })}
+          value={muting.step}
+          onChange={(step) => setMuting({ ...muting, step })}
           options={[
             { value: "none", label: "Off" },
-            { value: "mute", label: "Mute" },
+            { value: "Mute", label: "Mute" },
           ]}
           after={
             // What each setting is, on a sketch: large, on hover; with the muting on only.
-            muting.method === "mute" && (
+            muting.step === "Mute" && (
               <span className="sketch-info" tabIndex={0} aria-label="What each muting setting is">
                 <InfoIcon size={15} />
                 <span className="sketch-pop" role="tooltip">
@@ -392,7 +392,7 @@ export function MutingRow({
         />
       }
     >
-      {muting.method === "mute" && (
+      {muting.step === "Mute" && (
         <>
           <Fields min={100} fit>
             {trigger && (
@@ -576,23 +576,24 @@ export function FilteringRow({
         <Segmented
           size="sm"
           label="Filtering"
-          value={filtering.method}
-          onChange={(method) => setFiltering({ ...filtering, method })}
+          value={filtering.step}
+          onChange={(step) => setFiltering({ ...filtering, step })}
           options={[
             { value: "none", label: "Off" },
-            { value: "iir", label: "IIR" },
+            { value: "FilterIIR", label: "IIR" },
           ]}
         />
       }
     >
-      {filtering.method === "iir" && (
+      {filtering.step === "FilterIIR" && (
         <Fields>
           <NumberField label="Low cut" unit="Hz" value={filtering.min_frequency} onChange={(v) => setFiltering({ ...filtering, min_frequency: v })} min={0} max={nyquist} step={5} />
           {/* Below Nyquist, strictly: the filter's design refuses it. */}
           <NumberField
             label="High cut"
             unit="Hz"
-            value={filtering.max_frequency}
+            value={filtering.max_frequency ?? Number.NaN}
+            optional="0.95 × Nyquist"
             onChange={(v) => setFiltering({ ...filtering, max_frequency: v })}
             gt={filtering.min_frequency}
             lt={nyquist}
@@ -602,7 +603,7 @@ export function FilteringRow({
         </Fields>
       )}
       {/* As the muting's record: shown only with a filter on. */}
-      {acquisition && filtering.method !== "none" && <FilterSpectrum acquisition={acquisition} filtering={filtering} />}
+      {acquisition && filtering.step !== "none" && <FilterSpectrum acquisition={acquisition} filtering={filtering} />}
     </Row>
   );
 }
@@ -612,14 +613,16 @@ export function StackingRow({
   hint,
   stacking,
   setStacking,
-  phaseWeighted = true,
+  images = false,
 }: {
   title: string;
   hint: string;
   stacking: StackingState;
   setStacking: (stacking: StackingState) => void;
-  phaseWeighted?: boolean;
+  /** The dispersion images' stacking, not the correlations': no phase weighting. */
+  images?: boolean;
 }) {
+  const [linear, root] = images ? ["StackImagesLinear", "StackImagesRoot"] : ["StackLinear", "StackRoot"];
   return (
     <Row
       icon={<StackIcon size={16} />}
@@ -629,22 +632,22 @@ export function StackingRow({
         <Segmented
           size="sm"
           label={title}
-          value={stacking.method}
-          onChange={(method) => setStacking({ ...stacking, method })}
+          value={stacking.step}
+          onChange={(step) => setStacking({ ...stacking, step })}
           options={[
-            { value: "linear", label: "Linear" },
-            ...(phaseWeighted ? [{ value: "phase_weighted", label: "Phase-weighted" }] : []),
-            { value: "root", label: "Root" },
+            { value: linear, label: "Linear" },
+            ...(images ? [] : [{ value: "StackPhaseWeighted", label: "Phase-weighted" }]),
+            { value: root, label: "Root" },
           ]}
         />
       }
     >
-      {stacking.method === "phase_weighted" && (
+      {stacking.step === "StackPhaseWeighted" && (
         <Fields>
           <NumberField label="Power ν" value={stacking.coherence_power} onChange={(v) => setStacking({ ...stacking, coherence_power: v })} min={0} whole />
         </Fields>
       )}
-      {stacking.method === "root" && (
+      {stacking.step === root && (
         <Fields>
           <NumberField label="Root n" value={stacking.root_order} onChange={(v) => setStacking({ ...stacking, root_order: v })} min={1} whole />
         </Fields>
@@ -659,11 +662,11 @@ export function DispersionRows({
   nyquist,
   kept,
 }: {
-  dispersion: Dispersion;
-  setDispersion: (dispersion: Dispersion) => void;
+  dispersion: DispersionState;
+  setDispersion: (dispersion: DispersionState) => void;
   nyquist: number;
   /** The band the filter (and, passive, the whitening) keeps: the image overlaps it, as sigpipe
-   * checks (outside, noise alone). */
+   * checks (outside, noise alone). None when a cut is not a number (see bandOf). */
   kept?: [number, number];
 }) {
   const [keptLow, keptHigh] = kept ?? [0, nyquist];

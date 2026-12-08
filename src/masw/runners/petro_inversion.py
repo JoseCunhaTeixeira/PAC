@@ -13,9 +13,10 @@ from masw.io.paths import output_folder
 from masw.io.quality.petro import CONFIG_FILE
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.computing import WindowError
-from sigpipe.runs import Stopped
-from sigpipe.runs.line import save_line, save_line_figures
-from sigpipe.runs.petro import PetroOutcome, invert_line_petro
+from sigpipe.algorithms.tasks import Stopped
+from sigpipe.pipelines.line.manifest import PetroOutcome
+from sigpipe.pipelines.line.petro import invert_line_petro
+from sigpipe.pipelines.line.products import save_line, save_line_figures
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def run_petro_inversion(
     on_progress: ProgressCallback | None = None,
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
-    """sigpipe's petrophysical inversion of the selected positions (sigpipe.runs.petro), with
+    """sigpipe's petrophysical inversion of the selected positions (sigpipe.pipelines.line.petro), with
     PAC's config and outcome files. Stopped once `stop` is set: the positions that finished
     kept, the others as they were. Stopped or not, the line saved again with its figures
     (sigpipe's save_line, with the job's model): the soil sections over every window holding a
@@ -112,7 +113,7 @@ def _write_outcome(
 ) -> None:
     """The positions that finished, by xmid, with their status and duration."""
     results: list[dict[str, object]] = [
-        {"xmid": xmids[outcome.unit], "status": "success", "duration_s": outcome.duration_s}
+        {"xmid": xmids[outcome.unit], "status": "success", "duration_s": outcome.duration}
         if outcome.model is not None
         else {
             "xmid": xmids[outcome.unit],

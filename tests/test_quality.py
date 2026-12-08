@@ -37,7 +37,7 @@ from sigpipe.algorithms.measures.pick import measure_pick
 from sigpipe.algorithms.measures.signal import line_reach, measure_signal, selection_measures
 from sigpipe.algorithms.measures.soil import measure_petro, measure_soil
 from sigpipe.algorithms.measures.traces import trace_snrs
-from sigpipe.algorithms.presets import make_preset
+from sigpipe.algorithms.tasks import Stopped
 from sigpipe.dataio.dispersion.picks import (
     CURVES_FILE,
     PseudoSections,
@@ -65,7 +65,6 @@ from sigpipe.dataio.petro_model.line import (
 )
 from sigpipe.dataio.petro_model.line import comparison_grids as petro_comparison_grids
 from sigpipe.dataio.run import load_image
-from sigpipe.dataio.run.finding import IMAGE_FILE
 from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
@@ -74,9 +73,21 @@ from sigpipe.dataio.signal_plotting import stream_spectra
 from sigpipe.objects.dispersion import DispersionCurve, DispersionCurves, pseudo_section
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.report import CurveReport, ImageReport, Measure, ModelReport, SignalReport
-from sigpipe.runs import Stopped
-from sigpipe.runs.line import PRODUCTS, save_line, unsaved
-from sigpipe.transformers.composites import PREPROCESSED
+from sigpipe.pipelines.line.folder import IMAGE_FILE, STREAM_FILE
+from sigpipe.pipelines.line.processing import LineProcessing
+from sigpipe.pipelines.line.products import PRODUCTS, save_line, unsaved
+from sigpipe.pipelines.pipeline import Pipeline
+from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
+from sigpipe.pipelines.steps.processing import (
+    FilterIIR,
+    Mute,
+    SelectionFK,
+    Shift,
+    WhitenOnebit,
+    WhitenOnebitApodized,
+)
+
+from .synthetic import processing
 
 client = TestClient(app)
 
@@ -201,8 +212,7 @@ def run() -> str:
     the bundled Silex model; its output folder."""
     request = {
         "profile": "shots",
-        "mode": "active",
-        "overrides": {"windowing": {"length": 6, "step": 3}},
+        "processing": processing("active", length=6, step=3),
         "workers": 2,
     }
     job = _wait(client.post("/run", json=request).json())
@@ -328,7 +338,7 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     folder = _copy(run, "reach")
     target = OUTPUT_DIR / folder
     manifest = json.loads((target / "run.json").read_text(encoding="utf-8"))
-    manifest["preset"]["windowing"]["max_distance"] = 10.0
+    manifest["processing"]["windowing"]["max_distance"] = 10.0
     manifest["exclusions"] = {"records": ["1.mseed"], "traces": {}}
     (target / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
     window = json.loads((target / "xmid_2.50" / "window.json").read_text(encoding="utf-8"))
@@ -388,11 +398,12 @@ def test_a_passive_window_stacks_every_record() -> None:
             "/run",
             json={
                 "profile": "noise",
-                "mode": "passive",
-                "overrides": {
-                    "windowing": {"length": 6, "step": 6},
-                    "selection": {"method": "fk", "threshold": 0.0},
-                },
+                "processing": processing(
+                    "passive",
+                    windows={SelectionFK: SelectionFK(threshold=0.0, flip_negatives=True)},
+                    length=6,
+                    step=6,
+                ),
                 "workers": 1,
             },
         ).json()
@@ -498,7 +509,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
 def test_a_records_card_shows_its_report(run: str) -> None:
     # Measured by sigpipe as it preprocessed the record (one definition, saved beside it): the
     # card shows its report's measures, value for value, each saying what it covers.
-    unit = OUTPUT_DIR / run / "records" / "1" / PREPROCESSED
+    unit = OUTPUT_DIR / run / "records" / "1" / STREAM_FILE
     report = SignalReport.load(report_path(unit)) if reported(unit) else None
     # An active line's: each trace's distance from the shot and its SNR.
     assert report is not None and report.trace_distances is not None
@@ -1194,10 +1205,10 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
 def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) -> None:
     manifest = read_manifest(OUTPUT_DIR / run)
     assert manifest is not None
-    preset = manifest.preset.model_dump(mode="json")
-    preset["muting"] = {"method": "mute", "min_velocity": 100.0, "max_velocity": 800.0}
-    preset["filtering"] = {"method": "iir", "min_frequency": 5.0, "max_frequency": 50.0, "order": 4}
-    filtered = manifest.model_copy(update={"preset": type(manifest.preset).model_validate(preset)})
+    muting = Mute(min_velocity=100.0, max_velocity=800.0)
+    filtering = FilterIIR(min_frequency=5.0, max_frequency=50.0)
+    sent = processing("active", Shift(), muting, filtering, length=6, step=3)
+    filtered = manifest.replace(processing=LineProcessing.model_validate(sent))
 
     card = {one.key: one for one in processing_settings(filtered)}
 
@@ -1217,50 +1228,70 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
         f"5{DASH}50 Hz",
     )
     assert (card["mute"].origin, card["filtering"].origin) == ("you", "you")
+    assert (card["band"].origin, card["image_stacking"].origin) == ("default", "default")
 
 
-def test_each_step_is_said_from_the_values_its_preset_names() -> None:
-    active = make_preset(
-        "active",
-        {
-            "muting": {
-                "method": "mute",
-                "min_time": 0.01,
-                "max_time": 0.5,
-                "min_velocity": 100.0,
-                "max_velocity": 800.0,
+def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
+    manifest = read_manifest(OUTPUT_DIR / run)
+    assert manifest is not None
+    sent = LineProcessing.model_validate(processing("passive"))
+    unwhitened = manifest.replace(
+        processing=sent.replace(windows=sent.windows.without(WhitenOnebit))
+    )
+
+    card = {one.key: one for one in processing_settings(unwhitened)}
+
+    assert (card["whitening"].value, card["whitening"].origin) == ("none", "you")
+    assert (card["normalization"].value, card["normalization"].origin) == ("one-bit", "default")
+    assert "filtering" not in card  # off in the preset and the run
+
+
+def test_each_step_is_said_from_its_values() -> None:
+    active = LineProcessing.model_validate(
+        processing(
+            "active",
+            Shift(),
+            Mute(min_time=0.01, max_time=0.5, min_velocity=100.0, max_velocity=800.0),
+            windows={
+                DispersionPhaseShift: DispersionPhaseShift(
+                    wave_type="rayleigh",
+                    min_frequency=4.0,
+                    max_frequency=60.0,
+                    min_velocity=80.0,
+                    max_velocity=700.0,
+                )
             },
-            "dispersion": {
-                "min_frequency": 4.0,
-                "max_frequency": 60.0,
-                "min_velocity": 80.0,
-                "max_velocity": 700.0,
+        )
+    )
+    passive = LineProcessing.model_validate(
+        processing(
+            "passive",
+            windows={
+                SelectionFK: SelectionFK(threshold=0.2, min_velocity=100.0, max_velocity=800.0),
+                WhitenOnebit: WhitenOnebitApodized(min_frequency=5.0, max_frequency=50.0),
             },
-        },
-    ).model_dump(mode="json")
-    passive = make_preset(
-        "passive",
-        {
-            "selection": {"method": "fk", "min_velocity": 100.0, "max_velocity": 800.0},
-            "whitening": {"method": "onebit_apod", "min_frequency": 5.0, "max_frequency": 50.0},
-        },
-    ).model_dump(mode="json")
+        )
+    )
+    said_active = (active.records, active.windows)
+    said_passive = (passive.records, passive.windows)
 
-    assert step_words("muting", active) == ("Mute", (f"100{DASH}800 m/s", f"0.01{DASH}0.5 s"))
-    assert step_words("dispersion", active) == (
+    assert step_words("mute", said_active) == ("Mute", (f"100{DASH}800 m/s", f"0.01{DASH}0.5 s"))
+    assert step_words("band", said_active) == (
         "Dispersion image",
         (f"4{DASH}60 Hz", f"80{DASH}700 m/s"),
     )
-    assert step_words("selection", passive) == (
+    assert step_words("selection", said_passive) == (
         "Segment selection",
         ("threshold 0.2", f"100{DASH}800 m/s"),
     )
-    assert step_words("whitening", passive) == ("Whitening", ("one-bit, tapered", f"5{DASH}50 Hz"))
-    # A trigger no mute says with it: its delay.
-    assert step_words("trigger", {"trigger": {"trigger_time": 0.0026}}) == (
-        "Trigger",
-        ("delay 2.6 ms",),
+    assert step_words("whitening", said_passive) == (
+        "Whitening",
+        ("one-bit, tapered", f"5{DASH}50 Hz"),
     )
+    # The trigger, said with its mute; a trigger without one: its delay.
+    assert step_words("trigger", said_active) is None
+    shifted = Pipeline(steps=(Shift(trigger_time=0.0026),))
+    assert step_words("trigger", (shifted,)) == ("Trigger", ("delay 2.6 ms",))
 
 
 def test_every_view_reads_what_was_saved_and_computes_nothing(
