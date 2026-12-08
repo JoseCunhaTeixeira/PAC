@@ -1,8 +1,8 @@
 """The inversions of an output folder (a run), as PAC's pages read them: the line's section and
-comparisons as sigpipe saved them (sigpipe.applications.line.inversion_products)."""
+comparisons as sigpipe saved them (sigpipe.applications.line.inversion)."""
 
 from masw.io.quality.files import line_product
-from sigpipe.applications.line.inversion_products import InversionComparisons, InversionSection
+from sigpipe.applications.line.inversion import InversionComparisons, InversionSection
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.sections import LineSection
 

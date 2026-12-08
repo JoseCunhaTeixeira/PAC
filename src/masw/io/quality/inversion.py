@@ -46,10 +46,11 @@ from sigpipe.applications.line.inversion import (
     MARGINALS_FIGURE,
     RESULT_FILE,
     WINDOW_FIGURE,
+    is_inverted,
     load_chains,
     load_result,
+    picked_curve,
 )
-from sigpipe.applications.line.inversion_products import is_inverted, picked_curve
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, VelocityType, WaveType
 from sigpipe.objects.inversion.chains import Chains
 from sigpipe.objects.inversion.inversion import (

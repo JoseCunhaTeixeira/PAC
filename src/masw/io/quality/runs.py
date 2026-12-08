@@ -19,17 +19,15 @@ from masw.io.quality.settings import SEP, STAGES, shots_used, stage_step, step_w
 from masw.io.quality.view import SetBy, Setting, plural, receivers
 from masw.presets import preset
 from sigpipe.applications.line.folder import LineProduct, window_folders, xmid_of
-from sigpipe.applications.line.inversion_products import (
+from sigpipe.applications.line.inversion import (
     InversionComparisons,
     InversionSection,
     is_inverted,
 )
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.measuring import unmeasured
-from sigpipe.applications.line.petro import MODEL_FILE
-from sigpipe.applications.line.petro_products import PetroComparison, PetroSections
-from sigpipe.applications.line.picking import CURVES_FILE, load_curves
-from sigpipe.applications.line.picking_products import PseudoSections
+from sigpipe.applications.line.petro import MODEL_FILE, PetroComparison, PetroSections
+from sigpipe.applications.line.picking import CURVES_FILE, PseudoSections, load_curves
 from sigpipe.applications.line.products import unsaved
 from sigpipe.objects.dispersion.dispersion import WaveType, mode_name
 from sigpipe.pipelines.step import Step

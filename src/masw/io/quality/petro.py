@@ -31,8 +31,12 @@ from masw.io.quality.view import (
     warnings,
 )
 from sigpipe.applications.line.folder import window_folders, xmid_of
-from sigpipe.applications.line.petro import MODEL_FILE, load_modeled_curve, load_petro_model
-from sigpipe.applications.line.petro_products import PetroComparison
+from sigpipe.applications.line.petro import (
+    MODEL_FILE,
+    PetroComparison,
+    load_modeled_curve,
+    load_petro_model,
+)
 from sigpipe.applications.line.products import load_product
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import soil_name

@@ -45,21 +45,28 @@ from sigpipe.algorithms.measures.soil import measure_petro, measure_soil
 from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.algorithms.records.spectra import stream_spectra
 from sigpipe.applications.line.folder import IMAGE_FILE, SPECTRA_FILE, STREAM_FILE, load_image
-from sigpipe.applications.line.inversion import CHAINS_FILE, RESULT_FILE, load_result
-from sigpipe.applications.line.inversion_products import (
+from sigpipe.applications.line.inversion import (
+    CHAINS_FILE,
+    RESULT_FILE,
     comparison_grids,
     inversion_comparisons,
     inversion_section,
+    load_result,
 )
-from sigpipe.applications.line.petro_products import (
+from sigpipe.applications.line.petro import (
     PetroComparison,
     petro_comparison,
     petro_models,
     petro_sections,
 )
-from sigpipe.applications.line.petro_products import comparison_grids as petro_comparison_grids
-from sigpipe.applications.line.picking import CURVES_FILE, load_curves, save_curves
-from sigpipe.applications.line.picking_products import PseudoSections, pseudo_sections
+from sigpipe.applications.line.petro import comparison_grids as petro_comparison_grids
+from sigpipe.applications.line.picking import (
+    CURVES_FILE,
+    PseudoSections,
+    load_curves,
+    pseudo_sections,
+    save_curves,
+)
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves

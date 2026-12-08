@@ -25,6 +25,7 @@ from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
 from sigpipe.algorithms.dispersion.picking.line import mode_curves
 from sigpipe.applications.line.folder import IMAGE_FILE, load_image, set_aside
 from sigpipe.applications.line.picking import (
+    PseudoSections,
     anchor_curves,
     label_run,
     labels_said,
@@ -33,7 +34,6 @@ from sigpipe.applications.line.picking import (
     save_modes,
     save_pick,
 )
-from sigpipe.applications.line.picking_products import PseudoSections
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage, WaveType
 from sigpipe.objects.dispersion.picking import LineRules, Picking
 from sigpipe.objects.dispersion.sections import PseudoSection
