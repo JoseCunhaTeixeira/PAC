@@ -1,28 +1,13 @@
-"""The inversions of an output folder (a run), as PAC's pages read them: sigpipe's inversion of a
-window (sigpipe.dataio.inversion.window), and the line's section and comparisons as sigpipe saved
-them (sigpipe.dataio.inversion.line)."""
+"""The inversions of an output folder (a run), as PAC's pages read them: the line's section and
+comparisons as sigpipe saved them (sigpipe.pipelines.line.inversion_products)."""
 
-from collections.abc import Sequence
-
-from masw.io.dispersion_images import xmid_folder
 from masw.io.quality.files import line_product
-from sigpipe.dataio.inversion.window import WindowParts, window_parts
-from sigpipe.objects.inversion import AnyPrior, Sampling
 from sigpipe.objects.products import (
     ComparisonGrids,
     InversionComparisons,
     InversionSection,
     LineSection,
 )
-
-
-def position_parts(
-    folder: str, xmid: float, modes: Sequence[int], prior: AnyPrior, sampling: Sampling
-) -> WindowParts:
-    """The inversion of the window's curves of `modes` before its chains run (sigpipe's
-    window_parts): the job runs them on its workers, then sigpipe's finish_window writes
-    PAC's files of their outputs."""
-    return window_parts(xmid_folder(folder, xmid), prior, sampling, modes)
 
 
 def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSection:

@@ -8,13 +8,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from masw.io.paths import output_folder
-from sigpipe.dataio.dispersion.picks import load_curves
-from sigpipe.dataio.run.products import load_product
 from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.objects.products import LineProduct
 from sigpipe.objects.window import Window, Windowing
 from sigpipe.pipelines.line.folder import xmid_of
 from sigpipe.pipelines.line.manifest import RunManifest
+from sigpipe.pipelines.line.picking import load_curves
+from sigpipe.pipelines.line.products import load_product
 
 MANIFEST_FILE = "run.json"
 WINDOW_FILE = "window.json"

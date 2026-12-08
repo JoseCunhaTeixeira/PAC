@@ -46,6 +46,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+masw = ["presets/*.yaml"]
+
 
 # -------------------------
 # Pyright configuration
@@ -58,7 +61,7 @@ typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
 
-include = ["src"]
+include = ["src", "scripts"]
 
 exclude = [
     "**/__pycache__",

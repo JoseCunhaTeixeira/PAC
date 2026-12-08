@@ -1,23 +1,23 @@
-"""What PAC's pages change in a run's windows, recorded in each window's own history (sigpipe's
-runs.history `Change`): a curve picked with the lasso, with a box or automatically, or deleted; a
-seismic inversion; a soil column. Each with what it took, a summary of what it made, where what it
-replaced was set aside, and the later stages set aside with it. The history PAC's pages show
-reads them (masw.io.quality.history)."""
+"""What PAC's pages change in a run's windows, recorded in each window's own history
+(masw.bookkeeping.history's `Change`): a curve picked with the lasso, with a box or automatically,
+or deleted; a seismic inversion; a soil column. Each with what it took, a summary of what it made,
+where what it replaced was set aside, and the later stages set aside with it. The dispersion
+card reads the labels of an automatic pick from them (masw.io.quality.dispersion)."""
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from masw.bookkeeping.history import Change, record_change
 from sigpipe.algorithms.measures.model import informed_depth
-from sigpipe.dataio.inversion.files import RESULT_FILE
-from sigpipe.dataio.petro_model.files import MODEL_FILE, load_petro_model
-from sigpipe.dataio.run.history import Change, record_change
 from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.objects.inversion import AnyPrior, Sampling
 from sigpipe.objects.petro_model import soil_name
 from sigpipe.objects.products import Stage
 from sigpipe.objects.report import ModelReport, SoilReport, report_path, reported
+from sigpipe.pipelines.line.inversion import RESULT_FILE
+from sigpipe.pipelines.line.petro import MODEL_FILE, load_petro_model
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:

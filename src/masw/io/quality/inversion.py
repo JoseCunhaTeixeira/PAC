@@ -38,15 +38,6 @@ from masw.io.quality.view import (
 from sigpipe.algorithms.inversion.seismic.chains import series_order, series_priors
 from sigpipe.algorithms.measures.model import INTERFACE_DEPTH_STEP, informed_depth, model_depth
 from sigpipe.algorithms.sections.velocity import DEFAULT_MODEL
-from sigpipe.dataio.inversion.files import RESULT_FILE, load_result
-from sigpipe.dataio.inversion.line import is_inverted, picked_curve, predicted_curve
-from sigpipe.dataio.inversion.window import (
-    CHAINS_FIGURE,
-    IMAGE_FIGURE,
-    MARGINALS_FIGURE,
-    WINDOW_FIGURE,
-    load_chains,
-)
 from sigpipe.objects.chains import Chains
 from sigpipe.objects.dispersion import DispersionCurve, VelocityType, WaveType
 from sigpipe.objects.inversion import (
@@ -69,6 +60,16 @@ from sigpipe.objects.report import (
     reported,
 )
 from sigpipe.pipelines.line.folder import window_folders, xmid_of
+from sigpipe.pipelines.line.inversion import (
+    CHAINS_FIGURE,
+    IMAGE_FIGURE,
+    MARGINALS_FIGURE,
+    RESULT_FILE,
+    WINDOW_FIGURE,
+    load_chains,
+    load_result,
+)
+from sigpipe.pipelines.line.inversion_products import is_inverted, picked_curve, predicted_curve
 
 logger = logging.getLogger(__name__)
 

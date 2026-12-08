@@ -4,7 +4,7 @@ columns by the Silex model PAC's page inverted them with."""
 
 from pydantic import ValidationError
 
-from masw.io.history import writing
+from masw.bookkeeping.locks import writing
 from masw.io.paths import INPUT_DIR, FileUnreadable
 from masw.io.quality.files import folder_path
 from masw.io.quality.petro import model_of

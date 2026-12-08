@@ -16,18 +16,19 @@ import pytest
 from fastapi.testclient import TestClient
 
 from masw.api.main import app
-from masw.io import history
+from masw.bookkeeping import locks
+from masw.bookkeeping.locks import run_lock
+from masw.bookkeeping.origin import hand_modes
 from masw.io.paths import output_folder
-from sigpipe.dataio.dispersion.modes import hand_curves, label_run, mode_curves
-from sigpipe.dataio.dispersion.picks import CURVES_FILE
-from sigpipe.dataio.inversion.files import RESULT_FILE
-from sigpipe.dataio.run.history import REPLACED_FOLDER
-from sigpipe.dataio.run.writing import run_lock
+from masw.presets import preset
 from sigpipe.objects.inversion import FixedLayers, FreeLayers, LayerPrior, Sampling
 from sigpipe.objects.picking import LineRules, Picking
 from sigpipe.objects.profile import ProcessingMode
 from sigpipe.pipelines.line.folder import IMAGE_FILE
-from sigpipe.pipelines.line.processing import LineProcessing, preset
+from sigpipe.pipelines.line.inversion import RESULT_FILE
+from sigpipe.pipelines.line.picking import CURVES_FILE, anchor_curves, label_run, mode_curves
+from sigpipe.pipelines.line.processing import LineProcessing
+from sigpipe.pipelines.line.stopping import REPLACED_FOLDER
 from sigpipe.pipelines.steps.imaging import (
     DispersionPhaseShift,
     StackImagesLinear,
@@ -445,7 +446,7 @@ def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) 
 def test_a_run_another_program_writes_is_refused_saying_so(
     run: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(history, "WAIT_S", 0.0)
+    monkeypatch.setattr(locks, "WAIT_S", 0.0)
     box = {
         "min_frequency": 10,
         "max_frequency": 60,
@@ -494,12 +495,12 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
 
     auto = client.post(f"/dispersion_images/{folder}/5.5/pick/auto").json()
 
-    # Its mode 0 replaced by the line's modes (sigpipe.dataio.dispersion.modes: the run's windows
+    # Its mode 0 replaced by the line's modes (sigpipe.pipelines.line.picking: the run's windows
     # labelled together, the curves a person picked their anchors, but the window's own mode 0 asked
     # again), its mode 1 a person picked kept; the window said picked automatically.
     window = output_folder(folder) / "xmid_5.50"
     folders = [output_folder(folder) / f"xmid_{x:.2f}" for x in (2.5, 5.5, 8.5)]
-    anchors = {one.name: hand_curves(one, None) for one in folders}
+    anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
     anchors[window.name] = {n: one for n, one in anchors[window.name].items() if n != 0}
     labels = label_run(folders, LineRules(), anchors)
     expected = next(

@@ -1,0 +1,40 @@
+# An active line's shots as interferometry: each gather cross-correlated with the receiver
+# nearest its shot, a window's correlations stacked, then imaged by phase shift.
+mode: passive-active
+windowing:
+  length: 5
+  step: 1
+  min_distance: null
+  max_distance: null
+# Each record once, on the whole line. A muting is a run's own: Shift first (left to null, each
+# record's own trigger), Mute after the detrends, to correlate the surface waves alone; and so is
+# a filter (FilterIIR, before Save).
+records:
+  steps:
+  - step: DetrendConstant
+  - step: DetrendLinear
+  - step: Save
+  - step: Plot
+windows:
+  steps:
+  - step: ApodizeHanning
+    taper_fraction: 0.1
+  # Seen from the window's first receiver: a shot past its far end correlated with its last
+  # receiver, then flipped.
+  - step: CorrelateActiveShot
+  # Phase-weighted: each sample weighted by how well its phase agrees across what is stacked, so
+  # what the shots share outweighs what one holds alone.
+  - step: StackPhaseWeighted
+    coherence_power: 2
+  - step: Save
+  - step: Plot
+  - step: DispersionPhaseShift
+    wave_type: rayleigh
+    min_frequency: 0.0
+    max_frequency: 100.0
+    min_velocity: 1.0
+    max_velocity: 1000.0
+    velocity_count: 1000
+  - step: Plot
+    normalize: true
+  - step: Save

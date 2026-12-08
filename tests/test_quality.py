@@ -17,8 +17,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from masw.api.main import app
-from masw.io import history
-from masw.io.changes import record_pick
+from masw.bookkeeping import history
+from masw.bookkeeping.changes import record_pick
+from masw.bookkeeping.history import read_changes
+from masw.bookkeeping.origin import EDITS_FILE, mark_auto, mark_edited
 from masw.io.dispersion_images import pick_box
 from masw.io.paths import OUTPUT_DIR
 from masw.io.quality.files import read_manifest
@@ -43,16 +45,6 @@ from sigpipe.algorithms.sections.comparison import grids_of
 from sigpipe.algorithms.sections.petro import petro_grid, rock_physics_grid
 from sigpipe.algorithms.sections.velocity import line_section, velocity_grid
 from sigpipe.algorithms.tasks import Stopped
-from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves, pseudo_sections, save_curves
-from sigpipe.dataio.inversion.files import RESULT_FILE, load_result
-from sigpipe.dataio.inversion.line import comparison_grids, inversion_comparisons, inversion_section
-from sigpipe.dataio.inversion.window import CHAINS_FILE
-from sigpipe.dataio.petro_model.line import comparison_grids as petro_comparison_grids
-from sigpipe.dataio.petro_model.line import petro_comparison, petro_models, petro_sections
-from sigpipe.dataio.run import load_image
-from sigpipe.dataio.run.history import read_changes
-from sigpipe.dataio.run.origin import mark_auto, mark_edited
-from sigpipe.dataio.run.products import load_product
 from sigpipe.objects.dispersion import DispersionCurve, DispersionCurves, pseudo_section
 from sigpipe.objects.limits import SignalLimits
 from sigpipe.objects.products import PetroComparison, PseudoSections
@@ -65,9 +57,19 @@ from sigpipe.objects.report import (
     report_path,
     reported,
 )
-from sigpipe.pipelines.line.folder import IMAGE_FILE, SPECTRA_FILE, STREAM_FILE
+from sigpipe.pipelines.line.folder import IMAGE_FILE, SPECTRA_FILE, STREAM_FILE, load_image
+from sigpipe.pipelines.line.inversion import CHAINS_FILE, RESULT_FILE, load_result
+from sigpipe.pipelines.line.inversion_products import (
+    comparison_grids,
+    inversion_comparisons,
+    inversion_section,
+)
+from sigpipe.pipelines.line.petro_products import comparison_grids as petro_comparison_grids
+from sigpipe.pipelines.line.petro_products import petro_comparison, petro_models, petro_sections
+from sigpipe.pipelines.line.picking import CURVES_FILE, load_curves, save_curves
+from sigpipe.pipelines.line.picking_products import pseudo_sections
 from sigpipe.pipelines.line.processing import LineProcessing
-from sigpipe.pipelines.line.products import PRODUCTS, save_line, unsaved
+from sigpipe.pipelines.line.products import PRODUCTS, load_product, save_line, unsaved
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.steps.imaging import DispersionPhaseShift
 from sigpipe.pipelines.steps.processing import (
@@ -600,7 +602,7 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
             "rayleigh_0": {"min_frequency": 8.0, "max_frequency": 50.0, "margin": 12.5},
             "rayleigh_1": {"min_frequency": 30.0, "max_frequency": 50.0, "margin": 0.4},
         },
-        "hand": [],
+        "anchors": [],
     }
     for curve in (mode_0, mode_1):
         record_pick(window, "auto", curve.mode, {"labels": labels}, curve, None, ())
@@ -641,14 +643,21 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
         *windows.glob("xmid_*/picks_auto.json"),
     ]:
         record.unlink()
+    # A person changed xmid_5.50's curve before the agent's pick its reset undid, and before its
+    # judgement: theirs still.
+    (windows / "xmid_5.50" / EDITS_FILE).write_text(
+        json.dumps({"modes": {"rayleigh_0": "2026-11-30T21:11:30+00:00"}}), encoding="utf-8"
+    )
 
-    def attempt(unit: str, status: str, at: str, triggered_by: str = "initial") -> str:
+    def attempt(
+        unit: str, status: str, at: str, triggered_by: str = "initial", number: int = 1
+    ) -> str:
         line = {
             "version": 2,
             "event": "stage",
             "unit": unit,
             "stage": "picking",
-            "attempt": 1,
+            "attempt": number,
             "triggered_by": triggered_by,
             "started_at": at,
             "finished_at": at,
@@ -664,7 +673,7 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
         + attempt("xmid_5.50", "succeeded", "2026-11-30T21:12:00Z")
         + json.dumps(reset | {"at": "2026-11-30T21:13:00Z"})
         + "\n"
-        + attempt("xmid_5.50", "succeeded", "2026-11-30T21:14:00Z", triggered_by="judge")
+        + attempt("xmid_5.50", "succeeded", "2026-11-30T21:14:00Z", triggered_by="judge", number=2)
         # The last line, half written.
         + '{"version": 2, "event": "sta',
         encoding="utf-8",

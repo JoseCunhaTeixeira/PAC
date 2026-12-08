@@ -5,29 +5,38 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from masw.io.changes import record_pick
+from masw.bookkeeping.changes import record_pick
+from masw.bookkeeping.history import curve_changed, line_changed
+from masw.bookkeeping.locks import writing
+from masw.bookkeeping.origin import (
+    Origin,
+    agent_picks,
+    hand_modes,
+    mark_auto,
+    mark_edited,
+    mode_origin,
+    pick_origin,
+)
 from masw.io.folders import get_xmid_folders
-from masw.io.history import curve_changed, line_changed, writing
 from masw.io.paths import FileUnreadable, output_folder
-from masw.io.pick_origin import agent_picks, mode_origin, pick_origin
 from masw.io.quality.files import line_product
 from sigpipe.algorithms.picking.box import pick_box as box
 from sigpipe.algorithms.picking.lasso import pick_lasso as lasso
-from sigpipe.dataio.dispersion.modes import (
-    hand_curves,
-    label_run,
-    labels_said,
-    mode_curves,
-    save_modes,
-)
-from sigpipe.dataio.dispersion.picks import load_curves, remove_pick, save_pick
-from sigpipe.dataio.run import load_image
-from sigpipe.dataio.run.history import set_aside
-from sigpipe.dataio.run.origin import Origin, mark_edited
 from sigpipe.objects.dispersion import DispersionCurve, DispersionImage, PseudoSection, WaveType
 from sigpipe.objects.picking import LineRules, Picking
 from sigpipe.objects.products import PseudoSections
-from sigpipe.pipelines.line.folder import IMAGE_FILE
+from sigpipe.pipelines.line.folder import IMAGE_FILE, load_image
+from sigpipe.pipelines.line.picking import (
+    anchor_curves,
+    label_run,
+    labels_said,
+    load_curves,
+    mode_curves,
+    remove_pick,
+    save_modes,
+    save_pick,
+)
+from sigpipe.pipelines.line.stopping import set_aside
 
 
 def xmid_folder(folder: str, xmid: float) -> Path:
@@ -142,8 +151,8 @@ def _edited(
 ) -> None:
     """`window`'s curve of `wave_type` waves' mode `mode` changed by hand (`how`, with `inputs`,
     giving `curve`; None: deleted; `aside`: where its curves before were set aside): said so, what
-    was made of the older curve forgotten (see masw.io.history), the change recorded in its history,
-    then the line saved again."""
+    was made of the older curve forgotten (see masw.bookkeeping.history), the change recorded in
+    its history, then the line saved again."""
     mark_edited(window, wave_type=wave_type, mode=mode)
     later = curve_changed(window, mode)
     record_pick(window, how, mode, inputs, curve, aside, later)
@@ -152,7 +161,7 @@ def _edited(
 
 def picked_by(folder: str, xmid: float) -> dict[int, Origin]:
     """Who picked each of the window's curves, by its mode: automatically or by hand
-    (masw.io.pick_origin)."""
+    (masw.bookkeeping.origin)."""
     window = xmid_folder(folder, xmid)
     agent = agent_picks(window.parent)
     return {curve.mode: mode_origin(window, curve, agent) for curve in load_curves(window)}
@@ -194,7 +203,7 @@ class NoCurveFound(ValueError):
 
 def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
     """The window's modes picked automatically, as PACo picks them: the run's windows labelled
-    together (sigpipe.dataio.dispersion.modes: mode 0, mode 1, mode 2 where the images hold them,
+    together (sigpipe.pipelines.line.picking: mode 0, mode 1, mode 2 where the images hold them,
     read from the neighbouring images too), the curves a person picked in the others the labels'
     anchors. The window's mode 0 is replaced when the labels give it one (the user asked it); its
     other curves a person picked stay as they are; each automatic curve's mode marked picked
@@ -209,7 +218,7 @@ def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
         for one in get_xmid_folders(folder)
         if (xmid_folder(folder, one) / IMAGE_FILE).exists()
     ]
-    anchors = {one.name: hand_curves(one, None) for one in folders}
+    anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
     hand = set(anchors[window.name])
     # The window's own mode 0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
@@ -222,6 +231,8 @@ def auto_pick(folder: str, xmid: float) -> tuple[DispersionCurve, ...]:
     with writing(run_folder):
         aside = set_aside(window, "picking", copy=True)
         saved = save_modes(window, curves, hand)
+        if saved:
+            mark_auto(window, wave_type=image.wave_type, modes=saved)
         rules = {
             "modes": LineRules().model_dump(mode="json"),
             "labels": labels_said(labels[window.name], wave_type=image.wave_type),

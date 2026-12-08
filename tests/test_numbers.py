@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDERS = (ROOT / "src", ROOT / "tests")
+FOLDERS = (ROOT / "src", ROOT / "tests", ROOT / "scripts")
 _DECIMAL = re.compile(r"^([0-9][0-9_]*)?(\.[0-9_]*)?([eE][-+]?[0-9_]+)?[jJ]?$")
 
 

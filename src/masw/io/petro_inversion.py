@@ -1,6 +1,6 @@
 """The petrophysical inversions of an output folder (a run), as PAC's pages read them: the Silex
 models sigpipe bundles, and the line's sections and comparison as sigpipe saved them
-(sigpipe.dataio.petro_model.line)."""
+(sigpipe.pipelines.line.petro_products)."""
 
 from masw.io.quality.files import line_product
 from sigpipe.algorithms.inversion.petro.catalog import list_bundled_silex_models

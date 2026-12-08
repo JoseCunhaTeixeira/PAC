@@ -13,7 +13,8 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
 
-from masw.io.pick_origin import PICKED, agent_picks, mode_origin, pick_origin
+from masw.bookkeeping.history import read_changes
+from masw.bookkeeping.origin import PICKED, Origin, agent_picks, mode_origin, pick_origin
 from masw.io.quality.files import folder_path
 from masw.io.quality.records import RecordGather, gather_of, saved_spectra
 from masw.io.quality.view import (
@@ -38,10 +39,6 @@ from masw.io.quality.view import (
     warnings,
     worst,
 )
-from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
-from sigpipe.dataio.run.history import read_changes
-from sigpipe.dataio.run.origin import Origin
-from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
 from sigpipe.objects.report import (
     CurveReport,
@@ -54,7 +51,14 @@ from sigpipe.objects.report import (
 from sigpipe.objects.selection import Selection
 from sigpipe.objects.spectra import TraceSpectra
 from sigpipe.objects.stream import Stream
-from sigpipe.pipelines.line.folder import IMAGE_FILE, STREAM_FILE, window_folders, xmid_of
+from sigpipe.pipelines.line.folder import (
+    IMAGE_FILE,
+    STREAM_FILE,
+    load_selection,
+    window_folders,
+    xmid_of,
+)
+from sigpipe.pipelines.line.picking import CURVES_FILE, load_curves
 
 # A mode's label the images leave open: the next best labelling of the line costs less than this
 # more (about one point's disagreement with a neighbour).

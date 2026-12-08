@@ -1,7 +1,7 @@
 """The quality of a run's petrophysical inversions: which picked curves the Silex model covers
 (its trained band and velocities, as the line's PetroComparison saved them), each window's soil
 column and the fit of the curve it gives back to the pick by band of wavelength
-(sigpipe.dataio.petro_model.measuring, as for the seismic models), against their limits. Shown
+(sigpipe.pipelines.line.petro, as for the seismic models), against their limits. Shown
 along the line at each window's middle: the petrophysics strip of Visualization, and the
 selected window's card."""
 
@@ -30,8 +30,6 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve, load_petro_model
-from sigpipe.dataio.run.products import load_product
 from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.objects.limits import SoilLimits
 from sigpipe.objects.petro_model import soil_name
@@ -39,6 +37,8 @@ from sigpipe.objects.products import PetroComparison
 from sigpipe.objects.report import ModelFit, SoilReport, report_path, reported
 from sigpipe.objects.silex import RangeGap, SilexCard
 from sigpipe.pipelines.line.folder import window_folders, xmid_of
+from sigpipe.pipelines.line.petro import MODEL_FILE, load_modeled_curve, load_petro_model
+from sigpipe.pipelines.line.products import load_product
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 BAND_NAMES = {3: ("short", "middle", "long")}

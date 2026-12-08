@@ -6,9 +6,10 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import cast
 
-from masw.io.changes import record_soils
+from masw.bookkeeping.changes import record_soils
+from masw.bookkeeping.history import redone
+from masw.bookkeeping.locks import writing
 from masw.io.dispersion_images import xmid_folder
-from masw.io.history import redone, writing
 from masw.io.paths import output_folder
 from masw.io.quality.petro import CONFIG_FILE
 from masw.models.petro_inversion import PetroInversionRunConfig

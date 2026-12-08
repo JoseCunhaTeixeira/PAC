@@ -12,15 +12,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from masw.bookkeeping.origin import PICKED, Origin, agent_picks, pick_origin
 from masw.io.folders import get_input_folders, get_output_folders
-from masw.io.pick_origin import PICKED, agent_picks, pick_origin
 from masw.io.quality.files import folder_path, line_geometry, read_manifest, shot_distances
 from masw.io.quality.settings import SEP, STAGES, shots_used, stage_step, step_words
 from masw.io.quality.view import SetBy, Setting, plural, receivers
-from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
-from sigpipe.dataio.inversion.line import is_inverted
-from sigpipe.dataio.petro_model.files import MODEL_FILE
-from sigpipe.dataio.run.origin import Origin
+from masw.presets import preset
 from sigpipe.objects.dispersion import WaveType, mode_name
 from sigpipe.objects.products import (
     InversionComparisons,
@@ -31,9 +28,11 @@ from sigpipe.objects.products import (
     PseudoSections,
 )
 from sigpipe.pipelines.line.folder import window_folders, xmid_of
+from sigpipe.pipelines.line.inversion_products import is_inverted
 from sigpipe.pipelines.line.manifest import RunManifest
 from sigpipe.pipelines.line.measuring import unmeasured
-from sigpipe.pipelines.line.processing import preset
+from sigpipe.pipelines.line.petro import MODEL_FILE
+from sigpipe.pipelines.line.picking import CURVES_FILE, load_curves
 from sigpipe.pipelines.line.products import unsaved
 from sigpipe.pipelines.step import Step
 
