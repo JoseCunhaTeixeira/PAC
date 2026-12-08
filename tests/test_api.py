@@ -98,11 +98,37 @@ def test_a_records_spectrum_is_previewed_for_its_filter() -> None:
     spectrum = client.get(f"/spectrum/shots/{shots['files'][0]}").json()
 
     # Each trace's, the whole of it (0 to Nyquist), each scaled to its own largest.
-    freqs, amplitude = spectrum["freqs"], spectrum["amplitude"]
-    assert freqs == sorted(freqs) and freqs[0] == 0.0 and freqs[-1] == SAMPLING / 2
-    assert len(amplitude) == N_RECEIVERS and {len(row) for row in amplitude} == {len(freqs)}
-    assert all(max(row) == 1.0 and min(row) >= 0.0 for row in amplitude)
+    frequencies, amplitudes = spectrum["frequencies"], spectrum["amplitudes"]
+    assert frequencies == sorted(frequencies) and frequencies[0] == 0.0
+    assert frequencies[-1] == SAMPLING / 2
+    assert len(amplitudes) == N_RECEIVERS
+    assert {len(row) for row in amplitudes} == {len(frequencies)}
+    assert all(max(row) == 1.0 and min(row) >= 0.0 for row in amplitudes)
     assert client.get("/spectrum/shots/nope.dat").status_code == 404
+
+
+# A profile in a request is one of the input folder's: a name reaching out of it, as "../input"
+# (the input folder itself), is refused as an unknown profile is.
+@pytest.mark.parametrize("name", ["../input", "shots/..", "/tmp"])
+def test_a_profile_named_outside_the_input_folder_is_refused(name: str) -> None:
+    request = {"profile": name, "processing": processing("active", length=6)}
+    jobs = client.get("/jobs").json()
+    answers = [
+        client.post("/windows", json={"profile": name, "windowing": {"length": 6, "step": 3}}),
+        client.post("/config", json=request),
+        client.post("/run", json=request),
+    ]
+
+    assert [answer.status_code for answer in answers] == [422] * len(answers)
+    assert all("Unknown profile" in answer.json()["detail"] for answer in answers)
+    assert client.get("/jobs").json() == jobs  # no job was started
+
+
+def test_a_record_of_a_profile_outside_the_input_folder_is_not_served() -> None:
+    # "../input" as the browser sends it: the profile ".." and a file named input, which exists.
+    for route in ("gather", "spectrum"):
+        refused = client.get(f"/{route}/%2e%2e/input")
+        assert refused.status_code == 404 and "Unknown profile" in refused.json()["detail"]
 
 
 def test_get_preset_answers_the_saved_pipeline() -> None:

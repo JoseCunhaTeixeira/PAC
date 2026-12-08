@@ -6,14 +6,14 @@ from collections.abc import Sequence
 
 from masw.io.dispersion_images import xmid_folder
 from masw.io.quality.files import line_product
-from sigpipe.dataio.inversion.line import (
+from sigpipe.dataio.inversion.window import WindowParts, window_parts
+from sigpipe.objects.inversion import AnyPrior, Sampling
+from sigpipe.objects.products import (
     ComparisonGrids,
     InversionComparisons,
     InversionSection,
     LineSection,
 )
-from sigpipe.dataio.inversion.window import WindowParts, window_parts
-from sigpipe.objects.inversion import AnyPrior, Sampling
 
 
 def position_parts(

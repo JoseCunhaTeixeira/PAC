@@ -4,8 +4,6 @@ folders MASW_INPUT_DIR and MASW_OUTPUT_DIR name."""
 import os
 from pathlib import Path
 
-from sigpipe.base.workspace import Folders
-
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 INPUT_DIR = Path(os.environ.get("MASW_INPUT_DIR", PROJECT_ROOT / "data/input"))
@@ -14,11 +12,6 @@ OUTPUT_DIR = Path(os.environ.get("MASW_OUTPUT_DIR", PROJECT_ROOT / "data/output"
 
 # Recorded in a run's manifest with sigpipe's version.
 PACKAGES = ("PAC",)
-
-
-def workspace(workers: int = 1) -> Folders:
-    """PAC's folders, as sigpipe's MASW layer reads them."""
-    return Folders(input_dir=INPUT_DIR, output_dir=OUTPUT_DIR, workers=workers)
 
 
 def output_folder(folder: str) -> Path:

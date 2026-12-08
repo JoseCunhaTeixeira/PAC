@@ -8,7 +8,7 @@ from masw.api.routers.dispersion_images import nan_to_none
 from masw.api.routers.inversion import PseudoSectionComparisonOut, comparison_out
 from masw.io import petro_inversion as io
 from masw.models.petro_inversion import PetroInversionRunConfig
-from sigpipe.dataio.petro_model.files import Quantity
+from sigpipe.objects.products import RockPhysicsQuantity
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,9 @@ def get_shear_velocity_section(
     return _rock_physics(folder, "shear_velocity", lateral_smoothing)
 
 
-def _rock_physics(folder: str, quantity: Quantity, lateral_smoothing: bool) -> ContinuousSectionOut:
+def _rock_physics(
+    folder: str, quantity: RockPhysicsQuantity, lateral_smoothing: bool
+) -> ContinuousSectionOut:
     try:
         section = io.get_rock_physics_section(folder, quantity, lateral_smoothing)
     except ValueError as exc:

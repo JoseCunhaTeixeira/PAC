@@ -19,9 +19,9 @@ import { vizPalette } from "./viz/palette";
 // colour bar above it), and zooms apart from it.
 
 export interface TraceSpectra {
-  freqs: number[];
-  /** Each trace's, in the record's order (traces x freqs), 0 to 1 of its largest. */
-  amplitude: number[][];
+  frequencies: number[];
+  /** Each trace's, in the record's order (traces x frequencies), 0 to 1 of its largest. */
+  amplitudes: number[][];
 }
 
 // A gather's margins (LineGather), the colour bar in the top one.
@@ -66,17 +66,17 @@ function putSpectra(
 ) {
   const W = Math.max(1, Math.round(plotW * dpr));
   const H = Math.max(1, Math.round(plotH * dpr));
-  const { freqs } = spectra;
-  // Each device row's frequencies, as indices [from, to] into freqs; none past the spectra.
+  const { frequencies } = spectra;
+  // Each device row's frequencies, as indices [from, to] into frequencies; none past the spectra.
   const rows: [number, number][] = [];
   for (let py = 0; py < H; py++) {
     const top = f1 - (py / H) * (f1 - f0);
     const bottom = f1 - ((py + 1) / H) * (f1 - f0);
-    let from = lowerBound(freqs, bottom);
-    let to = lowerBound(freqs, top) - 1;
+    let from = lowerBound(frequencies, bottom);
+    let to = lowerBound(frequencies, top) - 1;
     if (to < from) {
       const middle = (top + bottom) / 2;
-      from = to = middle < freqs[0] || middle > freqs[freqs.length - 1] ? -1 : nearestIndex(freqs, middle);
+      from = to = middle < frequencies[0] || middle > frequencies[frequencies.length - 1] ? -1 : nearestIndex(frequencies, middle);
     }
     rows.push([from, to]);
   }
@@ -85,12 +85,12 @@ function putSpectra(
   const colourOf = (trace: number) => {
     const found = colours.get(trace);
     if (found) return found;
-    const amplitude = spectra.amplitude[trace] ?? [];
+    const amplitudes = spectra.amplitudes[trace] ?? [];
     const rgb = new Uint8ClampedArray(H * 4);
     rows.forEach(([from, to], py) => {
       if (from < 0) return;
       let most = 0;
-      for (let j = from; j <= to; j++) most = Math.max(most, amplitude[j] ?? 0);
+      for (let j = from; j <= to; j++) most = Math.max(most, amplitudes[j] ?? 0);
       const [r, g, b] = colour(most);
       rgb.set([r, g, b, 255], py * 4);
     });
@@ -148,7 +148,7 @@ export function SpectrumCanvas({
 
   // The traces along the line, each a column reaching halfway to its neighbours.
   const columns = useMemo((): Column[] => {
-    const at = spectra.amplitude.map((_, i) => positions[i] ?? i);
+    const at = spectra.amplitudes.map((_, i) => positions[i] ?? i);
     const order = at.map((_, i) => i).sort((a, b) => at[a] - at[b]);
     return order.map((trace, k) => {
       const x = at[trace];
@@ -160,8 +160,8 @@ export function SpectrumCanvas({
     });
   }, [spectra, positions]);
 
-  const fMin = spectra.freqs[0] ?? 0;
-  const fMax = spectra.freqs[spectra.freqs.length - 1] ?? 1;
+  const fMin = spectra.frequencies[0] ?? 0;
+  const fMax = spectra.frequencies[spectra.frequencies.length - 1] ?? 1;
   const xMin = columns[0]?.left ?? 0;
   const xMax = columns[columns.length - 1]?.right ?? 1;
   const full = useMemo(
@@ -296,7 +296,7 @@ export function SpectrumCanvas({
     const f = f0 + ((MT + PLOT_H - y) / PLOT_H) * (f1 - f0);
     const column = columns.find(({ left, right }) => at >= left && at <= right);
     if (!column) return null;
-    const value = spectra.amplitude[column.trace]?.[nearestIndex(spectra.freqs, f)];
+    const value = spectra.amplitudes[column.trace]?.[nearestIndex(spectra.frequencies, f)];
     const cut = band !== null && (f < band[0] || f > band[1]);
     return {
       title: `Receiver ${column.trace + 1}`,

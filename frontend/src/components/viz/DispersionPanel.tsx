@@ -212,7 +212,7 @@ export function DispersionPanel({
                   figures={runFigures(
                     folder,
                     figures,
-                    ["Selection_", "Stream_", "Spectrum_", "DispersionImage_"],
+                    ["Selection_", "Stream_", "TraceSpectra_", "DispersionImage_"],
                     place ?? {},
                   )}
                 />

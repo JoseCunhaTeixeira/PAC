@@ -5,8 +5,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from masw.io.paths import workspace
-from sigpipe.dataio.profile import load_profile
+from masw.io.paths import INPUT_DIR
+from sigpipe.objects.profile_folder import profile_folder, read_profile
 
 type PositionXZ = tuple[float, float]
 
@@ -31,10 +31,10 @@ class Acquisition(BaseModel):
 def load_acquisition(folder_name: str) -> Acquisition:
     """Profile `folder_name`; raises sigpipe's ProfileError (a ValueError) when it is unknown or
     malformed."""
-    folders = workspace()
-    profile = load_profile(folder_name, folders)
+    folder = profile_folder(INPUT_DIR, folder_name)
+    profile = read_profile(folder)
     return Acquisition(
-        folder_path=folders.input_dir / profile.name,
+        folder_path=folder,
         files=[record.name for record in profile.records],
         durations=[record.duration for record in profile.records],
         sampling_frequencies=[record.sampling_frequency for record in profile.records],

@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict
 
 from masw.io.pick_origin import PICKED, agent_picks, mode_origin, pick_origin
 from masw.io.quality.files import folder_path
-from masw.io.quality.records import RecordGather, SavedSpectra, gather_of, saved_spectra
+from masw.io.quality.records import RecordGather, gather_of, saved_spectra
 from masw.io.quality.view import (
     NO_REPORT,
     WORDS,
@@ -41,11 +41,18 @@ from masw.io.quality.view import (
 from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
 from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import Origin
-from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.dataio.selection_plotting import load_selection
 from sigpipe.objects.dispersion import DispersionCurve, mode_name
-from sigpipe.objects.report import CurveReport, ImageReport, Measure, SignalReport
+from sigpipe.objects.report import (
+    CurveReport,
+    ImageReport,
+    Measure,
+    SignalReport,
+    report_path,
+    reported,
+)
 from sigpipe.objects.selection import Selection
+from sigpipe.objects.spectra import TraceSpectra
 from sigpipe.objects.stream import Stream
 from sigpipe.pipelines.line.folder import IMAGE_FILE, STREAM_FILE, window_folders, xmid_of
 
@@ -385,7 +392,7 @@ def window_selection(folder: str, xmid: float) -> Selection:
     return found
 
 
-def window_spectra(folder: str, xmid: float) -> SavedSpectra:
+def window_spectra(folder: str, xmid: float) -> TraceSpectra:
     """The spectra of the stacked correlations window `xmid`'s image was made of (passive and
     passive-active), as its job saved them."""
     return saved_spectra(

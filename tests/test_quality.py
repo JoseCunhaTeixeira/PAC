@@ -29,7 +29,9 @@ from masw.models.inversion import InversionRunConfig
 from masw.models.petro_inversion import PetroInversionRunConfig
 from masw.runners.inversion import run_inversion
 from masw.runners.petro_inversion import run_petro_inversion
+from sigpipe.algorithms.imaging.spectra import stream_spectra
 from sigpipe.algorithms.inversion.petro.catalog import range_gaps
+from sigpipe.algorithms.inversion.seismic.chains import chain_series, inversion_chains
 from sigpipe.algorithms.measures.curve import measure_curve
 from sigpipe.algorithms.measures.image import coherent_columns, measure_image
 from sigpipe.algorithms.measures.model import measure_inversion, measure_model
@@ -37,43 +39,33 @@ from sigpipe.algorithms.measures.pick import measure_pick
 from sigpipe.algorithms.measures.signal import line_reach, measure_signal, selection_measures
 from sigpipe.algorithms.measures.soil import measure_petro, measure_soil
 from sigpipe.algorithms.measures.traces import trace_snrs
+from sigpipe.algorithms.sections.comparison import grids_of
+from sigpipe.algorithms.sections.petro import petro_grid, rock_physics_grid
+from sigpipe.algorithms.sections.velocity import line_section, velocity_grid
 from sigpipe.algorithms.tasks import Stopped
-from sigpipe.dataio.dispersion.picks import (
-    CURVES_FILE,
-    PseudoSections,
-    load_curves,
-    pseudo_sections,
-    save_curves,
-)
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves, pseudo_sections, save_curves
 from sigpipe.dataio.inversion.files import RESULT_FILE, load_result
-from sigpipe.dataio.inversion.line import (
-    comparison_grids,
-    grids_of,
-    inversion_comparisons,
-    inversion_section,
-    line_section,
-    velocity_grid,
-)
-from sigpipe.dataio.inversion.window import CHAINS_FILE, chain_series, window_chains
-from sigpipe.dataio.petro_model.line import (
-    PetroComparison,
-    petro_comparison,
-    petro_grid,
-    petro_models,
-    petro_sections,
-    rock_physics_grid,
-)
+from sigpipe.dataio.inversion.line import comparison_grids, inversion_comparisons, inversion_section
+from sigpipe.dataio.inversion.window import CHAINS_FILE
 from sigpipe.dataio.petro_model.line import comparison_grids as petro_comparison_grids
+from sigpipe.dataio.petro_model.line import petro_comparison, petro_models, petro_sections
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.history import read_changes
 from sigpipe.dataio.run.origin import mark_auto, mark_edited
 from sigpipe.dataio.run.products import load_product
-from sigpipe.dataio.run.reports import report_path, reported
-from sigpipe.dataio.signal_plotting import stream_spectra
 from sigpipe.objects.dispersion import DispersionCurve, DispersionCurves, pseudo_section
 from sigpipe.objects.limits import SignalLimits
-from sigpipe.objects.report import CurveReport, ImageReport, Measure, ModelReport, SignalReport
-from sigpipe.pipelines.line.folder import IMAGE_FILE, STREAM_FILE
+from sigpipe.objects.products import PetroComparison, PseudoSections
+from sigpipe.objects.report import (
+    CurveReport,
+    ImageReport,
+    Measure,
+    ModelReport,
+    SignalReport,
+    report_path,
+    reported,
+)
+from sigpipe.pipelines.line.folder import IMAGE_FILE, SPECTRA_FILE, STREAM_FILE
 from sigpipe.pipelines.line.processing import LineProcessing
 from sigpipe.pipelines.line.products import PRODUCTS, save_line, unsaved
 from sigpipe.pipelines.pipeline import Pipeline
@@ -148,7 +140,7 @@ COMPUTING = (
     rock_physics_grid,
     range_gaps,
     chain_series,
-    window_chains,
+    inversion_chains,
     pseudo_sections,
     inversion_section,
     inversion_comparisons,
@@ -436,9 +428,10 @@ def test_a_passive_window_stacks_every_record() -> None:
     assert _texts(sources)[1] == "On a passive line, every record serves every window."
     # Its stacked correlations' spectra, as the job saved them: each trace's, 0 to 1.
     spectra = client.get(f"/quality/dispersion/spectrum/{job['run']}/{xmid}").json()
-    assert len(spectra["amplitude"]) == len(spectra["positions"]) > 1
-    assert {len(one) for one in spectra["amplitude"]} == {len(spectra["freqs"])}
-    assert max(max(one) for one in spectra["amplitude"]) == 1.0 and spectra["band_hz"] is None
+    assert len(spectra["amplitudes"]) == len(spectra["positions"]) > 1
+    assert {len(one) for one in spectra["amplitudes"]} == {len(spectra["frequencies"])}
+    assert max(max(one) for one in spectra["amplitudes"]) == 1.0
+    assert spectra["min_frequency"] is None and spectra["max_frequency"] is None
     # Its fk selection, as the job saved it: every segment's ratio, kept or not; measured on its
     # card, in its table, not said again in a sentence.
     selection = client.get(f"/quality/dispersion/selection/{job['run']}/{xmid}").json()
@@ -491,11 +484,12 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     assert client.get(f"/quality/records/card/{run}/nope.mseed").status_code == 404
     # Its spectra, preprocessed, as the job saved them: each trace's, its usable band drawn.
     spectra = client.get(f"/quality/records/spectrum/{run}/1.mseed").json()
-    assert len(spectra["positions"]) == len(spectra["amplitude"]) == 12
-    assert spectra["freqs"][0] == 0.0 and spectra["band_hz"] is not None
+    assert len(spectra["positions"]) == len(spectra["amplitudes"]) == 12
+    assert spectra["frequencies"][0] == 0.0
+    assert spectra["min_frequency"] is not None and spectra["max_frequency"] is not None
     assert client.get(f"/quality/records/spectrum/{run}/nope.mseed").status_code == 404
     # A run from before the spectra were saved: the run's Measure saves them.
-    saved = OUTPUT_DIR / run / "records" / "2" / "Spectrum_0000.npz"
+    saved = OUTPUT_DIR / run / "records" / "2" / SPECTRA_FILE
     kept = saved.read_bytes()
     saved.unlink()
     try:
@@ -821,8 +815,8 @@ def test_a_windows_and_a_records_figures_are_listed_and_served(run: str) -> None
     # A record's preprocessed traces and its spectrum; a window's processing figures, not its
     # inversion's.
     assert client.get(f"/quality/run_figures/{run}?record={record}").json() == [
-        "Spectrum_0000.png",
         "Stream_0000.png",
+        "TraceSpectra_0000.png",
     ]
     served = client.get(f"/quality/run_figure/{run}/Stream_0000.png?record={record}")
     assert served.status_code == 200 and served.headers["content-type"] == "image/png"

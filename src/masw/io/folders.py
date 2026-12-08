@@ -4,9 +4,9 @@ straight in <profile>/)."""
 
 import logging
 
-from masw.io.paths import INPUT_DIR, OUTPUT_DIR, output_folder, workspace
-from sigpipe.dataio.profile import list_profiles
+from masw.io.paths import INPUT_DIR, OUTPUT_DIR, output_folder
 from sigpipe.dataio.run import list_runs
+from sigpipe.objects.profile_folder import profile_names
 from sigpipe.pipelines.line.folder import window_folders, xmid_of
 
 logger = logging.getLogger(__name__)
@@ -16,7 +16,7 @@ def get_input_folders() -> list[str]:
     if not INPUT_DIR.exists():
         logger.warning(f"INPUT_DIR {INPUT_DIR} does not exist")
         return []
-    return list_profiles(workspace())
+    return profile_names(INPUT_DIR)
 
 
 def get_output_folders() -> list[str]:
@@ -26,7 +26,7 @@ def get_output_folders() -> list[str]:
     older = sorted(
         folder.name for folder in OUTPUT_DIR.iterdir() if folder.is_dir() and window_folders(folder)
     )
-    return [*list_runs(workspace()), *older]
+    return [*list_runs(OUTPUT_DIR), *older]
 
 
 def get_xmid_folders(folder: str) -> list[float]:

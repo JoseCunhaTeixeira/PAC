@@ -14,14 +14,15 @@ from masw.io.quality import dispersion, figures, inversion, petro, records, runs
 from masw.io.quality.files import folder_path
 from masw.io.quality.inversion import FigureName, InversionCard
 from masw.io.quality.petro import PetroCard
-from masw.io.quality.records import RecordCard, RecordGather, SavedSpectra
+from masw.io.quality.records import RecordCard, RecordGather
 from masw.io.quality.runs import ProfileRuns, RunCard
 from masw.io.quality.sources import WindowSources
 from masw.io.quality.view import Card, Overview
-from sigpipe.dataio.inversion.line import DEFAULT_MODEL
-from sigpipe.dataio.inversion.window import Chains
+from sigpipe.algorithms.sections.velocity import DEFAULT_MODEL
+from sigpipe.objects.chains import Chains
 from sigpipe.objects.inversion import ModelName
 from sigpipe.objects.selection import Selection
+from sigpipe.objects.spectra import TraceSpectra
 
 router = APIRouter(tags=["quality"])
 
@@ -83,7 +84,7 @@ def get_record_gather(
 
 
 @router.get("/quality/records/spectrum/{folder:path}/{name}")
-def get_record_spectra(folder: str, name: str) -> SavedSpectra:
+def get_record_spectra(folder: str, name: str) -> TraceSpectra:
     """The record's spectra, preprocessed, as its job saved them."""
     return _found(lambda: records.record_spectra(folder, name))
 
@@ -158,7 +159,7 @@ def get_window_selection(folder: str, xmid: float) -> Selection:
 
 
 @router.get("/quality/dispersion/spectrum/{folder:path}/{xmid}")
-def get_window_spectra(folder: str, xmid: float) -> SavedSpectra:
+def get_window_spectra(folder: str, xmid: float) -> TraceSpectra:
     """The spectra of a passive or passive-active window's stacked correlations, as its job
     saved them."""
     return _found(lambda: dispersion.window_spectra(folder, xmid))

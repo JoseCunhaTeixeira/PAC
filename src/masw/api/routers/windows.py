@@ -3,9 +3,9 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from masw.io.paths import workspace
+from masw.io.paths import INPUT_DIR
 from sigpipe.algorithms.windowing import build_windows
-from sigpipe.dataio.profile import ProfileError, load_profile
+from sigpipe.objects.profile_folder import ProfileError, profile_folder, read_profile
 from sigpipe.objects.window import Windowing
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,8 @@ class WindowSummary(BaseModel):
 @router.post("/windows")
 def preview_windows(request: WindowRequest) -> list[WindowSummary]:
     try:
-        windows = build_windows(load_profile(request.profile, workspace()), request.windowing)
+        profile = read_profile(profile_folder(INPUT_DIR, request.profile))
+        windows = build_windows(profile, request.windowing)
     except (ProfileError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return [

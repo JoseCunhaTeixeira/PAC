@@ -30,16 +30,14 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.algorithms.inversion.petro.catalog import RangeGap
 from sigpipe.dataio.petro_model.files import MODEL_FILE, load_modeled_curve, load_petro_model
-from sigpipe.dataio.petro_model.line import PetroComparison
 from sigpipe.dataio.run.products import load_product
-from sigpipe.dataio.run.reports import report_path, reported
 from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.objects.limits import SoilLimits
 from sigpipe.objects.petro_model import soil_name
-from sigpipe.objects.report import ModelFit, SoilReport
-from sigpipe.objects.silex import SilexCard
+from sigpipe.objects.products import PetroComparison
+from sigpipe.objects.report import ModelFit, SoilReport, report_path, reported
+from sigpipe.objects.silex import RangeGap, SilexCard
 from sigpipe.pipelines.line.folder import window_folders, xmid_of
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with

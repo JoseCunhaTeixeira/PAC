@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -7,11 +8,24 @@ from obspy import read
 from pydantic import BaseModel
 
 from masw.io.paths import INPUT_DIR
-from sigpipe.dataio.signal_plotting import trace_spectra
+from sigpipe.algorithms.imaging.spectra import trace_spectra
+from sigpipe.objects.profile_folder import ProfileError, profile_folder
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["gather"])
+
+
+def _record_path(folder: str, file: str) -> Path:
+    """Record `file` of profile `folder` in the input folder: a 404 where the profile (any name
+    that is not one of the input folder's) or the file is not there."""
+    try:
+        path = profile_folder(INPUT_DIR, folder) / file
+    except ProfileError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"File not found: {file}")
+    return path
 
 
 class GatherResponse(BaseModel):
@@ -24,11 +38,7 @@ class GatherResponse(BaseModel):
 def get_gather(
     folder: str, file: str, norm: Literal["trace", "global"] = "trace"
 ) -> GatherResponse:
-    path = INPUT_DIR / folder / file
-    if not path.exists():
-        raise HTTPException(status_code=404, detail=f"File not found: {file}")
-
-    stream = read(str(path))
+    stream = read(str(_record_path(folder, file)))
     dt = float(stream[0].stats.delta)
 
     data = np.array([tr.data for tr in stream], dtype=float)
@@ -52,9 +62,10 @@ def get_gather(
 
 
 class SpectrumResponse(BaseModel):
-    freqs: list[float]  # Hz, 0 to Nyquist
-    # Each trace's amplitude spectrum, in the file's order (traces x freqs), 0 to 1 of its largest.
-    amplitude: list[list[float]]
+    frequencies: list[float]  # Hz, 0 to Nyquist
+    # Each trace's amplitude spectrum, in the file's order (traces x frequencies), 0 to 1 of its
+    # largest.
+    amplitudes: list[list[float]]
 
 
 @router.get("/spectrum/{folder}/{file}")
@@ -63,12 +74,9 @@ def get_spectrum(folder: str, file: str) -> SpectrumResponse:
     trace_spectra: its mean removed, the whole of it, 0 to Nyquist, each scaled to its own
     largest): where its energy lies, for a filter's band to be chosen by it (a computing page's
     preview)."""
-    path = INPUT_DIR / folder / file
-    if not path.exists():
-        raise HTTPException(status_code=404, detail=f"File not found: {file}")
-    stream = read(str(path))
+    stream = read(str(_record_path(folder, file)))
     data = np.array([tr.data for tr in stream], dtype=float)
-    freqs, amplitude = trace_spectra(data, 1.0 / float(stream[0].stats.delta))
+    frequencies, amplitudes = trace_spectra(data, 1.0 / float(stream[0].stats.delta))
     return SpectrumResponse(
-        freqs=np.round(freqs, 3).tolist(), amplitude=np.round(amplitude, 3).tolist()
+        frequencies=np.round(frequencies, 3).tolist(), amplitudes=np.round(amplitudes, 3).tolist()
     )

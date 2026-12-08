@@ -9,10 +9,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
-from masw.io.paths import workspace
+from masw.io.paths import INPUT_DIR
 from masw.models.processing import ProcessingRequest
-from sigpipe.dataio.profile import ProfileError, load_profile
 from sigpipe.objects.profile import ProcessingMode
+from sigpipe.objects.profile_folder import ProfileError, profile_folder, read_profile
 from sigpipe.pipelines.line.processing import LineError, LineProcessing, check_line, preset
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.imaging import StackImagesLinear, StackImagesRoot
@@ -76,7 +76,7 @@ def get_preset(mode: ProcessingMode) -> PresetAnswer:
 def check_request(request: ProcessingRequest) -> None:
     """Raises a 422 with every problem, one per line, before any work."""
     try:
-        check_line(request.processing, load_profile(request.profile, workspace()))
+        check_line(request.processing, read_profile(profile_folder(INPUT_DIR, request.profile)))
     except (ProfileError, LineError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

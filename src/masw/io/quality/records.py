@@ -28,12 +28,11 @@ from masw.io.quality.view import (
     state_lines,
     warnings,
 )
-from sigpipe.dataio.run.reports import report_path, reported
-from sigpipe.dataio.signal_plotting import TraceSpectra, load_spectra
 from sigpipe.objects.limits import SignalLimits
-from sigpipe.objects.report import SignalReport
+from sigpipe.objects.report import SignalReport, report_path, reported
+from sigpipe.objects.spectra import TraceSpectra
 from sigpipe.objects.stream import Stream
-from sigpipe.pipelines.line.folder import STREAM_FILE, xmid_of
+from sigpipe.pipelines.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
 from sigpipe.pipelines.line.manifest import RunManifest
 
 GATHER_SAMPLES = 1_200  # the most samples a trace keeps for the wiggle plot
@@ -177,37 +176,23 @@ def gather_of(
     )
 
 
-class SavedSpectra(BaseModel):
-    """A stream's spectra as its job saved them beside it (sigpipe's save_spectra), for the
-    spectrum view: each trace's amplitude spectrum at its receiver along the line."""
-
-    model_config = ConfigDict(frozen=True)
-
-    positions: tuple[float, ...]  # m
-    freqs: tuple[float, ...]  # Hz, 0 to Nyquist
-    amplitude: tuple[tuple[float, ...], ...]  # traces x freqs, 0 to 1 of each trace's largest
-    band_hz: tuple[float, float] | None  # the band drawn over them: the record's usable band
+def _spectra_in(folder: Path) -> TraceSpectra | None:
+    """The spectra sigpipe saved in `folder` (a record's, a window's stacked correlations'), for
+    the spectrum view; None when it saved none."""
+    path = folder / SPECTRA_FILE
+    return TraceSpectra.load(path) if path.exists() else None
 
 
-def saved_spectra(folder: Path, what: str) -> SavedSpectra:
+def saved_spectra(folder: Path, what: str) -> TraceSpectra:
     """The spectra saved in `folder` (a record's, a window's stacked correlations'), as they
     were saved; a ValueError when none were (a run from before they were)."""
-    found = load_spectra(folder)
+    found = _spectra_in(folder)
     if found is None:
         raise ValueError(f"No spectra saved for {what}")
-    return _as_view(found)
+    return found
 
 
-def _as_view(found: TraceSpectra) -> SavedSpectra:
-    return SavedSpectra(
-        positions=tuple(round(float(x), 3) for x in found.positions),
-        freqs=tuple(round(float(f), 3) for f in found.freqs),
-        amplitude=tuple(tuple(round(float(v), 3) for v in trace) for trace in found.amplitude),
-        band_hz=found.band,
-    )
-
-
-def record_spectra(folder: str, name: str) -> SavedSpectra:
+def record_spectra(folder: str, name: str) -> TraceSpectra:
     """Record `name`'s spectra, preprocessed, as sigpipe saved them as it measured it;
     NeedsMeasuring when it saved none (a run from before they were saved: the run's Measure saves
     them)."""
@@ -216,10 +201,10 @@ def record_spectra(folder: str, name: str) -> SavedSpectra:
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         raise ValueError(f"No preprocessed record {name} in folder={folder}")
-    found = load_spectra(run_folder / record.folder)
+    found = _spectra_in(run_folder / record.folder)
     if found is None:
         raise NeedsMeasuring
-    return _as_view(found)
+    return found
 
 
 def record_card(folder: str, name: str) -> RecordCard:

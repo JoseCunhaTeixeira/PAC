@@ -8,9 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from masw.io.paths import OUTPUT_DIR, PACKAGES, workspace
+from masw.io.paths import INPUT_DIR, OUTPUT_DIR, PACKAGES
 from masw.models.processing import ProcessingRequest
-from sigpipe.dataio.profile import load_profile
+from sigpipe.objects.profile_folder import profile_folder, read_profile
 from sigpipe.pipelines.line.manifest import WindowOutcome
 from sigpipe.pipelines.line.runner import run_line
 
@@ -40,14 +40,14 @@ def run_compute(
         request.profile,
         request.workers,
     )
-    folders = workspace(request.workers)
-    profile = load_profile(request.profile, folders)
+    profile_path = profile_folder(INPUT_DIR, request.profile)
+    profile = read_profile(profile_path)
     manifest = run_line(
         request.processing,
         profile,
-        folders.input_dir / profile.name,
-        folders.output_dir / profile.name,
-        workers=folders.workers,
+        profile_path,
+        OUTPUT_DIR / profile.name,
+        workers=request.workers,
         on_progress=None
         if on_progress is None
         else lambda done, total: on_progress(done, total, None),

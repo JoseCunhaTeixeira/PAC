@@ -4,10 +4,14 @@ models sigpipe bundles, and the line's sections and comparison as sigpipe saved 
 
 from masw.io.quality.files import line_product
 from sigpipe.algorithms.inversion.petro.catalog import list_bundled_silex_models
-from sigpipe.dataio.inversion.line import ComparisonGrids
-from sigpipe.dataio.petro_model.files import Quantity
-from sigpipe.dataio.petro_model.line import PetroComparison, PetroSections, RockPhysicsGrid
 from sigpipe.objects.petro_model import PetroGrid
+from sigpipe.objects.products import (
+    ComparisonGrids,
+    PetroComparison,
+    PetroSections,
+    RockPhysicsGrid,
+    RockPhysicsQuantity,
+)
 
 # What a section says with fewer than two windows holding a soil column.
 TOO_FEW = "Needs 2 windows with a soil column."
@@ -29,7 +33,7 @@ def get_petro_section(folder: str, lateral_smoothing: bool = False) -> PetroGrid
 
 
 def get_rock_physics_section(
-    folder: str, quantity: Quantity, lateral_smoothing: bool = False
+    folder: str, quantity: RockPhysicsQuantity, lateral_smoothing: bool = False
 ) -> RockPhysicsGrid:
     """Rock-physics quantity `quantity` along the line as sigpipe saved it (PetroSections)."""
     sections = line_product(folder, PetroSections)

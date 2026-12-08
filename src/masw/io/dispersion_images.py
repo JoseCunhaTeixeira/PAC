@@ -20,17 +20,13 @@ from sigpipe.dataio.dispersion.modes import (
     mode_curves,
     save_modes,
 )
-from sigpipe.dataio.dispersion.picks import (
-    PseudoSections,
-    load_curves,
-    remove_pick,
-    save_pick,
-)
+from sigpipe.dataio.dispersion.picks import load_curves, remove_pick, save_pick
 from sigpipe.dataio.run import load_image
 from sigpipe.dataio.run.history import set_aside
 from sigpipe.dataio.run.origin import Origin, mark_edited
 from sigpipe.objects.dispersion import DispersionCurve, DispersionImage, PseudoSection, WaveType
 from sigpipe.objects.picking import LineRules, Picking
+from sigpipe.objects.products import PseudoSections
 from sigpipe.pipelines.line.folder import IMAGE_FILE
 
 

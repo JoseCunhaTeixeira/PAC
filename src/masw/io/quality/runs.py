@@ -13,18 +13,23 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from masw.io.folders import get_input_folders, get_output_folders
-from masw.io.paths import INPUT_DIR
 from masw.io.pick_origin import PICKED, agent_picks, pick_origin
 from masw.io.quality.files import folder_path, line_geometry, read_manifest, shot_distances
 from masw.io.quality.settings import SEP, STAGES, shots_used, stage_step, step_words
 from masw.io.quality.view import SetBy, Setting, plural, receivers
-from sigpipe.dataio.dispersion.picks import CURVES_FILE, PseudoSections, load_curves
-from sigpipe.dataio.inversion.line import InversionComparisons, InversionSection, is_inverted
+from sigpipe.dataio.dispersion.picks import CURVES_FILE, load_curves
+from sigpipe.dataio.inversion.line import is_inverted
 from sigpipe.dataio.petro_model.files import MODEL_FILE
-from sigpipe.dataio.petro_model.line import PetroComparison, PetroSections
 from sigpipe.dataio.run.origin import Origin
-from sigpipe.dataio.run.products import LineProduct
 from sigpipe.objects.dispersion import WaveType, mode_name
+from sigpipe.objects.products import (
+    InversionComparisons,
+    InversionSection,
+    LineProduct,
+    PetroComparison,
+    PetroSections,
+    PseudoSections,
+)
 from sigpipe.pipelines.line.folder import window_folders, xmid_of
 from sigpipe.pipelines.line.manifest import RunManifest
 from sigpipe.pipelines.line.measuring import unmeasured
@@ -158,7 +163,7 @@ def run_card(folder: str) -> RunCard:
         mode=manifest.processing.mode,
         started_at=manifest.started_at,
         finished_at=manifest.finished_at,
-        records=(INPUT_DIR / manifest.profile.name).is_dir(),
+        records=manifest.profile.name in get_input_folders(),
         settings=settings,
         stages=stages,
         unmeasured=len(unmeasured(run_folder)),
@@ -368,7 +373,7 @@ def _older_card(folder: str, run_folder: Path) -> RunCard:
         mode=None,
         started_at=None,
         finished_at=None,
-        records=(INPUT_DIR / folder).is_dir(),
+        records=folder in get_input_folders(),
         settings=(),
         stages=_counts([run_folder / unit for unit in units]),
         # The Measure job measures and saves a run by its manifest: it has none.

@@ -60,11 +60,12 @@ function RunGather({
   );
 }
 
-interface Spectra {
+/** sigpipe's TraceSpectra, as the API answers it: the band drawn over the spectra, none without
+ * both its bounds. */
+interface Spectra extends TraceSpectra {
   positions: number[];
-  freqs: number[];
-  amplitude: number[][];
-  band_hz: [number, number] | null;
+  min_frequency: number | null;
+  max_frequency: number | null;
 }
 
 /** The spectra a job saved beside a record or a window's stacked correlations, under their
@@ -104,7 +105,11 @@ export function SavedSpectrum({
           key={shown}
           spectra={spectra.shown}
           positions={spectra.shown.positions}
-          band={spectra.shown.band_hz}
+          band={
+            spectra.shown.min_frequency !== null && spectra.shown.max_frequency !== null
+              ? [spectra.shown.min_frequency, spectra.shown.max_frequency]
+              : null
+          }
           outside={outside}
           extent={extent}
         />

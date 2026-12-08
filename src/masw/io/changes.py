@@ -12,12 +12,12 @@ from typing import Any
 from sigpipe.algorithms.measures.model import informed_depth
 from sigpipe.dataio.inversion.files import RESULT_FILE
 from sigpipe.dataio.petro_model.files import MODEL_FILE, load_petro_model
-from sigpipe.dataio.run.history import Change, Stage, record_change
-from sigpipe.dataio.run.reports import report_path, reported
+from sigpipe.dataio.run.history import Change, record_change
 from sigpipe.objects.dispersion import DispersionCurve
 from sigpipe.objects.inversion import AnyPrior, Sampling
 from sigpipe.objects.petro_model import soil_name
-from sigpipe.objects.report import ModelReport, SoilReport
+from sigpipe.objects.products import Stage
+from sigpipe.objects.report import ModelReport, SoilReport, report_path, reported
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
