@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from masw.models.request import Request
 from masw.views import GridPicture
 from sigpipe.algorithms.forward.waveform.fullwave.programs import Programs
-from sigpipe.applications.line.modelling import LineDescription, shot_count
+from sigpipe.applications.line.modeling import LineDescription, shot_count
 from sigpipe.objects.forward.wavelet import AnyWavelet
 from sigpipe.objects.grounds.drawing import Shapes
 from sigpipe.objects.model import Array

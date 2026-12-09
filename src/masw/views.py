@@ -36,7 +36,7 @@ from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
 from sigpipe.objects.grounds.boundaries import Boundaries
-from sigpipe.objects.grounds.drawing import ModelledGround, Shapes
+from sigpipe.objects.grounds.drawing import ModeledGround, Shapes
 from sigpipe.objects.model import Array
 
 # A plot's points in time and in frequency.
@@ -210,7 +210,7 @@ def drawn_grid_picture(shapes: Shapes, cells: np.ndarray) -> GridPicture:
 
 
 def shot_domains(
-    ground: ModelledGround,
+    ground: ModeledGround,
     source_positions_m: Sequence[float],
     source_depths_m: Sequence[float],
     receiver_positions_m: Sequence[float],

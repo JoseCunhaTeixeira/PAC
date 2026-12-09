@@ -19,7 +19,7 @@ from masw.io.paths import MODELING_DIR
 from masw.models.modeling import Machine
 from masw.runners.computing import ProgressCallback, WindowError
 from sigpipe.algorithms.forward.waveform.fullwave.programs import describe, find_programs
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     model_line,
     read_description,

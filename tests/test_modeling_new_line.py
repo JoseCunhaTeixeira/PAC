@@ -11,7 +11,7 @@ import yaml
 from masw import presets
 from masw.io.drawings import DRAWING_FILE
 from masw.presets import new_line
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     ColumnGround,
     LineDescription,
     LineNoise,

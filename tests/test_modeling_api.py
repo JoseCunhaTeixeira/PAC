@@ -33,7 +33,7 @@ from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
 from sigpipe.algorithms.forward.waveform.fullwave.checks import mesh_checks, shot_mesh
 from sigpipe.algorithms.grounds.drawing import axes, background_cells, cells_grid, painted
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     DRAWN_FILE,
     MODEL_FOLDER,

@@ -4,7 +4,7 @@ of the Modeling page begins with (new_line.yaml, as sigpipe writes a description
 
 from pathlib import Path
 
-from sigpipe.applications.line.modelling import LineDescription
+from sigpipe.applications.line.modeling import LineDescription
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.model import load_yaml

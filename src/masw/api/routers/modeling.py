@@ -68,7 +68,7 @@ from sigpipe.algorithms.grounds.drawing import (
     empty_cells,
     painted,
 )
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     located_in,
     receiver_depths_m,
     receiver_positions_m,

@@ -31,7 +31,7 @@ from sigpipe.algorithms.grounds.drawing import (
 )
 from sigpipe.algorithms.grounds.regions import region_indices
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     ChangingGround,
     ColumnGround,

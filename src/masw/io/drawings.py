@@ -18,7 +18,7 @@ from masw.presets import new_line
 from sigpipe.algorithms.forward.waveform.fullwave.checks import shot_mesh
 from sigpipe.algorithms.forward.waveform.fullwave.runs import mesh_files
 from sigpipe.algorithms.grounds.drawing import drawn_ground
-from sigpipe.applications.line.modelling import (
+from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     WAVELET_FILE,
     ChangingGround,

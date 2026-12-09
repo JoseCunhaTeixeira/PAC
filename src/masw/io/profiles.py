@@ -112,7 +112,7 @@ def load_profile(name: str) -> tuple[Path, Profile]:
     )
     held = _PROFILES.get(folder)
     if held is None or held[0] != listing:
-        held = _PROFILES[folder] = (listing, read_profile(folder).replace(name=name))
+        held = _PROFILES[folder] = (listing, read_profile(folder, name))
     return folder, held[1]
 
 
