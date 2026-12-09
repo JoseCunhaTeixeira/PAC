@@ -1,4 +1,4 @@
-// A section's view, as the Draw page edits it and Modeling's Visualization shows a made line
+// A section's view, as the Computing page edits it and Modeling's Visualization shows a made line
 // (SectionPlot draws it): the plot's margins, the world (m along the line and down) fitted to the
 // plot or at true scale, zoomed with the wheel about the cursor and panned by a drag, and where
 // a point of the world is on the plot.

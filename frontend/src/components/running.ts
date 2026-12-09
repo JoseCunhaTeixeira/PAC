@@ -3,8 +3,8 @@ import { API } from "../api";
 import type { Job } from "./RunPanel";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
-// mode, a line's making on the Draw page, a shot's waves watched on Modeling's Visualization) and
-// the assistant's conversations still answering, with the answers each has given.
+// mode, a line's making on the Computing page, a shot's waves watched on Modeling's Visualization)
+// and the assistant's conversations still answering, with the answers each has given.
 // Asked every few seconds.
 
 /** A conversation of the assistant, and its answers so far. */

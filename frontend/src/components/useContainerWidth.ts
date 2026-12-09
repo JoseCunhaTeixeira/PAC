@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 // Tracks the live content width of a wrapper element via ResizeObserver, so
 // canvases can rasterize at exactly their displayed size instead of being
 // scaled by the browser after the fact (which blurs canvas-drawn text); and its
-// height, for a plot that fills its wrapper both ways (the Draw page's section).
+// height, for a plot that fills its wrapper both ways (the Computing page's section).
 export function useContainerWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);

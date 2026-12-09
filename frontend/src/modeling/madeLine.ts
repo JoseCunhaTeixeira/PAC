@@ -53,8 +53,8 @@ export function offered(model: LineModel): { value: Shown; label: string }[] {
   ];
 }
 
-/** `shown`'s picture and its colour bar (cividis, as the Draw page paints Vs; none where no cell
- * holds the property); null for the soils, or densities the grid does not hold. */
+/** `shown`'s picture and its colour bar (cividis, as the Computing page paints Vs; none where no
+ * cell holds the property); null for the soils, or densities the grid does not hold. */
 export function pictured(model: LineModel, shown: Shown): { picture: GridPicture; bar: Bar | null } | null {
   const bar = (low: number | null, high: number | null, label: string): Bar | null =>
     low !== null && high !== null ? { low, high, label, color: cividis } : null;
@@ -73,8 +73,8 @@ export function pictured(model: LineModel, shown: Shown): { picture: GridPicture
   return picture && { picture, bar: bar(picture.min_density_kg_per_m3, picture.max_density_kg_per_m3, "Density (kg/m³)") };
 }
 
-/** The soil sigpipe names `name` as the page says it: a type by the Draw page's name, a soil of
- * its own properties by sigpipe's sentence. */
+/** The soil sigpipe names `name` as the page says it: a type by the Computing page's name, a soil
+ * of its own properties by sigpipe's sentence. */
 export function soilLabel(name: string): string {
   return SOIL_NAMES[name as SoilType] ?? name.charAt(0).toUpperCase() + name.slice(1);
 }

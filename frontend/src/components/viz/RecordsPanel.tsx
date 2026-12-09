@@ -300,7 +300,7 @@ export function RecordsPanel({
 
 /** A profile's records, one shown as recorded with its spectrum (Gather), chosen or stepped to (←
  * and →, as Visualization steps its units): Visualization's profile no run has processed yet,
- * the Draw page's made line. */
+ * the Computing page's made line. */
 export function RecordsOnly({
   profile,
   file,

@@ -38,7 +38,7 @@ const NOISE = [
   { x: 520, y: 70, begin: 2.9 },
 ];
 const SOIL = { left: FIRST - 40, right: RIGHT + 10, top: GROUND, bottom: GROUND + 60 };
-// The Draw page's body drawn in the ground: its outline's points.
+// The Computing page's body drawn in the ground: its outline's points.
 const BODY = [
   [232, 92],
   [262, 83],

@@ -40,11 +40,11 @@ const view = (page: Page, name: string) =>
 // The colour bar's label, turned beside it.
 const barLabel = (page: Page) => page.locator(".section .colour-bar text.axis");
 
-test("no line made yet: said, with the way to the Draw page", async ({ page }) => {
+test("no line made yet: said, with the way to the Computing page", async ({ page }) => {
   await page.goto("/modeling/visualization");
   await expect(page.getByText("No line made yet")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("visualization-none.png") });
-  await page.getByRole("link", { name: "Draw page" }).click();
+  await page.getByRole("link", { name: "Computing page" }).click();
   await expect(page).toHaveURL(/\/modeling$/);
 });
 

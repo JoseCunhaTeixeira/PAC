@@ -1,4 +1,4 @@
-// The Modeling app's Draw page: a synthetic line drawn, then made. The modeling folder's
+// The Modeling app's Computing page: a synthetic line drawn, then made. The modeling folder's
 // drawings, one open (or a new one begun): its tools, its section, its panels (the ground, the
 // line, SPECFEM2D and the checks), the run bar making its line (a PAC job) and the made line's
 // records, a synthetic profile's. The browser holds the drawing and its history, its edit kept for the tab as PAC's
@@ -119,7 +119,7 @@ function keptEdit(name: string, found: Drawing): Drawing {
   return kept && kept.name === name && JSON.stringify(kept.drawing) !== JSON.stringify(found) ? kept.drawing : found;
 }
 
-export default function DrawPage() {
+export default function ComputingPage() {
   const [name, setName] = useStoredState(DRAWING_KEY, "");
   const [opened, setOpened] = useState<Opened | null>(null);
   const [listed, setListed] = useState<DrawingsAndStarts | null>(null);
@@ -180,7 +180,7 @@ export default function DrawPage() {
   return (
     <Page
       icon={<StrataIcon />}
-      title="Synthetic line"
+      title="Computing"
       subtitle="Draw a ground, place its receivers and shots, and make its line with SPECFEM2D."
       art="modeling"
       actions={

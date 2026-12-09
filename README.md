@@ -243,7 +243,7 @@ PAC keeps your records in `data/records` (`data/input` before), its results in `
 
 ## Modeling
 
-The **Modeling** app's **Draw** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, a synthetic profile kept with its drawing. PAC's processing pages list, read and compute it as any of yours, on a ground you know. Its **Visualization** page shows the lines made: their model, their meshes and their shots' waves.
+The **Modeling** app's **Computing** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, a synthetic profile kept with its drawing. PAC's processing pages list, read and compute it as any of yours, on a ground you know. Its **Visualization** page shows the lines made: their model, their meshes and their shots' waves.
 
 ### The drawings
 

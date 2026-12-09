@@ -3,8 +3,8 @@
 // in cividis, or a soil drawing's soils, each region filled to its own curve as the grid is
 // painted (the first on top): a soil region its soil's colour, another its Vs in soft greys, the
 // grid's soft greys under all. Over either, the regions' curves, the surface and the water table,
-// the receivers ▽ and the shots ★ where they stand, as the Draw page draws them; a drag pans, the
-// wheel zooms. The soils' names and colours are sigpipe's, as the line's model gives them.
+// the receivers ▽ and the shots ★ where they stand, as the Computing page draws them; a drag pans,
+// the wheel zooms. The soils' names and colours are sigpipe's, as the line's model gives them.
 
 import { useEffect, useState } from "react";
 import { cividis, softGreys } from "../../components/colormaps";

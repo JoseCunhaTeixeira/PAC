@@ -18,7 +18,7 @@ const PAGES = {
     ["Visualization", "/visualization"],
   ],
   Modeling: [
-    ["Draw", "/modeling"],
+    ["Computing", "/modeling"],
     ["Visualization", "/modeling/visualization"],
   ],
 };
@@ -58,7 +58,7 @@ test("the switch: each app's sidebar, and each app's last page opened again", as
 });
 
 test("a page opened by its address shows its app", async ({ page }) => {
-  // Modeling's Visualization, its row the one marked (not Draw's, the app's first).
+  // Modeling's Visualization, its row the one marked (not Computing's, the app's first).
   await page.goto("/modeling/visualization");
   await shows(page, "Modeling");
   const current = sidebar(page).locator('a.sidebar-link[aria-current="page"]');

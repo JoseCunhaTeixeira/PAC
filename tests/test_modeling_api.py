@@ -1,12 +1,12 @@
-"""The Modeling app's routes on the modeling folder. The Draw page's (masw.api.routers.modeling):
-drawings begun blank or from one of its files (none outside it) and opened again; the page's
-drawing previewed (its curves sampled, its grid painted by sigpipe and pictured), checked (its
-grid's checks and its shot's mesh's) and saved; its source's wavelet plotted, its file kept beside
-the drawing; its chosen shot's domain; every file a request names read inside the modeling folder
-alone; its records made by a PAC job (queued behind the others, its progress told, stopped,
-failing with its reason) into its folder, a synthetic profile that PAC's pages read and compute as
-any, nothing written into the records folder, no drawing begun under a field profile's name; the
-machine, SPECFEM2D missing too; and the soils. The Visualization page's
+"""The Modeling app's routes on the modeling folder. The Computing page's
+(masw.api.routers.modeling): drawings begun blank or from one of its files (none outside it) and
+opened again; the page's drawing previewed (its curves sampled, its grid painted by sigpipe and
+pictured), checked (its grid's checks and its shot's mesh's) and saved; its source's wavelet
+plotted, its file kept beside the drawing; its chosen shot's domain; every file a request names read
+inside the modeling folder alone; its records made by a PAC job (queued behind the others, its
+progress told, stopped, failing with its reason) into its folder, a synthetic profile that PAC's
+pages read and compute as any, nothing written into the records folder, no drawing begun under a
+field profile's name; the machine, SPECFEM2D missing too; and the soils. The Visualization page's
 (masw.api.routers.lines): a made line's model from its own files (an elastic and a soil
 drawing's), its runs' meshes listed and served (none outside its folder), a shot's waves watched by
 a PAC job, kept with the line and played frame by frame (a stopped watch leaving nothing, the

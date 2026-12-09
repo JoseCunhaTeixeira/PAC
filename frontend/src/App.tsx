@@ -9,7 +9,7 @@ import InversionPage from "./InversionPage";
 import PetroInversionPage from "./PetroInversionPage";
 import VisualizationPage from "./VisualizationPage";
 import ChatPage from "./ChatPage";
-import DrawPage from "./modeling/DrawPage";
+import ModelingComputingPage from "./modeling/ComputingPage";
 import ModelingVisualizationPage from "./modeling/VisualizationPage";
 import AssistantSettingsPopup from "./AssistantSettings";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -88,7 +88,7 @@ const NAV: Record<AppName, NavGroup[]> = {
     {
       label: null,
       items: [
-        { to: "/modeling", label: "Draw", icon: <StrataIcon /> },
+        { to: "/modeling", label: "Computing", icon: <StrataIcon /> },
         { to: "/modeling/visualization", label: "Visualization", icon: <EyeIcon /> },
       ],
     },
@@ -263,7 +263,7 @@ export default function App() {
             <Route path="/petro_inversion" element={<PetroInversionPage />} />
             <Route path="/visualization" element={<VisualizationPage />} />
             <Route path="/assistant" element={<ChatPage />} />
-            <Route path="/modeling" element={<DrawPage />} />
+            <Route path="/modeling" element={<ModelingComputingPage />} />
             <Route path="/modeling/visualization" element={<ModelingVisualizationPage />} />
           </Routes>
           </ErrorBoundary>

@@ -515,7 +515,7 @@ export function MinusIcon({ size = 18 }: IconProps) {
   );
 }
 
-// The Draw page's drawing tools, on a 20 px square, their strokes as fine as the icons'
+// The Computing page's drawing tools, on a 20 px square, their strokes as fine as the icons'
 // above at their size.
 const tool = { ...base, strokeWidth: 1.5 };
 

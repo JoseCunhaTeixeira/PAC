@@ -1,6 +1,6 @@
-/* The Modeling app's pages, what PAC's kit does not give, on its theme. The Draw page's
-   (DrawPage.tsx): the editor's tool rail, section, panel and problems, the regions' legend, the
-   points' tables, the line's file, the checks, the wavelet and the Par_file entries; the made
+/* The Modeling app's pages, what PAC's kit does not give, on its theme. The Computing page's
+   (ComputingPage.tsx): the editor's tool rail, section, panel and problems, the regions' legend,
+   the points' tables, the line's file, the checks, the wavelet and the Par_file entries; the made
    line's records under the run bar. Visualization's (VisualizationPage.tsx): a made line's
    section in its card, its soils' legend, its meshes, and a shot's waves played beside its record.
    The section's lines and symbols take PAC's palettes, which it sets (--axis, --viz-ink,

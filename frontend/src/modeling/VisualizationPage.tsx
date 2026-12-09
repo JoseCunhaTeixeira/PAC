@@ -1,8 +1,8 @@
 // Modeling's Visualization: a made line, read from its own folder. Its model (a property, or a
-// soil drawing's soils, over the section as the Draw page draws it), its runs' meshes, its shots
-// as wiggles, and a shot's waves (watched by one SPECFEM2D run, then played from their files). What
-// is shown lives in the address (line, view, shot, the model's property), so a reload or a link
-// shows it again; opened from the menu, it shows what it showed last in the tab.
+// soil drawing's soils, over the section as the Computing page draws it), its runs' meshes, its
+// shots as wiggles, and a shot's waves (watched by one SPECFEM2D run, then played from their
+// files). What is shown lives in the address (line, view, shot, the model's property), so a reload
+// or a link shows it again; opened from the menu, it shows what it showed last in the tab.
 
 import { type ReactNode, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -92,7 +92,7 @@ export default function ModelingVisualizationPage() {
         {!profiles.data && !profiles.error && <Skeleton height={160} />}
         {profiles.data && line === null && (
           <Empty>
-            No line made yet: draw a ground on the <Link to="/modeling">Draw page</Link>, then make its line.
+            No line made yet: draw a ground on the <Link to="/modeling">Computing page</Link>, then make its line.
           </Empty>
         )}
         {line !== null && (

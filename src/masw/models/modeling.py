@@ -1,7 +1,7 @@
 """The Modeling app's bodies (PAC's Request: a field they do not know refused) and answers. The
-Draw page's: a drawing, as the page holds it and as it is made into its line; the drawings listed;
-a drawing as the page draws it; and what the machine offers the making. The Visualization page's:
-a made line's model, and a shot's waves watched, without their frames and a frame."""
+Computing page's: a drawing, as the page holds it and as it is made into its line; the drawings
+listed; a drawing as the page draws it; and what the machine offers the making. The Visualization
+page's: a made line's model, and a shot's waves watched, without their frames and a frame."""
 
 from pathlib import Path
 from typing import Annotated, Self
@@ -85,8 +85,8 @@ class DrawnSection(BaseModel):
 
 
 class Preview(DrawnSection):
-    """A drawing as the Draw page draws it: its painted `grid` (views' drawn_grid_picture) and what
-    it leaves `empty` (drawing.empty_cells')."""
+    """A drawing as the Computing page draws it: its painted `grid` (views' drawn_grid_picture) and
+    what it leaves `empty` (drawing.empty_cells')."""
 
     grid: ShearVelocityPicture
     empty: str | None
@@ -95,8 +95,8 @@ class Preview(DrawnSection):
 class LineModel(DrawnSection):
     """A made line's model as the Visualization page draws it, from the line's own files (its
     records' folder, as sigpipe's read_line_files and described_ground read it): its drawing
-    (`shapes`: its regions, each its material, a soil drawing's soils among them as the Draw page
-    names them, its surface and its water table); each region's soil as sigpipe names it
+    (`shapes`: its regions, each its material, a soil drawing's soils among them as the Computing
+    page names them, its surface and its water table); each region's soil as sigpipe names it
     (`soil_names`: soil_name's, in the regions' order; None for a region of no soil) and their
     legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
     legend's order); the grid it paints, a picture a property (views' ground_pictures:

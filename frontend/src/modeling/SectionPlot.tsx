@@ -1,5 +1,5 @@
-// A section's plot, as the Draw page edits it and Modeling's Visualization shows a made line, in
-// its view (sectionView): in the ground's frame what the page paints (the grid's picture, a
+// A section's plot, as the Computing page edits it and Modeling's Visualization shows a made line,
+// in its view (sectionView): in the ground's frame what the page paints (the grid's picture, a
 // shot's waves), the regions' curves, the surface and the water table; the receivers ▽ and the
 // shots ★ where they stand (on the surface or under it); the elevations on the left, the
 // positions under, a colour bar on the right; under it a read-out and the scale's switch.
