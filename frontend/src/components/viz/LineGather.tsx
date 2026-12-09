@@ -12,7 +12,8 @@ import { vizPalette } from "./palette";
 // A record's traces as wiggles, each at its receiver's position along the line, under the line
 // plot and aligned with it (the same margins, the same zoom along the line): the shot a star
 // above its position, the traces the windows left out grey. Time runs down. A computing page's
-// muting shows on it too: what it removes of each trace veiled, its tapers half-veiled.
+// muting shows on it too: what it removes of each trace veiled, its tapers half-veiled; and a
+// shot's waves played beside it, the time of the frame shown, a line across.
 
 export interface GatherData {
   positions_m: number[]; // each trace's receiver, m along the line
@@ -63,6 +64,7 @@ export function LineGather({
   mute,
   gain = 1,
   onGain,
+  timeS = null,
 }: {
   data: GatherData;
   /** The line's extent along x, as the line plot has it. */
@@ -77,6 +79,9 @@ export function LineGather({
    * without `onGain`, Ctrl and the wheel zoom as the wheel does. */
   gain?: number;
   onGain?: (gain: number) => void;
+  /** A time marked across the traces (s in the record: the frame of a shot's waves shown), moved
+   * without drawing them again; null: none. */
+  timeS?: number | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -321,6 +326,17 @@ export function LineGather({
         onMouseDown={zoom.onMouseDown}
       />
       <ZoomSelection box={zoom.selection} />
+      {timeS !== null && timeS >= viewStartTimeS && timeS <= viewEndTimeS && (
+        <div
+          className="viz-gather-time"
+          aria-hidden="true"
+          style={{
+            left: MARGIN_LEFT_PX,
+            width: plotW,
+            top: MARGIN_TOP_PX + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH,
+          }}
+        />
+      )}
       {hover && mouse && (
         <div
           className="viz-tooltip"

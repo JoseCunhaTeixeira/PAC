@@ -1,6 +1,7 @@
-// The Draw page's routes (masw.api.routers.modeling), each a promise of its answer, a
-// refusal PAC's Refused; and what a refusal says, where in the drawing. Its line is made by a PAC
-// job (RunPanel posts it: runUrl).
+// The Modeling app's routes (masw.api.routers.modeling): the Draw page's, each a promise of its
+// answer, a refusal PAC's Refused, and what a refusal says, where in the drawing; a drawing's line
+// made by a PAC job (RunPanel posts it: runUrl). Visualization's, where a made line's files are
+// read (lineUrls), a shot's waves watched by a PAC job (watchUrl).
 
 import { API, fetchJson, Refused } from "../api";
 import type {
@@ -25,6 +26,26 @@ const posted = (body: unknown): RequestInit => ({
 
 /** Where a drawing's line is made: its job's route (RunPanel's runUrl, after API). */
 export const runUrl = (drawing: string) => `/modeling/drawings/${encodeURIComponent(drawing)}/run`;
+
+const LINES = "/modeling/lines";
+const lineAt = (line: string) => `${API}${LINES}/${encodeURIComponent(line)}`;
+
+/** A made line's routes: its model, its runs' meshes (a mesh's files by name: `<name>.png`, its
+ * picture, and `<name>.msh`, Gmsh's), its shots watched, a shot's waves and each of their frames
+ * (`shot` a record's file name, as the gather route takes it). */
+export const lineUrls = {
+  model: (line: string) => `${lineAt(line)}/model`,
+  meshes: (line: string) => `${lineAt(line)}/meshes`,
+  mesh: (line: string, file: string) => `${lineAt(line)}/meshes/${encodeURIComponent(file)}`,
+  watched: (line: string) => `${lineAt(line)}/wavefields`,
+  waves: (line: string, shot: string) => `${lineAt(line)}/wavefields/${encodeURIComponent(shot)}`,
+  frame: (line: string, shot: string, frame: number) =>
+    `${lineAt(line)}/wavefields/${encodeURIComponent(shot)}/frames/${frame}`,
+};
+
+/** Where a made line's shot is watched: its job's route (RunPanel's runUrl, after API). */
+export const watchUrl = (line: string, shot: string) =>
+  `${LINES}/${encodeURIComponent(line)}/wavefields/${encodeURIComponent(shot)}`;
 
 export const api = {
   drawings: () => fetchJson<DrawingsAndStarts>(DRAWINGS),

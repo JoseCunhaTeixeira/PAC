@@ -10,6 +10,7 @@ import PetroInversionPage from "./PetroInversionPage";
 import VisualizationPage from "./VisualizationPage";
 import ChatPage from "./ChatPage";
 import DrawPage from "./modeling/DrawPage";
+import ModelingVisualizationPage from "./modeling/VisualizationPage";
 import AssistantSettingsPopup from "./AssistantSettings";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { appOf, type AppName, pageToOpen } from "./components/apps";
@@ -53,7 +54,8 @@ interface NavGroup {
 
 // Each app's sidebar (components/apps.ts). Processing's: home, the AI assistant who can do it all
 // (its settings in a popup, from its page), then the workflow's order: records to images, images
-// to curves and models, what came out. Modeling's: a synthetic line drawn and made.
+// to curves and models, what came out. Modeling's: a synthetic line drawn and made, then what was
+// made.
 const NAV: Record<AppName, NavGroup[]> = {
   processing: [
     { label: null, items: [{ to: "/", label: "Home", icon: <HomeIcon /> }] },
@@ -82,7 +84,15 @@ const NAV: Record<AppName, NavGroup[]> = {
       items: [{ to: "/visualization", label: "Visualization", icon: <EyeIcon /> }],
     },
   ],
-  modeling: [{ label: null, items: [{ to: "/modeling", label: "Draw", icon: <StrataIcon /> }] }],
+  modeling: [
+    {
+      label: null,
+      items: [
+        { to: "/modeling", label: "Draw", icon: <StrataIcon /> },
+        { to: "/modeling/visualization", label: "Visualization", icon: <EyeIcon /> },
+      ],
+    },
+  ],
 };
 
 // The switch's two apps, as the theme's switch shows its two looks; its hover says what each does.
@@ -96,7 +106,7 @@ const APPS: { app: AppName; label: string; tip: string; icon: ReactNode }[] = [
   {
     app: "modeling",
     label: "Modeling",
-    tip: "Modeling\nA synthetic line drawn, its records made by SPECFEM2D",
+    tip: "Modeling\nA synthetic line drawn, its records made by SPECFEM2D; its model, meshes and waves seen",
     icon: <StrataIcon size={15} />,
   },
 ];
@@ -254,6 +264,7 @@ export default function App() {
             <Route path="/visualization" element={<VisualizationPage />} />
             <Route path="/assistant" element={<ChatPage />} />
             <Route path="/modeling" element={<DrawPage />} />
+            <Route path="/modeling/visualization" element={<ModelingVisualizationPage />} />
           </Routes>
           </ErrorBoundary>
         </main>

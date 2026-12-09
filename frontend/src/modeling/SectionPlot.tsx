@@ -1,0 +1,336 @@
+// A section's plot, as the Draw page edits it and Modeling's Visualization shows a made line, in
+// its view (sectionView): in the ground's frame what the page paints (the grid's picture, a
+// shot's waves), the regions' curves, the surface and the water table; the receivers ▽ and the
+// shots ★ where they stand (on the surface or under it); the elevations on the left, the
+// positions under, a colour bar on the right; under it a read-out and the scale's switch.
+
+import { type CSSProperties, type ReactNode, type SVGProps, useId, useMemo } from "react";
+import { num } from "../components/viz/format";
+import { vizPalette } from "../components/viz/palette";
+import { canvasPalette, useTheme } from "../theme";
+import { baseDepthM, type Point } from "./model";
+import {
+  axis,
+  BAR_GAP_PX,
+  BAR_WIDTH_PX,
+  MARGIN_BOTTOM_PX,
+  MARGIN_LEFT_PX,
+  MARGIN_RIGHT_PX,
+  MARGIN_TOP_PX,
+  plotted,
+  RECEIVER_ROW_PX,
+  type SectionView,
+  TICK_ACROSS_PX,
+  TICK_DOWN_PX,
+} from "./sectionView";
+
+/** A region's curve as drawn: a layer's base (open), or an outline (closed). */
+export interface DrawnRegion {
+  curveM: Point[];
+  closed: boolean;
+  chosen?: boolean;
+}
+
+/** A receiver or a shot where it stands: x along the line and its depth under the section's
+ * top (m). */
+export interface Standing {
+  xM: number;
+  depthM: number;
+  chosen?: boolean;
+}
+
+/** The colour bar: `color` from `low` (its bottom) to `high` (its top), four ticks about, its
+ * `label` turned beside it. */
+export interface Bar {
+  low: number;
+  high: number;
+  label: string;
+  color(fraction: number): [number, number, number];
+}
+
+interface Props {
+  plot: SectionView;
+  spanM: readonly [number, number];
+  depthM: number;
+  /** The svg's name, said to assistive technologies, and how the pointer looks over it. */
+  label: string;
+  cursor: string;
+  /** What the page paints under the ground's frame (the grid's picture, a shot's waves). */
+  under?: ReactNode;
+  /** Drawn over the frame, under the regions' curves (a shot's domain). */
+  beneath?: ReactNode;
+  /** Drawn over the curves (the editor's handles and drafts). */
+  above?: ReactNode;
+  regions: DrawnRegion[];
+  /** The surface and the water table as drawn (null: none; the surface is then the section's
+   * top), and which of them is chosen. */
+  surfaceM: Point[] | null;
+  waterTableM: Point[] | null;
+  chosenCurve?: "surface" | "water_table" | null;
+  receivers: Standing[];
+  shots: Standing[];
+  bar?: Bar | null;
+  /** Under the plot, on the left: what the pointer is over, or how to draw. */
+  readout: ReactNode;
+  /** The svg's pointer handlers. */
+  handlers?: SVGProps<SVGSVGElement>;
+}
+
+export function SectionPlot(props: Props) {
+  const { plot, spanM, depthM, regions, surfaceM, waterTableM, chosenCurve = null, receivers, shots, bar } = props;
+  const { svg, frame, width, height, view, trueScale, setTrueScale, sx, sz } = plot;
+  // The plot's colours, PAC's: its axes', and the symbols' ink and muted grey.
+  const theme = useTheme();
+  const { axis: axisColor } = canvasPalette(theme);
+  const { ink, muted } = vizPalette(theme);
+  const [startM, endM] = spanM;
+
+  // The curves as the view draws them, kept while the view and the curves stay.
+  const drawn = useMemo(
+    () => ({
+      regions: regions.map((region) => plotted(region.curveM, view)),
+      surface: surfaceM && plotted(surfaceM, view),
+      waterTable: waterTableM && plotted(waterTableM, view),
+    }),
+    [regions, surfaceM, waterTableM, view],
+  );
+
+  const plotWidthPx = Math.max(width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, 0);
+  const plotHeightPx = Math.max(height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX, 0);
+  const leftM = view.x0M;
+  const rightM = view.x0M + plotWidthPx / view.xPxPerM;
+  const topM = view.z0M;
+  const bottomM = view.z0M + plotHeightPx / view.zPxPerM;
+  // The positions' ticks along the line, and the depths' (elevations under the section's top).
+  const positionTicks = axis(leftM, rightM, plotWidthPx / TICK_ACROSS_PX);
+  const depthTicks = axis(Math.max(topM, 0), bottomM, plotHeightPx / TICK_DOWN_PX);
+  const exaggeration = view.zPxPerM / view.xPxPerM;
+  const exaggerated = Math.abs(exaggeration - 1) > 0.05;
+  // The water table's ▽ stands on it at the left of the plot: 16 px in from the plot's or the
+  // section's edge.
+  const markPx = Math.max(sx(startM), MARGIN_LEFT_PX) + 16;
+  const markDepthM = waterTableM ? baseDepthM(waterTableM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
+
+  // The plot's colours as the page's CSS reads them (modeling.css).
+  const colors = { "--axis": axisColor, "--viz-ink": ink, "--viz-muted": muted } as CSSProperties;
+  return (
+    <div className="section" style={colors}>
+      <div className="section-plot" ref={frame}>
+        <svg
+          ref={svg}
+          width={width}
+          height={height}
+          role="application"
+          aria-label={props.label}
+          style={{ cursor: props.cursor }}
+          onContextMenu={(event) => event.preventDefault()}
+          {...props.handlers}
+        >
+          <defs>
+            <pattern id="modeling-empty" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="8" height="8" className="empty-ground" />
+              <line x1="0" y1="0" x2="0" y2="8" className="empty-hatch" />
+            </pattern>
+            <pattern id="modeling-absorbing" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+              <rect width="7" height="7" className="absorbing-ground" />
+              <line x1="0" y1="0" x2="0" y2="7" className="absorbing-hatch" />
+            </pattern>
+            <clipPath id="modeling-plot">
+              <rect x={MARGIN_LEFT_PX} y={0} width={plotWidthPx} height={height - MARGIN_BOTTOM_PX} />
+            </clipPath>
+            <clipPath id="modeling-across">
+              <rect x={MARGIN_LEFT_PX - 30} y={0} width={plotWidthPx + 60} height={height} />
+            </clipPath>
+            <clipPath id="modeling-ground">
+              <rect x={MARGIN_LEFT_PX} y={MARGIN_TOP_PX} width={plotWidthPx} height={plotHeightPx} />
+            </clipPath>
+          </defs>
+
+          <g clipPath="url(#modeling-ground)">
+            {props.under}
+            {positionTicks.values.map((xM) => (
+              <line
+                key={`gx${xM}`}
+                x1={sx(xM)}
+                x2={sx(xM)}
+                y1={sz(Math.max(topM, 0))}
+                y2={sz(bottomM)}
+                className="graticule"
+              />
+            ))}
+            {depthTicks.values.map((depthM) => (
+              <line
+                key={`gz${depthM}`}
+                x1={MARGIN_LEFT_PX}
+                x2={width - MARGIN_RIGHT_PX}
+                y1={sz(depthM)}
+                y2={sz(depthM)}
+                className="graticule"
+              />
+            ))}
+            <rect
+              x={sx(startM)}
+              y={sz(0)}
+              width={(endM - startM) * view.xPxPerM}
+              height={depthM * view.zPxPerM}
+              className="frame"
+            />
+            {props.beneath}
+            {drawn.regions.map((points, i) => {
+              const Shape = regions[i].closed ? "polygon" : "polyline";
+              return (
+                <g key={i} className={regions[i].chosen ? "curve chosen" : "curve"}>
+                  <Shape points={points} className="halo" />
+                  <Shape points={points} className="ink" />
+                </g>
+              );
+            })}
+            {drawn.waterTable && (
+              <g className={chosenCurve === "water_table" ? "curve water-table chosen" : "curve water-table"}>
+                <polyline points={drawn.waterTable} className="halo" />
+                <polyline points={drawn.waterTable} className="ink" />
+              </g>
+            )}
+            {props.above}
+          </g>
+
+          <g clipPath="url(#modeling-plot)">
+            {drawn.surface ? (
+              <g className={chosenCurve === "surface" ? "curve surface-curve chosen" : "curve surface-curve"}>
+                <polyline points={drawn.surface} className="halo" />
+                <polyline points={drawn.surface} className="ink" />
+              </g>
+            ) : (
+              <line x1={MARGIN_LEFT_PX} x2={width - MARGIN_RIGHT_PX} y1={sz(0)} y2={sz(0)} className="surface" />
+            )}
+            {waterTableM && (
+              <path
+                d={`M${markPx - 6},${sz(markDepthM) - 11} h12 l-6,10 z`}
+                className={chosenCurve === "water_table" ? "water-mark chosen" : "water-mark"}
+              />
+            )}
+            {receivers.map((receiver, i) => {
+              const [cx, cy] = [sx(receiver.xM), sz(receiver.depthM)];
+              const half = receiver.chosen ? 6.5 : 4.5;
+              return (
+                <path
+                  key={`r${i}`}
+                  d={`M${cx - half},${cy - RECEIVER_ROW_PX - half + 1} L${cx + half},${cy - RECEIVER_ROW_PX - half + 1} L${cx},${cy - 1} Z`}
+                  className={receiver.chosen ? "receiver chosen" : "receiver"}
+                />
+              );
+            })}
+            {shots.map((shot, i) => (
+              <Star key={`s${i}`} cx={sx(shot.xM)} cy={sz(shot.depthM)} chosen={shot.chosen ?? false} />
+            ))}
+          </g>
+          <rect
+            x={MARGIN_LEFT_PX + 0.5}
+            y={MARGIN_TOP_PX + 0.5}
+            width={Math.max(plotWidthPx - 1, 0)}
+            height={Math.max(plotHeightPx - 1, 0)}
+            className="plot-frame"
+          />
+          <g clipPath="url(#modeling-across)">
+            {positionTicks.values.map((xM) => (
+              <g key={`tx${xM}`}>
+                <line
+                  x1={sx(xM)}
+                  x2={sx(xM)}
+                  y1={height - MARGIN_BOTTOM_PX}
+                  y2={height - MARGIN_BOTTOM_PX + 4}
+                  className="tick-mark"
+                />
+                <text x={sx(xM)} y={height - MARGIN_BOTTOM_PX + 18} className="tick" textAnchor="middle">
+                  {positionTicks.label(xM)}
+                </text>
+              </g>
+            ))}
+          </g>
+          {depthTicks.values.map((depthM) => (
+            <g key={`tz${depthM}`}>
+              <line x1={MARGIN_LEFT_PX - 4} x2={MARGIN_LEFT_PX} y1={sz(depthM)} y2={sz(depthM)} className="tick-mark" />
+              <text x={MARGIN_LEFT_PX - 7} y={sz(depthM) + 4} className="tick" textAnchor="end">
+                {depthTicks.label(-depthM)}
+              </text>
+            </g>
+          ))}
+          <text x={MARGIN_LEFT_PX + plotWidthPx / 2} y={height - 8} className="axis" textAnchor="middle">
+            Position (m)
+          </text>
+          <text
+            transform={`translate(16 ${MARGIN_TOP_PX + plotHeightPx / 2}) rotate(-90)`}
+            className="axis"
+            textAnchor="middle"
+          >
+            Elevation (m)
+          </text>
+          {bar && (
+            <ColourBar
+              bar={bar}
+              x={width - MARGIN_RIGHT_PX + BAR_GAP_PX}
+              top={MARGIN_TOP_PX}
+              bottom={height - MARGIN_BOTTOM_PX}
+              right={width}
+            />
+          )}
+        </svg>
+      </div>
+      <div className="foot">
+        <div className="readout" aria-live="off">
+          {props.readout}
+        </div>
+        <div className="scale">
+          <span>{exaggerated ? `Vertical exaggeration ${exaggeration.toFixed(1)}×` : "True scale"}</span>
+          {(exaggerated || trueScale) && (
+            <button type="button" className="ghost" onClick={() => setTrueScale(!trueScale)}>
+              {trueScale ? "Fill the view" : "Show at true scale"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The colour bar, as PAC's: `bar.color` from its low (bottom) to its high (top), four ticks,
+ * its label turned beside it. */
+function ColourBar({ bar, x, top, bottom, right }: { bar: Bar; x: number; top: number; bottom: number; right: number }) {
+  const { low, high } = bar;
+  // Its own gradient's id, as an SVG reference takes one: letters and digits.
+  const gradient = `modeling-key-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
+  const at = (value: number) => bottom - ((value - low) / (high - low || 1)) * (bottom - top);
+  const key = high > low ? axis(low, high, 4) : { values: [low], label: num };
+  return (
+    <g className="colour-bar">
+      <defs>
+        <linearGradient id={gradient} x1="0" y1="1" x2="0" y2="0">
+          {Array.from({ length: 11 }, (_, i) => (
+            <stop key={i} offset={i / 10} stopColor={`rgb(${bar.color(i / 10).join(" ")})`} />
+          ))}
+        </linearGradient>
+      </defs>
+      <rect x={x} y={top} width={BAR_WIDTH_PX} height={Math.max(bottom - top, 0)} fill={`url(#${gradient})`} className="key" />
+      {key.values.map((value) => (
+        <g key={value}>
+          <line x1={x + BAR_WIDTH_PX} x2={x + BAR_WIDTH_PX + 4} y1={at(value)} y2={at(value)} className="tick-mark" />
+          <text x={x + BAR_WIDTH_PX + 7} y={at(value) + 4} className="tick">
+            {key.label(value)}
+          </text>
+        </g>
+      ))}
+      <text transform={`translate(${right - 12} ${(top + bottom) / 2}) rotate(-90)`} className="axis" textAnchor="middle">
+        {bar.label}
+      </text>
+    </g>
+  );
+}
+
+function Star({ cx, cy, chosen }: { cx: number; cy: number; chosen: boolean }) {
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const r = (i % 2 ? 3.2 : 7) * (chosen ? 1.3 : 1);
+    const turn = (Math.PI * i) / 5 - Math.PI / 2;
+    return `${(cx + r * Math.cos(turn)).toFixed(1)},${(cy + r * Math.sin(turn)).toFixed(1)}`;
+  }).join(" ");
+  return <polygon points={points} className={chosen ? "shot chosen" : "shot"} />;
+}

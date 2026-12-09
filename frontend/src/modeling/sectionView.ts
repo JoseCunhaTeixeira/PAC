@@ -1,0 +1,171 @@
+// A section's view, as the Draw page edits it and Modeling's Visualization shows a made line
+// (SectionPlot draws it): the plot's margins, the world (m along the line and down) fitted to the
+// plot or at true scale, zoomed with the wheel about the cursor and panned by a drag, and where
+// a point of the world is on the plot.
+
+import { type PointerEvent as ReactPointerEvent, type SVGProps, useEffect, useRef, useState } from "react";
+import { useContainerWidth } from "../components/useContainerWidth";
+import { niceTicks, tickDecimals } from "../components/useZoom";
+import { num } from "../components/viz/format";
+import { baseDepthM, type Point } from "./model";
+
+// The plot's margins, as PAC's sections: the elevations on the left, the positions under, the
+// receivers and shots on top, the colour bar on the right.
+export const MARGIN_LEFT_PX = 62, MARGIN_TOP_PX = 40, MARGIN_RIGHT_PX = 104, MARGIN_BOTTOM_PX = 46;
+// The colour bar's width and its distance from the plot.
+export const BAR_WIDTH_PX = 14, BAR_GAP_PX = 14;
+// A receiver's ▽ is drawn this far above its tip, where it stands.
+export const RECEIVER_ROW_PX = 9;
+// The section's size until its frame is measured.
+const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
+// The ticks' spacing at least, across and down.
+export const TICK_ACROSS_PX = 80, TICK_DOWN_PX = 44;
+// The wheel's zoom: this factor's exponent a pixel of the wheel's turn.
+const WHEEL_ZOOM_PER_PX = 0.0015;
+
+/** What the plot shows: the world (m along the line and down) at its top left, and its scale
+ * (px a metre) across and down. */
+export interface View {
+  x0M: number;
+  z0M: number;
+  xPxPerM: number;
+  zPxPerM: number;
+}
+
+/** The view filling the plot with the section (`spanM` along the line, `depthM` down), or at
+ * true scale (as much across as down) as large as it fits. */
+function fit(spanM: readonly [number, number], depthM: number, width: number, height: number, trueScale: boolean): View {
+  const [startM, endM] = spanM;
+  const xPxPerM = Math.max(width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, 60) / (endM - startM);
+  const zPxPerM = Math.max(height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX, 60) / depthM;
+  const pxPerM = Math.min(xPxPerM, zPxPerM);
+  return trueScale
+    ? { x0M: startM, z0M: 0, xPxPerM: pxPerM, zPxPerM: pxPerM }
+    : { x0M: startM, z0M: 0, xPxPerM, zPxPerM };
+}
+
+/** An axis's ticks from `from` to `to`, `count` of them about (PAC's niceTicks), each written
+ * with the decimals that keep them apart (`labels`). */
+export function axis(from: number, to: number, count: number) {
+  const values = niceTicks(from, to, Math.max(count, 1)).map((value) => (value === 0 ? 0 : value));
+  const decimals = tickDecimals(values.length > 1 ? values[1] - values[0] : 1);
+  return { values, label: (value: number) => (value === 0 ? 0 : value).toFixed(decimals) };
+}
+
+/** Whether a region drawn as `curveM` holds the point `pointM` (as the server paints: a `layer`
+ * down to its base, an outline even-odd). */
+export function holds(layer: boolean, curveM: Point[], pointM: Point): boolean {
+  if (layer) return pointM[1] >= 0 && pointM[1] < baseDepthM(curveM, pointM[0]);
+  let inside = false;
+  for (let i = 0, j = curveM.length - 1; i < curveM.length; j = i++) {
+    const [xiM, ziM] = curveM[i];
+    const [xjM, zjM] = curveM[j];
+    if (ziM > pointM[1] !== zjM > pointM[1] && pointM[0] < xiM + ((pointM[1] - ziM) * (xjM - xiM)) / (zjM - ziM))
+      inside = !inside;
+  }
+  return inside;
+}
+
+/** A section's plot: its frame (measured), its view of the section `spanM` along the line and
+ * `depthM` deep, fitted at first, when the frame or the scale changes and when `fitted` (a
+ * count of the asks) changes; the wheel zooming about the cursor, or with Ctrl calling
+ * `onScaleWheel` (its factor: above 1 turned up) where given. `sx` and `sz` place a point of
+ * the world on the plot, `worldM` a point of the plot in the world. */
+export function useSectionView(
+  spanM: readonly [number, number],
+  depthM: number,
+  { fitted = 0, onScaleWheel }: { fitted?: number; onScaleWheel?: (factor: number) => void } = {},
+) {
+  const svg = useRef<SVGSVGElement>(null);
+  const [frame, measuredWidth, measuredHeight] = useContainerWidth<HTMLDivElement>();
+  const width = measuredWidth || BASE_WIDTH_PX;
+  const height = measuredHeight || BASE_HEIGHT_PX;
+  const [trueScale, setTrueScale] = useState(false);
+  const [view, setView] = useState<View>(() => fit(spanM, depthM, width, height, false));
+  const fitting = [spanM[0], spanM[1], depthM, width, height, trueScale, fitted].join(" ");
+  const [fittedAs, setFittedAs] = useState(fitting);
+  if (fittedAs !== fitting) {
+    setFittedAs(fitting);
+    setView(fit(spanM, depthM, width, height, trueScale));
+  }
+
+  // The wheel zooms around the cursor (a listener of its own: React's wheel ones are passive).
+  const scaled = useRef(onScaleWheel);
+  useEffect(() => {
+    scaled.current = onScaleWheel;
+  }, [onScaleWheel]);
+  useEffect(() => {
+    const element = svg.current!;
+    const zoom = (event: WheelEvent) => {
+      event.preventDefault();
+      const factor = Math.exp(-event.deltaY * WHEEL_ZOOM_PER_PX);
+      if (event.ctrlKey && scaled.current) {
+        scaled.current(factor);
+        return;
+      }
+      const box = element.getBoundingClientRect();
+      const [px, py] = [event.clientX - box.left, event.clientY - box.top];
+      setView((now) => {
+        const [xM, zM] = [now.x0M + (px - MARGIN_LEFT_PX) / now.xPxPerM, now.z0M + (py - MARGIN_TOP_PX) / now.zPxPerM];
+        const [xPxPerM, zPxPerM] = [now.xPxPerM * factor, now.zPxPerM * factor];
+        return { xPxPerM, zPxPerM, x0M: xM - (px - MARGIN_LEFT_PX) / xPxPerM, z0M: zM - (py - MARGIN_TOP_PX) / zPxPerM };
+      });
+    };
+    element.addEventListener("wheel", zoom, { passive: false });
+    return () => element.removeEventListener("wheel", zoom);
+  }, []);
+
+  const sx = (xM: number) => MARGIN_LEFT_PX + (xM - view.x0M) * view.xPxPerM;
+  const sz = (depthM: number) => MARGIN_TOP_PX + (depthM - view.z0M) * view.zPxPerM;
+  const worldM = (px: number, py: number): Point => [
+    view.x0M + (px - MARGIN_LEFT_PX) / view.xPxPerM,
+    view.z0M + (py - MARGIN_TOP_PX) / view.zPxPerM,
+  ];
+  return { svg, frame, width, height, view, setView, trueScale, setTrueScale, sx, sz, worldM };
+}
+
+export type SectionView = ReturnType<typeof useSectionView>;
+
+/** The section only looked at: a drag pans it, and the point under the pointer (`cursorM`, the
+ * world's; null off the plot), for the read-out. */
+export function usePanned(plot: SectionView) {
+  const [panned, setPanned] = useState<{ fromPx: Point; view: View } | null>(null);
+  const [cursorM, setCursorM] = useState<Point | null>(null);
+  const handlers: SVGProps<SVGSVGElement> = {
+    onPointerDown: (event: ReactPointerEvent<SVGSVGElement>) => {
+      if (event.button !== 0 && event.button !== 1) return;
+      plot.svg.current!.setPointerCapture(event.pointerId);
+      setPanned({ fromPx: [event.clientX, event.clientY], view: plot.view });
+    },
+    onPointerMove: (event: ReactPointerEvent<SVGSVGElement>) => {
+      const box = plot.svg.current!.getBoundingClientRect();
+      setCursorM(plot.worldM(event.clientX - box.left, event.clientY - box.top));
+      if (!panned) return;
+      const [dxPx, dyPx] = [event.clientX - panned.fromPx[0], event.clientY - panned.fromPx[1]];
+      plot.setView({
+        ...panned.view,
+        x0M: panned.view.x0M - dxPx / panned.view.xPxPerM,
+        z0M: panned.view.z0M - dyPx / panned.view.zPxPerM,
+      });
+    },
+    onPointerUp: () => setPanned(null),
+    onPointerCancel: () => setPanned(null),
+    onPointerLeave: () => setCursorM(null),
+  };
+  return { handlers, cursorM, cursor: panned ? "grabbing" : "grab" };
+}
+
+/** `pointsM` (x, depth; m) as an SVG shape's points in `view`. */
+export function plotted(pointsM: Point[], view: View): string {
+  return pointsM
+    .map(
+      ([xM, depthM]) =>
+        `${(MARGIN_LEFT_PX + (xM - view.x0M) * view.xPxPerM).toFixed(1)},${(MARGIN_TOP_PX + (depthM - view.z0M) * view.zPxPerM).toFixed(1)}`,
+    )
+    .join(" ");
+}
+
+/** Where the pointer is on the section, as the read-out says it. */
+export function placeText(pointM: Point): string {
+  return `Position ${num(pointM[0], 4)} m; elevation ${num(-pointM[1], 4)} m`;
+}

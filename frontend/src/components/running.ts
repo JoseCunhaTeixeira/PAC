@@ -3,8 +3,8 @@ import { API } from "../api";
 import type { Job } from "./RunPanel";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
-// mode, a line's making on the Draw page) and the assistant's conversations still
-// answering, with the answers each has given.
+// mode, a line's making on the Draw page, a shot's waves watched on Modeling's Visualization) and
+// the assistant's conversations still answering, with the answers each has given.
 // Asked every few seconds.
 
 /** A conversation of the assistant, and its answers so far. */
@@ -19,6 +19,7 @@ export interface Running {
   inversion: boolean;
   petro: boolean;
   modeling: boolean;
+  wavefield: boolean;
   assistant: boolean;
   conversations: readonly Conversation[] | null; // null until first heard of
 }
@@ -28,6 +29,7 @@ const NOTHING: Running = {
   inversion: false,
   petro: false,
   modeling: false,
+  wavefield: false,
   assistant: false,
   conversations: null,
 };
@@ -47,6 +49,7 @@ async function running(): Promise<Running> {
     inversion: live.some((job) => job.kind === "inversion"),
     petro: live.some((job) => job.kind === "petro_inversion"),
     modeling: live.some((job) => job.kind === "modeling"),
+    wavefield: live.some((job) => job.kind === "wavefield"),
     assistant: sessions?.some((one) => one.busy) ?? false,
     conversations: sessions,
   };
@@ -86,6 +89,8 @@ export function runsAt(to: string, now: Running): boolean {
       return now.petro;
     case "/modeling":
       return now.modeling;
+    case "/modeling/visualization":
+      return now.wavefield;
     case "/assistant":
       return now.assistant;
     default:

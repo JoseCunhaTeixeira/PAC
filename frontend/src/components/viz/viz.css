@@ -911,6 +911,14 @@
 /* Canvases' overlays, and the chains' small multiples. */
 
 /* Every plot's tooltip, as the app's others (kit.css's .tip-layer). */
+/* A gather's time line: the frame of a shot's waves shown beside it. */
+.viz-gather-time {
+  position: absolute;
+  height: 0;
+  border-top: 2px solid var(--accent);
+  pointer-events: none;
+}
+
 .viz-tooltip {
   position: absolute;
   z-index: 10;

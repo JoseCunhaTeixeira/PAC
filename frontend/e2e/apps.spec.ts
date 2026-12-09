@@ -3,30 +3,36 @@ import { expect, type Page, test } from "@playwright/test";
 // PAC's two apps, the switch atop the sidebar picking one: each app's pages in the sidebar, and a
 // switch back opening the app's last page.
 
-const PROCESSING_PAGES = [
-  "Home",
-  "AI agent",
-  "Active",
-  "Passive",
-  "Passive-active",
-  "Dispersion picking",
-  "Seismic inversion",
-  "Petrophysical inversion",
-  "Visualization",
-];
+// Each app's pages, in its sidebar's order: their names and addresses (each app its own
+// Visualization).
+const PAGES = {
+  Processing: [
+    ["Home", "/"],
+    ["AI agent", "/assistant"],
+    ["Active", "/active"],
+    ["Passive", "/passive"],
+    ["Passive-active", "/passive-active"],
+    ["Dispersion picking", "/dispersion_picking"],
+    ["Seismic inversion", "/seismic_inversion"],
+    ["Petrophysical inversion", "/petro_inversion"],
+    ["Visualization", "/visualization"],
+  ],
+  Modeling: [
+    ["Draw", "/modeling"],
+    ["Visualization", "/modeling/visualization"],
+  ],
+};
 
 const sidebar = (page: Page) => page.getByRole("complementary");
-const pageLink = (page: Page, name: string) => sidebar(page).getByRole("link", { name, exact: true });
 const segment = (page: Page, name: "Processing" | "Modeling") =>
   page.getByRole("group", { name: "App" }).getByRole("button", { name, exact: true });
 
 async function shows(page: Page, app: "Processing" | "Modeling") {
   await expect(segment(page, app)).toHaveAttribute("aria-pressed", "true");
-  for (const name of PROCESSING_PAGES)
-    if (app === "Processing") await expect(pageLink(page, name)).toBeVisible();
-    else await expect(pageLink(page, name)).toHaveCount(0);
-  if (app === "Modeling") await expect(pageLink(page, "Draw")).toBeVisible();
-  else await expect(pageLink(page, "Draw")).toHaveCount(0);
+  const links = sidebar(page).locator("a.sidebar-link");
+  await expect
+    .poll(() => links.evaluateAll((all) => all.map((link) => [link.textContent, link.getAttribute("href")])))
+    .toEqual(PAGES[app]);
 }
 
 test("the switch: each app's sidebar, and each app's last page opened again", async ({ page }) => {
@@ -43,7 +49,7 @@ test("the switch: each app's sidebar, and each app's last page opened again", as
   await segment(page, "Processing").click();
   await expect(page).toHaveURL(/\/visualization$/);
   await shows(page, "Processing");
-  await pageLink(page, "Active").click();
+  await sidebar(page).getByRole("link", { name: "Active", exact: true }).click();
   await expect(page).toHaveURL(/\/active$/);
   await segment(page, "Modeling").click();
   await expect(page).toHaveURL(/\/modeling$/);
@@ -52,6 +58,12 @@ test("the switch: each app's sidebar, and each app's last page opened again", as
 });
 
 test("a page opened by its address shows its app", async ({ page }) => {
+  // Modeling's Visualization, its row the one marked (not Draw's, the app's first).
+  await page.goto("/modeling/visualization");
+  await shows(page, "Modeling");
+  const current = sidebar(page).locator('a.sidebar-link[aria-current="page"]');
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveAttribute("href", "/modeling/visualization");
   await page.goto("/modeling");
   await shows(page, "Modeling");
   // Processing never opened in this tab: its first page.

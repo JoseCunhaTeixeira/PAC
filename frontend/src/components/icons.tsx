@@ -221,6 +221,36 @@ export function PlayIcon({ size = 18 }: IconProps) {
   );
 }
 
+export function PauseIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
+      <rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
+      <rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** A run's mesh: its elements, a grid of triangles. */
+export function MeshIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
+      <path d="M4 5h16v14H4z" />
+      <path d="M4 12h16M12 5v14M4 5l8 7 8-7M4 19l8-7 8 7" />
+    </svg>
+  );
+}
+
+/** A shot's waves: fronts spreading from it. */
+export function WavesIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
+      <path d="M8.5 9.5a5 5 0 0 0 0 7M15.5 9.5a5 5 0 0 1 0 7" />
+      <path d="M5.5 6.5a9 9 0 0 0 0 13M18.5 6.5a9 9 0 0 1 0 13" />
+      <circle cx="12" cy="13" r="1.6" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function StopIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base}>

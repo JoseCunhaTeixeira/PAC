@@ -286,6 +286,10 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.getByRole("button", { name: "Make the line" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByText(/2\/2 SPECFEM2D runs computed/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("link", { name: "Open in Visualization" })).toHaveAttribute(
+    "href",
+    "/modeling/visualization?line=e2e",
+  );
   const records = page.getByLabel("The made line's records");
   const gather = records.locator("canvas").first();
   await expect(gather).toBeVisible({ timeout: 30_000 });

@@ -158,9 +158,20 @@ export function Normalization({
 }
 
 /** A profile's record as recorded, along the line (a profile no run has processed yet), and
- * under it its spectrum, each trace's, at its receiver, each zoomed on its own: as a run's
- * record. */
-function Gather({ profile, file }: { profile: string; file: string }) {
+ * under it its spectrum, each trace's, at its receiver (`spectrum`), each zoomed on its own: as a
+ * run's record; `timeS` a time marked across its traces (s in the record: the frame of a shot's
+ * waves shown beside them; null: none). */
+export function Gather({
+  profile,
+  file,
+  spectrum = true,
+  timeS = null,
+}: {
+  profile: string;
+  file: string;
+  spectrum?: boolean;
+  timeS?: number | null;
+}) {
   const [norm, setNorm] = useState<"trace" | "global">("trace");
   const [gain, setGain] = useState(1);
   // The zoom along the line, back to the whole record with another shot.
@@ -170,7 +181,9 @@ function Gather({ profile, file }: { profile: string; file: string }) {
   const gather = useJson<GatherData>(
     `${API}/gather/${encodeURIComponent(profile)}/${encodeURIComponent(file)}?norm=${norm}`,
   );
-  const spectra = useJson<TraceSpectra>(`${API}/spectrum/${encodeURIComponent(profile)}/${encodeURIComponent(file)}`);
+  const spectra = useJson<TraceSpectra>(
+    spectrum ? `${API}/spectrum/${encodeURIComponent(profile)}/${encodeURIComponent(file)}` : null,
+  );
   // While the next record loads, the last one's traces and spectrum, with its own shot.
   const traced = useShownUnit(file, gather.loading);
   const spectral = useShownUnit(file, spectra.loading);
@@ -200,6 +213,7 @@ function Gather({ profile, file }: { profile: string; file: string }) {
             onXZoom={setXZoom}
             gain={gain}
             onGain={setGain}
+            timeS={timeS}
           />
         </div>
       </PlotBox>

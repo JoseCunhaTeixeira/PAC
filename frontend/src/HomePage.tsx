@@ -34,7 +34,7 @@ interface Way {
 // PAC's two apps, the sidebar's switch picking one: this one, Processing, and Modeling.
 const APPS: Way[] = [
   { to: "/active", icon: <PulseIcon size={20} />, title: "Processing", text: "Records to shear-wave velocity, field or synthetic" },
-  { to: "/modeling", icon: <StrataIcon size={20} />, title: "Modeling", text: "A synthetic line drawn, its records made by SPECFEM2D" },
+  { to: "/modeling", icon: <StrataIcon size={20} />, title: "Modeling", text: "A synthetic line drawn, its records made by SPECFEM2D, its waves seen" },
 ];
 
 // The workflow, Processing's; its first and third steps come in several kinds, listed under it.

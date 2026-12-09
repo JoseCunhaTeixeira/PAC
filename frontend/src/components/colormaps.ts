@@ -55,19 +55,39 @@ export function boneR(t: number): [number, number, number] {
   return sample(BONE, 1 - t);
 }
 
+// A map by its anchors, each its place (0 to 1, increasing) and colour.
+type Anchors = [number, [number, number, number]][];
+
+/** The colour at `t` (clamped to 0 to 1) between `anchors`, straight between the two about it. */
+function anchored(anchors: Anchors, t: number): [number, number, number] {
+  const clamped = Math.min(Math.max(t, 0), 1);
+  const upper = anchors.findIndex(([at]) => at >= clamped);
+  if (upper <= 0) return anchors[0][1];
+  const [fromStop, from] = anchors[upper - 1];
+  const [toStop, to] = anchors[upper];
+  const fraction = (clamped - fromStop) / (toStop - fromStop);
+  return [0, 1, 2].map((i) => Math.round(from[i] + (to[i] - from[i]) * fraction)) as [number, number, number];
+}
+
 // matplotlib's Purples, by its three anchors: white where nothing is, a deep purple at the most.
-const PURPLES: [number, [number, number, number]][] = [
+const PURPLES: Anchors = [
   [0, [252, 251, 253]],
   [0.5, [158, 154, 200]],
   [1, [63, 0, 125]],
 ];
 
 export function purples(t: number): [number, number, number] {
-  const clamped = Math.min(Math.max(t, 0), 1);
-  const upper = PURPLES.findIndex(([at]) => at >= clamped);
-  if (upper <= 0) return PURPLES[0][1];
-  const [fromStop, from] = PURPLES[upper - 1];
-  const [toStop, to] = PURPLES[upper];
-  const fraction = (clamped - fromStop) / (toStop - fromStop);
-  return [0, 1, 2].map((i) => Math.round(from[i] + (to[i] - from[i]) * fraction)) as [number, number, number];
+  return anchored(PURPLES, t);
+}
+
+// A shot's waves, diverging: one hue each side, blue to the most negative (0) and red to the
+// most positive (1), grey where the ground is still (0.5).
+const WAVES: Anchors = [
+  [0, [33, 102, 172]],
+  [0.5, [140, 140, 140]],
+  [1, [178, 24, 43]],
+];
+
+export function waves(t: number): [number, number, number] {
+  return anchored(WAVES, t);
 }

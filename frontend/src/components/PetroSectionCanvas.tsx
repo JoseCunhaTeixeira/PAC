@@ -6,6 +6,7 @@ import { useContainerWidth } from "./useContainerWidth";
 import { evenTicks, positionTicks, tickDecimals, useZoom, visibleCells, type PlotRect } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
+import { soilColors } from "./soils";
 
 /** sigpipe's PetroGrid: the soils (their names, "" outside a column's model) and coordination
  * numbers (null outside) by position and elevation, and each column's water table's elevation. */
@@ -16,17 +17,6 @@ export interface PetroGrid {
   coordination_numbers: (number | null)[][];
   water_table_elevations_m: number[];
 }
-
-// Fixed order/colors shared by every soil-type plot, matching sigpipe's
-// dataio.plot_config.SOIL_TYPE_COLORS -- the same soil always reads as the
-// same color as in sigpipe's own matplotlib section plots.
-const SOIL_ORDER = ["clay", "silt", "loam", "sand"];
-const SOIL_COLORS: Record<string, string> = {
-  clay: "#8B5A2B",
-  silt: "#C2B280",
-  loam: "#6B6B3A",
-  sand: "#F2D57E",
-};
 
 // matplotlib's tab10/tab20 categorical palettes, as in sigpipe's
 // dataio.plot_config.n_value_colors (tab10 for <=10 distinct values, else
@@ -128,6 +118,8 @@ export function PetroSectionCanvas({
     () => section.soil_names.map((row) => row.map((name) => name || null)),
     [section.soil_names],
   );
+  // The section's soils, each with its colour as sigpipe's figures draw it.
+  const colorsBySoil = useMemo(() => soilColors(section.soil_names.flat()), [section.soil_names]);
 
   const hover = useMemo(() => {
     if (!hoverPos) return null;
@@ -324,7 +316,7 @@ export function PetroSectionCanvas({
     const top1 = MARGIN_TOP_PX;
     const top2 = top1 + PLOT_H + PANEL_GAP;
 
-    drawWaterTable(drawCategoricalPanel(top1, soilNames, (s) => SOIL_COLORS[s] ?? "#999999"));
+    drawWaterTable(drawCategoricalPanel(top1, soilNames, (soil) => colorsBySoil.get(soil) ?? "#999999"));
     drawWaterTable(
       drawCategoricalPanel(top2, section.coordination_numbers, (coordinationNumber) => colorsByCoordinationNumber[Math.round(coordinationNumber)] ?? "#999999"),
     );
@@ -365,7 +357,7 @@ export function PetroSectionCanvas({
       });
     }
 
-    const soilItems = SOIL_ORDER.map((soil) => ({ color: SOIL_COLORS[soil], label: soil }));
+    const soilItems = [...colorsBySoil].map(([soil, color]) => ({ color, label: soil }));
     drawLegend(top1, soilItems);
     drawWaterTableLegend(top1, soilItems.length);
 
@@ -378,7 +370,7 @@ export function PetroSectionCanvas({
       .reverse();
     drawLegend(top2, coordinationNumberItems);
     drawWaterTableLegend(top2, coordinationNumberItems.length);
-  }, [section, soilNames, palette, scale, TOTAL_W, PLOT_W, colorsByCoordinationNumber, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
+  }, [section, soilNames, colorsBySoil, palette, scale, TOTAL_W, PLOT_W, colorsByCoordinationNumber, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
 
   const click = useClick(
     TOTAL_W,

@@ -694,6 +694,10 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
         itemLabelSingular="SPECFEM2D run"
         label="Make the line"
         missing={machine && machine.specfem2d === null ? ["SPECFEM2D"] : []}
+        whole={{
+          stop: "The line made before stays as it was, its records and wave fields; only what this making made is dropped",
+          stopped: "the line as it was before",
+        }}
         // What was sent is saved: the server saves the drawing before it makes its line.
         onStarted={() => onSaved(drawing)}
         onRunning={onRunning}
@@ -717,6 +721,9 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
         }
         after={() => (
           <span className="run-next">
+            <Link to={`/modeling/visualization?line=${encodeURIComponent(name)}`}>
+              Open in Visualization <ArrowRightIcon size={13} />
+            </Link>
             <Link to="/active" onClick={() => writeStored(ACTIVE_PROFILE_KEY, name)}>
               Open on the Active page <ArrowRightIcon size={13} />
             </Link>

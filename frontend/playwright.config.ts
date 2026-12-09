@@ -3,12 +3,13 @@ import { defineConfig } from "@playwright/test";
 // PAC's two apps checked end to end in a headless browser: the page built and served by Vite's
 // preview, on PAC's backend run from fresh folders (.e2e/data, apart from the project's own data
 // and settings), SPECFEM2D found as e2e/specfem2d's stand-ins, a build of v8.1.0 for the CPU (its
-// bin folder, which SIGPIPE_SPECFEM2D names, and the install command's record beside it). The
-// Draw page's settings are shown and no line is made: the test that looks at a made line answers
-// its job's routes.
+// bin folder, which SIGPIPE_SPECFEM2D names, and the install command's record beside it), its
+// runs stood in for as PAC's tests stand in for them (e2e/backend.py): a line made and a shot's
+// waves watched by PAC's jobs, into PAC's files.
 const API_PORT = 8765;
 const PAGE_PORT = 4173;
-const API_URL = `http://127.0.0.1:${API_PORT}`;
+/** Where the tests' backend answers: a test that makes what the page then shows asks it. */
+export const API_URL = `http://127.0.0.1:${API_PORT}`;
 const PAGE_URL = `http://127.0.0.1:${PAGE_PORT}`;
 const PAC = new URL("..", import.meta.url).pathname;
 const DATA = new URL(".e2e/data", import.meta.url).pathname;
@@ -19,13 +20,19 @@ export default defineConfig({
   outputDir: ".e2e/results",
   timeout: 180_000,
   use: { baseURL: PAGE_URL, viewport: { width: 1_440, height: 900 } },
+  // Modeling's Visualization makes a line in the backend's modeling folder, whose drawing the Draw
+  // page would list and, while its line is made, open: its tests run once the others have.
+  projects: [
+    { name: "pages", testIgnore: /visualization\.spec\.ts$/ },
+    { name: "made lines", testMatch: /visualization\.spec\.ts$/, dependencies: ["pages"] },
+  ],
   webServer: [
     {
       command: [
         `rm -rf ${DATA}`,
         `mkdir -p ${FOLDERS.map((folder) => `${DATA}/${folder}`).join(" ")}`,
         `cd ${DATA}`,
-        `uv run --no-sync --project ${PAC} uvicorn masw.api.main:app --host 127.0.0.1 --port ${API_PORT}`,
+        `uv run --no-sync --project ${PAC} python ${new URL("e2e/backend.py", import.meta.url).pathname} ${API_PORT}`,
       ].join(" && "),
       url: `${API_URL}/modeling/drawings`,
       env: {

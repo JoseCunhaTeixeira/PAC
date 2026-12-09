@@ -14,9 +14,9 @@ interface WindowError {
 
 export interface Job {
   id: string;
-  kind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling";
+  kind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling" | "wavefield";
   mode?: string | null; // a processing job's mode
-  target: string; // a processing job's profile, an inversion's or a measuring's run folder, a modeling's drawing
+  target: string; // a processing job's profile, an inversion's or a measuring's run folder, a modeling's drawing, a wavefield's line
   state: string; // running, succeeded, failed, stopped
   stopping?: boolean; // a stop was asked, and the job has not ended yet
   completed: number;
@@ -64,6 +64,8 @@ export function RunPanel({
   summary,
   missing = [],
   onStarted,
+  whole,
+  uncounted,
   onDone,
   onRunning,
   after,
@@ -83,6 +85,13 @@ export function RunPanel({
   /** The job accepted: what the page sent is the server's from now on (a drawing, saved before
    * its line is made). */
   onStarted?: (job: Job) => void;
+  /** A job made whole or not (a line, a shot's waves): what its stop keeps, said on the Stop
+   * button's tip and once it has stopped; without it, what had finished is kept. */
+  whole?: { stop: string; stopped: string };
+  /** Said of the job running (`job`: the page's, or another of its kind) in place of its count,
+   * where it reports no progress: its bar then moves without measuring, and once done it says
+   * when, not how many. */
+  uncounted?: (job: Job) => ReactNode;
   onDone?: (job: Job) => void;
   /** Whether the page's job runs: its settings frozen meanwhile. */
   onRunning?: (running: boolean) => void;
@@ -219,19 +228,23 @@ export function RunPanel({
   const blocked = missing.length > 0 || wrong > 0;
   const percent = job && job.total > 0 ? Math.round((job.completed / job.total) * 100) : 0;
   const failed = job?.errors.length ?? 0;
-  // What a stop keeps: what had finished; a modeling's, nothing of its own (a line is made whole
-  // or not), a line made before staying as it was.
-  const keepsFinished = kind !== "modeling";
-  // A stopped processing job keeps a run only when windows had finished.
-  const kept =
-    job?.state === "stopped" && keepsFinished && job.completed > 0 && (job.kind !== "processing" || !!job.run);
+  // A stopped job keeps what had finished (a processing job a run only when windows had); one
+  // made whole or not, nothing of its own.
+  const kept = job?.state === "stopped" && !whole && job.completed > 0 && (job.kind !== "processing" || !!job.run);
   const results = job?.state === "succeeded" || kept;
 
   return (
     <>
       <div className="run-bar">
         <div className="run-bar-info">
-          {running ? (
+          {running && uncounted ? (
+            <>
+              <div className="progress unknown" aria-label="Progress, not measured">
+                <span />
+              </div>
+              <span>{uncounted(job)}</span>
+            </>
+          ) : running ? (
             <>
               <div className="progress" aria-label="Progress">
                 <span style={{ width: `${percent}%` }} />
@@ -250,7 +263,12 @@ export function RunPanel({
               <div className="run-bar-next">{summary}</div>
               {job && (
                 <div className="run-bar-last">
-                  {job.state === "succeeded" ? (
+                  {job.state === "succeeded" && uncounted ? (
+                    <span className="run-ok">
+                      <CheckIcon size={15} />
+                      Done{job.elapsed_s != null && ` in ${formatDuration(job.elapsed_s)}`}
+                    </span>
+                  ) : job.state === "succeeded" ? (
                     <span className={failed ? "run-warn" : "run-ok"}>
                       <CheckIcon size={15} />
                       <b>
@@ -266,10 +284,8 @@ export function RunPanel({
                         <>
                           Stopped: <b>{job.completed}/{job.total}</b> {itemLabel} kept
                         </>
-                      ) : keepsFinished ? (
-                        "Stopped: nothing kept"
                       ) : (
-                        "Stopped: the line as it was before"
+                        `Stopped: ${whole?.stopped ?? "nothing kept"}`
                       )}
                     </span>
                   ) : job.state === "failed" ? (
@@ -308,7 +324,7 @@ export function RunPanel({
               className="secondary large"
               onClick={stop}
               disabled={job.stopping}
-              data-tip={keepsFinished ? "Stop now\nWhat finished is kept" : "Stop now\nThe line made before stays as it was, its records and wave fields; only what this making made is dropped"}
+              data-tip={`Stop now\n${whole?.stop ?? "What finished is kept"}`}
             >
               {job.stopping ? (
                 <>

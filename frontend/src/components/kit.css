@@ -1203,6 +1203,29 @@ details.fold > summary:hover {
   transition: width 0.4s ease;
 }
 
+/* A job that reports no progress: its bar moves without measuring. */
+.progress.unknown > span {
+  width: 30%;
+  animation: progress-unknown 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes progress-unknown {
+  from {
+    left: 0;
+  }
+  to {
+    left: 70%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress.unknown > span {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}
+
 .spin {
   animation: spin 0.9s linear infinite;
 }

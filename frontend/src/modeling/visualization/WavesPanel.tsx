@@ -1,0 +1,329 @@
+// Visualization's waves: a shot of the made line picked (those watched marked), its waves over the
+// section played from their files, frame by frame, its record's wiggles beside them, a line across
+// them at the frame's time. A shot's waves are watched once, by a SPECFEM2D run of their own (a
+// PAC job, Watch's), then played with no run; watched again only on Watch.
+
+import { useEffect, useRef, useState } from "react";
+import { API } from "../../api";
+import { waves } from "../../components/colormaps";
+import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../components/icons";
+import { Card, Segmented, SelectField } from "../../components/kit";
+import { type Job, RunPanel } from "../../components/RunPanel";
+import { num } from "../../components/viz/format";
+import { Gather } from "../../components/viz/RecordsPanel";
+import { Empty, ErrorBox, Skeleton } from "../../components/viz/ui";
+import { useJson } from "../../components/viz/useJson";
+import { lineUrls, watchUrl } from "../api";
+import type { LineModel, WavefieldAxes, WavefieldFrame } from "../madeLine";
+import { type Machine, standingDepthM } from "../model";
+import { SectionPlot } from "../SectionPlot";
+import { placeText, usePanned, useSectionView } from "../sectionView";
+import { type Component, type Frame, frameOf, frameToFetch, FRAMES_PER_S, paint, playedAfter, SPEEDS } from "../waves";
+
+const COMPONENTS: { value: Component; label: string; title: string }[] = [
+  { value: "vertical", label: "Vertical", title: "The ground's vertical motion, downward positive" },
+  { value: "horizontal", label: "Horizontal", title: "The ground's motion along the line, toward its increasing positions positive" },
+];
+// The colour bar's name of each, its positive way.
+const BAR_LABELS: Record<Component, string> = { vertical: "Vertical motion (down +)", horizontal: "Horizontal motion (right +)" };
+// The gain Ctrl and the wheel give the waves, as the records' traces take it.
+const [MIN_GAIN, MAX_GAIN] = [0.05, 50];
+
+export function WavesPanel({
+  line,
+  shot,
+  onShot,
+}: {
+  line: string;
+  /** The shot picked, its record's file name: the address's (null, or one not the line's: its
+   * first). */
+  shot: string | null;
+  onShot(shot: string): void;
+}) {
+  const model = useJson<LineModel>(lineUrls.model(line));
+  // Counted once a watch has ended: the shots watched read again, their waves played afresh.
+  const [watches, setWatches] = useState(0);
+  const watched = useJson<string[]>(lineUrls.watched(line), watches);
+  const machine = useJson<Machine>(`${API}/modeling/machine`);
+  if (model.error) return <ErrorBox message={model.error} />;
+  if (!model.data) return <Skeleton height={560} />;
+  const records = model.data.shot_records;
+  const picked = shot !== null && records.includes(shot) ? shot : records[0];
+  const index = records.indexOf(picked);
+  const held = watched.shown ?? [];
+  return (
+    <>
+      <Card
+        title="Its waves"
+        icon={<WavesIcon size={17} />}
+        hint="A shot's waves over the section, from a SPECFEM2D run of their own"
+        aside={
+          <SelectField label="Shot" value={picked} onChange={onShot} icon={<PulseIcon size={15} />}>
+            {records.map((record) => (
+              <option key={record} value={record}>
+                {held.includes(record) ? `${record} · watched` : record}
+              </option>
+            ))}
+          </SelectField>
+        }
+        className="made-line-card"
+      >
+        {watched.error ? (
+          <ErrorBox message={watched.error} />
+        ) : !watched.shown ? (
+          <Skeleton height={480} />
+        ) : held.includes(picked) ? (
+          <Player key={`${picked} ${watches}`} line={line} shot={picked} index={index} model={model.data} />
+        ) : (
+          <Empty>
+            {picked}'s waves are not watched yet: Watch runs SPECFEM2D for this shot once, then they play from
+            their files.
+          </Empty>
+        )}
+      </Card>
+      <RunPanel
+        key={picked}
+        config={null}
+        runUrl={watchUrl(line, picked)}
+        kind="wavefield"
+        target={`${line}/${picked}`}
+        label="Watch"
+        missing={machine.data && machine.data.specfem2d === null ? ["SPECFEM2D"] : []}
+        summary={
+          <span>
+            <b>{picked}</b>'s waves: a SPECFEM2D run of their own
+            {held.includes(picked) && ", those watched replaced once it ends"}
+          </span>
+        }
+        uncounted={(job: Job) => {
+          const [jobLine, jobShot] = job.target.split("/");
+          return (
+            <>
+              Watching <b>{jobShot}</b>
+              {jobLine !== line && ` of ${jobLine}`}: SPECFEM2D's run reports no progress
+            </>
+          );
+        }}
+        whole={{
+          stop: "The waves watched before stay as they were; only this run's are dropped",
+          stopped: "the waves as they were before",
+        }}
+        onDone={() => setWatches((count) => count + 1)}
+      />
+    </>
+  );
+}
+
+/** A shot's waves watched, read (their axes), then played. */
+function Player({ line, shot, index, model }: { line: string; shot: string; index: number; model: LineModel }) {
+  const axes = useJson<WavefieldAxes>(lineUrls.waves(line, shot));
+  if (axes.error) return <ErrorBox message={axes.error} />;
+  if (!axes.data) return <Skeleton height={480} />;
+  return <Playing line={line} shot={shot} index={index} model={model} axes={axes.data} />;
+}
+
+/** The frames of shot `shot`'s waves fetched so far (by their index, `count` of them): the one
+ * `wanted` (the one shown) first, then the rest in order from it, one at a time, none twice; and
+ * what stopped their fetching (null: nothing). */
+function useFrames(line: string, shot: string, count: number, wanted: number) {
+  const [frames, setFrames] = useState<ReadonlyMap<number, Frame>>(() => new Map());
+  const [failure, setFailure] = useState<string | null>(null);
+  // The one wanted next, read as each fetch ends.
+  const wantedRef = useRef(wanted);
+  useEffect(() => {
+    wantedRef.current = wanted;
+  }, [wanted]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const held = new Map<number, Frame>();
+    void (async () => {
+      for (let next = frameToFetch(wantedRef.current, count, held); next !== null; next = frameToFetch(wantedRef.current, count, held)) {
+        const answer = await fetch(lineUrls.frame(line, shot, next), { signal: controller.signal });
+        if (!answer.ok) throw new Error((await answer.json().catch(() => null))?.detail ?? `HTTP ${answer.status}`);
+        held.set(next, frameOf((await answer.json()) as WavefieldFrame));
+        setFrames(new Map(held));
+      }
+    })().catch((error: unknown) => {
+      if (!controller.signal.aborted) setFailure(error instanceof Error ? error.message : String(error));
+    });
+    return () => controller.abort();
+  }, [line, shot, count]);
+  return { frames, failure };
+}
+
+/** The spacing of `values` (a grid's axis, equally spaced; 0 for one value). */
+const spacing = (values: number[]) => (values.length > 1 ? Math.abs(values[values.length - 1] - values[0]) / (values.length - 1) : 0);
+
+function Playing({
+  line,
+  shot,
+  index,
+  model,
+  axes,
+}: {
+  line: string;
+  shot: string;
+  index: number;
+  model: LineModel;
+  axes: WavefieldAxes;
+}) {
+  const count = axes.frame_count;
+  const [frame, setFrame] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [component, setComponent] = useState<Component>("vertical");
+  const [gain, setGain] = useState(1);
+  const { frames, failure } = useFrames(line, shot, count, frame);
+  const { shapes } = model;
+  const plot = useSectionView(shapes.span_m, shapes.depth_m, {
+    onScaleWheel: (factor) => setGain((now) => Math.min(MAX_GAIN, Math.max(MIN_GAIN, now * factor))),
+  });
+  const { handlers, cursorM, cursor } = usePanned(plot);
+  const { sx, sz, view } = plot;
+
+  // Played: the next frame once fetched, at the speed's pace (a frame arriving leaves it be);
+  // the play ends after the last.
+  const after = playedAfter(frame, count, frames);
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => {
+      if (after === null) setPlaying(false);
+      else setFrame(after);
+    }, 1_000 / (FRAMES_PER_S * speed));
+    return () => window.clearTimeout(timer);
+  }, [playing, after, speed]);
+  const play = () => {
+    if (!playing && frame === count - 1) setFrame(0);
+    setPlaying(!playing);
+  };
+
+  // The frame shown painted, each grid point a pixel; the last one painted kept while it comes.
+  const columns = axes.positions_m.length;
+  const rows = axes.elevations_m.length;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const shown = frames.get(frame);
+  useEffect(() => {
+    const context = canvas.current?.getContext("2d");
+    if (!context || !shown) return;
+    const image = context.createImageData(columns, rows);
+    paint(shown[component], gain, image.data);
+    context.putImageData(image, 0, 0);
+  }, [shown, component, gain, columns, rows]);
+
+  // The grid over the section, each point a cell about it (x along the line, depth: the elevation
+  // under the section's top at 0).
+  const [acrossM, downM] = [spacing(axes.positions_m), spacing(axes.elevations_m)];
+  const [leftM, rightM] = [axes.positions_m[0] - acrossM / 2, axes.positions_m[columns - 1] + acrossM / 2];
+  const [topM, bottomM] = [-axes.elevations_m[0] - downM / 2, -axes.elevations_m[rows - 1] + downM / 2];
+  // The motion at the grid point under the pointer (none above the surface, or off the grid).
+  const pointed = (() => {
+    if (!cursorM || !shown || acrossM === 0 || downM === 0) return null;
+    const column = Math.round((cursorM[0] - axes.positions_m[0]) / acrossM);
+    const row = Math.round((cursorM[1] + axes.elevations_m[0]) / downM);
+    if (column < 0 || column >= columns || row < 0 || row >= rows) return null;
+    const motion = shown[component][row * columns + column];
+    return Number.isNaN(motion) ? null : motion;
+  })();
+  const surfaceM = model.surface_curve_m;
+  const timeS = axes.times_s[frame];
+  return (
+    <div className="waves-stage">
+      <div className="waves-view">
+        <div className="made-line-plot">
+          <SectionPlot
+            plot={plot}
+            spanM={shapes.span_m}
+            depthM={shapes.depth_m}
+            label={`${shot}'s waves`}
+            cursor={cursor}
+            under={
+              <foreignObject
+                x={sx(leftM)}
+                y={sz(topM)}
+                width={Math.max((rightM - leftM) * view.xPxPerM, 0)}
+                height={Math.max((bottomM - topM) * view.zPxPerM, 0)}
+              >
+                <canvas ref={canvas} width={columns} height={rows} className="waves-frame" />
+              </foreignObject>
+            }
+            regions={model.curves_m.map((curveM, i) => ({ curveM, closed: shapes.regions[i].kind !== "layer" }))}
+            surfaceM={surfaceM}
+            waterTableM={model.water_table_curve_m}
+            receivers={model.receiver_positions_m.map((xM, i) => ({
+              xM,
+              depthM: standingDepthM(surfaceM, xM, model.receiver_depths_m[i]),
+            }))}
+            shots={[
+              {
+                xM: model.shot_positions_m[index],
+                depthM: standingDepthM(surfaceM, model.shot_positions_m[index], model.shot_depths_m[index]),
+              },
+            ]}
+            bar={{ low: -1 / gain, high: 1 / gain, label: BAR_LABELS[component], color: waves }}
+            readout={
+              cursorM ? (
+                <>
+                  <span>{placeText(cursorM)}</span>
+                  {pointed !== null && <span>{`Motion ${num(pointed, 2)}`}</span>}
+                </>
+              ) : (
+                <span>Drag to pan, scroll to zoom, Ctrl+scroll to scale the motion.</span>
+              )
+            }
+            handlers={handlers}
+          />
+        </div>
+        <div className="waves-controls">
+          <button
+            type="button"
+            className="secondary icon"
+            aria-label={playing ? "Pause" : "Play"}
+            data-tip={playing ? "Pause" : "Play"}
+            onClick={play}
+          >
+            {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+          </button>
+          <input
+            type="range"
+            aria-label="Time"
+            min={0}
+            max={count - 1}
+            step={1}
+            value={frame}
+            onChange={(event) => setFrame(Number(event.target.value))}
+          />
+          <span className="waves-time" aria-live="off">
+            <b>{`${timeS.toFixed(3)} s`}</b>
+            <small>{`frame ${frame + 1} of ${count}`}</small>
+          </span>
+          <Segmented
+            size="sm"
+            label="Speed"
+            value={String(speed)}
+            options={SPEEDS.map((one) => ({ value: String(one), label: `${one}×`, title: `${num(FRAMES_PER_S * one)} frames a second` }))}
+            onChange={(value) => setSpeed(Number(value))}
+          />
+          {/* The motion's scale reset under its component, as a record's under its normalization. */}
+          <div className="viz-norm">
+            <Segmented size="sm" label="Component" value={component} options={COMPONENTS} onChange={setComponent} />
+            {gain !== 1 && (
+              <button type="button" className="box-reset" onClick={() => setGain(1)}>
+                Reset scale
+              </button>
+            )}
+          </div>
+        </div>
+        {failure ? (
+          <ErrorBox message={failure} />
+        ) : (
+          frames.size < count && (
+            <p className="note">{`${frames.size} of ${count} frames fetched${shown ? "" : ": this one comes next"}`}</p>
+          )
+        )}
+      </div>
+      <div className="waves-record">
+        <Gather profile={line} file={shot} spectrum={false} timeS={timeS} />
+      </div>
+    </div>
+  );
+}

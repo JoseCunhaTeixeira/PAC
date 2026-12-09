@@ -1,8 +1,10 @@
-/* The Draw page (DrawPage.tsx), what PAC's kit does not give, on its theme: the
-   editor's tool rail, section, panel and problems, the regions' legend, the points' tables, the
-   line's file, the checks, the wavelet and the Par_file entries; the made line's records under
-   the run bar. The section's lines and symbols take PAC's palettes, which it sets (--axis,
-   --viz-ink, --viz-muted). */
+/* The Modeling app's pages, what PAC's kit does not give, on its theme. The Draw page's
+   (DrawPage.tsx): the editor's tool rail, section, panel and problems, the regions' legend, the
+   points' tables, the line's file, the checks, the wavelet and the Par_file entries; the made
+   line's records under the run bar. Visualization's (VisualizationPage.tsx): a made line's
+   section in its card, its soils' legend, its meshes, and a shot's waves played beside its record.
+   The section's lines and symbols take PAC's palettes, which it sets (--axis, --viz-ink,
+   --viz-muted). */
 
 .modeling {
   display: grid;
@@ -761,6 +763,109 @@
   margin: 8px 0 12px;
   font-size: var(--fs-h2);
   font-weight: 650;
+}
+
+/* Visualization: each view a card, its section the screen's height but the page's head above it
+   and, under the waves, their controls and the run bar. */
+
+.modeling .made-line-card {
+  padding: 16px 18px 12px;
+}
+
+.modeling .made-line-plot {
+  display: flex;
+  flex-direction: column;
+  height: clamp(380px, calc(100vh - 420px), 720px);
+}
+
+/* The ground's Vs in greys under the soils: the regions of no soil, and the background. */
+.modeling .section .picture.greys {
+  opacity: 0.55;
+}
+
+.modeling .soils-legend {
+  margin-top: 10px;
+}
+
+.modeling .soils-legend i.water-table {
+  color: var(--blue);
+}
+
+/* Each run's mesh, as write_line drew it: whole within the card and the screen (a deep run's
+   picture is taller than wide). */
+
+.modeling .meshes {
+  display: grid;
+  gap: 16px;
+}
+
+.modeling .mesh {
+  display: block;
+  max-width: 100%;
+  max-height: max(360px, calc(100vh - 220px));
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  border-radius: var(--radius-sm);
+}
+
+/* A shot's waves: the section and its controls, the record beside them (under them on narrow
+   screens). */
+
+.modeling .waves-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+  gap: 18px;
+  align-items: start;
+}
+
+/* A column each, as wide as its track: the record's plot measures its width from it. */
+.modeling .waves-view,
+.modeling .waves-record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.modeling .section .waves-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Room under them for the scale's reset, which hangs under the component's control. */
+.modeling .waves-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 6px;
+}
+
+.modeling .waves-controls input[type="range"] {
+  flex: 1 1 200px;
+  min-width: 160px;
+  accent-color: var(--accent);
+}
+
+.modeling .waves-time {
+  display: grid;
+  min-width: 84px;
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.modeling .waves-time small {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+@media (max-width: 1100px) {
+  .modeling .waves-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Narrow screens: the tools along the top, the panel under the section. */

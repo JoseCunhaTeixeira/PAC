@@ -264,22 +264,34 @@ export interface Drawing {
   shot: number;
 }
 
-/** The painted grid (views' GridPicture): a PNG of grey levels, from `start_m` to `end_m` along
- * the line and `depth_m` down, grey from the least Vs to the most. */
-export interface Picture {
+/** One of the painted grid's properties as a picture (views' GridPicture): a PNG of grey levels,
+ * a pixel a cell, the surface on top, from `start_m` to `end_m` along the line and `depth_m` down,
+ * grey from the property's least (black) to its greatest (white), transparent where a cell holds
+ * none. Its kinds say which property, and its least and greatest (null: no cell holds one). */
+export interface GridPicture {
   png: string;
   start_m: number;
   end_m: number;
   depth_m: number;
+}
+export interface ShearVelocityPicture extends GridPicture {
   min_shear_velocity_m_per_s: number | null;
   max_shear_velocity_m_per_s: number | null;
+}
+export interface CompressionalVelocityPicture extends GridPicture {
+  min_compressional_velocity_m_per_s: number | null;
+  max_compressional_velocity_m_per_s: number | null;
+}
+export interface DensityPicture extends GridPicture {
+  min_density_kg_per_m3: number | null;
+  max_density_kg_per_m3: number | null;
 }
 
 /** What the server draws of a drawing: its grid, each region's curve as sampled, the surface and
  * the water table as drawn (null: none), the receivers' and the shots' positions (m along the
  * line) and what the grid leaves empty. */
 export interface Preview {
-  grid: Picture;
+  grid: ShearVelocityPicture;
   curves_m: Point[][];
   surface_curve_m: Point[] | null;
   water_table_curve_m: Point[] | null;
@@ -373,14 +385,15 @@ export const surfaceDepthM = (surfaceM: Point[] | null, xM: number) =>
 export const standingDepthM = (surfaceM: Point[] | null, xM: number, depthM: number) =>
   surfaceDepthM(surfaceM, xM) + depthM;
 
-/** The surface as drawn (`surfaceM`; null: none) from `fromM` to `toM` (m along the line, either
- * way): its depth at both and its points between. */
-function surfaceFromM(surfaceM: Point[] | null, fromM: number, toM: number): Point[] {
+/** A curve as drawn (`curveM`, x increasing: a layer's base, the surface; null: none, the
+ * section's top) from `fromM` to `toM` (m along the line, either way): its depth at both and its
+ * points between. */
+export function curveFromM(curveM: Point[] | null, fromM: number, toM: number): Point[] {
   const [lowM, highM] = [Math.min(fromM, toM), Math.max(fromM, toM)];
   const pointsM: Point[] = [
-    [lowM, surfaceDepthM(surfaceM, lowM)],
-    ...(surfaceM ?? []).filter(([xM]) => xM > lowM && xM < highM),
-    [highM, surfaceDepthM(surfaceM, highM)],
+    [lowM, surfaceDepthM(curveM, lowM)],
+    ...(curveM ?? []).filter(([xM]) => xM > lowM && xM < highM),
+    [highM, surfaceDepthM(curveM, highM)],
   ];
   return fromM <= toM ? pointsM : pointsM.reverse();
 }
@@ -412,13 +425,13 @@ export function drawnDomain(domain: ShotDomain, surfaceM: Point[] | null): Drawn
     [leftM, bottomM],
   ];
   return {
-    outlineM: [...surfaceFromM(surfaceM, leftM, rightM), ...corners],
+    outlineM: [...curveFromM(surfaceM, leftM, rightM), ...corners],
     bandsM: stacey
       ? null
       : [
-          ...surfaceFromM(surfaceM, innerLeftM, leftM),
+          ...curveFromM(surfaceM, innerLeftM, leftM),
           ...corners.toReversed(),
-          ...surfaceFromM(surfaceM, rightM, innerRightM),
+          ...curveFromM(surfaceM, rightM, innerRightM),
           [innerRightM, innerBottomM],
           [innerLeftM, innerBottomM],
         ],
