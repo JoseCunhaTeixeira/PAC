@@ -1,6 +1,6 @@
-"""PAC's tests read and write their own folders: two synthetic profiles in a temporary input
-folder, runs in a temporary output folder, the Modelling page's drawings in a temporary folder of
-their own. Set before any masw module reads them. SPECFEM2D is stood in for where a test asks
+"""PAC's tests read and write their own folders: two field profiles (tests/synthetic.py's) in a
+temporary records folder, runs in a temporary processing folder, the Modeling page's drawings in
+a temporary modeling folder. Set before any masw module reads them. SPECFEM2D is stood in for where a test asks
 (specfem_runs: the stub's seismograms), and found nowhere where a test asks (nowhere)."""
 
 import atexit
@@ -21,21 +21,21 @@ from sigpipe.running.tasks import ProgressCallback, threaded
 _ROOT = Path(tempfile.mkdtemp(prefix="pac-tests-"))
 # Removed when the session ends: every session writes about 120 MB there.
 atexit.register(shutil.rmtree, _ROOT, ignore_errors=True)
-os.environ["MASW_INPUT_DIR"] = str(_ROOT / "input")
-os.environ["MASW_OUTPUT_DIR"] = str(_ROOT / "output")
+os.environ["MASW_RECORDS_DIR"] = str(_ROOT / "records")
+os.environ["MASW_PROCESSING_DIR"] = str(_ROOT / "processing")
 # The assistant's settings popup saves there, never in PAC's own data folder.
 os.environ["PAC_SETTINGS_DIR"] = str(_ROOT / "settings")
 # The Silex models the petro page imports go there, never in PAC's own data folder.
 os.environ["MASW_SILEX_MODELS_DIR"] = str(_ROOT / "silex_models")
-# The Modelling page's drawings go there, never in PAC's own data folder.
-os.environ["MASW_DRAWINGS_DIR"] = str(_ROOT / "drawings")
-(_ROOT / "input").mkdir()
-(_ROOT / "output").mkdir()
+# The Modeling page's drawings go there, never in PAC's own data folder.
+os.environ["MASW_MODELING_DIR"] = str(_ROOT / "modeling")
+(_ROOT / "records").mkdir()
+(_ROOT / "processing").mkdir()
 
-from .modelling import stub_seismograms  # noqa: E402
+from .modeling import stub_seismograms  # noqa: E402
 from .synthetic import write_profiles  # noqa: E402
 
-write_profiles(_ROOT / "input")
+write_profiles(_ROOT / "records")
 
 # The API saves figures from worker threads: never a GUI backend.
 matplotlib.use("Agg")
@@ -64,18 +64,16 @@ def imported_models() -> Iterator[Path]:
 
 
 @pytest.fixture
-def drawings() -> Iterator[Path]:
-    """The folder of the Modelling page's drawings (a scratch one, set above, made by its first
-    drawing), gone again after the test, as are the lines it made into the input folder and their
+def modeling_folder() -> Iterator[Path]:
+    """The modeling folder, the Modeling page's drawings (a scratch one, set above, made by its
+    first drawing), gone again after the test with the records its drawings made, as are their
     runs."""
-    from masw.io.paths import DRAWINGS_DIR, INPUT_DIR, OUTPUT_DIR
+    from masw.io.paths import MODELING_DIR, PROCESSING_DIR
 
-    profiles = set(INPUT_DIR.iterdir())
-    yield DRAWINGS_DIR
-    shutil.rmtree(DRAWINGS_DIR, ignore_errors=True)
-    for made in set(INPUT_DIR.iterdir()) - profiles:
-        shutil.rmtree(made)
-        shutil.rmtree(OUTPUT_DIR / made.name, ignore_errors=True)
+    yield MODELING_DIR
+    for drawing in MODELING_DIR.iterdir() if MODELING_DIR.is_dir() else ():
+        shutil.rmtree(PROCESSING_DIR / drawing.name, ignore_errors=True)
+    shutil.rmtree(MODELING_DIR, ignore_errors=True)
 
 
 @pytest.fixture

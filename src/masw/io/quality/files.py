@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from masw.io.paths import output_folder
+from masw.io.paths import processing_folder
 from sigpipe.applications.line.folder import LineProduct, xmid_of
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.picking import load_curves
@@ -40,10 +40,10 @@ def pac_inverted(config: Path, unit: str) -> bool:
 
 
 def folder_path(folder: str) -> Path:
-    """Output folder `folder`; raises ValueError when there is none."""
-    path = output_folder(folder)
+    """Folder `folder` of the processing folder; raises ValueError when there is none."""
+    path = processing_folder(folder)
     if not path.is_dir():
-        raise ValueError(f"Output folder not found: {folder}")
+        raise ValueError(f"Processing folder not found: {folder}")
     return path
 
 

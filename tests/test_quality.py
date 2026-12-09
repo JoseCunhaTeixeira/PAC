@@ -23,7 +23,7 @@ from masw.bookkeeping.changes import record_pick
 from masw.bookkeeping.history import read_changes
 from masw.bookkeeping.origin import EDITS_FILE, mark_auto, mark_edited
 from masw.io.dispersion_images import pick_box
-from masw.io.paths import OUTPUT_DIR
+from masw.io.paths import PROCESSING_DIR
 from masw.io.petro_inversion import get_petro_section, get_rock_physics_section
 from masw.io.quality.files import read_manifest
 from masw.io.quality.runs import processing_settings
@@ -202,7 +202,7 @@ def _computing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _reports(folder: str) -> dict[str, str]:
     """Every report run `folder` holds, by its path in the run, as written."""
-    run_folder = OUTPUT_DIR / folder
+    run_folder = PROCESSING_DIR / folder
     return {
         str(path.relative_to(run_folder)): path.read_text(encoding="utf-8")
         for path in sorted(run_folder.rglob("*_Report_*.json"))
@@ -212,14 +212,14 @@ def _reports(folder: str) -> dict[str, str]:
 def _copy(run: str, suffix: str) -> str:
     """A copy of run `run`, for a test that changes its files."""
     folder = f"{run}-{suffix}"
-    shutil.copytree(OUTPUT_DIR / run, OUTPUT_DIR / folder)
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
     return folder
 
 
 @pytest.fixture(scope="module")
 def run() -> str:
     """shots processed in three windows, mode 0 picked in two, both inverted, seismically and with
-    the bundled Silex model; its output folder."""
+    the bundled Silex model; its processing folder."""
     request = {
         "profile": "shots",
         "processing": processing("active", receiver_count=6, receiver_step=3),
@@ -255,9 +255,9 @@ def run() -> str:
 def test_the_runs_are_listed_by_profile(run: str) -> None:
     profiles = {one["profile"]: one for one in client.get("/quality/runs").json()}
 
-    # Every input profile, with its runs or none.
+    # Every profile, with its runs or none.
     assert set(profiles) >= {"shots", "noise"}
-    assert profiles["noise"]["runs"] == [] and profiles["noise"]["records"] is True
+    assert profiles["noise"]["runs"] == [] and profiles["noise"]["records"] == "field"
     entry = next(one for one in profiles["shots"]["runs"] if one["folder"] == run)
     assert entry["mode"] == "active" and entry["windows"] == 3 and "made_by" not in entry
     assert entry["window_receiver_count"] == 6  # receivers, as the run's form set them
@@ -268,7 +268,7 @@ def test_the_runs_are_listed_by_profile(run: str) -> None:
 def test_a_run_card_says_who_set_each_setting(run: str) -> None:
     card = client.get(f"/quality/run/{run}").json()
 
-    assert (card["profile"], card["records"]) == ("shots", True)
+    assert (card["profile"], card["records"]) == ("shots", "field")
     assert not {"made_by", "tried", "reasons", "history"} & set(card)
     settings = {one["key"]: one for one in card["settings"]}
     # In the order its records went through them: the windows, the records, the shots the windows
@@ -351,7 +351,7 @@ def test_a_window_says_which_shots_it_stacks(run: str) -> None:
 
 def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     folder = _copy(run, "reach")
-    target = OUTPUT_DIR / folder
+    target = PROCESSING_DIR / folder
     manifest = json.loads((target / "run.json").read_text(encoding="utf-8"))
     manifest["processing"]["windowing"]["max_distance_m"] = 10.0
     manifest["exclusions"] = {"records": ["1.mseed"], "traces": {}}
@@ -382,7 +382,7 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
 def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
     # A record and a trace left out, as PACo's workflow writes them in the run's manifest.
     folder = _copy(run, "left")
-    path = OUTPUT_DIR / folder / "run.json"
+    path = PROCESSING_DIR / folder / "run.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     manifest["exclusions"] = {"records": ["1.mseed"], "traces": {"2.mseed": [3]}}
     path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -482,7 +482,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
 
     assert overview["summary"] == "2 records · 2 within limits"
     # Measured by sigpipe as it preprocessed them, each report beside its record.
-    assert len(list((OUTPUT_DIR / run).glob("records/*/Stream_Report_0000.json"))) == 2
+    assert len(list((PROCESSING_DIR / run).glob("records/*/Stream_Report_0000.json"))) == 2
     cells = overview["cells"]
     assert [(one["key"], one["x_m"]) for one in cells] == [("1.mseed", -2.0), ("2.mseed", 13.0)]
     # The synthetic wavelet stands far above its noise.
@@ -512,7 +512,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     assert spectra["min_frequency_hz"] is not None and spectra["max_frequency_hz"] is not None
     assert client.get(f"/quality/records/spectrum/{run}/nope.mseed").status_code == 404
     # A run from before the spectra were saved: the run's Measure saves them.
-    saved = OUTPUT_DIR / run / "records" / "2" / SPECTRA_FILE
+    saved = PROCESSING_DIR / run / "records" / "2" / SPECTRA_FILE
     kept = saved.read_bytes()
     saved.unlink()
     try:
@@ -526,7 +526,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
 def test_a_records_card_shows_its_report(run: str) -> None:
     # Measured by sigpipe as it preprocessed the record (one definition, saved beside it): the
     # card shows its report's measures, value for value, each saying what it covers.
-    unit = OUTPUT_DIR / run / "records" / "1" / STREAM_FILE
+    unit = PROCESSING_DIR / run / "records" / "1" / STREAM_FILE
     report = SignalReport.load(report_path(unit)) if reported(unit) else None
     # An active line's: each trace's distance from the shot and its SNR.
     assert report is not None and report.trace_distances_m is not None
@@ -576,7 +576,7 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     # The run's settings are its card's: a window has none of its own.
     assert card["settings"] == []
     # Its image's measures, and its curve's, as sigpipe saved them beside them (their reports).
-    window = OUTPUT_DIR / run / "xmid_2.50"
+    window = PROCESSING_DIR / run / "xmid_2.50"
     image_file, curves_file = window / IMAGE_FILE, window / CURVES_FILE
     image_report = ImageReport.load(report_path(image_file)) if reported(image_file) else None
     curve_report = CurveReport.load(report_path(curves_file)) if reported(curves_file) else None
@@ -606,7 +606,7 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
 
 def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) -> None:
     folder = _copy(run, "modes")
-    window = OUTPUT_DIR / folder / "xmid_2.50"
+    window = PROCESSING_DIR / folder / "xmid_2.50"
     # PAC's Auto-pick of the line's modes: mode 0 and mode 1 saved, both marked automatic, its
     # history saying each mode's labels.
     image = load_image(window)
@@ -659,7 +659,7 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
 
 def test_a_label_without_its_band_is_said_not_recorded_never_read_from_zero(run: str) -> None:
     folder = _copy(run, "labels-band")
-    window = OUTPUT_DIR / folder / "xmid_2.50"
+    window = PROCESSING_DIR / folder / "xmid_2.50"
     (mode_0,) = load_curves(window)
     mark_auto(window, wave_type="rayleigh", modes=[mode_0.mode])
     # A record of the line's labels that holds no lowest frequency (as an older PAC wrote it).
@@ -686,7 +686,7 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
     # its state: a window it picked is automatic until a person changes it; its judgements of a
     # curve it did not pick, and its picks before a reset of the window's picking, are none.
     folder = _copy(run, "agent")
-    windows = OUTPUT_DIR / folder
+    windows = PROCESSING_DIR / folder
     for record in [
         *windows.glob("xmid_*/picks_edited.json"),
         *windows.glob("xmid_*/picks_auto.json"),
@@ -745,7 +745,7 @@ def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
 
 def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
     # sigpipe saved it beside the window's inversion; Visualization only reads it.
-    path = OUTPUT_DIR / run / "xmid_2.50" / "SeismicInversion_Report_0000.json"
+    path = PROCESSING_DIR / run / "xmid_2.50" / "SeismicInversion_Report_0000.json"
     measures = ModelReport.load(path).inversion
     assert measures.chain_sample_count > 0
     saved = path.stat().st_mtime_ns
@@ -768,7 +768,7 @@ def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
 
 def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: str) -> None:
     folder = _copy(run, "older-report")
-    window = OUTPUT_DIR / folder / "xmid_5.50"
+    window = PROCESSING_DIR / folder / "xmid_5.50"
     path = window / "SeismicInversion_Report_0000.json"
     saved = path.read_text(encoding="utf-8")
     older = (window / RESULT_FILE).stat().st_mtime_ns - 10**9
@@ -811,7 +811,7 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
 
 def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> None:
     folder = _copy(run, "older-inversion")
-    window = OUTPUT_DIR / folder / "xmid_5.50"
+    window = PROCESSING_DIR / folder / "xmid_5.50"
     path = window / "SeismicInversion_Report_0000.json"
     saved = path.read_text(encoding="utf-8")
     # As an older inversion still is, once converted: measured without the interfaces its kept
@@ -828,7 +828,7 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     # The line's section made of the inversion as it was: not saved until the line is saved
     # again of the older one (as a pick or the Measure job save it).
     assert client.get(f"/inversion/velocity_section/{folder}").json() == NOT_SAVED
-    save_line(OUTPUT_DIR / folder)
+    save_line(PROCESSING_DIR / folder)
     section = client.get(f"/inversion/velocity_section/{folder}").json()
 
     # Visualization only reads: none of them shown, none made.
@@ -879,7 +879,7 @@ def test_the_figures_a_run_saved_are_listed_and_served_as_they_are(run: str) -> 
 
 
 def test_a_windows_and_a_records_figures_are_listed_and_served(run: str) -> None:
-    manifest = json.loads((OUTPUT_DIR / run / "run.json").read_text(encoding="utf-8"))
+    manifest = json.loads((PROCESSING_DIR / run / "run.json").read_text(encoding="utf-8"))
     record = manifest["records"][0]["name"]
 
     # A record's preprocessed traces and its spectrum; a window's processing figures, not its
@@ -900,7 +900,7 @@ def test_a_windows_and_a_records_figures_are_listed_and_served(run: str) -> None
 
 
 def test_each_card_says_the_settings_it_ran_with(run: str) -> None:
-    manifest = json.loads((OUTPUT_DIR / run / "run.json").read_text(encoding="utf-8"))
+    manifest = json.loads((PROCESSING_DIR / run / "run.json").read_text(encoding="utf-8"))
     record = manifest["records"][0]["name"]
 
     cards = {
@@ -1001,8 +1001,8 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     best = client.get(f"/quality/inversion/card/{run}/2.5?model=best").json()
     assert best["profile"]["model"] == "best"
     assert client.get(f"/quality/inversion/card/{run}/2.5?model=nope").status_code == 422
-    unmodelled = client.get(f"/quality/inversion/card/{run}/8.5").json()
-    assert unmodelled["inverted"] is False and _texts(unmodelled) == ["Not inverted."]
+    unmodeled = client.get(f"/quality/inversion/card/{run}/8.5").json()
+    assert unmodeled["inverted"] is False and _texts(unmodeled) == ["Not inverted."]
 
     chains = client.get(f"/quality/inversion/chains/{run}/2.5").json()
     assert [one["parameter"] for one in chains["traces"]] == rows
@@ -1033,7 +1033,7 @@ def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
     # can hold one), its inversion of both velocity types of its mode: the fit shows the kept
     # models' spread of its own curve, not the phase velocities'.
     folder = _copy(run, "group")
-    window = OUTPUT_DIR / folder / "xmid_2.50"
+    window = PROCESSING_DIR / folder / "xmid_2.50"
     (picked,) = load_curves(window)
     group = picked.replace(velocity_type="group")
     DispersionCurves(curves=(group,)).save(window / CURVES_FILE)
@@ -1136,7 +1136,7 @@ def test_the_profile_names_its_shear_velocities(run: str) -> None:
 
 def test_the_profile_is_sigpipes_thinned_profile(run: str) -> None:
     profile = client.get(f"/quality/inversion/card/{run}/2.5").json()["profile"]
-    result = load_result(OUTPUT_DIR / run / "xmid_2.50")
+    result = load_result(PROCESSING_DIR / run / "xmid_2.50")
     assert result is not None
 
     thinned = thinned_profile(result.model("ensemble"), result.shear_velocity_spread)
@@ -1152,7 +1152,7 @@ def _result_before(run: str, suffix: str) -> str:
     """A copy of run `run` whose window at 2.5 m holds its inversion as another PAC saved it: a
     field this one does not know."""
     folder = _copy(run, suffix)
-    with h5py.File(OUTPUT_DIR / folder / "xmid_2.50" / RESULT_FILE, "a") as file:
+    with h5py.File(PROCESSING_DIR / folder / "xmid_2.50" / RESULT_FILE, "a") as file:
         file.attrs["gone"] = json.dumps(1)
     return folder
 
@@ -1176,9 +1176,9 @@ def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
 
     assert answer.status_code == 409 and "upgrade_runs.py" in answer.json()["detail"]
     # The pick saved and recorded, the line not.
-    picked = load_curves(OUTPUT_DIR / folder / "xmid_8.50")
+    picked = load_curves(PROCESSING_DIR / folder / "xmid_8.50")
     assert [curve.mode for curve in picked] == [0]
-    assert [change.how for change in read_changes(OUTPUT_DIR / folder / "xmid_8.50")] == ["box"]
+    assert [change.how for change in read_changes(PROCESSING_DIR / folder / "xmid_8.50")] == ["box"]
 
 
 def test_a_pick_says_in_its_history_what_it_made_in_full(run: str) -> None:
@@ -1187,7 +1187,7 @@ def test_a_pick_says_in_its_history_what_it_made_in_full(run: str) -> None:
     answer = client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX)
 
     assert answer.status_code == 200, answer.text
-    change = read_changes(OUTPUT_DIR / folder / "xmid_8.50")[-1]
+    change = read_changes(PROCESSING_DIR / folder / "xmid_8.50")[-1]
     assert change.how == "box"
     assert set(change.result) == {"point_count", "frequency_band_hz", "wavelength_band_m"}
 
@@ -1229,8 +1229,8 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
 
 def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
     folder = _copy(run, "soil-no-report")
-    (OUTPUT_DIR / folder / "xmid_2.50" / "PetroInversion_Report_0000.json").unlink()
-    save_line(OUTPUT_DIR / folder)  # as upgrade_runs.py saves an older run's line
+    (PROCESSING_DIR / folder / "xmid_2.50" / "PetroInversion_Report_0000.json").unlink()
+    save_line(PROCESSING_DIR / folder)  # as upgrade_runs.py saves an older run's line
 
     overview = client.get(f"/quality/petro/overview/{folder}").json()
     card = client.get(f"/quality/petro/card/{folder}/2.5").json()
@@ -1316,7 +1316,7 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
 
 
 def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) -> None:
-    manifest = read_manifest(OUTPUT_DIR / run)
+    manifest = read_manifest(PROCESSING_DIR / run)
     assert manifest is not None
     muting = Mute(min_velocity_m_per_s=100.0, max_velocity_m_per_s=800.0)
     filtering = FilterIIR(min_frequency_hz=5.0, max_frequency_hz=50.0)
@@ -1345,7 +1345,7 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
 
 
 def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
-    manifest = read_manifest(OUTPUT_DIR / run)
+    manifest = read_manifest(PROCESSING_DIR / run)
     assert manifest is not None
     sent = LineProcessing.model_validate(processing("passive"))
     unwhitened = manifest.replace(
@@ -1443,7 +1443,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
     folder = _copy(run, "unmeasured")
     made = _reports(run)
     for path in made:
-        (OUTPUT_DIR / folder / path).unlink()
+        (PROCESSING_DIR / folder / path).unlink()
 
     # Its card counts its units saved without their report: 2 records, 3 images, 2 M0s, 2
     # inversions and 2 soil columns.
@@ -1486,7 +1486,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
 
 
 def test_the_runs_jobs_leave_its_line_saved(run: str) -> None:
-    run_folder = OUTPUT_DIR / run
+    run_folder = PROCESSING_DIR / run
 
     # Each of the line's products saved, made of its windows as they are.
     assert unsaved(run_folder) == ()
@@ -1507,7 +1507,7 @@ def test_a_run_inverted_with_an_imported_model_names_it_and_is_measured_with_it(
 
     # The line saved with the imported model's card, its name on the page.
     assert job["state"] == "succeeded" and job["errors"] == []
-    comparison = load_product(OUTPUT_DIR / folder, PetroComparison)
+    comparison = load_product(PROCESSING_DIR / folder, PetroComparison)
     assert comparison is not None and comparison.card is not None
     assert comparison.card.name == "site_a"
     summary = client.get(f"/quality/petro/overview/{folder}").json()["summary"]
@@ -1554,15 +1554,15 @@ def test_a_stopped_job_leaves_the_line_made_of_the_window_that_finished(
             run_inversion(InversionRunConfig.model_validate(config), on_progress, stop)
 
     outcome = "petro_inversion_outcome.json" if petro else "seismic_inversion_outcome.json"
-    finished = json.loads((OUTPUT_DIR / folder / outcome).read_text(encoding="utf-8"))
+    finished = json.loads((PROCESSING_DIR / folder / outcome).read_text(encoding="utf-8"))
     assert [one["status"] for one in finished] == ["success"]
     # The line made of the windows as the job left them.
-    assert unsaved(OUTPUT_DIR / folder) == ()
+    assert unsaved(PROCESSING_DIR / folder) == ()
 
 
 def test_a_pick_saves_the_line_before_its_answer(run: str) -> None:
     folder = _copy(run, "picked")
-    run_folder = OUTPUT_DIR / folder
+    run_folder = PROCESSING_DIR / folder
 
     # Mode 0 picked in the window not inverted.
     assert client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX).status_code == 200
@@ -1616,12 +1616,12 @@ def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(pick, (2.5, 8.5)))
 
-    assert unsaved(OUTPUT_DIR / folder) == ()
+    assert unsaved(PROCESSING_DIR / folder) == ()
 
 
 def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> None:
     folder = _copy(run, "unsaved")
-    run_folder = OUTPUT_DIR / folder
+    run_folder = PROCESSING_DIR / folder
     read = [
         *(route.format(folder=folder) for route in LINE_ROUTES),
         f"/quality/inversion/chains/{folder}/2.5",
@@ -1645,7 +1645,7 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
     assert card["unsaved"] == [
         "pseudo-sections",
         "velocity section",
-        "picked against modelled curves",
+        "picked against modeled curves",
         "soil sections",
         "soil columns' fit",
     ]

@@ -1,10 +1,19 @@
-data/input/*
-!data/input/.gitkeep
-!data/input/test_active_profile
-!data/input/test_passive_profile
+data/records/*
+!data/records/.gitkeep
+!data/records/test_active_profile
+!data/records/test_passive_profile
 
-data/output/*
-!data/output/.gitkeep
+# The Modeling app's drawings, the records made from them and their wave fields.
+data/modeling/*
+!data/modeling/.gitkeep
+
+data/processing/*
+!data/processing/.gitkeep
+
+# The folders' names before 2026-12-09: a PAC not yet upgraded holds its user's records and runs
+# there until the upgrade script moves them.
+data/input/
+data/output/
 
 # The assistant's settings popup keeps its settings there, the API key with them: the folder
 # alone is tracked.

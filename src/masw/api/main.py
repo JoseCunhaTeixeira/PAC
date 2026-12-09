@@ -30,7 +30,7 @@ from masw.api.routers import (
     dispersion_images,
     gather,
     inversion,
-    modelling,
+    modeling,
     petro_inversion,
     quality,
     run,
@@ -92,7 +92,7 @@ app.include_router(dispersion_images.router)
 app.include_router(inversion.router)
 app.include_router(petro_inversion.router)
 app.include_router(quality.router)
-app.include_router(modelling.router)
+app.include_router(modeling.router)
 app.include_router(agent.router)
 
 

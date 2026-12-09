@@ -53,7 +53,7 @@ from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround, 
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
 from sigpipe.objects.model import save_yaml
 
-from .modelling import WAVELET_TEXT, layered, layers_of
+from .modeling import WAVELET_TEXT, layered, layers_of
 
 LAYERS = layered(
     thicknesses_m=(2.0, 3.5, 1_000.0),

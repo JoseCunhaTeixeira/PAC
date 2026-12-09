@@ -1,4 +1,4 @@
-"""The Modelling page's bodies (PAC's Request: a field they do not know refused) and answers: a
+"""The Modeling page's bodies (PAC's Request: a field they do not know refused) and answers: a
 drawing, as the page holds it and as it is made into its line; the drawings listed; a drawing as
 the page draws it; and what the machine offers the making."""
 
@@ -20,7 +20,7 @@ NAME_PATTERN = r"^[^/\\.][^/\\]*$"
 
 
 class New(Request):
-    """A new drawing: its `name`, and the file of DRAWINGS_DIR it begins from (`start`, relative
+    """A new drawing: its `name`, and the file of MODELING_DIR it begins from (`start`, relative
     to it; None: blank)."""
 
     name: Annotated[str, StringConstraints(pattern=NAME_PATTERN)]
@@ -45,7 +45,7 @@ class Drawing(Request):
         return self
 
 
-class ModellingRequest(Drawing):
+class ModelingRequest(Drawing):
     """A drawing's line made: the drawing as the page holds it, its SPECFEM2D runs `workers` at
     once (a core each)."""
 
@@ -59,7 +59,7 @@ class WaveletToPlot(Request):
 
 
 class DrawingsAndStarts(BaseModel):
-    """The `drawings` of DRAWINGS_DIR (its folders that hold one) and its files a drawing begins
+    """The `drawings` of MODELING_DIR (its folders that hold one) and its files a drawing begins
     from (`starts`: a line's, a grid's or a section's), by name."""
 
     model_config = ConfigDict(frozen=True)

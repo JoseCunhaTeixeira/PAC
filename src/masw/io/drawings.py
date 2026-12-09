@@ -1,12 +1,13 @@
-"""A drawing's folder, a folder of DRAWINGS_DIR: the drawing (DRAWING_FILE: sigpipe's Shapes, its
-JSON), its line's description (sigpipe's DESCRIPTION_FILE: the line on that drawing, which the
-Modelling page's job makes into a profile of the input folder, masw.runners.modelling), the
+"""A drawing's folder, a folder of MODELING_DIR: the drawing (DRAWING_FILE: sigpipe's Shapes, its
+JSON), its line's description (sigpipe's DESCRIPTION_FILE: the line on that drawing), the
 source's wavelet file where one is given (sigpipe's WAVELET_FILE and its file's suffix:
-keep_wavelet) and the chosen shot's mesh (MESH_FOLDER: a folder for the shot holding its SPECFEM2D
-mesh and model files). A drawing begins blank, or from a line's, a grid's or a section's file
-(STARTS), named relative to its folder (the drawings a line begins from: blank, from_layers,
-over_ground, from_drawing); it is opened and saved, the files its line names named relative to the
-folder."""
+keep_wavelet), the chosen shot's mesh (MESH_FOLDER: a folder for the shot holding its SPECFEM2D
+mesh and model files), the records the Modeling page's job makes of its line (RECORDS_FOLDER:
+sigpipe's write_line's folder, a synthetic profile, masw.runners.modeling) and a shot's waves
+saved from them (WAVEFIELDS_FOLDER). A drawing begins blank, or from a line's, a grid's or a
+section's file (STARTS), named relative to its folder (the drawings a line begins from: blank,
+from_layers, over_ground, from_drawing); it is opened and saved, the files its line names named
+relative to the folder."""
 
 import shutil
 import tempfile
@@ -40,6 +41,9 @@ from sigpipe.objects.model import replacing, save_yaml
 
 DRAWING_FILE = "drawing.json"
 MESH_FOLDER = "mesh"
+# The records made of the drawing's line, a synthetic profile; a shot's waves saved from them.
+RECORDS_FOLDER = "records"
+WAVEFIELDS_FOLDER = "wavefields"
 # A blank drawing's ground.
 BLANK_GROUND = Elastic(
     shear_velocity_m_per_s=400.0, compressional_velocity_m_per_s=800.0, density_kg_per_m3=2_000.0

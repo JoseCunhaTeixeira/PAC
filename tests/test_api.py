@@ -20,7 +20,7 @@ from masw.api.main import app
 from masw.bookkeeping import locks
 from masw.bookkeeping.locks import run_lock
 from masw.bookkeeping.origin import hand_modes
-from masw.io.paths import output_folder
+from masw.io.paths import processing_folder
 from masw.io.profiles import load_profile
 from masw.presets import preset
 from sigpipe.algorithms.dispersion.picking.line import mode_curves
@@ -95,8 +95,11 @@ def _inverted(folder: str, stage: str) -> list[bool]:
     return [cell["status"] != "none" for cell in cells]
 
 
-def test_the_input_folder_lists_the_profiles() -> None:
-    assert client.get("/input_folders").json() == ["noise", "shots"]
+def test_the_profiles_are_the_records_folders_field_profiles() -> None:
+    assert client.get("/profiles").json() == [
+        {"name": "noise", "records": "field"},
+        {"name": "shots", "records": "field"},
+    ]
 
 
 def test_a_profile_shows_its_records_and_receivers() -> None:
@@ -163,10 +166,10 @@ def test_a_records_gather_is_sigpipes_view_of_it(
     assert client.get(f"/gather/{profile_name}/nope.dat").status_code == 404
 
 
-# A profile in a request is one of the input folder's: a name reaching out of it, as "../input"
-# (the input folder itself), is refused as an unknown profile is.
-@pytest.mark.parametrize("name", ["../input", "shots/..", "/tmp"])
-def test_a_profile_named_outside_the_input_folder_is_refused(name: str) -> None:
+# A profile in a request is one of the profiles': a name reaching out of their folders, as
+# "../records" (the records folder itself), is refused as an unknown profile is.
+@pytest.mark.parametrize("name", ["../records", "shots/..", "/tmp"])
+def test_a_profile_named_outside_the_profiles_folders_is_refused(name: str) -> None:
     request = {"profile": name, "processing": processing("active", receiver_count=6)}
     jobs = client.get("/jobs").json()
     answers = [
@@ -183,10 +186,11 @@ def test_a_profile_named_outside_the_input_folder_is_refused(name: str) -> None:
     assert client.get("/jobs").json() == jobs  # no job was started
 
 
-def test_a_record_of_a_profile_outside_the_input_folder_is_not_served() -> None:
-    # "../input" as the browser sends it: the profile ".." and a file named input, which exists.
+def test_a_record_named_outside_the_profiles_folders_is_not_served() -> None:
+    # "../records" as the browser sends it: the profile ".." and a file named records, which
+    # exists (the records folder itself).
     for route in ("gather", "spectrum"):
-        refused = client.get(f"/{route}/%2e%2e/input")
+        refused = client.get(f"/{route}/%2e%2e/records")
         assert refused.status_code == 404 and "Unknown profile" in refused.json()["detail"]
 
 
@@ -318,7 +322,7 @@ def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
     }
     processed = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     assistant = {"provider": "server", "model": "a-model", "base_url": "http://localhost:1"}
-    # Every request body of the API, valid (the Modelling page's: test_modelling_api's).
+    # Every request body of the API, valid (the Modeling page's: test_modeling_api's).
     requests: dict[tuple[str, str], dict[str, Any]] = {
         ("POST", "/config"): processed,
         ("POST", "/run"): processed | {"workers": 1},
@@ -365,7 +369,7 @@ def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
 
 @pytest.fixture(scope="module")
 def run() -> str:
-    """shots processed in three windows; its output folder."""
+    """shots processed in three windows; its processing folder."""
     request = {
         "profile": "shots",
         "processing": processing("active", receiver_count=6, receiver_step=3),
@@ -381,12 +385,12 @@ def run() -> str:
 
 
 def test_a_run_is_listed_first_and_holds_its_windows(run: str) -> None:
-    assert client.get("/output_folders").json()[0] == run
+    assert client.get("/runs").json()[0] == run
     assert client.get(f"/xmids/{run}").json() == [2.5, 5.5, 8.5]
     # As the pages send it: encodeURIComponent turns the run's slash into %2F.
     assert client.get(f"/xmids/{quote(run, safe='')}").json() == [2.5, 5.5, 8.5]
     assert client.get("/xmids/..%2F..%2Fetc").status_code == 404
-    # Nor does a pick write outside the output folder.
+    # Nor does a pick write outside the processing folder.
     box = {
         "min_frequency_hz": 10,
         "max_frequency_hz": 60,
@@ -449,7 +453,7 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
 
 def test_a_lasso_pick_takes_a_mode_number(run: str) -> None:
     folder = f"{run}-lasso"
-    shutil.copytree(output_folder(run), output_folder(folder))
+    shutil.copytree(processing_folder(run), processing_folder(folder))
     polygon = [(30.0, 120.0), (60.0, 120.0), (60.0, 300.0), (30.0, 300.0)]
     for refused in ({"polygon": polygon, "label": "R0"}, {"polygon": polygon, "mode": -1}):
         lasso = client.post(f"/dispersion_images/{folder}/2.5/pick/lasso", json=refused)
@@ -472,14 +476,14 @@ def test_the_image_answer_is_sigpipes_image(run: str) -> None:
     # sigpipe's DispersionImage as the window saved it, by value, its acquisition with it: no
     # field of PAC's beside its own.
     image = DispersionImage.model_validate(answer)
-    assert image == load_image(output_folder(run) / "xmid_2.50")
+    assert image == load_image(processing_folder(run) / "xmid_2.50")
     assert image.velocity_type == "phase"
     assert image.energies.shape == (len(image.frequencies_hz), len(image.velocities_m_per_s))
 
 
 def test_a_windows_picks_answer_with_sigpipes_curves_and_who_picked_each(run: str) -> None:
     folder = f"{run}-fields"
-    shutil.copytree(output_folder(run), output_folder(folder))
+    shutil.copytree(processing_folder(run), processing_folder(folder))
     box = {
         "min_frequency_hz": 10,
         "max_frequency_hz": 60,
@@ -495,7 +499,7 @@ def test_a_windows_picks_answer_with_sigpipes_curves_and_who_picked_each(run: st
     assert client.get(f"/dispersion_picks/{folder}/2.5").json() == picked
     assert set(picked) == {"curves", "picked_by", "min_wavelength_m", "max_wavelength_m"}
     curves = [DispersionCurve.model_validate(one) for one in picked["curves"]]
-    assert curves == list(load_curves(output_folder(folder) / "xmid_2.50"))
+    assert curves == list(load_curves(processing_folder(folder) / "xmid_2.50"))
     (curve,) = curves
     assert (curve.wave_type, curve.velocity_type, curve.mode) == ("rayleigh", "phase", 0)
     assert curve.velocity_stds_m_per_s is not None
@@ -505,7 +509,7 @@ def test_a_windows_picks_answer_with_sigpipes_curves_and_who_picked_each(run: st
 
 def test_a_box_pick_keeps_the_windows_other_modes(run: str) -> None:
     folder = f"{run}-modes"
-    shutil.copytree(output_folder(run), output_folder(folder))
+    shutil.copytree(processing_folder(run), processing_folder(folder))
     box = {
         "min_frequency_hz": 10,
         "max_frequency_hz": 60,
@@ -528,7 +532,7 @@ def test_a_box_pick_keeps_the_windows_other_modes(run: str) -> None:
 
 def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) -> None:
     folder = f"{run}-before"
-    shutil.copytree(output_folder(run), output_folder(folder))
+    shutil.copytree(processing_folder(run), processing_folder(folder))
     # The image as sigpipe saved it before its objects: its map and axes, its geometry apart.
     before = {
         "fv_map": np.zeros((4, 6), dtype=np.float32),
@@ -539,7 +543,7 @@ def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) 
         "receivers": [(2.5 + i, 0.0, 0.0) for i in range(4)],
         "acquisition_kind": "linear",
     }
-    with h5py.File(output_folder(folder) / "xmid_2.50" / IMAGE_FILE, "w") as file:
+    with h5py.File(processing_folder(folder) / "xmid_2.50" / IMAGE_FILE, "w") as file:
         for name, data in before.items():
             file.create_dataset(name, data=data)  # pyright: ignore[reportUnknownMemberType]
 
@@ -571,7 +575,7 @@ def test_a_run_another_program_writes_is_refused_saying_so(
     held, release = threading.Event(), threading.Event()
 
     def writer() -> None:
-        with run_lock(output_folder(run), "a script"):
+        with run_lock(processing_folder(run), "a script"):
             held.set()
             release.wait(timeout=60)
 
@@ -595,7 +599,7 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     # A copy of the run, not to change the others' windows; its window 5.5 given a mode 0 and a mode
     # 1 by hand.
     folder = f"{run}-auto"
-    shutil.copytree(output_folder(run), output_folder(folder))
+    shutil.copytree(processing_folder(run), processing_folder(folder))
     box = {
         "min_frequency_hz": 30,
         "max_frequency_hz": 60,
@@ -612,8 +616,8 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     # Its mode 0 replaced by the line's modes (sigpipe.applications.line.picking: the run's windows
     # labelled together, the curves a person picked their anchors, but the window's own mode 0 asked
     # again), its mode 1 a person picked kept; the window said picked automatically.
-    window = output_folder(folder) / "xmid_5.50"
-    folders = [output_folder(folder) / f"xmid_{xmid_m:.2f}" for xmid_m in (2.5, 5.5, 8.5)]
+    window = processing_folder(folder) / "xmid_5.50"
+    folders = [processing_folder(folder) / f"xmid_{xmid_m:.2f}" for xmid_m in (2.5, 5.5, 8.5)]
     anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
     anchors[window.name] = {n: one for n, one in anchors[window.name].items() if n != 0}
     labels = label_run(folders, LineRules(), anchors)
@@ -695,11 +699,11 @@ def test_an_inversion_gives_a_section(run: str) -> None:
     assert all(
         100 <= one <= 400 for row in shear_velocities_m_per_s for one in row if one is not None
     )
-    # Each window's column: how deep its data inform its model, of the depth modelled, as
+    # Each window's column: how deep its data inform its model, of the depth modeled, as
     # sigpipe measured it (its report, beside the model).
     assert [one["position_m"] for one in answer["windows"]] == [2.5, 5.5]
     assert all(0 <= one["informed_depth_m"] <= one["max_depth_m"] for one in answer["windows"])
-    assert (output_folder(run) / "xmid_2.50" / "SeismicInversion_Report_0000.json").exists()
+    assert (processing_folder(run) / "xmid_2.50" / "SeismicInversion_Report_0000.json").exists()
     assert len(answer["informed_elevations_m"]) == len(grid["positions_m"])
     # The kept models' relative uncertainty of Vs, a fraction (the depth informed read from it),
     # and where they put interfaces (the job counted them).
@@ -731,7 +735,7 @@ def test_an_inversion_gives_a_section(run: str) -> None:
 def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     # A copy of the run, not to change the others' windows: 2.5 and 5.5 picked (above), 8.5 not.
     folder = f"{run}-chains"
-    shutil.copytree(output_folder(run), output_folder(folder))
+    shutil.copytree(processing_folder(run), processing_folder(folder))
     config = {
         "folder": folder,
         "positions_m": [2.5, 5.5, 8.5],
@@ -749,7 +753,7 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     assert error["xmid_m"] == 8.5 and "No curve of mode 0 in xmid_8.50" in error["message"]
     assert _inverted(folder, "inversion") == [True, True, False]
     outcome = json.loads(
-        (output_folder(folder) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
+        (processing_folder(folder) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
     )
     assert [(one["xmid_m"], one["status"]) for one in outcome] == [
         (2.5, "success"),
@@ -757,13 +761,13 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
         (8.5, "failed"),
     ]
     assert all(one["duration_s"] > 0 for one in outcome[:2])
-    assert not list(output_folder(folder).rglob(".partial"))
+    assert not list(processing_folder(folder).rglob(".partial"))
 
 
 def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
     # After the inversion above: 2.5 and 5.5 inverted with mode 0. 2.5 as an older run's window
     # retried: an attempt archived (sigpipe's attempts/<n>_<stage>/), a file of its own.
-    run_folder = output_folder(run)
+    run_folder = processing_folder(run)
     window = run_folder / "xmid_2.50"
     archive = window / "attempts" / "1_inversion"
     archive.mkdir(parents=True)
@@ -985,7 +989,7 @@ def test_a_stopped_run_keeps_the_windows_that_finished() -> None:
 
     assert asked["state"] == "stopped" or asked["stopping"]
     assert job["state"] == "stopped" and not job["stopping"]
-    folder = output_folder(job["run"])
+    folder = processing_folder(job["run"])
     manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
     kept = {window["folder"] for window in manifest["windows"]}
     assert manifest["stopped"] and 1 <= len(kept) < job["total"]
@@ -1020,7 +1024,7 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
         "mode": 0,
     }
     assert client.post(f"/dispersion_images/{run}/8.5/pick/box", json=box).status_code == 200
-    window = output_folder(run) / "xmid_8.50"
+    window = processing_folder(run) / "xmid_8.50"
     before = window / "inversion_error.log"
     before.write_text("an earlier inversion's error\n", encoding="utf-8")
     files = sorted(path.name for path in window.iterdir())
@@ -1043,6 +1047,6 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
     assert sorted(path.name for path in window.iterdir()) == files  # no staging, nothing new
     assert before.read_text(encoding="utf-8") == "an earlier inversion's error\n"
     outcome = json.loads(
-        (output_folder(run) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
+        (processing_folder(run) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
     )
     assert outcome == []

@@ -2,17 +2,18 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from masw.io.folders import get_input_folders
-from masw.io.profiles import Acquisition, load_acquisition
+from masw.io.profiles import Acquisition, ListedProfile, listed_profiles, load_acquisition
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["acquisitions"])
 
 
-@router.get("/input_folders")
-def list_input_folders() -> list[str]:
-    return get_input_folders()
+@router.get("/profiles")
+def list_profiles() -> list[ListedProfile]:
+    """The profiles, each with its records: the field profiles, then the synthetic ones, each by
+    name."""
+    return listed_profiles()
 
 
 @router.get("/acquisitions/{folder}")

@@ -10,7 +10,7 @@ from masw.bookkeeping.changes import record_soils
 from masw.bookkeeping.history import redone
 from masw.bookkeeping.locks import writing
 from masw.io.dispersion_images import xmid_folder
-from masw.io.paths import output_folder
+from masw.io.paths import processing_folder
 from masw.io.quality.petro import CONFIG_FILE
 from masw.io.silex_models import model_folder
 from masw.models.petro_inversion import PetroInversionRunConfig
@@ -40,13 +40,13 @@ def run_petro_inversion(
     with PAC's pages (the assistant kept out meanwhile); one the assistant writes fails the job,
     saying so."""
     model_dir = model_folder(config.model_name)
-    out_dir = output_folder(config.folder)
-    with writing(out_dir):
+    run_folder = processing_folder(config.folder)
+    with writing(run_folder):
         try:
             return _run_petro_inversion(config, model_dir, on_progress, stop)
         finally:
             try:
-                save_line_figures(out_dir, save_line(out_dir, model_dir))
+                save_line_figures(run_folder, save_line(run_folder, model_dir))
             except Exception:
                 logger.exception("Failed to save the line of folder=%s", config.folder)
 
@@ -65,9 +65,9 @@ def _run_petro_inversion(
         config.workers,
     )
 
-    out_dir = output_folder(config.folder)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / CONFIG_FILE).write_text(config.model_dump_json(indent=2), encoding="utf-8")
+    run_folder = processing_folder(config.folder)
+    run_folder.mkdir(parents=True, exist_ok=True)
+    (run_folder / CONFIG_FILE).write_text(config.model_dump_json(indent=2), encoding="utf-8")
 
     xmids_m = {xmid_folder(config.folder, xmid_m).name: xmid_m for xmid_m in config.positions_m}
     errors: dict[str, WindowError] = {}
@@ -88,7 +88,7 @@ def _run_petro_inversion(
         else:
             # In place (sigpipe set aside all its old results): its earlier attempts forgotten,
             # the change in its history.
-            window = out_dir / outcome.unit
+            window = run_folder / outcome.unit
             redone(window, "petro_inversion", outcome.aside)
             record_soils(window, config.model_name, outcome.aside)
             logger.info("Finished xmid=%.2f", xmids_m[outcome.unit])
@@ -97,21 +97,21 @@ def _run_petro_inversion(
 
     try:
         outcomes = invert_line_petro(
-            out_dir, list(xmids_m), model_dir, config.workers, on_window, stop
+            run_folder, list(xmids_m), model_dir, config.workers, on_window, stop
         )
     except Stopped as stopped:
         finished = cast(tuple[PetroOutcome, ...], stopped.kept or ())
-        _write_outcome(out_dir, finished, xmids_m, errors)
+        _write_outcome(run_folder, finished, xmids_m, errors)
         logger.info("Petro inversion stopped: %d of %d positions finished", len(finished), total)
         raise
 
-    _write_outcome(out_dir, outcomes, xmids_m, errors)
+    _write_outcome(run_folder, outcomes, xmids_m, errors)
     logger.info("%d/%d succeeded, %d failed", total - len(errors), total, len(errors))
     return list(errors.values())
 
 
 def _write_outcome(
-    out_dir: Path,
+    run_folder: Path,
     outcomes: Iterable[PetroOutcome],
     xmids_m: dict[str, float],
     errors: dict[str, WindowError],
@@ -128,6 +128,6 @@ def _write_outcome(
         }
         for outcome in sorted(outcomes, key=lambda one: xmids_m[one.unit])
     ]
-    (out_dir / "petro_inversion_outcome.json").write_text(
+    (run_folder / "petro_inversion_outcome.json").write_text(
         json.dumps(results, indent=2), encoding="utf-8"
     )

@@ -1,6 +1,6 @@
 """PAC's presets, its own choices, a file each beside this module: the processing its forms start a
 line from in each mode (active.yaml, passive.yaml, passive-active.yaml), and the line a new drawing
-of the Modelling page begins with (new_line.yaml, as sigpipe writes a description)."""
+of the Modeling page begins with (new_line.yaml, as sigpipe writes a description)."""
 
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""The petrophysical inversions of an output folder (a run), as PAC's pages read them: the line's
+"""The petrophysical inversions of a run (a folder of the processing folder), as PAC's pages read them: the line's
 sections and comparison as sigpipe saved them (sigpipe.applications.line.petro)."""
 
 from masw.io.quality.files import line_product

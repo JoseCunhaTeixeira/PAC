@@ -1,4 +1,4 @@
-"""The Modelling page's tests' helpers: a column of elastic layers written as tuples at a position
+"""The Modeling page's tests' helpers: a column of elastic layers written as tuples at a position
 along a line (layered), and a column's layers back as tuples (layers_of); a stand-in for
 SPECFEM2D's seismograms (stub_seismograms, which conftest's specfem_runs puts in its place);
 stand-ins for SPECFEM2D's programs, and for a Docker that does not answer (as sigpipe's own tests'

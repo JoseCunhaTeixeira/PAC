@@ -26,7 +26,7 @@ import anyio.to_thread
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from masw import assistant
-from masw.io.paths import OUTPUT_DIR
+from masw.io.paths import PROCESSING_DIR
 
 if TYPE_CHECKING:
     from paco.agent import Agent, ChatModel
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Where the conversations are saved, one JSON file each, when they end.
-LOG_DIR = OUTPUT_DIR / "agent_logs"
+LOG_DIR = PROCESSING_DIR / "agent_logs"
 # Why the settings cannot change now.
 ANSWERING = "An answer is running: let it finish, or stop it, then change the settings."
 # Conversations kept at once: a new one past this closes the oldest idle one.

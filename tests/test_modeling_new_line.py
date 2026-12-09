@@ -28,14 +28,14 @@ from sigpipe.objects.forward.wavelet import BandWavelet
 from sigpipe.objects.grounds.drawing import DrawingFile
 from sigpipe.objects.model import save_yaml
 
-from .modelling import layered
+from .modeling import layered
 
 PRESET = Path(presets.__file__).parent / "new_line.yaml"
 README = Path(__file__).parents[1] / "README.md"
-# The README's line file: the first YAML block of its Modelling section.
+# The README's line file: the first YAML block of its Modeling section.
 README_LINE_FILE = (
     README.read_text(encoding="utf-8")
-    .split("\n## Modelling\n")[1]
+    .split("\n## Modeling\n")[1]
     .split("```yaml\n")[1]
     .split("```")[0]
 )

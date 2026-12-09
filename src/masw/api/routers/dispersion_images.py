@@ -7,7 +7,7 @@ from pydantic import BaseModel, NonNegativeInt
 from masw.bookkeeping.locks import RunBusy
 from masw.bookkeeping.origin import Origin
 from masw.io import dispersion_images as io
-from masw.io.folders import get_output_folders, get_xmid_folders
+from masw.io.folders import get_run_folders, get_xmid_folders
 from masw.io.paths import FileUnreadable
 from masw.models.request import Request
 from sigpipe.algorithms.dispersion.resolution import (
@@ -95,9 +95,10 @@ def _picks(
     return _served(read)
 
 
-@router.get("/output_folders")
-def list_output_folders() -> list[str]:
-    return get_output_folders()
+@router.get("/runs")
+def list_runs() -> list[str]:
+    """The runs (<profile>/<run_id>, newest first), then the folders of the older layout."""
+    return get_run_folders()
 
 
 @router.get("/xmids/{folder:path}")

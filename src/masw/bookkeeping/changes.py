@@ -81,7 +81,7 @@ def record_inversion(
 
 
 def model_result(window: Path) -> dict[str, Any]:
-    """A model's summary, as its history says it: its layers, the depth it was modelled to and
+    """A model's summary, as its history says it: its layers, the depth it was modeled to and
     informed to, its worst misfit; empty without its report."""
     unit = window / RESULT_FILE
     report = ModelReport.load(report_path(unit)) if reported(unit) else None

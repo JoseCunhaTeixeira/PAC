@@ -194,7 +194,7 @@ def window_report(window: Path) -> ModelReport | None:
 
 def inversion_overview(folder: str) -> Overview:
     """Each window at its middle: its measures against their limits, and how deep the data
-    inform its model of the depth modelled."""
+    inform its model of the depth modeled."""
     run_folder = folder_path(folder)
     cells: list[Cell] = []
     informed_depths_m: list[float] = []
@@ -226,7 +226,7 @@ def inversion_overview(folder: str) -> Overview:
         informed_depth_m = informed_depth(measures)
         hover = [f"xmid {number(xmid_m, 4)} m", *state_lines(status, metrics)]
         layers = _layers(len(measures.layered_shear_velocities_m_per_s))
-        hover.append(f"{layers[:1].upper()}{layers[1:]}, modelled to {number(bottom_depth_m)} m")
+        hover.append(f"{layers[:1].upper()}{layers[1:]}, modeled to {number(bottom_depth_m)} m")
         informed_depths_m.append(informed_depth_m)
         hover.append(
             f"Informed to {number(informed_depth_m)} m"
@@ -257,7 +257,7 @@ def inversion_overview(folder: str) -> Overview:
         legend=states.legend(),
         cells=tuple(cells),
         track=Track(
-            label="Depth informed, of the depth modelled (m)", short="Depth informed", kind="depth"
+            label="Depth informed, of the depth modeled (m)", short="Depth informed", kind="depth"
         ),
     )
 
@@ -448,14 +448,14 @@ def _depth_sentences(
         return [
             Sentence(
                 mark="warn",
-                text=f"The data inform none of the {number(bottom_depth_m)} m modelled.",
+                text=f"The data inform none of the {number(bottom_depth_m)} m modeled.",
             )
         ]
     return [
         Sentence(
             mark="pass" if informed_depth_m >= enough_depth_m else "warn",
             text=f"The data inform it down to {number(informed_depth_m)} m of the "
-            f"{number(bottom_depth_m)} m modelled.",
+            f"{number(bottom_depth_m)} m modeled.",
         )
     ]
 

@@ -1,5 +1,5 @@
 """What PAC's pages draw that sigpipe does not give, computed for them: PAC's one module that
-computes, sigpipe computing the rest. The Modelling page's:
+computes, sigpipe computing the rest. The Modeling page's:
 
 - A source's wavelet as a display plots it (wavelet_plot): in time and its amplitude spectrum.
 - A shot's waves as a display plays them (wavefield_view): thinned, scaled to a percentile.

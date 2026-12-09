@@ -18,7 +18,7 @@ from masw.bookkeeping.origin import (
     pick_origin,
 )
 from masw.io.folders import get_xmid_folders
-from masw.io.paths import FileUnreadable, output_folder
+from masw.io.paths import FileUnreadable, processing_folder
 from masw.io.quality.files import line_product
 from sigpipe.algorithms.dispersion.picking.box import pick_box as box
 from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
@@ -40,7 +40,7 @@ from sigpipe.objects.dispersion.sections import PseudoSection
 
 
 def xmid_folder(folder: str, xmid_m: float) -> Path:
-    return output_folder(folder) / f"xmid_{xmid_m:.2f}"
+    return processing_folder(folder) / f"xmid_{xmid_m:.2f}"
 
 
 def load_dispersion_image(folder: str, xmid_m: float) -> DispersionImage:
@@ -71,7 +71,7 @@ def pick_lasso(
     image = load_dispersion_image(folder, xmid_m)
     curve = lasso(image, polygon, mode)
     window = xmid_folder(folder, xmid_m)
-    with writing(output_folder(folder)):
+    with writing(processing_folder(folder)):
         aside = set_aside(window, "picking", copy=True)
         save_pick(window, image, curve)
         inputs = {
@@ -121,7 +121,7 @@ def pick_box(
         "min_wavelength_m": min_wavelength_m,
         "max_wavelength_m": max_wavelength_m,
     }
-    with writing(output_folder(folder)):
+    with writing(processing_folder(folder)):
         aside = set_aside(window, "picking", copy=True)
         save_pick(window, image, curve)
         _edited(window, image.wave_type, mode, "box", inputs, curve, aside)
@@ -133,7 +133,7 @@ def delete_curve(folder: str, xmid_m: float, mode: int) -> tuple[DispersionCurve
     when it has no such curve."""
     image = load_dispersion_image(folder, xmid_m)
     window = xmid_folder(folder, xmid_m)
-    with writing(output_folder(folder)):
+    with writing(processing_folder(folder)):
         aside = set_aside(window, "picking", copy=True)
         try:
             left = remove_pick(window, image, mode)
@@ -184,7 +184,7 @@ def mode_counts(folder: str) -> dict[int, int]:
 def modes_by_position(folder: str) -> list[tuple[float, list[int], Origin | None]]:
     """Each window's picked modes, in order, and who picked them: automatically, or by hand."""
     found: list[tuple[float, list[int], Origin | None]] = []
-    agent = agent_picks(output_folder(folder))
+    agent = agent_picks(processing_folder(folder))
     for xmid_m in get_xmid_folders(folder):
         window = xmid_folder(folder, xmid_m)
         curves = load_curves(window)
@@ -217,7 +217,7 @@ def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
     are."""
     image = load_dispersion_image(folder, xmid_m)  # the window's image, readable
     window = xmid_folder(folder, xmid_m)
-    run_folder = output_folder(folder)
+    run_folder = processing_folder(folder)
     folders = [
         xmid_folder(folder, one)
         for one in get_xmid_folders(folder)

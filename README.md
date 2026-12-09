@@ -42,17 +42,17 @@ Both options give you the exact same app at http://localhost:5173.
 ### Option 1: Run the published docker images (recommended, no clone needed)
 A backend image and a frontend image are built and published to GitHub Container Registry on every push to `main` ([`ghcr.io/josecunhateixeira/pac-backend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-backend), [`ghcr.io/josecunhateixeira/pac-frontend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-frontend)). Docker downloads and runs them for you — no source code needed. (Every commit is also tagged `sha-<short-sha>`, to pin a version.)
 
-**Step 1 — Create a folder for PAC.** Pick any location you like (home folder, Documents, …). Inside it, PAC needs four data subfolders: `data/input` (where you'll put your seismic records), `data/output` (where PAC writes its results), `data/settings` (where the agent keeps its settings) and `data/silex_models` (where PAC keeps the Silex models you import).
+**Step 1 — Create a folder for PAC.** Pick any location you like (home folder, Documents, …). Inside it, PAC needs five data subfolders: `data/records` (where you'll put your seismic records), `data/processing` (where PAC writes its results), `data/modeling` (where the Modeling page keeps its drawings and the records it makes of them), `data/settings` (where the agent keeps its settings) and `data/silex_models` (where PAC keeps the Silex models you import).
 
 On macOS or Linux:
 ```sh
-# Creates a "pac" folder containing data/input, data/output, data/settings and data/silex_models, then enters it.
-mkdir -p pac/data/input pac/data/output pac/data/settings pac/data/silex_models
+# Creates a "pac" folder containing data/records, data/processing, data/modeling, data/settings and data/silex_models, then enters it.
+mkdir -p pac/data/records pac/data/processing pac/data/modeling pac/data/settings pac/data/silex_models
 cd pac
 ```
 On Windows (PowerShell):
 ```powershell
-mkdir pac\data\input, pac\data\output, pac\data\settings, pac\data\silex_models
+mkdir pac\data\records, pac\data\processing, pac\data\modeling, pac\data\settings, pac\data\silex_models
 cd pac
 ```
 You can also create the same folders with Finder / File Explorer if you prefer — just make sure to open your terminal inside the `pac` folder afterwards, because the next commands must run from there.
@@ -125,7 +125,7 @@ cd PAC/
 docker compose up --build -d
 ```
 
-Then open http://localhost:5173 in a browser. `data/input/` and `data/output/` are shared directly with your computer (bind-mounted from the host), so dropping a new profile folder into `data/input/` works exactly as in a native install, and results in `data/output/` persist across container restarts.
+Then open http://localhost:5173 in a browser. `data/records/`, `data/processing/` and `data/modeling/` are shared directly with your computer (bind-mounted from the host), so dropping a new profile folder into `data/records/` works exactly as in a native install, and the results in `data/processing/` and the drawings in `data/modeling/` persist across container restarts.
 
 #### Everyday commands (optional)
 Run these from inside the `PAC` folder. Since it contains the default `docker-compose.yml`, no `-f` flag is needed here.
@@ -163,10 +163,10 @@ Then start PAC with `docker compose up -d --build`, and open http://server:5173 
 **Caution:** anyone who reaches the server's ports 5173 and 8000 can use PAC and its agent. Keep the server on a private network (or behind a VPN), and never open these ports to the internet.
 
 ### Adding your own data
-PAC looks for your recordings in `data/input/` and writes its results to `data/output/`, with **one folder per profile**:
+PAC looks for your recordings in `data/records/` and writes its results to `data/processing/`, with **one folder per profile**:
 
 - `data/`
-    - `input/`: contains one folder per profile with your raw seismic records in any format ObsPy can read (e.g. SEG-2 `.dat` files)
+    - `records/`: contains one folder per profile with your raw seismic records in any format ObsPy can read (e.g. SEG-2 `.dat` files)
         - `active_profile_1/`: one shot per seismic file, requires receiver **and** source positions
             - `file1.dat`
             - `file2.dat`
@@ -176,20 +176,21 @@ PAC looks for your recordings in `data/input/` and writes its results to `data/o
             - `file1.dat`
             - `file2.dat`
             - `receiver_positions.yaml`
-    - `output/`: contains one folder per profile with dispersion and inversion results, one folder per run (each time you compute a profile, named by its date and time, e.g. `20260926-101557-75d0`)
+    - `processing/`: contains one folder per profile with dispersion and inversion results, one folder per run (each time you compute a profile, named by its date and time, e.g. `20260926-101557-75d0`)
         - `active_profile_1/`
             - `20260926-101557-75d0/`: a run, with one `xmid_<position>` folder per window
         - `passive_profile_2/`
+    - `modeling/`: the Modeling page's drawings, the records each makes a profile too (see [Modeling](#modeling))
 
-The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualization pages list the runs, the most recent first, and open on it. Results computed by earlier versions of PAC, straight in `output/<profile>/`, are listed too.
+The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualization pages list the runs, the most recent first, and open on it. Results computed by earlier versions of PAC, straight in `processing/<profile>/`, are listed too.
 
 The **Visualization** page shows one run: its settings, each with who set it (you, or the preset's default); the line with its windows coloured by their measures against their limits at each stage; and for the window you select its image, picks, velocity model and soils, with their measures and limits. On the **Dispersion Picking** page, each curve says whether it was picked automatically or by hand. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder.
 
-To process your own data, simply drop a profile folder like the above into `data/input/` — no restart needed.
+To process your own data, simply drop a profile folder like the above into `data/records/` — no restart needed.
 
-**About the test profiles:** an empty `data/input` (a freshly created folder, as in Option 1) gets seeded on first start with two test profiles, so there's something to try immediately: `test_active_profile` (25 shots on 96 receivers) and `test_passive_profile` (10 records of ambient noise on the same receivers), light copies of real lines. A `data/input` that already has content — your own profile folders, or the test profiles committed with the source code in Option 2 — is left untouched; add your own profile folders alongside or instead of the test profiles.
+**About the test profiles:** an empty `data/records` (a freshly created folder, as in Option 1) gets seeded on first start with two test profiles, so there's something to try immediately: `test_active_profile` (25 shots on 96 receivers) and `test_passive_profile` (10 records of ambient noise on the same receivers), light copies of real lines. A `data/records` that already has content — your own profile folders, or the test profiles committed with the source code in Option 2 — is left untouched; add your own profile folders alongside or instead of the test profiles.
 
-**About your results:** they are written to `data/output` on your computer, so stopping or removing the containers keeps them.
+**About your results:** they are written to `data/processing` on your computer, so stopping or removing the containers keeps them.
 
 ### Troubleshooting
 - **`'docker' is not recognized` / `docker: command not found`** — Docker isn't installed, or the terminal was opened before installing it. Install [Docker](https://docs.docker.com/get-docker/), then open a **new** terminal and try again.
@@ -198,23 +199,24 @@ To process your own data, simply drop a profile folder like the above into `data
 - **`port is already allocated` / `address already in use`** — another program is already using port 5173 or 8000. Close it, or edit the Compose file and change the number on the **left** side of the colon under `ports:` (e.g. `5174:...`), then open that port in the browser instead.
 - **The page won't load right after starting** — the very first start can take a few minutes while images are downloaded or built. Watch the progress with the *live logs* command above, then refresh the browser.
 
-## Modelling
+## Modeling
 
-The **Modelling** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, written into `data/input/` as a profile. PAC's other pages read and compute it as any of yours, on a ground you know.
+The **Modeling** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, a synthetic profile kept with its drawing. PAC's processing pages list, read and compute it as any of yours, on a ground you know.
 
 ### The drawings
 
-The drawings are kept in `data/drawings/`, a folder each, beside the files a drawing can begin from:
+The drawings are kept in `data/modeling/`, a folder each, beside the files a drawing can begin from:
 
-- `data/drawings/`
+- `data/modeling/`
     - `my_drawing/`: a drawing
         - `drawing.json`: the drawing: its section, its background, its regions, its surface and its water table
         - `line.yaml`: its line's file (below), the drawing its ground
         - `wavelet.txt`: the source's wavelet, where it is a file of your own (its suffix yours)
         - `mesh/shot<n>/`: the chosen shot's mesh and model files, as SPECFEM2D reads them
+        - `records/`: the records made of its line (below), a synthetic profile named as the drawing
     - `my_line.yaml`: a line's file a drawing can begin from; a grid (`.hdf5`) or a section of columns (`.json`) too
 
-A drawing names files of `data/drawings/` alone (what it begins from, its background, its wavelet's file), as the page may reach PAC over the network: a file elsewhere, by its path or up out of the folder, is refused; move it into the folder.
+A drawing names files of `data/modeling/` alone (what it begins from, its background, its wavelet's file), as the page may reach PAC over the network: a file elsewhere, by its path or up out of the folder, is refused; move it into the folder.
 
 A new drawing begins blank, one layer down to the section's bottom (Vs 400 m/s, Vp 800 m/s, 2_000 kg/m³) under a new line (24 receivers 2 m apart, a shot at each end: the file below), or from one of these files: a line's file gives its line and its ground (a column's layers as regions, a grid or a section as the background, a drawing as it is; a ground that changes along the line is refused: begin from its grid or section); a grid or a section gives the background, under a new line. The section spans the receivers, the shots and a tenth of the line's length past them, half the line's length deep (half again the deepest interface at least), on cells half a receiver spacing across and a quarter down; its fields change it.
 
@@ -232,13 +234,13 @@ A refusal says why, in red. **Save** writes the drawing, its line's file and the
 
 ### Making the line
 
-**Make the line** saves the drawing and makes its line in a PAC job, one at a time with PAC's other jobs (queued behind the one running): its progress the SPECFEM2D runs done, stopped at will. The line is a profile of `data/input/`, named as the drawing:
+**Make the line** saves the drawing and makes its line in a PAC job, one at a time with PAC's other jobs (queued behind the one running): its progress the SPECFEM2D runs done, stopped at will. Its records, a synthetic profile named as the drawing, are the drawing's `records/`:
 
 - `1.mseed`, `2.mseed`, ...: a record a shot, a trace a receiver from time 0 (the ground's vertical motion, downward positive, in metres, m/s or m/s²), with `receiver_positions.yaml` and `source_positions.yaml`;
 - `line.yaml` (the line's file, every key written: it makes the line again), `drawn.json` (what the line drew: each shot's record, position and time, each bad trace) and `model/` (a copy of each file `line.yaml` names): the folder moves anywhere;
 - `meshes/`: each SPECFEM2D run's mesh, a picture (`.png`) and Gmsh's file (`.msh`).
 
-A line makes the same records every time, bit for bit, on any number of cores. Made again, it replaces the line made before once the new one is made: a making stopped or failed leaves that one as it was. A profile of yours named as the drawing is never written over, nor a drawing begun under its name: name the drawing otherwise. Open the line on the **Active** page, as any profile.
+A line makes the same records every time, bit for bit, on any number of cores. Made again, its new records replace those made before once they are made: a making stopped or failed leaves those as they were. Nothing is written into `data/records/`: a drawing is never begun under the name of a profile of yours, and a name a profile of yours and a drawing's records both hold is refused by the processing pages until one is renamed. Open the line on the **Active** page, as any profile.
 
 ### SPECFEM2D
 
@@ -356,7 +358,7 @@ On the **AI agent** page, a click on the agent's state (its model, beside **Conv
 
 The model is in one of two places: *a provider's API* (Claude, OpenAI, Gemini or Mistral: the model's name and your key), or *your server*, any server speaking OpenAI's chat API (vLLM, Ollama, LM Studio, OpenRouter, a company's gateway: its address, the model's name, its context). **Test the connection** makes one short call to the model, and counts down the minute it may take. Each time the **AI agent** page opens, PAC checks the model without calling it, at no token's cost: that your server answers, or that the provider still takes your key and knows the model's name. A key revoked since you saved it shows the agent unavailable, with the provider's reason.
 
-The popup keeps its settings in `data/settings/assistant.env`, the API key with them, readable by you alone (never share or commit it), and applies them over `.env`'s. The settings cannot change while an answer runs: let it finish, or stop it. Saving new settings clears the conversations (their transcripts stay in `data/output/agent_logs`), and your next message starts a new one with them. Unchanged settings cannot be saved: the button then reads *Current settings*.
+The popup keeps its settings in `data/settings/assistant.env`, the API key with them, readable by you alone (never share or commit it), and applies them over `.env`'s. The settings cannot change while an answer runs: let it finish, or stop it. Saving new settings clears the conversations (their transcripts stay in `data/processing/agent_logs`), and your next message starts a new one with them. Unchanged settings cannot be saved: the button then reads *Current settings*.
 
 ### What the model's provider receives
 

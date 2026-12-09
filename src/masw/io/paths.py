@@ -1,34 +1,38 @@
-"""Where PAC reads profiles, writes runs, keeps the Silex models a site imports and the Modelling
-page's drawings: the project's data/input, data/output, data/silex_models and data/drawings, or
-the folders MASW_INPUT_DIR, MASW_OUTPUT_DIR, MASW_SILEX_MODELS_DIR and MASW_DRAWINGS_DIR name."""
+"""Where PAC keeps its data, a folder each: the records of the user's field profiles
+(data/records, which PAC only reads), the runs its processing makes (data/processing), the Silex
+models a site imports (data/silex_models) and the Modeling page's drawings, each with the records
+made from it (data/modeling); or the folders MASW_RECORDS_DIR, MASW_PROCESSING_DIR,
+MASW_SILEX_MODELS_DIR and MASW_MODELING_DIR name."""
 
 import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-INPUT_DIR = Path(os.environ.get("MASW_INPUT_DIR", PROJECT_ROOT / "data/input"))
+# The user's field profiles, a folder each: PAC never writes there.
+RECORDS_DIR = Path(os.environ.get("MASW_RECORDS_DIR", PROJECT_ROOT / "data/records"))
 
-OUTPUT_DIR = Path(os.environ.get("MASW_OUTPUT_DIR", PROJECT_ROOT / "data/output"))
+# The runs of PAC's processing, by profile (<profile>/<run_id>), and the agent's logs.
+PROCESSING_DIR = Path(os.environ.get("MASW_PROCESSING_DIR", PROJECT_ROOT / "data/processing"))
 
 # A folder a model each, named by its card: those the petro page imports, beside the models
 # sigpipe bundles.
 SILEX_MODELS_DIR = Path(os.environ.get("MASW_SILEX_MODELS_DIR", PROJECT_ROOT / "data/silex_models"))
 
-# The Modelling page's drawings, a folder each, beside the files a drawing begins from
-# (masw.io.drawings).
-DRAWINGS_DIR = Path(os.environ.get("MASW_DRAWINGS_DIR", PROJECT_ROOT / "data/drawings"))
+# The Modeling page's drawings, a folder each holding the records made from it
+# (masw.io.drawings), beside the files a drawing begins from.
+MODELING_DIR = Path(os.environ.get("MASW_MODELING_DIR", PROJECT_ROOT / "data/modeling"))
 
 # Recorded in a run's manifest with sigpipe's version.
 PACKAGES = ("PAC",)
 
 
-def output_folder(folder: str) -> Path:
-    """Output folder `folder` (a run, <profile>/<run_id>, or a folder of the older layout);
-    raises ValueError for a path leading out of the output directory."""
-    path = OUTPUT_DIR / folder
-    if not path.resolve().is_relative_to(OUTPUT_DIR.resolve()):
-        raise ValueError(f"Output folder not found: {folder}")
+def processing_folder(folder: str) -> Path:
+    """Folder `folder` of the processing folder (a run, <profile>/<run_id>, or a folder of the
+    older layout); raises ValueError for a path leading out of it."""
+    path = PROCESSING_DIR / folder
+    if not path.resolve().is_relative_to(PROCESSING_DIR.resolve()):
+        raise ValueError(f"Processing folder not found: {folder}")
     return path
 
 

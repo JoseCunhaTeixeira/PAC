@@ -17,7 +17,7 @@ from masw.bookkeeping.changes import record_inversion
 from masw.bookkeeping.history import redone
 from masw.bookkeeping.locks import writing
 from masw.io.dispersion_images import xmid_folder
-from masw.io.paths import output_folder
+from masw.io.paths import processing_folder
 from masw.models.inversion import InversionRunConfig
 from masw.runners.computing import WindowError
 from sigpipe.applications.line.inversion import invert_line
@@ -40,13 +40,13 @@ def run_inversion(
     windows as the job leaves them. The job holds the run while it writes it, shared with PAC's
     pages (the assistant kept out meanwhile); one the assistant writes fails the job, saying
     so."""
-    out_dir = output_folder(config.folder)
-    with writing(out_dir):
+    run_folder = processing_folder(config.folder)
+    with writing(run_folder):
         try:
             return _run_inversion(config, on_progress, stop)
         finally:
             try:
-                save_line_figures(out_dir, save_line(out_dir))
+                save_line_figures(run_folder, save_line(run_folder))
             except Exception:
                 logger.exception("Failed to save the line of folder=%s", config.folder)
 
@@ -64,9 +64,9 @@ def _run_inversion(
         config.workers,
     )
 
-    out_dir = output_folder(config.folder)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "seismic_inversion_config.json").write_text(
+    run_folder = processing_folder(config.folder)
+    run_folder.mkdir(parents=True, exist_ok=True)
+    (run_folder / "seismic_inversion_config.json").write_text(
         config.model_dump_json(indent=2), encoding="utf-8"
     )
 
@@ -89,7 +89,7 @@ def _run_inversion(
         else:
             # In place (sigpipe set aside all its old results): its earlier attempts forgotten,
             # the change in its history.
-            window = out_dir / outcome.unit
+            window = run_folder / outcome.unit
             redone(window, "inversion", outcome.aside)
             record_inversion(window, config.modes, config.prior, config.sampling, outcome.aside)
             logger.info("Finished xmid=%.2f", xmids_m[outcome.unit])
@@ -98,7 +98,7 @@ def _run_inversion(
 
     try:
         outcomes = invert_line(
-            out_dir,
+            run_folder,
             list(xmids_m),
             config.prior,
             config.sampling,
@@ -109,17 +109,17 @@ def _run_inversion(
         )
     except Stopped as stopped:
         finished = cast(tuple[InversionOutcome, ...], stopped.kept or ())
-        _write_outcome(out_dir, finished, xmids_m, errors)
+        _write_outcome(run_folder, finished, xmids_m, errors)
         logger.info("Inversion stopped: %d of %d positions finished", len(finished), total)
         raise
 
-    _write_outcome(out_dir, outcomes, xmids_m, errors)
+    _write_outcome(run_folder, outcomes, xmids_m, errors)
     logger.info("%d/%d succeeded, %d failed", total - len(errors), total, len(errors))
     return list(errors.values())
 
 
 def _write_outcome(
-    out_dir: Path,
+    run_folder: Path,
     outcomes: Iterable[InversionOutcome],
     xmids_m: dict[str, float],
     errors: dict[str, WindowError],
@@ -137,6 +137,6 @@ def _write_outcome(
         }
         for outcome in sorted(outcomes, key=lambda one: xmids_m[one.unit])
     ]
-    (out_dir / "seismic_inversion_outcome.json").write_text(
+    (run_folder / "seismic_inversion_outcome.json").write_text(
         json.dumps(results, indent=2), encoding="utf-8"
     )

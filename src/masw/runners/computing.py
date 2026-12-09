@@ -8,11 +8,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from masw.io.paths import INPUT_DIR, OUTPUT_DIR, PACKAGES
+from masw.io.paths import PACKAGES, PROCESSING_DIR
+from masw.io.profiles import load_profile
 from masw.models.processing import ProcessingRequest
 from sigpipe.applications.line.manifest import WindowOutcome
 from sigpipe.applications.line.runner import run_line
-from sigpipe.io.profile_folder import profile_folder, read_profile
 
 logger = logging.getLogger(__name__)
 
@@ -32,21 +32,21 @@ def run_compute(
     on_progress: ProgressCallback | None = None,
     stop: threading.Event | None = None,
 ) -> tuple[str, list[WindowError]]:
-    """The run's output folder (<profile>/<run_id>), and its failed windows; Stopped, once
-    `stop` is set (with the run's manifest when windows had finished, which it keeps)."""
+    """The run's folder (<profile>/<run_id> in the processing folder), and its failed windows;
+    Stopped, once `stop` is set (with the run's manifest when windows had finished, which it
+    keeps)."""
     logger.info(
         "Starting %s processing of %s, %d workers",
         request.processing.mode.value,
         request.profile,
         request.workers,
     )
-    profile_path = profile_folder(INPUT_DIR, request.profile)
-    profile = read_profile(profile_path)
+    profile_path, profile = load_profile(request.profile)
     manifest = run_line(
         request.processing,
         profile,
         profile_path,
-        OUTPUT_DIR / profile.name,
+        PROCESSING_DIR / profile.name,
         workers=request.workers,
         on_progress=None
         if on_progress is None
@@ -56,7 +56,7 @@ def run_compute(
     )
     folder = f"{manifest.profile.name}/{manifest.run_id}"
     errors = [
-        window_error(OUTPUT_DIR / folder, outcome)
+        window_error(PROCESSING_DIR / folder, outcome)
         for outcome in manifest.windows
         if outcome.status == "failed"
     ]

@@ -1,4 +1,4 @@
-"""The inversions of an output folder (a run), as PAC's pages read them: the line's section and
+"""The inversions of a run (a folder of the processing folder), as PAC's pages read them: the line's section and
 comparisons as sigpipe saved them (sigpipe.applications.line.inversion)."""
 
 from masw.io.quality.files import line_product

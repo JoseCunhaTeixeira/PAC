@@ -13,7 +13,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from masw.bookkeeping.origin import PICKED, Origin, agent_picks, pick_origin
-from masw.io.folders import get_input_folders, get_output_folders
+from masw.io.folders import get_run_folders
+from masw.io.profiles import ProfileRecords, records_by_profile
 from masw.io.quality.files import folder_path, line_geometry, read_manifest, shot_distances
 from masw.io.quality.settings import SEP, STAGES, shots_used, stage_step, step_words
 from masw.io.quality.view import SetBy, Setting, plural, receivers
@@ -58,7 +59,7 @@ class ProfileRuns(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     profile: str
-    records: bool  # its records are in the input folder
+    records: ProfileRecords | None  # its profile's records (records_by_profile); None: gone
     runs: tuple[RunEntry, ...]
 
 
@@ -87,7 +88,7 @@ class LineWindow(BaseModel):
 PRODUCT_NAMES: dict[type[LineProduct], str] = {
     PseudoSections: "pseudo-sections",
     InversionSection: "velocity section",
-    InversionComparisons: "picked against modelled curves",
+    InversionComparisons: "picked against modeled curves",
     PetroSections: "soil sections",
     PetroComparison: "soil columns' fit",
 }
@@ -104,7 +105,7 @@ class RunCard(BaseModel):
     mode: str | None
     started_at: datetime | None
     finished_at: datetime | None
-    records: bool  # the profile's records are in the input folder: they can be shown
+    records: ProfileRecords | None  # the profile's records, shown; None: gone
     settings: tuple[Setting, ...]
     stages: tuple[StageCount, ...]
     # Its units saved without their report (a run from before its units' reports), and the
@@ -121,22 +122,22 @@ class RunCard(BaseModel):
 
 
 def list_runs() -> tuple[ProfileRuns, ...]:
-    """Every profile with its runs, newest first: the output folder's runs, its folders of the
-    older layout under their own name, and the input folder's profiles without a run (their
-    records alone)."""
+    """Every profile with its runs, newest first: the processing folder's runs, its folders of
+    the older layout under their own name, and the profiles without a run (field and synthetic
+    ones: their records alone)."""
     found: dict[str, list[RunEntry]] = {}
-    for folder in get_output_folders():
+    for folder in get_run_folders():
         try:
             path = folder_path(folder)
             manifest = read_manifest(path)
-        except ValueError:  # a link leading out of the output folder, or a manifest unread
+        except ValueError:  # a link leading out of the processing folder, or a manifest unread
             continue
         profile = manifest.profile.name if manifest is not None else folder
         found.setdefault(profile, []).append(_entry(folder, path, manifest))
-    inputs = set(get_input_folders())
+    records = records_by_profile()
     return tuple(
-        ProfileRuns(profile=name, records=name in inputs, runs=tuple(found.get(name, ())))
-        for name in sorted(inputs | set(found))
+        ProfileRuns(profile=name, records=records.get(name), runs=tuple(found.get(name, ())))
+        for name in sorted(records.keys() | found.keys())
     )
 
 
@@ -159,7 +160,7 @@ def run_card(folder: str) -> RunCard:
         mode=manifest.processing.mode,
         started_at=manifest.started_at,
         finished_at=manifest.finished_at,
-        records=manifest.profile.name in get_input_folders(),
+        records=records_by_profile().get(manifest.profile.name),
         settings=settings,
         stages=stages,
         unmeasured=len(unmeasured(run_folder)),
@@ -385,7 +386,7 @@ def _older_card(folder: str, run_folder: Path) -> RunCard:
         mode=None,
         started_at=None,
         finished_at=None,
-        records=folder in get_input_folders(),
+        records=records_by_profile().get(folder),
         settings=(),
         stages=_counts([run_folder / unit for unit in units]),
         # The Measure job measures and saves a run by its manifest: it has none.

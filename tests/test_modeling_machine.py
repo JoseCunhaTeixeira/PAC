@@ -1,4 +1,4 @@
-"""What this machine offers a line's making (masw.runners.modelling.machine): its cores, and
+"""What this machine offers a line's making (masw.runners.modeling.machine): its cores, and
 SPECFEM2D's programs as sigpipe finds them, or how to install them."""
 
 import os
@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from masw.runners.modelling import machine
+from masw.runners.modeling import machine
 from sigpipe.algorithms.forward.waveform.fullwave import programs
 
-from .modelling import TESTED, executable, fake_programs
+from .modeling import TESTED, executable, fake_programs
 
 
 def test_the_machine_offers_the_specfem2d_sigpipe_finds(

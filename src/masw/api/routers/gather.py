@@ -17,8 +17,8 @@ router = APIRouter(tags=["gather"])
 
 
 def _record(folder: str, file: str) -> tuple[Record, Stream]:
-    """Record `file` of profile `folder` in the input folder, read as the line reads it: a 404
-    where the profile (any name that is not one of the input folder's) or the record is not
+    """Record `file` of profile `folder` (a field or synthetic profile: masw.io.profiles), read
+    as the line reads it: a 404 where the profile (any name no profile has) or the record is not
     there."""
     try:
         path, profile = load_profile(folder)

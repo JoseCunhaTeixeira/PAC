@@ -6,7 +6,8 @@ model is gone fails, saying which models there are)."""
 from pydantic import ValidationError
 
 from masw.bookkeeping.locks import writing
-from masw.io.paths import INPUT_DIR, FileUnreadable
+from masw.io.paths import FileUnreadable
+from masw.io.profiles import profile_folder
 from masw.io.quality.files import folder_path
 from masw.io.quality.petro import model_of
 from masw.io.silex_models import model_folder
@@ -14,7 +15,6 @@ from masw.runners.computing import WindowError
 from sigpipe.applications.line.folder import MANIFEST_FILE
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.measuring import measure_run
-from sigpipe.io.profile_folder import profile_folder
 
 
 def run_measuring(folder: str) -> list[WindowError]:
@@ -28,7 +28,7 @@ def run_measuring(folder: str) -> list[WindowError]:
             model = model_of(run_folder)
             measure_run(
                 run_folder,
-                profile_folder(INPUT_DIR, profile.name),
+                profile_folder(profile.name),
                 model_folder(model) if model is not None else None,
             )
         except ValidationError as exc:

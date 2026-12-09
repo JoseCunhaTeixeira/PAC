@@ -38,7 +38,7 @@ from sigpipe.objects.grounds.drawing import Circle, Layer, SectionCurve, Shapes
 from sigpipe.objects.grounds.ground import LateralChange, LineGround
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
 
-from .modelling import layered
+from .modeling import layered
 
 
 @pytest.mark.parametrize(
