@@ -9,7 +9,7 @@ import { SpectrumCanvas, type TraceSpectra } from "./SpectrumCanvas";
 // dashed as its cuts are typed.
 
 export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquisition; filtering: FilteringState }) {
-  const folder = acquisition.folder_path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  const profile = acquisition.name;
   const [file, setFile] = useState(acquisition.files[0] ?? "");
   const [spectra, setSpectra] = useState<TraceSpectra | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquis
   useEffect(() => {
     if (!file) return;
     Promise.resolve().then(() => setError(null));
-    fetch(`${API}/spectrum/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`)
+    fetch(`${API}/spectrum/${encodeURIComponent(profile)}/${encodeURIComponent(file)}`)
       .then(async (res) => {
         if (!res.ok) {
           const body = await res.json().catch(() => null);
@@ -27,7 +27,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquis
       })
       .then((data: TraceSpectra) => setSpectra(data))
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
-  }, [file, folder]);
+  }, [file, profile]);
 
   // The band an IIR filter keeps: from its low cut to its high cut, when both are numbers (an
   // empty high cut is sigpipe's own: not drawn).

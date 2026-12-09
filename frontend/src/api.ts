@@ -1,21 +1,57 @@
 export const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
-/** `url`'s JSON (`init`: the request, a pick's POST or DELETE); a failed answer an Error saying
- * what the server detailed, else its status. */
+/** A field a body was refused at: where (pydantic's location, from "body") and why. */
+export interface FieldError {
+  loc: (string | number)[];
+  msg: string;
+}
+
+/** A failed answer: its HTTP `status` and what the server detailed (a reason, or the fields a
+ * body was refused at), its message the reason or the fields' reasons. */
+export class Refused extends Error {
+  readonly status: number;
+  readonly detail: string | FieldError[];
+
+  constructor(status: number, detail: string | FieldError[]) {
+    super(typeof detail === "string" ? detail : detail.map((error) => error.msg).join("; "));
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+/** `url`'s JSON (`init`: the request, a pick's POST or DELETE), nothing for a 204; a failed
+ * answer Refused, saying what the server detailed, else its status. */
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new Error(body?.detail ?? `HTTP ${res.status}`);
+    throw new Refused(res.status, body?.detail ?? `HTTP ${res.status}`);
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
 // [x, z] in meters; y is always 0 and is hardcoded on the backend, not tracked here.
 export type Position = [number, number];
 
+/** A profile's records: a field profile's (in data/records) or a synthetic one's (a line made in
+ * the Modeling app, kept in its drawing's folder). Its kind is another thing: active or passive. */
+export type ProfileRecords = "field" | "synthetic";
+
+/** A profile as the processing pages list it (GET /profiles), the field profiles first. */
+export interface ListedProfile {
+  name: string;
+  records: ProfileRecords;
+}
+
+/** A profile in a picker, the same on every page: a field profile by its name, a synthetic one
+ * marked so; one whose records are gone (null) by its name. */
+export function profileLabel(name: string, records: ProfileRecords | null): string {
+  return records === "synthetic" ? `${name} · synthetic` : name;
+}
+
 export interface Acquisition {
-  folder_path: string;
+  name: string; // its profile's
   files: string[];
   durations_s: number[];
   sampling_frequencies_hz: number[];
@@ -26,11 +62,6 @@ export interface Acquisition {
   trigger_times_s?: (number | null)[];
   kind: string; // "active" or "passive"
   modes: string[]; // the modes it can be processed in
-}
-
-// A profile's name: its folder's, in the input folder.
-export function profileName(acquisition: Acquisition): string {
-  return acquisition.folder_path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
 }
 
 export interface Windowing {

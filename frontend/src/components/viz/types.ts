@@ -1,6 +1,7 @@
 // What Visualization reads of a run (src/masw/io/quality): the runs, a run's card and line, each
 // stage's units along the line, and the selected unit's card.
 
+import type { ProfileRecords } from "../../api";
 import type { AnyPrior, Sampling } from "../layers";
 import type { VelocityType, WaveType } from "../modes";
 
@@ -26,7 +27,7 @@ export interface RunEntry {
 
 export interface ProfileRuns {
   profile: string;
-  records: boolean;
+  records: ProfileRecords | null; // null: they are gone
   runs: RunEntry[];
 }
 
@@ -59,7 +60,7 @@ export interface RunCard {
   mode: string | null;
   started_at: string | null;
   finished_at: string | null;
-  records: boolean;
+  records: ProfileRecords | null; // its profile's; null: they are gone
   settings: Setting[];
   stages: StageCount[];
   // Its units saved without their report (a run from before its units' reports), and the

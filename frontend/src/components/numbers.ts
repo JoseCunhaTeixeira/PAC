@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useState, type ChangeEvent } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ChangeEvent, type KeyboardEvent } from "react";
 
 // The numbers typed in a page's fields (kit's NumberInput and NumberField): typed freely, and
 // checked. A field left empty (that may not be) or beyond its bounds is wrong: it says why, and
@@ -95,7 +95,8 @@ export const written = (value: number) =>
 const same = (a: number, b: number) => a === b || (Number.isNaN(a) && Number.isNaN(b));
 
 /** A number field's state: its input's props, and its issue when it shows. The field may be
- * emptied and rewritten. A number within the bounds is taken as it is typed; emptied, the value
+ * emptied and rewritten. A number within the bounds is taken as it is typed (`takenOnLeave`:
+ * once the field is left or Enter pressed, Escape putting the value back); emptied, the value
  * is NaN; beyond a bound, the value stays and the number stays as typed, wrong. An issue shows
  * once the field is left, and as it is typed in a field entered wrong. */
 export function useNumberDraft({
@@ -108,6 +109,7 @@ export function useNumberDraft({
   optional,
   unit,
   whole = false,
+  takenOnLeave = false,
 }: {
   value: number;
   onChange: (value: number) => void;
@@ -122,6 +124,9 @@ export function useNumberDraft({
   unit?: string;
   /** A count (samples, steps, an order): a fraction is wrong. */
   whole?: boolean;
+  /** The number taken once the field is left or Enter pressed, not as it is typed: a change
+   * each value an edit of its own (a drawing's, undone in one step). */
+  takenOnLeave?: boolean;
 }) {
   // The text typed and the value it goes with: set aside once the value changes elsewhere.
   const [draft, setDraft] = useState<{ text: string; value: number } | null>(null);
@@ -144,11 +149,22 @@ export function useNumberDraft({
   }, [mark, id, wrong]);
 
   // A number typed beyond a bound that has moved since (the workers' when more windows are
-  // selected), within it now: taken.
-  const due = typed !== null && Number.isFinite(currentValue) && within(currentValue, bounds) && !same(currentValue, value);
+  // selected), within it now: taken (one taken on leave, once the field is left).
+  const due =
+    typed !== null &&
+    !(takenOnLeave && focused) &&
+    Number.isFinite(currentValue) &&
+    within(currentValue, bounds) &&
+    !same(currentValue, value);
   useEffect(() => {
     if (due) onChange(currentValue);
   });
+  // Taken on leave: the number typed, unless it is wrong (it then stays as typed).
+  const take = () => {
+    if (typed === null || issue !== null) return;
+    if (!same(currentValue, value)) onChange(currentValue);
+    setDraft(null);
+  };
 
   return {
     issue: shown,
@@ -162,10 +178,16 @@ export function useNumberDraft({
       "aria-invalid": shown ? true : undefined,
       onChange: (event: ChangeEvent<HTMLInputElement>) => {
         const text = event.target.value;
+        if (takenOnLeave) return setDraft({ text, value });
         const parsed = text === "" ? Number.NaN : Number(text);
         const taken = Number.isNaN(parsed) || within(parsed, bounds);
         if (taken) onChange(parsed);
         setDraft({ text, value: taken ? parsed : value });
+      },
+      onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+        if (!takenOnLeave) return;
+        if (event.key === "Enter") take();
+        else if (event.key === "Escape") setDraft(null);
       },
       onFocus: () => {
         setFocused(true);
@@ -174,6 +196,7 @@ export function useNumberDraft({
       onBlur: () => {
         setFocused(false);
         setFlagged(false);
+        if (takenOnLeave) return take();
         // A number beyond the bounds stays as typed; any other shows as the value.
         if (!(Number.isFinite(currentValue) && !within(currentValue, bounds))) setDraft(null);
       },

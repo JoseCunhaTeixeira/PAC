@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, type Acquisition, type Windowing } from "../api";
+import { API, type Acquisition, type ListedProfile, profileLabel, type Windowing } from "../api";
 import { type DispersionState, type FilteringState, type MutingState, type StackingState } from "../processing";
 import { bound } from "./numbers";
 import { GeometryPlot } from "./GeometryPlot";
@@ -44,14 +44,14 @@ export function ComputingPage({
   needsSources: boolean;
   Form: (props: FormProps) => ReactNode;
 }) {
-  const [folders, setFolders] = useState<string[]>([]);
+  const [profiles, setProfiles] = useState<ListedProfile[]>([]);
   // The profile, kept when the page is left.
   const [selected, setSelected] = useStoredState(`pac.computing.${mode}.profile`, "");
   const [running, setRunning] = useState(false); // the profile frozen while its job runs
   const [acquisition, setAcquisition] = useState<Acquisition | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loadingFolders, setLoadingFolders] = useState(true);
+  const [loadingProfiles, setLoadingProfiles] = useState(true);
 
   // Back on the page while its job runs: its profile, so that its run bar shows the job.
   useEffect(() => {
@@ -65,11 +65,11 @@ export function ComputingPage({
   }, [mode, setSelected]);
 
   useEffect(() => {
-    fetch(`${API}/input_folders`)
+    fetch(`${API}/profiles`)
       .then((res) => res.json())
-      .then((data: string[]) => setFolders(data))
+      .then((data: ListedProfile[]) => setProfiles(data))
       .catch((err) => setError(String(err)))
-      .finally(() => setLoadingFolders(false));
+      .finally(() => setLoadingProfiles(false));
   }, []);
 
   useEffect(() => {
@@ -114,21 +114,22 @@ export function ComputingPage({
           disabled={running}
         >
           <option value="">Choose a profile…</option>
-          {folders.map((name) => (
-            <option key={name} value={name}>
-              {name}
+          {profiles.map((profile) => (
+            <option key={profile.name} value={profile.name}>
+              {profileLabel(profile.name, profile.records)}
             </option>
           ))}
         </SelectField>
       }
     >
-      {!loadingFolders && folders.length === 0 && (
+      {!loadingProfiles && profiles.length === 0 && (
         <Callout tone="warn" title="No profile found">
-          Put each profile's records in its own folder of the input folder.
+          Put each field profile's records in its own folder of data/records, or make a synthetic
+          line in the <Link to="/modeling">Modeling app</Link>.
         </Callout>
       )}
       {error && <Callout tone="error" title="The profile could not be read">{error}</Callout>}
-      {!selected && folders.length > 0 && (
+      {!selected && profiles.length > 0 && (
         <Empty icon={<FolderIcon size={22} />} title="Choose a profile" />
       )}
       {loading && <p className="muted">Reading the profile…</p>}

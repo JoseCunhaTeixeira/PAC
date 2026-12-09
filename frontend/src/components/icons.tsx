@@ -484,3 +484,174 @@ export function MinusIcon({ size = 18 }: IconProps) {
     </svg>
   );
 }
+
+// The Draw page's drawing tools, on a 20 px square, their strokes as fine as the icons'
+// above at their size.
+const tool = { ...base, strokeWidth: 1.5 };
+
+/** Select and move: the pointer. */
+export function SelectIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M5 3v13l3.5-3.5L11 18l2-1-2.5-5.5H15z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** A point added to a curve. */
+export function AddPointIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M2 14c4-6 8-6 16-4" />
+      <circle cx="10" cy="10.4" r="2.4" fill="currentColor" />
+      <path d="M15 2v5M12.5 4.5h5" />
+    </svg>
+  );
+}
+
+/** A layer: its base drawn across, the next one under. */
+export function InterfaceIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M2 9c3-3 6 2 9-1s5-1 7 0" />
+      <path d="M2 14c3-2 7 1 10-1s4-1 6 0" opacity=".45" />
+    </svg>
+  );
+}
+
+/** A body: its outline, point by point. */
+export function OutlineIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M4 8l5-5 7 3-1 8-8 3z" />
+      {[
+        [4, 8],
+        [9, 3],
+        [16, 6],
+        [15, 14],
+        [7, 17],
+      ].map(([x, y]) => (
+        <circle key={x} cx={x} cy={y} r="1.6" fill="currentColor" stroke="none" />
+      ))}
+    </svg>
+  );
+}
+
+export function CircleIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <circle cx="10" cy="10" r="6.5" />
+    </svg>
+  );
+}
+
+export function EllipseIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <ellipse cx="10" cy="10" rx="8" ry="5" />
+    </svg>
+  );
+}
+
+export function RectangleIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <rect x="3" y="5" width="14" height="10" rx="0.5" />
+    </svg>
+  );
+}
+
+/** The ground's surface: its line over the ground. */
+export function SurfaceIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M2 12.5c2.5-6 5-7 8-3.5s5.5 3 8-1.5" />
+      <path d="M4.5 15.5v2M8.5 14.5v3M12.5 14v3.5M16.5 12.5v5" opacity=".45" />
+    </svg>
+  );
+}
+
+/** The water table: its dashed line and its ▽. */
+export function WaterTableIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M2 15h3.5M8.5 15h3M14.5 15H18" />
+      <path d="M5.5 4.5h9L10 12.5z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** The receivers: ▽ on the line. */
+export function ReceiversIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M1.5 15h17" />
+      <path d="M4 7h4l-2 6zM12 7h4l-2 6z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The shots: a ★ over the line. */
+export function ShotsIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M1.5 17h17" />
+      <path d="M10 2.5l1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Curves drawn smooth. */
+export function SmoothIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M2 14c4 0 4-8 8-8s4 8 8 8" />
+    </svg>
+  );
+}
+
+/** Curves drawn straight between their points. */
+export function StraightIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M2 14l5-8h6l5 8" />
+    </svg>
+  );
+}
+
+/** Points snapped to the grid's cells. */
+export function SnapIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      {[4, 10, 16].map((x) =>
+        [4, 10, 16].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.3" fill="currentColor" stroke="none" />),
+      )}
+      <path d="M4 16l6-6" />
+    </svg>
+  );
+}
+
+export function UndoIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M7 5L3 9l4 4M3 9h9a5 5 0 010 10h-2" />
+    </svg>
+  );
+}
+
+export function RedoIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M13 5l4 4-4 4M17 9H8a5 5 0 000 10h2" />
+    </svg>
+  );
+}
+
+/** The view fitted to the section. */
+export function FitIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
+      <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" />
+    </svg>
+  );
+}

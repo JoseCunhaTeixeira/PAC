@@ -1,0 +1,805 @@
+/* The Draw page (DrawPage.tsx), what PAC's kit does not give, on its theme: the
+   editor's tool rail, section, panel and problems, the regions' legend, the points' tables, the
+   line's file, the checks, the wavelet and the Par_file entries; the made line's records under
+   the run bar. The section's lines and symbols take PAC's palettes, which it sets (--axis,
+   --viz-ink, --viz-muted). */
+
+.modeling {
+  display: grid;
+  gap: 16px;
+}
+
+.modeling .note {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+  /* A path in it (where SPECFEM2D is found) breaks anywhere. */
+  overflow-wrap: anywhere;
+}
+
+/* A new drawing: its name and what it begins from. */
+
+.modeling .new-drawing {
+  max-width: 620px;
+}
+
+.modeling .new-drawing form {
+  display: grid;
+  gap: 16px;
+}
+
+.modeling .new-drawing form > button {
+  justify-self: start;
+}
+
+/* The editor: the tools down the left, the section, the panel on the right; the screen's height
+   but the page's head above it (its hero and its drawing's choice, 250 px) and the run bar under it
+   (130 px with its margins), which would cover the section's foot. */
+
+.modeling-editor {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) 380px;
+  gap: 14px;
+  height: max(520px, calc(100vh - 380px));
+}
+
+.modeling .tool-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.modeling .tool-rail button {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+.modeling .tool-rail button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.modeling .tool-rail button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.modeling .tool-rail button:disabled {
+  opacity: 0.4;
+}
+
+.modeling .tool-rail hr {
+  width: 24px;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* The stage: the section's card, the problems under it. */
+
+.modeling .stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.modeling .section-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px 12px;
+}
+
+.modeling .section-card .card-head {
+  margin-bottom: 6px;
+}
+
+.modeling .section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.modeling .section-plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modeling .section-plot svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  touch-action: none;
+  user-select: none;
+  font-family: inherit;
+}
+
+.modeling .section .picture {
+  image-rendering: pixelated;
+}
+
+.modeling .section .empty-ground {
+  fill: var(--surface-2);
+}
+
+.modeling .section .empty-hatch {
+  stroke: var(--border-strong);
+  stroke-width: 2;
+}
+
+.modeling .section .graticule {
+  stroke: rgb(255 255 255 / 0.28);
+  stroke-width: 1;
+}
+
+.modeling .section .frame {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-dasharray: 3 4;
+}
+
+.modeling .section .plot-frame {
+  fill: none;
+  stroke: var(--axis);
+}
+
+.modeling .section .tick-mark {
+  stroke: var(--axis);
+}
+
+.modeling .section .tick {
+  fill: var(--text-muted);
+  font-size: 12px;
+}
+
+.modeling .section .axis {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.modeling .section .colour-bar .key {
+  stroke: var(--axis);
+  stroke-width: 0.6;
+}
+
+/* The drawn lines: ink with a light halo over the ground's colours; the one in hand in the accent. */
+
+.modeling .section .curve polyline,
+.modeling .section .curve polygon {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.modeling .section .curve .halo {
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 4.5;
+}
+
+.modeling .section .curve .ink {
+  stroke: #1a1a1a;
+  stroke-width: 1.5;
+}
+
+.modeling .section .curve.chosen .ink {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+
+.modeling .section .handle {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+
+.modeling .section .handle.chosen,
+.modeling .section .handle.center {
+  fill: var(--accent);
+}
+
+.modeling .section .draft polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+
+.modeling .section .draft circle {
+  fill: var(--accent);
+}
+
+.modeling .section .draft-shape {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+
+.modeling .section .surface {
+  stroke: var(--viz-ink);
+  stroke-width: 1.4;
+}
+
+/* The surface drawn, in ink over the grid's colours (the cells above it empty); the water table
+   dashed blue, its ▽ on it at the left. The one in hand in the accent. */
+
+.modeling .section .curve.surface-curve .halo {
+  stroke: var(--surface);
+  stroke-opacity: 0.85;
+}
+
+.modeling .section .curve.surface-curve .ink {
+  stroke: var(--viz-ink);
+  stroke-width: 2;
+}
+
+.modeling .section .curve.water-table .ink {
+  stroke: var(--blue);
+  stroke-width: 2;
+  stroke-dasharray: 8 5;
+  stroke-linecap: butt;
+}
+
+.modeling .section .curve.surface-curve.chosen .ink,
+.modeling .section .curve.water-table.chosen .ink {
+  stroke: var(--accent);
+  stroke-width: 2.8;
+}
+
+.modeling .section .water-mark {
+  fill: var(--blue);
+  stroke: var(--surface);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.modeling .section .water-mark.chosen {
+  fill: var(--accent);
+}
+
+/* The chosen shot's domain, where SPECFEM2D meshes it: its outline dashed in ink, its absorbing
+   bands hatched (C-PML's) or, under Stacey's condition, its absorbing edges marked on the outline,
+   its half-space shaded below its top. It takes no click. */
+
+.modeling .section .domain {
+  pointer-events: none;
+}
+
+.modeling .section .domain .half-space {
+  fill: var(--viz-ink);
+  fill-opacity: 0.14;
+}
+
+.modeling .section .absorbing-ground {
+  fill: var(--surface);
+  fill-opacity: 0.3;
+}
+
+.modeling .section .absorbing-hatch {
+  stroke: var(--viz-ink);
+  stroke-opacity: 0.6;
+  stroke-width: 1.4;
+}
+
+.modeling .section .domain .outline {
+  fill: none;
+  stroke: var(--viz-ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 9 4;
+  stroke-linejoin: round;
+}
+
+.modeling .section .domain .outline.halo {
+  stroke: var(--surface);
+  stroke-opacity: 0.8;
+  stroke-width: 4;
+  stroke-dasharray: none;
+}
+
+.modeling .section .domain .absorbing-edges {
+  fill: none;
+  stroke: var(--viz-ink);
+  stroke-width: 6;
+  stroke-dasharray: 1.6 3;
+}
+
+/* The receivers and shots, as PAC's gathers mark them: receivers muted, the shot in blue. */
+
+.modeling .section .receiver {
+  fill: var(--viz-muted);
+}
+
+.modeling .section .receiver.chosen {
+  fill: var(--viz-ink);
+}
+
+.modeling .section .shot {
+  fill: var(--blue);
+}
+
+.modeling .section .shot.chosen {
+  stroke: var(--viz-ink);
+  stroke-width: 1.2;
+}
+
+.modeling .section .foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  padding-top: 6px;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.modeling .section .readout {
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.modeling .section .scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.modeling .section .scale button {
+  padding: 3px 9px;
+  font-size: var(--fs-caption);
+}
+
+.modeling .problems {
+  flex-shrink: 0;
+  max-height: 30%;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+}
+
+/* The panel: its tabs (the ground, the line, SPECFEM2D), each part a card, scrolled under them. */
+
+.modeling .side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.modeling .side-tabs {
+  display: grid;
+  flex-shrink: 0;
+}
+
+.modeling .side-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  /* The cards' shadows, kept inside the scroll. */
+  padding: 2px 4px 12px 2px;
+}
+
+.modeling .inspector {
+  display: grid;
+  gap: 12px;
+}
+
+.modeling .side-body .card {
+  padding: 14px 16px;
+}
+
+.modeling .side-body .card + .card {
+  margin-top: 0;
+}
+
+.modeling .side-body .card-head {
+  margin-bottom: 12px;
+}
+
+.modeling .side-body .card-head:last-child {
+  margin-bottom: 0;
+}
+
+.modeling .side-body .fields {
+  gap: 12px;
+}
+
+/* A choice of a few in the panel's columns: its options shrink, their words on two lines. */
+.modeling .side-body .segmented {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.modeling .side-body .segmented button {
+  white-space: normal;
+  text-align: center;
+}
+
+/* What spans a part's columns: a choice of several, a switch, a note, an action, a table. */
+.modeling .fields > .chip,
+.modeling .fields > .note,
+.modeling .fields > button,
+.modeling .fields > details,
+.modeling .fields > .callout,
+.modeling .fields > .field-error,
+.modeling .fields > .field:has(> .segmented),
+.modeling .fields > .points,
+.modeling .fields > .wavelet,
+.modeling .fields > .wavelet-file,
+.modeling .fields > .par-file,
+.modeling .fields > .par-draft {
+  grid-column: 1 / -1;
+}
+
+.modeling .fields > .chip,
+.modeling .fields > button {
+  justify-self: start;
+}
+
+.modeling .side-body .card > button,
+.modeling .side-body .card > .note,
+.modeling .side-body .card > .callout {
+  margin-top: 12px;
+}
+
+.modeling .side-body .card > .card-head + button,
+.modeling .side-body .card > .card-head + .note {
+  margin-top: 0;
+}
+
+.modeling .inspector > button.danger {
+  justify-self: start;
+}
+
+.modeling .side-body .callout ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* The regions, a stratigraphic column: their colours down the left, the top one first. */
+
+.modeling .legend ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.modeling .legend li {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.modeling .legend li:first-child {
+  border-top: 0;
+}
+
+.modeling .legend li.chosen {
+  background: var(--accent-soft);
+}
+
+.modeling .legend li.chosen::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 3px;
+  background: var(--accent);
+}
+
+.modeling .legend .region-row {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto minmax(46px, auto);
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font-weight: 500;
+  text-align: left;
+}
+
+.modeling .legend .region-row:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.modeling .legend li.chosen .region-row:hover {
+  background: transparent;
+}
+
+.modeling .legend .swatch {
+  align-self: stretch;
+  border-right: 1px solid var(--border-strong);
+}
+
+/* A soil's swatch: hatched, its Vs varying with depth. */
+.modeling .legend .swatch.soil {
+  background: repeating-linear-gradient(135deg, var(--border-strong) 0 2px, transparent 2px 6px);
+}
+
+.modeling .legend .name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.modeling .legend .kind {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.modeling .legend .vs {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.modeling .legend .order {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+
+.modeling .legend .order button {
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.modeling .legend .order button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.modeling .legend .order button:disabled {
+  background: none;
+  opacity: 0.35;
+}
+
+.modeling .legend .empty {
+  padding: 24px 16px;
+}
+
+/* A region's points, the line's receivers and shots: rows of numbers. */
+
+.modeling table.points {
+  width: 100%;
+  margin: 0;
+}
+
+.modeling table.points th,
+.modeling table.points td {
+  padding: 3px 6px 3px 0;
+  border-bottom: 0;
+}
+
+.modeling table.points thead th {
+  padding-bottom: 4px;
+}
+
+.modeling table.points tbody th {
+  width: 28px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.modeling table.points td:last-child {
+  width: 34px;
+  padding-right: 0;
+}
+
+.modeling table.points input[type="number"] {
+  width: 100%;
+  min-width: 64px;
+  padding: 5px 8px;
+}
+
+.modeling table.points tr.chosen input {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.modeling .positions .places {
+  margin-top: 10px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.modeling .positions .field-error {
+  margin-top: 6px;
+}
+
+/* The line's file: every setting, edited whole. */
+
+.modeling .line-file[open] {
+  display: grid;
+  gap: 10px;
+}
+
+.modeling .line-file textarea {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.modeling .line-file > button {
+  justify-self: start;
+}
+
+/* The checks: each a mark, its name and what it found. */
+
+.modeling .checks {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.modeling .checks li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  font-size: var(--fs-small);
+}
+
+.modeling .checks li div {
+  display: grid;
+  gap: 1px;
+}
+
+.modeling .checks li span:not(.check-mark) {
+  color: var(--text-muted);
+}
+
+.modeling .check-mark {
+  padding-top: 2px;
+}
+
+.modeling .checks li.holds .check-mark,
+.modeling .checks li.holds strong {
+  color: var(--ok);
+}
+
+.modeling .checks li.fails .check-mark,
+.modeling .checks li.fails strong {
+  color: var(--bad);
+}
+
+/* The source's wavelet: in time, its spectrum, its band shaded; a file's given beside it. */
+
+.modeling .wavelet-file {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.modeling .wavelet {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.modeling .wavelet figcaption {
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+/* The other Par_file entries: a row each (its name, its value, removed), and a new one's. */
+
+.modeling .par-file {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.modeling .par-file li,
+.modeling .par-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+/* The made line: its records, as Visualization shows a profile's. */
+
+.modeling .made-line > h2 {
+  margin: 8px 0 12px;
+  font-size: var(--fs-h2);
+  font-weight: 650;
+}
+
+/* Narrow screens: the tools along the top, the panel under the section. */
+
+@media (max-width: 1100px) {
+  .modeling-editor {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .modeling .tool-rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 4px 8px;
+  }
+
+  .modeling .tool-rail hr {
+    width: 1px;
+    height: 24px;
+    margin: 0 6px;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+
+  .modeling .stage {
+    height: 64vh;
+    min-height: 420px;
+  }
+
+  .modeling .side-body {
+    overflow-y: visible;
+  }
+
+  .modeling .section .readout {
+    display: none;
+  }
+
+  .modeling .section .foot {
+    justify-content: flex-end;
+  }
+}

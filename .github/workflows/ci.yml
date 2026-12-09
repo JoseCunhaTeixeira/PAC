@@ -43,3 +43,15 @@ jobs:
         run: npm run build
       - name: Tests
         run: npm test
+      # The end-to-end tests serve PAC's backend (e2e/specfem2d's stand-ins for SPECFEM2D).
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: "0.10.9"
+          enable-cache: true
+      - name: Install the backend
+        working-directory: .
+        run: uv sync --locked
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: End-to-end tests
+        run: npm run e2e

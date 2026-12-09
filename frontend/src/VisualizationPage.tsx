@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { API, type Acquisition } from "./api";
+import { API } from "./api";
 import { DispersionPanel } from "./components/viz/DispersionPanel";
 import { InversionPanel } from "./components/viz/InversionPanel";
 import { MeasureProvider } from "./components/viz/Measure";
 import { neighbours, useArrowKeys } from "./components/viz/cells";
 import { PetroPanel } from "./components/viz/PetroPanel";
 import { ProfilePlot } from "./components/viz/ProfilePlot";
-import { Gather, RecordsPanel } from "./components/viz/RecordsPanel";
+import { RecordsOnly, RecordsPanel } from "./components/viz/RecordsPanel";
 import { RECORDS_ONLY, RunPicker } from "./components/viz/RunPicker";
 import { RunSummary } from "./components/viz/RunSummary";
-import { StageHead, StepArrows } from "./components/viz/panel";
+import { StageHead } from "./components/viz/panel";
 import { Steady } from "./components/viz/Steady";
 import type {
   Overview,
@@ -26,8 +26,8 @@ import type {
 import { Empty, ErrorBox, Skeleton } from "./components/viz/ui";
 import { useJson } from "./components/viz/useJson";
 import { readStored, writeStored } from "./components/stored";
-import { EyeIcon, PulseIcon } from "./components/icons";
-import { Page, SelectField, Stat } from "./components/kit";
+import { EyeIcon } from "./components/icons";
+import { Page } from "./components/kit";
 import { xmidOf } from "./components/viz/format";
 import { lineExtent } from "./components/viz/line";
 import { vizPalette } from "./components/viz/palette";
@@ -53,58 +53,6 @@ const PART_STATES: PartState[] = ["pass", "note", "fail", "hand", "none"];
 const at = (folder: string) => encodeURIComponent(folder);
 // Where the page was: its address's query, for this tab.
 const VIEW_KEY = "pac.visualization.view";
-
-function RecordsOnly({
-  profile,
-  file,
-  onFile,
-}: {
-  profile: string;
-  /** The record shown, the profile's first when none or another's. */
-  file: string | null;
-  onFile: (file: string) => void;
-}) {
-  const acquisition = useJson<Acquisition>(
-    `${API}/acquisitions/${at(profile)}`,
-  );
-  const files = acquisition.data?.files ?? [];
-  const index = file ? Math.max(0, files.indexOf(file)) : 0;
-  const step = (offset: number) => {
-    const next = files[index + offset];
-    return next ? { key: next, name: next } : null;
-  };
-  useArrowKeys((direction) => {
-    const next = step(direction);
-    if (next) onFile(next.key);
-  });
-  if (acquisition.error) return <ErrorBox message={acquisition.error} />;
-  if (!acquisition.data) return <Skeleton height={200} />;
-  if (files.length === 0)
-    return <Empty>The profile's folder holds no record.</Empty>;
-  const shown = files[index];
-  return (
-    <section className="viz-card">
-      {/* As the computing pages count them, the record shown chosen beside, or stepped to. */}
-      <div className="viz-records-head">
-        <Stat label="Records" value={files.length} />
-        <SelectField
-          label="Record"
-          value={shown}
-          onChange={onFile}
-          icon={<PulseIcon size={15} />}
-        >
-          {files.map((one) => (
-            <option key={one} value={one}>
-              {one}
-            </option>
-          ))}
-        </SelectField>
-        <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
-      </div>
-      <Gather profile={profile} file={shown} />
-    </section>
-  );
-}
 
 // The selected window's shots in the legend, by how it uses them: only the uses it has, and
 // not those it leaves out by the geometry (inside it, out of its reach: grey, said on hover).
@@ -386,7 +334,8 @@ export default function VisualizationPage() {
         {!runs.data && !runs.error && <Skeleton height={160} />}
         {runs.data && profiles.length === 0 && (
           <Empty>
-            No profile in the input folder and no run in the output folder yet.
+            No profile and no run yet: a field profile's records in data/records, or a
+            synthetic line made in the Modeling app.
           </Empty>
         )}
         {runs.data && folder === RECORDS_ONLY && profile && (
@@ -448,7 +397,7 @@ export default function VisualizationPage() {
                     stacking={records ? (recordCard.shown?.windows ?? null) : null}
                     onSelect={select}
                     onShot={
-                      run.records
+                      run.records !== null
                         ? (name) => update({ tab: "records", rec: name })
                         : undefined
                     }

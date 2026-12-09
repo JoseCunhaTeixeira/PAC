@@ -19,8 +19,8 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { WaveType } from "./modes";
 
-/** A mode's picked phase velocities against the modelled along the line, of one wave: picked,
- * modelled and their residual (a fraction of the modelled) by position and frequency, and by
+/** A mode's picked phase velocities against the modeled along the line, of one wave: picked,
+ * modeled and their residual (a fraction of the modeled) by position and frequency, and by
  * position and wavelength (sigpipe's ComparisonGrids). */
 export interface ComparisonGrids {
   wave_type: WaveType;
@@ -171,7 +171,7 @@ export function PseudoSectionComparisonCanvas({
     } else if (hoverPos.y >= top2 && hoverPos.y <= top2 + PLOT_H) {
       top = top2;
       grid = predicted;
-      label = `Modelled ${velocityLabel.toLowerCase()}`;
+      label = `Modeled ${velocityLabel.toLowerCase()}`;
     } else if (hoverPos.y >= top3 && hoverPos.y <= top3 + PLOT_H) {
       top = top3;
       grid = residual;
@@ -394,7 +394,7 @@ export function PseudoSectionComparisonCanvas({
     const top3 = top2 + PLOT_H + PANEL_GAP;
 
     drawPanel(ctx, top1, observed, minVelocityMPerS, maxVelocityMPerS, cividis, `Picked ${velocityLabel.toLowerCase()}`, 1, 0);
-    drawPanel(ctx, top2, predicted, minVelocityMPerS, maxVelocityMPerS, cividis, `Modelled ${velocityLabel.toLowerCase()}`, 1, 0);
+    drawPanel(ctx, top2, predicted, minVelocityMPerS, maxVelocityMPerS, cividis, `Modeled ${velocityLabel.toLowerCase()}`, 1, 0);
     drawPanel(ctx, top3, residual, -residualLimit, residualLimit, bwr, "Residual (%)", 100, 1);
 
     ctx.fillStyle = palette.title;

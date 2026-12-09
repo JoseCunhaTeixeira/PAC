@@ -33,9 +33,10 @@ export function holdInPlace(element: Element) {
   frame = requestAnimationFrame(step);
 }
 
-/** Every press on the page holds what it pressed in place; one on the scrollbar (the document
- * itself) lets go, an element marked `data-moves-page` scrolls on purpose, and a popup (a dialog
- * over the page) leaves the page behind it as it is. */
+/** Every press on the page holds what it pressed in place, a part of a drawing (an svg's, which
+ * the press may drag) the drawing; one on the scrollbar (the document itself) lets go, an element
+ * marked `data-moves-page` scrolls on purpose, and a popup (a dialog over the page) leaves the
+ * page behind it as it is. */
 export function useStayPut() {
   useEffect(() => {
     function down(event: PointerEvent) {
@@ -45,7 +46,7 @@ export function useStayPut() {
         return;
       }
       if (target.closest("[data-moves-page], dialog")) return;
-      holdInPlace(target);
+      holdInPlace(target.closest("svg") ?? target);
     }
     function key(event: KeyboardEvent) {
       if (SCROLL_KEYS.has(event.key)) release();

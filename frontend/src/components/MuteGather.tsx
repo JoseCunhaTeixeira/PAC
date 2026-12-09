@@ -25,7 +25,7 @@ export function MuteGather({
   file?: string;
   norm?: "trace" | "global";
 }) {
-  const folder = acquisition.folder_path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  const profile = acquisition.name;
 
   const [internalFile, setInternalFile] = useState(acquisition.files[0] ?? "");
   const file = fileProp ?? internalFile;
@@ -45,7 +45,7 @@ export function MuteGather({
   useEffect(() => {
     if (!file) return;
     Promise.resolve().then(() => setError(null));
-    fetch(`${API}/gather/${encodeURIComponent(folder)}/${encodeURIComponent(file)}?norm=${norm}`)
+    fetch(`${API}/gather/${encodeURIComponent(profile)}/${encodeURIComponent(file)}?norm=${norm}`)
       .then(async (res) => {
         if (!res.ok) {
           const body = await res.json().catch(() => null);
@@ -55,7 +55,7 @@ export function MuteGather({
       })
       .then((gather: GatherData) => setData(gather))
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
-  }, [file, folder, norm]);
+  }, [file, profile, norm]);
 
   const index = acquisition.files.indexOf(file);
 

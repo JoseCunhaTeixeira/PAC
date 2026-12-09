@@ -3,7 +3,8 @@ import { API } from "../api";
 import type { Job } from "./RunPanel";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
-// mode) and the assistant's conversations still answering, with the answers each has given.
+// mode, a line's making on the Draw page) and the assistant's conversations still
+// answering, with the answers each has given.
 // Asked every few seconds.
 
 /** A conversation of the assistant, and its answers so far. */
@@ -17,6 +18,7 @@ export interface Running {
   processing: ReadonlySet<string>; // the modes a processing job runs in
   inversion: boolean;
   petro: boolean;
+  modeling: boolean;
   assistant: boolean;
   conversations: readonly Conversation[] | null; // null until first heard of
 }
@@ -25,6 +27,7 @@ const NOTHING: Running = {
   processing: new Set(),
   inversion: false,
   petro: false,
+  modeling: false,
   assistant: false,
   conversations: null,
 };
@@ -43,6 +46,7 @@ async function running(): Promise<Running> {
     processing: new Set(live.filter((job) => job.kind === "processing").map((job) => job.mode ?? "")),
     inversion: live.some((job) => job.kind === "inversion"),
     petro: live.some((job) => job.kind === "petro_inversion"),
+    modeling: live.some((job) => job.kind === "modeling"),
     assistant: sessions?.some((one) => one.busy) ?? false,
     conversations: sessions,
   };
@@ -80,6 +84,8 @@ export function runsAt(to: string, now: Running): boolean {
       return now.inversion;
     case "/petro_inversion":
       return now.petro;
+    case "/modeling":
+      return now.modeling;
     case "/assistant":
       return now.assistant;
     default:

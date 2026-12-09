@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
-import { API } from "../../api";
-import { PlotBox, Segmented } from "../kit";
+import { API, type Acquisition } from "../../api";
+import { PulseIcon } from "../icons";
+import { PlotBox, Segmented, SelectField, Stat } from "../kit";
 import { SpectrumCanvas, type TraceSpectra } from "../SpectrumCanvas";
 import type { Range } from "../useZoom";
+import { useArrowKeys } from "./cells";
 import { LineGather, type GatherData } from "./LineGather";
 import { MeasureCallout } from "./Measure";
-import { UnitCard } from "./panel";
+import { StepArrows, UnitCard } from "./panel";
 import type { Overview, RecordCard } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
-import { Empty, PlotHead, SavedFigures, Skeleton } from "./ui";
+import { Empty, ErrorBox, PlotHead, SavedFigures, Skeleton } from "./ui";
 import { useJson, useShownUnit } from "./useJson";
 
 // The records: the selected record's card (its signal against its limits, the windows that stack
@@ -158,7 +160,7 @@ export function Normalization({
 /** A profile's record as recorded, along the line (a profile no run has processed yet), and
  * under it its spectrum, each trace's, at its receiver, each zoomed on its own: as a run's
  * record. */
-export function Gather({ profile, file }: { profile: string; file: string }) {
+function Gather({ profile, file }: { profile: string; file: string }) {
   const [norm, setNorm] = useState<"trace" | "global">("trace");
   const [gain, setGain] = useState(1);
   // The zoom along the line, back to the whole record with another shot.
@@ -279,5 +281,52 @@ export function RecordsPanel({
         </UnitCard>
       </div>
     </>
+  );
+}
+
+/** A profile's records, one shown as recorded with its spectrum (Gather), chosen or stepped to (←
+ * and →, as Visualization steps its units): Visualization's profile no run has processed yet,
+ * the Draw page's made line. */
+export function RecordsOnly({
+  profile,
+  file,
+  onFile,
+}: {
+  profile: string;
+  /** The record shown, the profile's first when none or another's. */
+  file: string | null;
+  onFile: (file: string) => void;
+}) {
+  const acquisition = useJson<Acquisition>(`${API}/acquisitions/${encodeURIComponent(profile)}`);
+  const files = acquisition.data?.files ?? [];
+  const index = file ? Math.max(0, files.indexOf(file)) : 0;
+  const step = (offset: number) => {
+    const next = files[index + offset];
+    return next ? { key: next, name: next } : null;
+  };
+  useArrowKeys((direction) => {
+    const next = step(direction);
+    if (next) onFile(next.key);
+  });
+  if (acquisition.error) return <ErrorBox message={acquisition.error} />;
+  if (!acquisition.data) return <Skeleton height={200} />;
+  if (files.length === 0) return <Empty>The profile's folder holds no record.</Empty>;
+  const shown = files[index];
+  return (
+    <section className="viz-card">
+      {/* As the computing pages count them, the record shown chosen beside, or stepped to. */}
+      <div className="viz-records-head">
+        <Stat label="Records" value={files.length} />
+        <SelectField label="Record" value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
+          {files.map((one) => (
+            <option key={one} value={one}>
+              {one}
+            </option>
+          ))}
+        </SelectField>
+        <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
+      </div>
+      <Gather profile={profile} file={shown} />
+    </section>
   );
 }

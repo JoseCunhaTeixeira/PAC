@@ -12,7 +12,9 @@ import {
   OutcropIcon,
   PassiveActiveIcon,
   PassiveIcon,
+  PulseIcon,
   SparklesIcon,
+  StrataIcon,
 } from "./components/icons";
 import fieldIllustration from "./assets/logo.png";
 import partners from "./assets/logo2.png";
@@ -29,7 +31,13 @@ interface Way {
   text: string;
 }
 
-// The workflow; its first and third steps come in several kinds, listed under it.
+// PAC's two apps, the sidebar's switch picking one: this one, Processing, and Modeling.
+const APPS: Way[] = [
+  { to: "/active", icon: <PulseIcon size={20} />, title: "Processing", text: "Records to shear-wave velocity, field or synthetic" },
+  { to: "/modeling", icon: <StrataIcon size={20} />, title: "Modeling", text: "A synthetic line drawn, its records made by SPECFEM2D" },
+];
+
+// The workflow, Processing's; its first and third steps come in several kinds, listed under it.
 const STEPS: Way[] = [
   { to: "/active", icon: <ActiveIcon />, title: "Compute", text: "Records to dispersion images" },
   { to: "/dispersion_picking", icon: <CrosshairIcon />, title: "Pick", text: "Dispersion images to curves" },
@@ -50,7 +58,7 @@ const INVERT: Way[] = [
 
 const TOOLS = [
   { name: "PACo", role: "The AI agent and its quality checks", href: "https://github.com/JoseCunhaTeixeira/PACo" },
-  { name: "sigpipe", role: "Processing, dispersion, forward modelling, inversion, Silex", href: "https://github.com/JoseCunhaTeixeira/sigpipe" },
+  { name: "sigpipe", role: "Processing, dispersion, forward modeling, inversion, Silex", href: "https://github.com/JoseCunhaTeixeira/sigpipe" },
 ];
 
 function Ways({ title, ways }: { title: string; ways: Way[] }) {
@@ -103,6 +111,8 @@ export default function HomePage() {
           <HeroArt />
         </div>
       </section>
+
+      <Ways title="Two apps" ways={APPS} />
 
       <section className="home-section">
         <h2 className="home-title">The workflow</h2>

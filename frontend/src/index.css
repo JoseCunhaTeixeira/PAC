@@ -467,7 +467,9 @@ th {
   color: var(--text-faint);
 }
 
-.theme-switch {
+/* The theme's switch, and the apps' atop the sidebar (App.tsx), made alike. */
+.theme-switch,
+.app-switch {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
@@ -476,7 +478,8 @@ th {
   border: 1px solid var(--border);
 }
 
-.theme-switch button {
+.theme-switch button,
+.app-switch button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -490,15 +493,44 @@ th {
   border: none;
 }
 
-.theme-switch button:hover {
+.theme-switch button:hover,
+.app-switch button:hover {
   background: transparent;
   color: var(--text);
 }
 
-.theme-switch button.active {
+.theme-switch button.active,
+.app-switch button.active {
   background: var(--surface);
   color: var(--accent-fg);
   box-shadow: var(--shadow-sm);
+}
+
+/* The apps' switch: the sidebar's width, its two apps side by side, named; the other app's work
+   running (or the assistant's new answer) marked at its segment's corner. */
+.app-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 14px;
+}
+
+.app-switch button {
+  position: relative;
+  width: auto;
+  height: 30px;
+  gap: 7px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.app-switch .sidebar-running,
+.app-switch .sidebar-news {
+  position: absolute;
+  top: 3px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  margin: 0;
 }
 
 @media (max-width: 900px) {
@@ -508,9 +540,15 @@ th {
 
   .sidebar-brand div,
   .sidebar-link span,
+  .app-switch span,
   .sidebar-group-label,
   .sidebar-footer > span {
     display: none;
+  }
+
+  .app-switch {
+    grid-template-columns: 1fr;
+    border-radius: 16px;
   }
 
   .sidebar-link {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Routes, Route, NavLink, Link, useLocation } from "react-router-dom";
+import { Routes, Route, NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import HomePage from "./HomePage";
 import ActiveComputingPage from "./ActiveComputingPage";
 import PassiveComputingPage from "./PassiveComputingPage";
@@ -9,9 +9,12 @@ import InversionPage from "./InversionPage";
 import PetroInversionPage from "./PetroInversionPage";
 import VisualizationPage from "./VisualizationPage";
 import ChatPage from "./ChatPage";
+import DrawPage from "./modeling/DrawPage";
 import AssistantSettingsPopup from "./AssistantSettings";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { appOf, type AppName, pageToOpen } from "./components/apps";
 import { useStayPut } from "./components/stayPut";
+import { useStoredState } from "./components/stored";
 import { TipLayer } from "./components/TipLayer";
 import { runsAt, useRunning } from "./components/running";
 import { useAssistantNews } from "./components/assistantNews";
@@ -27,7 +30,9 @@ import {
   OutcropIcon,
   PassiveActiveIcon,
   PassiveIcon,
+  PulseIcon,
   SparklesIcon,
+  StrataIcon,
   SunIcon,
 } from "./components/icons";
 // PAC's version in the sidebar: the frontend's own, kept in step with pyproject.toml.
@@ -41,35 +46,63 @@ interface NavItem {
   icon: ReactNode;
 }
 
-// The sidebar: home, the AI assistant who can do it all (its settings in a popup, from its page),
-// then the workflow's order: records to images, images to curves and models, what came out.
-const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
-  { label: null, items: [{ to: "/", label: "Home", icon: <HomeIcon /> }] },
+interface NavGroup {
+  label: string | null;
+  items: NavItem[];
+}
+
+// Each app's sidebar (components/apps.ts). Processing's: home, the AI assistant who can do it all
+// (its settings in a popup, from its page), then the workflow's order: records to images, images
+// to curves and models, what came out. Modeling's: a synthetic line drawn and made.
+const NAV: Record<AppName, NavGroup[]> = {
+  processing: [
+    { label: null, items: [{ to: "/", label: "Home", icon: <HomeIcon /> }] },
+    {
+      label: "Automate",
+      items: [{ to: "/assistant", label: "AI agent", icon: <SparklesIcon /> }],
+    },
+    {
+      label: "Compute",
+      items: [
+        { to: "/active", label: "Active", icon: <ActiveIcon /> },
+        { to: "/passive", label: "Passive", icon: <PassiveIcon /> },
+        { to: "/passive-active", label: "Passive-active", icon: <PassiveActiveIcon /> },
+      ],
+    },
+    {
+      label: "Analyse",
+      items: [
+        { to: "/dispersion_picking", label: "Dispersion picking", icon: <CrosshairIcon /> },
+        { to: "/seismic_inversion", label: "Seismic inversion", icon: <DepthIcon /> },
+        { to: "/petro_inversion", label: "Petrophysical inversion", icon: <OutcropIcon /> },
+      ],
+    },
+    {
+      label: "Review",
+      items: [{ to: "/visualization", label: "Visualization", icon: <EyeIcon /> }],
+    },
+  ],
+  modeling: [{ label: null, items: [{ to: "/modeling", label: "Draw", icon: <StrataIcon /> }] }],
+};
+
+// The switch's two apps, as the theme's switch shows its two looks; its hover says what each does.
+const APPS: { app: AppName; label: string; tip: string; icon: ReactNode }[] = [
   {
-    label: "Automate",
-    items: [{ to: "/assistant", label: "AI agent", icon: <SparklesIcon /> }],
+    app: "processing",
+    label: "Processing",
+    tip: "Processing\nRecords to shear-wave velocity, a field profile's or a synthetic one's",
+    icon: <PulseIcon size={15} />,
   },
   {
-    label: "Compute",
-    items: [
-      { to: "/active", label: "Active", icon: <ActiveIcon /> },
-      { to: "/passive", label: "Passive", icon: <PassiveIcon /> },
-      { to: "/passive-active", label: "Passive-active", icon: <PassiveActiveIcon /> },
-    ],
-  },
-  {
-    label: "Analyse",
-    items: [
-      { to: "/dispersion_picking", label: "Dispersion picking", icon: <CrosshairIcon /> },
-      { to: "/seismic_inversion", label: "Seismic inversion", icon: <DepthIcon /> },
-      { to: "/petro_inversion", label: "Petrophysical inversion", icon: <OutcropIcon /> },
-    ],
-  },
-  {
-    label: "Review",
-    items: [{ to: "/visualization", label: "Visualization", icon: <EyeIcon /> }],
+    app: "modeling",
+    label: "Modeling",
+    tip: "Modeling\nA synthetic line drawn, its records made by SPECFEM2D",
+    icon: <StrataIcon size={15} />,
   },
 ];
+
+// Each app's last page, which the switch opens.
+const LAST_PAGES_KEY = "pac.apps.last_pages";
 
 // The assistant's news on its menu row: a new answer.
 function NewsMark() {
@@ -78,6 +111,12 @@ function NewsMark() {
 
 export default function App() {
   const location = useLocation();
+  const navigate = useNavigate();
+  // The app the route belongs to, its page kept as its last for the switch to open again.
+  const app = appOf(location.pathname);
+  const page = location.pathname + location.search;
+  const [lastPages, setLastPages] = useStoredState<Partial<Record<AppName, string>>>(LAST_PAGES_KEY, {});
+  if (lastPages[app] !== page) setLastPages({ ...lastPages, [app]: page });
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
   // What runs, beside each page in the menu.
   const running = useRunning();
@@ -89,6 +128,11 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saves, setSaves] = useState(0);
   const popup = useMemo(() => ({ open: () => setSettingsOpen(true), saved: saves }), [saves]);
+  // What a page's menu row says beside it: work running there, or the assistant's new answer.
+  function marksOf(to: string) {
+    const runs = runsAt(to, running);
+    return { runs, told: to === "/assistant" && !runs && news };
+  }
 
   useEffect(() => {
     applyTheme(theme);
@@ -109,19 +153,45 @@ export default function App() {
             </div>
           </Link>
 
+          <div className="app-switch" role="group" aria-label="App">
+            {APPS.map((one) => {
+              // The other app's rows, hidden: their marks on its segment.
+              const hidden = one.app === app ? [] : NAV[one.app].flatMap((group) => group.items.map((item) => marksOf(item.to)));
+              const runs = hidden.some((marks) => marks.runs);
+              const told = !runs && hidden.some((marks) => marks.told);
+              return (
+                <button
+                  key={one.app}
+                  type="button"
+                  aria-label={one.label}
+                  data-tip={one.tip}
+                  aria-pressed={app === one.app}
+                  className={app === one.app ? "active" : ""}
+                  onClick={() => {
+                    if (one.app !== app) navigate(pageToOpen(one.app, lastPages[one.app]));
+                  }}
+                >
+                  {one.icon}
+                  <span>{one.label}</span>
+                  {runs && <i className="sidebar-running" aria-label="Running" data-tip="Running" />}
+                  {told && <NewsMark />}
+                </button>
+              );
+            })}
+          </div>
+
           <nav className="sidebar-nav">
-            {NAV_GROUPS.map((group) => {
+            {NAV[app].map((group) => {
               return (
                 <div key={group.label ?? "top"} className="sidebar-group">
                   {group.label && <div className="sidebar-group-label">{group.label}</div>}
                   {group.items.map((item) => {
-                    const runs = runsAt(item.to, running);
-                    const told = item.to === "/assistant" && !runs && news;
+                    const { runs, told } = marksOf(item.to);
                     return (
                       <NavLink
                         key={item.to}
                         to={item.to}
-                        end={item.to === "/" || item.to === "/assistant"}
+                        end={item.to === "/" || item.to === "/assistant" || item.to === "/modeling"}
                         title={item.label}
                         className={({ isActive }) =>
                           "sidebar-link" + (isActive ? " active" : "") + (told ? " news" : "")
@@ -183,6 +253,7 @@ export default function App() {
             <Route path="/petro_inversion" element={<PetroInversionPage />} />
             <Route path="/visualization" element={<VisualizationPage />} />
             <Route path="/assistant" element={<ChatPage />} />
+            <Route path="/modeling" element={<DrawPage />} />
           </Routes>
           </ErrorBoundary>
         </main>

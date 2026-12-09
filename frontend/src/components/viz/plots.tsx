@@ -205,12 +205,12 @@ export type CurveAxis = "frequency" | "wavelength";
 export function CurveFitPlot({
   curve,
   axis,
-  modelled,
+  modeled,
   aside,
 }: {
   curve: FitCurve;
   axis: CurveAxis;
-  modelled: string;
+  modeled: string;
   /** On the title's line, at the right: the axis's switch. */
   aside?: ReactNode;
 }) {
@@ -228,7 +228,7 @@ export function CurveFitPlot({
     line: false,
   };
   const predicted: PlotSeries = {
-    label: modelled,
+    label: modeled,
     color: palette.status.fail,
     points: curve.predicted_frequencies_hz.map((frequencyHz, i) => [
       along(frequencyHz, curve.predicted_velocities_m_per_s[i]),
@@ -246,7 +246,7 @@ export function CurveFitPlot({
   const areas: PlotArea[] = order.length
     ? [
         {
-          color: palette.modelledSoft,
+          color: palette.modeledSoft,
           polygon: [
             ...order.map((i): [number, number] => [along(spreadFrequenciesHz[i], highVelocitiesMPerS[i]), highVelocitiesMPerS[i]]),
             ...[...order].reverse().map((i): [number, number] => [along(spreadFrequenciesHz[i], lowVelocitiesMPerS[i]), lowVelocitiesMPerS[i]]),
@@ -257,7 +257,7 @@ export function CurveFitPlot({
   return (
     <PlotBox>
       <div>
-        <PlotHead title="Picked and modelled curve">{aside}</PlotHead>
+        <PlotHead title="Picked and modeled curve">{aside}</PlotHead>
         <LinePlot
           series={[observed, predicted]}
           areas={areas}
@@ -274,11 +274,11 @@ export function CurveFitPlot({
           <div className="viz-legend-inline">
             <span style={{ color: palette.status.fail }}>
               <i className="dashed" />
-              {modelled}
+              {modeled}
             </span>
             {areas.length > 0 && (
               <span>
-                <i className="area" style={{ background: palette.modelledSoft }} />
+                <i className="area" style={{ background: palette.modeledSoft }} />
                 10–90 % of the models
               </span>
             )}

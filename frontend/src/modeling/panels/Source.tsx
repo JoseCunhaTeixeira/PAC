@@ -1,0 +1,273 @@
+// The line's source: its wavelet (the function each shot sends and its parameters, or a file of
+// its samples kept in the drawing's folder), plotted as the server samples it: in time and its
+// amplitude spectrum.
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Callout, FieldError, NumberField, SelectField } from "../../components/kit";
+import type { Bounds } from "../../components/numbers";
+import { vizPalette } from "../../components/viz/palette";
+import { num } from "../../components/viz/format";
+import { LinePlot } from "../../components/viz/LinePlot";
+import { useTheme } from "../../theme";
+import { api, refusedAt, said } from "../api";
+import { WAVELETS } from "../edit";
+import type { Source, Wavelet, WaveletKind, WaveletPlot } from "../model";
+import { Group } from "./Group";
+
+type FileWavelet = Extract<Wavelet, { kind: "file" }>;
+
+// The wavelet's plots: as tall, its amplitude a little past its peak.
+const PLOT_HEIGHT_PX = 170;
+const AMPLITUDE_REACH = 1.1;
+
+// A parameter's bounds as sigpipe's: above 0, but where it says otherwise.
+const ABOVE_ZERO: Bounds = { gt: 0 };
+
+/** Each kind's name, and its parameters: each one's field, label, unit (none: a number), meaning
+ * and bounds (none: above 0); a file's are its samples. */
+const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, string?, string?, Bounds?][] } } = {
+  band: {
+    name: "A band, from its onset",
+    parameters: [
+      ["min_frequency_hz", "From", "Hz"],
+      ["max_frequency_hz", "To", "Hz"],
+    ],
+  },
+  ricker: { name: "Ricker", parameters: [["peak_frequency_hz", "Peak at", "Hz", "Where its spectrum peaks"]] },
+  ormsby: {
+    name: "Ormsby",
+    parameters: [
+      [
+        "rise_start_frequency_hz",
+        "Rises from",
+        "Hz",
+        "Its spectrum is a trapezoid: it rises from this frequency, is flat between the next two and is gone at the last",
+      ],
+      ["rise_end_frequency_hz", "Flat from", "Hz"],
+      ["fall_start_frequency_hz", "Flat to", "Hz"],
+      ["fall_end_frequency_hz", "Gone at", "Hz"],
+      ["pulse_duration_s", "Length", "s", "The pulse kept about its peak, tapered to its ends"],
+    ],
+  },
+  klauder: {
+    name: "Klauder, a sweep's correlation",
+    parameters: [
+      ["start_frequency_hz", "Sweep from", "Hz"],
+      ["end_frequency_hz", "Sweep to", "Hz"],
+      ["sweep_duration_s", "Sweep length", "s"],
+      ["taper_duration_s", "Taper", "s", "Each end of the sweep tapered over this long", { min: 0 }],
+      ["pulse_duration_s", "Length", "s", "The correlation kept about its peak, tapered to its ends"],
+    ],
+  },
+  sinusoid: {
+    name: "Sinusoid",
+    parameters: [
+      ["frequency_hz", "Frequency", "Hz"],
+      ["cycle_count", "Cycles", undefined, "Its periods, under a Hann window as long: its middle its time zero"],
+    ],
+  },
+  file: { name: "From a file", parameters: [] },
+};
+
+/** The source of the drawing `drawing` (its name): its wavelet's kind, then its parameters or its
+ * file, and its plot. A file chosen is the line's once one is given. */
+export function SourceGroup({
+  drawing,
+  source,
+  errors,
+  onChange,
+}: {
+  drawing: string;
+  source: Source;
+  errors: string[];
+  onChange(next: Source): void;
+}) {
+  const { wavelet } = source;
+  const values = wavelet as unknown as Record<string, number>;
+  // From a file chosen, none given yet: the line's wavelet as it is until one is.
+  const [fileChosen, setFileChosen] = useState(false);
+  // The name of the file given, which the line's file was kept from (held here: the part's fields
+  // are made anew as its plots come and go).
+  const [given, setGiven] = useState<string | null>(null);
+  const kind = fileChosen ? "file" : wavelet.kind;
+  const choose = (chosen: WaveletKind) => {
+    setFileChosen(chosen === "file" && wavelet.kind !== "file");
+    if (chosen !== "file") onChange({ ...source, wavelet: WAVELETS[chosen] });
+  };
+  return (
+    <Group title="Source" plots={!fileChosen}>
+      <SelectField label="Function" value={kind} onChange={(chosen) => choose(chosen as WaveletKind)}>
+        {Object.entries(KINDS).map(([kind, { name }]) => (
+          <option key={kind} value={kind}>
+            {name}
+          </option>
+        ))}
+      </SelectField>
+      {kind === "file" ? (
+        <WaveletFile
+          drawing={drawing}
+          wavelet={wavelet.kind === "file" ? wavelet : null}
+          given={given}
+          onKept={(kept, name) => {
+            setFileChosen(false);
+            setGiven(name);
+            onChange({ ...source, wavelet: kept });
+          }}
+        />
+      ) : (
+        KINDS[wavelet.kind].parameters.map(([field, label, unit, meaning, bounds = ABOVE_ZERO]) => (
+          <NumberField
+            key={`${wavelet.kind} ${field}`}
+            label={label}
+            unit={unit}
+            {...bounds}
+            takenOnLeave
+            title={meaning}
+            value={values[field]}
+            error={refusedAt(errors, ["line", "source", "wavelet", wavelet.kind, field])[0]}
+            onChange={(value) => onChange({ ...source, wavelet: { ...wavelet, [field]: value } })}
+          />
+        ))
+      )}
+      {!fileChosen && <WaveletFigure drawing={drawing} wavelet={wavelet} />}
+    </Group>
+  );
+}
+
+/** The wavelet's file: the one the line reads (its path from the drawing's folder, kept from the
+ * file `given`), and one given in its place, kept in the drawing's folder (the server's refusal,
+ * sigpipe's, said under it). */
+function WaveletFile({
+  drawing,
+  wavelet,
+  given,
+  onKept,
+}: {
+  drawing: string;
+  wavelet: FileWavelet | null;
+  given: string | null;
+  onKept(kept: FileWavelet, name: string): void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const give = async (file: File) => {
+    setSending(true);
+    try {
+      const kept = await api.waveletFile(drawing, file);
+      setRefusal(null);
+      onKept(kept, file.name);
+    } catch (failure) {
+      setRefusal(said(failure).join(" "));
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <div className="wavelet-file">
+      <p className="note">
+        {wavelet === null
+          ? "Two columns, time (s) and amplitude, a sample a line (spaces or a comma between, a comment after a #); its time zero at t = 0."
+          : `The line reads ${wavelet.path} in the drawing's folder${given ? `, kept from ${given}` : ""}.`}
+      </p>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        aria-label="The wavelet's file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void give(file);
+        }}
+      />
+      <button type="button" className="secondary" disabled={sending} onClick={() => input.current?.click()}>
+        {sending ? "Reading…" : wavelet === null ? "Choose a file" : "Another file"}
+      </button>
+      {refusal && <FieldError>{refusal}</FieldError>}
+    </div>
+  );
+}
+
+/** The wavelet of the drawing `drawing` in time (ms from its time zero, its onset on the left) and
+ * its amplitude spectrum, its band shaded; or why it is refused. */
+function WaveletFigure({ drawing, wavelet }: { drawing: string; wavelet: Wavelet }) {
+  const [plot, setPlot] = useState<WaveletPlot | null>(null);
+  const [refusal, setRefusal] = useState<string[]>([]);
+  const theme = useTheme();
+  const { series, seriesSoft, muted } = vizPalette(theme);
+  useEffect(() => {
+    let current = true;
+    api.wavelet(drawing, wavelet).then(
+      (found) => {
+        if (!current) return;
+        setPlot(found);
+        setRefusal([]);
+      },
+      (failure) => {
+        if (!current) return;
+        const reasons = refusedAt(said(failure), ["wavelet", wavelet.kind]);
+        setPlot(null);
+        setRefusal(reasons.length > 0 ? reasons : said(failure));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [drawing, wavelet]);
+  // What is plotted: the times in ms, as the axis says; the band shaded under the spectrum.
+  const shown = useMemo(() => {
+    if (!plot) return null;
+    const lastFrequencyHz = plot.frequencies_hz[plot.frequencies_hz.length - 1];
+    return {
+      pulse: plot.times_s.map((timeS, i): [number, number] => [timeS * 1_000, plot.samples[i]]),
+      spectrum: plot.frequencies_hz.map((frequencyHz, i): [number, number] => [frequencyHz, plot.amplitudes[i]]),
+      timeRangeMs: [plot.times_s[0] * 1_000, plot.times_s[plot.times_s.length - 1] * 1_000] as const,
+      frequencyRangeHz: [0, lastFrequencyHz] as const,
+      band: [
+        [plot.min_frequency_hz, 0],
+        [plot.min_frequency_hz, AMPLITUDE_REACH],
+        [plot.max_frequency_hz, AMPLITUDE_REACH],
+        [plot.max_frequency_hz, 0],
+      ] as [number, number][],
+    };
+  }, [plot]);
+
+  return (
+    <figure className="wavelet" aria-label="The source's wavelet">
+      {refusal.length > 0 && (
+        <Callout tone="warn" title="Nothing to draw">
+          {refusal.join(" ")}
+        </Callout>
+      )}
+      {plot && shown && (
+        <>
+          <LinePlot
+            series={[{ label: "Wavelet", color: series, points: shown.pulse }]}
+            refs={plot.lead_time_s > 0 ? [{ axis: "x", at: 0, label: "Time zero", color: muted, dash: [5, 4] }] : []}
+            xRange={shown.timeRangeMs}
+            yRange={[-AMPLITUDE_REACH, AMPLITUDE_REACH]}
+            resetKey={plot}
+            height={PLOT_HEIGHT_PX}
+            xLabel="Time (ms)"
+            yLabel="Amplitude"
+          />
+          <LinePlot
+            series={[{ label: "Spectrum", color: series, points: shown.spectrum }]}
+            areas={[{ color: seriesSoft, polygon: shown.band }]}
+            xRange={shown.frequencyRangeHz}
+            yRange={[0, AMPLITUDE_REACH]}
+            resetKey={plot}
+            height={PLOT_HEIGHT_PX}
+            xLabel="Frequency (Hz)"
+            yLabel="Amplitude"
+          />
+          <figcaption>
+            Its band {num(plot.min_frequency_hz)} to {num(plot.max_frequency_hz)} Hz; its arrivals at{" "}
+            {plot.lead_time_s > 0 ? `its peak, ${num(plot.lead_time_s * 1_000)} ms after its onset` : "its onset"}.
+          </figcaption>
+        </>
+      )}
+    </figure>
+  );
+}

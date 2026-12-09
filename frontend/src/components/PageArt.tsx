@@ -11,7 +11,8 @@ export type ArtKind =
   | "inversion"
   | "petro"
   | "visualization"
-  | "assistant";
+  | "assistant"
+  | "modeling";
 
 const GROUND = 74;
 const RECEIVERS = Array.from({ length: 11 }, (_, i) => 150 + i * 22);
@@ -37,6 +38,15 @@ const NOISE = [
   { x: 520, y: 70, begin: 2.9 },
 ];
 const SOIL = { left: FIRST - 40, right: RIGHT + 10, top: GROUND, bottom: GROUND + 60 };
+// The Draw page's body drawn in the ground: its outline's points.
+const BODY = [
+  [232, 92],
+  [262, 83],
+  [300, 88],
+  [314, 103],
+  [272, 112],
+  [238, 106],
+];
 
 function star(centreX: number, centreY: number, outer: number): string {
   const points: string[] = [];
@@ -340,6 +350,18 @@ export function PageArt({ kind }: { kind: ArtKind }) {
           ))}
           <path d="M126 16 H384" className="art-axis" />
           <path d="M130 62 C180 80 230 44 280 68 S360 76 384 60" className="art-trend" />
+        </>
+      )}
+      {kind === "modeling" && (
+        <>
+          <Strata />
+          {/* A body drawn in the ground, point by point, under the line and its shot. */}
+          <path d={`M${BODY.map(([x, y]) => `${x} ${y}`).join(" L")} Z`} className="art-pick" />
+          {BODY.map(([x, y], i) => (
+            <circle key={x} cx={x} cy={y} r={2.4} className="art-dot" style={{ animationDelay: `${i * 0.6}s` }} />
+          ))}
+          <Line />
+          <Shot x={110} />
         </>
       )}
       {kind === "assistant" && (

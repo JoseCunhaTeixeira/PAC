@@ -9,6 +9,8 @@ lerna-debug.log*
 
 node_modules
 dist
+# The end-to-end tests' build, data and results (playwright.config.ts).
+.e2e
 dist-ssr
 *.local
 

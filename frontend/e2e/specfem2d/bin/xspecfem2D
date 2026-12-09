@@ -1,0 +1,4 @@
+#!/bin/sh
+# The end-to-end tests' stand-in for SPECFEM2D: it is found, never run.
+echo "xspecfem2D: the end-to-end tests' stand-in, not SPECFEM2D" >&2
+exit 1

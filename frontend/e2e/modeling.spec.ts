@@ -1,0 +1,976 @@
+import { mkdirSync } from "node:fs";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+
+// Where a fraction (fx across, fz down) of the fitted section lies on the page: the plot's
+// margins as Section's (62 px left, 40 top, 104 right, 46 bottom).
+async function at(page: Page, fx: number, fz: number) {
+  const box = (await page.getByRole("application").boundingBox())!;
+  return { x: box.x + 62 + fx * (box.width - 166), y: box.y + 40 + fz * (box.height - 86) };
+}
+
+async function click(page: Page, fx: number, fz: number) {
+  const { x, y } = await at(page, fx, fz);
+  await page.mouse.click(x, y);
+}
+
+/** Where the surface is at each x of the section's svg (px): the receivers' and the shots' markers stand
+ * on it or under it, `tips` the point of each receiver's triangle and `stars` the middle of each shot's
+ * star, each with the surface's height at its x; `curve` the surface's line as drawn, none (the
+ * section's top, a straight line) when no surface is drawn. */
+const standing = (page: Page) =>
+  page.evaluate(() => {
+    const box = document.querySelector("svg[role=application]")!.getBoundingClientRect();
+    const drawn = document.querySelector(".surface-curve polyline.ink")?.getAttribute("points");
+    const curve = drawn ? drawn.split(" ").map((point) => point.split(",").map(Number)) : null;
+    const top = Number(document.querySelector(".section .surface")?.getAttribute("y1"));
+    const depthAt = (x: number) => {
+      if (!curve) return top;
+      const after = curve.findIndex(([curveX]) => curveX >= x);
+      if (after <= 0) return curve[Math.max(after, 0)][1];
+      const [[x0, y0], [x1, y1]] = [curve[after - 1], curve[after]];
+      return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0);
+    };
+    const markers = (selector: string, reach: (marker: DOMRect) => number) =>
+      [...document.querySelectorAll(selector)].map((marker) => {
+        const found = marker.getBoundingClientRect();
+        const x = found.x + found.width / 2 - box.x;
+        return { reach: reach(found) - box.y, surface: depthAt(x) };
+      });
+    return {
+      tips: markers(".section .receiver", (marker) => marker.bottom + 1),
+      stars: markers(".section .shot", (marker) => marker.y + marker.height / 2),
+      points: curve?.length ?? 0,
+    };
+  });
+
+/** How many rows of the grid's picture are empty above its first held cell, in each column: the cells
+ * above the surface (a held cell is opaque). */
+const airRows = (page: Page) =>
+  page.evaluate(async () => {
+    const picture = new Image();
+    picture.src = document.querySelector("image.picture")!.getAttribute("href")!;
+    await picture.decode();
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [picture.width, picture.height];
+    const context = canvas.getContext("2d")!;
+    context.drawImage(picture, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    return Array.from({ length: canvas.width }, (_, column) => {
+      let row = 0;
+      while (row < canvas.height && data[(row * canvas.width + column) * 4 + 3] === 0) row++;
+      return row;
+    });
+  });
+
+/** The share of a gather's plot (inside PAC's margins: 84 px left, 16 right, 26 top, 46 bottom)
+ * that holds ink. */
+const inked = (canvas: Locator) =>
+  canvas.evaluate((element: HTMLCanvasElement) => {
+    const context = element.getContext("2d")!;
+    const ratio = window.devicePixelRatio || 1;
+    const [x0, y0] = [Math.ceil(88 * ratio), Math.ceil(30 * ratio)];
+    const [x1, y1] = [element.width - Math.ceil(20 * ratio), element.height - Math.ceil(50 * ratio)];
+    const pixels = context.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+    let held = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 0) held++;
+    return held / ((x1 - x0) * (y1 - y0));
+  });
+
+/** The share of a canvas's pixels that are a curve's: opaque and blue (the series' colour, PAC's;
+ * the band's shade is faint, the grid and the axes grey). */
+const curved = (canvas: Locator) =>
+  canvas.evaluate((element: HTMLCanvasElement) => {
+    const pixels = element.getContext("2d")!.getImageData(0, 0, element.width, element.height).data;
+    let blue = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i + 3] > 200 && pixels[i + 2] > pixels[i] + 60 && pixels[i + 2] > pixels[i + 1] + 30) blue++;
+    return blue / (element.width * element.height);
+  });
+
+const tool = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
+
+/** The panel's part titled `title`. */
+const part = (page: Page, title: string | RegExp) =>
+  page.locator(".group", { has: page.getByRole("heading", { name: title, exact: typeof title === "string" }) });
+
+/** The line's file (every setting, as JSON), opened. */
+async function lineFile(page: Page) {
+  const file = page.getByLabel("The line's file", { exact: true });
+  if (!(await file.isVisible())) await page.getByText("The line's file, every setting").click();
+  return file;
+}
+
+/** A drawing begun blank under `name`, from the page as a fresh tab opens it. */
+async function beginDrawing(page: Page, name: string) {
+  await page.goto("/modeling");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("button", { name: "Begin the drawing" }).click();
+  await expect(page.getByLabel("Regions, the top one first").getByRole("listitem")).toHaveCount(1);
+}
+
+// The two records of a made line as PAC's gather route gives them: a pulse crossing 25 receivers a
+// metre apart at 200 m/s, from a shot beyond each end, each trace scaled to its own peak, or all
+// to the gather's (`global`: the pulse weaker away from its shot).
+const RECORDS = ["1.mseed", "2.mseed"];
+const SHOT_POSITIONS_M = [-2, 26];
+const RECEIVER_POSITIONS_M = Array.from({ length: 25 }, (_, i) => i);
+const TIME_STEP_S = 0.0025;
+
+function gatherOf(index: number, global: boolean) {
+  const traces = RECEIVER_POSITIONS_M.map((positionM) => {
+    const offsetM = Math.abs(positionM - SHOT_POSITIONS_M[index]);
+    const arrivalS = 0.05 + offsetM / 200;
+    const scale = global ? 1 / (1 + offsetM / 4) : 1;
+    return Array.from({ length: 200 }, (_, i) => {
+      const phase = (Math.PI * 30 * (i * TIME_STEP_S - arrivalS)) ** 2;
+      return scale * (1 - 2 * phase) * Math.exp(-phase);
+    });
+  });
+  const peak = Math.max(...traces.map((trace) => Math.max(...trace.map(Math.abs))));
+  return {
+    positions_m: RECEIVER_POSITIONS_M,
+    source_position_m: SHOT_POSITIONS_M[index],
+    time_step_s: TIME_STEP_S,
+    traces: traces.map((trace) => trace.map((value) => value / peak)),
+    excluded: [],
+  };
+}
+
+// Each trace's spectrum, a band about 30 Hz.
+const SPECTRA = {
+  frequencies_hz: Array.from({ length: 100 }, (_, i) => i * 2),
+  amplitudes: RECEIVER_POSITIONS_M.map(() =>
+    Array.from({ length: 100 }, (_, i) => Math.exp(-(((i * 2 - 30) / 12) ** 2))),
+  ),
+};
+
+// SPECFEM2D is a stand-in here, found and never run: the job making the line of the drawing
+// `drawing` answered, done at once, and its made line's records as PAC reads a profile's, the
+// page's own flow (its job followed, its records listed, drawn and stepped through, the line opened
+// on the Active page) as it is. Until the job is posted, no profile has its name.
+async function answerTheLine(page: Page, drawing: string) {
+  const job = { id: "e2e", kind: "modeling", target: drawing, stopping: false, error: null, errors: [] };
+  let made = false;
+  await page.route(`**/modeling/drawings/${drawing}/run`, (route) => {
+    made = true;
+    return route.fulfill({ status: 202, json: { ...job, state: "running", completed: 0, total: 2, elapsed_s: null } });
+  });
+  await page.route("**/jobs/e2e", (route) =>
+    route.fulfill({ json: { ...job, state: "succeeded", completed: 2, total: 2, elapsed_s: 1.5 } }),
+  );
+  const profile = (route: Route, answer: () => unknown) =>
+    made
+      ? route.fulfill({ json: answer() })
+      : route.fulfill({ status: 404, json: { detail: `No profile named ${drawing}` } });
+  await page.route(`**/acquisitions/${drawing}`, (route) =>
+    profile(route, () => ({
+      name: drawing,
+      files: RECORDS,
+      durations_s: [0.5, 0.5],
+      sampling_frequencies_hz: [400, 400],
+      source_positions_m: SHOT_POSITIONS_M.map((xM) => [xM, 0]),
+      receiver_positions_m: RECEIVER_POSITIONS_M.map((xM) => [xM, 0]),
+      trigger_times_s: [0, 0],
+      kind: "active",
+      modes: ["active"],
+    })),
+  );
+  await page.route("**/profiles", (route) => route.fulfill({ json: made ? [{ name: drawing, records: "synthetic" }] : [] }));
+  const record = (route: Route) => RECORDS.indexOf(decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop()!));
+  await page.route(
+    (url) => url.pathname.startsWith(`/gather/${drawing}/`),
+    (route) =>
+      profile(route, () => gatherOf(record(route), new URL(route.request().url()).searchParams.get("norm") === "global")),
+  );
+  await page.route(
+    (url) => url.pathname.startsWith(`/spectrum/${drawing}/`),
+    (route) => profile(route, () => SPECTRA),
+  );
+}
+
+test("a ground drawn, receivers placed, its line made and opened on the Active page", async ({ page }) => {
+  await answerTheLine(page, "e2e");
+  await page.goto("/modeling");
+  await expect(page.getByText("None yet: begin one here.")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("start.png") });
+  await page.getByLabel("Name", { exact: true }).fill("e2e");
+  await page.getByRole("button", { name: "Begin the drawing" }).click();
+  const legend = page.getByLabel("Regions, the top one first");
+  await expect(legend.getByRole("listitem")).toHaveCount(1);
+
+  // A smooth layer across, its base dipping, ended with Enter.
+  await tool(page, "Layer");
+  await click(page, 0.02, 0.3);
+  await click(page, 0.5, 0.45);
+  await click(page, 0.98, 0.35);
+  await page.keyboard.press("Enter");
+  await expect(legend.getByRole("listitem")).toHaveCount(2);
+  await expect(legend).toContainText("smooth layer");
+
+  // A drag on a region not selected pans the view, the region kept; a click selects it.
+  await tool(page, "Select and move");
+  const picture = page.locator("image.picture");
+  const before = await picture.getAttribute("x");
+  const from = await at(page, 0.3, 0.9);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 30, { steps: 4 });
+  await page.mouse.up();
+  expect(await picture.getAttribute("x")).not.toBe(before);
+  await expect(legend.locator("li.chosen")).toContainText("ground");
+  await expect(page.getByLabel(/: depth$/).first()).toHaveValue("23");
+  await page.keyboard.press("f");
+
+  // A circle, dragged from its centre to its edge, made slower than the ground around it.
+  await tool(page, "Circle");
+  const centre = await at(page, 0.62, 0.7);
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(centre.x + 30, centre.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(legend.getByRole("listitem")).toHaveCount(3);
+  const vs = page.getByLabel("Vs", { exact: true });
+  await vs.fill("150");
+  await vs.press("Enter");
+  const vp = page.getByLabel("Vp", { exact: true });
+  await vp.fill("400");
+  await vp.press("Enter");
+  await expect(legend).toContainText("150");
+  await page.screenshot({ path: test.info().outputPath("ground.png") });
+
+  // One receiver more, half-way between the middle two of a blank line's 24, the view zoomed in
+  // about them on the surface first (fitted, they stand a few pixels apart: a click there picks
+  // one), then fitted again.
+  await tool(page, "Receivers");
+  const receivers = page.locator(".section .receiver");
+  await expect(receivers).toHaveCount(24);
+  const middles = () =>
+    receivers.evaluateAll((paths) =>
+      paths.map((path) => path.getBoundingClientRect().x + path.getBoundingClientRect().width / 2),
+    );
+  const { y: surface } = await at(page, 0, 0);
+  const fitted = await middles();
+  await page.mouse.move((fitted[11] + fitted[12]) / 2, surface);
+  await page.mouse.wheel(0, -600);
+  await page.mouse.wheel(0, -600);
+  await expect
+    .poll(async () => {
+      const zoomed = await middles();
+      return zoomed[12] - zoomed[11];
+    })
+    .toBeGreaterThan(24);
+  const xs = await middles();
+  await page.mouse.click((xs[11] + xs[12]) / 2, surface - 9);
+  await expect(receivers).toHaveCount(25);
+  await page.keyboard.press("Control+z");
+  await expect(receivers).toHaveCount(24);
+  await page.keyboard.press("Control+Shift+z");
+  await expect(receivers).toHaveCount(25);
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await expect(page.locator(".problems")).toHaveCount(0);
+  await page.keyboard.press("f");
+  await page.screenshot({ path: test.info().outputPath("drawn.png") });
+
+  // Its grid and its meshes checked, nothing failing.
+  await tab(page, "SPECFEM2D");
+  await page.getByRole("button", { name: "Check the grid and the meshes" }).click();
+  const checks = page.locator(".checks li");
+  await expect(checks.first()).toBeVisible();
+  await expect(page.locator(".checks li.fails")).toHaveCount(0);
+  await checks.last().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("checks.png") });
+
+  // The line made by a PAC job, the drawing saved with it: the job followed in the run bar, then
+  // the made line's records.
+  await page.getByRole("button", { name: "Make the line" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText(/2\/2 SPECFEM2D runs computed/)).toBeVisible({ timeout: 30_000 });
+  const records = page.getByLabel("The made line's records");
+  const gather = records.locator("canvas").first();
+  await expect(gather).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => inked(gather)).toBeGreaterThan(0.01);
+  const drawn = () => gather.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  // Ctrl and the wheel scale the traces; Global scales them all to the gather's peak; the next
+  // record is another shot's.
+  let shown = await drawn();
+  // Scrolled down to with the wheel, from the run bar, as one would: the wheel lets go of the
+  // button PAC held in place since it was pressed (stayPut), which would scroll the page back.
+  await page.mouse.wheel(0, 400);
+  await gather.scrollIntoViewIfNeeded();
+  const plot = (await gather.boundingBox())!;
+  await page.mouse.move(plot.x + plot.width / 2, plot.y + plot.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.up("Control");
+  await expect(records.getByRole("button", { name: "Reset scale" })).toBeVisible();
+  await expect.poll(drawn).not.toBe(shown);
+  shown = await drawn();
+  await records.getByRole("button", { name: "Global", exact: true }).click();
+  await expect.poll(drawn).not.toBe(shown);
+  shown = await drawn();
+  const record = records.getByRole("combobox", { name: "Record", exact: true });
+  await expect(record).toHaveValue("1.mseed");
+  await records.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(record).toHaveValue("2.mseed");
+  await expect.poll(drawn).not.toBe(shown);
+  await page.screenshot({ path: test.info().outputPath("gathers.png") });
+  await records.screenshot({ path: test.info().outputPath("made-line.png") });
+  await tab(page, "Line");
+  await expect(page.getByText("Receivers, 25")).toBeVisible();
+
+  // The same on a phone: the tools along the top, the panel under the section.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(400); // the canvases redraw at their new size
+  await page.screenshot({ path: test.info().outputPath("narrow.png"), fullPage: true });
+  await page.setViewportSize({ width: 1_440, height: 900 });
+
+  // The made line a synthetic profile, opened on the Active page: Processing's, the profile
+  // marked synthetic in its picker.
+  await page.getByRole("link", { name: "Open on the Active page" }).click();
+  await expect(page).toHaveURL(/\/active$/);
+  await expect(page.getByRole("group", { name: "App" }).getByRole("button", { name: "Processing" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const profile = page.getByRole("combobox", { name: "Profile", exact: true });
+  await expect(profile).toHaveValue("e2e");
+  await expect(profile.locator("option:checked")).toHaveText("e2e · synthetic");
+  await page.locator(".page-toolbar").screenshot({ path: test.info().outputPath("synthetic-profile.png") });
+});
+
+test("the source function, the record's quantity and SPECFEM2D's settings", async ({ page }) => {
+  await beginDrawing(page, "settings");
+
+  // The ground's quality factor, beside its regions: the recipe's, emptied for an elastic line.
+  const quality = page.getByLabel("Q", { exact: true });
+  await expect(quality).toHaveValue("30");
+  await quality.fill("");
+  await quality.press("Enter");
+  await expect(quality).toHaveAttribute("placeholder", "elastic");
+
+  // A Ricker chosen: its peak frequency asked, its wavelet and its spectrum drawn.
+  await tab(page, "Line");
+  const wavelet = page.getByLabel("The source's wavelet");
+  await expect(wavelet.locator("canvas")).toHaveCount(2);
+  await page.getByLabel("Function").selectOption("ricker");
+  await expect(page.getByLabel("Peak at")).toHaveValue("30");
+  await expect(wavelet).toContainText("14.4 to 49.1 Hz");
+  await expect.poll(() => curved(wavelet.locator("canvas").first())).toBeGreaterThan(0.005);
+  await expect.poll(() => curved(wavelet.locator("canvas").last())).toBeGreaterThan(0.005);
+  await page.getByRole("button", { name: "Velocity", exact: true }).click();
+  // No white noise: its signal-to-noise ratio emptied.
+  const noise = page.getByLabel("Signal to noise");
+  await expect(noise).toHaveValue("20");
+  await noise.fill("");
+  await noise.press("Enter");
+  const file = await lineFile(page);
+  await expect(file).toHaveValue(/"quantity": "velocity"/);
+  await expect(file).toHaveValue(/"kind": "ricker"/);
+  await expect(file).toHaveValue(/"quality_factor": null/);
+  await expect(file).toHaveValue(/"snr_db": null/);
+  await page.screenshot({ path: test.info().outputPath("source.png") });
+
+  // The line made by SPECFEM2D: sigpipe's word on what it finds, its settings under it.
+  await tab(page, "SPECFEM2D");
+  await expect(page.getByText(/SPECFEM2D v8\.1\.0 \(dc4b653\) in .*, for the CPU$/)).toBeVisible();
+  for (const title of ["The mesh", "Absorbing boundaries", "Attenuation", "Source mechanism", "Other Par_file entries"]) {
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  }
+  // An elastic line (the ground's Q emptied): no Qκ, said why; given again, Qκ and the solids.
+  await expect(page.getByText(/^Elastic: no Q in the runs/)).toBeVisible();
+  await expect(page.getByLabel("Qκ")).toHaveCount(0);
+  await tab(page, "Ground");
+  await quality.fill("20");
+  await quality.press("Enter");
+  await tab(page, "SPECFEM2D");
+  await expect(page.getByLabel("Qκ")).toBeVisible();
+  await expect(page.getByLabel("Standard linear solids")).toHaveValue("3");
+  await expect(page.getByLabel("Stretch")).toBeVisible();
+  // A CPU build: no run to warn of, the GPU's limit said on the two choices' hover.
+  await expect(page.getByRole("button", { name: "Warning" })).toHaveCount(0);
+  // The panel keeps the Line panel's scroll: the label is scrolled to before the hover, whose own
+  // scrolling would hide the tip.
+  const meshed = page.getByText("Each shot meshed", { exact: true });
+  await meshed.scrollIntoViewIfNeeded();
+  await meshed.hover();
+  await expect(page.getByRole("tooltip")).toContainText("A GPU runs only plane strain, with Stacey's boundaries.");
+  await page.locator(".field-label").filter({ hasText: /^By$/ }).hover();
+  await expect(page.getByRole("tooltip")).toContainText("A GPU runs only Stacey's.");
+  await page.screenshot({ path: test.info().outputPath("specfem2d-settings.png") });
+  // Stacey's condition: C-PML's fields gone.
+  await page.getByRole("button", { name: "Stacey", exact: true }).click();
+  await expect(page.getByLabel("Stretch")).toHaveCount(0);
+  await expect(page.getByLabel("Damping")).toHaveCount(0);
+  // An axisymmetric mesh takes a vertical force only: the others disabled, said why.
+  await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
+  await expect(page.getByRole("button", { name: "Horizontal force" })).toBeDisabled();
+  await expect(page.getByText("An axisymmetric run takes a vertical force")).toBeVisible();
+  await page.getByRole("button", { name: "As a section (plane strain)" }).click();
+  // An entry the runs write, refused by its name, under the entries.
+  const draft = page.locator(".par-draft");
+  await draft.getByLabel("Name").fill("DT");
+  await draft.getByLabel("Value").fill("0.001");
+  await page.getByRole("button", { name: "Add the entry" }).click();
+  await expect(page.locator(".par-file li").first().getByLabel("Name")).toHaveValue("DT");
+  await expect(page.getByRole("alert").filter({ hasText: "DT is written from" })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("specfem2d.png") });
+  await part(page, "Other Par_file entries").screenshot({ path: test.info().outputPath("par-file.png") });
+});
+
+test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the settings send the runs to the CPU", async ({
+  page,
+}) => {
+  // This machine's SPECFEM2D a CUDA build (the stand-in's record says a CPU one).
+  await page.route("**/modeling/machine", async (route) => {
+    const machine = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...machine, specfem2d: { ...machine.specfem2d, cuda: true } } });
+  });
+  await beginDrawing(page, "gpu");
+  await tab(page, "SPECFEM2D");
+  const sign = page.getByRole("button", { name: "Warning" });
+  const said = page.getByRole("note").filter({ hasText: "These runs go on the CPU" });
+
+  // C-PML in plane strain: a sign at the boundaries' choice only, its text on a click, until
+  // Escape or a click elsewhere.
+  await expect(sign).toHaveCount(1);
+  await expect(said).toHaveCount(0);
+  await sign.click();
+  await expect(said).toHaveText(
+    "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs with Stacey's boundaries.",
+  );
+  await page.screenshot({ path: test.info().outputPath("gpu.png") });
+  await page.keyboard.press("Escape");
+  await expect(said).toHaveCount(0);
+  await sign.click();
+  await expect(said).toHaveCount(1);
+  await page.getByRole("heading", { name: "Source mechanism", exact: true }).click();
+  await expect(said).toHaveCount(0);
+
+  // Stacey's condition in plane strain: the GPU's own runs, no sign.
+  await page.getByRole("button", { name: "Stacey", exact: true }).click();
+  await expect(sign).toHaveCount(0);
+  // Axisymmetric (C-PML again, the only one it takes): a sign at each choice.
+  await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
+  await expect(sign).toHaveCount(2);
+  await page.getByRole("button", { name: "As a section (plane strain)" }).click();
+  await expect(sign).toHaveCount(1);
+  await page.getByRole("button", { name: "Stacey", exact: true }).click();
+  await expect(sign).toHaveCount(0);
+});
+
+test("SPECFEM2D not found: what sigpipe says, the line not made", async ({ page }) => {
+  await page.route("**/modeling/machine", async (route) => {
+    const machine = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...machine, specfem2d: null, specfem2d_check: "SPECFEM2D is not found: install it with sigpipe's command." } });
+  });
+  await beginDrawing(page, "missing");
+  await expect(page.getByText("Needs SPECFEM2D")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make the line" })).toBeDisabled();
+  await tab(page, "SPECFEM2D");
+  await expect(page.getByText("SPECFEM2D is not found: install it with sigpipe's command.")).toBeVisible();
+});
+
+test("a drawing named as a field profile: refused, none begun", async ({ page }) => {
+  mkdirSync(new URL("../.e2e/data/records/ge_line", import.meta.url), { recursive: true });
+  await page.goto("/modeling");
+  await page.getByLabel("Name", { exact: true }).fill("ge_line");
+  await page.getByRole("button", { name: "Begin the drawing" }).click();
+  await expect(page.locator(".new-drawing .callout.error")).toContainText("The records folder holds a field profile 'ge_line'");
+  await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
+});
+
+test("a region's material: elastic, or a soil that needs the water table", async ({ page }) => {
+  await beginDrawing(page, "soil");
+  const legend = page.getByLabel("Regions, the top one first");
+  await legend.getByRole("button", { name: /^ground/ }).click();
+  const vs = page.getByRole("spinbutton", { name: "Vs", exact: true });
+  await expect(vs).toHaveValue("400");
+
+  // A soil chosen: its type, N and non-slipping share asked, the type's properties shown, its
+  // values its rock physics'; refused without a water table.
+  await page.getByRole("button", { name: "Soil", exact: true }).click();
+  await page.getByLabel("Type").selectOption("clay");
+  await expect(page.getByLabel("N", { exact: true })).toHaveValue("9");
+  await expect(page.getByLabel("Non-slipping")).toHaveValue("0.3");
+  await expect(page.getByLabel("Porosity")).toHaveValue("0.38");
+  await expect(page.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
+  await expect(legend).toContainText("Clay");
+  await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
+  await page.screenshot({ path: test.info().outputPath("soil.png") });
+
+  // A property edited: the soil its own, the type's others kept, and nothing refused but the
+  // water table missing.
+  await page.getByLabel("Porosity").fill("0.45");
+  await page.getByLabel("Porosity").press("Enter");
+  await expect(page.getByLabel("Type")).toHaveValue("own");
+  await expect(page.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
+  await expect(legend).toContainText("Own soil");
+  await expect(page.locator(".problems > *")).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("own-soil.png") });
+  // Back to a type: its properties again.
+  await page.getByLabel("Type").selectOption("sand");
+  await expect(page.getByLabel("Porosity")).toHaveValue("0.43");
+
+  // Elastic again: the region's own values back.
+  await page.getByRole("button", { name: "Elastic", exact: true }).click();
+  await expect(vs).toHaveValue("400");
+  await expect(page.locator(".problems")).toHaveCount(0);
+
+  // Vp under Vs·√2: sigpipe's refusal under Vp, not listed again in the panel, the ratios read
+  // as typed; gone with Vp back.
+  const vp = page.getByRole("spinbutton", { name: "Vp", exact: true });
+  const given = await vp.inputValue();
+  await vp.fill("500");
+  await vp.press("Enter");
+  const refusal = page.locator("label.field", { has: vp }).getByRole("alert");
+  await expect(refusal).toContainText("compressional_velocity_m_per_s must be above shear_velocity_m_per_s * sqrt(2)");
+  await expect(page.getByText("Vp/Vs 1.25, Poisson's ratio -0.39")).toBeVisible();
+  await expect(page.getByText("Not valid")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("vp-refused.png"), animations: "disabled" });
+  await vp.fill(given);
+  await vp.press("Enter");
+  await expect(refusal).toHaveCount(0);
+  await expect(page.locator(".problems")).toHaveCount(0);
+});
+
+test("a surface drawn empties the cells above it and lifts the receivers and the shots onto it", async ({ page }) => {
+  await beginDrawing(page, "surface");
+  await expect(page.locator("image.picture")).toHaveCount(1);
+
+  // No surface: the section's top, every marker on it, the grid's cells all held.
+  const flat = await standing(page);
+  expect(flat.points).toBe(0);
+  expect(new Set(flat.tips.map(({ reach }) => Math.round(reach)))).toHaveProperty("size", 1);
+  expect(flat.tips[0].reach).toBeCloseTo(flat.tips[0].surface, 0);
+  expect((await airRows(page)).every((rows) => rows === 0)).toBe(true);
+
+  // A hill, its points clicked left to right and ended with Enter (the tool leaves).
+  await tool(page, "Surface");
+  const previewed = page.waitForResponse(
+    (reply) => reply.url().endsWith("/preview") && reply.request().postDataJSON().shapes.surface !== null,
+  );
+  for (const [fx, fz] of [
+    [0.02, 0.4],
+    [0.3, 0.2],
+    [0.55, 0.08],
+    [0.98, 0.35],
+  ])
+    await click(page, fx, fz);
+  await expect(page.locator(".surface-curve")).toHaveCount(0); // a draft until Enter
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".surface-curve")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Surface", exact: true })).toHaveAttribute("aria-pressed", "false");
+
+  // The receivers and the shots stand on the curve as drawn, lower than on the section's top.
+  const hill = await standing(page);
+  hill.tips.forEach(({ reach, surface }, i) => {
+    expect(reach).toBeCloseTo(surface, 0);
+    expect(reach).toBeGreaterThan(flat.tips[i].reach + 20);
+  });
+  hill.stars.forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(2.5));
+  expect(new Set(hill.tips.map(({ reach }) => Math.round(reach))).size).toBeGreaterThan(5);
+
+  // The cells above it are empty: in each column the rows above the first held cell, the surface's
+  // depth to within a cell.
+  const drawing = (await previewed).request().postDataJSON();
+  const sampled: [number, number][] = (await (await previewed).json()).surface_curve_m;
+  const [spanStartM] = drawing.shapes.span_m;
+  const [acrossM, downM] = drawing.shapes.cell_m;
+  const depthAt = (xM: number) => {
+    const after = sampled.findIndex(([sampledX]) => sampledX >= xM);
+    if (after <= 0) return sampled[Math.max(after, 0)][1];
+    const [[x0, d0], [x1, d1]] = [sampled[after - 1], sampled[after]];
+    return d0 + ((xM - x0) * (d1 - d0)) / (x1 - x0);
+  };
+  await expect.poll(async () => (await airRows(page)).some((rows) => rows > 0)).toBe(true);
+  const rows = await airRows(page);
+  rows.forEach((air, column) => {
+    expect(Math.abs(air - depthAt(spanStartM + column * acrossM) / downM)).toBeLessThanOrEqual(1);
+  });
+  expect(Math.max(...rows)).toBeGreaterThan(10);
+  expect(Math.min(...rows)).toBeGreaterThan(0);
+  await expect(page.locator(".problems")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("surface.png") });
+
+  // Its part of the Ground panel: the four points, smooth.
+  const surfacePart = part(page, "Surface");
+  const smooth = surfacePart.getByLabel("Smooth", { exact: true });
+  await expect(surfacePart.getByLabel(/: x$/)).toHaveCount(4);
+  await expect(smooth).toBeChecked();
+  // The point typed deeper moves the curve; Escape lets go of it, a click on the curve takes it up
+  // again, its handles on the section.
+  const handles = page.locator(".section .handle");
+  await expect(handles).toHaveCount(4);
+  const second = surfacePart.getByLabel(/: depth$/).nth(1);
+  const wasM = Number(await second.inputValue());
+  await second.fill(String(wasM + 3));
+  await second.press("Enter");
+  await expect.poll(async () => (await standing(page)).tips[0].reach).not.toBeCloseTo(hill.tips[0].reach, 0);
+  await second.blur();
+  await page.keyboard.press("Escape");
+  await expect(handles).toHaveCount(0);
+  const curve = (await standing(page)).points;
+  expect(curve).toBeGreaterThan(100);
+  const box = (await page.getByRole("application").boundingBox())!;
+  // A point of the curve in its first quarter, the clearest of the receivers and the shots that
+  // stand on it (a click on one takes it up).
+  const [nearX, nearY] = await page.evaluate(() => {
+    const box = document.querySelector("svg[role=application]")!.getBoundingClientRect();
+    const markersX = [...document.querySelectorAll(".section .receiver, .section .shot")].map((marker) => {
+      const mark = marker.getBoundingClientRect();
+      return mark.x + mark.width / 2 - box.x;
+    });
+    const clearance = ([x]: number[]) => Math.min(...markersX.map((markerX) => Math.abs(markerX - x)));
+    const points = document.querySelector(".surface-curve polyline.ink")!.getAttribute("points")!.split(" ");
+    const [x, y] = points
+      .slice(Math.floor(points.length / 50), Math.floor(points.length / 4))
+      .map((point) => point.split(",").map(Number))
+      .reduce((clearest, point) => (clearance(point) > clearance(clearest) ? point : clearest));
+    return [box.x + x, box.y + y];
+  });
+  expect(nearX).toBeGreaterThan(box.x);
+  await page.mouse.click(nearX, nearY);
+  await expect(handles).toHaveCount(4);
+
+  // The tool of the points adds one at a click near the curve (selected, its row marked), Delete
+  // removes it.
+  await tool(page, "Add points");
+  await page.mouse.click(nearX + 30, nearY);
+  await expect(surfacePart.getByLabel(/: x$/)).toHaveCount(5);
+  await expect(handles).toHaveCount(5);
+  await expect(surfacePart.locator("tr.chosen")).toHaveCount(1);
+  await page.keyboard.press("Delete");
+  await expect(surfacePart.getByLabel(/: x$/)).toHaveCount(4);
+  await tool(page, "Select and move");
+
+  // Straight: the curve sampled through its points only; smooth again: sampled finely (the switch
+  // a chip, its label clicked).
+  const chip = surfacePart.locator("label.chip", { hasText: "Smooth" });
+  await chip.click();
+  await expect(smooth).not.toBeChecked();
+  await expect.poll(async () => (await standing(page)).points).toBeLessThan(10);
+  await chip.click();
+  await expect(smooth).toBeChecked();
+  await expect.poll(async () => (await standing(page)).points).toBeGreaterThan(100);
+
+  // Removed: the section's top again, the markers back on it, every cell held; undone: the surface.
+  await surfacePart.getByRole("button", { name: "Remove the surface" }).click();
+  await expect(page.locator(".surface-curve")).toHaveCount(0);
+  const back = await standing(page);
+  back.tips.forEach(({ reach }, i) => expect(reach).toBeCloseTo(flat.tips[i].reach, 0));
+  await expect.poll(async () => (await airRows(page)).every((air) => air === 0)).toBe(true);
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".surface-curve")).toHaveCount(1);
+});
+
+test("the water table: the soils' only, dashed blue under the surface, its refusals said", async ({ page }) => {
+  await beginDrawing(page, "water");
+  const legend = page.getByLabel("Regions, the top one first");
+  const waterTool = page.getByRole("button", { name: "Water table", exact: true });
+  const waterPart = part(page, "Water table");
+
+  // An elastic ground is dry: no tool, no part.
+  await expect(waterTool).toBeDisabled();
+  await expect(waterTool).toHaveAttribute("data-tip", /The soils' only/);
+  await expect(waterPart).toHaveCount(0);
+  // A soil chosen: it needs one; the tool and the part offer themselves.
+  await legend.locator("button.region-row").click();
+  await page.getByRole("button", { name: "Soil", exact: true }).click();
+  await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
+  await expect(waterTool).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(waterPart).toContainText("None drawn: a soil needs one.");
+
+  // The surface first, a slope, then the water table from its part's button, under it.
+  await tool(page, "Surface");
+  await click(page, 0, 0.08);
+  await click(page, 1, 0.2);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".surface-curve")).toHaveCount(1);
+  await waterPart.getByRole("button", { name: "Draw the water table" }).click();
+  await expect(waterTool).toHaveAttribute("aria-pressed", "true");
+  for (const [fx, fz] of [
+    [0, 0.5],
+    [0.5, 0.55],
+    [1, 0.6],
+  ])
+    await click(page, fx, fz);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".water-table")).toHaveCount(1);
+  await expect(page.locator(".problems")).toHaveCount(0);
+
+  // Dashed blue, with its ▽ at the left; the grid is the soil's, read from the water table.
+  await expect(page.locator(".water-table.chosen")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  const water = page.locator(".water-table .ink");
+  await expect(water).toHaveCSS("stroke", "rgb(42, 120, 214)");
+  await expect(water).toHaveCSS("stroke-dasharray", "8px, 5px");
+  await expect(page.locator(".water-mark")).toHaveCount(1);
+  const mark = (await page.locator(".water-mark").boundingBox())!;
+  const frame = (await page.getByRole("application").boundingBox())!;
+  expect(mark.x - frame.x).toBeLessThan(62 + 40); // at the plot's left
+  await page.locator(".section-card").screenshot({ path: test.info().outputPath("surface-and-water-table.png") });
+  await page.screenshot({ path: test.info().outputPath("water.png") });
+
+  // A point typed where the water table is steeper than 1 in 4: the server's reason under the section,
+  // nothing else changed; undone, the drawing is whole again.
+  const points = waterPart.getByLabel(/: x$/);
+  await expect(points).toHaveCount(3);
+  await points.nth(1).fill("-18.5");
+  await points.nth(1).press("Enter");
+  await expect(page.locator(".problems")).toContainText("A water table slopes 1 in 4 at most");
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".problems")).toHaveCount(0);
+
+  // A soil made elastic again: the water table is the soils' only, the part stays to remove it.
+  await legend.locator("button.region-row").click();
+  await page.getByRole("button", { name: "Elastic", exact: true }).click();
+  await expect(page.locator(".problems")).toContainText("The water table is the soils' only");
+  await expect(waterTool).toBeDisabled();
+  await waterPart.getByRole("button", { name: "Remove the water table" }).click();
+  await expect(page.locator(".problems")).toHaveCount(0);
+  await expect(page.locator(".water-table")).toHaveCount(0);
+  await expect(page.locator(".water-mark")).toHaveCount(0);
+  await expect(waterPart).toHaveCount(0);
+});
+
+/** A 25 Hz Ricker's samples as a person's file holds them: time (s) and amplitude, a sample a line,
+ * from 80 ms before its time zero (its peak). */
+const RICKER_FILE = Array.from({ length: 320 }, (_, i) => {
+  const timeS = -0.08 + i * 5e-4;
+  const phase = (Math.PI * 25 * timeS) ** 2;
+  return `${timeS.toFixed(6)} ${((1 - 2 * phase) * Math.exp(-phase)).toPrecision(9)}\n`;
+}).join("");
+
+/** The file `name` holding `text` given to the file field `field`, as a person picks one. */
+const give = (field: Locator, name: string, text: string) =>
+  field.evaluate(
+    (input: HTMLInputElement, [name, text]) => {
+      const files = new DataTransfer();
+      files.items.add(new File([text], name));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    [name, text],
+  );
+
+test("the source: a sinusoid, and a file given kept beside the drawing, both plotted", async ({ page }) => {
+  await beginDrawing(page, "source");
+  await tab(page, "Line");
+  const source = part(page, "Source");
+  const wavelet = page.getByLabel("The source's wavelet");
+
+  // A sinusoid: its frequency and its cycles, sigpipe's defaults; its band a third of its
+  // frequency either side, its arrivals at its middle.
+  await page.getByLabel("Function").selectOption("sinusoid");
+  await expect(source.getByLabel("Frequency")).toHaveValue("30");
+  await expect(source.getByLabel("Cycles")).toHaveValue("3");
+  await expect(wavelet).toContainText(/Its band 20(\.0)? to 40(\.0)? Hz; its arrivals at its peak/);
+  await expect.poll(() => curved(wavelet.locator("canvas").first())).toBeGreaterThan(0.005);
+  await source.getByLabel("Cycles").fill("6");
+  await source.getByLabel("Cycles").press("Enter");
+  await expect(wavelet).toContainText(/Its band 25(\.0)? to 35(\.0)? Hz/);
+  const file = await lineFile(page);
+  await expect(file).toHaveValue(/"kind": "sinusoid",\n\s+"frequency_hz": 30,\n\s+"cycle_count": 6/);
+  await source.screenshot({ path: test.info().outputPath("source-sinusoid.png") });
+
+  // From a file: the line's wavelet kept until one is given; then the file kept in the drawing's
+  // folder as wavelet.txt, its plot read there.
+  await page.getByLabel("Function").selectOption("file");
+  await expect(source).toContainText("Two columns, time (s) and amplitude");
+  await expect(file).toHaveValue(/"kind": "sinusoid"/);
+  const kept = page.waitForResponse((reply) => reply.url().includes("/wavelet_file?name=pulse.txt"));
+  await give(page.getByLabel("The wavelet's file"), "pulse.txt", RICKER_FILE);
+  expect((await kept).status()).toBe(200);
+  await expect(source).toContainText("The line reads wavelet.txt in the drawing's folder, kept from pulse.txt.");
+  await expect(page.getByLabel("Function")).toHaveValue("file");
+  await expect(wavelet).toContainText(/Its band 12(\.0)? to 40\.9 Hz; its arrivals at its peak, 80 ms after its onset/);
+  await expect.poll(() => curved(wavelet.locator("canvas").first())).toBeGreaterThan(0.005);
+  await expect(file).toHaveValue(/"kind": "file",\n\s+"path": "wavelet.txt"/);
+
+  // A file sigpipe refuses: its sentence under the button, the file before kept.
+  await give(page.getByLabel("The wavelet's file"), "mine.csv", "0,1\n0.002,2\n0.001,3\n");
+  await expect(source.getByRole("alert")).toHaveText(
+    "The wavelet's file mine.csv must have its times increase, got 0.002 s then 0.001 s",
+  );
+  await expect(source).toContainText("The line reads wavelet.txt in the drawing's folder");
+  await expect(page.locator(".problems")).toHaveCount(0);
+  await source.screenshot({ path: test.info().outputPath("source-file.png") });
+
+  // Saved and opened again: the file the line names.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await tab(page, "Line");
+  await expect(page.getByLabel("Function")).toHaveValue("file");
+  await expect(wavelet).toContainText("80 ms after its onset");
+});
+
+test("a shot and a receiver dragged underground: their depths in the Line tables, a rule's shots placed", async ({
+  page,
+}) => {
+  await beginDrawing(page, "buried");
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  const drawn = await page.evaluate(() => {
+    const frame = document.querySelector("rect.frame")!;
+    return { y: Number(frame.getAttribute("y")), height: Number(frame.getAttribute("height")) };
+  });
+  // The blank section 23 m deep: a pixel down is this deep.
+  const metresPerPx = 23 / drawn.height;
+  const flat = await standing(page);
+  flat.stars.forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
+
+  // The first shot, a rule's (its end shot), dragged 60 px down: the shots placed by hand, the panel
+  // says why, its depth in the table and the line's file.
+  const star = (await page.locator(".section .shot").first().boundingBox())!;
+  const [starX, starY] = [star.x + star.width / 2, star.y + star.height / 2];
+  await page.mouse.move(starX, starY);
+  await page.mouse.down();
+  await page.mouse.move(starX, starY + 60, { steps: 6 });
+  await page.mouse.up();
+  const shots = part(page, /^Shots, /);
+  await expect(shots.getByLabel("Placed by hand")).toBeChecked();
+  await expect(shots).toContainText(
+    "Placed by hand to stand underground: a rule's shots (every, between) stand on the surface.",
+  );
+  await expect(shots.getByLabel(/: x$/)).toHaveCount(2);
+  const shotDepth = shots.getByLabel(/: depth$/);
+  await expect.poll(async () => Number(await shotDepth.first().inputValue())).toBeCloseTo(60 * metresPerPx, 1);
+  await expect(shotDepth.nth(1)).toHaveValue("0");
+  const file = await lineFile(page);
+  await expect(file).toHaveValue(/"shots": \{\n\s+"every": null,\n\s+"between": false,\n\s+"positions_m": \[/);
+  await expect(file).toHaveValue(/"depths_m": \[\n\s+\d+\.\d+,\n\s+0\n/);
+
+  // The fifth receiver dragged 40 px down: the row kept, its depth given.
+  const tip = (await page.locator(".section .receiver").nth(4).boundingBox())!;
+  const [tipX, tipY] = [tip.x + tip.width / 2, tip.y + tip.height / 2];
+  await page.mouse.move(tipX, tipY);
+  await page.mouse.down();
+  await page.mouse.move(tipX, tipY + 40, { steps: 5 });
+  await page.mouse.up();
+  const receivers = part(page, /^Receivers, /);
+  const receiverDepth = receivers.getByLabel(/: depth$/);
+  await expect.poll(async () => Number(await receiverDepth.nth(4).inputValue())).toBeCloseTo(40 * metresPerPx, 1);
+  await expect(receiverDepth.nth(3)).toHaveValue("0");
+  await expect(file).toHaveValue(
+    /"receivers": \{\n\s+"positions_m": null,\n\s+"count": 24,\n\s+"spacing_m": 2,\n\s+"depths_m": \[/,
+  );
+
+  // Each stands at its depth below the surface: its mark that far under it.
+  const buried = await standing(page);
+  expect(buried.stars[0].reach - buried.stars[0].surface).toBeCloseTo(60, -0.5);
+  expect(buried.tips[4].reach - buried.tips[4].surface).toBeCloseTo(40, -0.5);
+  expect(Math.abs(buried.tips[3].reach - buried.tips[3].surface)).toBeLessThan(1.5);
+  await expect(page.locator(".problems")).toHaveCount(0);
+  // The chosen shot's domain drawn about it, buried.
+  await expect(page.locator(".domain .outline")).toHaveCount(2);
+  // The buried receiver's row in view; the shots' table opened again (it closes as a receiver is
+  // chosen).
+  await receiverDepth.nth(4).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("buried.png") });
+  const shotsTable = shots.locator("details.positions");
+  if (!(await shotsTable.evaluate((details: HTMLDetailsElement) => details.open)))
+    await shotsTable.locator("summary").click();
+  await shots.screenshot({ path: test.info().outputPath("buried-shots.png") });
+
+  // A depth typed: the receiver there; dragged up past the surface, held on it.
+  await receiverDepth.nth(4).fill("1.5");
+  await receiverDepth.nth(4).press("Enter");
+  await expect
+    .poll(async () => {
+      const { tips } = await standing(page);
+      return (tips[4].reach - tips[4].surface) * metresPerPx;
+    })
+    .toBeCloseTo(1.5, 1);
+  const lifted = (await page.locator(".section .receiver").nth(4).boundingBox())!;
+  await page.mouse.move(lifted.x + lifted.width / 2, lifted.y + lifted.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(lifted.x + lifted.width / 2, lifted.y - 80, { steps: 5 });
+  await page.mouse.up();
+  await expect(receiverDepth.nth(4)).toHaveValue("0");
+  await expect(file).toHaveValue(/"spacing_m": 2,\n\s+"depths_m": null/);
+
+  // A surface drawn under them, then lifted: the shot underground keeps its depth below it.
+  await tool(page, "Surface");
+  await click(page, 0, 0.2);
+  await click(page, 1, 0.2);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".surface-curve")).toHaveCount(1);
+  const lowered = await standing(page);
+  expect(lowered.stars[0].surface).toBeGreaterThan(flat.stars[0].surface + 50);
+  expect(lowered.stars[0].reach - lowered.stars[0].surface).toBeCloseTo(60, -0.5);
+  await tab(page, "Ground");
+  const surface = part(page, "Surface");
+  for (const point of [0, 1]) {
+    const depth = surface.getByLabel(/: depth$/).nth(point);
+    await depth.fill("1");
+    await depth.press("Enter");
+  }
+  await expect.poll(async () => (await standing(page)).stars[0].surface).toBeLessThan(lowered.stars[0].surface - 40);
+  const raised = await standing(page);
+  expect(raised.stars[0].reach).toBeLessThan(lowered.stars[0].reach - 40);
+  expect(raised.stars[0].reach - raised.stars[0].surface).toBeCloseTo(60, -0.5);
+  raised.tips.forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
+});
+
+test("the chosen shot's domain: its absorbing bands past the receivers, its half-space shaded", async ({ page }) => {
+  await page.goto("/modeling");
+  await page.getByLabel("Name", { exact: true }).fill("domain");
+  const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
+  await page.getByRole("button", { name: "Begin the drawing" }).click();
+  const reply = await answered;
+  const domain = await reply.json();
+  const { shapes } = reply.request().postDataJSON();
+  const bands = page.locator(".domain .absorbing");
+  await expect(bands).toHaveCount(1);
+  await expect(page.locator(".domain .half-space")).toHaveCount(1);
+  await expect(page.locator(".domain .outline")).toHaveCount(2); // its halo and its ink
+  await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
+
+  // Where a place (m along the line, m below the section's top) is drawn, by the section's frame.
+  const frame = await page.evaluate(() => {
+    const rect = document.querySelector("rect.frame")!;
+    return ["x", "y", "width", "height"].map((name) => Number(rect.getAttribute(name)));
+  });
+  const [startM, endM] = shapes.span_m;
+  const drawnAt = (xM: number, depthM: number) => [
+    frame[0] + ((xM - startM) * frame[2]) / (endM - startM),
+    frame[1] + (depthM * frame[3]) / shapes.depth_m,
+  ];
+  const inBands = (xM: number, depthM: number) =>
+    bands.evaluate((band: SVGPolygonElement, [x, y]) => band.isPointInFill(new DOMPoint(x, y)), drawnAt(xM, depthM));
+  // C-PML's bands lie past the receivers, from the outline to their inner edges, and under them.
+  const tips = await page.locator(".section .receiver").evaluateAll((paths) => {
+    const svg = document.querySelector("svg[role=application]")!.getBoundingClientRect();
+    return paths.map((path) => path.getBoundingClientRect().x + path.getBoundingClientRect().width / 2 - svg.x);
+  });
+  expect(drawnAt(domain.absorbing_left_m, 0)[0]).toBeLessThan(tips[0]);
+  expect(drawnAt(domain.absorbing_right_m, 0)[0]).toBeGreaterThan(tips[tips.length - 1]);
+  expect(await inBands((domain.left_m + domain.absorbing_left_m) / 2, 1)).toBe(true);
+  expect(await inBands((domain.absorbing_right_m + domain.right_m) / 2, 1)).toBe(true);
+  expect(await inBands(0, -(domain.bottom_m + domain.absorbing_bottom_m) / 2)).toBe(true);
+  for (const xM of [0, 23, 46]) expect(await inBands(xM, 1)).toBe(false);
+
+  // At true scale, zoomed out: the whole domain in view.
+  await page.getByRole("button", { name: "Show at true scale" }).click();
+  const box = (await page.getByRole("application").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 60);
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(200);
+  await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain.png") });
+
+  // Under Stacey's condition: no band, the outline's sides and bottom marked; another shot chosen,
+  // its own domain.
+  await tab(page, "SPECFEM2D");
+  await page.getByRole("button", { name: "Stacey", exact: true }).click();
+  await expect(page.locator(".domain .absorbing-edges")).toHaveCount(1);
+  await expect(bands).toHaveCount(0);
+  const outline = page.locator(".domain .outline").last();
+  const first = await outline.getAttribute("points");
+  await page.getByLabel("Meshes of shot").selectOption("1");
+  await expect.poll(() => outline.getAttribute("points")).not.toBe(first);
+  await expect(page.locator(".problems")).toHaveCount(0);
+  await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain-stacey.png") });
+});

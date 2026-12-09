@@ -344,7 +344,7 @@ export function InversionPanel({
   const [vsMax, setVsMax] = useState("");
   const [curveAxis, setCurveAxis] = useState<CurveAxis>("frequency");
   const [chainsOpen, setChainsOpen] = useState(false);
-  // The picked and modelled pseudo-sections' vertical axis.
+  // The picked and modeled pseudo-sections' vertical axis.
   const [comparisonAxis, setComparisonAxis] = useState<"frequency" | "wavelength">("frequency");
   const zoomLink = useZoomLink(folder);
   const xmidM = selected ? xmidOf(selected) : null;
@@ -430,7 +430,7 @@ export function InversionPanel({
                         <CurveFitPlot
                           curve={inversionCard.curve}
                           axis={curveAxis}
-                          modelled={`modelled (${modelLabel})`}
+                          modeled={`modeled (${modelLabel})`}
                           aside={
                             <Segmented
                               size="sm"
@@ -569,7 +569,7 @@ export function InversionPanel({
             <Card
               className="viz-section"
               icon={<StrataIcon size={17} />}
-              title="Picked and modelled pseudo-sections"
+              title="Picked and modeled pseudo-sections"
               plots
               aside={
                 <Segmented

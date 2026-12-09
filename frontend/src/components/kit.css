@@ -636,6 +636,24 @@ button.field-warning[aria-expanded="true"] {
   padding-right: 72px;
 }
 
+/* A caution on a choice (SegmentedField): its sign after the options, in their box, quiet as
+   a field's: `.segmented button` would make it an option. */
+.segmented button.field-warning {
+  position: static;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--warn);
+  border-radius: 6px;
+}
+
+.segmented button.field-warning:hover,
+.segmented button.field-warning[aria-expanded="true"] {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
 .field:has(.field-warning-text) {
   position: relative;
 }
@@ -704,6 +722,12 @@ button.field-warning[aria-expanded="true"] {
 .segmented button:hover {
   background: transparent;
   color: var(--text);
+}
+
+/* An option the other settings leave out (SegmentOption's `disabled`). */
+.segmented button:disabled {
+  color: var(--text-faint);
+  opacity: 0.6;
 }
 
 .segmented button.active {
@@ -1041,6 +1065,17 @@ button:has(svg) {
 
 .chip input {
   display: none;
+}
+
+/* A setting that does not apply with the others (Toggle). */
+.chip:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.chip:has(input:disabled):hover {
+  border-color: var(--border-strong);
+  color: var(--text-muted);
 }
 
 .chip small {
@@ -2281,10 +2316,12 @@ input[type="number"][aria-invalid="true"].invalid:not(:disabled):focus {
   align-items: center;
   gap: 5px;
   padding: 2px 9px 2px 6px;
-  border-radius: 999px;
+  /* Half a line's height: a pill on one line, round corners on several (a server's reason). */
+  border-radius: calc(var(--fs-caption) * 0.75 + 2px);
   font-size: var(--fs-caption);
   font-weight: 600;
   line-height: 1.5;
+  overflow-wrap: anywhere;
   color: var(--danger-text);
   background: var(--danger-bg);
   animation: issue-in 0.16s ease-out;

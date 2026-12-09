@@ -171,8 +171,10 @@ export function NumberInput({
   optional,
   unit,
   whole,
+  takenOnLeave,
   onFocus,
   onBlur,
+  onKeyDown,
   ...rest
 }: {
   value: number;
@@ -188,8 +190,10 @@ export function NumberInput({
   unit?: string;
   /** A count: a fraction is wrong. */
   whole?: boolean;
+  /** Taken once the field is left or Enter pressed, not as it is typed (see useNumberDraft). */
+  takenOnLeave?: boolean;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "min" | "max" | "type">) {
-  const { input, issue } = useNumberDraft({ value, onChange, min, max, gt, lt, optional, unit, whole });
+  const { input, issue } = useNumberDraft({ value, onChange, min, max, gt, lt, optional, unit, whole, takenOnLeave });
   // What it means (its data-tip), then its bounds.
   const tip = tipOf((rest as { "data-tip"?: string })["data-tip"], boundsOf({ min, max, gt, lt }, unit));
   return (
@@ -207,6 +211,10 @@ export function NumberInput({
       onBlur={(e) => {
         input.onBlur();
         onBlur?.(e);
+      }}
+      onKeyDown={(e) => {
+        input.onKeyDown(e);
+        onKeyDown?.(e);
       }}
     />
   );
@@ -228,6 +236,8 @@ export function NumberField({
   optional,
   whole,
   warning,
+  takenOnLeave,
+  error,
 }: {
   label: ReactNode;
   unit?: string;
@@ -251,18 +261,52 @@ export function NumberField({
   /** A caution the value calls for (a high Vp/Vs), written as a hover's tip (its first line the
    * title): a sign in the box, its text on a click. */
   warning?: string;
+  /** Taken once the field is left or Enter pressed, not as it is typed (see useNumberDraft). */
+  takenOnLeave?: boolean;
+  /** Why the server refused the value, under the field while it has no issue of its own. */
+  error?: string | null;
 }) {
   // Wrong (left empty, beyond its bounds): red, and why under it, in place of its hint.
-  const { input, issue } = useNumberDraft({ value, onChange, min, max, gt, lt, optional, unit, whole });
+  const { input, issue } = useNumberDraft({ value, onChange, min, max, gt, lt, optional, unit, whole, takenOnLeave });
   // What the field means, then its bounds, a side a line ("≥ 0 s", "≤ 2.999 s"); right by what
   // is hovered: over its name, under its box.
   const tip = tipOf(title, boundsOf({ min, max, gt, lt }, unit));
-  // The caution's text, from a click on its sign until a click elsewhere or Escape; gone with it.
-  const [warned, setWarned] = useState(false);
-  if (warned && !warning) setWarned(false);
-  const field = useRef<HTMLLabelElement>(null);
+  const { field, sign, text } = useWarning<HTMLLabelElement>(warning);
   // The input named by its label alone, not by the sign or the texts the label also holds.
   const named = useId();
+  const refused = issue ?? error ?? null;
+  return (
+    <label className="field" ref={field}>
+      <span className="field-label" id={named} data-tip={tip} data-tip-place="above">
+        {label}
+      </span>
+      <span className="field-control" data-tip={tip}>
+        <input
+          {...input}
+          step={step}
+          disabled={disabled}
+          aria-labelledby={named}
+          className={refused ? "invalid" : undefined}
+          aria-invalid={refused ? true : undefined}
+        />
+        {unit && <span className="field-unit">{unit}</span>}
+        {sign}
+      </span>
+      {text}
+      {refused && <FieldError>{refused}</FieldError>}
+      {hint && !refused && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+/** A caution a field's value calls for (`warning`, written as a hover's tip: its first line the
+ * title), one way for every field: a sign in the field's box (`sign`), its text under the field
+ * (`text`) from a click on the sign until a click elsewhere or Escape, gone with the caution;
+ * `field` the field's element, a click inside it leaving the text open. */
+function useWarning<E extends HTMLElement>(warning: string | undefined) {
+  const [warned, setWarned] = useState(false);
+  if (warned && !warning) setWarned(false);
+  const field = useRef<E>(null);
   useEffect(() => {
     if (!warned) return;
     const close = (event: MouseEvent | KeyboardEvent) => {
@@ -279,39 +323,106 @@ export function NumberField({
       document.removeEventListener("keydown", close);
     };
   }, [warned]);
+  const sign = warning && (
+    <button
+      type="button"
+      className="field-warning"
+      aria-label="Warning"
+      aria-expanded={warned}
+      data-tip="Click for the warning"
+      onClick={() => setWarned(!warned)}
+    >
+      <AlertIcon size={15} />
+    </button>
+  );
+  const text = warning && warned && (
+    <span className="field-warning-text" role="note">
+      <TooltipLines lines={warning.split("\n")} />
+    </span>
+  );
+  return { field, sign, text };
+}
+
+/** Why a field's value is wrong, or was refused, under it. */
+export function FieldError({ children }: { children: ReactNode }) {
   return (
-    <label className="field" ref={field}>
-      <span className="field-label" id={named} data-tip={tip} data-tip-place="above">
+    <span className="field-error" role="alert">
+      <AlertCircleIcon size={13} />
+      {children}
+    </span>
+  );
+}
+
+/** A text typed freely, taken once the field is left or Enter pressed, its spaces trimmed (left
+ * empty, or Escape pressed, the text put back); `error`: why the server refused it, under it. */
+export function TextField({
+  label,
+  value,
+  onChange,
+  title,
+  placeholder,
+  error,
+}: {
+  label: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  /** What the field means, on hover. */
+  title?: string;
+  placeholder?: string;
+  error?: string | null;
+}) {
+  // The text typed and the value it goes with: set aside once the value changes elsewhere.
+  const [draft, setDraft] = useState<{ text: string; value: string } | null>(null);
+  const text = draft !== null && draft.value === value ? draft.text : value;
+  const named = useId();
+  const take = () => {
+    const taken = text.trim();
+    if (taken && taken !== value) onChange(taken);
+    setDraft(null);
+  };
+  return (
+    <label className="field">
+      <span className="field-label" id={named} data-tip={title} data-tip-place="above">
         {label}
       </span>
-      <span className="field-control" data-tip={tip}>
-        <input {...input} step={step} disabled={disabled} aria-labelledby={named} />
-        {unit && <span className="field-unit">{unit}</span>}
-        {warning && (
-          <button
-            type="button"
-            className="field-warning"
-            aria-label="Warning"
-            aria-expanded={warned}
-            data-tip="Click for the warning"
-            onClick={() => setWarned(!warned)}
-          >
-            <AlertIcon size={15} />
-          </button>
-        )}
+      <span className="field-control">
+        <input
+          value={text}
+          placeholder={placeholder}
+          spellCheck={false}
+          aria-labelledby={named}
+          aria-invalid={error ? true : undefined}
+          onChange={(event) => setDraft({ text: event.target.value, value })}
+          onBlur={take}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") take();
+            else if (event.key === "Escape") setDraft(null);
+          }}
+        />
       </span>
-      {warning && warned && (
-        <span className="field-warning-text" role="note">
-          <TooltipLines lines={warning.split("\n")} />
-        </span>
-      )}
-      {issue && (
-        <span className="field-error" role="alert">
-          <AlertCircleIcon size={13} />
-          {issue}
-        </span>
-      )}
-      {hint && !issue && <span className="field-hint">{hint}</span>}
+      {error && <FieldError>{error}</FieldError>}
+    </label>
+  );
+}
+
+/** A setting on or off, as a chip: on in the accent; `title` what it means, on hover. */
+export function Toggle({
+  label,
+  checked,
+  onChange,
+  title,
+  disabled = false,
+}: {
+  label: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  title?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className={`chip${checked ? " on" : ""}`} data-tip={title}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      {label}
     </label>
   );
 }
@@ -351,6 +462,8 @@ export interface SegmentOption<T extends string> {
   value: T;
   label: ReactNode;
   title?: string;
+  /** Not offered with the other settings (an axisymmetric run's Stacey). */
+  disabled?: boolean;
 }
 
 export function Segmented<T extends string>({
@@ -377,6 +490,7 @@ export function Segmented<T extends string>({
           type="button"
           data-tip={option.title}
           aria-pressed={value === option.value}
+          disabled={option.disabled}
           className={value === option.value ? "active" : ""}
           onClick={() => onChange(option.value)}
         >
@@ -384,6 +498,36 @@ export function Segmented<T extends string>({
         </button>
       ))}
       {after && <span className="segmented-after">{after}</span>}
+    </div>
+  );
+}
+
+/** A choice of a few under its name, as a field: `title` what it means, on hover; `warning` a
+ * caution the value calls for, a sign after the options and its text on a click (as
+ * NumberField's). */
+export function SegmentedField<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  title,
+  warning,
+}: {
+  label: string;
+  value: T;
+  options: SegmentOption<T>[];
+  onChange: (value: T) => void;
+  title?: string;
+  warning?: string;
+}) {
+  const { field, sign, text } = useWarning<HTMLDivElement>(warning);
+  return (
+    <div className="field" ref={field}>
+      <span className="field-label" data-tip={title} data-tip-place="above">
+        {label}
+      </span>
+      <Segmented label={label} value={value} options={options} onChange={onChange} after={sign} />
+      {text}
     </div>
   );
 }

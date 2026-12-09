@@ -60,7 +60,7 @@ export function PetroPanel({
   onSelect: (key: string) => void;
 }) {
   const zoomLink = useZoomLink(folder);
-  // The picked and modelled pseudo-sections' vertical axis.
+  // The picked and modeled pseudo-sections' vertical axis.
   const [comparisonAxis, setComparisonAxis] = useState<"frequency" | "wavelength">("frequency");
   // The window's curve's axis.
   const [curveAxis, setCurveAxis] = useState<CurveAxis>("frequency");
@@ -142,7 +142,7 @@ export function PetroPanel({
                       <CurveFitPlot
                         curve={petroCard.curve}
                         axis={curveAxis}
-                        modelled="modelled (soil column)"
+                        modeled="modeled (soil column)"
                         aside={
                           <Segmented
                             size="sm"
@@ -233,7 +233,7 @@ export function PetroPanel({
             <Card
               className="viz-section"
               icon={<StrataIcon size={17} />}
-              title="Picked and modelled pseudo-sections"
+              title="Picked and modeled pseudo-sections"
               plots
               aside={
                 <Segmented
