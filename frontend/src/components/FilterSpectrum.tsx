@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API, type Acquisition } from "../api";
+import { API, type Profile } from "../api";
 import { bandOf, type FilteringState } from "../processing";
 import { BoxTools, PlotBox } from "./kit";
 import { SpectrumCanvas, type TraceSpectra } from "./SpectrumCanvas";
@@ -9,12 +9,13 @@ import { useJson, useShownUnit } from "./viz/useJson";
 // figure draws them (each trace's, at its receiver, the whole of it), the band the filter keeps
 // dashed as its cuts are typed.
 
-export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquisition; filtering: FilteringState }) {
+export function FilterSpectrum({ acquisition, filtering }: { acquisition: Profile; filtering: FilteringState }) {
   const profile = acquisition.name;
   // The record chosen while the acquisition holds it, else its first: another acquisition's
   // records follow it.
   const [chosen, setChosen] = useState<string | null>(null);
-  const file = chosen !== null && acquisition.files.includes(chosen) ? chosen : (acquisition.files[0] ?? "");
+  const files = acquisition.records.map((record) => record.name);
+  const file = chosen !== null && files.includes(chosen) ? chosen : (files[0] ?? "");
   const loaded = useJson<TraceSpectra>(
     file ? `${API}/spectrum/${encodeURIComponent(profile)}/${encodeURIComponent(file)}` : null,
   );
@@ -33,7 +34,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquis
         <label className="inline-field">
           Preview on
           <select value={file} onChange={(e) => setChosen(e.target.value)}>
-            {acquisition.files.map((f) => (
+            {files.map((f) => (
               <option key={f} value={f}>
                 {f}
               </option>
@@ -47,7 +48,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Acquis
         <SpectrumCanvas
           key={shownFile}
           spectra={spectra}
-          receiverPositionsM={acquisition.receiver_positions_m.map((position) => position[0])}
+          receiverPositionsM={acquisition.receivers.map((receiver) => receiver.x_m)}
           bandHz={bandHz}
         />
       )}

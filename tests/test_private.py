@@ -1,9 +1,9 @@
-"""Files their owner alone may read or write (masw.io.private), whatever the system: POSIX's mode
+"""Files their owner alone may read or write (pac.io.private), whatever the system: POSIX's mode
 0o600, or on Windows an access list granting the current user alone."""
 
 from pathlib import Path
 
-from masw.io.private import is_private, make_private, write_private
+from pac.io.private import is_private, make_private, write_private
 
 
 def test_a_private_file_is_written_whole_and_its_owners_alone(tmp_path: Path) -> None:

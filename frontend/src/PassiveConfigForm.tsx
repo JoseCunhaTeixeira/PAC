@@ -62,7 +62,7 @@ function Form({
   // The settings, kept for this profile when the page is left; frozen while their job runs.
   const kept = `pac.form.passive.${profile}`;
   const [running, setRunning] = useState(false);
-  const nyquist = (acquisition.sampling_frequencies_hz[0] ?? 0) / 2;
+  const nyquist = (acquisition.records[0]?.sampling_frequency_hz ?? 0) / 2;
 
   // A stage is a step of sigpipe's now, its kind in place of a method: an earlier session's
   // values are not kept (each key's last @).

@@ -37,7 +37,7 @@ export default function ModelingVisualizationPage() {
 
   // The made lines: the synthetic profiles.
   const profiles = useJson<ListedProfile[]>(`${API}/profiles`);
-  const made = (profiles.data ?? []).filter((profile) => profile.records === "synthetic").map((profile) => profile.name);
+  const made = (profiles.data ?? []).filter((profile) => profile.record_kind === "synthetic").map((profile) => profile.name);
   const asked = params.get("line");
   const line = asked !== null && made.includes(asked) ? asked : (made[0] ?? null);
   const view = VIEWS.some((one) => one.view === params.get("view")) ? (params.get("view") as View) : "model";

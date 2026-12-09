@@ -1,0 +1,131 @@
+import logging
+import os
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from importlib.metadata import version as _pkg_version
+
+import matplotlib
+
+# Force the non-interactive Agg backend before any module imports pyplot.
+# FastAPI runs synchronous endpoints (e.g. dispersion picking, which plots
+# and saves a PNG on every pick) in a worker thread, not the process's main
+# thread. matplotlib's default backend can be TkAgg, which creates Tk
+# objects tied to whichever thread made them; when those objects are later
+# garbage-collected from a different thread (or after no Tk main loop is
+# running), Tk raises "main thread is not in main loop". Agg has no
+# GUI/main-loop concept, so it has no such thread affinity.
+matplotlib.use("Agg")
+
+import anyio.to_thread
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from pac import agent_settings
+from pac.agent import sessions
+from pac.api.routers import (
+    agent,
+    config,
+    dispersion_images,
+    gather,
+    inversion,
+    lines,
+    modeling,
+    petro_inversion,
+    profiles,
+    quality,
+    run,
+    windows,
+)
+from pac.io.paths import FileUnreadable
+from pac.io.quality.files import NeedsMeasuring
+from pac.logging_config import setup_logging
+from pac.models.modeling import Machine
+from pac.runners.modeling import machine
+from sigpipe.running.workers import one_thread_each
+
+logger = logging.getLogger(__name__)
+# How long PAC waits at shutdown for its conversations to end (their transcripts saved), in all.
+SHUTDOWN_S = 60.0
+
+# One thread in each process of PAC's jobs (numpy's BLAS, OpenMP, TensorFlow's pools), set
+# before the first pool starts: the workers asked are the cores a job takes.
+one_thread_each()
+
+__version__ = _pkg_version("PAC")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+    setup_logging()
+    # The agent's settings its page saved, over compose's.
+    agent_settings.load()
+    logger.info("PAC API starting")
+    yield
+    logger.info("PAC API shutting down")
+    # The agent's conversations ended before the process, their transcripts saved.
+    if left := await anyio.to_thread.run_sync(sessions.shut, SHUTDOWN_S):
+        logger.warning("Conversations still ending at shutdown: %s", ", ".join(left))
+
+
+app = FastAPI(title="PAC API", version=__version__, lifespan=lifespan)
+
+# The browser's address of the frontend, localhost or 127.0.0.1 (as a dev server bound to it says).
+_cors_origins = [
+    origin.strip()
+    for origin in os.environ.get(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(profiles.router)
+app.include_router(config.router)
+app.include_router(run.router)
+app.include_router(windows.router)
+app.include_router(gather.router)
+app.include_router(dispersion_images.router)
+app.include_router(inversion.router)
+app.include_router(petro_inversion.router)
+app.include_router(quality.router)
+app.include_router(modeling.router)
+app.include_router(lines.router)
+app.include_router(agent.router)
+
+
+@app.exception_handler(NeedsMeasuring)
+def needs_measuring(_request: Request, exc: NeedsMeasuring) -> JSONResponse:
+    """What a view reads, not saved, that only the run's Measure saves: not found, said so, for
+    the view to show the Measure button in its place."""
+    return JSONResponse(status_code=404, content={"detail": str(exc), "needs_measuring": True})
+
+
+@app.exception_handler(FileUnreadable)
+def file_unreadable(_request: Request, exc: FileUnreadable) -> JSONResponse:
+    """A run's file from an earlier PAC, wherever it is read: refused, said to be converted."""
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/version")
+def get_version() -> dict[str, str]:
+    return {"version": __version__}
+
+
+@app.get("/machine")
+def get_machine() -> Machine:
+    """What the machine offers every page's jobs: its cores, the most workers a job takes, and
+    SPECFEM2D's programs, which a line's making needs."""
+    return machine()

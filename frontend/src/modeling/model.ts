@@ -1,5 +1,5 @@
 // The drawing and what the server answers, as PAC's modeling routes send and take them
-// (masw.api.routers.modeling), each field named as the server names it, its unit in it: x along
+// (pac.api.routers.modeling), each field named as the server names it, its unit in it: x along
 // the line and depth down from the section's top, in metres (a receiver's and a shot's depth from
 // the surface where it stands).
 

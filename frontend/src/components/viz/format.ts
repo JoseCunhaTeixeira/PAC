@@ -286,7 +286,7 @@ export function runDate(iso: string): string {
 /** A run in a selector: when, how many windows. */
 export function runLabel(run: RunEntry): string {
   if (run.to_convert || run.started_at === null) return `${run.folder} · from an earlier PAC, to convert`;
-  return `${runDate(run.started_at)} · ${run.windows} windows of ${run.window_receiver_count} receivers`;
+  return `${runDate(run.started_at)} · ${run.window_count} windows of ${run.window_receiver_count} receivers`;
 }
 
 /** The newest run of `profiles`, a run to convert never; undefined without one. */

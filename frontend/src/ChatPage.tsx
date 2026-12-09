@@ -40,9 +40,9 @@ const CLEARED =
 
 // The model's tokens: read (cached: from its provider's cache) and written.
 interface Tokens {
-  prompt: number;
-  cached: number;
-  completion: number;
+  prompt_token_count: number;
+  cached_token_count: number;
+  completion_token_count: number;
 }
 
 interface ChatEvent {
@@ -554,7 +554,7 @@ export default function ChatPage() {
                           />
                         )}
                         {one.busy ? "answering" : when(one.updated_at)}
-                        {!one.busy && one.tokens && ` · ${counted(one.tokens.prompt + one.tokens.completion)} tokens`}
+                        {!one.busy && one.tokens && ` · ${counted(one.tokens.prompt_token_count + one.tokens.completion_token_count)} tokens`}
                       </span>
                     </button>
                     <button
@@ -830,8 +830,8 @@ function counted(value: number): string {
 
 /** An answer's tokens: "894k tokens in (767k cached), 13k out". */
 function tokensSaid(tokens: Tokens): string {
-  const cached = tokens.cached ? ` (${counted(tokens.cached)} cached)` : "";
-  return `${counted(tokens.prompt)} tokens in${cached}, ${counted(tokens.completion)} out`;
+  const cached = tokens.cached_token_count ? ` (${counted(tokens.cached_token_count)} cached)` : "";
+  return `${counted(tokens.prompt_token_count)} tokens in${cached}, ${counted(tokens.completion_token_count)} out`;
 }
 
 function StepRow({

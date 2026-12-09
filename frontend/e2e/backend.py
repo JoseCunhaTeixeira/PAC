@@ -1,4 +1,4 @@
-"""PAC's backend as the end-to-end tests serve it (playwright.config.ts): masw.api.main's app on
+"""PAC's backend as the end-to-end tests serve it (playwright.config.ts): pac.api.main's app on
 the port given, SPECFEM2D's runs stood in for as PAC's own tests stand in for them
 (tests/modeling.py: the stub's seismograms for a line's making, its dumps for a shot's waves), all
 else PAC's own: a line made and a shot's waves watched by PAC's jobs, into PAC's files, read by
@@ -37,5 +37,5 @@ wavefields.simulate_frames = stub_frames
 
 # Not in the processes a processing job starts, which import this module again.
 if __name__ == "__main__":
-    write_profiles(Path(os.environ["MASW_RECORDS_DIR"]))
-    uvicorn.run("masw.api.main:app", host="127.0.0.1", port=int(sys.argv[1]))
+    write_profiles(Path(os.environ["PAC_RECORDS_DIR"]))
+    uvicorn.run("pac.api.main:app", host="127.0.0.1", port=int(sys.argv[1]))

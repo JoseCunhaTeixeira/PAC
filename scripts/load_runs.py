@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 
-from masw.bookkeeping.history import read_changes
+from pac.bookkeeping.history import read_changes
 from sigpipe.applications.line.folder import IMAGE_FILE, MANIFEST_FILE, load_image, window_folders
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.manifest import RunManifest

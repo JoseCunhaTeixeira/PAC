@@ -203,7 +203,7 @@ PAC looks for your recordings in `data/records/` and writes its results to `data
         - `passive_profile_2/`
     - `modeling/`: the Modeling page's drawings, the records each makes a profile too (see [Modeling](#modeling))
 
-The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualization pages list the runs, the most recent first, and open on it. Results computed by earlier versions of PAC, straight in `processing/<profile>/`, are listed too.
+The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualization pages list the runs, the most recent first, and open on it. Results computed by earlier versions of PAC (straight in `processing/<profile>/`, or a run whose `run.json` this PAC does not read) are listed to be converted: nothing reads them until they are.
 
 The **Visualization** page shows one run: its settings, each with who set it (you, or the preset's default); the line with its windows coloured by their measures against their limits at each stage; and for the window you select its image, picks, velocity model and soils, with their measures and limits. On the **Dispersion Picking** page, each curve says whether it was picked automatically or by hand. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder.
 
@@ -299,7 +299,7 @@ The backend's image holds it ([SPECFEM2D in the image](#specfem2d-in-the-image))
 
 ### The line's file
 
-A line's file is sigpipe's `LineDescription`: every key but `noise` and `seed` is needed. This one is a new drawing's line (`src/masw/presets/new_line.yaml`) on a column of three layers:
+A line's file is sigpipe's `LineDescription`: every key but `noise` and `seed` is needed. This one is a new drawing's line (`src/pac/presets/new_line.yaml`) on a column of three layers:
 
 ```yaml
 ground:                       # one of five kinds, by its kind
@@ -423,7 +423,7 @@ You need [Git](https://git-scm.com/downloads), Python 3.14, [uv](https://docs.as
 git clone https://github.com/JoseCunhaTeixeira/PAC.git
 cd PAC
 uv sync                                              # PAC, its dev tools, its agent (PACo) and sigpipe, both from GitHub
-uv run uvicorn masw.api.main:app --host 127.0.0.1 --port 8000
+uv run uvicorn pac.api.main:app --host 127.0.0.1 --port 8000
 ```
 and the web app with `npm install && npm run dev` in `frontend/`. A clone that kept your data in `data/input` and `data/output` moves it once: [Moving to PAC's new folder names (once)](#moving-to-pacs-new-folder-names-once). On Linux, `uv sync` takes torch from PyTorch's CPU index (`[tool.uv.sources]` in `pyproject.toml`): sigpipe's Silex model runs on the CPU, and PyPI's CUDA build would add 4 GB of libraries nobody uses.
 

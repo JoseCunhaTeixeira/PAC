@@ -1,0 +1,100 @@
+"""Where PAC keeps its data, a folder each: the records of the user's field profiles
+(data/records, which PAC only reads), the runs its processing makes (data/processing), the Silex
+models a site imports (data/silex_models), the Modeling page's drawings, each with the records
+made from it (data/modeling), and the agent's settings (data/settings); or the folders
+PAC_RECORDS_DIR, PAC_PROCESSING_DIR, PAC_SILEX_MODELS_DIR, PAC_MODELING_DIR and PAC_SETTINGS_DIR
+name. A folder's variable under its name of before (RENAMED_VARIABLES) stops PAC at its start."""
+
+import os
+from pathlib import Path
+
+from sigpipe.applications.line.folder import MANIFEST_FILE, window_folders, xmid_of
+
+# The folders' variables PAC read before it was named PAC alone (2026-12-09), each by its name
+# since: one still set (an older docker compose file's) would leave PAC on folders it was not
+# given.
+RENAMED_VARIABLES = {
+    "MASW_RECORDS_DIR": "PAC_RECORDS_DIR",
+    "MASW_PROCESSING_DIR": "PAC_PROCESSING_DIR",
+    "MASW_SILEX_MODELS_DIR": "PAC_SILEX_MODELS_DIR",
+    "MASW_MODELING_DIR": "PAC_MODELING_DIR",
+}
+
+
+class RenamedVariable(RuntimeError):
+    """A folder's variable set under its name of before (RENAMED_VARIABLES): PAC does not
+    start."""
+
+
+if renamed := [name for name in RENAMED_VARIABLES if name in os.environ]:
+    raise RenamedVariable(
+        "PAC does not start: "
+        + ", ".join(f"{name} is now {RENAMED_VARIABLES[name]}" for name in renamed)
+        + ": rename them where they are set (a docker compose file, the environment), then start "
+        "PAC again."
+    )
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+# The user's field profiles, a folder each: PAC never writes there.
+RECORDS_DIR = Path(os.environ.get("PAC_RECORDS_DIR", PROJECT_ROOT / "data/records"))
+
+# The runs of PAC's processing, by profile (<profile>/<run_id>), and the agent's logs.
+PROCESSING_DIR = Path(os.environ.get("PAC_PROCESSING_DIR", PROJECT_ROOT / "data/processing"))
+
+# The agent's settings (pac.agent_settings), its owner's alone.
+SETTINGS_DIR = Path(os.environ.get("PAC_SETTINGS_DIR", PROJECT_ROOT / "data/settings"))
+
+# A folder a model each, named by its card: those the petro page imports, beside the models
+# sigpipe bundles.
+SILEX_MODELS_DIR = Path(os.environ.get("PAC_SILEX_MODELS_DIR", PROJECT_ROOT / "data/silex_models"))
+
+# The Modeling page's drawings, a folder each holding the records made from it
+# (pac.io.drawings), beside the files a drawing begins from.
+MODELING_DIR = Path(os.environ.get("PAC_MODELING_DIR", PROJECT_ROOT / "data/modeling"))
+
+# Recorded in a run's manifest with sigpipe's version.
+PACKAGES = ("PAC",)
+
+# A window's middle as its folder's name holds it, to the centimetre (sigpipe's window_folder): a
+# window asked for by its middle is the one within half of that, whatever float noise the
+# position carries.
+XMID_MARGIN_M = 0.005
+
+
+class FileUnreadable(Exception):
+    """A run's file that does not read: a run from an earlier PAC, which must be converted.
+    `what` names it: the run's manifest (or its folder of an earlier PAC's layout, its windows
+    without one), a window's file by its path in the run, or, read saving the run's line or
+    measuring the run, by the object it holds. Not a ValueError: the API answers it as itself, a
+    409 (pac.api.main), not as a run or a unit missing."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(
+            f"{what} does not read: a run from an earlier PAC, which must be converted"
+        )
+
+
+def run_path(folder: str) -> Path:
+    """Run `folder` (<profile>/<run_id>) of the processing folder. Raises ValueError when it is
+    none (no such folder, a path leading out of the processing folder, a folder holding no run),
+    FileUnreadable for a folder of an earlier PAC's layout (a profile's windows without run.json),
+    which must be converted."""
+    path = PROCESSING_DIR / folder
+    if not path.resolve().is_relative_to(PROCESSING_DIR.resolve()) or not path.is_dir():
+        raise ValueError(f"Processing folder not found: {folder}")
+    if not (path / MANIFEST_FILE).is_file():
+        if window_folders(path):
+            raise FileUnreadable(f"The run's {MANIFEST_FILE}")
+        raise ValueError(f"Not a run: {folder}")
+    return path
+
+
+def window_path(folder: str, xmid_m: float) -> Path:
+    """The window of run `folder` (run_path's errors when it is none) whose middle lies within
+    XMID_MARGIN_M of `xmid_m`; raises ValueError when it has none."""
+    run_folder = run_path(folder)
+    for name in window_folders(run_folder):
+        if abs(xmid_of(name) - xmid_m) <= XMID_MARGIN_M:
+            return run_folder / name
+    raise ValueError(f"Run {folder} has no window at {xmid_m:g} m")

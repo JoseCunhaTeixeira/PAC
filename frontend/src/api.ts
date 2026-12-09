@@ -43,17 +43,14 @@ export interface Programs {
   build_name: string;
 }
 
-/** What the machine PAC runs on offers its jobs (GET /machine, PAC's Machine): its cores, the
- * most workers a job takes; SPECFEM2D's programs (null: not found), which a line's making needs,
+/** What the machine PAC runs on offers its jobs (GET /machine, PAC's Machine): its cores
+ * (`core_count`), the most workers a job takes; SPECFEM2D's programs (null: not found), which a line's making needs,
  * and sigpipe's word on them, or on how to install them. */
 export interface Machine {
-  cores: number;
+  core_count: number;
   specfem2d: Programs | null;
   specfem2d_check: string;
 }
-
-// [x, z] in meters; y is always 0 and is hardcoded on the backend, not tracked here.
-export type Position = [number, number];
 
 /** A profile's records: a field profile's (in data/records) or a synthetic one's (a line made in
  * the Modeling app, kept in its drawing's folder). Its kind is another thing: active or passive. */
@@ -62,7 +59,7 @@ export type ProfileRecords = "field" | "synthetic";
 /** A profile as the processing pages list it (GET /profiles), the field profiles first. */
 export interface ListedProfile {
   name: string;
-  records: ProfileRecords;
+  record_kind: ProfileRecords;
 }
 
 /** A profile in a picker, the same on every page: a field profile by its name, a synthetic one
@@ -71,18 +68,34 @@ export function profileLabel(name: string, records: ProfileRecords | null): stri
   return records === "synthetic" ? `${name} · synthetic` : name;
 }
 
-export interface Acquisition {
-  name: string; // its profile's
-  files: string[];
-  durations_s: number[];
-  sampling_frequencies_hz: number[];
-  source_positions_m: Position[];
-  receiver_positions_m: Position[];
-  // Each record's trigger, s after its first sample, from its file; null: not said (absent
-  // from an older backend).
-  trigger_times_s?: (number | null)[];
-  kind: string; // "active" or "passive"
-  modes: string[]; // the modes it can be processed in
+/** A point of the line, m (sigpipe's Coordinate): y across it, z up. */
+export interface Coordinate {
+  x_m: number;
+  y_m: number;
+  z_m: number;
+}
+
+/** A record of a profile (sigpipe's Record): its file's name, its traces, its sampling, its
+ * duration from its first sample to its last, its shot (null: a passive record) and the shot's
+ * time after its first sample, from its file (null: the file does not say). */
+export interface ProfileRecord {
+  name: string;
+  trace_count: number;
+  sampling_frequency_hz: number;
+  duration_s: number;
+  source: Coordinate | null;
+  trigger_time_s: number | null;
+}
+
+/** A profile as sigpipe reads it (GET /profiles/{name}, sigpipe's Profile): its kind, its
+ * records and its receivers, sorted along the line, `receivers[i]` trace `trace_indices[i]` of
+ * every record. */
+export interface Profile {
+  name: string;
+  kind: "active" | "passive";
+  records: ProfileRecord[];
+  receivers: Coordinate[];
+  trace_indices: number[];
 }
 
 export interface Windowing {

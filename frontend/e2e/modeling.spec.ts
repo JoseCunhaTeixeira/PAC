@@ -163,20 +163,23 @@ async function answerTheLine(page: Page, drawing: string) {
     made
       ? route.fulfill({ json: answer() })
       : route.fulfill({ status: 404, json: { detail: `No profile named ${drawing}` } });
-  await page.route(`**/acquisitions/${drawing}`, (route) =>
+  await page.route(`**/profiles/${drawing}`, (route) =>
     profile(route, () => ({
       name: drawing,
-      files: RECORDS,
-      durations_s: [0.5, 0.5],
-      sampling_frequencies_hz: [400, 400],
-      source_positions_m: SHOT_POSITIONS_M.map((xM) => [xM, 0]),
-      receiver_positions_m: RECEIVER_POSITIONS_M.map((xM) => [xM, 0]),
-      trigger_times_s: [0, 0],
       kind: "active",
-      modes: ["active"],
+      records: RECORDS.map((name, i) => ({
+        name,
+        trace_count: RECEIVER_POSITIONS_M.length,
+        sampling_frequency_hz: 400,
+        duration_s: 0.5,
+        source: { x_m: SHOT_POSITIONS_M[i], y_m: 0, z_m: 0 },
+        trigger_time_s: 0,
+      })),
+      receivers: RECEIVER_POSITIONS_M.map((xM) => ({ x_m: xM, y_m: 0, z_m: 0 })),
+      trace_indices: RECEIVER_POSITIONS_M.map((_, i) => i),
     })),
   );
-  await page.route("**/profiles", (route) => route.fulfill({ json: made ? [{ name: drawing, records: "synthetic" }] : [] }));
+  await page.route("**/profiles", (route) => route.fulfill({ json: made ? [{ name: drawing, record_kind: "synthetic" }] : [] }));
   const record = (route: Route) => RECORDS.indexOf(decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop()!));
   await page.route(
     (url) => url.pathname.startsWith(`/gather/${drawing}/`),

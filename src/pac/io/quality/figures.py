@@ -1,0 +1,62 @@
+"""The figures a run saves (sigpipe's, drawn by PAC's jobs and PACo's workflow), as Visualization
+lists and serves them by sigpipe's prefixes (RUN_FIGURE_PREFIXES, WINDOW_FIGURE_PREFIXES): read,
+never drawn here. At the run's root, the picks' and the inversions' (sections, pseudo-section
+comparisons); in a window's folder, its processing's in its steps' order (the segments selected,
+the stacked correlations, their spectra, the image: the seismic inversion's are its card's), then
+its petrophysical inversion's; in a record's, its preprocessed traces."""
+
+from pathlib import Path
+
+from pac.io.paths import run_path, window_path
+from pac.io.quality.files import run_manifest
+from sigpipe.applications.line.folder import RUN_FIGURE_PREFIXES, WINDOW_FIGURE_PREFIXES
+
+
+def unit_folder(folder: str, xmid_m: float | None = None, record: str | None = None) -> Path:
+    """Run `folder`'s root, its window at `xmid_m` or its record `record` (by name, as its
+    manifest has it); ValueError when it has none."""
+    if xmid_m is not None:
+        return window_path(folder, xmid_m)
+    run_folder = run_path(folder)
+    if record is None:
+        return run_folder
+    found = next((one for one in run_manifest(folder).records if one.name == record), None)
+    if found is None:
+        raise ValueError(f"No record {record} in folder={folder}")
+    path = run_folder / found.folder
+    if not path.is_dir():
+        raise ValueError(f"No folder {path.name} in folder={folder}")
+    return path
+
+
+def run_figures(folder: str, xmid_m: float | None = None, record: str | None = None) -> list[str]:
+    """The figures saved at run `folder`'s root (its sections first, then its pseudo-section
+    comparisons; each view as the windows' columns or by frequency before its smoothed one or
+    by wavelength), in its window at `xmid_m` (its processing's, in their steps' order) or in its
+    record `record`, by name."""
+    base = unit_folder(folder, xmid_m, record)
+    names = [path.name for path in base.glob("*.png") if path.is_file()]
+    if xmid_m is None and record is None:
+        names = [name for name in names if name.startswith(RUN_FIGURE_PREFIXES)]
+        return sorted(names, key=lambda name: ("PseudoSection" in name, name))
+    if xmid_m is not None:
+        names = [name for name in names if name.startswith(WINDOW_FIGURE_PREFIXES)]
+        return sorted(
+            names,
+            key=lambda name: (
+                next(
+                    i for i, prefix in enumerate(WINDOW_FIGURE_PREFIXES) if name.startswith(prefix)
+                ),
+                name,
+            ),
+        )
+    return sorted(names)
+
+
+def run_figure_path(
+    folder: str, name: str, xmid_m: float | None = None, record: str | None = None
+) -> Path:
+    """Where run `folder` keeps its figure `name` (run_figures'), nothing else."""
+    if name not in run_figures(folder, xmid_m, record):
+        raise ValueError(f"No figure {name} for folder={folder}")
+    return unit_folder(folder, xmid_m, record) / name

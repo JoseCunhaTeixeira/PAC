@@ -1,4 +1,4 @@
-"""The profiles PAC's processing pages read (masw.io.profiles): the field profiles of the records
+"""The profiles PAC's processing pages read (pac.io.profiles): the field profiles of the records
 folder and the synthetic ones its drawings made, each found by its name alone and listed with its
 records; a name both hold, or none, refused."""
 
@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from masw.api.main import app
-from masw.io.drawings import RECORDS_FOLDER
-from masw.io.paths import RECORDS_DIR
-from masw.io.profiles import load_profile, profile_folder, records_by_profile
+from pac.api.main import app
+from pac.io.drawings import RECORDS_FOLDER
+from pac.io.paths import RECORDS_DIR
+from pac.io.profiles import load_profile, profile_folder, record_kinds
 from sigpipe.io.profile_folder import ProfileError
 
 client = TestClient(app)
@@ -27,7 +27,7 @@ def _synthetic(modeling_folder: Path, name: str) -> Path:
 def test_a_field_profile_is_found_in_the_records_folder() -> None:
     assert profile_folder("shots") == RECORDS_DIR / "shots"
     assert load_profile("shots")[1].name == "shots"
-    assert client.get("/acquisitions/shots").json()["name"] == "shots"
+    assert client.get("/profiles/shots").json()["name"] == "shots"
 
 
 def test_a_synthetic_profile_is_found_in_its_drawings_folder_named_as_the_drawing(
@@ -38,16 +38,16 @@ def test_a_synthetic_profile_is_found_in_its_drawings_folder_named_as_the_drawin
     path, profile = load_profile("made")
 
     assert profile_folder("made") == path == folder and profile.name == "made"
-    assert client.get("/acquisitions/made").json()["name"] == "made"
+    assert client.get("/profiles/made").json()["name"] == "made"
 
 
 def test_a_name_both_hold_is_refused_its_records_none(modeling_folder: Path) -> None:
     _synthetic(modeling_folder, "shots")
-    assert records_by_profile()["shots"] is None
+    assert record_kinds()["shots"] is None
     said = "both a field profile and a drawing's synthetic records: rename one"
     with pytest.raises(ProfileError, match=said):
         profile_folder("shots")
-    reply = client.get("/acquisitions/shots")
+    reply = client.get("/profiles/shots")
     assert reply.status_code == 404 and said in reply.json()["detail"]
 
 
@@ -67,12 +67,12 @@ def test_the_profiles_are_listed_with_their_records(modeling_folder: Path) -> No
     (modeling_folder / "drawn").mkdir()
 
     assert client.get("/profiles").json() == [
-        {"name": "noise", "records": "field"},
-        {"name": "shots", "records": "field"},
-        {"name": "another", "records": "synthetic"},
-        {"name": "made", "records": "synthetic"},
+        {"name": "noise", "record_kind": "field"},
+        {"name": "shots", "record_kind": "field"},
+        {"name": "another", "record_kind": "synthetic"},
+        {"name": "made", "record_kind": "synthetic"},
     ]
-    assert records_by_profile() == {
+    assert record_kinds() == {
         "noise": "field",
         "shots": "field",
         "another": "synthetic",

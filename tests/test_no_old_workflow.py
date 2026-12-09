@@ -1,6 +1,6 @@
 """PAC without PACo's old workflow: PAC takes the chat alone from PACo, and a run the old agent
 made (its QC log, its study's journal) opens in Visualization as any run does. PAC computing only
-what its pages draw that sigpipe does not give, in one module (masw/views.py): sigpipe reads the
+what its pages draw that sigpipe does not give, in one module (pac/views.py): sigpipe reads the
 records and computes the rest."""
 
 import ast
@@ -12,13 +12,13 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from masw.api.main import app
-from masw.io.paths import PROCESSING_DIR
+from pac.api.main import app
+from pac.io.paths import PROCESSING_DIR
 
 from .synthetic import processing
 
 client = TestClient(app)
-SOURCE = Path(__file__).parents[1] / "src" / "masw"
+SOURCE = Path(__file__).parents[1] / "src" / "pac"
 FRONTEND = Path(__file__).parents[1] / "frontend" / "src"
 # The old agent's words: its gates (the signal check, G1...), their verdicts and the states they
 # gave (passed, flagged, rejected).
@@ -80,6 +80,19 @@ def test_pac_says_nothing_of_the_old_agents_gates() -> None:
         for path in files
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
         if OLD_WORDS.search(line)
+    )
+
+    assert found == []
+
+
+def test_pac_reads_none_of_the_old_agents_files() -> None:
+    # The old agent's QC log, which it kept in its runs: what it said of its picks is not read
+    # (the user's runs are converted; the old workflow is not kept).
+    found = sorted(
+        f"{path.relative_to(SOURCE)}:{number}"
+        for path in SOURCE.rglob("*.py")
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if re.search(r"qc_log|QC_LOG", line)
     )
 
     assert found == []

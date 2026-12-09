@@ -1,4 +1,4 @@
-"""A drawing's folder (masw.io.drawings): begun blank or from a line's, a grid's or a section's
+"""A drawing's folder (pac.io.drawings): begun blank or from a line's, a grid's or a section's
 file (the drawings a line begins from: blank, from_layers, over_ground, from_drawing), saved as its
 drawing with its line's file and its shot's mesh, opened again (its shots' and receivers' depths,
 its wavelet's file named from the folder); its shot's mesh following what is drawn; its line made
@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from masw.io.drawings import (
+from pac.io.drawings import (
     DRAWING_FILE,
     SHOT_MESH_FOLDER,
     begin,
@@ -19,7 +19,7 @@ from masw.io.drawings import (
     over_ground,
     save,
 )
-from masw.presets import new_line
+from pac.presets import new_line
 from sigpipe.algorithms.forward.waveform.fullwave import runs
 from sigpipe.algorithms.forward.waveform.fullwave.mesh import gll_points
 from sigpipe.algorithms.grounds.drawing import (
@@ -167,7 +167,7 @@ def test_a_saved_drawings_shot_mesh_follows_what_is_drawn(
         meshes.append(mesh)
         return runs.mesh_files(mesh)
 
-    monkeypatch.setattr("masw.io.drawings.mesh_files", kept)
+    monkeypatch.setattr("pac.io.drawings.mesh_files", kept)
     save(tmp_path, shapes, LINE, 1)
 
     (mesh,) = meshes

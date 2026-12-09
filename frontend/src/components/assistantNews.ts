@@ -12,7 +12,7 @@ const KEY = "assistant.seen";
 type Seen = Record<string, number>;
 
 function counted(conversations: readonly Conversation[]): Seen {
-  return Object.fromEntries(conversations.map((one) => [one.id, one.answers]));
+  return Object.fromEntries(conversations.map((one) => [one.id, one.answer_count]));
 }
 
 /** Whether the assistant answered since its page was last open (never while it is open, or
@@ -30,7 +30,7 @@ export function useAssistantNews(conversations: readonly Conversation[] | null, 
   }, [seen]);
 
   if (conversations === null || onPage || seen === undefined) return false;
-  return conversations.some((one) => !one.busy && one.answers > (seen[one.id] ?? 0));
+  return conversations.some((one) => !one.busy && one.answer_count > (seen[one.id] ?? 0));
 }
 
 function sameCounts(a: Seen, b: Seen): boolean {

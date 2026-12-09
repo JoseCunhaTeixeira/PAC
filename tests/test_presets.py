@@ -1,9 +1,24 @@
-"""PAC's presets: the processing its forms start a line from in each mode."""
+"""PAC's presets: the processing its forms start a line from in each mode; a passive-active
+window's two sides stacked apart where they differ, then their images stacked."""
+
+import shutil
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
+from fastapi.testclient import TestClient
 
-from masw.presets import preset
+from pac.api.main import app
+from pac.io.paths import PROCESSING_DIR, RECORDS_DIR
+from pac.presets import preset
+from sigpipe.applications.line.folder import IMAGE_FILE, load_image
 from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.pipelines.steps.dispersion import StackImagesLinear
+
+client = TestClient(app)
 
 
 @pytest.mark.parametrize("mode", list(ProcessingMode))
@@ -15,3 +30,64 @@ def test_each_preset_reads_as_its_mode(mode: ProcessingMode) -> None:
     # filtered until a line asks.
     steps = [step.step for step in processing.records.steps]
     assert steps == ["DetrendConstant", "DetrendLinear", "Save", "Plot"]
+
+
+def _run(profile: str, body: dict[str, Any]) -> Path:
+    """The folder of `profile`'s run of processing `body`, once its job succeeded."""
+    request = {"profile": profile, "processing": body, "workers": 2}
+    job = client.post("/run", json=request).json()
+    for _ in range(600):
+        job = client.get(f"/jobs/{job['id']}").json()
+        if job["state"] not in ("queued", "running"):
+            break
+        time.sleep(0.5)
+    assert job["state"] == "succeeded", job
+    return PROCESSING_DIR / job["run"]
+
+
+def _passive_active(*, stacked: bool = True) -> dict[str, Any]:
+    """The passive-active preset on windows of 6 receivers every 3 (at 2.5, 5.5 and 8.5 m), its
+    images' stack left out where not `stacked`."""
+    line = preset(ProcessingMode.PASSIVE_ACTIVE)
+    line = line.replace(windowing=line.windowing.replace(receiver_count=6, receiver_step=3))
+    if not stacked:
+        line = line.replace(windows=line.windows.without(StackImagesLinear))
+    return line.model_dump(mode="json")
+
+
+@pytest.fixture(scope="module")
+def uneven() -> Iterator[tuple[Path, Path]]:
+    """The shots' line with its fifth receiver 0.4 m farther along, processed passive-active with
+    the preset and without its images' stack: the two runs' folders; the profile and its runs
+    removed after."""
+    name = "uneven-shots"
+    folder = RECORDS_DIR / name
+    shutil.copytree(RECORDS_DIR / "shots", folder)
+    positions = folder / "receiver_positions.yaml"
+    receivers = yaml.safe_load(positions.read_text(encoding="utf-8"))
+    receivers[4]["x_m"] = 4.4
+    positions.write_text(yaml.safe_dump(receivers), encoding="utf-8")
+    try:
+        yield _run(name, _passive_active()), _run(name, _passive_active(stacked=False))
+    finally:
+        shutil.rmtree(folder)
+        shutil.rmtree(PROCESSING_DIR / name)
+
+
+def test_an_uneven_passive_active_window_saves_one_image(uneven: tuple[Path, Path]) -> None:
+    # The window at 2.5 m (receivers 0 to 5, the fifth off its spacing) has its traces at other
+    # distances from its last receiver than from its first: the shot past the line, correlated
+    # with its last receiver, and the one before it, with its first, are a stack each, their
+    # images stacked into the one the window saves.
+    stacked, _ = uneven
+
+    images = sorted(path.name for path in (stacked / "xmid_2.50").glob("DispersionImage_*.hdf5"))
+    assert images == [IMAGE_FILE]
+
+
+def test_an_even_passive_active_windows_image_is_its_one_stacks(uneven: tuple[Path, Path]) -> None:
+    # The window at 8.5 m (receivers 6 to 11, evenly spaced): one geometry, one stack, its image as
+    # the preset without the images' stack makes it.
+    stacked, alone = uneven
+
+    assert load_image(stacked / "xmid_8.50") == load_image(alone / "xmid_8.50")

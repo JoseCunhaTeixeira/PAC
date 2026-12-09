@@ -611,7 +611,7 @@ describe("the source and SPECFEM2D's settings", () => {
 
   it("warns, where this machine's SPECFEM2D is a CUDA build, at each choice that sends the runs to the CPU", () => {
     const machine = (cuda: boolean | null): Machine => ({
-      cores: 8,
+      core_count: 8,
       specfem2d:
         cuda === null
           ? null

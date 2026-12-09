@@ -12,7 +12,7 @@ import type { Job } from "./RunPanel";
 export interface Conversation {
   id: string;
   busy: boolean;
-  answers: number;
+  answer_count: number;
 }
 
 export interface Running {

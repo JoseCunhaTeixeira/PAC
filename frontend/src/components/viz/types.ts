@@ -1,5 +1,5 @@
-// What Visualization reads of a run (src/masw/io/quality): the runs, a run's card and line, each
-// stage's units along the line, and the selected unit's card.
+// What Visualization reads of a run (src/pac/models/visualization.py): the runs, a run's card and
+// line, each stage's units along the line, and the selected unit's card.
 
 import type { ProfileRecords } from "../../api";
 import type { AnyPrior, Sampling } from "../layers";
@@ -21,7 +21,7 @@ export interface RunEntry {
   run_id: string | null;
   started_at: string | null; // null: a run to convert
   mode: string | null;
-  windows: number;
+  window_count: number;
   /** Receivers per window; null: a run to convert. */
   window_receiver_count: number | null;
   /** A run from an earlier PAC, whose manifest does not read until it is converted. */
@@ -30,7 +30,7 @@ export interface RunEntry {
 
 export interface ProfileRuns {
   profile: string;
-  records: ProfileRecords | null; // null: they are gone
+  record_kind: ProfileRecords | null; // null: they are gone
   runs: RunEntry[];
 }
 
@@ -63,12 +63,12 @@ export interface RunCard {
   mode: string;
   started_at: string;
   finished_at: string | null;
-  records: ProfileRecords | null; // its profile's; null: they are gone
+  record_kind: ProfileRecords | null; // its profile's; null: they are gone
   settings: Setting[];
   stages: StageCount[];
   // Its units saved without their report (a run from before its units' reports), and the
   // line's products not saved since its windows changed, in words: the Measure job saves them.
-  unmeasured: number;
+  unmeasured_count: number;
   unsaved: string[];
   receiver_positions_m: number[];
   source_positions_m: Record<string, number>;
@@ -84,7 +84,7 @@ export interface Shot {
   x_m: number;
   use: Use;
   why: string;
-  receivers: number | null;
+  receiver_count: number | null;
 }
 
 export interface Sentence {
@@ -98,9 +98,9 @@ export interface WindowSources {
   xmid_m: number;
   first_x_m: number;
   last_x_m: number;
-  receivers: number;
+  receiver_count: number;
   passive: boolean;
-  stacked: number;
+  record_count: number;
   shots: Shot[];
   sentences: Sentence[];
 }

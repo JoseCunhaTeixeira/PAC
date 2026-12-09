@@ -29,7 +29,7 @@
 
 ### Task 1: the cards from their files
 
-**Files:** Modify `src/masw/io/quality/view.py`, `inversion.py`, `petro.py`, `dispersion.py`, `records.py`. Test: `tests/test_quality.py`.
+**Files:** Modify `src/pac/io/quality/view.py`, `inversion.py`, `petro.py`, `dispersion.py`, `records.py`. Test: `tests/test_quality.py`.
 
 **Interfaces:**
 - Produces: `Card.no_report: bool = False`; `NO_REPORT = "no report"` (the legend's word; `UNMEASURED` and `NOT_MEASURED` gone); `States.add_no_report()`; the overview counts "N without a report".
@@ -45,7 +45,7 @@
 
 ### Task 2: what only Measure saves, said so
 
-**Files:** Modify `src/masw/io/quality/files.py` (`NeedsMeasuring`, raised by `line_product`), `inversion.py` (`inversion_chains`), `records.py` (`record_spectra`), `src/masw/api/main.py` (its handler). Test: `tests/test_quality.py`.
+**Files:** Modify `src/pac/io/quality/files.py` (`NeedsMeasuring`, raised by `line_product`), `inversion.py` (`inversion_chains`), `records.py` (`record_spectra`), `src/pac/api/main.py` (its handler). Test: `tests/test_quality.py`.
 
 - [x] **Step 1: Write the failing tests**: `test_a_run_saved_before_its_line_says_so_until_it_is_measured` (the line's routes and chains 404, `needs_measuring` true, "Not saved: the run's Measure saves it."), `test_what_an_older_inversion_lacks_is_neither_shown_nor_made`, `test_a_records_card_shows_its_measures_against_their_limits` (a record's spectra); `test_a_line_with_one_window_left_needs_two_and_is_saved` keeps its 404 without `needs_measuring`.
 - [x] **Step 2: Run them.** Expected: FAIL.

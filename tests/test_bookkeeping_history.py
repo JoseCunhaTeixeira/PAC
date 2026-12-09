@@ -1,4 +1,4 @@
-"""A window's history in a run (masw.bookkeeping.history): the changes made to its results, each in
+"""A window's history in a run (pac.bookkeeping.history): the changes made to its results, each in
 its own record; a stage done again, or a curve changed, leaving nothing older of what was made of
 it in place, kept aside in its replaced/ folder, and the other windows' and stages' history kept."""
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from masw.bookkeeping.history import (
+from pac.bookkeeping.history import (
     ATTEMPTS_FOLDER,
     CHANGES_FILE,
     Change,

@@ -1,0 +1,117 @@
+"""The AI agent page's data: its conversations (SessionInfo, NewSession), their events
+(ChatEvent, SessionEvents) and the model's tokens (Tokens), a message sent (MessageRequest), and
+whether the chat can run (AgentStatus); its settings popup's: the settings (AgentSettings,
+AgentSettingsRequest) and their connection test (ConnectionTest)."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field
+
+from pac.models.request import Request
+from sigpipe.objects.model import Model
+
+type EventKind = Literal["user", "step", "answer", "error", "stopped"]
+
+
+class Tokens(Model):
+    """The model's tokens: those it read (`prompt_token_count`, `cached_token_count` of them
+    from the provider's cache) and those it wrote (`completion_token_count`)."""
+
+    prompt_token_count: int = 0
+    cached_token_count: int = 0
+    completion_token_count: int = 0
+
+    def __add__(self, other: Tokens) -> Tokens:
+        return Tokens(
+            prompt_token_count=self.prompt_token_count + other.prompt_token_count,
+            cached_token_count=self.cached_token_count + other.cached_token_count,
+            completion_token_count=self.completion_token_count + other.completion_token_count,
+        )
+
+
+class ChatEvent(Model):
+    """A conversation's event, as the chat page shows it."""
+
+    index: int
+    # The user's message, a tool call (or its failure), the answer, an error, a stop.
+    kind: EventKind
+    text: str
+    # An answer's (or a failed or stopped one's): the model's tokens for it, when it told them.
+    tokens: Tokens | None = None
+
+
+class SessionInfo(Model):
+    """A conversation as the chat page lists them."""
+
+    id: str
+    title: str  # its first question; empty before any
+    busy: bool
+    closed: bool
+    started_at: datetime
+    updated_at: datetime
+    # The answers ended so far (failed or stopped ones too), for the menu to show a new one.
+    answer_count: int = 0
+    # The model's tokens for its answers so far, when it told them.
+    tokens: Tokens | None = None
+
+
+class AgentStatus(Model):
+    """Whether the chat can run, and with which model."""
+
+    available: bool
+    reason: str | None = None  # what is missing, and how to fix it
+    model: str | None = None
+    provider: str | None = None  # the model's
+
+
+class NewSession(Model):
+    """A conversation started: its id."""
+
+    id: str
+
+
+class MessageRequest(Request):
+    """A message to the agent."""
+
+    text: str = Field(min_length=1)
+
+
+class SessionEvents(Model):
+    """A conversation's events after the index asked for, and its state."""
+
+    events: list[ChatEvent]
+    busy: bool  # the agent is answering
+    stopping: bool = False  # a stop was asked, and the answer has not ended yet
+    progress: str | None  # the running tool's latest progress
+    closed: bool  # the conversation ended (an error stopped it): start a new one
+
+
+class AgentSettings(Model):
+    """The settings in force, as the popup shows them: those set (saved by the popup, in the
+    environment or in .env), none made up; the key never, only whether one is set."""
+
+    provider: str | None = None
+    model: str = ""
+    base_url: str = ""
+    context_token_count: int | None = None  # the model's context, in tokens
+    key_set: bool = False
+
+
+class AgentSettingsRequest(Request):
+    """The settings as the popup sends them: `api_key` None keeps the key set, empty removes
+    it."""
+
+    provider: str = Field(min_length=1)
+    model: str = ""
+    base_url: str = ""
+    context_token_count: int | None = Field(default=None, ge=1)
+    api_key: str | None = None
+
+
+class ConnectionTest(Model):
+    """A connection test: whether the model answered and how long it took, or the error."""
+
+    ok: bool
+    duration_s: float | None = None
+    error: str | None = None

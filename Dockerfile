@@ -20,7 +20,7 @@ RUN apt-get update \
 ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_PYTHON_PREFERENCE=only-managed
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-install-project --no-dev
+RUN uv sync --locked --no-install-project --no-dev
 
 # SPECFEM2D built by sigpipe's command into /opt/specfem2d (its programs in bin, the install's
 # record beside them): the release given at its commit, for CUDA's generation given.
@@ -43,11 +43,11 @@ COPY --from=specfem2d-build /opt/specfem2d /
 FROM dependencies AS builder
 COPY src ./src
 # The test profiles, field records baked in once: the entrypoint seeds an empty data/records with
-# them. The data folders themselves are the user's, mounted; data/settings keeps the assistant's
+# them. The data folders themselves are the user's, mounted; data/settings keeps the agent's
 # settings.
 COPY data/records ./data_demo_records
 RUN mkdir -p data/records data/processing data/modeling data/settings data/silex_models
-RUN uv sync --frozen --no-dev
+RUN uv sync --locked --no-dev
 
 FROM ${RUN_BASE} AS runtime
 # What SPECFEM2D's programs (gfortran's runtime) and Gmsh's library (OpenGL and its GLU, X's
@@ -92,4 +92,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
 ENTRYPOINT ["./docker-entrypoint.sh"]
-CMD ["uvicorn", "masw.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "pac.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

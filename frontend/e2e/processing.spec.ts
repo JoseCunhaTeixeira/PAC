@@ -66,7 +66,7 @@ test("a computing page shows the profile its address names, and its form only on
 
   // Another profile chosen, its records slow to come: no form meanwhile, not even the last
   // profile's under the new one's name.
-  const release = await hold(page, (url) => url.pathname === "/acquisitions/noise");
+  const release = await hold(page, (url) => url.pathname === "/profiles/noise");
   await profileField(page).selectOption("noise");
   await expect(page.getByText("Reading the profile…")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Acquisition" })).toHaveCount(0);

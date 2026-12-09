@@ -1,4 +1,4 @@
-// The Modeling app's routes (masw.api.routers.modeling): the Computing page's, each a promise of
+// The Modeling app's routes (pac.api.routers.modeling): the Computing page's, each a promise of
 // its answer, a refusal PAC's Refused, and what a refusal says, where in the drawing; a drawing's
 // line made by a PAC job (RunPanel posts it: runUrl). Visualization's, where a made line's files
 // are read (lineUrls), a shot's waves watched by a PAC job (watchUrl).

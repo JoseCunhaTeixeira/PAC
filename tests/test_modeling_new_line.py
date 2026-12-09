@@ -1,4 +1,4 @@
-"""What a new drawing's line begins with (masw.presets.new_line: PAC's new_line.yaml), a description
+"""What a new drawing's line begins with (pac.presets.new_line: PAC's new_line.yaml), a description
 sigpipe reads, as sigpipe writes one; and the README's line file, which sigpipe reads too, showing
 every key a new line's file holds."""
 
@@ -8,9 +8,9 @@ from typing import Any
 
 import yaml
 
-from masw import presets
-from masw.io.drawings import DRAWING_FILE
-from masw.presets import new_line
+from pac import presets
+from pac.io.drawings import DRAWING_FILE
+from pac.presets import new_line
 from sigpipe.applications.line.modeling import (
     ColumnGround,
     LineDescription,

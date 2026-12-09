@@ -1,0 +1,388 @@
+"""What PAC's pages draw that sigpipe does not give, computed for them: PAC's one module that
+computes, sigpipe computing the rest. The Modeling page's:
+
+- A source's wavelet as a display plots it (wavelet_plot): in time and its amplitude spectrum.
+- A shot's waves as a display plays them (wavefield_view): thinned, scaled to a percentile.
+- A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a drawn
+  ground's grid as a picture of each of its properties (ground_pictures).
+- Where each of a line's shots' runs meshes the ground (shot_domains), from its run's layout
+  (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
+  shot: cheap enough to ask as the ground is drawn.
+
+A shot's domain:
+
+- The outline is the mesh's: from its left side to its right, down to its bottom under the
+  ground's surface. A run of one side of the shot (folded: axisymmetric, or a ground the same all
+  along) covers its other side by its mirror: the domain is the side's outline joined to its
+  mirror about the shot, as the shot's waves are (sigpipe's wavefields).
+- The absorbing layers' inner edges are where the C-PML begins on the left, on the right and at
+  the bottom (mesh_layout's left_pml_m, right_pml_m and pml_top_m); under Stacey's condition the
+  layers are plain elements and the edges absorb: the inner edges are the outline.
+- The half-space's top is the deepest boundary the mesh follows at each x along the outline
+  (half_space_top over the layout's boundaries).
+
+Processing's:
+
+- A gather as a person sees it (gather_view): resampled to at most GATHER_SAMPLES samples a
+  trace, scaled to its largest value.
+- A shear velocity profile thinned to the points a view draws (thinned_profile).
+- The most columns and elevations a line's section is drawn on (VIEW_POSITION_COUNT,
+  VIEW_ELEVATION_COUNT)."""
+
+import base64
+import io
+import math
+from collections.abc import Sequence
+
+import numpy as np
+from matplotlib.image import imsave  # pyright: ignore[reportUnknownVariableType]
+from scipy.signal import resample_poly  # pyright: ignore[reportUnknownVariableType]
+
+from pac.models.modeling import (
+    CompressionalVelocityPicture,
+    DensityPicture,
+    GridPicture,
+    ShearVelocityPicture,
+    ShotDomain,
+    WaveletPlot,
+)
+from pac.models.visualization import ThinnedProfile
+from sigpipe.algorithms.forward.waveform.fullwave.mesh import MeshLayout
+from sigpipe.algorithms.forward.waveform.fullwave.shots import RunPlan, run_layout, shot_runs
+from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M
+from sigpipe.objects.forward.modeling import Specfem2D
+from sigpipe.objects.forward.wavefield import Wavefield
+from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
+from sigpipe.objects.grounds.boundaries import Boundaries
+from sigpipe.objects.grounds.drawing import DrawnGround, ModeledGround, Shapes
+from sigpipe.objects.grounds.velocity_model import VelocityModel
+from sigpipe.objects.inversion.inversion import ShearVelocitySpread
+from sigpipe.objects.records.stream import Stream
+
+# A plot's points in time and in frequency.
+PLOT_POINT_COUNT = 600
+# A wavelet is plotted in time from its onset to where it last holds this fraction of its peak.
+FADED_LEVEL = 0.01
+# Its spectrum is plotted up to this many times its highest frequency, read FREQUENCY_RESOLUTION_HZ
+# apart (finer where its samples last longer).
+SPECTRUM_PAST_TOP_RATIO = 1.25
+FREQUENCY_RESOLUTION_HZ = 0.1
+# A wavefield's view holds at most this many grid points and frames.
+VIEW_POINT_COUNT = 20_000
+VIEW_FRAME_COUNT = 60
+# ...scaled to this percentile of its motion's size, its louder points beyond 1 (a point source's
+# near field), as Madagascar's grey clips by default (pclip=99).
+VIEW_CLIP_PERCENTILE = 99.0
+# The samples a trace keeps in a gather's view: what it shows, far faster.
+GATHER_SAMPLES = 1_200
+# The most points of a profile a view draws.
+PROFILE_POINT_COUNT = 400
+# The most columns (a window two at least) and elevations a line's section is drawn on.
+VIEW_POSITION_COUNT = 600
+VIEW_ELEVATION_COUNT = 200
+
+
+def wavelet_plot(wavelet: Wavelet) -> WaveletPlot:
+    """`wavelet` as a display plots it: PLOT_POINT_COUNT samples from its onset to where it last
+    holds FADED_LEVEL of its peak, and its amplitude spectrum (its peak 1) up to
+    SPECTRUM_PAST_TOP_RATIO times its highest frequency."""
+    table = wavelet.sampled()
+    held = np.flatnonzero(np.abs(table.amplitudes) >= FADED_LEVEL)
+    end_s = (int(held[-1]) + 1) / table.sampling_frequency_hz - table.lead_time_s
+    times_s = np.linspace(-table.lead_time_s, end_s, PLOT_POINT_COUNT)
+    sample_count = 2 ** math.ceil(
+        math.log2(max(table.sampling_frequency_hz / FREQUENCY_RESOLUTION_HZ, table.amplitudes.size))
+    )
+    table_frequencies_hz = np.fft.rfftfreq(sample_count, 1 / table.sampling_frequency_hz)
+    spectrum = np.abs(np.fft.rfft(table.amplitudes, sample_count))
+    frequencies_hz = np.linspace(
+        0.0, SPECTRUM_PAST_TOP_RATIO * wavelet.highest_frequency_hz, PLOT_POINT_COUNT
+    )
+    return WaveletPlot(
+        times_s=times_s,
+        samples=wavelet_at(wavelet, times_s),
+        frequencies_hz=frequencies_hz,
+        amplitudes=np.interp(frequencies_hz, table_frequencies_hz, spectrum) / spectrum.max(),
+        min_frequency_hz=wavelet.min_frequency_hz,
+        max_frequency_hz=wavelet.max_frequency_hz,
+        lowest_frequency_hz=wavelet.lowest_frequency_hz,
+        highest_frequency_hz=wavelet.highest_frequency_hz,
+        lead_time_s=wavelet.lead_time_s,
+    )
+
+
+def wavefield_view(
+    wavefield: Wavefield,
+    max_point_count: int = VIEW_POINT_COUNT,
+    max_frame_count: int = VIEW_FRAME_COUNT,
+) -> Wavefield:
+    """`wavefield` as a display plays it: thinned to at most `max_point_count` grid points (every
+    k-th row and column, the same k along and down: its spacing kept equal) and `max_frame_count`
+    frames (every j-th, from the first), its amplitudes divided by the VIEW_CLIP_PERCENTILE-th
+    percentile of either motion's size over what it shows (1 then, its louder points beyond it;
+    none where it is still), NaN above the surface kept. ValueError for a count under 1."""
+    if max_point_count < 1 or max_frame_count < 1:
+        raise ValueError(
+            "max_point_count and max_frame_count must be 1 at least, got "
+            f"{max_point_count} and {max_frame_count}"
+        )
+    row_count, column_count = wavefield.elevations_m.size, wavefield.positions_m.size
+    stride = 1
+    while math.ceil(row_count / stride) * math.ceil(column_count / stride) > max_point_count:
+        stride += 1
+    frame_stride = math.ceil(wavefield.times_s.size / max_frame_count)
+    vertical, horizontal = (
+        amplitudes[::frame_stride, ::stride, ::stride]
+        for amplitudes in (wavefield.vertical_amplitudes, wavefield.horizontal_amplitudes)
+    )
+    level = float(np.nanpercentile(np.abs((vertical, horizontal)), VIEW_CLIP_PERCENTILE))
+    scale = 1 / level if level > 0 else 1.0
+    return Wavefield(
+        positions_m=wavefield.positions_m[::stride],
+        elevations_m=wavefield.elevations_m[::stride],
+        times_s=wavefield.times_s[::frame_stride],
+        vertical_amplitudes=vertical * scale,
+        horizontal_amplitudes=horizontal * scale,
+    )
+
+
+def drawn_grid_picture(shapes: Shapes, cells: np.ndarray) -> ShearVelocityPicture:
+    """The grid of the drawing `shapes` (`cells`: its painted cells, (3, positions, elevations):
+    shear and compressional velocities and density) as a picture of its shear velocities
+    (_pictured)."""
+    picture, (least, greatest) = _pictured(shapes, cells[0])
+    return ShearVelocityPicture(
+        **picture.model_dump(),
+        min_shear_velocity_m_per_s=least,
+        max_shear_velocity_m_per_s=greatest,
+    )
+
+
+def ground_pictures(
+    ground: DrawnGround,
+) -> tuple[ShearVelocityPicture, CompressionalVelocityPicture, DensityPicture | None]:
+    """The grid the drawn `ground` paints as a picture of each of its properties (_pictured): its
+    shear and compressional velocities and, where it holds them, its densities (None: it holds
+    none)."""
+    shapes, grid = ground.shapes, ground.grid
+    shear, (least_shear, greatest_shear) = _pictured(shapes, grid.shear_velocities_m_per_s)
+    assert grid.compressional_velocities_m_per_s is not None  # a drawing's cells hold them
+    compressional, (least_compressional, greatest_compressional) = _pictured(
+        shapes, grid.compressional_velocities_m_per_s
+    )
+    densities = None
+    if grid.densities_kg_per_m3 is not None:
+        density, (least_density, greatest_density) = _pictured(shapes, grid.densities_kg_per_m3)
+        densities = DensityPicture(
+            **density.model_dump(),
+            min_density_kg_per_m3=least_density,
+            max_density_kg_per_m3=greatest_density,
+        )
+    return (
+        ShearVelocityPicture(
+            **shear.model_dump(),
+            min_shear_velocity_m_per_s=least_shear,
+            max_shear_velocity_m_per_s=greatest_shear,
+        ),
+        CompressionalVelocityPicture(
+            **compressional.model_dump(),
+            min_compressional_velocity_m_per_s=least_compressional,
+            max_compressional_velocity_m_per_s=greatest_compressional,
+        ),
+        densities,
+    )
+
+
+def _pictured(
+    shapes: Shapes, values: np.ndarray
+) -> tuple[GridPicture, tuple[float | None, float | None]]:
+    """`values` (positions, elevations: one property of the grid of the drawing `shapes`) as a
+    picture, a pixel a cell, grey from the least (black) to the greatest (white), transparent
+    where a cell holds none; and their least and greatest (None: no cell holds one)."""
+    by_depth = values.T  # a row a depth, from the surface down
+    held = np.isfinite(by_depth)
+    grey = np.zeros(by_depth.shape, dtype=np.uint8)
+    least = greatest = None
+    if held.any():
+        least, greatest = float(by_depth[held].min()), float(by_depth[held].max())
+        if greatest > least:
+            grey[held] = np.round(255 * (by_depth[held] - least) / (greatest - least))
+    buffer = io.BytesIO()
+    imsave(
+        buffer, np.dstack((grey, grey, grey, np.where(held, 255, 0).astype(np.uint8))), format="png"
+    )
+    (start_m, _), (across_m, down_m) = shapes.span_m, shapes.cell_m
+    position_count, elevation_count = values.shape
+    picture = GridPicture(
+        png="data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
+        start_m=start_m - across_m / 2,
+        end_m=start_m + across_m * (position_count - 1) + across_m / 2,
+        depth_m=elevation_count * down_m,
+    )
+    return picture, (least, greatest)
+
+
+def shot_domains(
+    ground: ModeledGround,
+    source_positions_m: Sequence[float],
+    source_depths_m: Sequence[float],
+    receiver_positions_m: Sequence[float],
+    receiver_depths_m: Sequence[float],
+    wavelet: Wavelet,
+    settings: Specfem2D,
+) -> list[ShotDomain]:
+    """The domain of each shot synthesize_shots makes of the same arguments, in their order: where
+    its run's mesh lies (the module says how), each run laid out once. ValueError for an
+    axisymmetric geometry on a ground that changes along the line, and the layout's."""
+    plans, run_rows = shot_runs(
+        ground,
+        source_positions_m,
+        source_depths_m,
+        np.asarray(receiver_positions_m),
+        np.asarray(receiver_depths_m),
+        settings,
+    )
+    layouts = [run_layout(plan, wavelet, settings) for plan in plans]
+    return [
+        _domain(plans[run_index], layouts[run_index], float(position_m), settings)
+        for position_m, (run_index, _) in zip(source_positions_m, run_rows, strict=True)
+    ]
+
+
+def _domain(
+    plan: RunPlan, layout: MeshLayout, shot_position_m: float, settings: Specfem2D
+) -> ShotDomain:
+    """The domain of the shot at `shot_position_m` (m along the line) that the run `plan`, laid
+    out as `layout`, makes."""
+    left_m, left_pml_m = (
+        (-layout.right_m, -layout.right_pml_m)
+        if plan.folded
+        else (layout.left_m, layout.left_pml_m)
+    )
+    # The half-space's top from the shot, then a folded run's side and its mirror.
+    top_m = half_space_top(layout.boundaries) - np.array([plan.shot_position_m, 0.0])
+    if plan.folded:
+        side_m = top_m[top_m[:, 0] > 0]
+        side_m = np.vstack(([0.0, np.interp(0.0, top_m[:, 0], top_m[:, 1])], side_m))
+        top_m = np.vstack((side_m[:0:-1] * np.array([-1.0, 1.0]), side_m))
+    absorbing = settings.absorbing_boundary == "c-pml"
+    return ShotDomain(
+        left_m=shot_position_m + left_m,
+        right_m=shot_position_m + layout.right_m,
+        bottom_m=layout.bottom_m,
+        absorbing_left_m=shot_position_m + (left_pml_m if absorbing else left_m),
+        absorbing_right_m=shot_position_m + (layout.right_pml_m if absorbing else layout.right_m),
+        absorbing_bottom_m=layout.pml_top_m if absorbing else layout.bottom_m,
+        half_space_top_m=top_m + np.array([shot_position_m, 0.0]),
+    )
+
+
+def half_space_top(bounds: Boundaries) -> np.ndarray:
+    """The top of the ground's half-space over the span of `bounds` (n, 2: x along the line,
+    increasing, and elevation; m): at each x the deepest of its open boundaries there (a closed one
+    encloses a body), the surface where none lies there; a step's two ends at one x (a fault's, a
+    section's columns'). Where the ground changes below every boundary its mesh follows (a grid's
+    cells, read by the point), the elevation below which it no longer changes across the span
+    (deepest_elevation_m)."""
+    surface_m = bounds.surface.points_m
+    followed_m = min(
+        float(curve.points_m[:, 1].min()) for curve in (bounds.surface, *bounds.curves)
+    )
+    if bounds.deepest_elevation_m < followed_m - VERTEX_TOLERANCE_M:
+        return np.array(
+            [
+                [surface_m[0, 0], bounds.deepest_elevation_m],
+                [surface_m[-1, 0], bounds.deepest_elevation_m],
+            ]
+        )
+    lines_m = [surface_m, *(curve.points_m for curve in bounds.curves if not curve.closed)]
+    breaks_m = np.unique(np.concatenate([line_m[:, 0] for line_m in lines_m]))
+    starts_m, ends_m = breaks_m[:-1], breaks_m[1:]
+    afters_m = np.full((len(lines_m), starts_m.size), np.inf)  # each line's just after a start
+    befores_m = np.full((len(lines_m), ends_m.size), np.inf)  # and just before an end
+    for row, line_m in enumerate(lines_m):
+        across = (line_m[0, 0] <= starts_m + VERTEX_TOLERANCE_M) & (
+            line_m[-1, 0] >= ends_m - VERTEX_TOLERANCE_M
+        )
+        afters_m[row, across] = _limits(line_m, starts_m[across], right=True)
+        befores_m[row, across] = _limits(line_m, ends_m[across], right=False)
+    held = np.isfinite(afters_m).any(axis=0)  # not past the surface's ends
+    points_m = np.stack(
+        (
+            np.column_stack((starts_m, afters_m.min(axis=0))),
+            np.column_stack((ends_m, befores_m.min(axis=0))),
+        ),
+        axis=1,
+    )[held].reshape(-1, 2)
+    # A point within VERTEX_TOLERANCE_M of the one before it is that point.
+    kept = np.ones(len(points_m), dtype=bool)
+    kept[1:] = (np.abs(np.diff(points_m, axis=0)) > VERTEX_TOLERANCE_M).any(axis=1)
+    return points_m[kept]
+
+
+def _limits(line_m: np.ndarray, positions_m: np.ndarray, *, right: bool) -> np.ndarray:
+    """The elevations (m) of the line through `line_m` (n, 2, x never decreasing) just after each
+    of `positions_m` (m along the line), or just before: where the line steps there, the step's
+    last end, or its first."""
+    x_m, z_m = line_m[:, 0], line_m[:, 1]
+    at = (
+        np.searchsorted(x_m, positions_m + VERTEX_TOLERANCE_M, side="right") - 1
+        if right
+        else np.searchsorted(x_m, positions_m - VERTEX_TOLERANCE_M, side="left")
+    ).clip(0, len(x_m) - 1)
+    on = np.abs(x_m[at] - positions_m) <= VERTEX_TOLERANCE_M
+    return np.where(on, z_m[at], np.interp(positions_m, x_m, z_m))
+
+
+def gather_view(stream: Stream, max_sample_count: int, per_trace: bool) -> Stream:
+    """What a person sees of `stream`'s gather, its traces in its receivers' order, each at its
+    receiver's position (its acquisition's): resampled to one sample in n (scipy's resample_poly,
+    which filters what the fewer samples would alias), n the least that keeps at most
+    `max_sample_count` a trace, then scaled to ±1, each trace by its own largest value
+    (`per_trace`) or the gather by its largest; a trace without signal stays flat, and a NaN
+    sample (a dead or gapped trace's) is no signal: 0."""
+    if max_sample_count < 1:
+        raise ValueError(f"max_sample_count ({max_sample_count}) must be at least 1")
+    stride = max(1, -(-stream.sample_count // max_sample_count))
+    amplitudes = np.nan_to_num(stream.amplitudes)
+    kept = amplitudes if stride == 1 else resample_poly(amplitudes, 1, stride, axis=1)
+    magnitudes = np.abs(kept)
+    peaks = (
+        magnitudes.max(axis=1, keepdims=True, initial=0.0)
+        if per_trace
+        else magnitudes.max(initial=0.0)
+    )
+    return stream.replace(
+        amplitudes=np.divide(kept, peaks, out=np.zeros(kept.shape), where=peaks > 0),
+        times_s=stream.times_s[::stride],
+        sampling_frequency_hz=stream.sampling_frequency_hz / stride,
+    )
+
+
+def thinned_profile(
+    model: VelocityModel,
+    spread: ShearVelocitySpread,
+    max_point_count: int = PROFILE_POINT_COUNT,
+) -> ThinnedProfile:
+    """Column `model` and the kept models' `spread` of it as a view draws them: of each, one point
+    in n, n the least that keeps at most `max_point_count` of them, and the last point too (the
+    half-space's top, the deepest depth)."""
+    if max_point_count < 1:
+        raise ValueError(f"max_point_count ({max_point_count}) must be at least 1")
+    layers = _thinned(model.layer_count, max_point_count)
+    depths = _thinned(spread.depths_m.size, max_point_count)
+    return ThinnedProfile(
+        top_depths_m=model.top_depths_m[layers],
+        shear_velocities_m_per_s=model.shear_velocities_m_per_s[layers],
+        spread_depths_m=spread.depths_m[depths],
+        spread_low_shear_velocities_m_per_s=spread.low_shear_velocities_m_per_s[depths],
+        spread_high_shear_velocities_m_per_s=spread.high_shear_velocities_m_per_s[depths],
+        relative_uncertainties=spread.uncertainties()[depths],
+    )
+
+
+def _thinned(point_count: int, max_point_count: int) -> np.ndarray:
+    """The indices of one point in n of `point_count`, n the least that keeps at most
+    `max_point_count` of them, and of the last point."""
+    stride = max(1, -(-point_count // max_point_count))
+    return np.unique(np.append(np.arange(0, point_count, stride), point_count - 1))

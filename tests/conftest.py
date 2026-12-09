@@ -1,6 +1,6 @@
 """PAC's tests read and write their own folders: two field profiles (tests/synthetic.py's) in a
 temporary records folder, runs in a temporary processing folder, the Modeling page's drawings in
-a temporary modeling folder. Set before any masw module reads them. SPECFEM2D is stood in for
+a temporary modeling folder. Set before any pac module reads them. SPECFEM2D is stood in for
 where a test asks (specfem_runs: the stub's seismograms; specfem_frames: the stub's dumps of a
 shot's waves), and found nowhere where a test asks (nowhere)."""
 
@@ -22,14 +22,14 @@ from sigpipe.running.tasks import ProgressCallback, threaded
 _ROOT = Path(tempfile.mkdtemp(prefix="pac-tests-"))
 # Removed when the session ends: every session writes about 120 MB there.
 atexit.register(shutil.rmtree, _ROOT, ignore_errors=True)
-os.environ["MASW_RECORDS_DIR"] = str(_ROOT / "records")
-os.environ["MASW_PROCESSING_DIR"] = str(_ROOT / "processing")
-# The assistant's settings popup saves there, never in PAC's own data folder.
+os.environ["PAC_RECORDS_DIR"] = str(_ROOT / "records")
+os.environ["PAC_PROCESSING_DIR"] = str(_ROOT / "processing")
+# The agent's settings popup saves there, never in PAC's own data folder.
 os.environ["PAC_SETTINGS_DIR"] = str(_ROOT / "settings")
 # The Silex models the petro page imports go there, never in PAC's own data folder.
-os.environ["MASW_SILEX_MODELS_DIR"] = str(_ROOT / "silex_models")
+os.environ["PAC_SILEX_MODELS_DIR"] = str(_ROOT / "silex_models")
 # The Modeling page's drawings go there, never in PAC's own data folder.
-os.environ["MASW_MODELING_DIR"] = str(_ROOT / "modeling")
+os.environ["PAC_MODELING_DIR"] = str(_ROOT / "modeling")
 (_ROOT / "records").mkdir()
 (_ROOT / "processing").mkdir()
 
@@ -44,7 +44,7 @@ matplotlib.use("Agg")
 
 @pytest.fixture(autouse=True)
 def no_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The assistant's settings from the environment alone, never from a `.env` in the folder the
+    """The agent's settings from the environment alone, never from a `.env` in the folder the
     tests run from: a developer's own (their model, its context) would make the tests pass where
     CI, which has none, fails."""
     from paco.llm.settings import ModelSettings
@@ -58,7 +58,7 @@ def no_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
 def imported_models() -> Iterator[Path]:
     """The folder the petro page imports Silex models into (a scratch one, set above), empty again
     after the test."""
-    from masw.io.paths import SILEX_MODELS_DIR
+    from pac.io.paths import SILEX_MODELS_DIR
 
     yield SILEX_MODELS_DIR
     shutil.rmtree(SILEX_MODELS_DIR, ignore_errors=True)
@@ -69,7 +69,7 @@ def modeling_folder() -> Iterator[Path]:
     """The modeling folder, the Modeling page's drawings (a scratch one, set above, made by its
     first drawing), gone again after the test with the records its drawings made, as are their
     runs."""
-    from masw.io.paths import MODELING_DIR, PROCESSING_DIR
+    from pac.io.paths import MODELING_DIR, PROCESSING_DIR
 
     yield MODELING_DIR
     for drawing in MODELING_DIR.iterdir() if MODELING_DIR.is_dir() else ():

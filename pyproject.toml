@@ -6,29 +6,38 @@ license = "AGPL-3.0-or-later"
 authors = [
     { name = "J. Cunha Teixeira", email = "jose.cunha-teixeira@protonmail.com" },
 ]
+# What PAC imports, and torch, for its build.
 dependencies = [
     "numpy",
     "scipy",
     "matplotlib",
-    "obspy",
     "pydantic",
-    "pyyaml",
+    "pydantic-core",
     "fastapi[standard]",
-    # silex: the petro page's model; fullwave: Gmsh, which meshes the Modelling page's shots.
+    # The agent's conversations: PACo's server in PAC's process, asked through MCP's client.
+    "anyio",
+    "mcp",
+    # silex: the petro page's model; fullwave: Gmsh, which meshes the Modeling page's shots.
     "sigpipe[silex,fullwave] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
     # Named here only to take its CPU build (tool.uv.sources): sigpipe's Silex model runs on it.
     "torch",
-    # The assistant: PACo, PAC's agent, run in PAC's process.
-    # Its model is the user's, set in the assistant's settings: a provider's API, or their server.
+    # The agent: PACo, run in PAC's process. Its model is the user's, set in the agent's settings:
+    # a provider's API (its client PACo's), or their server.
     "PACo @ git+https://github.com/JoseCunhaTeixeira/PACo",
 ]
 
 [dependency-groups]
+# The tools, and what the tests import beside PAC's: their synthetic records (obspy), YAML files
+# (pyyaml), HDF5 files (h5py) and the test client's answers (httpx2).
 dev = [
     "pytest>=8",
     "ruff==0.16.5",
     "pyright>=1.1",
     "pre-commit>=4",
+    "obspy",
+    "pyyaml",
+    "h5py",
+    "httpx2",
 ]
 
 [tool.uv.sources]
@@ -53,7 +62,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-masw = ["presets/*.yaml"]
+pac = ["presets/*.yaml"]
 
 
 # -------------------------

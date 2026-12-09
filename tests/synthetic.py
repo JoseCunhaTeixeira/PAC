@@ -14,7 +14,7 @@ import yaml
 from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
 
-from masw.presets import preset
+from pac.presets import preset
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     CARD_FILE,
     MODEL_FILES,

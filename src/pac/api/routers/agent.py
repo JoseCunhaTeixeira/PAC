@@ -1,0 +1,157 @@
+"""The chat page: conversations with PACo's agent (pac.agent), polled like PAC's jobs; and the
+agent's settings popup: its model and the model's test (pac.agent_settings)."""
+
+import logging
+import time
+from typing import TYPE_CHECKING
+
+import anyio
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import ValidationError
+
+from pac import agent_settings
+from pac.agent import AgentUnavailable, SessionBusy, save_settings, sessions, status
+from pac.models.agent import (
+    AgentSettings,
+    AgentSettingsRequest,
+    AgentStatus,
+    ConnectionTest,
+    MessageRequest,
+    NewSession,
+    SessionEvents,
+    SessionInfo,
+)
+
+if TYPE_CHECKING:
+    from paco.llm.settings import ModelSettings
+
+# How long a connection test waits for the model, in seconds.
+TEST_S = 60.0
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["agent"])
+
+
+@router.get("/agent/status")
+def get_status() -> AgentStatus:
+    return status()
+
+
+@router.get("/agent/sessions")
+def list_sessions() -> list[SessionInfo]:
+    """The conversations this server keeps, the latest first: the page finds the one it left."""
+    return sessions.listed()
+
+
+@router.post("/agent/sessions", status_code=201)
+def create_session() -> NewSession:
+    try:
+        return NewSession(id=sessions.create().id)
+    except AgentUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/agent/sessions/{session_id}/messages", status_code=202)
+def send_message(session_id: str, message: MessageRequest) -> Response:
+    session = sessions.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Unknown conversation: {session_id}")
+    try:
+        session.ask(message.text)
+    except SessionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except AgentUnavailable as exc:
+        raise HTTPException(status_code=410, detail=str(exc)) from exc
+    return Response(status_code=202)
+
+
+@router.get("/agent/sessions/{session_id}/events")
+def get_events(session_id: str, after: int = 0) -> SessionEvents:
+    session = sessions.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Unknown conversation: {session_id}")
+    return SessionEvents(
+        events=session.events_after(after),
+        busy=session.busy,
+        stopping=session.stopping,
+        progress=session.progress,
+        closed=session.closed,
+    )
+
+
+@router.post("/agent/sessions/{session_id}/stop", status_code=204)
+def stop_session(session_id: str) -> Response:
+    """Stop the answer running and everything it started: at once, what had finished kept,
+    nothing half-written. Nothing to stop is no error."""
+    session = sessions.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Unknown conversation: {session_id}")
+    session.stop()
+    return Response(status_code=204)
+
+
+@router.delete("/agent/sessions/{session_id}", status_code=204)
+def close_session(session_id: str) -> Response:
+    if not sessions.close(session_id):
+        raise HTTPException(status_code=404, detail=f"Unknown conversation: {session_id}")
+    return Response(status_code=204)
+
+
+@router.get("/agent/settings")
+def get_settings() -> AgentSettings:
+    """The agent's settings in force, the API key left out (whether one is set)."""
+    return agent_settings.current()
+
+
+@router.put("/agent/settings")
+def put_settings(given: AgentSettingsRequest) -> AgentSettings:
+    """The agent's settings saved and applied, once PACo takes them: refused, saying what is
+    missing or wrong, otherwise; refused while an answer runs (409). Changed, they clear the
+    conversations (pac.agent.save_settings); the next ones take them."""
+    _model_settings(given)
+    try:
+        return save_settings(given)
+    except SessionBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/agent/settings/test")
+async def test_settings(given: AgentSettingsRequest) -> ConnectionTest:
+    """One short call to the model the popup's settings name (saved or not): what the popup says
+    of the connection. A few tokens."""
+    from paco.llm.chat import chat_model, tried
+
+    settings = _model_settings(given)
+    started_s = time.monotonic()
+    try:
+        # Asked once, within a minute: the popup counts it down.
+        with anyio.fail_after(TEST_S):
+            await tried(chat_model(settings, reconnect_s=0))
+    except TimeoutError:
+        return ConnectionTest(ok=False, error=f"No answer within {TEST_S:g} s.")
+    except Exception as exc:  # a key refused, a model not there, a server down: said as such
+        return ConnectionTest(ok=False, error=f"{type(exc).__name__}: {exc}")
+    return ConnectionTest(ok=True, duration_s=round(time.monotonic() - started_s, 2))
+
+
+def _model_settings(given: AgentSettingsRequest) -> ModelSettings:
+    """PACo's settings of the model `given` names (the key set when the popup sent none); 422,
+    saying what is missing or wrong, when PACo refuses them."""
+    from paco.llm.settings import ModelSettings
+
+    values = agent_settings.values_of(given)
+    try:
+        return ModelSettings(
+            _env_file=None,  # pyright: ignore[reportCallIssue]
+            llm_provider=values[agent_settings.NAMES["provider"]],  # pyright: ignore[reportArgumentType]
+            llm_model=values[agent_settings.NAMES["model"]],
+            llm_base_url=values[agent_settings.NAMES["base_url"]] or None,
+            llm_api_key=values[agent_settings.KEY] or agent_settings.NO_KEY,  # pyright: ignore[reportArgumentType]
+            llm_context=given.context_token_count,
+        )
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"PACO_{problem['loc'][0]}".upper() + f" ({problem['msg']})" for problem in exc.errors()
+        )
+        raise HTTPException(status_code=422, detail=f"Set {problems}.") from exc

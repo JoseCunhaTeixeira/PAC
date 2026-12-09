@@ -2,6 +2,7 @@
 by stage (the run's card and its line, the shots each window stacks, records, images and picks,
 seismic and petrophysical inversions), each unit by its measures against sigpipe's limits."""
 
+import ast
 import json
 import os
 import shutil
@@ -17,21 +18,24 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from masw.api.main import app
-from masw.bookkeeping import history
-from masw.bookkeeping.changes import record_pick
-from masw.bookkeeping.history import read_changes
-from masw.bookkeeping.origin import EDITS_FILE, mark_auto, mark_edited
-from masw.io.dispersion_images import pick_box
-from masw.io.paths import PROCESSING_DIR
-from masw.io.petro_inversion import get_petro_section, get_rock_physics_section
-from masw.io.quality.files import read_manifest
-from masw.io.quality.runs import processing_settings
-from masw.io.quality.settings import step_words
-from masw.io.quality.view import DASH, measured_status, state_lines
-from masw.models.inversion import InversionRunConfig
-from masw.models.petro_inversion import PetroInversionRunConfig
-from masw.runners.inversion import run_inversion, run_petro_inversion
+from pac.api.main import app
+from pac.bookkeeping import history
+from pac.bookkeeping.changes import record_pick
+from pac.bookkeeping.history import read_changes
+from pac.bookkeeping.origin import mark_auto, mark_edited
+from pac.io.dispersion_images import pick_box
+from pac.io.paths import PROCESSING_DIR
+from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
+from pac.io.quality.files import run_manifest, shot_distances
+from pac.io.quality.runs import processing_settings
+from pac.io.quality.settings import step_words
+from pac.io.quality.view import DASH, INFORMATION, measured_status, state_lines
+from pac.models.inversion import InversionRunConfig
+from pac.models.petro_inversion import PetroInversionRunConfig
+from pac.models.visualization import ThinnedProfile
+from pac.runners.inversion import run_inversion, run_petro_inversion
+from pac.views import thinned_profile
+from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
 from sigpipe.algorithms.grounds.sections.velocity import line_section, velocity_grid
@@ -71,9 +75,10 @@ from sigpipe.applications.line.picking import (
 )
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
-from sigpipe.figures.grounds import ThinnedProfile, thinned_profile
 from sigpipe.figures.style import soil_colors
+from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
+from sigpipe.objects.dispersion.picking import Box
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
 from sigpipe.objects.measures.limits import SignalLimits
@@ -195,7 +200,7 @@ def _computing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("A view computed")
 
     for module in list(sys.modules.values()):
-        if not getattr(module, "__name__", "").startswith(("sigpipe", "masw")):
+        if not getattr(module, "__name__", "").startswith(("sigpipe", "pac")):
             continue
         for name, value in list(vars(module).items()):
             if any(value is one for one in COMPUTING):
@@ -259,18 +264,32 @@ def test_the_runs_are_listed_by_profile(run: str) -> None:
 
     # Every profile, with its runs or none.
     assert set(profiles) >= {"shots", "noise"}
-    assert profiles["noise"]["runs"] == [] and profiles["noise"]["records"] == "field"
+    assert profiles["noise"]["runs"] == [] and profiles["noise"]["record_kind"] == "field"
     entry = next(one for one in profiles["shots"]["runs"] if one["folder"] == run)
-    assert entry["mode"] == "active" and entry["windows"] == 3 and "made_by" not in entry
+    assert entry["mode"] == "active" and entry["window_count"] == 3 and "made_by" not in entry
     assert entry["window_receiver_count"] == 6  # receivers, as the run's form set them
     started = [one["started_at"] for one in profiles["shots"]["runs"]]
     assert started == sorted(started, reverse=True)  # the newest first
 
 
+def test_a_run_cards_windows_are_the_receivers_sigpipe_built_them_of(run: str) -> None:
+    # A window built on receivers no rule of the run's windowing gives (as a line of uneven
+    # spacing, or a window of its own): drawn on its window.json's receivers, as sigpipe built it.
+    folder = _copy(run, "receivers")
+    path = PROCESSING_DIR / folder / "xmid_5.50" / "window.json"
+    window = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(window | {"receiver_indices": [4, 5, 6, 7]}), encoding="utf-8")
+
+    card = client.get(f"/quality/run/{folder}").json()
+
+    ends = {one["xmid_m"]: (one["first_x_m"], one["last_x_m"]) for one in card["windows"]}
+    assert ends == {2.5: (0.0, 5.0), 5.5: (4.0, 7.0), 8.5: (6.0, 11.0)}
+
+
 def test_a_run_card_says_who_set_each_setting(run: str) -> None:
     card = client.get(f"/quality/run/{run}").json()
 
-    assert (card["profile"], card["records"]) == ("shots", "field")
+    assert (card["profile"], card["record_kind"]) == ("shots", "field")
     assert not {"made_by", "tried", "reasons", "history"} & set(card)
     settings = {one["key"]: one for one in card["settings"]}
     # In the order its records went through them: the windows, the records, the shots the windows
@@ -340,11 +359,12 @@ def test_a_run_card_says_who_set_each_setting(run: str) -> None:
 def test_a_window_says_which_shots_it_stacks(run: str) -> None:
     sources = client.get(f"/quality/sources/{run}/5.5").json()
 
-    assert (sources["first_x_m"], sources["last_x_m"], sources["receivers"]) == (3.0, 8.0, 6)
-    assert sources["passive"] is False and sources["stacked"] == 2
-    assert [(one["name"], one["use"]) for one in sources["shots"]] == [
-        ("1.mseed", "used"),
-        ("2.mseed", "used"),
+    assert (sources["first_x_m"], sources["last_x_m"], sources["receiver_count"]) == (3.0, 8.0, 6)
+    assert sources["passive"] is False and sources["record_count"] == 2
+    # Each shot stacked with every one of the window's receivers.
+    assert [(one["name"], one["use"], one["receiver_count"]) for one in sources["shots"]] == [
+        ("1.mseed", "used", 6),
+        ("2.mseed", "used", 6),
     ]
     assert _texts(sources) == [
         "Its dispersion image stacks the images of 2 shots, 7.5 m from its middle, "
@@ -383,6 +403,15 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     # The preset bounds none: a bound typed is the user's, not the preset's.
     assert (reach["origin"], reach["why"]) == ("you", "set by the user")
     assert card["reach_m"] == [0.0, 10.0]
+
+
+def test_a_farthest_shot_of_a_kilometre_or_more_is_a_bound_as_any_other() -> None:
+    # A long line's range as typed, 1_500 m: not "any distance" (as an older sigpipe's stand-in
+    # for none, 1_000 m, was read before the runs holding it were converted).
+    windowing = Windowing(receiver_count=24, max_distance_m=1_500.0)
+
+    assert shot_distances(windowing) == (0.0, 1_500.0)
+    assert shot_distances(windowing.replace(max_distance_m=None)) == (0.0, None)
 
 
 def test_a_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(run: str) -> None:
@@ -429,6 +458,22 @@ def test_a_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(run: 
     windows = settings["windows"]
     assert windows["origin"] == "workflow" and windows["why"].startswith("set by the workflow")
     assert settings["band"]["origin"] == "default"
+
+
+def test_windows_whose_shot_ranges_differ_by_a_floats_noise_hold_one(run: str) -> None:
+    # Each window up to 6 m from its middle, the second's range computed: a float's noise past 6.
+    folder = _copy(run, "noisy-range")
+    path = PROCESSING_DIR / folder / "run.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    for window, max_distance_m in zip(manifest["windows"], (6.0, 6.0 + 1e-12, 6.0), strict=True):
+        window |= {"min_distance_m": None, "max_distance_m": max_distance_m}
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    card = client.get(f"/quality/run/{folder}").json()
+
+    reach = next(one for one in card["settings"] if one["key"] == "reach")
+    assert (reach["value"], reach["details"]) == ("up to 6 m", ["from each window's middle"])
+    assert card["reach_m"] == [0.0, 6.0]
 
 
 def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
@@ -478,7 +523,8 @@ def test_a_passive_window_stacks_every_record() -> None:
     assert job["state"] == "succeeded"
     card = client.get(f"/quality/run/{job['run']}").json()
     assert card["source_positions_m"] == {} and card["reach_m"] is None
-    # Its settings in a passive line's order: no shots; the filter off, as by default, not said.
+    # Its settings in a passive line's order: no shots; the filter off, as by default, not said;
+    # a window's images stacked, one a geometry of its stacked correlations.
     assert [one["key"] for one in card["settings"]] == [
         "windows",
         "records",
@@ -488,6 +534,7 @@ def test_a_passive_window_stacks_every_record() -> None:
         "normalization",
         "stacking",
         "band",
+        "image_stacking",
         "curves",
         "profiles",
     ]
@@ -640,8 +687,8 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     assert band is not None and band[0] < 20 < band[1]
     measures = _measures(card)
     assert {"coherent_columns", "competing_ridges"} <= set(measures)
-    assert {"sharpness", "on_data", "wavelength_ratio"} <= set(measures)
-    assert {measures[name]["of"] for name in ("sharpness", "on_data")} == {"curve"}
+    assert {"sharpness", "on_data_fraction", "wavelength_ratio"} <= set(measures)
+    assert {measures[name]["of"] for name in ("sharpness", "on_data_fraction")} == {"curve"}
     assert card["status"] == "pass"
     assert card["parts"] == [
         {"label": "image", "state": "pass"},
@@ -731,68 +778,6 @@ def test_a_label_without_its_band_is_said_not_recorded_never_read_from_zero(run:
         in texts
     )
     assert not any(f"0{DASH}50 Hz" in text for text in texts)
-
-
-def test_an_older_agents_picks_are_read_from_its_qc_log(run: str) -> None:
-    # PACo's first workflow recorded its picks in the run's QC log alone, an attempt's last line
-    # its state: a window it picked is automatic until a person changes it; its judgements of a
-    # curve it did not pick, and its picks before a reset of the window's picking, are none.
-    folder = _copy(run, "agent")
-    windows = PROCESSING_DIR / folder
-    for record in [
-        *windows.glob("xmid_*/picks_edited.json"),
-        *windows.glob("xmid_*/picks_auto.json"),
-    ]:
-        record.unlink()
-    # A person changed xmid_5.50's curve before the agent's pick its reset undid, and before its
-    # judgement: theirs still.
-    (windows / "xmid_5.50" / EDITS_FILE).write_text(
-        json.dumps({"modes": {"rayleigh_0": "2026-11-30T21:11:30+00:00"}}), encoding="utf-8"
-    )
-
-    def attempt(
-        unit: str, status: str, at: str, triggered_by: str = "initial", number: int = 1
-    ) -> str:
-        line = {
-            "version": 2,
-            "event": "stage",
-            "unit": unit,
-            "stage": "picking",
-            "attempt": number,
-            "triggered_by": triggered_by,
-            "started_at": at,
-            "finished_at": at,
-            "status": status,
-            "how": "tracker",
-        }
-        return json.dumps(line) + "\n"
-
-    reset = {"version": 2, "event": "reset", "unit": "xmid_5.50", "stages": ["picking"]}
-    (windows / "qc_log.jsonl").write_text(
-        attempt("xmid_2.50", "running", "2026-11-30T21:10:00Z")
-        + attempt("xmid_2.50", "succeeded", "2026-11-30T21:11:00Z")
-        + attempt("xmid_5.50", "succeeded", "2026-11-30T21:12:00Z")
-        + json.dumps(reset | {"at": "2026-11-30T21:13:00Z"})
-        + "\n"
-        + attempt("xmid_5.50", "succeeded", "2026-11-30T21:14:00Z", triggered_by="judge", number=2)
-        # The last line, half written.
-        + '{"version": 2, "event": "sta',
-        encoding="utf-8",
-    )
-
-    by_position = client.get(f"/dispersion_picks_by_position/{folder}").json()
-    assert [one["picked_by"] for one in by_position] == ["auto", "hand", None]
-    picks = client.get(f"/dispersion_picks/{folder}/2.5").json()
-    assert picks["picked_by"] == {"0": "auto"}
-    card = client.get(f"/quality/dispersion/card/{folder}/2.5").json()
-    assert any(text.startswith("rayleigh_0 picked automatically: ") for text in _texts(card))
-    overview = client.get(f"/quality/dispersion/overview/{folder}").json()
-    assert "1 picked automatically" in overview["summary"]
-    settings = {one["key"]: one for one in client.get(f"/quality/run/{folder}").json()["settings"]}
-    assert settings["curves"]["why"] == "picked 1 automatically, 1 by hand"
-    # Changed by a person after the agent's pick: theirs.
-    mark_edited(windows / "xmid_2.50", wave_type="rayleigh", mode=0)
-    assert client.get(f"/dispersion_picks_by_position/{folder}").json()[0]["picked_by"] == "hand"
 
 
 def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
@@ -985,15 +970,15 @@ def test_each_card_says_the_settings_it_ran_with(run: str) -> None:
 
 
 def test_the_cards_say_what_their_reports_judged_at_their_own_limits(run: str) -> None:
-    # On a copy of the run, each report as sigpipe saves it at other limits than today's: a misfit
-    # allowed 0.01, each chain too short to tell whether they agree (their R-hat within its
-    # limit), the depth informed without a limit (as when the data choose the layers), a record's
-    # SNR to reach 50 dB.
+    # On a copy of the run, each report as sigpipe saves it at other limits than today's: a
+    # normalized RMS allowed 0.01, each chain too short to tell whether they agree (their R-hat
+    # within its limit), the depth informed without a limit (as when the data choose the layers),
+    # a record's SNR to reach 50 dB.
     folder = _copy(run, "judged")
     window = PROCESSING_DIR / folder / "xmid_2.50"
 
     def judged(one: Measure) -> Measure:
-        if one.name.startswith("misfit_"):
+        if one.name.startswith("normalized_rms_"):
             return one.replace(threshold=0.01, passed=one.value is None or one.value <= 0.01)
         if one.name == "sample_count_per_chain":
             return one.replace(threshold=1_000_000, passed=False)
@@ -1314,9 +1299,36 @@ def test_a_run_whose_manifest_is_from_before_is_listed_and_said_to_be_converted(
 
     # Listed under its profile, marked to be converted; what reads it says so, as a 409.
     (entry,) = (one for one in profiles["shots"]["runs"] if one["folder"] == folder)
-    assert entry["to_convert"] is True and entry["windows"] == 3
+    assert entry["to_convert"] is True and entry["window_count"] == 3
     listed = next(one for one in profiles["shots"]["runs"] if one["folder"] == run)
     assert listed["to_convert"] is False
+    for answer in answers:
+        assert answer.status_code == 409, answer.url
+        assert answer.json()["detail"] == f"The run's run.json {EARLIER}"
+
+
+def test_a_folder_of_the_older_layout_is_listed_to_be_converted_and_read_by_nothing(
+    run: str,
+) -> None:
+    # An earlier PAC's layout: a profile's windows straight in its folder, without run.json.
+    folder = "older-layout"
+    for window in ("xmid_2.50", "xmid_5.50"):
+        shutil.copytree(PROCESSING_DIR / run / window, PROCESSING_DIR / folder / window)
+    try:
+        profiles = {one["profile"]: one for one in client.get("/quality/runs").json()}
+        answers = [
+            client.get(f"/quality/run/{folder}"),
+            client.get(f"/xmids/{folder}"),
+            client.get(f"/dispersion_picks/{folder}/2.5"),
+            client.get(f"/quality/dispersion/overview/{folder}"),
+            client.post(f"/quality/measure/{folder}"),
+        ]
+    finally:
+        shutil.rmtree(PROCESSING_DIR / folder)
+
+    # Listed under its own name, to be converted; what would read it says so, as a 409.
+    (entry,) = profiles[folder]["runs"]
+    assert (entry["to_convert"], entry["run_id"], entry["window_count"]) == (True, None, 2)
     for answer in answers:
         assert answer.status_code == 409, answer.url
         assert answer.json()["detail"] == f"The run's run.json {EARLIER}"
@@ -1413,16 +1425,28 @@ def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> 
         )
 
     # The coherent band at the image's top, a second ridge: information, said as warnings.
-    warned = [measure("band_at_fmax", 1.0, 0.0), measure("competing_ridges", 0.75, 0.7)]
+    warned = [measure("band_at_max_frequency", 1.0, 0.0), measure("competing_ridges", 0.75, 0.7)]
     assert measured_status(warned) == "pass"
     assert state_lines("pass", warned) == [
         "Within limits",
         "Warning: coherent band at the highest frequency, second ridge",
     ]
     # A ridge at the velocity range's top: beyond a limit.
-    assert measured_status([*warned, measure("ridge_at_vmax", 0.5, 0.2)]) == "note"
+    assert measured_status([*warned, measure("ridge_at_max_velocity_fraction", 0.5, 0.2)]) == "note"
     # Nothing against a limit: no state.
     assert measured_status([Measure(name="pulse_s", value=0.02, unit="s", passed=True)]) == "none"
+
+
+def test_the_measures_said_apart_are_named_as_sigpipe_names_them() -> None:
+    # Each measure whose limit is information, by an id sigpipe's measures write: one renamed
+    # there leaves no warning said as a failure.
+    written = {
+        node.value
+        for path in Path(sigpipe_measures.__file__).parent.glob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+    assert set(INFORMATION) - written == set()
 
 
 def test_an_unknown_folder_is_not_found() -> None:
@@ -1472,8 +1496,7 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
 
 
 def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) -> None:
-    manifest = read_manifest(PROCESSING_DIR / run)
-    assert manifest is not None
+    manifest = run_manifest(run)
     muting = Mute(min_velocity_m_per_s=100.0, max_velocity_m_per_s=800.0)
     filtering = FilterIIR(min_frequency_hz=5.0, max_frequency_hz=50.0)
     sent = processing("active", Shift(), muting, filtering, receiver_count=6, receiver_step=3)
@@ -1501,8 +1524,7 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
 
 
 def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
-    manifest = read_manifest(PROCESSING_DIR / run)
-    assert manifest is not None
+    manifest = run_manifest(run)
     sent = LineProcessing.model_validate(processing("passive"))
     unwhitened = manifest.replace(
         processing=sent.replace(windows=sent.windows.without(WhitenOnebit))
@@ -1603,7 +1625,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
 
     # Its card counts its units saved without their report: 2 records, 3 images, 2 M0s, 2
     # inversions and 2 soil columns.
-    assert client.get(f"/quality/run/{folder}").json()["unmeasured"] == len(made) == 11
+    assert client.get(f"/quality/run/{folder}").json()["unmeasured_count"] == len(made) == 11
     # Each stage says so, and each unit's card: no report, what its files hold shown.
     records = client.get(f"/quality/records/overview/{folder}").json()
     assert records["summary"] == "2 records · 2 without a report"
@@ -1635,7 +1657,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
     assert job["kind"] == "measuring" and job["state"] == "succeeded"
     # Every report written again as the run's jobs wrote it.
     assert _reports(folder) == made
-    assert client.get(f"/quality/run/{folder}").json()["unmeasured"] == 0
+    assert client.get(f"/quality/run/{folder}").json()["unmeasured_count"] == 0
     for stage, unit in units.items():
         assert (
             client.get(f"/quality/{stage}/overview/{folder}").json()["summary"]
@@ -1747,10 +1769,9 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
         release.wait(10)
 
     monkeypatch.setattr(history, "save_line_figures", draw)
-    box = {**BOX, "min_wavelength_m": None, "max_wavelength_m": None}
 
     # A pick answered on a daemon thread, as the test client's workers are.
-    worker = threading.Thread(target=pick_box, args=(folder, 8.5), kwargs=box, daemon=True)
+    worker = threading.Thread(target=pick_box, args=(folder, 8.5, Box(**BOX)), daemon=True)
     worker.start()
     worker.join()
 
@@ -1763,15 +1784,10 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
 
 def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
     folder = _copy(run, "two-picks")
-    box: dict[str, Any] = {
-        **BOX,
-        "min_frequency_hz": 12,
-        "min_wavelength_m": None,
-        "max_wavelength_m": None,
-    }
+    box = Box(**BOX).replace(min_frequency_hz=12)
 
     def pick(xmid_m: float) -> DispersionCurve:
-        return pick_box(folder, xmid_m, **box)
+        return pick_box(folder, xmid_m, box)
 
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(pick, (2.5, 8.5)))
@@ -1801,7 +1817,7 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
     chains = client.get(f"/quality/inversion/chains/{folder}/2.5")
     assert (chains.status_code, chains.json()) == (404, NOT_SAVED)
     card = client.get(f"/quality/run/{folder}").json()
-    assert card["unmeasured"] == 1
+    assert card["unmeasured_count"] == 1
     assert card["unsaved"] == [
         "pseudo-sections",
         "velocity section",
@@ -1814,7 +1830,7 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
 
     assert job["state"] == "succeeded"
     card = client.get(f"/quality/run/{folder}").json()
-    assert (card["unmeasured"], card["unsaved"]) == (0, [])
+    assert (card["unmeasured_count"], card["unsaved"]) == (0, [])
     for path in read:
         assert client.get(path).json() == before[path], path
 

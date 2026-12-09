@@ -22,9 +22,9 @@ from paco.agent import Reply
 from paco.agent.loop import STOPPED as NOTED
 from paco.llm.settings import Provider
 
-from masw import agent
-from masw.api.main import app
-from masw.io.private import is_private, write_private
+from pac import agent
+from pac.api.main import app
+from pac.io.private import is_private, write_private
 
 client = TestClient(app)
 
@@ -209,7 +209,7 @@ def test_a_message_gets_the_model_s_answer_without_tools() -> None:
     assert model.tools == [] and not body["closed"] and body["progress"] is None
     # The menu learns of the answer.
     listed = {one["id"]: one for one in client.get("/agent/sessions").json()}
-    assert listed[session.id]["answers"] == 1
+    assert listed[session.id]["answer_count"] == 1
     # The page asks for what it has not seen yet.
     later = client.get(f"/agent/sessions/{session.id}/events", params={"after": 1}).json()
     assert [event["kind"] for event in later["events"]] == ["answer"]
@@ -285,8 +285,18 @@ def test_each_answer_and_its_conversation_say_the_tokens() -> None:
 
     # Each answer its call's tokens; the conversation's, all of them.
     assert model.calls == 2
-    assert answers == [{"prompt": 1_200, "cached": 1_000, "completion": 80}] * 2
-    assert listed["tokens"] == {"prompt": 2_400, "cached": 2_000, "completion": 160}
+    assert (
+        answers
+        == [
+            {"prompt_token_count": 1_200, "cached_token_count": 1_000, "completion_token_count": 80}
+        ]
+        * 2
+    )
+    assert listed["tokens"] == {
+        "prompt_token_count": 2_400,
+        "cached_token_count": 2_000,
+        "completion_token_count": 160,
+    }
 
 
 def test_an_answer_stopped_midway_leaves_a_conversation_that_goes_on() -> None:
@@ -346,21 +356,21 @@ def test_the_conversations_are_listed_the_latest_first() -> None:
     agent.sessions.close(second)
 
 
-# --------------------------------------------------------------- the assistant's settings popup
+# ------------------------------------------------------------------- the agent's settings popup
 
 
 @pytest.fixture
 def fresh_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """No settings saved, none in the environment or in a .env: as a new install. Whatever a
     save puts in the environment is taken away when the test ends."""
-    from masw import assistant
+    from pac import agent_settings
 
     monkeypatch.chdir(tmp_path)  # away from a developer's own .env
-    assistant.SETTINGS_FILE.unlink(missing_ok=True)
-    for name in (*assistant.NAMES.values(), assistant.KEY):
+    agent_settings.SETTINGS_FILE.unlink(missing_ok=True)
+    for name in (*agent_settings.NAMES.values(), agent_settings.KEY):
         monkeypatch.setenv(name, "")  # its value before the test kept, to be put back after it
         monkeypatch.delenv(name)
-    return assistant.SETTINGS_FILE
+    return agent_settings.SETTINGS_FILE
 
 
 def test_the_settings_are_saved_applied_and_the_key_never_shown(fresh_settings: Path) -> None:
@@ -371,7 +381,7 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(fresh_settings: 
         "provider": None,
         "model": "",
         "base_url": "",
-        "context": None,
+        "context_token_count": None,
         "key_set": False,
     }
 
@@ -385,7 +395,7 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(fresh_settings: 
         True,
     )
     assert "sk-ant-secret" not in saved.text
-    # Kept for the next start, its owner's alone on every system (masw.io.private); in force now.
+    # Kept for the next start, its owner's alone on every system (pac.io.private); in force now.
     assert is_private(fresh_settings)
     assert "PACO_LLM_API_KEY=sk-ant-secret" in fresh_settings.read_text(encoding="utf-8")
     assert os.environ["PACO_LLM_PROVIDER"] == "anthropic"
@@ -397,7 +407,7 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(fresh_settings: 
 
 
 def test_an_old_settings_file_holding_the_mode_still_reads(fresh_settings: Path) -> None:
-    from masw import assistant
+    from pac import agent_settings
 
     # Saved by a PAC that had the workflow and autonomous modes.
     fresh_settings.parent.mkdir(parents=True, exist_ok=True)
@@ -407,12 +417,12 @@ def test_an_old_settings_file_holding_the_mode_still_reads(fresh_settings: Path)
         "PACO_LLM_MODEL=Qwen/Qwen3-14B-FP8\nPACO_LLM_BASE_URL=http://gpu.test:8001/v1\n",
     )
 
-    assert assistant.kept() == {
+    assert agent_settings.kept() == {
         "PACO_LLM_PROVIDER": "server",
         "PACO_LLM_MODEL": "Qwen/Qwen3-14B-FP8",
         "PACO_LLM_BASE_URL": "http://gpu.test:8001/v1",
     }
-    assistant.load()
+    agent_settings.load()
     shown = client.get("/agent/settings").json()
     assert shown["model"] == "Qwen/Qwen3-14B-FP8" and "mode" not in shown
     # Saved again: its old lines gone.
@@ -421,7 +431,7 @@ def test_an_old_settings_file_holding_the_mode_still_reads(fresh_settings: Path)
 
 
 def test_settings_others_may_read_are_made_their_owners_alone(fresh_settings: Path) -> None:
-    from masw import assistant
+    from pac import agent_settings
 
     # As a copy keeps them, or a file left to its folder's rights.
     fresh_settings.parent.mkdir(parents=True, exist_ok=True)
@@ -429,7 +439,7 @@ def test_settings_others_may_read_are_made_their_owners_alone(fresh_settings: Pa
     fresh_settings.chmod(0o644)
     assert not is_private(fresh_settings)
 
-    assert assistant.kept() == {"PACO_LLM_MODEL": "claude-opus-5-5"}
+    assert agent_settings.kept() == {"PACO_LLM_MODEL": "claude-opus-5-5"}
     assert is_private(fresh_settings)
 
 
@@ -540,7 +550,7 @@ def test_the_popups_settings_win_over_a_dotenv(
     monkeypatch.setitem(ModelSettings.model_config, "env_file", ".env")
     assert client.get("/agent/settings").json()["model"] == "Qwen/Qwen3-14B-FP8"
 
-    sent = {"provider": "anthropic", "model": "claude-opus-5-5", "context": None}
+    sent = {"provider": "anthropic", "model": "claude-opus-5-5", "context_token_count": None}
     assert client.put("/agent/settings", json=sent).status_code == 200
 
     # The popup left the context empty: the provider's own, not .env's.

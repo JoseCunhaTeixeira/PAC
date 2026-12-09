@@ -1,5 +1,5 @@
 """The Modeling app's routes on the modeling folder. The Computing page's
-(masw.api.routers.modeling): drawings begun blank or from one of its files (none outside it) and
+(pac.api.routers.modeling): drawings begun blank or from one of its files (none outside it) and
 opened again; the page's drawing previewed (its curves sampled, its grid painted by sigpipe and
 pictured), checked (its grid's checks and its shot's mesh's) and saved; its source's wavelet
 plotted, its file kept beside the drawing; its chosen shot's domain; every file a request names read
@@ -7,7 +7,7 @@ inside the modeling folder alone; its records made by a PAC job (queued behind t
 progress told, stopped, failing with its reason) into its folder, a synthetic profile that PAC's
 pages read and compute as any, nothing written into the records folder, no drawing begun under a
 field profile's name; the machine, SPECFEM2D missing too; and the soils. The Visualization page's
-(masw.api.routers.lines): a made line's model from its own files (an elastic and a soil
+(pac.api.routers.lines): a made line's model from its own files (an elastic and a soil
 drawing's), its runs' meshes listed and served (none outside its folder), a shot's waves watched by
 a PAC job, kept with the line and played frame by frame (a stopped watch leaving nothing, the
 waves gone with the records made again), and what is not there 404. SPECFEM2D's seismograms and
@@ -28,9 +28,9 @@ import yaml
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from masw.api import jobs
-from masw.api.main import app
-from masw.io.drawings import (
+from pac.api import jobs
+from pac.api.main import app
+from pac.io.drawings import (
     DRAWING_FILE,
     RECORDS_FOLDER,
     SHOT_MESH_FOLDER,
@@ -38,10 +38,10 @@ from masw.io.drawings import (
     WAVEFIELDS_FOLDER,
     view_file,
 )
-from masw.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
-from masw.presets import new_line
-from masw.runners import modeling
-from masw.views import VIEW_FRAME_COUNT, drawn_grid_picture, ground_pictures
+from pac.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
+from pac.presets import new_line
+from pac.runners import modeling
+from pac.views import GATHER_SAMPLES, VIEW_FRAME_COUNT, drawn_grid_picture, ground_pictures
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots, wavefields
 from sigpipe.algorithms.forward.waveform.fullwave.checks import mesh_checks, shot_mesh
 from sigpipe.algorithms.grounds.drawing import axes, background_cells, cells_grid, painted
@@ -65,8 +65,8 @@ from sigpipe.applications.line.modeling import (
     shot_depths_m,
     shot_positions_m,
 )
-from sigpipe.figures.records import GATHER_SAMPLES
 from sigpipe.figures.style import soil_colors
+from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet
 from sigpipe.objects.grounds.drawing import DrawnGround, Layer, Shapes
@@ -742,17 +742,17 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     # One ground all along the line: one run makes its three shots.
     assert job["state"] == "succeeded" and job["completed"] == job["total"] == 1, job
     # A synthetic profile named as the drawing, in its folder, sigpipe's write_line's files.
-    assert {"name": "a", "records": "synthetic"} in client.get("/profiles").json()
-    acquisition = client.get("/acquisitions/a").json()
-    records = acquisition["files"]
-    assert len(records) == 3 and acquisition["kind"] == "active"
+    assert {"name": "a", "record_kind": "synthetic"} in client.get("/profiles").json()
+    made = Profile.model_validate(client.get("/profiles/a").json())
+    records = [record.name for record in made.records]
+    assert len(records) == 3 and made.kind == "active"
     profile = MODELING_DIR / "a" / RECORDS_FOLDER
     assert {*records, DESCRIPTION_FILE, DRAWN_FILE} <= {path.name for path in profile.iterdir()}
     assert (profile / MODEL_FOLDER / DRAWING_FILE).is_file()
     line = LineDescription.model_validate(drawing["line"])
-    sources_m = [x_m for x_m, _ in acquisition["source_positions_m"]]
+    sources_m = [record.source.x_m for record in made.records if record.source is not None]
     assert sources_m == pytest.approx(shot_positions_m(line))
-    assert [x_m for x_m, _ in acquisition["receiver_positions_m"]] == [float(i) for i in range(12)]
+    assert [receiver.x_m for receiver in made.receivers] == [float(i) for i in range(12)]
     # Its records shown as any profile's, by PAC's gather route.
     gather = client.get(f"/gather/a/{records[1]}").json()
     assert gather["source_position_m"] == 6.0
@@ -767,9 +767,9 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     run = _ended(client.post("/run", json=request).json())
     assert run["state"] == "succeeded" and run["errors"] == [], run
     assert run["run"].startswith("a/") and (PROCESSING_DIR / run["run"]).is_dir()
-    listed = {one["profile"]: one["records"] for one in client.get("/quality/runs").json()}
+    listed = {one["profile"]: one["record_kind"] for one in client.get("/quality/runs").json()}
     card = client.get(f"/quality/run/{run['run']}").json()
-    assert (card["profile"], card["records"]) == ("a", listed["a"]) == ("a", "synthetic")
+    assert (card["profile"], card["record_kind"]) == ("a", listed["a"]) == ("a", "synthetic")
 
     (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).mkdir()  # a shot's waves saved from the records
     drawing["shapes"]["regions"].insert(0, CAVITY)  # a ground that changes: a run a shot
@@ -781,7 +781,7 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     assert client.get(f"/gather/a/{records[2]}").status_code == 200
     assert not (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).exists() and _scratch() == []
     shutil.rmtree(profile)  # its records gone: its run's none
-    assert client.get(f"/quality/run/{run['run']}").json()["records"] is None
+    assert client.get(f"/quality/run/{run['run']}").json()["record_kind"] is None
 
 
 def test_no_modeling_route_or_job_writes_into_the_records_folder() -> None:
@@ -861,7 +861,7 @@ def test_a_field_profile_named_as_a_drawing_since_is_left_as_it_is_and_the_name_
         assert job["state"] == "succeeded", job
         assert [path.name for path in (RECORDS_DIR / "a").iterdir()] == ["1.dat"]
         assert (MODELING_DIR / "a" / RECORDS_FOLDER / DESCRIPTION_FILE).is_file()
-        reply = client.get("/acquisitions/a")
+        reply = client.get("/profiles/a")
         assert reply.status_code == 404 and "rename one" in reply.json()["detail"]
     finally:
         shutil.rmtree(RECORDS_DIR / "a")
@@ -912,8 +912,8 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
     # A route of its own: its cores the workers' ceiling of every page's jobs, Processing's too.
     assert client.get("/modeling/machine").status_code == 404
     machine = client.get("/machine").json()
-    assert machine["cores"] == os.cpu_count()
-    assert set(machine) == {"cores", "specfem2d", "specfem2d_check"}
+    assert machine["core_count"] == os.cpu_count()
+    assert set(machine) == {"core_count", "specfem2d", "specfem2d_check"}
     assert machine["specfem2d"] is None
     assert INSTALL in machine["specfem2d_check"]
     folder = fake_programs(nowhere / "build" / "bin", TESTED | {"cuda": True})
@@ -938,7 +938,7 @@ def _made(drawing: dict[str, Any]) -> list[str]:
     """Drawing a's line made of `drawing` (its job ended): its records' names."""
     job = _ended(client.post("/modeling/drawings/a/run", json=drawing).json())
     assert job["state"] == "succeeded", job
-    return client.get("/acquisitions/a").json()["files"]
+    return [record["name"] for record in client.get("/profiles/a").json()["records"]]
 
 
 def _watched(shot: str) -> dict[str, Any]:

@@ -1,0 +1,98 @@
+"""A run's files as the Quality views read them: its manifest (run.json), the shots its windows
+stack, each window's picked fundamental mode and window.json (the records it stacks, its
+receivers), the line's geometry (where every receiver and every shot of the profile lies), and
+the line's products as sigpipe saved them."""
+
+from pathlib import Path
+
+from pac.io.paths import FileUnreadable, run_path
+from pac.models.visualization import LineGeometry
+from sigpipe.applications.line.folder import MANIFEST_FILE, WINDOW_FILE, LineProduct
+from sigpipe.applications.line.manifest import RunManifest, WindowOutcome
+from sigpipe.applications.line.picking import load_curves
+from sigpipe.applications.line.products import load_product
+from sigpipe.objects.acquisition.window import Window, Windowing
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
+
+NOT_SAVED = "Not saved: the run's Measure saves it."
+
+
+class NeedsMeasuring(Exception):
+    """What a view reads, not saved, that only the run's Measure saves: a line's product not saved
+    since the run's windows changed (a run from before its line's products, or one another
+    program wrote since), a window's chains or a record's spectra saved before they were. Not a
+    ValueError: the API answers it as itself (pac.api.main), not as a run or a unit missing."""
+
+    def __init__(self) -> None:
+        super().__init__(NOT_SAVED)
+
+
+def line_product[P: LineProduct](folder: str, kind: type[P]) -> P:
+    """Run `folder`'s `kind` as sigpipe saved it (load_product); raises ValueError when there is
+    no such run, NeedsMeasuring when its windows changed since."""
+    product = load_product(run_path(folder), kind)
+    if product is None:
+        raise NeedsMeasuring
+    return product
+
+
+def run_manifest(folder: str) -> RunManifest:
+    """Run `folder`'s manifest (run_path's errors when it is none); FileUnreadable when it does
+    not read (a run from an earlier PAC)."""
+    path = run_path(folder) / MANIFEST_FILE
+    try:
+        return RunManifest.load(path)
+    except ValueError as exc:
+        raise FileUnreadable(f"The run's {MANIFEST_FILE}") from exc
+
+
+def shot_distances(
+    windowing: Windowing, window: Window | WindowOutcome | None = None
+) -> tuple[float, float | None]:
+    """The distances from a window's middle its shots lie within: the nearest (0 for none), the
+    farthest (None for none). The window's own range where it holds one (a bound of its own, as a
+    workflow sets them window by window; None there: no bound), else the line's (`windowing`)."""
+    if window is not None and (window.min_distance_m, window.max_distance_m) != (None, None):
+        min_distance_m, max_distance_m = window.min_distance_m, window.max_distance_m
+    else:
+        min_distance_m, max_distance_m = windowing.min_distance_m, windowing.max_distance_m
+    return (0.0 if min_distance_m is None else min_distance_m), max_distance_m
+
+
+def fundamental(window: Path) -> DispersionCurve | None:
+    """The window's picked fundamental mode, mode 0 of its wave; None when none is picked."""
+    return next((curve for curve in load_curves(window) if curve.mode == 0), None)
+
+
+def read_window(window: Path) -> Window | None:
+    """The records window folder `window` stacks, as the run built it; None without its
+    window.json."""
+    path = window / WINDOW_FILE
+    return Window.load(path) if path.exists() else None
+
+
+def window_ends(
+    window: Window | None, xmid_m: float, receiver_positions_m: tuple[float, ...]
+) -> tuple[float, float]:
+    """The x of the first and last receivers of `window` (its window.json, read_window), among
+    the line's `receiver_positions_m`; its middle `xmid_m` for both without one (a window that
+    failed before it was built)."""
+    positions_m = [
+        receiver_positions_m[index]
+        for index in (window.receiver_indices if window is not None else ())
+        if index < len(receiver_positions_m)
+    ]
+    return (min(positions_m), max(positions_m)) if positions_m else (xmid_m, xmid_m)
+
+
+def line_geometry(manifest: RunManifest) -> LineGeometry:
+    """The line of the run's profile, as the run read it (its run.json)."""
+    profile = manifest.profile
+    return LineGeometry(
+        receiver_positions_m=tuple(receiver.x_m for receiver in profile.receivers),
+        source_positions_m={
+            record.name: record.source.x_m
+            for record in profile.records
+            if record.source is not None
+        },
+    )

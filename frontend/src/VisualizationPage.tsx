@@ -370,7 +370,7 @@ export default function VisualizationPage() {
                     stacking={records ? (recordCard.shown?.windows ?? null) : null}
                     onSelect={select}
                     onShot={
-                      run.records !== null
+                      run.record_kind !== null
                         ? (name) => update({ tab: "records", rec: name })
                         : undefined
                     }

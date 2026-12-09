@@ -1,26 +1,26 @@
-import type { Acquisition } from "../api";
+import type { Profile } from "../api";
 
 // What a profile's records set the settings' limits by. Files that differ (their lengths, their
 // triggers): the least of each is the reference, so that every record keeps to the limits; the
 // pages list every value the files say.
 
 /** The shortest record, s: its last sample's time. */
-export function shortestRecord(acquisition: Acquisition): number {
-  const durationsS = acquisition.durations_s.filter((durationS) => Number.isFinite(durationS));
+export function shortestRecord(profile: Profile): number {
+  const durationsS = profile.records.map((record) => record.duration_s).filter((durationS) => Number.isFinite(durationS));
   return durationsS.length ? Math.min(...durationsS) : 0;
 }
 
 /** One sample, s (the records share their sampling: sigpipe refuses a profile otherwise). */
-export function sampleOf(acquisition: Acquisition): number {
-  return 1 / (acquisition.sampling_frequencies_hz[0] || 1);
+export function sampleOf(profile: Profile): number {
+  return 1 / (profile.records[0]?.sampling_frequency_hz || 1);
 }
 
 /** Where the records' data end once the muting moves them by the trigger, the first to end:
  * each record's length less the trigger typed (empty, 0). As sigpipe checks a preset (its
  * resolving.py). */
-export function dataEnd(acquisition: Acquisition, triggerTimeS: number | null): number {
+export function dataEnd(profile: Profile, triggerTimeS: number | null): number {
   const shiftS = triggerTimeS !== null && Number.isFinite(triggerTimeS) ? triggerTimeS : 0;
-  const endsS = acquisition.durations_s.map((durationS) => durationS - shiftS);
+  const endsS = profile.records.map((record) => record.duration_s - shiftS);
   const finiteEndsS = endsS.filter((endS) => Number.isFinite(endS));
   return finiteEndsS.length ? Math.min(...finiteEndsS) : 0;
 }

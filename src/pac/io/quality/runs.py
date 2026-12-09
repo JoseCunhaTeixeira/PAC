@@ -1,0 +1,422 @@
+"""The runs Visualization offers, and each run's card: the settings its windows were built and
+imaged with, each with where it comes from (the preset's default, else the run's maker: the user,
+or PACo's workflow in a run it made), how far each stage went, its units saved without their
+report, and the line's geometry for the profile plot: every receiver, every shot, every window's
+receivers."""
+
+import math
+from collections import Counter
+from collections.abc import Iterable
+from pathlib import Path
+
+from pac.bookkeeping.origin import PICKED, Origin, pick_origin
+from pac.io.folders import older_folders, run_folders
+from pac.io.paths import PROCESSING_DIR, FileUnreadable, run_path
+from pac.io.profiles import record_kinds
+from pac.io.quality.files import (
+    line_geometry,
+    read_window,
+    run_manifest,
+    shot_distances,
+    window_ends,
+)
+from pac.io.quality.settings import STAGES, shots_used, stage_step, step_words
+from pac.io.quality.view import plural, receivers
+from pac.models.visualization import (
+    LineWindow,
+    ProfileRuns,
+    RunCard,
+    RunEntry,
+    SetBy,
+    Setting,
+    StageCount,
+)
+from pac.presets import preset
+from sigpipe.applications.line.folder import LineProduct, window_folders
+from sigpipe.applications.line.inversion import (
+    InversionComparisons,
+    InversionSection,
+    is_inverted,
+)
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.measuring import unmeasured
+from sigpipe.applications.line.petro import MODEL_FILE, PetroComparison, PetroSections
+from sigpipe.applications.line.picking import CURVES_FILE, PseudoSections, load_curves
+from sigpipe.applications.line.products import unsaved
+from sigpipe.objects.dispersion.dispersion import WaveType, mode_name
+from sigpipe.pipelines.step import Step
+
+DEFAULT = "the preset's default"
+USER = "set by the user"
+WORKFLOW = "set by the workflow"
+# Two windows' shot ranges are one where their ends are this close (m): a range computed for each
+# window carries a float's noise.
+REACH_MARGIN_M = 0.001
+# The workflow's package, as a run it made records it among its versions (PACo's PACKAGES).
+WORKFLOW_PACKAGE = "paco"
+ALL_RECORDS = "every record, none left out"
+
+
+# The line's products in words, as the run's card names those not saved.
+PRODUCT_NAMES: dict[type[LineProduct], str] = {
+    PseudoSections: "pseudo-sections",
+    InversionSection: "velocity section",
+    InversionComparisons: "picked against modeled curves",
+    PetroSections: "soil sections",
+    PetroComparison: "soil columns' fit",
+}
+
+
+def list_runs() -> tuple[ProfileRuns, ...]:
+    """Every profile with its runs, newest first: the processing folder's runs, and the profiles
+    without a run (field and synthetic ones: their records alone); an earlier PAC's run (its
+    manifest does not read) under the profile its folder names, a folder of its layout under its
+    own name, both to be converted."""
+    found: dict[str, list[RunEntry]] = {}
+    for folder in run_folders():
+        try:
+            manifest = run_manifest(folder)
+        except ValueError:  # a link leading out of the processing folder
+            continue
+        except FileUnreadable:
+            profile, _, run_id = folder.partition("/")
+            found.setdefault(profile, []).append(_to_convert(folder, run_id))
+            continue
+        found.setdefault(manifest.profile.name, []).append(
+            RunEntry(
+                folder=folder,
+                run_id=manifest.run_id,
+                started_at=manifest.started_at,
+                mode=manifest.processing.mode,
+                window_count=len(manifest.windows),
+                window_receiver_count=manifest.processing.windowing.receiver_count,
+            )
+        )
+    for folder in older_folders():
+        found.setdefault(folder, []).append(_to_convert(folder, None))
+    kinds = record_kinds()
+    return tuple(
+        ProfileRuns(profile=name, record_kind=kinds.get(name), runs=tuple(found.get(name, ())))
+        for name in sorted(kinds.keys() | found.keys())
+    )
+
+
+def run_card(folder: str) -> RunCard:
+    run_folder = run_path(folder)
+    manifest = run_manifest(folder)
+    line = line_geometry(manifest)
+    stages = _stages(run_folder, manifest)
+    settings = (
+        *processing_settings(manifest),
+        _curves(run_folder, stages, _higher_modes(run_folder, manifest)),
+        _profiles(stages),
+    )
+    return RunCard(
+        folder=folder,
+        profile=manifest.profile.name,
+        run_id=manifest.run_id,
+        mode=manifest.processing.mode,
+        started_at=manifest.started_at,
+        finished_at=manifest.finished_at,
+        record_kind=record_kinds().get(manifest.profile.name),
+        settings=settings,
+        stages=stages,
+        unmeasured_count=len(unmeasured(run_folder)),
+        unsaved=tuple(PRODUCT_NAMES[kind] for kind in unsaved(run_folder)),
+        receiver_positions_m=line.receiver_positions_m,
+        source_positions_m=line.source_positions_m,
+        windows=_windows(run_folder, manifest, line.receiver_positions_m),
+        reach_m=_reach_m(manifest) if line.source_positions_m else None,
+    )
+
+
+def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
+    """The run's settings in plain words, in the order its records went through them, each with
+    where it comes from: its windows, the records used, the shots the windows stack, then each
+    stage of its steps in its order (PAC's pages'); a stage its mode's preset leaves out and the
+    run too is not said."""
+    processing = manifest.processing
+    default = preset(processing.mode)
+    ran = (processing.records, processing.windows)
+    preset_steps = (default.records, default.windows)
+
+    maker = _maker(manifest)
+
+    def origin(same: bool) -> tuple[SetBy, str]:
+        """Who set a setting: the preset, when the run's is the preset's, else the run's maker."""
+        return ("default", DEFAULT) if same else maker
+
+    def windowing_origin(*keys: str) -> tuple[SetBy, str]:
+        """Who set the windowing's `keys`: as the preset's, each as it is there (a bound it
+        leaves out, None, is none: not one the data give)."""
+        return origin(
+            all(
+                _equal(getattr(processing.windowing, key), getattr(default.windowing, key))
+                for key in keys
+            )
+        )
+
+    receiver_spacing_m = manifest.profile.receiver_spacing_m
+    receiver_count = processing.windowing.receiver_count
+    receiver_step = processing.windowing.receiver_step
+    sized = windowing_origin("receiver_count")
+    stepped = windowing_origin("receiver_step")
+    missing = manifest.position_count - len(manifest.windows)
+    reasons = [sized[1]]
+    if stepped[1] != DEFAULT:
+        reasons.append(
+            f"one every {receivers(receiver_step, receiver_spacing_m, length=False)}: {stepped[1]}"
+        )
+    if missing > 0:
+        reasons.append(f"{plural(missing, 'position')} without a shot to stack")
+    settings = [
+        Setting(
+            key="windows",
+            label="Windows",
+            value=receivers(receiver_count, receiver_spacing_m),
+            details=(
+                f"every {receivers(receiver_step, receiver_spacing_m, length=False)}",
+                plural(len(manifest.windows), "window"),
+            ),
+            why="; ".join(reasons),
+            origin=stepped[0] if sized[0] == "default" else sized[0],
+        ),
+        _records(manifest),
+    ]
+    if manifest.profile.kind == "active":
+        settings.append(
+            _reach(manifest, windowing_origin("min_distance_m", "max_distance_m"), maker)
+        )
+    for key in STAGES:
+        step, preset_step = stage_step(ran, key), stage_step(preset_steps, key)
+        found = step_words(key, ran)
+        # A stage the preset leaves out and the run too.
+        if found is None or (step is None and preset_step is None):
+            continue
+        label, (value, *details) = found
+        where, why = origin(_same_step(step, preset_step))
+        settings.append(
+            Setting(
+                key=key, label=label, value=value, details=tuple(details), why=why, origin=where
+            )
+        )
+    return tuple(settings)
+
+
+def _same_step(step: Step | None, preset_step: Step | None) -> bool:
+    """A run's step as its preset's: none in both, or one kind with the same values (a value the
+    preset leaves to the data, None, takes any)."""
+    if step is None or preset_step is None:
+        return step is preset_step
+    values, defaults = step.model_dump(), preset_step.model_dump()
+    return values["step"] == defaults["step"] and all(
+        _same(values[key], defaults[key]) for key in values
+    )
+
+
+def _records(manifest: RunManifest) -> Setting:
+    """The records the windows stack, and those left out."""
+    total = len(manifest.records)
+    failed = [record.name for record in manifest.records if record.status == "failed"]
+    excluded = manifest.exclusions.records
+    traces = {name: left for name, left in manifest.exclusions.traces.items() if left}
+    said: list[str] = []
+    if excluded:
+        said.append(f"left out: {', '.join(excluded)}")
+    if failed:
+        said.append(f"failed to preprocess: {', '.join(failed)}")
+    if traces:
+        count = sum(len(one) for one in traces.values())
+        said.append(f"{plural(count, 'trace')} of {plural(len(traces), 'record')} left out")
+    used = total - len(set(failed) | set(excluded))
+    left = total - used
+    return Setting(
+        key="records",
+        label="Records",
+        value=f"{used} of {total}",
+        details=(f"{left} left out" if left else "all used",),
+        why="; ".join(said) or ALL_RECORDS,
+        origin=None if excluded or traces else "default",
+    )
+
+
+def _maker(manifest: RunManifest) -> tuple[SetBy, str]:
+    """Who made the run, as its manifest's versions say: PACo's workflow, else the user (PAC's
+    pages)."""
+    return ("workflow", WORKFLOW) if WORKFLOW_PACKAGE in manifest.versions else ("you", USER)
+
+
+def _reach(
+    manifest: RunManifest, line_origin: tuple[SetBy, str], maker: tuple[SetBy, str]
+) -> Setting:
+    """The shots the windows stack, by their distance from each one's middle: the line's range
+    (set as `line_origin` says), each window's own where it holds one (set by the run's maker),
+    said window by window where they differ."""
+    windowing = manifest.processing.windowing
+    total = len(manifest.windows)
+    own = sum((one.min_distance_m, one.max_distance_m) != (None, None) for one in manifest.windows)
+    where, why = maker if own else line_origin
+    reach_m = _reach_m(manifest)
+    if reach_m is not None:
+        value, details = shots_used(*reach_m), ("from each window's middle",)
+    else:
+        value = "window by window"
+        details = (
+            "from each window's middle",
+            f"{own} of {plural(total, 'window')} with a range of its own",
+            *([f"the others {shots_used(*shot_distances(windowing))}"] if own < total else []),
+        )
+    return Setting(
+        key="reach", label="Shots used", value=value, details=details, why=why, origin=where
+    )
+
+
+def _reach_m(manifest: RunManifest) -> tuple[float, float | None] | None:
+    """The shots every window stacks, from, to this far from its middle (files.shot_distances:
+    each window's own range, else the line's); None where they differ by window (_same_reach)."""
+    windowing = manifest.processing.windowing
+    first, *others = [shot_distances(windowing, one) for one in manifest.windows] or [
+        shot_distances(windowing)
+    ]
+    return first if all(_same_reach(one, first) for one in others) else None
+
+
+def _same_reach(one: tuple[float, float | None], other: tuple[float, float | None]) -> bool:
+    """Whether two shot ranges are one: their ends within REACH_MARGIN_M (any distance, None, only
+    as None)."""
+    (near_m, far_m), (other_near_m, other_far_m) = one, other
+    if far_m is None or other_far_m is None:
+        same_far = far_m is None and other_far_m is None
+    else:
+        same_far = abs(far_m - other_far_m) <= REACH_MARGIN_M
+    return same_far and abs(near_m - other_near_m) <= REACH_MARGIN_M
+
+
+def _same(value: object, default: object) -> bool:
+    """A step's value as the preset's default has it; a default the data give (None) takes any
+    value."""
+    return default is None or _equal(value, default)
+
+
+def _equal(value: object, default: object) -> bool:
+    """A value as the preset's has it: the same number, else the same value (None for None)."""
+    if isinstance(value, int | float) and isinstance(default, int | float):
+        return math.isclose(float(value), float(default))
+    return value == default
+
+
+def _counts(windows: list[Path]) -> tuple[StageCount, ...]:
+    """The windows imaged, picked, inverted and inverted to a soil column."""
+    total = len(windows)
+    return (
+        StageCount(
+            key="dispersion", done=sum((one / CURVES_FILE).exists() for one in windows), total=total
+        ),
+        StageCount(key="inversion", done=sum(is_inverted(one) for one in windows), total=total),
+        StageCount(
+            key="petro", done=sum((one / MODEL_FILE).exists() for one in windows), total=total
+        ),
+    )
+
+
+def _stages(run_folder: Path, manifest: RunManifest) -> tuple[StageCount, ...]:
+    excluded = set(manifest.exclusions.records)
+    used = sum(
+        record.status == "succeeded" and record.name not in excluded for record in manifest.records
+    )
+    windows = [run_folder / unit for unit in window_folders(run_folder)]
+    return (
+        StageCount(key="records", done=used, total=len(manifest.records)),
+        *_counts(windows),
+    )
+
+
+def _windows(
+    run_folder: Path, manifest: RunManifest, receiver_positions_m: tuple[float, ...]
+) -> tuple[LineWindow, ...]:
+    """Each window's middle and its first and last receivers, as sigpipe built it (its
+    window.json: files.window_ends)."""
+    found: list[LineWindow] = []
+    for window in manifest.windows:
+        first_x_m, last_x_m = window_ends(
+            read_window(run_folder / window.folder), window.xmid_m, receiver_positions_m
+        )
+        found.append(
+            LineWindow(
+                key=window.folder, xmid_m=window.xmid_m, first_x_m=first_x_m, last_x_m=last_x_m
+            )
+        )
+    return tuple(found)
+
+
+def _to_convert(folder: str, run_id: str | None) -> RunEntry:
+    """Folder `folder` of an earlier PAC, listed to be converted: a run whose manifest does not
+    read (`run_id`, its folder's name), or a folder of its layout (None)."""
+    path = PROCESSING_DIR / folder
+    return RunEntry(
+        folder=folder,
+        run_id=run_id,
+        started_at=None,
+        mode=None,
+        window_count=len(window_folders(path)),
+        to_convert=True,
+    )
+
+
+def _higher_modes(run_folder: Path, manifest: RunManifest) -> tuple[str, ...]:
+    """The windows holding a curve of each mode above the fundamental: "rayleigh_1 on 40",
+    "rayleigh_2 on 12"."""
+    counts: Counter[tuple[WaveType, int]] = Counter(
+        (curve.wave_type, curve.mode)
+        for window in manifest.windows
+        for curve in load_curves(run_folder / window.folder) or ()
+        if curve.mode > 0
+    )
+    return tuple(
+        f"{mode_name(wave_type, mode)} on {count}"
+        for (wave_type, mode), count in sorted(counts.items())
+    )
+
+
+def _curves(
+    run_folder: Path, stages: Iterable[StageCount], higher: tuple[str, ...] = ()
+) -> Setting:
+    """The curves tile: the windows picked, how (automatically or by hand: their mode 0's), the
+    windows holding higher modes (`higher`)."""
+    picked = next(count for count in stages if count.key == "dispersion")
+    pickers: Counter[Origin] = Counter(
+        origin
+        for unit in window_folders(run_folder)
+        if (origin := pick_origin(run_folder / unit, load_curves(run_folder / unit) or ()))
+        is not None
+    )
+    how = ", ".join(f"{count} {PICKED[origin]}" for origin, count in pickers.most_common())
+    return Setting(
+        key="curves",
+        label="Curves",
+        value=f"{picked.done} of {picked.total}",
+        details=("windows picked", *higher),
+        why=f"picked {how}" if how else "",
+        origin=None,
+    )
+
+
+def _profiles(stages: Iterable[StageCount]) -> Setting:
+    """The Vs profiles tile: how many windows were inverted."""
+    inverted = next(count for count in stages if count.key == "inversion")
+    if inverted.done:
+        return Setting(
+            key="profiles",
+            label="Vs profiles",
+            value=f"{inverted.done} of {inverted.total}",
+            details=("windows inverted",),
+            why="",
+            origin=None,
+        )
+    return Setting(
+        key="profiles",
+        label="Vs profiles",
+        value="none yet",
+        why="no window inverted yet",
+        origin=None,
+    )

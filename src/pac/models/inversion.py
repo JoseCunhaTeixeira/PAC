@@ -1,0 +1,34 @@
+"""The Seismic inversion page's data: its form's starting values (InversionDefaults), and a
+run's windows inverted (InversionRunConfig)."""
+
+from pydantic import Field, NonNegativeInt
+
+from pac.models.request import Request
+from sigpipe.objects.inversion.inversion import (
+    AnyPrior,
+    FixedLayers,
+    FreeLayers,
+    LayerPrior,
+    Sampling,
+)
+from sigpipe.objects.model import Model
+
+
+class InversionRunConfig(Request):
+    folder: str
+    positions_m: list[float] = Field(min_length=1)
+    modes: list[NonNegativeInt] = Field(min_length=1)
+    prior: AnyPrior  # sigpipe's: the one inversion schema of PAC and PACo
+    sampling: Sampling
+    workers: int = Field(gt=0)
+
+
+class InversionDefaults(Model):
+    """The inversion form's starting values: sigpipe's."""
+
+    free_layers: FreeLayers
+    fixed_layers: FixedLayers  # a layer over the half-space, which may be faster
+    sampling: Sampling
+    layer: LayerPrior  # a layer the form adds above the half-space
+    # The highest Vp/Vs sigpipe's forward model is checked at: above it, the form warns.
+    highest_checked_compressional_to_shear_ratio: float

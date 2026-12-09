@@ -7,7 +7,7 @@ export interface AssistantSettings {
   provider: string | null; // a provider's ("anthropic", "openai", "gemini", "mistral"), or "server"
   model: string;
   base_url: string;
-  context: number | null;
+  context_token_count: number | null; // the model's context, in tokens
   key_set: boolean;
 }
 

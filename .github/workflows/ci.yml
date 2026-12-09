@@ -56,3 +56,23 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       - name: End-to-end tests
         run: npm run e2e
+
+  # The backend's image, built as its publish builds it (Dockerfile's defaults: SPECFEM2D within)
+  # and not pushed, its container then asked whether it answers: an image that does not build or
+  # start is seen before it reaches main.
+  image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker build -t pac-backend:check .
+      - name: Health
+        run: |
+          docker run -d --name pac -p 8000:8000 pac-backend:check
+          for _ in $(seq 60); do
+            curl -fsS http://localhost:8000/health && exit 0
+            sleep 2
+          done
+          docker logs pac
+          exit 1

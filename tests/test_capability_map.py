@@ -24,7 +24,7 @@ def _menu() -> set[tuple[str, str]]:
     }
 
 
-def test_the_pages_the_assistant_names_are_pacs_menu() -> None:
+def test_the_pages_the_agent_names_are_pacs_menu() -> None:
     named = {(app, page) for app, pages in prompts.PAC_PAGES.items() for page in pages}
     menu = _menu()
 

@@ -1,4 +1,4 @@
-"""What this machine offers a line's making (masw.runners.modeling.machine): its cores, and
+"""What this machine offers a line's making (pac.runners.modeling.machine): its cores, and
 SPECFEM2D's programs as sigpipe finds them, or how to install them."""
 
 import os
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from masw.runners.modeling import machine
+from pac.runners.modeling import machine
 from sigpipe.algorithms.forward.waveform.fullwave import programs
 
 from .modeling import TESTED, executable, fake_programs
@@ -18,7 +18,7 @@ def test_the_machine_offers_the_specfem2d_sigpipe_finds(
     folder = fake_programs(nowhere / "build" / "bin", TESTED)
     monkeypatch.setenv(programs.VARIABLE, str(folder))
     found = machine()
-    assert found.cores == os.cpu_count()
+    assert found.core_count == os.cpu_count()
     assert found.specfem2d is not None and found.specfem2d.source == "variable"
     assert found.specfem2d.folder == folder
     assert (found.specfem2d.version, found.specfem2d.commit, found.specfem2d.cuda) == (
@@ -46,7 +46,7 @@ def test_the_machine_tells_a_cuda_build_and_its_gpu_s_limit(
 @pytest.mark.usefixtures("nowhere")
 def test_the_machine_without_specfem2d_says_how_to_install_it() -> None:
     found = machine()
-    assert found.cores == os.cpu_count() and found.specfem2d is None
+    assert found.core_count == os.cpu_count() and found.specfem2d is None
     assert "python -m sigpipe.specfem2d install" in found.specfem2d_check
 
 

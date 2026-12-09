@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { API, type Acquisition, type Windowing } from "../api";
+import { API, type Profile, type Windowing } from "../api";
 import { bound } from "./numbers";
 import { windowingOf } from "../processing";
 import { canvasPalette, useTheme } from "../theme";
@@ -60,7 +60,7 @@ export function GeometryPlot({
   showSources = true,
   unit = "shots",
 }: {
-  acquisition: Acquisition;
+  acquisition: Profile;
   windowing: Windowing;
   onCount?: (windowCount: number) => void;
   showSources?: boolean;
@@ -121,14 +121,14 @@ export function GeometryPlot({
   }, [acquisition, windowing, settled]);
 
   const receiverPoints = useMemo(
-    () => acquisition.receiver_positions_m.map(([positionM, elevationM]): [number, number] => [positionM, elevationM]),
+    () => acquisition.receivers.map((receiver): [number, number] => [receiver.x_m, receiver.z_m]),
     [acquisition],
   );
   const receiverPositionsM = useMemo(() => receiverPoints.map(([x]) => x), [receiverPoints]);
   const shots = useMemo(
     () =>
       showSources
-        ? acquisition.source_positions_m.map(([positionM, elevationM], i) => ({ positionM, elevationM, name: acquisition.files[i] ?? `shot ${i + 1}` }))
+        ? acquisition.records.flatMap((record) => (record.source ? [{ positionM: record.source.x_m, elevationM: record.source.z_m, name: record.name }] : []))
         : [],
     [acquisition, showSources],
   );

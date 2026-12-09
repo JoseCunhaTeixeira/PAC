@@ -1,11 +1,11 @@
-"""The run's lock between programs (masw.bookkeeping.locks): the upgrade script, its exclusive
+"""The run's lock between programs (pac.bookkeeping.locks): the upgrade script, its exclusive
 holder, alone; PAC's pages and jobs, its shared holders, among themselves."""
 
 import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from masw.bookkeeping.locks import RunBusy, run_lock
+from pac.bookkeeping.locks import RunBusy, run_lock
 
 
 def _in_thread(work: Callable[[], object]) -> BaseException | None:

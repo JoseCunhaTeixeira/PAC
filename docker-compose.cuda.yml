@@ -8,7 +8,7 @@ services:
   backend:
     build:
       args:
-        # sigpipe's CUDA_BUILD_BASE and CUDA_RUN_BASE (installing.py).
+        # sigpipe's CUDA_BUILD_BASE and CUDA_RUN_BASE (installing.py), kept equal by a test.
         BUILD_BASE: nvidia/cuda:12.6.3-devel-ubuntu24.04
         RUN_BASE: nvidia/cuda:12.6.3-runtime-ubuntu24.04
         SPECFEM2D_CUDA: ${SPECFEM2D_CUDA:?set in .env, as the README's SPECFEM2D in the image says}

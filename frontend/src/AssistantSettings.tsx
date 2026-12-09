@@ -61,7 +61,7 @@ function formOf(settings: AssistantSettings): Form {
     api,
     model: settings.model,
     baseUrl: settings.base_url,
-    context: settings.context === null ? "" : String(settings.context),
+    context: settings.context_token_count === null ? "" : String(settings.context_token_count),
   };
 }
 
@@ -80,7 +80,7 @@ function bodyOf(form: Form) {
     provider: providerOf(form.way, form.api),
     model: form.model.trim(),
     base_url: atServer ? form.baseUrl.trim() : "",
-    context: atServer ? contextOf(form) : null,
+    context_token_count: atServer ? contextOf(form) : null,
   };
 }
 

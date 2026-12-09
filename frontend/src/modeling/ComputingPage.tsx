@@ -7,7 +7,7 @@
 
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { API, type Acquisition, type Machine } from "../api";
+import { API, type Machine, type Profile } from "../api";
 import { cividis } from "../components/colormaps";
 import { WorkersField } from "../components/computing";
 import {
@@ -320,7 +320,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
   const [workers, setWorkers] = useStoredState(WORKERS_KEY, 1);
   // The line made again: its records read afresh.
   const [made, setMade] = useState(0);
-  const madeLine = useJson<Acquisition>(`${API}/acquisitions/${encodeURIComponent(name)}`, made);
+  const madeLine = useJson<Profile>(`${API}/profiles/${encodeURIComponent(name)}`, made);
   const [recordShown, setRecordShown] = useState<string | null>(null);
   const dirty = drawing !== saved;
   const names = drawing.shapes.regions.map((region) => region.name);

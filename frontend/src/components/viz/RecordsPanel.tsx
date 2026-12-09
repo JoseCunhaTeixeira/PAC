@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { API, type Acquisition } from "../../api";
+import { API, type Profile } from "../../api";
 import { PulseIcon } from "../icons";
 import { PlotBox, Segmented, SelectField, Stat } from "../kit";
 import { SpectrumCanvas, type TraceSpectra } from "../SpectrumCanvas";
@@ -311,8 +311,8 @@ export function RecordsOnly({
   file: string | null;
   onFile: (file: string) => void;
 }) {
-  const acquisition = useJson<Acquisition>(`${API}/acquisitions/${encodeURIComponent(profile)}`);
-  const files = acquisition.data?.files ?? [];
+  const read = useJson<Profile>(`${API}/profiles/${encodeURIComponent(profile)}`);
+  const files = read.data?.records.map((record) => record.name) ?? [];
   const index = file ? Math.max(0, files.indexOf(file)) : 0;
   const step = (offset: number) => {
     const next = files[index + offset];
@@ -322,8 +322,8 @@ export function RecordsOnly({
     const next = step(direction);
     if (next) onFile(next.key);
   });
-  if (acquisition.error) return <ErrorBox message={acquisition.error} />;
-  if (!acquisition.data) return <Skeleton height={200} />;
+  if (read.error) return <ErrorBox message={read.error} />;
+  if (!read.data) return <Skeleton height={200} />;
   if (files.length === 0) return <Empty>The profile's folder holds no record.</Empty>;
   const shown = files[index];
   return (

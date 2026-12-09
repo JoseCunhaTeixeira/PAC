@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { API, type Acquisition, type Muting } from "../api";
+import { API, type Muting, type Profile } from "../api";
 import { BoxTools, PlotBox } from "./kit";
 import type { Range } from "./useZoom";
 import { LineGather, type GatherData, type MuteOverlay } from "./viz/LineGather";
@@ -15,7 +15,7 @@ export function MuteGather({
   file: fileProp,
   norm = "trace",
 }: {
-  acquisition: Acquisition;
+  acquisition: Profile;
   muting?: Muting;
   /** The trigger's shift, s: what it drops veiled, the muting measured after it; null (or
    * empty) for the previewed file's own. */
@@ -27,7 +27,8 @@ export function MuteGather({
 }) {
   const profile = acquisition.name;
 
-  const [internalFile, setInternalFile] = useState(acquisition.files[0] ?? "");
+  const files = useMemo(() => acquisition.records.map((record) => record.name), [acquisition]);
+  const [internalFile, setInternalFile] = useState(files[0] ?? "");
   const file = fileProp ?? internalFile;
   const [data, setData] = useState<GatherData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,9 +39,9 @@ export function MuteGather({
 
   useEffect(() => {
     if (fileProp === undefined) {
-      Promise.resolve().then(() => setInternalFile(acquisition.files[0] ?? ""));
+      Promise.resolve().then(() => setInternalFile(files[0] ?? ""));
     }
-  }, [acquisition, fileProp]);
+  }, [files, fileProp]);
 
   useEffect(() => {
     if (!file) return;
@@ -57,23 +58,23 @@ export function MuteGather({
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   }, [file, profile, norm]);
 
-  const index = acquisition.files.indexOf(file);
+  const record = acquisition.records.find((one) => one.name === file);
 
   // Each trace's offset along the ground (x, z), as sigpipe measures it: on a slope, longer than
   // the horizontal distance.
   // The shift keeps the record's length: what a late trigger pads at the end is veiled too. A
   // bound left empty is none.
-  const shift = trigger !== null && Number.isFinite(trigger) ? trigger : (acquisition.trigger_times_s?.[index] ?? 0);
+  const shift = trigger !== null && Number.isFinite(trigger) ? trigger : (record?.trigger_time_s ?? 0);
   const mute = useMemo((): MuteOverlay | undefined => {
-    if ((!muting && shift === 0) || !data) return undefined;
-    const source = acquisition.source_positions_m[index] ?? [0, 0];
+    if ((!muting && shift === 0) || !data || !record) return undefined;
+    const source = record.source ?? { x_m: 0, y_m: 0, z_m: 0 };
     // The record's own: its duration, and its sample (the muting's pulse and taper, in samples).
-    const durationS = acquisition.durations_s[index];
-    const sampleS = 1 / acquisition.sampling_frequencies_hz[index];
+    const durationS = record.duration_s;
+    const sampleS = 1 / record.sampling_frequency_hz;
     const given = (value: number | null | undefined, none: number) =>
       value !== null && value !== undefined && Number.isFinite(value) ? value : none;
     return {
-      offsetsM: acquisition.receiver_positions_m.map(([positionM, elevationM]) => Math.hypot(positionM - source[0], elevationM - source[1])),
+      offsetsM: acquisition.receivers.map((receiver) => Math.hypot(receiver.x_m - source.x_m, receiver.z_m - source.z_m)),
       minTimeS: given(muting?.min_time_s, 0),
       maxTimeS: Math.min(given(muting?.max_time_s, durationS), durationS - Math.max(0, shift)),
       minVelocityMPerS: given(muting?.min_velocity_m_per_s, 0),
@@ -82,7 +83,7 @@ export function MuteGather({
       taperDurationS: given(muting?.taper_sample_count, 0) * sampleS,
       shift,
     };
-  }, [muting, shift, data, acquisition, index]);
+  }, [muting, shift, data, acquisition, record]);
 
   const extent = useMemo((): Range => {
     const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m != null ? [data.source_position_m] : [])];
@@ -100,7 +101,7 @@ export function MuteGather({
           <label className="inline-field">
             Preview on
             <select value={file} onChange={(e) => setInternalFile(e.target.value)}>
-              {acquisition.files.map((f) => (
+              {files.map((f) => (
                 <option key={f} value={f}>
                   {f}
                 </option>

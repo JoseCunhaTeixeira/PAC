@@ -1,11 +1,13 @@
-"""What PAC's pages draw that sigpipe does not give (masw.views): a source's wavelet in time and
+"""What PAC's pages draw that sigpipe does not give (pac.views): a source's wavelet in time and
 in frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
 (drawn_grid_picture) and a drawn ground's as a picture of each of its properties
 (ground_pictures), a shot's waves as a display plays them (wavefield_view), and where each of a
 line's shots' runs meshes the ground (shot_domains), from its run's layout, without Gmsh: the
 outline and the absorbing layers' inner edges of the mesh the run makes (under Stacey's condition
 the outline), an axisymmetric shot's and one of a ground the same all along covering both sides,
-and the half-space's top the deepest boundary at each x (half_space_top)."""
+and the half-space's top the deepest boundary at each x (half_space_top). Processing's: a gather
+as a person sees it (gather_view), and a shear velocity profile thinned to the points a view
+draws (thinned_profile)."""
 
 import base64
 import io
@@ -15,21 +17,28 @@ import numpy as np
 import pytest
 from matplotlib.image import imread
 
-from masw.views import (
+from pac.views import (
     FADED_LEVEL,
+    GATHER_SAMPLES,
     PLOT_POINT_COUNT,
+    PROFILE_POINT_COUNT,
     VIEW_CLIP_PERCENTILE,
+    VIEW_ELEVATION_COUNT,
+    VIEW_POSITION_COUNT,
     drawn_grid_picture,
+    gather_view,
     ground_pictures,
     half_space_top,
     shot_domains,
+    thinned_profile,
     wavefield_view,
     wavelet_plot,
 )
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
 from sigpipe.algorithms.grounds.drawing import axes, drawn_ground, painted
-from sigpipe.algorithms.grounds.regions import boundaries
+from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M, boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
+from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.forward.mesh import Mesh
 from sigpipe.objects.forward.modeling import Specfem2D
@@ -38,7 +47,9 @@ from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wa
 from sigpipe.objects.grounds.boundaries import Boundaries, Curve
 from sigpipe.objects.grounds.drawing import Circle, DrawnGround, Layer, SectionCurve, Shapes
 from sigpipe.objects.grounds.ground import LateralChange, LineGround
-from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
+from sigpipe.objects.grounds.velocity_model import Elastic, VelocityModel, VelocitySection
+from sigpipe.objects.inversion.inversion import ShearVelocitySpread
+from sigpipe.objects.records.stream import Stream
 
 from .modeling import layered
 
@@ -432,3 +443,183 @@ def test_a_closed_body_is_no_top_of_the_half_space_and_a_bent_boundary_is_follow
         [[0.0, -2.0], [5.0, -2.0], [15.0, -4.0], [15.0, -6.0], [20.0, -6.0], [20.0, 0.0],
          [25.0, 0.0]],
     )  # fmt: skip
+
+
+def test_a_boundary_ending_a_float_noise_past_another_makes_no_step_of_its_own() -> None:
+    # A boundary at -2 m ending where another at -6 m begins, as positions computed give it: past
+    # it by much less than sigpipe's VERTEX_TOLERANCE_M, which is one vertex.
+    noise_m = VERTEX_TOLERANCE_M / 100
+    bounds = Boundaries(
+        surface=Curve(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
+        curves=(
+            Curve(points_m=np.array([[0.0, -2.0], [15.0 + noise_m, -2.0]])),
+            Curve(points_m=np.array([[15.0, -6.0], [25.0, -6.0]])),
+        ),
+        verticals_m=np.zeros((0, 2)),
+        deepest_elevation_m=-6.0,
+    )
+    np.testing.assert_allclose(
+        half_space_top(bounds),
+        [[0.0, -2.0], [15.0, -2.0], [15.0, -6.0], [25.0, -6.0]],
+        atol=VERTEX_TOLERANCE_M,
+    )
+
+
+def _stream(sample_count: int = 200) -> Stream:
+    """Five traces of a 20 Hz sine on a line of five receivers, the n-th n times the first."""
+    times_s = np.arange(sample_count) / 500.0
+    amplitudes = np.sin(2 * np.pi * 20.0 * times_s)[None, :] * np.arange(1.0, 6.0)[:, None]
+    receivers = tuple(Coordinate(x_m=float(x_m), y_m=0.0, z_m=0.0) for x_m in range(5))
+    line = LinearAcquisition(source=Coordinate(x_m=-1.0, y_m=0.0, z_m=0.0), receivers=receivers)
+    return Stream(
+        amplitudes=amplitudes, times_s=times_s, sampling_frequency_hz=500.0, acquisition=line
+    )
+
+
+def test_a_gather_view_keeps_one_sample_in_n_scaled_by_trace() -> None:
+    stream = _stream(1_000)
+    view = gather_view(stream, max_sample_count=800, per_trace=True)
+    assert GATHER_SAMPLES == 1_200
+    assert view.sample_count == 500
+    assert np.allclose(np.abs(view.amplitudes).max(axis=1), 1.0)
+    # The times of the samples kept, and the sampling they make.
+    np.testing.assert_array_equal(view.times_s, stream.times_s[::2])
+    assert view.sampling_frequency_hz == pytest.approx(stream.sampling_frequency_hz / 2)
+
+
+def test_a_gather_view_scaled_whole_keeps_its_traces_ratios() -> None:
+    view = gather_view(_stream(), max_sample_count=800, per_trace=False)
+    peaks = np.abs(view.amplitudes).max(axis=1)
+    assert view.sample_count == 200  # under the most kept: all of them
+    assert peaks.max() == pytest.approx(1.0)
+    assert np.allclose(peaks / peaks[0], np.arange(1.0, 6.0))
+
+
+def test_a_gather_view_filters_what_the_fewer_samples_would_alias() -> None:
+    # One sample in two of a gather at 500 Hz keeps up to 125 Hz: a 200 Hz tone, which taking
+    # every second sample would fold onto 50 Hz at full strength, is filtered away; a 20 Hz one
+    # stays (the middle of the traces, the filter's ends apart).
+    times_s = np.arange(1_000) / 500.0
+    tones_hz = (20.0, 200.0, 20.0, 200.0, 20.0)
+    amplitudes = np.array([np.sin(2 * np.pi * tone_hz * times_s) for tone_hz in tones_hz])
+    stream = _stream(1_000).replace(amplitudes=amplitudes)
+
+    view = gather_view(stream, max_sample_count=800, per_trace=False)
+
+    middle = np.abs(view.amplitudes[:, 100:-100]).max(axis=1)
+    assert view.sample_count == 500
+    assert middle[[0, 2, 4]].min() > 0.95  # the 20 Hz tone kept
+    assert middle[[1, 3]].max() < 0.02  # the 200 Hz tone filtered away...
+    assert np.abs(stream.amplitudes[1, ::2][100:-100]).max() > 0.95  # ...where taking keeps it
+
+
+def test_a_dead_trace_stays_flat_in_a_gather_view() -> None:
+    stream = _stream()
+    amplitudes = stream.amplitudes.copy()
+    amplitudes[2] = 0.0
+    view = gather_view(stream.replace(amplitudes=amplitudes), max_sample_count=800, per_trace=True)
+    assert np.isfinite(view.amplitudes).all()
+    assert not view.amplitudes[2].any()
+
+
+def test_a_trace_with_gaps_is_taken_as_without_signal_there_whatever_the_scaling() -> None:
+    stream = _stream()
+    gaps = stream.amplitudes.copy()
+    gaps[2, 10:20] = np.nan
+    zeros = stream.amplitudes.copy()
+    zeros[2, 10:20] = 0.0
+
+    for per_trace in (True, False):
+        view = gather_view(
+            stream.replace(amplitudes=gaps), max_sample_count=800, per_trace=per_trace
+        )
+        as_zeros = gather_view(
+            stream.replace(amplitudes=zeros), max_sample_count=800, per_trace=per_trace
+        )
+        assert np.isfinite(view.amplitudes).all()
+        assert np.abs(view.amplitudes).max() == pytest.approx(1.0)  # the gather is not blanked
+        np.testing.assert_array_equal(view.amplitudes, as_zeros.amplitudes)
+
+
+def test_a_gather_without_samples_has_an_empty_view() -> None:
+    view = gather_view(_stream(0), max_sample_count=800, per_trace=True)
+    assert (view.trace_count, view.sample_count) == (5, 0)
+
+
+def test_a_gather_view_keeping_no_sample_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"max_sample_count \(0\) must be at least 1"):
+        gather_view(_stream(), max_sample_count=0, per_trace=True)
+
+
+def _column(layer_count: int) -> VelocityModel:
+    """Layers 1 m thick, their Vs rising a layer, over a half-space drawn to 0 m."""
+    return VelocityModel(
+        thicknesses_m=np.append(np.ones(layer_count - 1), 0.0),
+        shear_velocities_m_per_s=100.0 + np.arange(layer_count),
+        compressional_velocities_m_per_s=400.0 + np.arange(layer_count),
+        position=Coordinate(x_m=0.0, y_m=0.0, z_m=0.0),
+    )
+
+
+def _spread(depth_count: int) -> ShearVelocitySpread:
+    """A spread 90 to 110 m/s about 100 m/s, its low rising with depth, at depths 0.5 m apart."""
+    return ShearVelocitySpread(
+        depths_m=0.5 * (1.0 + np.arange(depth_count)),
+        low_shear_velocities_m_per_s=90.0 + np.arange(depth_count),
+        median_shear_velocities_m_per_s=np.full(depth_count, 100.0),
+        high_shear_velocities_m_per_s=np.full(depth_count, 110.0),
+    )
+
+
+def test_a_profile_within_the_points_a_view_draws_is_kept_whole() -> None:
+    column, spread = _column(30), _spread(60)
+
+    profile = thinned_profile(column, spread)
+
+    assert PROFILE_POINT_COUNT == 400
+    np.testing.assert_array_equal(profile.top_depths_m, column.top_depths_m)
+    np.testing.assert_array_equal(profile.shear_velocities_m_per_s, column.shear_velocities_m_per_s)
+    np.testing.assert_array_equal(profile.spread_depths_m, spread.depths_m)
+    np.testing.assert_array_equal(
+        profile.spread_low_shear_velocities_m_per_s, spread.low_shear_velocities_m_per_s
+    )
+    np.testing.assert_array_equal(
+        profile.spread_high_shear_velocities_m_per_s, spread.high_shear_velocities_m_per_s
+    )
+    np.testing.assert_array_equal(profile.relative_uncertainties, spread.uncertainties())
+
+
+def test_a_longer_profile_keeps_one_point_in_n_and_its_last() -> None:
+    column, spread = _column(1_000), _spread(1_000)
+
+    profile = thinned_profile(column, spread, max_point_count=100)
+
+    # One in ten (the least that keeps at most 100), and the half-space's top as the 1_000th.
+    kept = [*range(0, 1_000, 10), 999]
+    assert len(kept) == 101
+    np.testing.assert_array_equal(profile.top_depths_m, column.top_depths_m[kept])
+    np.testing.assert_array_equal(profile.shear_velocities_m_per_s, 100.0 + np.array(kept))
+    np.testing.assert_array_equal(profile.spread_depths_m, spread.depths_m[kept])
+    np.testing.assert_array_equal(
+        profile.spread_low_shear_velocities_m_per_s, 90.0 + np.array(kept)
+    )
+    np.testing.assert_array_equal(profile.relative_uncertainties, spread.uncertainties()[kept])
+
+
+def test_a_profile_whose_last_point_is_one_in_n_has_it_once() -> None:
+    profile = thinned_profile(_column(991), _spread(991), max_point_count=100)
+
+    # 991 points, one in 10: the last, at 990 m, is one of them.
+    assert profile.top_depths_m.size == profile.spread_depths_m.size == 100
+    assert profile.top_depths_m[-1] == pytest.approx(990.0)
+
+
+def test_a_profile_keeping_no_point_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"max_point_count \(0\) must be at least 1"):
+        thinned_profile(_column(3), _spread(3), max_point_count=0)
+
+
+def test_the_line_sections_grids_are_pacs_view_sizes() -> None:
+    # The most columns and elevations a line's section is drawn on (its windows two columns at
+    # least): what a page's view holds, PAC's choice.
+    assert (VIEW_POSITION_COUNT, VIEW_ELEVATION_COUNT) == (600, 200)

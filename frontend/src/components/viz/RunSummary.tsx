@@ -51,9 +51,9 @@ export function RunSummary({ card }: { card: RunCard }) {
         </span>
         <span className="viz-chip">{runDate(card.started_at)}</span>
       </div>
-      {(card.unmeasured > 0 || card.unsaved.length > 0) && (
+      {(card.unmeasured_count > 0 || card.unsaved.length > 0) && (
         <MeasureCallout>
-          <strong>{lacking(card.unmeasured, card.unsaved)}.</strong>
+          <strong>{lacking(card.unmeasured_count, card.unsaved)}.</strong>
         </MeasureCallout>
       )}
       {card.settings.length > 0 && (

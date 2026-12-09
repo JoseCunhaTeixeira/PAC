@@ -43,7 +43,7 @@ export function RunPicker({
         {profile === "" && <option value="">Choose a profile…</option>}
         {shown.map((one) => (
           <option key={one.profile} value={one.profile}>
-            {profileLabel(one.profile, one.records)}
+            {profileLabel(one.profile, one.record_kind)}
             {one.runs.length ? ` (${one.runs.length} run${one.runs.length > 1 ? "s" : ""})` : ""}
           </option>
         ))}
@@ -61,7 +61,7 @@ export function RunPicker({
               {runLabel(run)}
             </option>
           ))}
-          {recordsOnly && current.records !== null && <option value={RECORDS_ONLY}>Records only</option>}
+          {recordsOnly && current.record_kind !== null && <option value={RECORDS_ONLY}>Records only</option>}
         </SelectField>
       )}
     </>

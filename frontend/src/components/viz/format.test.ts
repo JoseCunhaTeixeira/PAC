@@ -101,7 +101,7 @@ const earlier: RunEntry = {
   run_id: "run_0",
   started_at: null,
   mode: null,
-  windows: 3,
+  window_count: 3,
   window_receiver_count: null,
   to_convert: true,
 };
@@ -113,7 +113,7 @@ describe("a run in a selector", () => {
       run_id: "run_1",
       started_at: "2026-09-26T12:00:00Z",
       mode: "active",
-      windows: 12,
+      window_count: 12,
       window_receiver_count: 24,
       to_convert: false,
     });
@@ -130,14 +130,14 @@ describe("a run in a selector", () => {
       run_id: folder.split("/")[1],
       started_at,
       mode: "active",
-      windows: 3,
+      window_count: 3,
       window_receiver_count: 6,
       to_convert: false,
     });
     const runs = [run("line/run_1", "2026-09-26T12:00:00Z"), earlier, run("line/run_2", "2026-09-27T08:00:00Z")];
 
-    expect(newestRun([{ profile: "line", records: null, runs }])?.folder).toBe("line/run_2");
-    expect(newestRun([{ profile: "line", records: null, runs: [earlier] }])).toBeUndefined();
+    expect(newestRun([{ profile: "line", record_kind: null, runs }])?.folder).toBe("line/run_2");
+    expect(newestRun([{ profile: "line", record_kind: null, runs: [earlier] }])).toBeUndefined();
   });
 });
 

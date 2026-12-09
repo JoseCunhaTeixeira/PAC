@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, type Acquisition, type ListedProfile, type Machine, profileLabel, type Windowing } from "../api";
+import { API, type ListedProfile, type Machine, type Profile, profileLabel, type Windowing } from "../api";
 import { type DispersionState, type FilteringState, type MutingState, type StackingState } from "../processing";
 import { bound } from "./numbers";
 import { GeometryPlot } from "./GeometryPlot";
@@ -20,7 +20,7 @@ import { useJson } from "./viz/useJson";
 // the MASW windows with their geometry, the stages' rows, and the links once a run is done.
 
 export type FormProps = {
-  acquisition: Acquisition;
+  acquisition: Profile;
   profile: string;
   /** Whether the form's job runs: the page freezes its profile meanwhile. */
   onRunning?: (running: boolean) => void;
@@ -54,7 +54,7 @@ export function ComputingPage({
   const profiles = profileList.data ?? [];
   // The profile's records, its own: none while they load, the last profile's never shown under
   // its name.
-  const read = useJson<Acquisition>(selected ? `${API}/acquisitions/${encodeURIComponent(selected)}` : null);
+  const read = useJson<Profile>(selected ? `${API}/profiles/${encodeURIComponent(selected)}` : null);
   const acquisition = read.data;
   const error = profileList.error ?? read.error;
 
@@ -70,7 +70,7 @@ export function ComputingPage({
     };
   }, [mode]);
 
-  const missingSources = needsSources && acquisition !== null && acquisition.source_positions_m.length === 0;
+  const missingSources = needsSources && acquisition !== null && acquisition.records.every((record) => record.source === null);
 
   return (
     <Page
@@ -89,7 +89,7 @@ export function ComputingPage({
           <option value="">Choose a profile…</option>
           {profiles.map((profile) => (
             <option key={profile.name} value={profile.name}>
-              {profileLabel(profile.name, profile.records)}
+              {profileLabel(profile.name, profile.record_kind)}
             </option>
           ))}
         </SelectField>
@@ -111,12 +111,12 @@ export function ComputingPage({
           This mode needs source_positions.yaml in the profile's folder.
         </Callout>
       )}
-      {acquisition && acquisition.files.length === 0 && (
+      {acquisition && acquisition.records.length === 0 && (
         <Callout tone="warn" title="Empty profile">
           The folder holds no record.
         </Callout>
       )}
-      {acquisition && acquisition.files.length > 0 && !missingSources && (
+      {acquisition && acquisition.records.length > 0 && !missingSources && (
         <div className="stack">
           <AcquisitionCard acquisition={acquisition} showSources={needsSources} />
           <Form key={selected} acquisition={acquisition} profile={selected} onRunning={setRunning} />
@@ -132,18 +132,18 @@ function spacingOf(positionsM: number[]): number {
   return gapsM.length ? gapsM[Math.floor(gapsM.length / 2)] : 0;
 }
 
-function AcquisitionCard({ acquisition, showSources }: { acquisition: Acquisition; showSources: boolean }) {
-  const receiverPositionsM = acquisition.receiver_positions_m.map((p) => p[0]);
+function AcquisitionCard({ acquisition, showSources }: { acquisition: Profile; showSources: boolean }) {
+  const receiverPositionsM = acquisition.receivers.map((receiver) => receiver.x_m);
   const spacingM = spacingOf(receiverPositionsM);
   const lengthM = receiverPositionsM.length ? Math.max(...receiverPositionsM) - Math.min(...receiverPositionsM) : 0;
   // Every length the records have; the shortest sets the settings' limits (see records.ts).
-  const durationsS = distinct(acquisition.durations_s);
-  const samplingFrequenciesHz = acquisition.sampling_frequencies_hz.filter((frequencyHz) => Number.isFinite(frequencyHz));
+  const durationsS = distinct(acquisition.records.map((record) => record.duration_s));
+  const samplingFrequenciesHz = acquisition.records.map((record) => record.sampling_frequency_hz).filter((frequencyHz) => Number.isFinite(frequencyHz));
   const samplingFrequencyHz = samplingFrequenciesHz.length ? samplingFrequenciesHz[0] : 0;
   return (
     <Card title="Acquisition" icon={<FolderIcon size={17} />}>
       <Stats>
-        <Stat label="Records" value={acquisition.files.length} />
+        <Stat label="Records" value={acquisition.records.length} />
         <Stat label="Receivers" value={receiverPositionsM.length} sub={`every ${+spacingM.toFixed(3)} m`} />
         <Stat label="Line length" value={`${+lengthM.toFixed(2)} m`} />
         <Stat
@@ -166,17 +166,13 @@ function AcquisitionCard({ acquisition, showSources }: { acquisition: Acquisitio
               </tr>
             </thead>
             <tbody>
-              {acquisition.files.map((file, i) => (
-                <tr key={file}>
-                  <td className="mono">{file}</td>
-                  <td className="num">{acquisition.durations_s[i]?.toFixed(2) ?? "—"}</td>
-                  <td className="num">{acquisition.sampling_frequencies_hz[i]?.toFixed(1) ?? "—"}</td>
+              {acquisition.records.map((record) => (
+                <tr key={record.name}>
+                  <td className="mono">{record.name}</td>
+                  <td className="num">{record.duration_s.toFixed(2)}</td>
+                  <td className="num">{record.sampling_frequency_hz.toFixed(1)}</td>
                   {showSources && (
-                    <td className="num">
-                      {acquisition.source_positions_m[i]
-                        ? `${acquisition.source_positions_m[i][0]}, ${acquisition.source_positions_m[i][1]}`
-                        : "—"}
-                    </td>
+                    <td className="num">{record.source ? `${record.source.x_m}, ${record.source.z_m}` : "—"}</td>
                   )}
                 </tr>
               ))}
@@ -225,15 +221,15 @@ export function WindowsCard({
   showSources,
   unit,
 }: {
-  acquisition: Acquisition;
+  acquisition: Profile;
   windowing: Windowing;
   setWindowing: (windowing: Windowing) => void;
   onCount: (windowCount: number) => void;
   showSources: boolean;
   unit?: string;
 }) {
-  const receiverCount = acquisition.receiver_positions_m.length;
-  const spacingM = useMemo(() => spacingOf(acquisition.receiver_positions_m.map((p) => p[0])), [acquisition]);
+  const receiverCount = acquisition.receivers.length;
+  const spacingM = useMemo(() => spacingOf(acquisition.receivers.map((receiver) => receiver.x_m)), [acquisition]);
   return (
     <Card step={1} title="MASW windows">
       <PlotBox>
@@ -307,7 +303,7 @@ export function MutingRow({
   gather = true,
   trigger,
 }: {
-  acquisition: Acquisition;
+  acquisition: Profile;
   muting: MutingState;
   setMuting: (muting: MutingState) => void;
   gather?: boolean;
@@ -315,9 +311,9 @@ export function MutingRow({
 }) {
   // What the files' headers say of the trigger, as the field's hint (a file may not say it): one
   // value, in all of them or some, each value when they differ, or nothing.
-  const knownTriggerTimesS = (acquisition.trigger_times_s ?? []).filter((triggerTimeS): triggerTimeS is number => triggerTimeS !== null);
+  const knownTriggerTimesS = acquisition.records.map((record) => record.trigger_time_s).filter((triggerTimeS): triggerTimeS is number => triggerTimeS !== null);
   const saidTriggerTimesS = distinct(knownTriggerTimesS);
-  const where = knownTriggerTimesS.length === acquisition.files.length ? "the files' headers" : `${knownTriggerTimesS.length} of ${acquisition.files.length} files' headers`;
+  const where = knownTriggerTimesS.length === acquisition.records.length ? "the files' headers" : `${knownTriggerTimesS.length} of ${acquisition.records.length} files' headers`;
   const files =
     saidTriggerTimesS.length === 0
       ? "none in the files' headers"
@@ -539,7 +535,7 @@ export function FilteringRow({
   setFiltering: (filtering: FilteringState) => void;
   nyquist: number;
   /** The profile a record's spectrum is previewed from, the band kept shaded. */
-  acquisition?: Acquisition;
+  acquisition?: Profile;
 }) {
   return (
     <Row
@@ -691,7 +687,7 @@ export function WorkersField({
   most?: number;
   tip?: string;
 }) {
-  const cores = useJson<Machine>(`${API}/machine`).data?.cores;
+  const cores = useJson<Machine>(`${API}/machine`).data?.core_count;
   const maxWorkers = cores === undefined ? most : Math.min(cores, most ?? cores);
   useEffect(() => {
     if (maxWorkers !== undefined && workers > maxWorkers) setWorkers(maxWorkers);

@@ -1,0 +1,45 @@
+"""The Dispersion picking page's data: a window's picks (WindowPicks), a curve picked with the
+lasso (LassoPickRequest; with a box, sigpipe's Box), and the modes picked along the line
+(ModeCount, PositionPicks)."""
+
+from pydantic import NonNegativeInt
+
+from pac.bookkeeping.origin import Origin
+from pac.models.request import Request
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
+from sigpipe.objects.model import Model
+
+
+class WindowPicks(Model):
+    """A window's picks, beside its image: sigpipe's curves as saved, who picked each (by its
+    mode: automatically, "auto", or by hand, "hand"), and where the checks' flags start: under
+    min_wavelength_m (twice the smallest spacing) the aliasing zone, over max_wavelength_m (three
+    window lengths) beyond the window's reach. Both along the ground, and undefined for an unknown
+    geometry."""
+
+    curves: list[DispersionCurve]
+    picked_by: dict[int, Origin]
+    min_wavelength_m: float | None
+    max_wavelength_m: float | None
+
+
+class LassoPickRequest(Request):
+    """A curve picked of mode `mode` inside a polygon drawn on the image."""
+
+    polygon: list[tuple[float, float]]
+    mode: NonNegativeInt
+
+
+class ModeCount(Model):
+    """A mode picked on the line, and the windows holding a curve of it."""
+
+    mode: int
+    window_count: int
+
+
+class PositionPicks(Model):
+    """A window's middle, the modes picked in it and who picked them."""
+
+    xmid_m: float
+    modes: list[int]
+    picked_by: Origin | None = None  # automatically ("auto") or by hand ("hand")
