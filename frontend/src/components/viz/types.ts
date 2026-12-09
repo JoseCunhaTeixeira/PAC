@@ -291,8 +291,11 @@ export interface Chains {
   marginals: Marginal[];
 }
 
+/** A window's soils, top down, the last a half-space (sigpipe's names), and each one's colour as
+ * sigpipe's figures draw it (`soil_colors`). */
 export interface SoilColumn {
   soils: string[];
+  soil_colors: Record<string, string>;
   thicknesses_m: number[];
   coordination_numbers: number[];
   water_table_depth_m: number;

@@ -7,9 +7,9 @@ from masw.api.jobs import Job, job_manager
 from masw.io import petro_inversion as io
 from masw.io import silex_models
 from masw.io.silex_models import SilexModelEntry
-from masw.models.petro_inversion import PetroInversionRunConfig
+from masw.models.petro_inversion import PetroGridPlot, PetroInversionRunConfig
+from sigpipe.figures.style import soil_colors
 from sigpipe.objects.dispersion.sections import ComparisonGrids
-from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
 
 logger = logging.getLogger(__name__)
@@ -45,11 +45,14 @@ def start_petro_inversion(config: PetroInversionRunConfig) -> Job:
 
 
 @router.get("/petro_inversion/section/{folder:path}")
-def get_petro_section(folder: str, lateral_smoothing: bool = False) -> PetroGrid:
+def get_petro_section(folder: str, lateral_smoothing: bool = False) -> PetroGridPlot:
+    """The run's soils along the line (io.get_petro_section) and their legend, as sigpipe colours
+    it."""
     try:
-        return io.get_petro_section(folder, lateral_smoothing)
+        grid = io.get_petro_section(folder, lateral_smoothing)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return PetroGridPlot(grid=grid, soil_colors=soil_colors(grid.soil_names.ravel().tolist()))
 
 
 @router.get("/petro_inversion/shear_modulus_section/{folder:path}")

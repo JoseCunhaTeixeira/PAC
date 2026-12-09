@@ -7,9 +7,9 @@ demand.
 Its routes, `{line}` a drawing's name and `{shot}` a record's file name (as GET
 /gather/{folder}/{file} takes it):
 
-- GET /modeling/lines/{line}/model: the line's model (LineModel): its drawing, the grid it paints
-  pictured (its shear and compressional velocities and densities), its curves as drawn, its
-  receivers' and shots' positions and depths;
+- GET /modeling/lines/{line}/model: the line's model (LineModel): its drawing, its soils as
+  sigpipe names and colours them, the grid it paints pictured (its shear and compressional
+  velocities and densities), its curves as drawn, its receivers' and shots' positions and depths;
 - GET /modeling/lines/{line}/meshes: its SPECFEM2D runs' meshes, by name (write_line's: shot<n>,
   all_shots, shots_<depth>_m_down), as a person counts them (_counted);
 - GET /modeling/lines/{line}/meshes/{file}: a mesh's picture (<name>.png) or Gmsh's file
@@ -52,8 +52,10 @@ from sigpipe.applications.line.modeling import (
     receiver_positions_m,
     shot_depths_m,
 )
+from sigpipe.figures.style import soil_colors
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.grounds.drawing import DrawnGround
+from sigpipe.objects.grounds.petro_model import Soil, soil_name
 
 router = APIRouter(tags=["modeling"])
 
@@ -183,11 +185,16 @@ def _view(line: str, shot: str) -> Wavefield:
 
 def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
     """The model of the line `description` describes, which drew `drawn`: its drawing, as sigpipe
-    paints it (described_ground); ValueError for a line whose ground is not a drawing."""
+    paints it (described_ground), its soils as sigpipe names them and colours their legend;
+    ValueError for a line whose ground is not a drawing."""
     ground = described_ground(description)
     if not isinstance(ground, DrawnGround):
         raise ValueError(f"The line's ground is a {description.ground.kind} ground, not a drawing")
     shapes = ground.shapes
+    soil_names = tuple(
+        soil_name(region.material.soil) if isinstance(region.material, Soil) else None
+        for region in shapes.regions
+    )
     shear_velocity_picture, compressional_velocity_picture, density_picture = ground_pictures(
         ground
     )
@@ -200,6 +207,8 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
         receiver_positions_m=receiver_positions_m(receivers),
         shot_positions_m=tuple(one.position_m for one in drawn.shots),
         shapes=shapes,
+        soil_names=soil_names,
+        soil_colors=soil_colors(name for name in soil_names if name is not None),
         shear_velocity_picture=shear_velocity_picture,
         compressional_velocity_picture=compressional_velocity_picture,
         density_picture=density_picture,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cividis, waves } from "./colormaps";
+import { cividis, softGreys, waves } from "./colormaps";
 
 describe("cividis, the colour map of a Vs section", () => {
   it("runs from its table's first colour to its last", () => {
@@ -25,5 +25,13 @@ describe("waves, the diverging map of a shot's waves", () => {
   it("holds its ends beyond them", () => {
     expect(waves(-1)).toEqual(waves(0));
     expect(waves(2)).toEqual(waves(1));
+  });
+});
+
+describe("softGreys, the ground's Vs under a soil drawing's soils", () => {
+  it("runs from a dark grey to a light one, grey all along", () => {
+    expect(softGreys(0)).toEqual([92, 92, 92]);
+    expect(softGreys(1)).toEqual([232, 232, 232]);
+    expect(softGreys(0.5)).toEqual([162, 162, 162]);
   });
 });

@@ -66,11 +66,12 @@ from sigpipe.applications.line.modeling import (
     shot_positions_m,
 )
 from sigpipe.figures.records import GATHER_SAMPLES
+from sigpipe.figures.style import soil_colors
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet
 from sigpipe.objects.grounds.drawing import DrawnGround, Layer, Shapes
 from sigpipe.objects.grounds.ground import GridFile
-from sigpipe.objects.grounds.petro_model import SOILS
+from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
 from sigpipe.objects.grounds.velocity_model import Elastic
 from sigpipe.objects.model import save_yaml
 from sigpipe.running.tasks import check
@@ -953,6 +954,8 @@ def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
     assert reply.status_code == 200, reply.text
     model = reply.json()
     assert model["shapes"] == Shapes.model_validate(drawing["shapes"]).model_dump(mode="json")
+    # No region a soil: none named, no soil in the legend.
+    assert model["soil_names"] == [None] * 4 and model["soil_colors"] == {}
     description, _ = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
     ground = described_ground(description)
     assert isinstance(ground, DrawnGround)
@@ -980,20 +983,25 @@ def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
 
 def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
     drawing = _new("a")
-    _made(drawing)
-    # The line's drawing a soil drawing, as write_line writes it: a soil's mesh takes some 20 s to
-    # make, so the elastic line's records stand for the soil line's.
+    # A soil drawing's line: a sand on top, a soil of its own properties under it, the water table
+    # in the sand.
+    own = {**SAND, "soil": SOILS[SoilType.LOAM].model_dump(mode="json")}
     drawing["shapes"]["regions"][0]["material"] = SAND
+    drawing["shapes"]["regions"][1]["material"] = own
     drawing["shapes"]["water_table"] = {"points_m": [[0.0, 1.0]], "smooth": True}
-    made = MODELING_DIR / "a" / RECORDS_FOLDER / MODEL_FOLDER / DRAWING_FILE
-    Shapes.model_validate(drawing["shapes"]).save(made)
+    _made(drawing)
 
     model = client.get("/modeling/lines/a/model").json()
 
     assert model["shapes"]["regions"][0]["material"] == SAND
     curve = np.array(model["water_table_curve_m"])
     assert curve[0].tolist() == [drawing["shapes"]["span_m"][0], 1.0] and (curve[:, 1] == 1.0).all()
-    # Its grid painted by the sand's rock physics under the water table, as the line's files say.
+    # Its soils as sigpipe names them (None: a region of no soil), and their legend as it colours
+    # them: a type's colour, then one of its own properties' in turn.
+    soils = [soil_name(SoilType.SAND), soil_name(SOILS[SoilType.LOAM])]
+    assert model["soil_names"] == [*soils, None]
+    assert list(model["soil_colors"].items()) == list(soil_colors(soils).items())
+    # Its grid painted by the soils' rock physics under the water table, as the line's files say.
     description, _ = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
     ground = described_ground(description)
     assert isinstance(ground, DrawnGround)

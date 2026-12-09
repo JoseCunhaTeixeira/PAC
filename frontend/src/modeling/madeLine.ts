@@ -3,7 +3,6 @@
 // shot's waves watched, a frame at a time; what the page shows of them.
 
 import { cividis } from "../components/colormaps";
-import { soilColors } from "../components/soils";
 import {
   type CompressionalVelocityPicture,
   type DensityPicture,
@@ -11,19 +10,22 @@ import {
   type Point,
   type Shapes,
   SOIL_NAMES,
-  type SoilProperties,
   type SoilType,
   type ShearVelocityPicture,
 } from "./model";
 import type { Bar } from "./SectionPlot";
 
-/** A made line's model (PAC's LineModel): its drawing (`shapes`); each region's curve as sampled
- * (`curves_m`, in the regions' order), its surface and water table as drawn (null: none); the
- * grid it paints, a picture a property (no densities where it holds none); its receivers' and
- * shots' positions (m along the line) and depths (m below the surface where each stands); and
- * the record each shot made (its file's name, in the shots' order). */
+/** A made line's model (PAC's LineModel): its drawing (`shapes`); each region's soil as sigpipe
+ * names it (`soil_names`, in the regions' order; null: a region of no soil) and their legend
+ * (`soil_colors`: each soil's colour as sigpipe's figures draw it, in the legend's order); each
+ * region's curve as sampled (`curves_m`, in the regions' order), its surface and water table as
+ * drawn (null: none); the grid it paints, a picture a property (no densities where it holds
+ * none); its receivers' and shots' positions (m along the line) and depths (m below the surface
+ * where each stands); and the record each shot made (its file's name, in the shots' order). */
 export interface LineModel {
   shapes: Shapes;
+  soil_names: (string | null)[];
+  soil_colors: Record<string, string>;
   curves_m: Point[][];
   surface_curve_m: Point[] | null;
   water_table_curve_m: Point[] | null;
@@ -47,7 +49,7 @@ export function offered(model: LineModel): { value: Shown; label: string }[] {
     { value: "shear_velocity" as const, label: "Vs" },
     { value: "compressional_velocity" as const, label: "Vp" },
     ...(model.density_picture ? [{ value: "density" as const, label: "Density" }] : []),
-    ...(soilsOf(model).size > 0 ? [{ value: "soils" as const, label: "Soils" }] : []),
+    ...(Object.keys(model.soil_colors).length > 0 ? [{ value: "soils" as const, label: "Soils" }] : []),
   ];
 }
 
@@ -71,30 +73,10 @@ export function pictured(model: LineModel, shown: Shown): { picture: GridPicture
   return picture && { picture, bar: bar(picture.min_density_kg_per_m3, picture.max_density_kg_per_m3, "Density (kg/m³)") };
 }
 
-/** A soil as sigpipe names it (petro_model.soil_name), the key of its colour: its type's, or its
- * own properties' sentence (each soil of its own properties its own name). */
-export function soilKey(soil: SoilType | SoilProperties): string {
-  if (typeof soil === "string") return soil;
-  // As Python's format "g": six significant digits.
-  const g = (value: number) => String(Number(value.toPrecision(6)));
-  return (
-    `own soil (sand ${g(soil.sand_fraction)}, clay ${g(soil.clay_fraction)}, porosity ${g(soil.porosity)}, ` +
-    `alpha ${g(soil.van_genuchten_alpha_per_m)}, n ${g(soil.van_genuchten_n)}, residual ${g(soil.residual_water_content)})`
-  );
-}
-
-/** The soil named `key` (soilKey) as the page says it: its type's name, or its own properties'
- * sentence. */
-export function soilLabel(key: string): string {
-  return SOIL_NAMES[key as SoilType] ?? key.charAt(0).toUpperCase() + key.slice(1);
-}
-
-/** The soils of the model's regions, each with its colour as sigpipe's figures draw it
- * (soilColors), in a legend's order. */
-export function soilsOf(model: LineModel): Map<string, string> {
-  return soilColors(
-    model.shapes.regions.flatMap((region) => (region.material.kind === "soil" ? [soilKey(region.material.soil)] : [])),
-  );
+/** The soil sigpipe names `name` as the page says it: a type by the Draw page's name, a soil of
+ * its own properties by sigpipe's sentence. */
+export function soilLabel(name: string): string {
+  return SOIL_NAMES[name as SoilType] ?? name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /** A shot's waves watched, without their frames (PAC's WavefieldAxes): their grid's columns

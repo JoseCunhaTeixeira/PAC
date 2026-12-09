@@ -35,6 +35,7 @@ from sigpipe.applications.line.picking import (
 )
 from sigpipe.applications.line.processing import LineProcessing, read_record
 from sigpipe.figures.records import GATHER_SAMPLES, gather_view
+from sigpipe.figures.style import soil_colors
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
 from sigpipe.objects.dispersion.picking import LineRules, Picking
@@ -844,11 +845,14 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
 
     assert job["state"] == "succeeded" and job["errors"] == []
     assert _inverted(run, "petro") == [True, True, False]
-    # The soil grid, sigpipe's PetroGrid: a cell outside a column holds no soil, its name "".
-    section = PetroGrid.model_validate(client.get(f"/petro_inversion/section/{run}").json())
+    # The soil grid, sigpipe's PetroGrid: a cell outside a column holds no soil, its name "";
+    # with its soils' legend, as sigpipe colours it.
+    answer = client.get(f"/petro_inversion/section/{run}").json()
+    section = PetroGrid.model_validate(answer["grid"])
     assert section.positions_m.tolist() == [2.5, 5.5]
     soils = {str(soil) for soil in section.soil_names.ravel() if soil}
     assert soils and soils <= {"clay", "loam", "silt", "sand"}
+    assert list(answer["soil_colors"].items()) == list(soil_colors(soils).items())
     # The Vs of the soil columns and their shear moduli (in pascals), sigpipe's RockPhysicsGrid.
     velocities = RockPhysicsGrid.model_validate(
         client.get(f"/petro_inversion/shear_velocity_section/{run}").json()
@@ -862,7 +866,9 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     assert np.isfinite(moduli.values).any() and np.nanmax(moduli.values) > 1e6
     # Smoothed along the line, as the Vs section: more columns, between the two windows.
     smoothed = PetroGrid.model_validate(
-        client.get(f"/petro_inversion/section/{run}", params={"lateral_smoothing": True}).json()
+        client.get(f"/petro_inversion/section/{run}", params={"lateral_smoothing": True}).json()[
+            "grid"
+        ]
     )
     assert smoothed.positions_m[0] == 2.5 and smoothed.positions_m[-1] == 5.5
     assert len(smoothed.positions_m) == len(smoothed.soil_names) > 2

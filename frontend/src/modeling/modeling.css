@@ -778,11 +778,6 @@
   height: clamp(380px, calc(100vh - 420px), 720px);
 }
 
-/* The ground's Vs in greys under the soils: the regions of no soil, and the background. */
-.modeling .section .picture.greys {
-  opacity: 0.55;
-}
-
 .modeling .soils-legend {
   margin-top: 10px;
 }

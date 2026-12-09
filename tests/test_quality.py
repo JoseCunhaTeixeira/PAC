@@ -72,6 +72,7 @@ from sigpipe.applications.line.picking import (
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
 from sigpipe.figures.grounds import ThinnedProfile, thinned_profile
+from sigpipe.figures.style import soil_colors
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
@@ -1101,8 +1102,14 @@ def test_the_soil_sections_answer_with_sigpipes_grids(run: str) -> None:
     shear_velocities = client.get(f"/petro_inversion/shear_velocity_section/{run}")
     shear_moduli = client.get(f"/petro_inversion/shear_modulus_section/{run}")
 
-    assert PetroGrid.model_validate(section) == get_petro_section(run)
-    assert set(section) == set(PetroGrid.model_fields)
+    grid = get_petro_section(run)
+    assert PetroGrid.model_validate(section["grid"]) == grid
+    assert set(section) == {"grid", "soil_colors"} and set(section["grid"]) == set(
+        PetroGrid.model_fields
+    )
+    # Its soils' legend, sigpipe's: each soil's colour, in the legend's order.
+    legend = soil_colors(grid.soil_names.ravel().tolist())
+    assert legend and list(section["soil_colors"].items()) == list(legend.items())
     assert shear_velocities.status_code == 200
     assert RockPhysicsGrid.model_validate(shear_velocities.json()) == get_rock_physics_section(
         run, "shear_velocity_m_per_s"
@@ -1218,6 +1225,8 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     assert (
         len(column["soils"]) == len(column["thicknesses_m"]) == len(column["coordination_numbers"])
     )
+    # Its soils' colours, sigpipe's.
+    assert column["soil_colors"] == soil_colors(column["soils"])
     assert column["water_table_depth_m"] > 0
     assert card["curve"]["mode"] == 0 and len(card["curve"]["predicted_frequencies_hz"]) > 0
     # Its fit and its water table against sigpipe's soil limits.

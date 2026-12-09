@@ -91,3 +91,14 @@ const WAVES: Anchors = [
 export function waves(t: number): [number, number, number] {
   return anchored(WAVES, t);
 }
+
+// The ground's Vs under a soil drawing's soils: soft greys, a dark grey to the least (0) and a
+// light one to the most (1), the soils' colours standing out over them.
+const SOFT_GREYS: Anchors = [
+  [0, [92, 92, 92]],
+  [1, [232, 232, 232]],
+];
+
+export function softGreys(t: number): [number, number, number] {
+  return anchored(SOFT_GREYS, t);
+}

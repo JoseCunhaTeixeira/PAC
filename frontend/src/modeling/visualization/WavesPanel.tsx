@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { API } from "../../api";
 import { waves } from "../../components/colormaps";
 import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../components/icons";
+import { runningJob } from "../../components/jobs";
 import { Card, Segmented, SelectField } from "../../components/kit";
 import { type Job, RunPanel } from "../../components/RunPanel";
 import { num } from "../../components/viz/format";
@@ -45,6 +46,18 @@ export function WavesPanel({
   const [watches, setWatches] = useState(0);
   const watched = useJson<string[]>(lineUrls.watched(line), watches);
   const machine = useJson<Machine>(`${API}/modeling/machine`);
+  // While a watch runs (RunPanel's, this page's or another's), the shot it watches: its job's
+  // target, <line>/<shot>.
+  const [running, setRunning] = useState(false);
+  const [watching, setWatching] = useState<string | null>(null);
+  useEffect(() => {
+    if (!running) return;
+    let current = true;
+    void runningJob("wavefield").then((job) => current && setWatching(job?.target ?? null));
+    return () => {
+      current = false;
+    };
+  }, [running]);
   if (model.error) return <ErrorBox message={model.error} />;
   if (!model.data) return <Skeleton height={560} />;
   const records = model.data.shot_records;
@@ -74,6 +87,8 @@ export function WavesPanel({
           <Skeleton height={480} />
         ) : held.includes(picked) ? (
           <Player key={`${picked} ${watches}`} line={line} shot={picked} index={index} model={model.data} />
+        ) : running && watching === `${line}/${picked}` ? (
+          <Empty>Watching {picked}: its waves play here once SPECFEM2D's run ends.</Empty>
         ) : (
           <Empty>
             {picked}'s waves are not watched yet: Watch runs SPECFEM2D for this shot once, then they play from
@@ -108,6 +123,7 @@ export function WavesPanel({
           stop: "The waves watched before stay as they were; only this run's are dropped",
           stopped: "the waves as they were before",
         }}
+        onRunning={setRunning}
         onDone={() => setWatches((count) => count + 1)}
       />
     </>

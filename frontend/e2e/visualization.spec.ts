@@ -1,24 +1,22 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
 
-// Modeling's Visualization. A line made and a shot's waves watched by PAC's own jobs, SPECFEM2D's
+// Modeling's Visualization. Lines made and a shot's waves watched by PAC's own jobs, SPECFEM2D's
 // runs stood in for (e2e/backend.py): the line's model, meshes, records and waves as PAC's routes
 // give them, the waves played from their frames. Answered here: a watch to stop (the stand-in's
-// run ends too soon), and a soil drawing's model (a soil line's mesh takes minutes to make).
+// run ends too soon).
 
-/** The drawing begun blank, a slow cavity in its ground (a run a shot), and its line made by
- * PAC's job. */
-async function makeLine(request: APIRequestContext, name: string) {
+/** The drawing begun blank (its ground one layer down to its bottom, along the line over
+ * `span_m`), `drawn` into, and its line made by PAC's job. */
+async function makeLine(
+  request: APIRequestContext,
+  name: string,
+  drawn: (shapes: { span_m: [number, number]; regions: object[]; [part: string]: unknown }) => void,
+) {
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
   const drawing = await begun.json();
-  drawing.shapes.regions.unshift({
-    kind: "circle",
-    name: "cavity",
-    center_m: [23, 5],
-    radius_m: 3,
-    material: { kind: "elastic", shear_velocity_m_per_s: 120, compressional_velocity_m_per_s: 300, density_kg_per_m3: 1_700 },
-  });
+  drawn(drawing.shapes);
   const posted = await request.post(`${API_URL}/modeling/drawings/${name}/run`, { data: { ...drawing, workers: 1 } });
   expect(posted.status(), await posted.text()).toBe(202);
   let job = await posted.json();
@@ -50,69 +48,40 @@ test("no line made yet: said, with the way to the Draw page", async ({ page }) =
   await expect(page).toHaveURL(/\/modeling$/);
 });
 
-test("a soil drawing's soils: each soil region its colour, the first on top, the water table over", async ({ page }) => {
-  const [startM, endM, depthM] = [-2, 28, 12];
-  const grey = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    [canvas.width, canvas.height] = [61, 24];
-    const context = canvas.getContext("2d")!;
-    context.fillStyle = "#808080";
-    context.fillRect(0, 0, 61, 24);
-    return canvas.toDataURL();
-  });
-  const picture = { png: grey, start_m: startM - 0.25, end_m: endM + 0.25, depth_m: depthM };
+test("a soil drawing's soils: each region filled to its curve, the first on top, in sigpipe's colours", async ({
+  page,
+  request,
+}) => {
+  // A clay lens and a stiff boulder in a sand layer, over the blank drawing's ground, under a
+  // sloping surface.
   const soil = (type: string) => ({ kind: "soil", soil: type, coordination_number: 9, non_slipping_fraction: 1 });
-  const circle = ([xM, depthM]: [number, number], radiusM: number) =>
-    Array.from({ length: 24 }, (_, i) => [
-      xM + radiusM * Math.cos((2 * Math.PI * i) / 24),
-      depthM + radiusM * Math.sin((2 * Math.PI * i) / 24),
-    ]);
-  const elastic = { kind: "elastic", shear_velocity_m_per_s: 400, compressional_velocity_m_per_s: 800, density_kg_per_m3: 2_000 };
-  await page.route("**/profiles", (route) => route.fulfill({ json: [{ name: "soils", records: "synthetic" }] }));
-  await page.route("**/modeling/lines/soils/model", (route) =>
-    route.fulfill({
-      json: {
-        shapes: {
-          span_m: [startM, endM],
-          depth_m: depthM,
-          cell_m: [0.5, 0.5],
-          background: null,
-          regions: [
-            { kind: "circle", name: "lens", material: soil("clay"), center_m: [13, 6], radius_m: 2.5 },
-            { kind: "circle", name: "boulder", material: elastic, center_m: [22, 3], radius_m: 1.2 },
-            { kind: "layer", name: "sand", material: soil("sand"), points_m: [[startM, 4], [endM, 5]], smooth: false },
-            { kind: "layer", name: "ground", material: elastic, points_m: [[startM, depthM]], smooth: false },
-          ],
-          surface: { points_m: [[startM, 0.5], [endM, 1]], smooth: false },
-          water_table: { points_m: [[startM, 3]], smooth: false },
-        },
-        curves_m: [circle([13, 6], 2.5), circle([22, 3], 1.2), [[startM, 4], [endM, 5]], [[startM, depthM], [endM, depthM]]],
-        surface_curve_m: [[startM, 0.5], [endM, 1]],
-        water_table_curve_m: [[startM, 3], [endM, 3]],
-        shear_velocity_picture: { ...picture, min_shear_velocity_m_per_s: 120, max_shear_velocity_m_per_s: 400 },
-        compressional_velocity_picture: { ...picture, min_compressional_velocity_m_per_s: 300, max_compressional_velocity_m_per_s: 800 },
-        density_picture: { ...picture, min_density_kg_per_m3: 1_700, max_density_kg_per_m3: 2_000 },
-        receiver_positions_m: [2, 14, 26],
-        receiver_depths_m: [0, 0, 0],
-        shot_positions_m: [0],
-        shot_depths_m: [0],
-        shot_records: ["1.mseed"],
-      },
-    }),
-  );
-  await page.goto("/modeling/visualization?shown=soils");
+  const elastic = { kind: "elastic", shear_velocity_m_per_s: 600, compressional_velocity_m_per_s: 1_200, density_kg_per_m3: 2_100 };
+  await makeLine(request, "soils", (shapes) => {
+    const [startM, endM] = shapes.span_m;
+    shapes.regions.unshift(
+      { kind: "circle", name: "lens", center_m: [14, 7], radius_m: 3, material: soil("clay") },
+      { kind: "circle", name: "boulder", center_m: [34, 4], radius_m: 1.8, material: elastic },
+      { kind: "layer", name: "sand", points_m: [[startM, 5], [endM, 8]], smooth: false, material: soil("sand") },
+    );
+    shapes.surface = { points_m: [[startM, 0.5], [endM, 1.5]], smooth: false };
+    shapes.water_table = { points_m: [[startM, 3]], smooth: true };
+  });
+  const model = await (await request.get(`${API_URL}/modeling/lines/soils/model`)).json();
+  expect(model.soil_names).toEqual(["clay", null, "sand", null]);
+  await page.goto("/modeling/visualization?line=soils&shown=soils");
   const shown = page.getByRole("group", { name: "Shown" });
   await expect(shown.getByRole("button")).toHaveText(["Vs", "Vp", "Density", "Soils"]);
   await expect(shown.getByRole("button", { name: "Soils" })).toHaveAttribute("aria-pressed", "true");
-  // The last region painted first: the ground's Vs in greys, the sand, the boulder's greys over
-  // it, the lens's clay on top.
+  // The last region painted first: the ground's Vs in greys, the sand, the boulder's Vs in greys
+  // over it, the lens's clay on top; the soils in sigpipe's colours, as the line's model gives them.
   const fills = page.locator(".section .soils polygon[fill]");
   await expect(fills).toHaveCount(4);
+  const grey = expect.stringMatching(/^rgb\((\d+) \1 \1\)$/);
   expect(await fills.evaluateAll((polygons) => polygons.map((polygon) => polygon.getAttribute("fill")))).toEqual([
-    "url(#modeling-greys)",
-    "#F2D57E",
-    "url(#modeling-greys)",
-    "#8B5A2B",
+    grey,
+    model.soil_colors.sand,
+    grey,
+    model.soil_colors.clay,
   ]);
   await expect(page.locator(".section .colour-bar")).toHaveCount(0);
   await expect(page.getByLabel("Soils", { exact: true })).toHaveText(/Clay.*Sand.*Water table/);
@@ -123,7 +92,16 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   page,
   request,
 }) => {
-  await makeLine(request, "made");
+  // A slow cavity in the blank drawing's ground (a run a shot).
+  await makeLine(request, "made", (shapes) =>
+    shapes.regions.unshift({
+      kind: "circle",
+      name: "cavity",
+      center_m: [23, 5],
+      radius_m: 3,
+      material: { kind: "elastic", shear_velocity_m_per_s: 120, compressional_velocity_m_per_s: 300, density_kg_per_m3: 1_700 },
+    }),
+  );
   await page.goto("/modeling/visualization");
   await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("made");
 
@@ -232,6 +210,7 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
 
   // The other shot watched by a job answered here, running until stopped: its progress not
   // measured, its stop keeping the waves watched before.
+  let posted = false;
   let state: "running" | "stopping" | "stopped" = "running";
   const job = () => ({
     id: "e2e-watch",
@@ -245,10 +224,18 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
     error: null,
     errors: [],
   });
-  await page.route("**/modeling/lines/made/wavefields/2.mseed", (route) =>
-    route.request().method() === "POST" ? route.fulfill({ status: 202, json: job() }) : route.fallback(),
-  );
+  await page.route("**/modeling/lines/made/wavefields/2.mseed", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posted = true;
+    return route.fulfill({ status: 202, json: job() });
+  });
   await page.route("**/jobs/e2e-watch", (route) => route.fulfill({ json: job() }));
+  // PAC's jobs, this one among them once posted.
+  await page.route("**/jobs", async (route) => {
+    const response = await route.fetch();
+    const jobs = await response.json();
+    return route.fulfill({ response, json: posted ? [...jobs, job()] : jobs });
+  });
   await page.route("**/jobs/e2e-watch/stop", (route) => {
     state = "stopping";
     setTimeout(() => (state = "stopped"), 1_500);
@@ -259,9 +246,12 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   await page.getByRole("button", { name: "Watch", exact: true }).click();
   await expect(page.getByLabel("Progress, not measured")).toBeVisible();
   await expect(page.locator(".run-bar")).toContainText("Watching 2.mseed: SPECFEM2D's run reports no progress");
+  // The shot's card says so, from the job's target.
+  await expect(page.locator(".made-line-card")).toContainText("Watching 2.mseed: its waves play here once");
   await page.screenshot({ path: test.info().outputPath("watching.png"), animations: "disabled" });
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.locator(".run-bar")).toContainText("Stopped: the waves as they were before", { timeout: 10_000 });
+  await expect(page.getByText("2.mseed's waves are not watched yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Watch again", exact: true })).toBeEnabled();
   await expect(shot.locator("option")).toHaveText(["1.mseed · watched", "2.mseed"]);
 });

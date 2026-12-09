@@ -38,6 +38,7 @@ from sigpipe.applications.line.petro import (
     load_petro_model,
 )
 from sigpipe.applications.line.products import load_product
+from sigpipe.figures.style import soil_colors
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import soil_name
 from sigpipe.objects.inversion.silex import RangeGap, SilexCard
@@ -56,11 +57,13 @@ GAPS: dict[RangeGap, str] = {
 
 
 class SoilColumn(BaseModel):
-    """A window's soils, top down, the last a half-space."""
+    """A window's soils, top down, the last a half-space (their names, sigpipe's soil_name's),
+    and their legend (`soil_colors`: sigpipe's soil_colors of them, each soil's colour)."""
 
     model_config = ConfigDict(frozen=True)
 
     soils: tuple[str, ...]
+    soil_colors: dict[str, str]
     thicknesses_m: tuple[float, ...]
     coordination_numbers: tuple[float, ...]  # the grains'
     water_table_depth_m: float
@@ -189,8 +192,10 @@ def _column(window: Path) -> SoilColumn | None:
         raise FileUnreadable(f"{window.name}/{MODEL_FILE}") from exc
     if model is None:
         return None
+    soils = tuple(soil_name(soil) for soil in model.soils)
     return SoilColumn(
-        soils=tuple(soil_name(soil) for soil in model.soils),
+        soils=soils,
+        soil_colors=soil_colors(soils),
         thicknesses_m=tuple(model.thicknesses_m.tolist()),
         coordination_numbers=tuple(model.coordination_numbers.tolist()),
         water_table_depth_m=model.water_table_depth_m,

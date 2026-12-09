@@ -289,21 +289,6 @@ export function CurveFitPlot({
   );
 }
 
-// Soils in the colours geologists draw them with; any other a neutral tone.
-const SOIL_COLOURS: [RegExp, string][] = [
-  [/clay/i, "#c9a27e"],
-  [/silt/i, "#d8c49a"],
-  [/sand/i, "#eed98f"],
-  [/gravel/i, "#c7b9a4"],
-  [/peat|organic/i, "#8f7a5a"],
-  [/rock|bedrock|marl|chalk|lime/i, "#a7adb5"],
-  [/fill|made/i, "#b9b0c9"],
-];
-
-function soilColour(soil: string): string {
-  return SOIL_COLOURS.find(([pattern]) => pattern.test(soil))?.[1] ?? "#cfd4da";
-}
-
 export function SoilColumnView({ column }: { column: SoilColumn }) {
   const height = 280;
   const totalThicknessM = column.thicknesses_m.reduce((a, b) => a + b, 0) || 1;
@@ -336,7 +321,7 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
       <div className="viz-column-wrap" style={{ height }}>
         <div className="viz-column" style={{ height }}>
           {column.soils.map((soil, i) => (
-            <div key={i} style={{ background: soilColour(soil), height: boxes[i] }}>
+            <div key={i} style={{ background: column.soil_colors[soil], height: boxes[i] }}>
               <span>{soil}</span>
               <span>
                 {column.thicknesses_m[i] !== undefined ? `${num(column.thicknesses_m[i])} m` : "below"}

@@ -8,6 +8,7 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API, type Acquisition } from "../api";
+import { cividis } from "../components/colormaps";
 import { WorkersField } from "../components/computing";
 import {
   AddPointIcon,
@@ -367,7 +368,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
         asked.current = null;
         try {
           const found = await api.preview(name, next);
-          const painted = await colored(found.grid.png);
+          const painted = await colored(found.grid.png, cividis);
           setPreview(found);
           setPicture(painted);
           setErrors([]);

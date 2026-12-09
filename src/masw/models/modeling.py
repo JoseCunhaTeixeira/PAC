@@ -96,13 +96,18 @@ class LineModel(DrawnSection):
     """A made line's model as the Visualization page draws it, from the line's own files (its
     records' folder, as sigpipe's read_line_files and described_ground read it): its drawing
     (`shapes`: its regions, each its material, a soil drawing's soils among them as the Draw page
-    names them, its surface and its water table); the grid it paints, a picture a property (views'
-    ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
-    `density_picture`, None where it holds no densities); its receivers' and shots' depths (m
-    below the surface where each stands), in the order of their positions; and the record each
-    shot made (`shot_records`, its file's name, in the shots' order)."""
+    names them, its surface and its water table); each region's soil as sigpipe names it
+    (`soil_names`: soil_name's, in the regions' order; None for a region of no soil) and their
+    legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
+    legend's order); the grid it paints, a picture a property (views' ground_pictures:
+    `shear_velocity_picture`, `compressional_velocity_picture` and `density_picture`, None where
+    it holds no densities); its receivers' and shots' depths (m below the surface where each
+    stands), in the order of their positions; and the record each shot made (`shot_records`, its
+    file's name, in the shots' order)."""
 
     shapes: Shapes
+    soil_names: tuple[str | None, ...]
+    soil_colors: dict[str, str]
     shear_velocity_picture: ShearVelocityPicture
     compressional_velocity_picture: CompressionalVelocityPicture
     density_picture: DensityPicture | None

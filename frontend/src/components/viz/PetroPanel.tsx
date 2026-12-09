@@ -4,7 +4,7 @@ import { terrain, viridis } from "../colormaps";
 import { LayersIcon, OutcropIcon, StrataIcon } from "../icons";
 import { Card, Segmented } from "../kit";
 import { ModeHead } from "../PseudoSectionCanvas";
-import { PetroSectionCanvas, type PetroGrid } from "../PetroSectionCanvas";
+import { PetroSectionCanvas, type PetroGridPlot } from "../PetroSectionCanvas";
 import { PseudoSectionComparisonCanvas, type ComparisonGrids } from "../PseudoSectionComparisonCanvas";
 import { useZoomLink } from "../useZoom";
 import { VelocitySectionCanvas } from "../VelocitySectionCanvas";
@@ -79,7 +79,7 @@ export function PetroPanel({
   const saved = useRunFigures(folder);
   const windowSaved = useRunFigures(folder, xmidM !== null ? { xmidM } : null);
   // The line's sections and comparison as it was saved, read again once the run is measured.
-  const section = useJson<PetroGrid>(
+  const section = useJson<PetroGridPlot>(
     line ? `${API}/petro_inversion/section/${at(folder)}?lateral_smoothing=${soilSmoothing}` : null,
     measured,
   );
@@ -173,7 +173,12 @@ export function PetroPanel({
             aside={<SmoothingSwitch on={soilSmoothing} onChange={setSoilSmoothing} />}
           >
             {soils ? (
-              <PetroSectionCanvas section={soils} marker={xmidM ?? undefined} onPick={pick} />
+              <PetroSectionCanvas
+                section={soils.grid}
+                soilColors={soils.soil_colors}
+                marker={xmidM ?? undefined}
+                onPick={pick}
+              />
             ) : !line ? (
               <Empty>Needs 2 windows with a soil column.</Empty>
             ) : section.needsMeasuring ? (

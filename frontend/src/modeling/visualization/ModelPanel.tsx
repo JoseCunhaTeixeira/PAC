@@ -1,19 +1,20 @@
 // Visualization's model: the made line's ground as its records were made over it, from the line's
 // own files: the property picked (Vs, Vp, or its densities where known) painted over the section
-// in cividis, or a soil drawing's soils, each soil region its soil's colour, the others and the
-// background the ground's Vs in greys (the first region on top, as the grid is painted). Over
-// either, the regions'
-// curves, the surface and the water table, the receivers ▽ and the shots ★ where they stand, as
-// the Draw page draws them; a drag pans, the wheel zooms.
+// in cividis, or a soil drawing's soils, each region filled to its own curve as the grid is
+// painted (the first on top): a soil region its soil's colour, another its Vs in soft greys, the
+// grid's soft greys under all. Over either, the regions' curves, the surface and the water table,
+// the receivers ▽ and the shots ★ where they stand, as the Draw page draws them; a drag pans, the
+// wheel zooms. The soils' names and colours are sigpipe's, as the line's model gives them.
 
 import { useEffect, useState } from "react";
+import { cividis, softGreys } from "../../components/colormaps";
 import { StrataIcon } from "../../components/icons";
 import { Card, Segmented } from "../../components/kit";
 import { ErrorBox, Skeleton } from "../../components/viz/ui";
 import { useJson } from "../../components/viz/useJson";
 import { lineUrls } from "../api";
-import { colored } from "../colors";
-import { type LineModel, offered, pictured, type Shown, soilKey, soilLabel, soilsOf } from "../madeLine";
+import { colored, pictureLevel } from "../colors";
+import { type LineModel, offered, pictured, type Shown, soilLabel } from "../madeLine";
 import { curveFromM, described, type Point, standingDepthM, surfaceDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { holds, placeText, plotted, type SectionView, usePanned, useSectionView } from "../sectionView";
@@ -47,18 +48,17 @@ export function ModelPanel({
   );
 }
 
-/** `png` (a picture of grey levels; null: none) in cividis, as the Draw page paints its grid: the
- * last one painted while the next is. */
-function useColored(png: string | null): string | null {
+/** `png` (a picture of grey levels) in `color`'s colours (colored): the last one painted while
+ * the next is. */
+function useColored(png: string, color: (fraction: number) => [number, number, number]): string | null {
   const [painted, setPainted] = useState<string | null>(null);
   useEffect(() => {
-    if (png === null) return;
     let current = true;
-    void colored(png).then((href) => current && setPainted(href));
+    void colored(png, color).then((href) => current && setPainted(href));
     return () => {
       current = false;
     };
-  }, [png]);
+  }, [png, color]);
   return painted;
 }
 
@@ -68,10 +68,9 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const { handlers, cursorM, cursor } = usePanned(plot);
   const { sx, sz, view } = plot;
   const property = pictured(model, shown);
-  const painted = useColored(property ? property.picture.png : null);
-  // Under the soils, the ground's Vs in greys: the regions of no soil, and the background.
+  // The property in cividis; under the soils, the ground's Vs in soft greys.
   const picture = property?.picture ?? model.shear_velocity_picture;
-  const href = property ? painted : picture.png;
+  const href = useColored(picture.png, property ? cividis : softGreys);
   const surfaceM = model.surface_curve_m;
   // The region under the pointer, under the surface: the first that holds it, as it is painted.
   const pointed =
@@ -96,7 +95,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
                 width={(picture.end_m - picture.start_m) * view.xPxPerM}
                 height={picture.depth_m * view.zPxPerM}
                 preserveAspectRatio="none"
-                className={property ? "picture" : "picture greys"}
+                className="picture"
               />
             )}
             {!property && <SoilFills model={model} plot={plot} />}
@@ -131,26 +130,22 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   );
 }
 
-/** Each region under the surface as the grid is painted, the last first (the first on top): a soil
- * region its soil's colour, another the ground's Vs in greys, as they are under them (a layer from
- * the section's top down to its base, flat past its points; a body its outline). */
+/** Each region under the surface filled to its own curve as the grid is painted, the last first
+ * (the first on top): a soil region its soil's colour (sigpipe's legend), another (elastic, of one
+ * Vs) its Vs in the grid's soft greys, as its cells are (a layer from the section's top down to
+ * its base, flat past its points; a body its outline). */
 function SoilFills({ model, plot }: { model: LineModel; plot: SectionView }) {
-  const colors = soilsOf(model);
   const { shapes, shear_velocity_picture: picture } = model;
-  const { sx, sz, view } = plot;
+  const { view } = plot;
   const [startM, endM] = shapes.span_m;
   const surfaceM: Point[] = curveFromM(model.surface_curve_m, startM, endM);
   const ground = plotted([...surfaceM, [endM, shapes.depth_m], [startM, shapes.depth_m]], view);
-  const [width, height] = [(picture.end_m - picture.start_m) * view.xPxPerM, picture.depth_m * view.zPxPerM];
   return (
     <g className="soils">
       <defs>
         <clipPath id="modeling-under-surface">
           <polygon points={ground} />
         </clipPath>
-        <pattern id="modeling-greys" patternUnits="userSpaceOnUse" x={sx(picture.start_m)} y={sz(0)} width={width} height={height}>
-          <image href={picture.png} width={width} height={height} preserveAspectRatio="none" className="picture greys" />
-        </pattern>
       </defs>
       <g clipPath="url(#modeling-under-surface)">
         {shapes.regions
@@ -158,15 +153,15 @@ function SoilFills({ model, plot }: { model: LineModel; plot: SectionView }) {
             const curveM = model.curves_m[i];
             const areaM: Point[] =
               region.kind === "layer" ? [[startM, 0], [endM, 0], ...curveFromM(curveM, endM, startM)] : curveM;
+            const soil = model.soil_names[i];
             const { material } = region;
-            return (
-              <polygon
-                key={i}
-                points={plotted(areaM, view)}
-                fill={material.kind === "soil" ? colors.get(soilKey(material.soil)) : "url(#modeling-greys)"}
-                className={material.kind === "soil" ? "soil" : "no-soil"}
-              />
-            );
+            const fill =
+              soil !== null
+                ? model.soil_colors[soil]
+                : material.kind === "elastic"
+                  ? `rgb(${softGreys(pictureLevel(material.shear_velocity_m_per_s, picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s)).join(" ")})`
+                  : undefined;
+            return <polygon key={i} points={plotted(areaM, view)} fill={fill} />;
           })
           .reverse()}
       </g>
@@ -178,7 +173,7 @@ function SoilFills({ model, plot }: { model: LineModel; plot: SectionView }) {
 function SoilsLegend({ model }: { model: LineModel }) {
   return (
     <div className="viz-legend-inline soils-legend" aria-label="Soils">
-      {[...soilsOf(model)].map(([soil, color]) => (
+      {Object.entries(model.soil_colors).map(([soil, color]) => (
         <span key={soil}>
           <i className="area" style={{ background: color }} />
           {soilLabel(soil)}
