@@ -6,8 +6,11 @@ services:
     environment:
       CORS_ORIGINS: "http://localhost:5173"
     volumes:
-      - ./data/input:/app/data/input
-      - ./data/output:/app/data/output
+      # The field records, the runs of their processing, and the Modeling page's drawings with
+      # the records made of them.
+      - ./data/records:/app/data/records
+      - ./data/processing:/app/data/processing
+      - ./data/modeling:/app/data/modeling
       # The assistant's settings, as its settings popup saves them (the API key with them).
       - ./data/settings:/app/data/settings
       # The Silex models a site imports on the petro page.

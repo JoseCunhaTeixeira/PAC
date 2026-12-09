@@ -1,0 +1,21 @@
+# PAC's backend on NVIDIA's GPUs, over docker-compose.yml: SPECFEM2D built for CUDA on NVIDIA's
+# CUDA images, the GPUs given to the backend (NVIDIA's Container Toolkit installed on the host).
+# SPECFEM2D_CUDA, in .env, names the GPU's generation: which one, and what a GPU runs, the README's
+# "SPECFEM2D in the image".
+#
+#   docker compose -f docker-compose.yml -f docker-compose.cuda.yml up -d --build
+services:
+  backend:
+    build:
+      args:
+        # sigpipe's CUDA_BUILD_BASE and CUDA_RUN_BASE (installing.py).
+        BUILD_BASE: nvidia/cuda:12.6.3-devel-ubuntu24.04
+        RUN_BASE: nvidia/cuda:12.6.3-runtime-ubuntu24.04
+        SPECFEM2D_CUDA: ${SPECFEM2D_CUDA:?set in .env, as the README's SPECFEM2D in the image says}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

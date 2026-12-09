@@ -4,13 +4,19 @@
 #   docker compose up -d --build
 #
 # PAC on a server, opened from other computers: set PAC_API_URL (e.g. http://server:8000) and
-# PAC_WEB_URL (http://server:5173) in .env, the addresses the browsers use.
+# PAC_WEB_URL (http://server:5173) in .env, the addresses the browsers use. SPECFEM2D, which the
+# backend's image builds for the Modeling page: the README's "SPECFEM2D in the image" (NVIDIA's
+# GPUs: docker-compose.cuda.yml).
 
 services:
   backend:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # SPECFEM2D's release and its commit, from .env: empty, the one sigpipe is tested on.
+        SPECFEM2D_VERSION: ${SPECFEM2D_VERSION:-}
+        SPECFEM2D_COMMIT: ${SPECFEM2D_COMMIT:-}
     ports:
       - "8000:8000"
     environment:
@@ -26,8 +32,11 @@ services:
       # over these.
       PAC_SETTINGS_DIR: /app/data/settings
     volumes:
-      - ./data/input:/app/data/input
-      - ./data/output:/app/data/output
+      # The field records, the runs of their processing, and the Modeling page's drawings with
+      # the records made of them.
+      - ./data/records:/app/data/records
+      - ./data/processing:/app/data/processing
+      - ./data/modeling:/app/data/modeling
       - ./data/settings:/app/data/settings
       # The Silex models a site imports on the petro page.
       - ./data/silex_models:/app/data/silex_models

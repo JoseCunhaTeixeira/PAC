@@ -1,18 +1,24 @@
+# The backend's image is not built from the history, the environments, builds and caches, nor the
+# web app (its own image, its e2e folders with it).
 .git
-.venv
-__pycache__
-*.pyc
-.mypy_cache
-.ruff_cache
-.pytest_cache
-frontend
-# Of the data, the test profiles alone: the user's own lines stay on their machine.
-data/input/*
-!data/input/test_active_profile
-!data/input/test_passive_profile
-data/output
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
 *.egg-info
-# The assistant's settings, the API key with them: mounted, never built into the image.
-data/settings
-# A site's own Silex models: mounted, never built into the image.
-data/silex_models
+frontend
+# The model's settings in .env, the API key with them: never sent to the build.
+.env
+# Of the data, the test profiles alone: the user's field records, their runs, the drawings and
+# the records made of them, the assistant's settings (the API key with them) and a site's Silex
+# models are mounted, never built into the image; so are the old folders, data/input and
+# data/output, which a PAC not yet upgraded still holds.
+data/*
+!data/records
+data/records/*
+!data/records/test_active_profile
+!data/records/test_passive_profile

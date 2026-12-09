@@ -79,6 +79,8 @@ What this does: `-f docker-compose.prod.yml` points Docker at the file you just 
 
 **Step 4 — Open the app.** Go to http://localhost:5173 in your browser. Two test profiles, `test_active_profile` and `test_passive_profile`, are already there so you can try PAC immediately (see [Adding your own data](#adding-your-own-data)). If the page doesn't load right away, wait a moment and refresh — or see [Troubleshooting](#troubleshooting).
 
+The Modeling page makes its lines with SPECFEM2D, which the published backend image holds, built for the CPU; for NVIDIA's GPUs, build the images from the source code ([SPECFEM2D in the image](#specfem2d-in-the-image)).
+
 #### Everyday commands (optional)
 None of these are needed just to use PAC — it keeps running by itself. Use them when you want to inspect, update, or stop the app. Always run them from inside your `pac` folder.
 
@@ -97,6 +99,7 @@ docker compose -f docker-compose.prod.yml pull
 # 2. Restart only what changed, now using the new images.
 docker compose -f docker-compose.prod.yml up -d
 ```
+From a PAC that kept your data in `data/input` and `data/output`, follow [Moving to PAC's new folder names (once)](#moving-to-pacs-new-folder-names-once) instead.
 
 *Stop PAC:*
 ```sh
@@ -127,6 +130,23 @@ docker compose up --build -d
 
 Then open http://localhost:5173 in a browser. `data/records/`, `data/processing/` and `data/modeling/` are shared directly with your computer (bind-mounted from the host), so dropping a new profile folder into `data/records/` works exactly as in a native install, and the results in `data/processing/` and the drawings in `data/modeling/` persist across container restarts.
 
+#### SPECFEM2D in the image
+The backend's image builds SPECFEM2D, which the Modeling page makes its lines with, by sigpipe's command: by default, as the published image, the release sigpipe is tested on (v8.1.0) for the CPU. To build it otherwise, before `docker compose up --build -d`:
+
+- **Another release:** set `SPECFEM2D_VERSION` (a tag or a branch of SPECFEM2D's repository) and `SPECFEM2D_COMMIT` (the commit it is at, which the build checks) in `.env`. sigpipe warns that it is untested.
+- **NVIDIA's GPUs:** with [NVIDIA's Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) installed, set `SPECFEM2D_CUDA` in `.env` to the GPU's generation, by its compute capability (`nvidia-smi --query-gpu=compute_cap --format=csv,noheader` prints it): `cuda12` from 9.0, `cuda11` from 8.0, `cuda10` from 7.5, `cuda9` from 7.0, `cuda8` from 6.0, `cuda7` from 5.2. Then add the CUDA override to each command, `docker compose -f docker-compose.yml -f docker-compose.cuda.yml up --build -d`: SPECFEM2D is built for that generation on NVIDIA's CUDA images. What a GPU runs: [SPECFEM2D](#specfem2d).
+- **A build of your own:** its folder (`bin/xmeshfem2D` and `bin/xspecfem2D`) takes the place of the image's build, and nothing is compiled. It must run on the image's system: Debian stable, or Ubuntu 24.04 with the CUDA override. Name it in an override file of your own, `docker-compose.specfem2d.yml`:
+  ```yaml
+  services:
+    backend:
+      build:
+        additional_contexts:
+          specfem2d: /path/to/your/specfem2d
+  ```
+  and start PAC with `docker compose -f docker-compose.yml -f docker-compose.specfem2d.yml up --build -d` (with Docker alone, `docker build --build-context specfem2d=/path/to/your/specfem2d .`).
+
+SPECFEM2D is free software under the GNU General Public License, version 3 or later: the backend's images, published or built, hold its programs, built from its source at [github.com/SPECFEM/specfem2d](https://github.com/SPECFEM/specfem2d), at the commit the image's `/opt/specfem2d/sigpipe-specfem2d.json` names (`docker run --rm --entrypoint cat ghcr.io/josecunhateixeira/pac-backend /opt/specfem2d/sigpipe-specfem2d.json` prints it); the image's labels `specfem2d.license` and `specfem2d.source` give its license and its repository.
+
 #### Everyday commands (optional)
 Run these from inside the `PAC` folder. Since it contains the default `docker-compose.yml`, no `-f` flag is needed here.
 
@@ -144,6 +164,7 @@ git pull
 # 2. Rebuild the images from the updated code and restart only what changed.
 docker compose up --build -d
 ```
+From a PAC that kept your data in `data/input` and `data/output`, follow [Moving to PAC's new folder names (once)](#moving-to-pacs-new-folder-names-once) instead.
 
 *Stop PAC:*
 ```sh
@@ -191,6 +212,27 @@ To process your own data, simply drop a profile folder like the above into `data
 **About the test profiles:** an empty `data/records` (a freshly created folder, as in Option 1) gets seeded on first start with two test profiles, so there's something to try immediately: `test_active_profile` (25 shots on 96 receivers) and `test_passive_profile` (10 records of ambient noise on the same receivers), light copies of real lines. A `data/records` that already has content — your own profile folders, or the test profiles committed with the source code in Option 2 — is left untouched; add your own profile folders alongside or instead of the test profiles.
 
 **About your results:** they are written to `data/processing` on your computer, so stopping or removing the containers keeps them.
+
+### Moving to PAC's new folder names (once)
+PAC keeps your records in `data/records` (`data/input` before), its results in `data/processing` (`data/output` before) and the Modeling page's drawings in `data/modeling`, and reads no other folder: a PAC folder from before moves once, from inside it (`pac` with Option 1, `PAC` with Option 2 or without Docker). Until then, the backend's image does not start where an older Compose file mounts the old folders.
+
+1. Stop PAC: `docker compose -f docker-compose.prod.yml down` (Option 1), `docker compose down` (Option 2), or the backend you started (without Docker).
+2. Get the new PAC: download `docker-compose.prod.yml` again (Option 1's Step 2), or `git pull` (Option 2 and without Docker), before the move: git moves the test profiles into `data/records` itself.
+3. Move what `data/input` and `data/output` hold into `data/records` and `data/processing`, remove the emptied old folders and make `data/modeling`. On macOS or Linux:
+   ```sh
+   mkdir -p data/records data/processing data/modeling
+   find data/input -mindepth 1 -maxdepth 1 -exec mv -n {} data/records/ \;
+   find data/output -mindepth 1 -maxdepth 1 -exec mv -n {} data/processing/ \;
+   rmdir data/input data/output   # refused where an entry stayed: one of its name was there already
+   ```
+   On Windows (PowerShell):
+   ```powershell
+   mkdir -Force data\records, data\processing, data\modeling
+   Get-ChildItem -Force data\input | Move-Item -Destination data\records
+   Get-ChildItem -Force data\output | Move-Item -Destination data\processing
+   (Get-Item data\input).Delete(); (Get-Item data\output).Delete()   # refused where an entry stayed
+   ```
+4. Start PAC: `docker compose -f docker-compose.prod.yml pull`, then `docker compose -f docker-compose.prod.yml up -d` (Option 1); `docker compose up --build -d` (Option 2); or `uv sync`, then the backend as before (without Docker).
 
 ### Troubleshooting
 - **`'docker' is not recognized` / `docker: command not found`** — Docker isn't installed, or the terminal was opened before installing it. Install [Docker](https://docs.docker.com/get-docker/), then open a **new** terminal and try again.
@@ -244,12 +286,7 @@ A line makes the same records every time, bit for bit, on any number of cores. M
 
 ### SPECFEM2D
 
-For developers (without Docker): install SPECFEM2D (v8.1.0) with sigpipe's command, and check what sigpipe finds:
-```sh
-uv run python -m sigpipe.specfem2d install   # built on this system; --cuda: for NVIDIA's GPU
-uv run python -m sigpipe.specfem2d check     # where it is found, its release, CPU or GPU
-```
-A CUDA build runs only plane-strain runs with Stacey's boundaries (`absorbing_boundary: stacey`) on the GPU, the others on the CPU. `SIGPIPE_SPECFEM2D` names the folder of a build of your own (its `xmeshfem2D` and `xspecfem2D`). The runs are kept in `SIGPIPE_SPECFEM2D_CACHE` (by default `~/.cache/sigpipe/specfem2d`), read again rather than run. Without SPECFEM2D, the page still draws, checks and saves, and says how to install it. sigpipe's [SPECFEM2D guide](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md) says its two geometries and what its settings do.
+The backend's image holds it ([SPECFEM2D in the image](#specfem2d-in-the-image)); without Docker, sigpipe's command installs it ([For developers](#for-developers-without-docker)). A CUDA build runs only plane-strain runs with Stacey's boundaries (`absorbing_boundary: stacey`) on the GPU, the others on the CPU. `SIGPIPE_SPECFEM2D` names the folder of a build of your own (its `xmeshfem2D` and `xspecfem2D`). The runs are kept in `SIGPIPE_SPECFEM2D_CACHE` (by default `~/.cache/sigpipe/specfem2d`; in the image `/tmp/sigpipe/specfem2d`, kept for the container's life), read again rather than run. Without SPECFEM2D, the page still draws, checks and saves, and says how to install it. sigpipe's [SPECFEM2D guide](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md) says its two geometries and what its settings do.
 
 ### The line's file
 
@@ -379,7 +416,13 @@ cd PAC
 uv sync                                              # PAC, its dev tools, its agent (PACo) and sigpipe, both from GitHub
 uv run uvicorn masw.api.main:app --host 127.0.0.1 --port 8000
 ```
-and the web app with `npm install && npm run dev` in `frontend/`. On Linux, `uv sync` takes torch from PyTorch's CPU index (`[tool.uv.sources]` in `pyproject.toml`): sigpipe's Silex model runs on the CPU, and PyPI's CUDA build would add 4 GB of libraries nobody uses.
+and the web app with `npm install && npm run dev` in `frontend/`. A clone that kept your data in `data/input` and `data/output` moves it once: [Moving to PAC's new folder names (once)](#moving-to-pacs-new-folder-names-once). On Linux, `uv sync` takes torch from PyTorch's CPU index (`[tool.uv.sources]` in `pyproject.toml`): sigpipe's Silex model runs on the CPU, and PyPI's CUDA build would add 4 GB of libraries nobody uses.
+
+The Modeling page makes its lines with SPECFEM2D, which sigpipe's command builds, by default its tested release (v8.1.0; the command's options in sigpipe's README):
+```sh
+uv run python -m sigpipe.specfem2d install   # built on this system; --cuda: for NVIDIA's GPU
+uv run python -m sigpipe.specfem2d check     # where it is found, its release, CPU or GPU
+```
 
 Set the agent's model in its settings popup, or in a `.env` file in the `PAC` folder, which the backend reads when started from there (`PACO_LLM_PROVIDER`, `PACO_LLM_MODEL`, `PACO_LLM_API_KEY` or `PACO_LLM_BASE_URL`, `PACO_LLM_CONTEXT`); the popup's settings win.
 
