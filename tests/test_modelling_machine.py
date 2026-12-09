@@ -1,0 +1,61 @@
+"""What this machine offers a line's making (masw.runners.modelling.machine): its cores, and
+SPECFEM2D's programs as sigpipe finds them, or how to install them."""
+
+import os
+from pathlib import Path
+
+import pytest
+
+from masw.runners.modelling import machine
+from sigpipe.algorithms.forward.waveform.fullwave import programs
+
+from .modelling import TESTED, executable, fake_programs
+
+
+def test_the_machine_offers_the_specfem2d_sigpipe_finds(
+    nowhere: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = fake_programs(nowhere / "build" / "bin", TESTED)
+    monkeypatch.setenv(programs.VARIABLE, str(folder))
+    found = machine()
+    assert found.cores == os.cpu_count()
+    assert found.specfem2d is not None and found.specfem2d.source == "variable"
+    assert found.specfem2d.folder == folder
+    assert (found.specfem2d.version, found.specfem2d.commit, found.specfem2d.cuda) == (
+        programs.SPECFEM2D_VERSION,
+        programs.SPECFEM2D_COMMIT,
+        False,
+    )
+    assert found.specfem2d.build_name == f"{programs.SPECFEM2D_VERSION}-{programs.SPECFEM2D_COMMIT}"
+    # sigpipe's word on it: where, its release, CPU or GPU.
+    assert found.specfem2d_check == programs.describe(found.specfem2d)
+    assert str(found.specfem2d.folder) in found.specfem2d_check
+    assert programs.SPECFEM2D_VERSION in found.specfem2d_check and "CPU" in found.specfem2d_check
+
+
+def test_the_machine_tells_a_cuda_build_and_its_gpu_s_limit(
+    nowhere: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = fake_programs(nowhere / "build" / "bin", TESTED | {"cuda": True})
+    monkeypatch.setenv(programs.VARIABLE, str(folder))
+    found = machine()
+    assert found.specfem2d is not None and found.specfem2d.cuda
+    assert "NVIDIA CUDA" in found.specfem2d_check and "Stacey" in found.specfem2d_check
+
+
+@pytest.mark.usefixtures("nowhere")
+def test_the_machine_without_specfem2d_says_how_to_install_it() -> None:
+    found = machine()
+    assert found.cores == os.cpu_count() and found.specfem2d is None
+    assert "python -m sigpipe.specfem2d install" in found.specfem2d_check
+
+
+def test_a_docker_that_does_not_answer_is_told_not_raised(nowhere: Path) -> None:
+    # A docker in the PATH's only folder, which refuses every question.
+    executable(
+        nowhere / "empty" / "docker", 'echo "Cannot connect to the Docker daemon" >&2; exit 1'
+    )
+    found = machine()
+    assert found.specfem2d is None
+    assert "Docker does not answer" in found.specfem2d_check
+    assert "python -m sigpipe.specfem2d install" in found.specfem2d_check

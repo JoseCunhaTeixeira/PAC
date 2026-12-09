@@ -198,6 +198,144 @@ To process your own data, simply drop a profile folder like the above into `data
 - **`port is already allocated` / `address already in use`** — another program is already using port 5173 or 8000. Close it, or edit the Compose file and change the number on the **left** side of the colon under `ports:` (e.g. `5174:...`), then open that port in the browser instead.
 - **The page won't load right after starting** — the very first start can take a few minutes while images are downloaded or built. Watch the progress with the *live logs* command above, then refresh the browser.
 
+## Modelling
+
+The **Modelling** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, written into `data/input/` as a profile. PAC's other pages read and compute it as any of yours, on a ground you know.
+
+### The drawings
+
+The drawings are kept in `data/drawings/`, a folder each, beside the files a drawing can begin from:
+
+- `data/drawings/`
+    - `my_drawing/`: a drawing
+        - `drawing.json`: the drawing: its section, its background, its regions, its surface and its water table
+        - `line.yaml`: its line's file (below), the drawing its ground
+        - `wavelet.txt`: the source's wavelet, where it is a file of your own (its suffix yours)
+        - `mesh/shot<n>/`: the chosen shot's mesh and model files, as SPECFEM2D reads them
+    - `my_line.yaml`: a line's file a drawing can begin from; a grid (`.hdf5`) or a section of columns (`.json`) too
+
+A drawing names files of `data/drawings/` alone (what it begins from, its background, its wavelet's file), as the page may reach PAC over the network: a file elsewhere, by its path or up out of the folder, is refused; move it into the folder.
+
+A new drawing begins blank, one layer down to the section's bottom (Vs 400 m/s, Vp 800 m/s, 2_000 kg/m³) under a new line (24 receivers 2 m apart, a shot at each end: the file below), or from one of these files: a line's file gives its line and its ground (a column's layers as regions, a grid or a section as the background, a drawing as it is; a ground that changes along the line is refused: begin from its grid or section); a grid or a section gives the background, under a new line. The section spans the receivers, the shots and a tenth of the line's length past them, half the line's length deep (half again the deepest interface at least), on cells half a receiver spacing across and a quarter down; its fields change it.
+
+### Drawing a ground
+
+- **Regions**, listed top first: a cell takes the first region holding it, else the background. A layer holds what is above its base, a line through its points (flat past its ends); a body what is inside its outline (three points at least, or a circle, an ellipse or a rectangle by its centre and size). A region is elastic (its Vs, its Vp above Vs·√2, its density) or a soil (its type and properties, its velocities and density from sigpipe's rock physics).
+- With a region selected, a click adds a point, a drag moves one and a right click removes one. The wheel zooms and a drag on the ground pans; Ctrl+Z undoes, Ctrl+Shift+Z redoes.
+- **The surface** is the ground's top (none drawn, the section's top), the cells above it air. **The water table** is the soils' only (an elastic region is dry): it lies under the surface and slopes 1 in 4 at most. Each is drawn with its tool: clicks place its points, Enter ends it, Escape drops it.
+- **The receivers and the shots**, placed with their tools or by their fields, stand on the surface or at their depth under it.
+- **Q**, the ground's quality factor: the shear one of every layer (SPECFEM2D's standard linear solids make it at 10 Hz). Left empty, the line is elastic.
+- **The source**, the line's wavelet, plotted with its band: a band, a Ricker, an Ormsby, a Klauder, a sinusoid, or a file of your own (two columns, time in s and amplitude, a sample a line, its time zero at t = 0), kept in the drawing's folder once sigpipe reads it.
+- **The checks**: every cell holds a region or the background; the chosen shot's mesh, as its SPECFEM2D runs mesh it, holds 5 points per wavelength at least at the wavelet's top frequency, no folded or degenerate element and absorbing layers 4 elements thick at least, and its run's cost is said. The section draws where the chosen shot's runs are meshed: their outline, their absorbing layers and their half-space.
+
+A refusal says why, in red. **Save** writes the drawing, its line's file and the chosen shot's mesh into its folder, and writes nothing while a cell holds no region.
+
+### Making the line
+
+**Make the line** saves the drawing and makes its line in a PAC job, one at a time with PAC's other jobs (queued behind the one running): its progress the SPECFEM2D runs done, stopped at will. The line is a profile of `data/input/`, named as the drawing:
+
+- `1.mseed`, `2.mseed`, ...: a record a shot, a trace a receiver from time 0 (the ground's vertical motion, downward positive, in metres, m/s or m/s²), with `receiver_positions.yaml` and `source_positions.yaml`;
+- `line.yaml` (the line's file, every key written: it makes the line again), `drawn.json` (what the line drew: each shot's record, position and time, each bad trace) and `model/` (a copy of each file `line.yaml` names): the folder moves anywhere;
+- `meshes/`: each SPECFEM2D run's mesh, a picture (`.png`) and Gmsh's file (`.msh`).
+
+A line makes the same records every time, bit for bit, on any number of cores. Made again, it replaces the line made before once the new one is made: a making stopped or failed leaves that one as it was. A profile of yours named as the drawing is never written over, nor a drawing begun under its name: name the drawing otherwise. Open the line on the **Active** page, as any profile.
+
+### SPECFEM2D
+
+For developers (without Docker): install SPECFEM2D (v8.1.0) with sigpipe's command, and check what sigpipe finds:
+```sh
+uv run python -m sigpipe.specfem2d install   # built on this system; --cuda: for NVIDIA's GPU
+uv run python -m sigpipe.specfem2d check     # where it is found, its release, CPU or GPU
+```
+A CUDA build runs only plane-strain runs with Stacey's boundaries (`absorbing_boundary: stacey`) on the GPU, the others on the CPU. `SIGPIPE_SPECFEM2D` names the folder of a build of your own (its `xmeshfem2D` and `xspecfem2D`). The runs are kept in `SIGPIPE_SPECFEM2D_CACHE` (by default `~/.cache/sigpipe/specfem2d`), read again rather than run. Without SPECFEM2D, the page still draws, checks and saves, and says how to install it. sigpipe's [SPECFEM2D guide](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md) says its two geometries and what its settings do.
+
+### The line's file
+
+A line's file is sigpipe's `LineDescription`: every key but `noise` and `seed` is needed. This one is a new drawing's line (`src/masw/presets/new_line.yaml`) on a column of three layers:
+
+```yaml
+ground:                       # one of five kinds, by its kind
+  kind: column                # one column under every position
+  column:                     # sigpipe's VelocityModel, the top layer first (the half-space's
+                              # thickness is ignored), m, m/s and kg/m3
+    thicknesses_m: [2.0, 3.5, 1000.0]
+    shear_velocities_m_per_s: [150.0, 250.0, 450.0]
+    compressional_velocities_m_per_s: [300.0, 500.0, 900.0]
+    densities_kg_per_m3: [1800.0, 1900.0, 2000.0]
+    position: {x_m: 0.0, y_m: 0.0, z_m: 0.0}
+  # kind: changing, a ground that changes along the line: `ground`, sigpipe's LineGround (two
+  #   columns, the change between them: none, varying, fault or channel, and its variation)
+  # kind: grid or section, its file: path, a ground.hdf5 or sigpipe's velocity models (relative
+  #   to this file)
+  # kind: drawing, its file: path, a drawing.json (sigpipe's Shapes: regions, surface and water
+  #   table, meshed as drawn; relative to this file)
+quality_factor: 30.0          # the ground's, the shear one of every layer (SPECFEM2D's standard
+                              # linear solids make it at 10 Hz); null: an elastic line
+receivers:
+  positions_m: null           # each receiver's x (m), increasing; null: count of them, spacing
+                              # apart from x = 0
+  count: 24                   # placed: theirs
+  spacing_m: 2.0              # (m) placed: their gaps' median unless given (the end shots' unit)
+  depths_m: null              # each receiver's depth below the surface where it stands (m); null:
+                              # each on it
+shots:
+  every: null                 # a shot each `every` receivers inside the line too; the two end
+                              # shots (1 to 10 spacings out) always
+  between: false              # every shot between receivers, half-way through their gap
+  positions_m: null           # or each shot's x (m), in order
+  times_s: null               # each shot's time in its record (s); null: drawn (noise)
+  depths_m: null              # each shot's depth below the surface where it stands (m), with
+                              # positions_m (a rule's shots are drawn on it); null: each on it
+record:
+  duration_s: 1.5             # (s)
+  sampling_frequency_hz: 1000.0 # (Hz)
+  quantity: displacement      # the ground's displacement, velocity or acceleration
+source:
+  wavelet: {kind: band, min_frequency_hz: 4.0, max_frequency_hz: 80.0} # a blow's band (Hz), its
+  # arrivals at its onset; or zero phase, its arrivals at its peak: a Ricker peaking at
+  # peak_frequency_hz (Hz),
+  # wavelet: {kind: ricker, peak_frequency_hz: 30.0}
+  # an Ormsby, its spectrum a trapezoid (Hz), pulse_duration_s long (s),
+  # wavelet: {kind: ormsby, rise_start_frequency_hz: 4.0, rise_end_frequency_hz: 8.0,
+  #   fall_start_frequency_hz: 60.0, fall_end_frequency_hz: 80.0, pulse_duration_s: 0.4}
+  # a Klauder, a sweep's correlation (Hz, s)
+  # wavelet: {kind: klauder, start_frequency_hz: 4.0, end_frequency_hz: 80.0,
+  #   sweep_duration_s: 8.0, taper_duration_s: 0.25, pulse_duration_s: 0.4}
+  # a sinusoid, cycle_count periods at frequency_hz (Hz) under a Hann window, its middle its peak
+  # wavelet: {kind: sinusoid, frequency_hz: 30.0, cycle_count: 3.0}
+  # or one's own, a file of two columns, time (s) and amplitude, its time zero t = 0 (relative to
+  # this file)
+  # wavelet: {kind: file, path: wavelet.txt}
+noise:
+  snr_db: 20.0                # white noise this far under the waves (dB); null: none
+  min_frequency_hz: null      # or within this band (Hz): both ends, or neither; a band needs snr_db
+  max_frequency_hz: null
+  burst_count: 0              # in each record
+  spike_count: 0
+  bad_traces: []              # [kind, receiver] each: ringing, reversed, clipped or dead
+  min_trigger_error_s: 0.0    # the range each shot's time is drawn in (s)
+  max_trigger_error_s: 0.0
+  clean: false                # true: none of these (the line's clean twin)
+  draw: 0                     # another number draws the noise anew, the rest as it is
+specfem2d:                    # SPECFEM2D's settings (sigpipe's Specfem2D)
+  geometry: plane_strain      # required: each shot's section meshed whole, a line source across
+                              # it (its records a line source's); or axisymmetric (a ground the
+                              # same all along, spun round the shot: a point source, exact for
+                              # flat layers)
+  absorbing_boundary: c-pml   # or stacey (plane strain only: the only one a GPU runs)
+  bulk_quality_factor: null   # Qκ; null: the line's Q (an elastic line takes none)
+  standard_linear_solid_count: 3 # the solids of the attenuation (1 to 5)
+  source_type: vertical       # required: vertical, horizontal (plane strain only) or explosion
+  points_per_wavelength: 5.0  # the element size: GLL points per S wavelength at the top frequency
+  time_step_s: null           # (s) null: the mesh's stable one
+  pml_element_count: 4        # the absorbing layers, in the coarsest elements (plain ones
+                              # under Stacey)
+  max_pml_stretching: 5.0     # the layers' stretch at their outer edge
+  pml_damping: null           # null: vpmax/vs_min times less than SPECFEM2D's, 2 at least
+  par_file_entries: []        # any other Par_file entry: [name, value] each
+seed: 0                       # every random part draws from it
+```
+
 ## The agent
 
 The agent, **PACo**, answers your questions in plain words: on MASW, and on where PAC does each step. It has no tools yet: it cannot see your profiles, runs or results, and sends you to the page where you do the work. PACo's new workflow, which will process your profiles for you, comes next.

@@ -1,0 +1,403 @@
+"""What PAC's pages draw that sigpipe does not give (masw.views): a source's wavelet in time and
+in frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
+(drawn_grid_picture), a shot's waves as a display plays them (wavefield_view), and where each of a
+line's shots' runs meshes the ground (shot_domains), from its run's layout, without Gmsh: the
+outline and the absorbing layers' inner edges of the mesh the run makes (under Stacey's condition
+the outline), an axisymmetric shot's and one of a ground the same all along covering both sides,
+and the half-space's top the deepest boundary at each x (half_space_top)."""
+
+import base64
+import io
+from pathlib import Path
+
+import numpy as np
+import pytest
+from matplotlib.image import imread
+
+from masw.views import (
+    FADED_LEVEL,
+    PLOT_POINT_COUNT,
+    VIEW_CLIP_PERCENTILE,
+    drawn_grid_picture,
+    half_space_top,
+    shot_domains,
+    wavefield_view,
+    wavelet_plot,
+)
+from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
+from sigpipe.algorithms.grounds.drawing import axes, painted
+from sigpipe.algorithms.grounds.regions import boundaries
+from sigpipe.algorithms.grounds.sections.velocity import ground_grid
+from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.forward.mesh import Mesh
+from sigpipe.objects.forward.modeling import Specfem2D
+from sigpipe.objects.forward.wavefield import Wavefield
+from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
+from sigpipe.objects.grounds.boundaries import Boundaries, Curve
+from sigpipe.objects.grounds.drawing import Circle, Layer, SectionCurve, Shapes
+from sigpipe.objects.grounds.ground import LateralChange, LineGround
+from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
+
+from .modelling import layered
+
+
+@pytest.mark.parametrize(
+    ("wavelet", "lead_time_s", "min_frequency_hz"),
+    [
+        (BandWavelet(min_frequency_hz=4.0, max_frequency_hz=60.0), 0.0, 4.0),
+        (Ricker(peak_frequency_hz=25.0), 1.227 / 25.0, 0.4816 * 25.0),
+    ],
+    ids=["band", "ricker"],
+)
+def test_a_wavelet_is_sampled_for_its_plot(
+    wavelet: Wavelet, lead_time_s: float, min_frequency_hz: float
+) -> None:
+    # From its onset (-lead_time_s) on, its peak 1; its amplitude spectrum's peak 1, its band's
+    # edges.
+    plot = wavelet_plot(wavelet)
+
+    assert plot.times_s.size == plot.samples.size == PLOT_POINT_COUNT <= 1_000
+    assert plot.frequencies_hz.size == plot.amplitudes.size == PLOT_POINT_COUNT
+    assert plot.times_s[0] == pytest.approx(-lead_time_s, abs=1e-3)
+    assert plot.lead_time_s == pytest.approx(lead_time_s, abs=1e-3)
+    assert np.abs(plot.samples).max() == pytest.approx(1.0, abs=0.02)
+    assert plot.amplitudes.max() == pytest.approx(1.0, abs=0.02)
+    assert plot.frequencies_hz[-1] >= plot.highest_frequency_hz
+    assert plot.min_frequency_hz == pytest.approx(min_frequency_hz, rel=0.01)
+    assert plot.lowest_frequency_hz < plot.min_frequency_hz < plot.max_frequency_hz
+    assert plot.max_frequency_hz < plot.highest_frequency_hz
+
+
+def test_a_long_files_wavelet_is_plotted_from_all_its_samples(tmp_path: Path) -> None:
+    # A Ricker of 1 Hz sampled at 200 Hz from 12.5 s before its peak: its spectrum read from all
+    # its 25 s, longer than a plot's resolution would read.
+    times_s = np.arange(-2_500, 2_501) / 200.0
+    squared = (np.pi * times_s) ** 2
+    path = tmp_path / "long.txt"
+    path.write_text(
+        "".join(
+            f"{time_s!r} {amplitude!r}\n"
+            for time_s, amplitude in zip(
+                times_s.tolist(), ((1 - 2 * squared) * np.exp(-squared)).tolist(), strict=True
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    plot = wavelet_plot(FileWavelet(path=path))
+
+    assert plot.lead_time_s == pytest.approx(12.5)
+    assert plot.frequencies_hz[np.argmax(plot.amplitudes)] == pytest.approx(1.0, rel=0.02)
+    assert plot.min_frequency_hz == pytest.approx(0.4816, rel=0.01)
+
+
+def test_a_wavelet_is_plotted_until_it_has_faded() -> None:
+    plot = wavelet_plot(Ricker(peak_frequency_hz=25.0))
+
+    assert np.abs(plot.samples[-1]) < 3 * FADED_LEVEL  # at its end, nearly nothing left
+    assert np.abs(plot.samples[plot.times_s < plot.times_s[-1] * 0.5]).max() > 0.9  # its peak held
+
+
+# A grid of a drawing: a cavity of 100 m/s at x = 5 m, 1.5 m down, in a layer of 150 m/s over a
+# half-space of 450 m/s.
+CAVITY = Circle(
+    name="cavity",
+    center_m=(5.0, 1.5),
+    radius_m=1.0,
+    material=Elastic(
+        shear_velocity_m_per_s=100.0,
+        compressional_velocity_m_per_s=200.0,
+        density_kg_per_m3=1_500.0,
+    ),
+)
+LAYERS = (
+    Layer(
+        name="layer 1",
+        points_m=((0.0, 2.0),),
+        material=Elastic(
+            shear_velocity_m_per_s=150.0,
+            compressional_velocity_m_per_s=300.0,
+            density_kg_per_m3=1_800.0,
+        ),
+    ),
+    Layer(
+        name="half-space",
+        points_m=((0.0, 5.0),),
+        material=Elastic(
+            shear_velocity_m_per_s=450.0,
+            compressional_velocity_m_per_s=900.0,
+            density_kg_per_m3=2_000.0,
+        ),
+    ),
+)
+SECTION = Shapes(span_m=(0.0, 10.0), depth_m=5.0, cell_m=(0.5, 0.25), regions=(CAVITY, *LAYERS))
+
+
+def _pixels(png: str) -> tuple[np.ndarray, np.ndarray]:
+    """A picture's grey (0 to 255) and opacity (0 or 255), a row a depth from the surface down."""
+    data = base64.b64decode(png.removeprefix("data:image/png;base64,"))
+    grey, _, _, opacity = np.moveaxis(np.round(255 * imread(io.BytesIO(data), format="png")), -1, 0)
+    return grey, opacity
+
+
+def test_a_drawings_grid_is_a_picture_of_its_shear_velocities() -> None:
+    positions_m, elevations_m = axes(SECTION)
+    across_m, down_m = SECTION.cell_m
+
+    picture = drawn_grid_picture(SECTION, painted(SECTION, None))
+
+    assert (picture.start_m, picture.end_m) == (
+        positions_m[0] - across_m / 2,
+        positions_m[-1] + across_m / 2,
+    )
+    assert picture.depth_m == elevations_m.size * down_m
+    assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (100, 450)
+    grey, opacity = _pixels(picture.png)
+    assert grey.shape == (elevations_m.size, positions_m.size) and (opacity == 255).all()
+    cavity_column = int(np.argmin(np.abs(positions_m - 5.0)))
+    assert grey[0, 0] == round(255 * 50 / 350)  # 150 m/s between the 100 and the 450
+    assert grey[round(1.5 / down_m), cavity_column] == 0
+    assert grey[-1, 0] == 255
+
+
+def test_the_air_above_the_surface_and_the_cells_no_region_holds_are_transparent() -> None:
+    down_m = SECTION.cell_m[1]
+    hill = SECTION.replace(surface=SectionCurve(points_m=((0.0, 1.0), (10.0, 0.5))))
+    _, opacity = _pixels(drawn_grid_picture(hill, painted(hill, None)).png)
+    assert opacity[0, 0] == 0 and opacity[round(1.0 / down_m), 0] == 255  # air above the surface
+
+    # Only the cavity is drawn: the rest of the grid holds nothing.
+    alone = SECTION.replace(regions=(CAVITY,))
+    picture = drawn_grid_picture(alone, painted(alone, None))
+    positions_m, _ = axes(alone)
+    cavity_column = int(np.argmin(np.abs(positions_m - 5.0)))
+    _, opacity = _pixels(picture.png)
+    assert opacity[0, 0] == 0 and opacity[round(1.5 / down_m), cavity_column] == 255
+    assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (100, 100)
+    grey, _ = _pixels(picture.png)
+    assert grey[round(1.5 / down_m), cavity_column] == 0  # the one velocity: black
+
+
+def test_a_grid_that_holds_nothing_has_no_range() -> None:
+    nothing = SECTION.replace(regions=())
+
+    picture = drawn_grid_picture(nothing, painted(nothing, None))
+
+    assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (None, None)
+    _, opacity = _pixels(picture.png)
+    assert not opacity.any()
+
+
+def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() -> None:
+    # 7 frames of 30 rows by 50 columns, the air above row 2 NaN, its loudest -4 in the last
+    # frame's horizontal motion (a source's near field): at most 200 points (every third row and
+    # column: 10 by 17) and 3 frames (every third), divided by VIEW_CLIP_PERCENTILE's percentile
+    # of their motion's size, the loudest then beyond 1.
+    generator = np.random.default_rng(5)
+    vertical, horizontal = generator.uniform(-1.0, 1.0, (2, 7, 30, 50)).astype(np.float32)
+    vertical[:, :2] = np.nan
+    horizontal[:, :2] = np.nan
+    horizontal[6, 9, 3] = -4.0
+    wavefield = Wavefield(
+        positions_m=np.arange(50.0),
+        elevations_m=-np.arange(30.0) / 2,
+        times_s=np.arange(7) / 10,
+        vertical_amplitudes=vertical,
+        horizontal_amplitudes=horizontal,
+    )
+
+    view = wavefield_view(wavefield, max_point_count=200, max_frame_count=3)
+
+    np.testing.assert_array_equal(view.positions_m, np.arange(0.0, 50.0, 3.0))
+    np.testing.assert_array_equal(view.elevations_m, -np.arange(0.0, 30.0, 3.0) / 2)
+    np.testing.assert_array_equal(view.times_s, [0.0, 0.3, 0.6])
+    assert view.vertical_amplitudes.shape == (3, 10, 17)
+    shown = (vertical[::3, ::3, ::3], horizontal[::3, ::3, ::3])
+    level = float(np.nanpercentile(np.abs(shown), VIEW_CLIP_PERCENTILE))
+    assert 0.9 < level < 1.0  # the uniform motion's, not the loudest point's
+    np.testing.assert_allclose(view.vertical_amplitudes, shown[0] / level, rtol=1e-6)
+    np.testing.assert_allclose(view.horizontal_amplitudes, shown[1] / level, rtol=1e-6)
+    assert np.nanmin(view.horizontal_amplitudes) == pytest.approx(-4.0 / level)
+    assert np.isnan(view.vertical_amplitudes[:, 0]).all()  # the air kept
+    whole = wavefield_view(wavefield)  # within the counts: scaled alone
+    level = float(np.nanpercentile(np.abs((vertical, horizontal)), VIEW_CLIP_PERCENTILE))
+    assert whole.times_s.size == 7 and whole.positions_m.size == 50
+    np.testing.assert_allclose(whole.vertical_amplitudes, vertical / level, rtol=1e-6)
+    with pytest.raises(ValueError, match="1 at least"):
+        wavefield_view(wavefield, max_frame_count=0)
+
+
+# Two columns of three layers, a soft and a stiff one, and a fault between them at x = 10 m.
+SOFT = layered((2.0, 4.0, 10.0), (150.0, 250.0, 600.0), (400.0, 600.0, 1_400.0), (1_700.0, 1_800.0, 2_000.0))  # fmt: skip
+STIFF = layered((3.0, 5.0, 10.0), (300.0, 450.0, 900.0), (700.0, 1_000.0, 1_900.0), (1_800.0, 1_900.0, 2_100.0))  # fmt: skip
+FAULT = LineGround(
+    change=LateralChange.FAULT, left=SOFT, right=STIFF, change_start_m=10.0, change_end_m=10.0
+)
+WAVELET = BandWavelet(min_frequency_hz=8.0, max_frequency_hz=40.0)
+# Twelve receivers a metre apart from 0, on the surface, as a line's helpers give them.
+RECEIVERS_M = tuple(float(x) for x in range(12))
+ON_THE_SURFACE_M = (0.0,) * 12
+AXISYMMETRIC = Specfem2D(geometry="axisymmetric", source_type="vertical")
+PLANE_STRAIN = Specfem2D(geometry="plane_strain", source_type="vertical")
+STACEY = PLANE_STRAIN.replace(absorbing_boundary="stacey")
+SETTINGS = pytest.mark.parametrize(
+    "settings", [AXISYMMETRIC, PLANE_STRAIN, STACEY], ids=["axisymmetric", "plane_strain", "stacey"]
+)
+
+
+def _layers(mesh: Mesh) -> tuple[float, float, float]:
+    """Where `mesh`'s C-PML begins: the innermost x of its layers along x on the left and on the
+    right of the shot (-inf on the left of a side's), and the top of its layers along z."""
+    codes = np.zeros(len(mesh.element_nodes), dtype=np.int64)
+    codes[mesh.pml_regions[:, 0]] = mesh.pml_regions[:, 1]
+    along_x = mesh.node_positions_m[mesh.element_nodes[np.isin(codes, (1, 3))]][..., 0]
+    along_z = mesh.node_positions_m[mesh.element_nodes[np.isin(codes, (2, 3))]][..., 1]
+    left = along_x[along_x.max(axis=1) < 0]
+    return (
+        float(left.max()) if left.size else -np.inf,
+        float(along_x[along_x.min(axis=1) > 0].min()),
+        float(along_z.max()),
+    )
+
+
+@SETTINGS
+def test_a_level_layers_domain_is_its_meshs_both_sides(settings: Specfem2D) -> None:
+    # SOFT under a shot at 3 m before 12 receivers: one run of a side of it (a ground the same all
+    # along), its domain that side's mesh joined to its mirror about the shot.
+    (domain,) = shot_domains(SOFT, [3.0], [0.0], RECEIVERS_M, ON_THE_SURFACE_M, WAVELET, settings)
+
+    plans, _ = shot_runs(SOFT, [3.0], [0.0], np.array(RECEIVERS_M), np.zeros(12), settings)
+    mesh = run_mesh(plans[0], WAVELET, settings)
+    reach_m = float(mesh.node_positions_m[:, 0].max())
+    assert (domain.left_m, domain.right_m) == pytest.approx((3.0 - reach_m, 3.0 + reach_m))
+    assert domain.bottom_m == pytest.approx(float(mesh.node_positions_m[:, 1].min()))
+    _, right_layer_m, bottom_layer_m = _layers(mesh)
+    if settings.absorbing_boundary == "c-pml":
+        assert (domain.absorbing_left_m, domain.absorbing_right_m, domain.absorbing_bottom_m) == (
+            pytest.approx((3.0 - right_layer_m, 3.0 + right_layer_m, bottom_layer_m))
+        )
+    else:  # Stacey's condition: the edges absorb, the layers plain elements
+        assert (domain.absorbing_left_m, domain.absorbing_right_m, domain.absorbing_bottom_m) == (
+            domain.left_m,
+            domain.right_m,
+            domain.bottom_m,
+        )
+    np.testing.assert_allclose(
+        domain.half_space_top_m, [[domain.left_m, -6.0], [3.0, -6.0], [domain.right_m, -6.0]]
+    )
+
+
+def test_a_changing_grounds_shots_domains_are_their_sections_its_half_spaces_top_the_deepest_boundary() -> (
+    None
+):
+    # A fault at 10 m, SOFT on its left (its half-space from 6 m down), STIFF on its right (8 m):
+    # a section's run around each shot, its domain that section's, the half-space's top stepping
+    # down at the fault.
+    shots_m = [-2.0, 13.0]
+
+    domains = shot_domains(
+        FAULT, shots_m, [0.0, 0.0], RECEIVERS_M, ON_THE_SURFACE_M, WAVELET, PLANE_STRAIN
+    )
+
+    plans, _ = shot_runs(
+        FAULT, shots_m, [0.0, 0.0], np.array(RECEIVERS_M), np.zeros(12), PLANE_STRAIN
+    )
+    for domain, plan, shot_m in zip(domains, plans, shots_m, strict=True):
+        mesh = run_mesh(plan, WAVELET, PLANE_STRAIN)
+        x_m, z_m = mesh.node_positions_m.T
+        assert (domain.left_m, domain.right_m, domain.bottom_m) == pytest.approx(
+            (shot_m + x_m.min(), shot_m + x_m.max(), z_m.min())
+        )
+        left_layer_m, right_layer_m, bottom_layer_m = _layers(mesh)
+        assert (domain.absorbing_left_m, domain.absorbing_right_m, domain.absorbing_bottom_m) == (
+            pytest.approx((shot_m + left_layer_m, shot_m + right_layer_m, bottom_layer_m))
+        )
+        np.testing.assert_allclose(
+            domain.half_space_top_m,
+            [[domain.left_m, -6.0], [10.0, -6.0], [10.0, -8.0], [domain.right_m, -8.0]],
+        )
+    with pytest.raises(ValueError, match="run in plane strain"):
+        shot_domains(
+            FAULT, shots_m, [0.0, 0.0], RECEIVERS_M, ON_THE_SURFACE_M, WAVELET, AXISYMMETRIC
+        )
+
+
+# Columns and a fault, whose boundaries a mesh follows (sigpipe's regions.boundaries).
+THIN = layered(
+    thicknesses_m=(2.0, 1_000.0),
+    shear_velocities_m_per_s=(150.0, 450.0),
+    compressional_velocities_m_per_s=(300.0, 900.0),
+    densities_kg_per_m3=(1_800.0, 2_000.0),
+)
+THICKER = layered(
+    thicknesses_m=(5.0, 1_000.0),
+    shear_velocities_m_per_s=(170.0, 450.0),
+    compressional_velocities_m_per_s=(340.0, 900.0),
+    densities_kg_per_m3=(1_800.0, 2_000.0),
+)
+THREE = layered(
+    thicknesses_m=(2.0, 3.0, 1_000.0),
+    shear_velocities_m_per_s=(300.0, 120.0, 500.0),
+    compressional_velocities_m_per_s=(600.0, 300.0, 1_000.0),
+    densities_kg_per_m3=(1_900.0, 1_700.0, 2_000.0),
+)
+
+
+def _fault(change: LateralChange = LateralChange.FAULT, end_m: float = 12.3) -> LineGround:
+    return LineGround(
+        change=change,
+        left=THIN.column(0.0),
+        right=THICKER.column(0.0),
+        change_start_m=12.3,
+        change_end_m=end_m,
+    )
+
+
+def test_the_half_spaces_top_is_the_deepest_boundary_at_each_x() -> None:
+    # A column's deepest interface; each side of a fault its own, a step at the fault; a section's
+    # deepest under each column, a step between them; a grid's deepest change (no boundary inside
+    # it).
+    column = THREE.replace(position=Coordinate(x_m=0.0, y_m=0.0, z_m=1.5))
+    np.testing.assert_array_equal(
+        half_space_top(boundaries(column, -10.0, 30.0)), [[-10.0, -3.5], [30.0, -3.5]]
+    )
+    np.testing.assert_array_equal(
+        half_space_top(boundaries(_fault(), 0.0, 40.0)),
+        [[0.0, -2.0], [12.3, -2.0], [12.3, -5.0], [40.0, -5.0]],
+    )
+    section = VelocitySection(
+        models=tuple(
+            model.replace(position=Coordinate(x_m=x_m, y_m=0.0, z_m=z_m))
+            for model, x_m, z_m in ((THREE, 0.0, 0.0), (THIN, 20.0, 3.0))
+        )
+    )
+    np.testing.assert_array_equal(
+        half_space_top(boundaries(section, -5.0, 30.0)),
+        [[-5.0, -5.0], [10.0, -5.0], [10.0, 1.0], [30.0, 1.0]],
+    )
+    # A grid's cells, which its mesh reads by the point, change down to 2 m: its half-space's top
+    # is there, below which nothing changes.
+    grid = ground_grid(THIN, np.arange(0.0, 21.0), 0.25, 8.0)
+    np.testing.assert_array_equal(
+        half_space_top(boundaries(grid, 0.0, 20.0)), [[0.0, -2.0], [20.0, -2.0]]
+    )
+
+
+def test_a_closed_body_is_no_top_of_the_half_space_and_a_bent_boundary_is_followed() -> None:
+    # A body under a boundary bending down from -2 m to -4 m between x = 5 and 15 m, then a short
+    # one deeper from 15 to 20 m: the deepest open one at each x, the surface past them.
+    bounds = Boundaries(
+        surface=Curve(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
+        curves=(
+            Curve(points_m=np.array([[0.0, -2.0], [5.0, -2.0], [15.0, -4.0], [20.0, -4.0]])),
+            Curve(points_m=np.array([[15.0, -6.0], [20.0, -6.0]])),
+            Curve(points_m=np.array([[8.0, -9.0], [9.0, -10.0], [8.0, -11.0]]), closed=True),
+        ),
+        verticals_m=np.zeros((0, 2)),
+        deepest_elevation_m=-11.0,
+    )
+    np.testing.assert_array_equal(
+        half_space_top(bounds),
+        [[0.0, -2.0], [5.0, -2.0], [15.0, -4.0], [15.0, -6.0], [20.0, -6.0], [20.0, 0.0],
+         [25.0, 0.0]],
+    )  # fmt: skip

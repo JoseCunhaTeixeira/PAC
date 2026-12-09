@@ -15,13 +15,14 @@ from masw.models.processing import ProcessingRequest
 from masw.runners.computing import WindowError, run_compute
 from masw.runners.inversion import run_inversion
 from masw.runners.measuring import run_measuring
+from masw.runners.modelling import run_modelling
 from masw.runners.petro_inversion import run_petro_inversion
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.running.tasks import Stopped
 
 logger = logging.getLogger(__name__)
 
-type JobKind = Literal["processing", "inversion", "petro_inversion", "measuring"]
+type JobKind = Literal["processing", "inversion", "petro_inversion", "measuring", "modelling"]
 
 
 class JobState(StrEnum):
@@ -35,7 +36,8 @@ class Job(BaseModel):
     id: str
     kind: JobKind
     mode: str | None = None  # a processing job's mode
-    # What it runs on: a processing job's profile, an inversion's or a measuring's run folder.
+    # What it runs on: a processing job's profile, an inversion's or a measuring's run folder,
+    # a modelling's drawing.
     target: str
     state: JobState = JobState.RUNNING
     stopping: bool = False  # a stop was asked, and the job has not ended yet
@@ -87,6 +89,13 @@ class JobManager:
     def submit_measuring(self, folder: str) -> Job:
         """Run `folder` measured again: not stopped once started, a measuring being short."""
         return self._launch(self._new_job("measuring", folder), lambda: run_measuring(folder))
+
+    def submit_modelling(self, drawing: str, workers: int) -> Job:
+        """Make the line of drawing `drawing` into the input folder, `workers` SPECFEM2D runs at
+        once: its progress the runs done of their total; stopped, nothing kept."""
+        job = self._new_job("modelling", drawing)
+        stop = self._stops[job.id]
+        return self._launch(job, lambda: run_modelling(drawing, workers, self._progress(job), stop))
 
     def stop(self, job_id: str) -> Job | None:
         """Ask job `job_id` to stop: at once, what had finished kept; one not started yet never

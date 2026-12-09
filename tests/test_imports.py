@@ -13,10 +13,13 @@ MODULES = [
     "masw.io.inversion",
     "masw.io.profiles",
     "masw.io.dispersion_images",
+    "masw.io.drawings",
     "masw.io.petro_inversion",
     "masw.runners.computing",
     "masw.runners.inversion",
+    "masw.runners.modelling",
     "masw.runners.petro_inversion",
+    "masw.views",
 ]
 
 

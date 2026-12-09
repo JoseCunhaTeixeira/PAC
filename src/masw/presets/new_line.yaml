@@ -1,0 +1,48 @@
+ground:
+  kind: drawing
+  path: drawing.json
+quality_factor: 30.0
+receivers:
+  positions_m: null
+  count: 24
+  spacing_m: 2.0
+  depths_m: null
+shots:
+  every: null
+  between: false
+  positions_m: null
+  times_s: null
+  depths_m: null
+record:
+  duration_s: 1.5
+  sampling_frequency_hz: 1000.0
+  quantity: displacement
+source:
+  wavelet:
+    kind: band
+    min_frequency_hz: 4.0
+    max_frequency_hz: 80.0
+noise:
+  snr_db: 20.0
+  min_frequency_hz: null
+  max_frequency_hz: null
+  burst_count: 0
+  spike_count: 0
+  bad_traces: []
+  min_trigger_error_s: 0.0
+  max_trigger_error_s: 0.0
+  clean: false
+  draw: 0
+specfem2d:
+  geometry: plane_strain
+  source_type: vertical
+  absorbing_boundary: c-pml
+  bulk_quality_factor: null
+  standard_linear_solid_count: 3
+  points_per_wavelength: 5.0
+  time_step_s: null
+  pml_element_count: 4
+  max_pml_stretching: 5.0
+  pml_damping: null
+  par_file_entries: []
+seed: 0

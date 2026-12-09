@@ -1,6 +1,7 @@
 """PAC without PACo's old workflow: PAC takes the chat alone from PACo, and a run the old agent
-made (its QC log, its study's journal) opens in Visualization as any run does. PAC without a
-computation of its own: sigpipe reads the records and computes."""
+made (its QC log, its study's journal) opens in Visualization as any run does. PAC computing only
+what its pages draw that sigpipe does not give, in one module (masw/views.py): sigpipe reads the
+records and computes the rest."""
 
 import ast
 import json
@@ -28,6 +29,8 @@ OLD_WORDS = re.compile(
 CHAT = frozenset({"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server"})
 # What PAC leaves to sigpipe: reading records, and every computation on them.
 COMPUTING = frozenset({"numpy", "scipy", "obspy"})
+# The one module that may import them: what PAC's pages draw that sigpipe does not give.
+VIEWS = SOURCE / "views.py"
 
 
 def _imported(path: Path) -> set[str]:
@@ -52,10 +55,14 @@ def test_pac_imports_only_the_chat_from_paco() -> None:
     assert outside == []
 
 
-def test_pac_neither_reads_records_nor_computes() -> None:
+def test_pac_computes_only_what_its_pages_draw_in_its_views() -> None:
+    # sigpipe reads the records and computes; what only PAC's pages draw is PAC's, in VIEWS alone
+    # (the user, 2026-12-09: the Modelling page's helpers in PAC, in one module, a test keeping
+    # numpy out of the rest of PAC): no other module imports what computes.
     computing = sorted(
         (name, str(path.relative_to(SOURCE)))
         for path in SOURCE.rglob("*.py")
+        if path != VIEWS
         for name in _imported(path)
         if name.split(".")[0] in COMPUTING
     )

@@ -318,7 +318,7 @@ def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
     }
     processed = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     assistant = {"provider": "server", "model": "a-model", "base_url": "http://localhost:1"}
-    # Every request body of the API, valid.
+    # Every request body of the API, valid (the Modelling page's: test_modelling_api's).
     requests: dict[tuple[str, str], dict[str, Any]] = {
         ("POST", "/config"): processed,
         ("POST", "/run"): processed | {"workers": 1},

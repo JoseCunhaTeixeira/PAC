@@ -1,6 +1,6 @@
-"""Where PAC reads profiles, writes runs and keeps the Silex models a site imports: the
-project's data/input, data/output and data/silex_models, or the folders MASW_INPUT_DIR,
-MASW_OUTPUT_DIR and MASW_SILEX_MODELS_DIR name."""
+"""Where PAC reads profiles, writes runs, keeps the Silex models a site imports and the Modelling
+page's drawings: the project's data/input, data/output, data/silex_models and data/drawings, or
+the folders MASW_INPUT_DIR, MASW_OUTPUT_DIR, MASW_SILEX_MODELS_DIR and MASW_DRAWINGS_DIR name."""
 
 import os
 from pathlib import Path
@@ -14,6 +14,10 @@ OUTPUT_DIR = Path(os.environ.get("MASW_OUTPUT_DIR", PROJECT_ROOT / "data/output"
 # A folder a model each, named by its card: those the petro page imports, beside the models
 # sigpipe bundles.
 SILEX_MODELS_DIR = Path(os.environ.get("MASW_SILEX_MODELS_DIR", PROJECT_ROOT / "data/silex_models"))
+
+# The Modelling page's drawings, a folder each, beside the files a drawing begins from
+# (masw.io.drawings).
+DRAWINGS_DIR = Path(os.environ.get("MASW_DRAWINGS_DIR", PROJECT_ROOT / "data/drawings"))
 
 # Recorded in a run's manifest with sigpipe's version.
 PACKAGES = ("PAC",)

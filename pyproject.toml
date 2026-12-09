@@ -14,7 +14,8 @@ dependencies = [
     "pydantic",
     "pyyaml",
     "fastapi[standard]",
-    "sigpipe[silex] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
+    # silex: the petro page's model; fullwave: Gmsh, which meshes the Modelling page's shots.
+    "sigpipe[silex,fullwave] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
     # Named here only to take its CPU build (tool.uv.sources): sigpipe's Silex model runs on it.
     "torch",
     # The assistant: PACo, PAC's agent, run in PAC's process.
