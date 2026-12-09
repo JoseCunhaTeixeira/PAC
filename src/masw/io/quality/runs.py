@@ -1,7 +1,8 @@
 """The runs Visualization offers, and each run's card: the settings its windows were built and
-imaged with, each with where it comes from (the user, or the preset's default), how far each
-stage went, its units saved without their report, and the line's geometry for the profile plot:
-every receiver, every shot, every window's receivers."""
+imaged with, each with where it comes from (the preset's default, else the run's maker: the user,
+or PACo's workflow in a run it made), how far each stage went, its units saved without their
+report, and the line's geometry for the profile plot: every receiver, every shot, every window's
+receivers."""
 
 import math
 from collections import Counter
@@ -14,9 +15,10 @@ from pydantic import BaseModel, ConfigDict
 
 from masw.bookkeeping.origin import PICKED, Origin, agent_picks, pick_origin
 from masw.io.folders import get_run_folders
+from masw.io.paths import FileUnreadable
 from masw.io.profiles import ProfileRecords, records_by_profile
 from masw.io.quality.files import folder_path, line_geometry, read_manifest, shot_distances
-from masw.io.quality.settings import SEP, STAGES, shots_used, stage_step, step_words
+from masw.io.quality.settings import STAGES, shots_used, stage_step, step_words
 from masw.io.quality.view import SetBy, Setting, plural, receivers
 from masw.presets import preset
 from sigpipe.applications.line.folder import LineProduct, window_folders, xmid_of
@@ -37,6 +39,9 @@ type StageKey = Literal["records", "dispersion", "inversion", "petro"]
 
 DEFAULT = "the preset's default"
 PAC = "set by the user"
+WORKFLOW = "set by the workflow"
+# The workflow's package, as a run it made records it among its versions (PACo's PACKAGES).
+WORKFLOW_PACKAGE = "paco"
 ALL_RECORDS = "every record, none left out"
 
 
@@ -51,6 +56,9 @@ class RunEntry(BaseModel):
     mode: str | None
     windows: int
     window_receiver_count: int | None = None  # receivers per window; None: not said (older layout)
+    # A run from an earlier PAC, whose manifest does not read: its card says so until it is
+    # converted.
+    to_convert: bool = False
 
 
 class ProfileRuns(BaseModel):
@@ -117,7 +125,8 @@ class RunCard(BaseModel):
     # Each record's shot x, by file name; none on a passive line.
     source_positions_m: dict[str, float]
     windows: tuple[LineWindow, ...]
-    # The shots a window stacks: from, to this far from its middle (to None: any distance).
+    # The shots every window stacks: from, to this far from its middle (to None: any distance);
+    # None on a passive line, or where they differ by window.
     reach_m: tuple[float, float | None] | None
 
 
@@ -129,8 +138,21 @@ def list_runs() -> tuple[ProfileRuns, ...]:
     for folder in get_run_folders():
         try:
             path = folder_path(folder)
+        except ValueError:  # a link leading out of the processing folder
+            continue
+        try:
             manifest = read_manifest(path)
-        except ValueError:  # a link leading out of the processing folder, or a manifest unread
+        except FileUnreadable:  # an earlier PAC's: listed under the profile its folder names
+            found.setdefault(folder.partition("/")[0], []).append(
+                RunEntry(
+                    folder=folder,
+                    run_id=path.name,
+                    started_at=None,
+                    mode=None,
+                    windows=len(window_folders(path)),
+                    to_convert=True,
+                )
+            )
             continue
         profile = manifest.profile.name if manifest is not None else folder
         found.setdefault(profile, []).append(_entry(folder, path, manifest))
@@ -168,9 +190,7 @@ def run_card(folder: str) -> RunCard:
         receiver_positions_m=line.receiver_positions_m,
         source_positions_m=line.source_positions_m,
         windows=_windows(manifest, line.receiver_positions_m),
-        reach_m=(
-            shot_distances(manifest.processing.windowing) if line.source_positions_m else None
-        ),
+        reach_m=_reach_m(manifest) if line.source_positions_m else None,
     )
 
 
@@ -184,14 +204,18 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
     ran = (processing.records, processing.windows)
     preset_steps = (default.records, default.windows)
 
+    maker = _maker(manifest)
+
     def origin(same: bool) -> tuple[SetBy, str]:
-        """Who set a setting: the preset, when the run's is the preset's, else the user."""
-        return ("default", DEFAULT) if same else ("you", PAC)
+        """Who set a setting: the preset, when the run's is the preset's, else the run's maker."""
+        return ("default", DEFAULT) if same else maker
 
     def windowing_origin(*keys: str) -> tuple[SetBy, str]:
+        """Who set the windowing's `keys`: as the preset's, each as it is there (a bound it
+        leaves out, None, is none: not one the data give)."""
         return origin(
             all(
-                _same(getattr(processing.windowing, key), getattr(default.windowing, key))
+                _equal(getattr(processing.windowing, key), getattr(default.windowing, key))
                 for key in keys
             )
         )
@@ -214,28 +238,18 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
             key="windows",
             label="Windows",
             value=receivers(receiver_count, receiver_spacing_m),
-            detail=SEP.join(
-                (
-                    f"every {receivers(receiver_step, receiver_spacing_m, length=False)}",
-                    plural(len(manifest.windows), "window"),
-                )
+            details=(
+                f"every {receivers(receiver_step, receiver_spacing_m, length=False)}",
+                plural(len(manifest.windows), "window"),
             ),
             why="; ".join(reasons),
-            origin="you" if "you" in (sized[0], stepped[0]) else "default",
+            origin=stepped[0] if sized[0] == "default" else sized[0],
         ),
         _records(manifest),
     ]
     if manifest.profile.kind == "active":
-        where, why = windowing_origin("min_distance_m", "max_distance_m")
         settings.append(
-            Setting(
-                key="reach",
-                label="Shots used",
-                value=shots_used(processing.windowing),
-                detail="from each window's middle",
-                why=why,
-                origin=where,
-            )
+            _reach(manifest, windowing_origin("min_distance_m", "max_distance_m"), maker)
         )
     for key in STAGES:
         step, preset_step = stage_step(ran, key), stage_step(preset_steps, key)
@@ -243,11 +257,11 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
         # A stage the preset leaves out and the run too.
         if found is None or (step is None and preset_step is None):
             continue
-        label, (value, *detail) = found
+        label, (value, *details) = found
         where, why = origin(_same_step(step, preset_step))
         settings.append(
             Setting(
-                key=key, label=label, value=value, detail=SEP.join(detail), why=why, origin=where
+                key=key, label=label, value=value, details=tuple(details), why=why, origin=where
             )
         )
     return tuple(settings)
@@ -284,17 +298,61 @@ def _records(manifest: RunManifest) -> Setting:
         key="records",
         label="Records",
         value=f"{used} of {total}",
-        detail=f"{left} left out" if left else "all used",
+        details=(f"{left} left out" if left else "all used",),
         why="; ".join(said) or ALL_RECORDS,
         origin=None if excluded or traces else "default",
     )
 
 
+def _maker(manifest: RunManifest) -> tuple[SetBy, str]:
+    """Who made the run, as its manifest's versions say: PACo's workflow, else the user (PAC's
+    pages)."""
+    return ("workflow", WORKFLOW) if WORKFLOW_PACKAGE in manifest.versions else ("you", PAC)
+
+
+def _reach(
+    manifest: RunManifest, line_origin: tuple[SetBy, str], maker: tuple[SetBy, str]
+) -> Setting:
+    """The shots the windows stack, by their distance from each one's middle: the line's range
+    (set as `line_origin` says), each window's own where it holds one (set by the run's maker),
+    said window by window where they differ."""
+    windowing = manifest.processing.windowing
+    total = len(manifest.windows)
+    own = sum((one.min_distance_m, one.max_distance_m) != (None, None) for one in manifest.windows)
+    where, why = maker if own else line_origin
+    reach_m = _reach_m(manifest)
+    if reach_m is not None:
+        value, details = shots_used(*reach_m), ("from each window's middle",)
+    else:
+        value = "window by window"
+        details = (
+            "from each window's middle",
+            f"{own} of {plural(total, 'window')} with a range of its own",
+            *([f"the others {shots_used(*shot_distances(windowing))}"] if own < total else []),
+        )
+    return Setting(
+        key="reach", label="Shots used", value=value, details=details, why=why, origin=where
+    )
+
+
+def _reach_m(manifest: RunManifest) -> tuple[float, float | None] | None:
+    """The shots every window stacks, from, to this far from its middle (files.shot_distances:
+    each window's own range, else the line's); None where they differ by window."""
+    windowing = manifest.processing.windowing
+    reaches = {shot_distances(windowing, one) for one in manifest.windows}
+    if not reaches:
+        return shot_distances(windowing)
+    return reaches.pop() if len(reaches) == 1 else None
+
+
 def _same(value: object, default: object) -> bool:
-    """A value as the preset's default has it; a default the data give (None) takes any
+    """A step's value as the preset's default has it; a default the data give (None) takes any
     value."""
-    if default is None:
-        return True
+    return default is None or _equal(value, default)
+
+
+def _equal(value: object, default: object) -> bool:
+    """A value as the preset's has it: the same number, else the same value (None for None)."""
     if isinstance(value, int | float) and isinstance(default, int | float):
         return math.isclose(float(value), float(default))
     return value == default
@@ -407,22 +465,24 @@ def _older_card(folder: str, run_folder: Path) -> RunCard:
     )
 
 
-def _higher_modes(run_folder: Path, manifest: RunManifest) -> str:
-    """The windows holding a curve of each mode above the fundamental: "rayleigh_1 on 40 ·
-    rayleigh_2 on 12"."""
+def _higher_modes(run_folder: Path, manifest: RunManifest) -> tuple[str, ...]:
+    """The windows holding a curve of each mode above the fundamental: "rayleigh_1 on 40",
+    "rayleigh_2 on 12"."""
     counts: Counter[tuple[WaveType, int]] = Counter(
         (curve.wave_type, curve.mode)
         for window in manifest.windows
         for curve in load_curves(run_folder / window.folder) or ()
         if curve.mode > 0
     )
-    return SEP.join(
+    return tuple(
         f"{mode_name(wave_type, mode)} on {count}"
         for (wave_type, mode), count in sorted(counts.items())
     )
 
 
-def _curves(run_folder: Path, stages: Iterable[StageCount], higher: str = "") -> Setting:
+def _curves(
+    run_folder: Path, stages: Iterable[StageCount], higher: tuple[str, ...] = ()
+) -> Setting:
     """The curves tile: the windows picked, how (automatically or by hand: their mode 0's), the
     windows holding higher modes (`higher`)."""
     picked = next(count for count in stages if count.key == "dispersion")
@@ -438,7 +498,7 @@ def _curves(run_folder: Path, stages: Iterable[StageCount], higher: str = "") ->
         key="curves",
         label="Curves",
         value=f"{picked.done} of {picked.total}",
-        detail=SEP.join(("windows picked", *([higher] if higher else []))),
+        details=("windows picked", *higher),
         why=f"picked {how}" if how else "",
         origin=None,
     )
@@ -452,7 +512,7 @@ def _profiles(stages: Iterable[StageCount]) -> Setting:
             key="profiles",
             label="Vs profiles",
             value=f"{inverted.done} of {inverted.total}",
-            detail="windows inverted",
+            details=("windows inverted",),
             why="",
             origin=None,
         )

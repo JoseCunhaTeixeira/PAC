@@ -88,7 +88,7 @@ def test_pac_says_nothing_of_the_old_agents_gates() -> None:
 def _wait(job: dict[str, Any]) -> dict[str, Any]:
     for _ in range(600):
         job = client.get(f"/jobs/{job['id']}").json()
-        if job["state"] != "running":
+        if job["state"] not in ("queued", "running"):
             return job
         time.sleep(0.5)
     raise AssertionError("the job did not end")

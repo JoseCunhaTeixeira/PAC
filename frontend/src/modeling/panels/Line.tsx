@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CrossIcon } from "../../components/icons";
 import { Callout, FieldError, NumberField, NumberInput, SegmentedField, Toggle } from "../../components/kit";
 import { bound } from "../../components/numbers";
-import { refusedAt } from "../api";
+import { refusedAt, type Refusal, within } from "../api";
 import { editLine, moveReceiver, moveShot, placeRow, removeReceiver, removeShot } from "../edit";
 import type { Drawing, LineFile, MotionQuantity, Preview } from "../model";
 import { receiverDepthsM, receiverPositionsM, shotDepthsM } from "../model";
@@ -20,13 +20,13 @@ interface Props {
   drawing: Drawing;
   preview: Preview | null;
   selection: Selection;
-  /** What the server refused, where (api.said). */
-  errors: string[];
+  /** What the server refused, each reason at its place (api.refusalsOf). */
+  refusals: Refusal[];
   onSelect(selection: Selection): void;
   onEdit(next: Drawing): void;
 }
 
-export function LinePanel({ name, drawing, preview, selection, errors, onSelect, onEdit }: Props) {
+export function LinePanel({ name, drawing, preview, selection, refusals, onSelect, onEdit }: Props) {
   const line = drawing.line;
   const set = (changes: Partial<LineFile>) => onEdit(editLine(drawing, changes));
   const receiverXsM = receiverPositionsM(line.receivers);
@@ -77,7 +77,7 @@ export function LinePanel({ name, drawing, preview, selection, errors, onSelect,
           depthsM={receiverZsM}
           chosen={selection?.kind === "receiver" ? selection.index : -1}
           least={2}
-          errors={refusedAt(errors, ["line", "receivers", "depths_m"])}
+          refusals={within(refusals, ["line", "receivers", "depths_m"])}
           onSelect={(index) => onSelect({ kind: "receiver", index })}
           onMove={(index, xM, depthM) => onEdit(moveReceiver(drawing, index, xM, depthM))}
           onRemove={(index) => onEdit(removeReceiver(drawing, index))}
@@ -135,7 +135,7 @@ export function LinePanel({ name, drawing, preview, selection, errors, onSelect,
               depthsM={shotZsM}
               chosen={selection?.kind === "shot" ? selection.index : -1}
               least={1}
-              errors={refusedAt(errors, ["line", "shots", "depths_m"])}
+              refusals={within(refusals, ["line", "shots", "depths_m"])}
               onSelect={(index) => onSelect({ kind: "shot", index })}
               onMove={(index, xM, depthM) => onEdit(moveShot(drawing, index, xM, depthM, shotXsM, shotZsM))}
               onRemove={(index) => onEdit(removeShot(drawing, index, shotXsM, shotZsM))}
@@ -175,7 +175,7 @@ export function LinePanel({ name, drawing, preview, selection, errors, onSelect,
         />
       </Group>
 
-      <SourceGroup drawing={name} source={line.source} errors={errors} onChange={(source) => set({ source })} />
+      <SourceGroup drawing={name} source={line.source} refusals={refusals} onChange={(source) => set({ source })} />
 
       <Group title="Noise">
         <Toggle
@@ -229,19 +229,19 @@ export function LinePanel({ name, drawing, preview, selection, errors, onSelect,
 }
 
 /** Where each receiver or shot (`what`) stands: its x along the line and its depth below the
- * surface (m), each edited; the depths' refusals (`errors`) under the table, by row. */
+ * surface (m), each edited; the depths' refusals (`refusals`) under the table, by row. */
 function Places(props: {
   what: "Receiver" | "Shot";
   xsM: number[];
   depthsM: number[];
   chosen: number;
   least: number;
-  errors: string[];
+  refusals: Refusal[];
   onSelect(index: number): void;
   onMove(index: number, xM: number, depthM: number): void;
   onRemove(index: number): void;
 }) {
-  const { what, xsM, depthsM, chosen, least, errors } = props;
+  const { what, xsM, depthsM, chosen, least, refusals } = props;
   return (
     <details className="fold positions" open={chosen >= 0}>
       <summary>Where each one stands</summary>
@@ -297,7 +297,7 @@ function Places(props: {
         </table>
       </div>
       {xsM.map((_, i) =>
-        refusedAt(errors, [i]).map((reason) => (
+        refusedAt(refusals, [i]).map((reason) => (
           <FieldError key={`${i} ${reason}`}>
             {what} {i + 1}: {reason}
           </FieldError>

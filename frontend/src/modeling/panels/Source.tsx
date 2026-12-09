@@ -9,7 +9,7 @@ import { vizPalette } from "../../components/viz/palette";
 import { num } from "../../components/viz/format";
 import { LinePlot } from "../../components/viz/LinePlot";
 import { useTheme } from "../../theme";
-import { api, refusedAt, said } from "../api";
+import { api, refusalsOf, refusedAt, type Refusal, said } from "../api";
 import { WAVELETS } from "../edit";
 import type { Source, Wavelet, WaveletKind, WaveletPlot } from "../model";
 import { Group } from "./Group";
@@ -74,12 +74,12 @@ const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, 
 export function SourceGroup({
   drawing,
   source,
-  errors,
+  refusals,
   onChange,
 }: {
   drawing: string;
   source: Source;
-  errors: string[];
+  refusals: Refusal[];
   onChange(next: Source): void;
 }) {
   const { wavelet } = source;
@@ -124,7 +124,7 @@ export function SourceGroup({
             takenOnLeave
             title={meaning}
             value={values[field]}
-            error={refusedAt(errors, ["line", "source", "wavelet", wavelet.kind, field])[0]}
+            error={refusedAt(refusals, ["line", "source", "wavelet", wavelet.kind, field])[0]}
             onChange={(value) => onChange({ ...source, wavelet: { ...wavelet, [field]: value } })}
           />
         ))
@@ -206,7 +206,7 @@ function WaveletFigure({ drawing, wavelet }: { drawing: string; wavelet: Wavelet
       },
       (failure) => {
         if (!current) return;
-        const reasons = refusedAt(said(failure), ["wavelet", wavelet.kind]);
+        const reasons = refusedAt(refusalsOf(failure), ["wavelet", wavelet.kind]);
         setPlot(null);
         setRefusal(reasons.length > 0 ? reasons : said(failure));
       },

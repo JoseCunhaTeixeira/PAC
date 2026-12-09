@@ -14,7 +14,7 @@ import {
   type SectionWindow,
 } from "../VelocitySectionCanvas";
 import { ChainLegend, ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
-import { DEPTH_INFORMED_TIP, MODEL_LABELS, num, parameterLabel, xmidOf } from "./format";
+import { DEPTH_INFORMED_TIP, MODEL_LABELS, num, parameterLabel } from "./format";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, ShearVelocityProfilePlot, type CurveAxis } from "./plots";
@@ -319,6 +319,7 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
 export function InversionPanel({
   folder,
   selected,
+  xmidM,
   measured,
   done,
   overview,
@@ -326,6 +327,8 @@ export function InversionPanel({
 }: {
   folder: string;
   selected: string | null;
+  /** The selected window's middle (m), as the run's card sends it with its key. */
+  xmidM: number | null;
   /** Bumped once the run is measured again: its card reads its report again, the line its
    * section and comparisons, the window its chains. */
   measured: number;
@@ -347,7 +350,6 @@ export function InversionPanel({
   // The picked and modeled pseudo-sections' vertical axis.
   const [comparisonAxis, setComparisonAxis] = useState<"frequency" | "wavelength">("frequency");
   const zoomLink = useZoomLink(folder);
-  const xmidM = selected ? xmidOf(selected) : null;
   const card = useJson<InversionCard>(
     xmidM !== null ? `${API}/quality/inversion/card/${at(folder)}/${xmidM}?model=${model}` : null,
     measured,

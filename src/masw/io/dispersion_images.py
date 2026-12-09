@@ -207,14 +207,14 @@ class NoCurveFound(ValueError):
 
 
 def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
-    """The window's modes picked automatically, as PACo picks them: the run's windows labelled
-    together (sigpipe.applications.line.picking: mode 0, mode 1, mode 2 where the images hold them,
-    read from the neighbouring images too), the curves a person picked in the others the labels'
-    anchors. The window's mode 0 is replaced when the labels give it one (the user asked it); its
-    other curves a person picked stay as they are; each automatic curve's mode marked picked
-    automatically, and what each replaced curve led to forgotten (as a hand edit does). The curves
-    saved; raises NoCurveFound when the labels give the window no curve: its curves stay as they
-    are."""
+    """The window's modes picked automatically, as PACo's workflow picks its mode 0: the run's
+    windows labelled together (sigpipe.applications.line.picking: mode 0, mode 1, mode 2 where the
+    images hold them, read from the neighbouring images too), the curves a person picked in the
+    others the labels' anchors. The window's mode 0 is replaced when the labels give it one (the
+    user asked it); its other curves a person picked stay as they are; each automatic curve's mode
+    marked picked automatically, and what each replaced curve led to forgotten (as a hand edit
+    does). The curves saved; raises NoCurveFound when the labels give the window no curve: its
+    curves stay as they are."""
     image = load_dispersion_image(folder, xmid_m)  # the window's image, readable
     window = xmid_folder(folder, xmid_m)
     run_folder = processing_folder(folder)

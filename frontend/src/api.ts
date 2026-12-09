@@ -31,6 +31,27 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
   return res.json() as Promise<T>;
 }
 
+/** SPECFEM2D's programs as sigpipe finds them (sigpipe's Programs): where (the folder
+ * SIGPIPE_SPECFEM2D names, the install command's, the PATH's or the image), their release and
+ * commit (null where unknown), whether they are built for NVIDIA's GPUs, and the build's name. */
+export interface Programs {
+  source: "variable" | "installed" | "path" | "image";
+  folder: string | null;
+  version: string | null;
+  commit: string | null;
+  cuda: boolean;
+  build_name: string;
+}
+
+/** What the machine PAC runs on offers its jobs (GET /machine, PAC's Machine): its cores, the
+ * most workers a job takes; SPECFEM2D's programs (null: not found), which a line's making needs,
+ * and sigpipe's word on them, or on how to install them. */
+export interface Machine {
+  cores: number;
+  specfem2d: Programs | null;
+  specfem2d_check: string;
+}
+
 // [x, z] in meters; y is always 0 and is hardcoded on the backend, not tracked here.
 export type Position = [number, number];
 

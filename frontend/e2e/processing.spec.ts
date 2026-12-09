@@ -1,0 +1,187 @@
+import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
+import { API_URL } from "../playwright.config";
+
+// Processing's pages on the backend's small stored profiles (e2e/backend.py: "shots", 12
+// receivers and a shot at each end; "noise", passive): a profile opened by its address, a run
+// computed on the Active page and its next links, its curves lassoed window after window while
+// the windows are stepped (each pick saved on, and shown over, the window whose image is shown),
+// its curves inverted, and the run reviewed in Visualization. The run and the window worked on
+// are the address's, shared by the picking and inversion pages.
+
+const PROFILE = "shots";
+
+const profileField = (page: Page) => page.getByRole("combobox", { name: "Profile", exact: true });
+const windowTitle = (page: Page) => page.locator(".pick-grid h2").first();
+// The lasso's third step: its button names its number too.
+const pickButton = (page: Page) => page.getByRole("button", { name: "3 Pick", exact: true });
+const pickedCurves = (page: Page) => page.locator(".card").filter({ has: page.getByRole("heading", { name: "Picked curves" }) });
+
+/** Holds the page's requests that `matches` until the returned function is called: an answer
+ * that comes late. */
+async function hold(page: Page, matches: (url: URL) => boolean): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(matches, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+}
+
+/** A lasso drawn around most of the window's image, its ridge inside. */
+async function lasso(page: Page) {
+  const canvas = page.locator(".pick-grid canvas").first();
+  const box = (await canvas.boundingBox())!;
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  const corners = [at(0.2, 0.15), at(0.8, 0.15), at(0.8, 0.85), at(0.2, 0.85), at(0.2, 0.15)];
+  await page.mouse.move(...corners[0]);
+  await page.mouse.down();
+  for (const corner of corners.slice(1)) await page.mouse.move(...corner, { steps: 6 });
+  await page.mouse.up();
+}
+
+/** A run of the stored profile computed through the backend, as the Active page posts it: the
+ * preset's processing, 6 receivers a window, every 3 (windows at 2.5, 5.5 and 8.5 m). */
+async function computed(request: APIRequestContext): Promise<string> {
+  const { processing } = await (await request.get(`${API_URL}/presets/active`)).json();
+  const windowing = { ...processing.windowing, receiver_count: 6, receiver_step: 3 };
+  const posted = await request.post(`${API_URL}/run`, {
+    data: { profile: PROFILE, processing: { ...processing, windowing }, workers: 1 },
+  });
+  let job = await posted.json();
+  // Queued behind the job that runs (PAC runs one at a time), then running.
+  await expect
+    .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 60_000 })
+    .not.toMatch(/^(queued|running)$/);
+  expect(job.state).toBe("succeeded");
+  return job.run;
+}
+
+test("a computing page shows the profile its address names, and its form only on that profile's records", async ({
+  page,
+}) => {
+  await page.goto("/active");
+  await profileField(page).selectOption(PROFILE);
+  await expect(page.getByRole("heading", { name: "MASW windows" })).toBeVisible();
+
+  // Another profile chosen, its records slow to come: no form meanwhile, not even the last
+  // profile's under the new one's name.
+  const release = await hold(page, (url) => url.pathname === "/acquisitions/noise");
+  await profileField(page).selectOption("noise");
+  await expect(page.getByText("Reading the profile…")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acquisition" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "MASW windows" })).toHaveCount(0);
+  release();
+  // The passive profile's records: no shot to compute the Active page's windows with.
+  await expect(page.getByText("No shot positions")).toBeVisible();
+  await expect(page).toHaveURL(/\/active\?profile=noise$/);
+
+  // Opened by its address, the profile it names.
+  await page.goto(`/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  await expect(page.getByRole("heading", { name: "MASW windows" })).toBeVisible();
+});
+
+test("a run computed on the Active page, its next links carrying it", async ({ page }) => {
+  await page.goto(`/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  await page.getByLabel("Length", { exact: true }).fill("6");
+  await page.getByLabel("Step", { exact: true }).fill("3");
+  await expect(page.getByText("3 windows to compute")).toBeVisible();
+  await page.getByRole("button", { name: "Compute" }).click();
+  await expect(page.getByText(/3\/3 windows computed/)).toBeVisible({ timeout: 60_000 });
+
+  const review = new URL((await page.getByRole("link", { name: "Review" }).getAttribute("href"))!, API_URL);
+  const run = review.searchParams.get("run")!;
+  expect(run.startsWith(`${PROFILE}/`)).toBe(true);
+  await expect(page.getByRole("link", { name: "Pick the curves" })).toHaveAttribute(
+    "href",
+    `/dispersion_picking?run=${encodeURIComponent(run)}`,
+  );
+  await page.getByRole("link", { name: "Pick the curves" }).click();
+  await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
+});
+
+test("curves lassoed window after window, each on the window shown; inverted, then reviewed", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  await page.goto(`/dispersion_picking?run=${encodeURIComponent(run)}`);
+  const rail = page.getByRole("listbox", { name: "Windows along the line" }).getByRole("option");
+  await expect(rail).toHaveCount(3);
+  await rail.first().click();
+  await expect(windowTitle(page)).toHaveText("xmid 2.50 m");
+
+  // A curve lassoed on the first window.
+  await lasso(page);
+  await pickButton(page).click();
+  await expect(pickedCurves(page).getByText("rayleigh_0")).toBeVisible();
+
+  // A lasso drawn, then the next window asked, its image slow to come: the card stays the first
+  // window's, titled so, until the next one's image is in; the lasso drawn on the first goes.
+  await lasso(page);
+  await expect(pickButton(page)).toBeEnabled();
+  const releaseImage = await hold(
+    page,
+    (url) => url.pathname.startsWith("/dispersion_images/") && url.pathname.endsWith("/5.5"),
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(windowTitle(page)).toHaveText("xmid 2.50 m");
+  await expect(pickButton(page)).toBeDisabled();
+  releaseImage();
+  await expect(windowTitle(page)).toHaveText("xmid 5.50 m");
+  await expect(pickedCurves(page).getByText("None yet.")).toBeVisible();
+  await expect(pickButton(page)).toBeDisabled();
+
+  // A curve lassoed on the second window, its answer late: the third window shown meanwhile
+  // keeps its own curves (none), the second's saved on the second.
+  await lasso(page);
+  const releasePick = await hold(page, (url) => url.pathname.endsWith("/pick/lasso"));
+  await pickButton(page).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(windowTitle(page)).toHaveText("xmid 8.50 m");
+  releasePick();
+  await expect(page.getByText("2/3 picked")).toBeVisible();
+  await expect(pickedCurves(page).getByText("None yet.")).toBeVisible();
+  await expect(pickedCurves(page).getByText("rayleigh_0")).toHaveCount(0);
+  const picks = (await (
+    await request.get(`${API_URL}/dispersion_picks_by_position/${encodeURIComponent(run)}`)
+  ).json()) as { xmid_m: number; modes: number[] }[];
+  expect(picks.map(({ xmid_m, modes }) => [xmid_m, modes])).toEqual([
+    [2.5, [0]],
+    [5.5, [0]],
+    [8.5, []],
+  ]);
+  await page.keyboard.press("ArrowLeft");
+  await expect(windowTitle(page)).toHaveText("xmid 5.50 m");
+  await expect(pickedCurves(page).getByText("rayleigh_0")).toBeVisible();
+  // The window in the address, with the run.
+  await expect(page).toHaveURL(/[?&]xmid=5\.5(&|$)/);
+
+  // The inversion page, from the menu: the run worked on.
+  await page.getByRole("complementary").getByRole("link", { name: "Seismic inversion" }).click();
+  await expect(page).toHaveURL(new RegExp(`/seismic_inversion\\?run=${encodeURIComponent(run)}`));
+  await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
+  await page.getByRole("group", { name: "Layers" }).getByRole("button", { name: "Fixed" }).click();
+  await page.getByLabel("Iterations", { exact: true }).fill("1000");
+  await page.getByLabel("Burn-in", { exact: true }).fill("100");
+  await page.getByLabel("Chains", { exact: true }).fill("2");
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(page.getByText("2 windows to invert")).toBeVisible();
+  await page.getByRole("button", { name: "Invert" }).click();
+  await expect(page.getByText(/2\/2 windows computed/)).toBeVisible({ timeout: 120_000 });
+
+  // Reviewed in Visualization: its inversion's windows.
+  await page.getByRole("link", { name: "See the models" }).click();
+  await expect(page).toHaveURL(/\/visualization\?/);
+  const stages = page.getByRole("navigation", { name: "Stages" });
+  await expect(stages.getByRole("button", { name: /Seismic inversion/ })).toHaveClass(/active/);
+  await expect(stages.getByRole("button", { name: /Seismic inversion/ })).toContainText("2/3");
+  await page.screenshot({ path: test.info().outputPath("visualization.png") });
+
+  // Back on the picking page from the menu: the run, and the window last shown.
+  await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();
+  await expect(windowTitle(page)).toHaveText("xmid 5.50 m");
+  await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
+});

@@ -1,8 +1,8 @@
 """The shots a window stacks, and every other shot of the line with why the window leaves it out:
 left out of every window, failed to preprocess, within the window, too near or too far from its
 middle, or left with too few receivers once its bad traces were left out. From the window's
-window.json (the records it stacks, as the run built it) and the run's manifest (its exclusions
-and distances)."""
+window.json (the records it stacks, as the run built it, and its own shot range where it holds
+one) and the run's manifest (its exclusions, and the line's shot range)."""
 
 import math
 from functools import lru_cache
@@ -98,7 +98,7 @@ def _shots(
     first_x_m: float,
     last_x_m: float,
 ) -> tuple[Shot, ...]:
-    near_m, farthest_m = shot_distances(manifest.processing.windowing)
+    near_m, farthest_m = shot_distances(manifest.processing.windowing, window)
     far_m = math.inf if farthest_m is None else farthest_m
     stacked = {name: index for index, name in enumerate(window.records)}
     width = len(window.receiver_indices)
@@ -212,7 +212,7 @@ def _sentences(
                 f"{len(window.receiver_indices)} receivers: their bad traces left out.",
             )
         )
-    near_m, far_m = shot_distances(manifest.processing.windowing)
+    near_m, far_m = shot_distances(manifest.processing.windowing, window)
     reasons = {
         "far": f"farther than {number(far_m, 4)} m" if far_m is not None else "too far",
         "near": f"within {number(near_m, 4)} m",

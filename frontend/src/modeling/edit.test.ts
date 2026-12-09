@@ -38,7 +38,8 @@ import {
   withQualityFactor,
 } from "./edit";
 import { baseDepthM, described, drawnCurve, drawnDomain, hasSoil, standingDepthM } from "./model";
-import type { Body, Drawing, Layer, Machine, Point, ShotDomain, Specfem2D } from "./model";
+import type { Machine } from "../api";
+import type { Body, Drawing, Layer, Point, ShotDomain, Specfem2D } from "./model";
 
 const values = {
   material: {

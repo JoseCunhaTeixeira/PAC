@@ -3,12 +3,11 @@
 // line made by a PAC job (RunPanel posts it: runUrl). Visualization's, where a made line's files
 // are read (lineUrls), a shot's waves watched by a PAC job (watchUrl).
 
-import { API, fetchJson, Refused } from "../api";
+import { API, fetchJson, type Machine, Refused } from "../api";
 import type {
   Check,
   Drawing,
   DrawingsAndStarts,
-  Machine,
   Preview,
   ShotDomain,
   Soils,
@@ -55,7 +54,7 @@ export const api = {
   checks: (drawing: string, edited: Drawing) => fetchJson<Check[]>(`${at(drawing)}/checks`, posted(edited)),
   domain: (drawing: string, edited: Drawing) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, posted(edited)),
   save: (drawing: string, edited: Drawing) => fetchJson<void>(`${at(drawing)}/save`, posted(edited)),
-  machine: () => fetchJson<Machine>(`${API}/modeling/machine`),
+  machine: () => fetchJson<Machine>(`${API}/machine`),
   soils: () => fetchJson<Soils>(`${API}/modeling/soils`),
   wavelet: (drawing: string, wavelet: Wavelet) =>
     fetchJson<WaveletPlot>(`${at(drawing)}/wavelet`, posted({ wavelet })),
@@ -67,30 +66,54 @@ export const api = {
     ),
 };
 
-/** What a refusal says, each field's error after where it is in the drawing: a region's at its
- * name, past its kind and its material's (the material's own, a bound between its fields, at
- * "material"); the drawing's own as it is. */
-export function said(error: unknown, regionNames: string[] = []): string[] {
-  if (!(error instanceof Refused)) return [error instanceof Error ? error.message : String(error)];
-  if (typeof error.detail === "string") return [error.detail];
+/** Where a refusal's reason holds: the request's path to it, past "body"; within a region, past
+ * its kind and its material's (the material's own, a bound between its fields, at "material");
+ * none for a refusal of no field. */
+export type Place = (string | number)[];
+
+/** One of the reasons the server refused a drawing for, at its place. */
+export interface Refusal {
+  place: Place;
+  reason: string;
+}
+
+/** What a failure says: a refusal's reasons, each at its place (a region's by its index); any
+ * other failure, its message at no place. */
+export function refusalsOf(error: unknown): Refusal[] {
+  if (!(error instanceof Refused)) return [{ place: [], reason: error instanceof Error ? error.message : String(error) }];
+  if (typeof error.detail === "string") return [{ place: [], reason: error.detail }];
   return error.detail.map(({ loc, msg }) => {
     const path = loc.slice(1); // past "body"
-    // Within a region: past its kind, and its material's (the material's own at "material").
     const within = path[4] !== "material" ? path.slice(4) : path.length > 6 ? path.slice(6) : ["material"];
-    const where =
-      path[0] === "shapes" && path[1] === "regions" && typeof path[2] === "number"
-        ? [regionNames[path[2]] ?? `region ${path[2] + 1}`, ...within]
-        : path;
-    const reason = msg.replace(/^Value error, /, "");
-    return where.length === 1 && where[0] === "shapes" ? reason : `${where.join(", ")}: ${reason}`;
+    const place = path[0] === "shapes" && path[1] === "regions" && typeof path[2] === "number" ? [...path.slice(0, 3), ...within] : path;
+    return { place, reason: msg.replace(/^Value error, /, "") };
   });
 }
 
-/** The refusals said (as `said` words them) at `place` or within it, the place dropped: at a
- * field "its reason", within it "where in it: its reason". */
-export function refusedAt(errors: string[], place: (string | number)[]): string[] {
-  const at = place.join(", ");
-  return errors
-    .filter((error) => error.startsWith(`${at}, `) || error.startsWith(`${at}: `))
-    .map((error) => error.slice(at.length + 2));
+/** A reason in words, after where it is: a region at its name (`regionNames`, by index); the
+ * drawing's own, and a reason at no place, bare. */
+export function worded({ place, reason }: Refusal, regionNames: string[] = []): string {
+  const where =
+    place[0] === "shapes" && place[1] === "regions" && typeof place[2] === "number"
+      ? [regionNames[place[2]] ?? `region ${place[2] + 1}`, ...place.slice(3)]
+      : place;
+  return where.length === 0 || (where.length === 1 && where[0] === "shapes") ? reason : `${where.join(", ")}: ${reason}`;
+}
+
+/** What a failure says, in words (see refusalsOf, worded). */
+export function said(error: unknown, regionNames: string[] = []): string[] {
+  return refusalsOf(error).map((refusal) => worded(refusal, regionNames));
+}
+
+/** The reasons at `place` or within it, their places from it on. */
+export function within(refusals: Refusal[], place: Place): Refusal[] {
+  return refusals
+    .filter((refusal) => place.every((part, i) => refusal.place[i] === part))
+    .map((refusal) => ({ ...refusal, place: refusal.place.slice(place.length) }));
+}
+
+/** The reasons at `place` or within it, in words: at it "its reason", within it "where in it:
+ * its reason". */
+export function refusedAt(refusals: Refusal[], place: Place): string[] {
+  return within(refusals, place).map((refusal) => worded(refusal));
 }

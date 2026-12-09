@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useCallback, useMemo, useState } from "react";
 import { API } from "./api";
+import { useAddress } from "./components/address";
 import { DispersionPanel } from "./components/viz/DispersionPanel";
+import { newestRun } from "./components/viz/format";
 import { InversionPanel } from "./components/viz/InversionPanel";
 import { MeasureProvider } from "./components/viz/Measure";
 import { neighbours, useArrowKeys } from "./components/viz/cells";
@@ -25,10 +26,8 @@ import type {
 } from "./components/viz/types";
 import { Empty, ErrorBox, Skeleton } from "./components/viz/ui";
 import { useJson } from "./components/viz/useJson";
-import { readStored, writeStored } from "./components/stored";
 import { EyeIcon } from "./components/icons";
 import { Page } from "./components/kit";
-import { xmidOf } from "./components/viz/format";
 import { lineExtent } from "./components/viz/line";
 import { vizPalette } from "./components/viz/palette";
 import { useTheme } from "./theme";
@@ -134,26 +133,11 @@ function LineLegend({
 }
 
 export default function VisualizationPage() {
-  const [params, setParams] = useSearchParams();
   // Opened from the menu (no address of its own): where it was, for this tab; kept as it goes.
-  useEffect(() => {
-    const here = params.toString();
-    if (here) {
-      writeStored(VIEW_KEY, here);
-      return;
-    }
-    const last = readStored<string>(VIEW_KEY);
-    if (last)
-      Promise.resolve().then(() =>
-        setParams(new URLSearchParams(last), { replace: true }),
-      );
-  }, [params, setParams]);
+  const [params, update] = useAddress(VIEW_KEY);
   const runs = useJson<ProfileRuns[]>(`${API}/quality/runs`);
   const profiles = runs.data ?? [];
-  const newest = profiles
-    .flatMap((one) => one.runs)
-    .filter((run) => run.started_at !== null)
-    .sort((a, b) => (b.started_at ?? "").localeCompare(a.started_at ?? ""))[0];
+  const newest = newestRun(profiles);
   const folder = params.get("run") ?? newest?.folder ?? RECORDS_ONLY;
   const profile =
     params.get("profile") ??
@@ -161,20 +145,6 @@ export default function VisualizationPage() {
       ?.profile ??
     profiles[0]?.profile ??
     "";
-
-  function update(changes: Record<string, string | null>) {
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        for (const [key, value] of Object.entries(changes)) {
-          if (value === null) next.delete(key);
-          else next.set(key, value);
-        }
-        return next;
-      },
-      { replace: true },
-    );
-  }
 
   // Bumped once the run is measured again: what reads its units' reports reads them again (its
   // card, its overview, the unit's card, a record's spectra), what was shown staying until the
@@ -212,12 +182,12 @@ export default function VisualizationPage() {
       : (run?.windows[0]?.key ?? null));
   const recordKey =
     params.get("rec") ?? (records && firstResult ? firstResult.key : null);
+  // The selected window's middle, as the run's card sends it with the window's key.
+  const xmidM = run?.windows.find((one) => one.key === windowKey)?.xmid_m ?? null;
   // The selected window's shots and the selected record's card; while the next loads, the
   // last one's, so that the page does not move.
   const sources = useJson<WindowSources>(
-    run && run.run_id !== null && windowKey && !records
-      ? `${API}/quality/sources/${at(folder)}/${xmidOf(windowKey)}`
-      : null,
+    xmidM !== null && !records ? `${API}/quality/sources/${at(folder)}/${xmidM}` : null,
   ).shown;
   const recordCard = useJson<RecordCard>(
     records && recordKey
@@ -279,6 +249,7 @@ export default function VisualizationPage() {
     <DispersionPanel
       folder={folder}
       selected={windowKey}
+      xmidM={xmidM}
       measured={measured}
       overview={overview.data}
       sources={sources}
@@ -288,6 +259,7 @@ export default function VisualizationPage() {
     <InversionPanel
       folder={folder}
       selected={windowKey}
+      xmidM={xmidM}
       measured={measured}
       done={done}
       overview={overview.data}
@@ -297,6 +269,7 @@ export default function VisualizationPage() {
     <PetroPanel
       folder={folder}
       selected={windowKey}
+      xmidM={xmidM}
       measured={measured}
       done={done}
       overview={overview.data}

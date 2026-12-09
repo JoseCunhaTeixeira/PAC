@@ -1,24 +1,39 @@
 import { expect, it } from "vitest";
 import { Refused } from "../api";
-import { refusedAt, said } from "./api";
+import { refusalsOf, refusedAt, said, within } from "./api";
 
-it("says a region's refusals at its name, its material's kind dropped, its own at material, and the drawing's bare", () => {
-  const refusal = new Refused(422, [
+const REFUSAL = new Refused(422, [
+  {
+    loc: ["body", "shapes", "regions", 1, "circle", "material", "elastic", "shear_velocity_m_per_s"],
+    msg: "Input should be greater than 0",
+  },
+  {
+    loc: ["body", "shapes", "regions", 1, "circle", "material", "elastic"],
+    msg: "Value error, compressional_velocity_m_per_s must be above shear_velocity_m_per_s * sqrt(2), got 140 and 100",
+  },
+  {
+    loc: ["body", "shapes", "regions", 0, "layer", "material", "soil", "coordination_number"],
+    msg: "Input should be greater than or equal to 1",
+  },
+  { loc: ["body", "shapes"], msg: "Value error, Soils take their velocities from the water table: draw one" },
+]);
+
+it("keeps a refusal's reasons at their places: a region's by its index, past its kind and its material's", () => {
+  expect(refusalsOf(REFUSAL)).toEqual([
+    { place: ["shapes", "regions", 1, "shear_velocity_m_per_s"], reason: "Input should be greater than 0" },
     {
-      loc: ["body", "shapes", "regions", 1, "circle", "material", "elastic", "shear_velocity_m_per_s"],
-      msg: "Input should be greater than 0",
+      place: ["shapes", "regions", 1, "material"],
+      reason: "compressional_velocity_m_per_s must be above shear_velocity_m_per_s * sqrt(2), got 140 and 100",
     },
-    {
-      loc: ["body", "shapes", "regions", 1, "circle", "material", "elastic"],
-      msg: "Value error, compressional_velocity_m_per_s must be above shear_velocity_m_per_s * sqrt(2), got 140 and 100",
-    },
-    {
-      loc: ["body", "shapes", "regions", 0, "layer", "material", "soil", "coordination_number"],
-      msg: "Input should be greater than or equal to 1",
-    },
-    { loc: ["body", "shapes"], msg: "Value error, Soils take their velocities from the water table: draw one" },
+    { place: ["shapes", "regions", 0, "coordination_number"], reason: "Input should be greater than or equal to 1" },
+    { place: ["shapes"], reason: "Soils take their velocities from the water table: draw one" },
   ]);
-  expect(said(refusal, ["ground", "lens"])).toEqual([
+  expect(refusalsOf(new Refused(404, "No drawing named a"))).toEqual([{ place: [], reason: "No drawing named a" }]);
+  expect(refusalsOf(new Error("Failed to fetch"))).toEqual([{ place: [], reason: "Failed to fetch" }]);
+});
+
+it("says a refusal's reasons after where they are: a region's at its name, the drawing's own bare", () => {
+  expect(said(REFUSAL, ["ground", "lens"])).toEqual([
     "lens, shear_velocity_m_per_s: Input should be greater than 0",
     "lens, material: compressional_velocity_m_per_s must be above shear_velocity_m_per_s * sqrt(2), got 140 and 100",
     "ground, coordination_number: Input should be greater than or equal to 1",
@@ -26,21 +41,29 @@ it("says a region's refusals at its name, its material's kind dropped, its own a
   ]);
 });
 
-it("finds the refusals said at a place, the place dropped", () => {
-  const errors = [
-    "line, specfem2d: par_file_entries: DT is written from the settings' time_step_s",
-    "line, specfem2d: par_file_entries: time_stepping_scheme is given twice",
-    "line, specfem2d, pml_element_count: Input should be greater than or equal to 1",
-    "lens, shear_velocity_m_per_s: Input should be greater than 0",
-  ];
-  expect(refusedAt(errors, ["line", "specfem2d", "pml_element_count"])).toEqual([
+it("finds the reasons at a place by its path: a region's by its index, whatever the regions are named", () => {
+  // Two regions of one name, the line's own name: each place its own reasons.
+  const refusals = refusalsOf(
+    new Refused(422, [
+      { loc: ["body", "shapes", "regions", 0, "layer", "material", "elastic", "density_kg_per_m3"], msg: "Input should be greater than 0" },
+      { loc: ["body", "shapes", "regions", 1, "body", "material", "elastic"], msg: "Value error, Vp must be above Vs * sqrt(2)" },
+      { loc: ["body", "line", "specfem2d"], msg: "Value error, par_file_entries: DT is written from the settings' time_step_s" },
+      { loc: ["body", "line", "specfem2d", "pml_element_count"], msg: "Input should be greater than or equal to 1" },
+      { loc: ["body", "line", "receivers", "depths_m", 10], msg: "Input should be greater than or equal to 0" },
+    ]),
+  );
+  expect(refusedAt(refusals, ["shapes", "regions", 0])).toEqual(["density_kg_per_m3: Input should be greater than 0"]);
+  expect(refusedAt(refusals, ["shapes", "regions", 1])).toEqual(["material: Vp must be above Vs * sqrt(2)"]);
+  expect(refusedAt(refusals, ["line", "specfem2d", "pml_element_count"])).toEqual([
     "Input should be greater than or equal to 1",
   ]);
-  expect(refusedAt(errors, ["line", "specfem2d"])).toEqual([
+  expect(refusedAt(refusals, ["line", "specfem2d"])).toEqual([
     "par_file_entries: DT is written from the settings' time_step_s",
-    "par_file_entries: time_stepping_scheme is given twice",
     "pml_element_count: Input should be greater than or equal to 1",
   ]);
-  expect(refusedAt(errors, ["lens"])).toEqual(["shear_velocity_m_per_s: Input should be greater than 0"]);
-  expect(refusedAt(errors, ["line", "source"])).toEqual([]);
+  expect(refusedAt(refusals, ["line", "source"])).toEqual([]);
+  // A row's reasons by its index: the 10th's, not the 1st's.
+  const depths = within(refusals, ["line", "receivers", "depths_m"]);
+  expect(refusedAt(depths, [1])).toEqual([]);
+  expect(refusedAt(depths, [10])).toEqual(["Input should be greater than or equal to 0"]);
 });

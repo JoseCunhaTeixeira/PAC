@@ -2,8 +2,10 @@
 a run, its dispersion images and picks, an inversion and its section. sigpipe's MASW layer
 computes; these tests check what PAC asks of it and what the pages read back."""
 
+import inspect
 import json
 import shutil
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -13,16 +15,22 @@ from urllib.parse import quote
 
 import h5py
 import numpy as np
+import obspy
 import pytest
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
+from masw.api import jobs
 from masw.api.main import app
 from masw.bookkeeping import locks
 from masw.bookkeeping.locks import run_lock
 from masw.bookkeeping.origin import hand_modes
-from masw.io.paths import processing_folder
+from masw.io.paths import RECORDS_DIR, processing_folder
 from masw.io.profiles import load_profile
+from masw.models.processing import ProcessingRequest
 from masw.presets import preset
+from masw.runners.computing import WindowError
 from sigpipe.algorithms.dispersion.picking.line import mode_curves
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, load_image
@@ -83,7 +91,7 @@ TWO_LAYERS = {
 def _wait(job: dict[str, Any]) -> dict[str, Any]:
     for _ in range(600):
         job = client.get(f"/jobs/{job['id']}").json()
-        if job["state"] != "running":
+        if job["state"] not in ("queued", "running"):
             return job
         time.sleep(0.5)
     raise AssertionError("the job did not end")
@@ -165,6 +173,49 @@ def test_a_records_gather_is_sigpipes_view_of_it(
     peaks = np.abs(gather["traces"]).max(axis=1)
     assert np.all(peaks == 1.0) if norm == "trace" else peaks.max() == 1.0
     assert client.get(f"/gather/{profile_name}/nope.dat").status_code == 404
+
+
+def test_a_record_that_does_not_read_is_answered_as_a_missing_one() -> None:
+    # A copy of the shots whose first record's header reads (as many traces as receivers) but
+    # whose traces make no record: its last one shorter than the others.
+    folder = RECORDS_DIR / "uneven"
+    shutil.copytree(RECORDS_DIR / "shots", folder)
+    try:
+        traces = obspy.read(folder / "1.mseed")
+        traces[-1].data = traces[-1].data[:-100]
+        traces.write(folder / "1.mseed", format="MSEED")
+
+        answers = [client.get(f"/{route}/uneven/1.mseed") for route in ("gather", "spectrum")]
+
+        assert [answer.status_code for answer in answers] == [404, 404]
+        assert (
+            answers[0]
+            .json()["detail"]
+            .startswith("Profile 'uneven': sigpipe cannot load record 1.mseed (")
+        )
+    finally:
+        shutil.rmtree(folder)
+
+
+def test_no_route_but_the_chats_runs_on_the_event_loop() -> None:
+    # FastAPI runs a plain def route in its threadpool and an async one on the event loop, where
+    # a file read or written holds every other request back: only the chat's await their model.
+    routes = [
+        *app.routes,
+        *(
+            route
+            for name, module in list(sys.modules.items())
+            if name.startswith("masw.api.routers.") and name != "masw.api.routers.agent"
+            for route in module.router.routes
+        ),
+    ]
+    on_the_loop = [
+        route.path
+        for route in routes
+        if isinstance(route, APIRoute) and inspect.iscoroutinefunction(route.endpoint)
+    ]
+
+    assert on_the_loop == []
 
 
 # A profile in a request is one of the profiles': a name reaching out of their folders, as
@@ -573,10 +624,16 @@ def test_a_run_another_program_writes_is_refused_saying_so(
         "max_velocity_m_per_s": 400,
         "mode": 2,
     }
+    job = {"folder": run, "positions_m": [2.5], "workers": 1}
+    sampling = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
+    seismic = job | {"modes": [0], "prior": TWO_LAYERS, "sampling": sampling}
+    petro = job | {"model_name": BUNDLED_MODEL}
     held, release = threading.Event(), threading.Event()
 
+    # The upgrade script holds a run whole (the one program that does), PAC's pages and jobs
+    # shared, beside each other.
     def writer() -> None:
-        with run_lock(processing_folder(run), "a script"):
+        with run_lock(processing_folder(run), "upgrade_runs.py"):
             held.set()
             release.wait(timeout=60)
 
@@ -585,15 +642,23 @@ def test_a_run_another_program_writes_is_refused_saying_so(
     assert held.wait(timeout=10)
     try:
         refused = client.post(f"/dispersion_images/{run}/8.5/pick/box", json=box)
+        jobs = [
+            _wait(client.post("/inversion/run", json=seismic).json()),
+            _wait(client.post("/petro_inversion/run", json=petro).json()),
+            _wait(client.post(f"/quality/measure/{run}").json()),
+        ]
     finally:
         release.set()
         thread.join(timeout=10)
 
-    # Nothing saved; the page told who writes the run.
+    # Nothing saved; the page and each job told who writes the run.
     assert refused.status_code == 409
-    assert "being written by a script" in refused.json()["detail"]
+    assert "being written by upgrade_runs.py" in refused.json()["detail"]
     picks = client.get(f"/dispersion_picks/{run}/8.5").json()
     assert 2 not in [one["mode"] for one in picks["curves"]]
+    for one in jobs:
+        assert one["state"] == "failed", one
+        assert "being written by upgrade_runs.py" in one["error"], one
 
 
 def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
@@ -753,15 +818,8 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     (error,) = job["errors"]
     assert error["xmid_m"] == 8.5 and "No curve of mode 0 in xmid_8.50" in error["message"]
     assert _inverted(folder, "inversion") == [True, True, False]
-    outcome = json.loads(
-        (processing_folder(folder) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
-    )
-    assert [(one["xmid_m"], one["status"]) for one in outcome] == [
-        (2.5, "success"),
-        (5.5, "success"),
-        (8.5, "failed"),
-    ]
-    assert all(one["duration_s"] > 0 for one in outcome[:2])
+    # Said by the job and the windows' files alone: no file of PAC's of its own beside them.
+    assert not list(processing_folder(folder).glob("seismic_inversion_*.json"))
     assert not list(processing_folder(folder).rglob(".partial"))
 
 
@@ -845,6 +903,10 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
 
     assert job["state"] == "succeeded" and job["errors"] == []
     assert _inverted(run, "petro") == [True, True, False]
+    # Its configuration kept, which measuring reads (the model it names); no outcome of PAC's.
+    assert [path.name for path in processing_folder(run).glob("petro_inversion_*.json")] == [
+        "petro_inversion_config.json"
+    ]
     # The soil grid, sigpipe's PetroGrid: a cell outside a column holds no soil, its name "";
     # with its soils' legend, as sigpipe colours it.
     answer = client.get(f"/petro_inversion/section/{run}").json()
@@ -960,13 +1022,34 @@ def test_something_that_is_no_zip_is_refused_as_such(imported_models: Path) -> N
     assert not any(imported_models.glob("*"))
 
 
-def test_a_petrophysical_inversion_with_an_unknown_model_fails_naming_the_models(run: str) -> None:
-    config = {"folder": run, "positions_m": [2.5], "model_name": "nope", "workers": 1}
+def test_the_jobs_on_a_run_are_refused_at_once_where_there_is_no_run(run: str) -> None:
+    sampling = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
 
-    job = _wait(client.post("/petro_inversion/run", json=config).json())
+    def inverted(
+        folder: str, positions_m: list[float], model_name: str = BUNDLED_MODEL
+    ) -> tuple[Response, Response]:
+        """The answers of the two inversions of run `folder`'s windows at `positions_m`."""
+        seismic = {"modes": [0], "prior": TWO_LAYERS, "sampling": sampling}
+        job = {"folder": folder, "positions_m": positions_m, "workers": 1}
+        return (
+            client.post("/inversion/run", json=job | seismic),
+            client.post("/petro_inversion/run", json=job | {"model_name": model_name}),
+        )
 
-    assert job["state"] == "failed"
-    assert "Unknown Silex model 'nope'" in job["error"] and BUNDLED_MODEL in job["error"]
+    # No such folder, the processing folder itself, a profile's folder: no run, said at once.
+    for folder in ("nope", "", "shots"):
+        answers = (*inverted(folder, [2.5]), client.post(f"/quality/measure/{folder}"))
+        assert [one.status_code for one in answers] == [404, 404, 404], folder
+    assert not (processing_folder("") / ".run.lock").exists()
+    assert not (processing_folder("shots") / ".run.lock").exists()
+    # A position that is none of the run's windows; a Silex model that is not listed.
+    seismic, petro = inverted(run, [2.5, 4.0])
+    assert seismic.status_code == petro.status_code == 422
+    assert "no window at 4 m" in seismic.json()["detail"]
+    petro = inverted(run, [2.5], "nope")[1]
+    assert petro.status_code == 422
+    assert "Unknown Silex model 'nope'" in petro.json()["detail"]
+    assert BUNDLED_MODEL in petro.json()["detail"]
 
 
 # Stopping: at once, what finished kept, nothing half-written (sigpipe.running.stopping).
@@ -1021,6 +1104,50 @@ def test_a_job_stopped_before_it_starts_never_runs() -> None:
     assert client.post("/jobs/nope/stop").status_code == 404
 
 
+def test_a_job_behind_another_is_queued_and_timed_from_its_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = threading.Event()
+    computed: list[str] = []
+
+    def held_first(request: ProcessingRequest, *_: object) -> tuple[str, list[WindowError]]:
+        computed.append(request.profile)
+        if len(computed) == 1:
+            assert release.wait(10)
+        return f"{request.profile}/{len(computed)}", []
+
+    monkeypatch.setattr(jobs, "run_compute", held_first)
+    request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
+    first = client.post("/run", json=request).json()
+    queued = client.post("/run", json=request).json()
+
+    started = _once(lambda one: one["state"] != "queued", first)
+    waiting = client.get(f"/jobs/{queued['id']}").json()
+    time.sleep(0.5)  # its wait, which is not its time
+    release.set()
+    ended = _wait(queued)
+
+    assert started["state"] == "running"
+    assert (waiting["state"], waiting["elapsed_s"]) == ("queued", None)
+    assert ended["state"] == "succeeded" and ended["elapsed_s"] < 0.5
+    assert _wait(first)["elapsed_s"] >= 0.5
+
+
+def test_ended_jobs_are_kept_to_a_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(jobs, "ENDED_JOB_COUNT", 2)
+    manager = jobs.JobManager()
+
+    # Measurings of no run: each fails at once.
+    submitted = [manager.submit_measuring("nope") for _ in range(3)]
+    deadline = time.monotonic() + 10
+    while any(job.state != "failed" for job in submitted):
+        assert time.monotonic() < deadline, submitted
+        time.sleep(0.05)
+
+    assert [job.id for job in manager.jobs()] == [job.id for job in submitted[1:]]
+    assert manager.get(submitted[0].id) is None
+
+
 def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
     box = {
         "min_frequency_hz": 10,
@@ -1052,7 +1179,4 @@ def test_a_stopped_inversion_leaves_its_windows_as_they_were(run: str) -> None:
     assert job["state"] == "stopped" and job["elapsed_s"] < 60
     assert sorted(path.name for path in window.iterdir()) == files  # no staging, nothing new
     assert before.read_text(encoding="utf-8") == "an earlier inversion's error\n"
-    outcome = json.loads(
-        (processing_folder(run) / "seismic_inversion_outcome.json").read_text(encoding="utf-8")
-    )
-    assert outcome == []
+    assert job["completed"] == 0 and job["errors"] == []

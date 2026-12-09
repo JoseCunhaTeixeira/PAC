@@ -20,8 +20,6 @@ import "./viz.css";
 // limits.
 
 const MARK_ICONS: Record<Mark, string> = { pass: "✓", warn: "!", fail: "✕", info: "i" };
-// A setting's parameters apart, as the run card's tiles say them: a line each.
-export const SEP = " · ";
 
 export function StatusBadge({ status }: { status: Status }) {
   return <span className={`viz-badge ${status}`}>{STATUS_LABELS[status]}</span>;
@@ -73,14 +71,11 @@ export function SettingsList({ settings }: { settings: Setting[] }) {
           <dd>
             <b>{setting.value}</b>
             {setting.origin && <OriginTag origin={setting.origin} />}
-            {setting.detail
-              .split(SEP)
-              .filter(Boolean)
-              .map((line) => (
-                <span key={line} className="viz-why">
-                  {line}
-                </span>
-              ))}
+            {setting.details.map((line) => (
+              <span key={line} className="viz-why">
+                {line}
+              </span>
+            ))}
             {setting.why && <span className="viz-why">{capitalized(setting.why)}.</span>}
           </dd>
         </div>

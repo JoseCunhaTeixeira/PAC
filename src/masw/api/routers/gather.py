@@ -19,13 +19,20 @@ router = APIRouter(tags=["gather"])
 def _record(folder: str, file: str) -> tuple[Record, Stream]:
     """Record `file` of profile `folder` (a field or synthetic profile: masw.io.profiles), read
     as the line reads it: a 404 where the profile (any name no profile has) or the record is not
-    there."""
+    there, or the record does not read (its header read with the profile's, its traces of
+    unequal lengths, say), said as sigpipe says a header that does not."""
     try:
         path, profile = load_profile(folder)
         record = profile.record(file)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return record, read_record(path, profile, record)
+    try:
+        return record, read_record(path, profile, record)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Profile '{folder}': sigpipe cannot load record {file} ({exc}).",
+        ) from exc
 
 
 @router.get("/gather/{folder}/{file}")

@@ -4,12 +4,12 @@
 // files). What is shown lives in the address (line, view, shot, the model's property), so a reload
 // or a link shows it again; opened from the menu, it shows what it showed last in the tab.
 
-import { type ReactNode, useEffect } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { API, type ListedProfile } from "../api";
+import { useAddress } from "../components/address";
 import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, WavesIcon } from "../components/icons";
 import { Page, SelectField } from "../components/kit";
-import { readStored, writeStored } from "../components/stored";
 import { RecordsOnly } from "../components/viz/RecordsPanel";
 import { Empty, ErrorBox, Skeleton } from "../components/viz/ui";
 import { useJson } from "../components/viz/useJson";
@@ -32,29 +32,8 @@ const VIEWS: { view: View; label: string; icon: ReactNode }[] = [
 const PLACE_KEY = "pac.modeling.visualization.place";
 
 export default function ModelingVisualizationPage() {
-  const [params, setParams] = useSearchParams();
   // Opened from the menu (no address of its own): where it was, for this tab; kept as it goes.
-  useEffect(() => {
-    const here = params.toString();
-    if (here) {
-      writeStored(PLACE_KEY, here);
-      return;
-    }
-    const last = readStored<string>(PLACE_KEY);
-    if (last) Promise.resolve().then(() => setParams(new URLSearchParams(last), { replace: true }));
-  }, [params, setParams]);
-  const update = (changes: Record<string, string | null>) =>
-    setParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        for (const [key, value] of Object.entries(changes)) {
-          if (value === null) next.delete(key);
-          else next.set(key, value);
-        }
-        return next;
-      },
-      { replace: true },
-    );
+  const [params, update] = useAddress(PLACE_KEY);
 
   // The made lines: the synthetic profiles.
   const profiles = useJson<ListedProfile[]>(`${API}/profiles`);

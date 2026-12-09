@@ -8,10 +8,10 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from masw.api.checks import check_run
 from masw.api.jobs import Job, job_manager
 from masw.io.paths import FileUnreadable
 from masw.io.quality import dispersion, figures, inversion, petro, records, runs, sources
-from masw.io.quality.files import folder_path
 from masw.io.quality.inversion import FigureName, InversionCard
 from masw.io.quality.petro import PetroCard
 from masw.io.quality.records import RecordCard, RecordGather
@@ -55,7 +55,7 @@ def get_run(folder: str) -> RunCard:
 def measure_run(folder: str) -> Job:
     """The run measured again (a run saved before its units' reports), each unit's report saved
     beside it: a job."""
-    _found(lambda: folder_path(folder))
+    check_run(folder)
     return job_manager.submit_measuring(folder)
 
 

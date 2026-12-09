@@ -332,7 +332,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   // The made line a synthetic profile, opened on the Active page: Processing's, the profile
   // marked synthetic in its picker.
   await page.getByRole("link", { name: "Open on the Active page" }).click();
-  await expect(page).toHaveURL(/\/active$/);
+  await expect(page).toHaveURL(/\/active\?profile=e2e$/);
   await expect(page.getByRole("group", { name: "App" }).getByRole("button", { name: "Processing" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -426,7 +426,7 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   page,
 }) => {
   // This machine's SPECFEM2D a CUDA build (the stand-in's record says a CPU one).
-  await page.route("**/modeling/machine", async (route) => {
+  await page.route("**/machine", async (route) => {
     const machine = await (await route.fetch()).json();
     await route.fulfill({ json: { ...machine, specfem2d: { ...machine.specfem2d, cuda: true } } });
   });
@@ -464,7 +464,7 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
 });
 
 test("SPECFEM2D not found: what sigpipe says, the line not made", async ({ page }) => {
-  await page.route("**/modeling/machine", async (route) => {
+  await page.route("**/machine", async (route) => {
     const machine = await (await route.fetch()).json();
     await route.fulfill({ json: { ...machine, specfem2d: null, specfem2d_check: "SPECFEM2D is not found: install it with sigpipe's command." } });
   });

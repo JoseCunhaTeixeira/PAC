@@ -3,6 +3,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, NonNegativeInt
 
+from masw.api.checks import check_run
 from masw.api.jobs import Job, job_manager
 from masw.io import inversion as io
 from masw.models.inversion import InversionRunConfig
@@ -40,7 +41,7 @@ NOT_DRAWN = {
 
 @router.get("/inversion/defaults")
 def get_inversion_defaults() -> InversionDefaultsOut:
-    """The inversion form's starting values: sigpipe's, as PACo's agent gets them."""
+    """The inversion form's starting values: sigpipe's."""
     return InversionDefaultsOut(
         free_layers=FreeLayers(),
         fixed_layers=FixedLayers(),
@@ -52,6 +53,7 @@ def get_inversion_defaults() -> InversionDefaultsOut:
 
 @router.post("/inversion/run", status_code=202)
 def start_inversion(config: InversionRunConfig) -> Job:
+    check_run(config.folder, config.positions_m)
     return job_manager.submit_inversion(config)
 
 

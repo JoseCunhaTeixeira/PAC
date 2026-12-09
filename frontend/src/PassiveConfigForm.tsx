@@ -63,7 +63,6 @@ function Form({
   const kept = `pac.form.passive.${profile}`;
   const [running, setRunning] = useState(false);
   const nyquist = (acquisition.sampling_frequencies_hz[0] ?? 0) / 2;
-  const cpuCount = navigator.hardwareConcurrency || 1;
 
   // A stage is a step of sigpipe's now, its kind in place of a method: an earlier session's
   // values are not kept (each key's last @).
@@ -115,10 +114,6 @@ function Form({
   const [workers, setWorkers] = useStoredState(`${kept}.workers@2`, 1);
   const [windowCount, setWindowCount] = useState(0);
 
-  // At most one worker a window.
-  const maxWorkers = windowCount > 0 ? Math.min(cpuCount, windowCount) : cpuCount;
-  // Fewer windows than workers: as many workers, for good (more windows later do not raise them).
-  if (workers > maxWorkers) setWorkers(maxWorkers);
   const config = {
     profile,
     processing: processingOf(
@@ -348,11 +343,8 @@ function Form({
             <span>
               <b>{windowCount}</b> windows to compute
             </span>
-            <WorkersField
-              workers={workers}
-              setWorkers={setWorkers}
-              maxWorkers={maxWorkers}
-            />
+            {/* A worker a window at most. */}
+            <WorkersField workers={workers} setWorkers={setWorkers} most={windowCount || undefined} />
           </>
         }
         after={(job) => <NextSteps job={job} />}

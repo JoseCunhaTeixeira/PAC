@@ -19,7 +19,8 @@ type PartState = Literal["pass", "note", "fail", "none", "hand"]
 # A sentence's badge: within the limits, a warning, a failure, or what was done, unjudged.
 type Mark = Literal["pass", "warn", "fail", "info"]
 # Who set a setting: the user (PAC's form, or their request), or the preset's default.
-type SetBy = Literal["you", "default"]
+# Who set a setting: the user, PACo's workflow (in a run it made), or the preset.
+type SetBy = Literal["you", "workflow", "default"]
 
 DASH = "\u2013"  # an en dash, between a range's ends
 RANK: dict[Status, int] = {"none": 0, "pass": 1, "note": 2, "fail": 3}
@@ -54,7 +55,7 @@ class Setting(BaseModel):
     key: str
     label: str
     value: str  # what to read first: "6 m"
-    detail: str = ""  # what goes with it: "5 receivers"
+    details: tuple[str, ...] = ()  # its other parameters, a line each: "every 3 receivers"
     why: str
     origin: SetBy | None  # None: no one to name (nothing made yet, or what a run left out)
 

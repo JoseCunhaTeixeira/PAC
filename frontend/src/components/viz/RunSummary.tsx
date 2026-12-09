@@ -2,7 +2,7 @@ import { runDate } from "./format";
 import { FolderIcon } from "../icons";
 import { MeasureCallout } from "./Measure";
 import type { RunCard, Setting } from "./types";
-import { OriginTag, SEP } from "./ui";
+import { OriginTag } from "./ui";
 
 // A run at a glance, for someone who does not know how it was made: its settings in a strip, in
 // the order its records went through them, each with who set it; its units saved without their
@@ -13,14 +13,11 @@ function Tile({ setting }: { setting: Setting }) {
     <div className="viz-tile">
       <div className="viz-tile-label">{setting.label}</div>
       <div className="viz-tile-value">{setting.value}</div>
-      {setting.detail
-        .split(SEP)
-        .filter(Boolean)
-        .map((line) => (
-          <div key={line} className="viz-tile-sub">
-            {line}
-          </div>
-        ))}
+      {setting.details.map((line) => (
+        <div key={line} className="viz-tile-sub">
+          {line}
+        </div>
+      ))}
       {setting.origin && <OriginTag origin={setting.origin} />}
     </div>
   );
@@ -49,13 +46,10 @@ export function RunSummary({ card }: { card: RunCard }) {
           <FolderIcon size={17} />
         </span>
         <strong>{card.profile}</strong>
-        {card.mode && (
-          <span className="viz-chip" data-tip={"Processing mode"}>
-            {card.mode}
-          </span>
-        )}
-        {card.started_at && <span className="viz-chip">{runDate(card.started_at)}</span>}
-        {card.run_id === null && <span className="viz-chip">older layout: no run.json</span>}
+        <span className="viz-chip" data-tip={"Processing mode"}>
+          {card.mode}
+        </span>
+        <span className="viz-chip">{runDate(card.started_at)}</span>
       </div>
       {(card.unmeasured > 0 || card.unsaved.length > 0) && (
         <MeasureCallout>

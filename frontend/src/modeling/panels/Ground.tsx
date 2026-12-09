@@ -16,7 +16,8 @@ import {
   Toggle,
 } from "../../components/kit";
 import { bound, type Bounds } from "../../components/numbers";
-import { refusedAt } from "../api";
+import { COORDINATION_NUMBER_TIP } from "../../components/viz/format";
+import { refusedAt, type Refusal, within } from "../api";
 import { shearVelocityColor } from "../colors";
 import {
   editCurve,
@@ -70,7 +71,7 @@ interface Props {
   drawing: Drawing;
   preview: Preview | null;
   selection: Selection;
-  errors: string[];
+  refusals: Refusal[];
   /** Each soil type's properties, the server's; null until they come. */
   soils: Soils | null;
   onSelect(selection: Selection): void;
@@ -79,7 +80,7 @@ interface Props {
   onTool(tool: Tool): void;
 }
 
-export function GroundPanel({ drawing, preview, selection, errors, soils, onSelect, onEdit, onTool }: Props) {
+export function GroundPanel({ drawing, preview, selection, refusals, soils, onSelect, onEdit, onTool }: Props) {
   const regions = drawing.shapes.regions;
   const [lowMPerS, highMPerS] = [
     preview?.grid.min_shear_velocity_m_per_s ?? null,
@@ -146,7 +147,7 @@ export function GroundPanel({ drawing, preview, selection, errors, soils, onSele
         <RegionFields
           key={chosen}
           region={regions[chosen]}
-          errors={refusedAt(errors, [regions[chosen].name])}
+          refusals={within(refusals, ["shapes", "regions", chosen])}
           soils={soils}
           point={selection?.kind === "region" ? selection.point : undefined}
           onChange={(changes) => onEdit(editRegion(drawing, chosen, changes))}
@@ -159,13 +160,13 @@ export function GroundPanel({ drawing, preview, selection, errors, soils, onSele
       ) : (
         <FrameFields drawing={drawing} onEdit={onEdit} />
       )}
-      <CurveFields name="surface" drawing={drawing} selection={selection} errors={errors} onEdit={onEdit} onTool={onTool} />
+      <CurveFields name="surface" drawing={drawing} selection={selection} refusals={refusals} onEdit={onEdit} onTool={onTool} />
       {(hasSoil(drawing.shapes) || drawing.shapes.water_table !== null) && (
         <CurveFields
           name="water_table"
           drawing={drawing}
           selection={selection}
-          errors={errors}
+          refusals={refusals}
           onEdit={onEdit}
           onTool={onTool}
         />
@@ -181,7 +182,7 @@ export function GroundPanel({ drawing, preview, selection, errors, soils, onSele
           takenOnLeave
           title="Made by SPECFEM2D's standard linear solids at 10 Hz. Empty: an elastic line, no Q in the runs nor in the line's truth."
           value={drawing.line.quality_factor ?? Number.NaN}
-          error={refusedAt(errors, ["line", "quality_factor"])[0]}
+          error={refusedAt(refusals, ["line", "quality_factor"])[0]}
           onChange={(qualityFactor) => onEdit(withQualityFactor(drawing, bound(qualityFactor)))}
         />
       </Group>
@@ -195,22 +196,24 @@ export function GroundPanel({ drawing, preview, selection, errors, soils, onSele
 }
 
 /** The selected region: its name and smoothness, its material, what the server refused of it
- * (`errors`: as api.said words them, its name dropped), its shape, and its removal. */
+ * (`refusals`: its own, their places within it), its shape, and its removal. */
 function RegionFields(props: {
   region: Region;
-  errors: string[];
+  refusals: Refusal[];
   soils: Soils | null;
   point: number | undefined;
   onChange(changes: Partial<Region>): void;
   onRemovePoint(point: number): void;
   onRemove(): void;
 }) {
-  const { region, errors, soils, onChange } = props;
+  const { region, refusals, soils, onChange } = props;
   // Its refusals listed under its fields: those an elastic material's fields show left out.
-  const listed =
+  const listed = refusedAt(
     region.material.kind === "elastic"
-      ? errors.filter((error) => !ELASTIC_PLACES.some((place) => refusedAt([error], [place]).length > 0))
-      : errors;
+      ? refusals.filter((refusal) => !ELASTIC_PLACES.includes(String(refusal.place[0])))
+      : refusals,
+    [],
+  );
   // The material of each kind last given while the region is selected, back when chosen again.
   const [given, setGiven] = useState<Partial<Record<Material["kind"], Material>>>({});
   const choose = (kind: Material["kind"]) => {
@@ -234,7 +237,7 @@ function RegionFields(props: {
       {region.material.kind === "elastic" ? (
         <ElasticFields
           material={region.material}
-          errors={errors}
+          refusals={refusals}
           onChoose={choose}
           onChange={(material) => onChange({ material })}
         />
@@ -273,20 +276,20 @@ function Kind({ kind, onChoose }: { kind: Material["kind"]; onChoose(kind: Mater
   );
 }
 
-// Where an elastic material's refusals are said (as said words them, its region dropped): at each
-// of its fields, and at the material itself, the bound sigpipe sets between them (Vp above Vs·√2).
+// Where an elastic material's refusals are, within its region: at each of its fields, and at the
+// material itself, the bound sigpipe sets between them (Vp above Vs·√2).
 const ELASTIC_PLACES = ["shear_velocity_m_per_s", "compressional_velocity_m_per_s", "density_kg_per_m3", "material"];
 
 /** An elastic material's velocities and density, the server's refusal of each under it (the
  * material's own, its bound between Vs and Vp, under Vp), and their ratios. */
 function ElasticFields({
   material,
-  errors,
+  refusals,
   onChoose,
   onChange,
 }: {
   material: Elastic;
-  errors: string[];
+  refusals: Refusal[];
   onChoose(kind: Material["kind"]): void;
   onChange(material: Elastic): void;
 }) {
@@ -294,7 +297,7 @@ function ElasticFields({
   const poisson = (ratio * ratio - 2) / (2 * (ratio * ratio - 1));
   const set = (key: "shear_velocity_m_per_s" | "compressional_velocity_m_per_s" | "density_kg_per_m3") => (value: number) =>
     onChange({ ...material, [key]: value });
-  const refused = (place: string) => refusedAt(errors, [place])[0];
+  const refused = (place: string) => refusedAt(refusals, [place])[0];
   return (
     <Group
       title="Material"
@@ -382,7 +385,7 @@ function SoilFields({
           whole
           min={1}
           takenOnLeave
-          title="Its grains' coordination number: the contacts each grain has with its neighbours"
+          title={COORDINATION_NUMBER_TIP}
           value={material.coordination_number}
           onChange={(number) => onChange({ ...material, coordination_number: number })}
         />
@@ -601,14 +604,14 @@ function CurveFields(props: {
   name: CurveName;
   drawing: Drawing;
   selection: Selection;
-  errors: string[];
+  refusals: Refusal[];
   onEdit(next: Drawing): void;
   onTool(tool: Tool): void;
 }) {
-  const { name, drawing, selection, errors, onEdit, onTool } = props;
+  const { name, drawing, selection, refusals, onEdit, onTool } = props;
   const { title, note, none, draw, what } = CURVES[name];
   const curve = drawing.shapes[name];
-  const refused = refusedAt(errors, ["shapes", name]);
+  const refused = refusedAt(refusals, ["shapes", name]);
   return (
     <Group title={title} note={note}>
       {curve === null ? (

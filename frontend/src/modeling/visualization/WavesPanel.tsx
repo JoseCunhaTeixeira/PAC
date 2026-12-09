@@ -4,7 +4,7 @@
 // PAC job, Watch's), then played with no run; watched again only on Watch.
 
 import { useEffect, useRef, useState } from "react";
-import { API } from "../../api";
+import { API, type Machine } from "../../api";
 import { waves } from "../../components/colormaps";
 import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../components/icons";
 import { runningJob } from "../../components/jobs";
@@ -16,7 +16,7 @@ import { Empty, ErrorBox, Skeleton } from "../../components/viz/ui";
 import { useJson } from "../../components/viz/useJson";
 import { lineUrls, watchUrl } from "../api";
 import type { LineModel, WavefieldAxes, WavefieldFrame } from "../madeLine";
-import { type Machine, standingDepthM } from "../model";
+import { standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeText, usePanned, useSectionView } from "../sectionView";
 import { type Component, type Frame, frameOf, frameToFetch, FRAMES_PER_S, paint, playedAfter, SPEEDS } from "../waves";
@@ -45,7 +45,7 @@ export function WavesPanel({
   // Counted once a watch has ended: the shots watched read again, their waves played afresh.
   const [watches, setWatches] = useState(0);
   const watched = useJson<string[]>(lineUrls.watched(line), watches);
-  const machine = useJson<Machine>(`${API}/modeling/machine`);
+  const machine = useJson<Machine>(`${API}/machine`);
   // While a watch runs (RunPanel's, this page's or another's), the shot it watches: its job's
   // target, <line>/<shot>.
   const [running, setRunning] = useState(false);

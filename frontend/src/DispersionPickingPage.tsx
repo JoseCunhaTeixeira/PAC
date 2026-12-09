@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { API, fetchJson } from "./api";
+import { PROCESSING_PLACE, useAddress } from "./components/address";
 import {
   DispersionImageCanvas,
   type DispersionImage,
-  type Origin,
   type WindowPicks,
 } from "./components/DispersionImageCanvas";
 import { PICK_TOOLS } from "./components/dragTools";
@@ -32,7 +32,17 @@ import {
 import type { DragTool } from "./components/plotBox";
 import { RunSelect } from "./components/RunSelect";
 import { PickedSection } from "./components/viz/PickedSection";
-import { useRunFromAddress } from "./components/runAddress";
+import {
+  answered,
+  digits,
+  type Lasso,
+  type LoadedWindow,
+  nextMode,
+  pickingCell,
+  type PositionPicks,
+  sameWindow,
+  type WindowAt,
+} from "./components/picking";
 import {
   PositionRail,
   RailLegend,
@@ -40,9 +50,9 @@ import {
   type RailTone,
 } from "./components/PositionRail";
 import { useStoredState } from "./components/stored";
-import { judged, railItems, useReceivers, useStageStates, xmidKey } from "./components/railStates";
-import { num } from "./components/viz/format";
-import type { PartState } from "./components/viz/types";
+import { railItems, useReceivers, useStageStates, xmidKey } from "./components/railStates";
+import { useArrowKeys } from "./components/viz/cells";
+import { useJson } from "./components/viz/useJson";
 import { modeName, WAVE_TYPE, type ModeCount } from "./components/modes";
 
 // The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
@@ -61,47 +71,75 @@ const CURVE_TONES: [RailTone, string][] = [
 ];
 // How a curve was picked, its badge.
 const PICKED = { auto: "Automatic", hand: "By hand" } as const;
-// The line of the hover naming the modes picked, which the page says as the picks are now.
-const MODES_LINE = /^\d+ modes? picked: /;
+// None yet: the same list from one render to the next.
+const NONE: never[] = [];
 
-// The mode the lasso picks, as typed: its number's digits alone.
-function digits(raw: string): string {
-  return raw.replace(/\D/g, "").slice(0, 2);
-}
-
-// The lowest mode the window has no curve of: the lasso's next, after a deletion too.
-function nextMode(curves: { mode: number }[]): string {
-  const taken = new Set(curves.map((curve) => curve.mode));
-  let mode = 0;
-  while (taken.has(mode)) mode += 1;
-  return String(mode);
-}
-
-// A position's picks, and who made them: PACo's picker, automatically, or a person, by hand.
-interface PositionPicks {
-  xmid_m: number;
-  modes: number[];
-  picked_by?: Origin | null;
-}
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export default function DispersionPickingPage() {
-  // The run and the position, kept when the page is left.
-  const [folder, setFolder] = useStoredState("pac.picking.folder", "");
+  // The run and the window: the address's, shared with the inversion pages.
+  const [params, update] = useAddress(PROCESSING_PLACE);
+  const folder = params.get("run") ?? "";
+  const asked = params.get("xmid");
+  const xmidM = asked === null || !Number.isFinite(Number(asked)) ? null : Number(asked);
+  // The window asked: the card shows it once its image and picks are in.
+  const at: WindowAt | null = folder !== "" && xmidM !== null ? { folder, xmidM } : null;
+  // The window is the run's own: another run clears it.
+  const chooseRun = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
+  const chooseWindow = (next: number) => update({ xmid: String(next) });
 
-  const [xmidsM, setXmidsM] = useState<number[]>([]);
-  const [xmidM, setXmidM] = useStoredState<number | null>(
-    "pac.picking.xmid",
-    null,
-  );
+  // The run's windows, modes and picks by position, read again after every pick and deletion;
+  // each its run's own (another run's late answer is none).
+  const [pickCount, setPickCount] = useState(0);
+  const run = folder ? encodeURIComponent(folder) : null;
+  const xmids = useJson<number[]>(run && `${API}/xmids/${run}`);
+  const modes = useJson<ModeCount[]>(run && `${API}/dispersion_image_modes/${run}`, pickCount);
+  const positions = useJson<PositionPicks[]>(run && `${API}/dispersion_picks_by_position/${run}`, pickCount);
+  const xmidsM = xmids.data ?? NONE;
+  const modeCounts = modes.data ?? NONE;
+  const positionPicks = positions.data ?? NONE;
 
-  const [image, setImage] = useState<DispersionImage | null>(null);
-  // The window's picks, drawn on its image.
-  const [windowPicks, setWindowPicks] = useState<WindowPicks | null>(null);
-  const [pendingPolygon, setPendingPolygon] = useState<
-    [number, number][] | null
-  >(null);
-  // The lasso's mode, as typed (a number, 0 the fundamental mode); none while its field is empty.
+  // The window's image and its picks, loaded together with the window they are of. While the
+  // next window's load, the last one stays, dimmed, titled by its own position, nothing done on
+  // it; a load that fails, said for its window.
+  const [loaded, setLoaded] = useState<LoadedWindow | null>(null);
+  const [failedLoad, setFailedLoad] = useState<{ at: WindowAt; message: string } | null>(null);
+  useEffect(() => {
+    if (folder === "" || xmidM === null) return;
+    let cancelled = false;
+    const path = `${encodeURIComponent(folder)}/${xmidM}`;
+    Promise.all([
+      fetchJson<DispersionImage>(`${API}/dispersion_images/${path}`),
+      fetchJson<WindowPicks>(`${API}/dispersion_picks/${path}`),
+    ]).then(
+      ([image, picks]) => {
+        if (!cancelled) setLoaded({ folder, xmidM, image, picks });
+      },
+      (err) => {
+        if (!cancelled) setFailedLoad({ at: { folder, xmidM }, message: messageOf(err) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [folder, xmidM]);
+  // The run's own window, the one asked or the last one while it loads.
+  const shown = loaded !== null && loaded.folder === folder ? loaded : null;
+  const current = shown !== null && sameWindow(shown, at);
+  const loadError = failedLoad !== null && sameWindow(failedLoad.at, at) ? failedLoad.message : null;
+
+  // The lasso, drawn on the window shown: dropped once another is asked.
+  const [lasso, setLasso] = useState<Lasso | null>(null);
+  if (lasso !== null && !sameWindow(lasso, at)) setLasso(null);
+  const pendingPolygon = lasso?.polygon ?? null;
+  // The lasso's mode, as typed (a number, 0 the fundamental mode); none while its field is
+  // empty: the window's next free mode once its picks come or change.
   const [modeText, setModeText] = useState("0");
+  const [modeOf, setModeOf] = useState<WindowPicks | null>(null);
+  if (shown !== null && shown.picks !== modeOf) {
+    setModeOf(shown.picks);
+    setModeText(nextMode(shown.picks.curves));
+  }
   const mode = modeText === "" ? null : Number(modeText);
   // What a drag on the image does, the lasso first (picking is the page's work); the zoom
   // itself stays from one position to the next.
@@ -110,13 +148,10 @@ export default function DispersionPickingPage() {
     "lasso",
   );
 
-  const [modeCounts, setModeCounts] = useState<ModeCount[]>([]);
   const [pseudoMode, setPseudoMode] = useStoredState<
     "frequency" | "wavelength"
   >("pac.picking.axis", "frequency");
-  const [positionPicks, setPositionPicks] = useState<PositionPicks[]>([]);
   // Each window's checks, as Visualization shows them; again after every pick and deletion.
-  const [pickCount, setPickCount] = useState(0);
   const { states, loading: statesLoading, parts } = useStageStates(
     folder,
     "dispersion",
@@ -125,102 +160,39 @@ export default function DispersionPickingPage() {
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
 
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const error = actionError ?? xmids.error ?? modes.error ?? positions.error;
   // The window's mode 0 being picked automatically.
   const [autoPicking, setAutoPicking] = useState(false);
   // The positions ("run|xmid") where the automatic picking found no curve, until one is picked.
   const [autoFailed, setAutoFailed] = useState<ReadonlySet<string>>(new Set());
-  const failedHere = xmidM !== null && autoFailed.has(`${folder}|${xmidM}`);
-  function pickedAt(at: string) {
+  const failedHere = current && autoFailed.has(`${folder}|${xmidM}`);
+  function pickedAt(here: WindowAt) {
     setAutoFailed((failed) => {
       const next = new Set(failed);
-      next.delete(at);
+      next.delete(`${here.folder}|${here.xmidM}`);
       return next;
     });
   }
-  // Starts true so the first render after picking a folder shows "Loading…"
-  // instead of flashing "No positions found" before the effect below runs.
-  const [loadingXmids, setLoadingXmids] = useState(true);
 
-  const refreshModes = useCallback(
-    (folderName: string) => {
-      fetchJson<ModeCount[]>(`${API}/dispersion_image_modes/${encodeURIComponent(folderName)}`)
-        .then(setModeCounts)
-        .catch((err) =>
-          setError(err instanceof Error ? err.message : String(err)),
-        );
-    },
-    [],
-  );
-
-  const refreshPositionPicks = useCallback((folderName: string) => {
-    fetchJson<PositionPicks[]>(
-      `${API}/dispersion_picks_by_position/${encodeURIComponent(folderName)}`,
-    )
-      .then(setPositionPicks)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      );
-  }, []);
-
-  useEffect(() => {
-    // The position is the run's own: choosing another run clears it (chooseRun).
-    Promise.resolve().then(() => {
-      setImage(null);
-      setWindowPicks(null);
-      setModeCounts([]);
-      setPositionPicks([]);
-    });
-    if (!folder) {
-      Promise.resolve().then(() => setXmidsM([]));
-      return;
-    }
-    Promise.resolve().then(() => setLoadingXmids(true));
-    fetchJson<number[]>(`${API}/xmids/${encodeURIComponent(folder)}`)
-      .then(setXmidsM)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      )
-      .finally(() => setLoadingXmids(false));
-    refreshModes(folder);
-    refreshPositionPicks(folder);
-  }, [folder, refreshModes, refreshPositionPicks]);
-
-  // The window's image and its picks, set together: the picks never over another window's image.
-  function loadImage(folderName: string, imageXmidM: number) {
-    Promise.resolve().then(() => setError(null));
-    const windowPath = `${encodeURIComponent(folderName)}/${imageXmidM}`;
-    Promise.all([
-      fetchJson<DispersionImage>(`${API}/dispersion_images/${windowPath}`),
-      fetchJson<WindowPicks>(`${API}/dispersion_picks/${windowPath}`),
-    ])
-      .then(([loadedImage, loadedPicks]) => {
-        setImage(loadedImage);
-        setWindowPicks(loadedPicks);
-        setPendingPolygon(null);
-        setModeText(nextMode(loadedPicks.curves));
-      })
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      );
+  // An answer's picks: shown where its window still is, the run's lists read again either way.
+  function onAnswer(here: WindowAt, picks: WindowPicks) {
+    setLoaded((now) => answered(now, here, picks));
+    setPickCount((previousCount) => previousCount + 1);
   }
-
-  useEffect(() => {
-    if (folder && xmidM !== null) loadImage(folder, xmidM);
-  }, [folder, xmidM]);
 
   // The window's modes picked automatically, as the assistant picks them: the run's windows
   // labelled together, its mode 0 replaced, its other modes picked by hand kept.
   function handleAutoPick() {
-    if (folder === "" || xmidM === null) return;
-    const at = `${folder}|${xmidM}`;
+    if (!current) return;
+    const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
     setAutoPicking(true);
-    setError(null);
-    fetch(`${API}/dispersion_images/${encodeURIComponent(folder)}/${xmidM}/pick/auto`, { method: "POST" })
+    setActionError(null);
+    fetch(`${API}/dispersion_images/${encodeURIComponent(here.folder)}/${here.xmidM}/pick/auto`, { method: "POST" })
       .then(async (res) => {
         // No mode found: said beside the image, to be picked by hand.
         if (res.status === 422) {
-          setAutoFailed((failed) => new Set(failed).add(at));
+          setAutoFailed((failed) => new Set(failed).add(`${here.folder}|${here.xmidM}`));
           return null;
         }
         if (!res.ok) {
@@ -231,125 +203,57 @@ export default function DispersionPickingPage() {
       })
       .then((data: WindowPicks | null) => {
         if (data === null) return;
-        pickedAt(at);
-        setWindowPicks(data);
-        setModeText(nextMode(data.curves));
-        refreshModes(folder);
-        refreshPositionPicks(folder);
-        setPickCount((previousCount) => previousCount + 1);
+        pickedAt(here);
+        onAnswer(here, data);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      .catch((err) => setActionError(messageOf(err)))
       .finally(() => setAutoPicking(false));
   }
 
   function handlePick() {
-    if (!pendingPolygon || mode === null || folder === "" || xmidM === null) return;
-    const at = `${folder}|${xmidM}`;
-    setError(null);
+    if (!current || lasso === null || mode === null) return;
+    const here: WindowAt = { folder: lasso.folder, xmidM: lasso.xmidM };
+    setActionError(null);
     fetchJson<WindowPicks>(
-      `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmidM}/pick/lasso`,
+      `${API}/dispersion_images/${encodeURIComponent(here.folder)}/${here.xmidM}/pick/lasso`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ polygon: pendingPolygon, mode }),
+        body: JSON.stringify({ polygon: lasso.polygon, mode }),
       },
     )
       .then((data) => {
-        pickedAt(at);
-        setWindowPicks(data);
-        setPendingPolygon(null);
-        setModeText(nextMode(data.curves));
-        refreshModes(folder);
-        refreshPositionPicks(folder);
-        setPickCount((previousCount) => previousCount + 1);
+        pickedAt(here);
+        setLasso((now) => (now !== null && sameWindow(now, here) ? null : now));
+        onAnswer(here, data);
       })
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      );
+      .catch((err) => setActionError(messageOf(err)));
   }
 
   function handleDelete(curveMode: number) {
-    if (folder === "" || xmidM === null) return;
-    setError(null);
+    if (!current) return;
+    const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
+    setActionError(null);
     fetchJson<WindowPicks>(
-      `${API}/dispersion_images/${encodeURIComponent(folder)}/${xmidM}/pick/${curveMode}`,
+      `${API}/dispersion_images/${encodeURIComponent(here.folder)}/${here.xmidM}/pick/${curveMode}`,
       {
         method: "DELETE",
       },
     )
-      .then((data) => {
-        setWindowPicks(data);
-        setModeText(nextMode(data.curves));
-        refreshModes(folder);
-        refreshPositionPicks(folder);
-        setPickCount((previousCount) => previousCount + 1);
-      })
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      );
+      .then((data) => onAnswer(here, data))
+      .catch((err) => setActionError(messageOf(err)));
   }
 
   // ← and → step along the line, unless a field has the focus.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName))
-        return;
-      if (xmidsM.length === 0) return;
-      event.preventDefault();
-      const at = xmidM === null ? -1 : xmidsM.indexOf(xmidM);
-      const next =
-        event.key === "ArrowRight"
-          ? Math.min(xmidsM.length - 1, at + 1)
-          : Math.max(0, at - 1);
-      setXmidM(xmidsM[next]);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [xmidsM, xmidM, setXmidM]);
+  useArrowKeys((direction) => {
+    if (xmidsM.length === 0) return;
+    const index = xmidM === null ? -1 : xmidsM.indexOf(xmidM);
+    chooseWindow(xmidsM[direction > 0 ? Math.min(xmidsM.length - 1, index + 1) : Math.max(0, index - 1)]);
+  });
 
   const picked = positionPicks.filter((position) => position.modes.length > 0);
-  // Each window's curve, as its picks are now: by hand the user's, an automatic one by its
-  // measures against their limits, none without a curve; and, its image measured, its image
-  // apart, above (as Visualization's line); the hover as Visualization's.
-  const cells: RailCell[] = positionPicks.map((position) => {
-    const state = states.get(xmidKey(position.xmid_m));
-    const whole = judged(state);
-    const hasCurve = position.modes.length > 0;
-    const hand = hasCurve && position.picked_by === "hand";
-    // A part's state against its limits, else none.
-    const limits = (part: PartState | undefined) => (part === "pass" || part === "note" ? part : undefined);
-    const curve: RailTone = !hasCurve ? "none" : hand ? "hand" : (limits(state?.parts.at(-1)) ?? "auto");
-    const image: RailTone | undefined =
-      state && state.parts.length > 1 ? (limits(state.parts[0]) ?? "none") : undefined;
-    const tone: RailTone = image === undefined ? curve : hand ? "hand" : (whole ?? curve);
-    // The hover as Visualization's (its image, then its curve, apart), its curve and its modes
-    // as the picks are now.
-    const lines = state
-      ? state.hover.filter((line) => !MODES_LINE.test(line))
-      : [
-          `xmid ${num(position.xmid_m, 4)} m`,
-          hasCurve ? (hand ? "Curve: picked by hand" : "Curve: picked automatically") : "Curve: not picked",
-        ];
-    const at = lines.findIndex((line) => line.startsWith("Curve"));
-    const now = !hasCurve ? "Curve: not picked" : hand ? "Curve: picked by hand" : undefined;
-    if (now !== undefined && at >= 0) lines[at] = now;
-    const modeCount = position.modes.length;
-    if (hasCurve)
-      lines.splice(
-        at >= 0 ? at + 1 : lines.length,
-        0,
-        `${modeCount} mode${modeCount > 1 ? "s" : ""} picked: ${position.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ")}`,
-      );
-    return {
-      xmidM: position.xmid_m,
-      tone,
-      title: lines.join("\n"),
-      parts: image === undefined ? undefined : [image, curve],
-      modes: position.modes,
-    };
-  });
+  // Each window's cell, as its picks are now (see pickingCell).
+  const cells: RailCell[] = positionPicks.map((position) => pickingCell(position, states.get(xmidKey(position.xmid_m))));
   // What the rail's colours say, each part's states present: the image's, the curve's.
   const imageTones = new Set(cells.flatMap((cell) => (cell.parts ? [cell.parts[0]] : [])));
   const curveTones = new Set(cells.map((cell) => (cell.parts ? cell.parts[1] : cell.tone)));
@@ -360,17 +264,6 @@ export default function DispersionPickingPage() {
     { title: "Curve", items: railItems(CURVE_TONES, curveTones, words("Curve")) },
   ];
   const index = xmidM === null ? -1 : xmidsM.indexOf(xmidM);
-  const chooseRun = useCallback(
-    (next: string) => {
-      setXmidM(null);
-      setFolder(next);
-    },
-    [setFolder, setXmidM],
-  );
-  // A run named in the address, as the assistant's answers link it.
-  useRunFromAddress((run) => {
-    if (run !== folder) chooseRun(run);
-  });
 
   return (
     <Page
@@ -381,7 +274,7 @@ export default function DispersionPickingPage() {
       actions={<RunSelect folder={folder} onChange={chooseRun} />}
     >
       {error && <Callout tone="error">{error}</Callout>}
-      {folder && !loadingXmids && xmidsM.length === 0 && (
+      {xmids.data && xmidsM.length === 0 && (
         <Callout tone="warn">This run has no window.</Callout>
       )}
 
@@ -410,24 +303,25 @@ export default function DispersionPickingPage() {
                 cells={cells}
                 receiverPositionsM={receiverPositionsM}
                 isActive={(x) => x === xmidM}
-                onClick={setXmidM}
+                onClick={chooseWindow}
               />
             )}
           </Card>
 
-          {(!image || !windowPicks) && (
+          {loadError && <Callout tone="error">{`The window's image did not load: ${loadError}`}</Callout>}
+          {(at === null || shown === null) && !loadError && (
             <Empty
               icon={<CrosshairIcon size={22} />}
-              title="Choose a window"
+              title={at === null ? "Choose a window" : "Loading the window…"}
             />
           )}
 
-          {image && windowPicks && xmidM !== null && (
-            <div className="pick-grid">
+          {at !== null && shown !== null && (
+            <div className={`pick-grid${current ? "" : " pick-stale"}`} aria-busy={!current}>
               <PlotBox tool={dragMode} onTool={setDragMode}>
               <Card
                 icon={<ImageIcon size={17} />}
-                title={`xmid ${xmidM.toFixed(2)} m`}
+                title={`xmid ${shown.xmidM.toFixed(2)} m`}
                 hint={
                   dragMode === "lasso"
                     ? "Lasso a mode: the picker follows its ridge."
@@ -443,7 +337,7 @@ export default function DispersionPickingPage() {
                       className="secondary icon"
                       data-tip="Previous window (←)"
                       disabled={index <= 0}
-                      onClick={() => setXmidM(xmidsM[index - 1])}
+                      onClick={() => chooseWindow(xmidsM[index - 1])}
                     >
                       <ArrowLeftIcon size={16} />
                     </button>
@@ -452,7 +346,7 @@ export default function DispersionPickingPage() {
                       className="secondary icon"
                       data-tip="Next window (→)"
                       disabled={index < 0 || index >= xmidsM.length - 1}
-                      onClick={() => setXmidM(xmidsM[index + 1])}
+                      onClick={() => chooseWindow(xmidsM[index + 1])}
                     >
                       <ArrowRightIcon size={16} />
                     </button>
@@ -460,10 +354,12 @@ export default function DispersionPickingPage() {
                 }
               >
                 <DispersionImageCanvas
-                  image={image}
-                  picks={windowPicks}
+                  image={shown.image}
+                  picks={shown.picks}
                   pendingPolygon={pendingPolygon}
-                  onLassoComplete={setPendingPolygon}
+                  onLassoComplete={(polygon) => {
+                    if (current) setLasso({ folder: shown.folder, xmidM: shown.xmidM, polygon });
+                  }}
                   dragMode={dragMode}
                 />
                 <div className="pick-bar" aria-label="Pick a new curve">
@@ -502,14 +398,14 @@ export default function DispersionPickingPage() {
                   <button
                     type="button"
                     onClick={handlePick}
-                    disabled={!pendingPolygon || mode === null}
+                    disabled={!current || !pendingPolygon || mode === null}
                   >
                     <span className="pick-number">3</span> Pick
                   </button>
                   <button
                     type="button"
                     className="ghost"
-                    onClick={() => setPendingPolygon(null)}
+                    onClick={() => setLasso(null)}
                     disabled={!pendingPolygon}
                   >
                     Clear lasso
@@ -521,7 +417,7 @@ export default function DispersionPickingPage() {
                       type="button"
                       className="tinted"
                       onClick={handleAutoPick}
-                      disabled={autoPicking}
+                      disabled={!current || autoPicking}
                       data-tip={`Labels the modes along the whole line, as PACo does: replaces this window's ${modeName(WAVE_TYPE, 0)}, keeps the modes you picked, adds ${modeName(WAVE_TYPE, 1)} and ${modeName(WAVE_TYPE, 2)} where the image holds them`}
                     >
                       <SparklesIcon size={14} /> {autoPicking ? "Picking…" : "Auto-pick modes"}
@@ -538,11 +434,11 @@ export default function DispersionPickingPage() {
               </PlotBox>
 
               <Card icon={<SpectrumIcon size={17} />} title="Picked curves">
-                {windowPicks.curves.length === 0 ? (
+                {shown.picks.curves.length === 0 ? (
                   <p className="faint">None yet.</p>
                 ) : (
                   <ul className="curve-list">
-                    {windowPicks.curves.map((curve) => (
+                    {shown.picks.curves.map((curve) => (
                       <li key={curve.mode}>
                         <span className="curve-dot" />
                         <strong>{modeName(curve.wave_type, curve.mode)}</strong>
@@ -550,14 +446,15 @@ export default function DispersionPickingPage() {
                           {curve.frequencies_hz.length} point{curve.frequencies_hz.length === 1 ? "" : "s"}
                         </span>
                         <span className="curve-made">
-                          <span className={`viz-origin ${windowPicks.picked_by[curve.mode] === "hand" ? "you" : "default"}`}>
-                            {PICKED[windowPicks.picked_by[curve.mode]]}
+                          <span className={`viz-origin ${shown.picks.picked_by[curve.mode] === "hand" ? "you" : "default"}`}>
+                            {PICKED[shown.picks.picked_by[curve.mode]]}
                           </span>
                         </span>
                         <button
                           type="button"
                           className="danger icon"
                           data-tip={`Delete ${modeName(curve.wave_type, curve.mode)}`}
+                          disabled={!current}
                           onClick={() => handleDelete(curve.mode)}
                         >
                           <TrashIcon size={15} />
@@ -601,7 +498,7 @@ export default function DispersionPickingPage() {
                     version={pickCount}
                     marker={xmidM ?? undefined}
                     onPick={(position) =>
-                      setXmidM(
+                      chooseWindow(
                         xmidsM.reduce(
                           (best, x) =>
                             Math.abs(x - position) < Math.abs(best - position)

@@ -23,14 +23,14 @@ import anyio
 import anyio.from_thread
 import anyio.lowlevel
 import anyio.to_thread
-from pydantic import BaseModel, SecretStr, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from masw import assistant
 from masw.io.paths import PROCESSING_DIR
 
 if TYPE_CHECKING:
     from paco.agent import Agent, ChatModel
-    from paco.llm.settings import ModelSettings, Provider
+    from paco.llm.settings import ModelSettings
     from paco.stopping import Signal
 
 logger = logging.getLogger(__name__)
@@ -92,23 +92,6 @@ class SessionInfo(BaseModel):
 # popup's connection test (TEST_S): half for the connection, half for the answer. The chat page
 # counts it down.
 CHECK_S = 60.0
-# The providers' own APIs, as the chat page names them.
-APIS = {
-    "anthropic": "Anthropic's API",
-    "openai": "OpenAI's API",
-    "gemini": "Google's Gemini API",
-    "mistral": "Mistral's API",
-}
-# What a provider's API refuses, by the status it answers a question about the model with: the
-# key; the model, unknown to it; the request as made, as Gemini's refuses a key. Any other status
-# is an answer: a key barred from the models' list alone (403, as OpenAI's restricted keys may
-# be), a limit reached, the API overloaded, which the chat says if they last.
-REFUSALS = {
-    401: "{api} refused the API key ({error}). Set a valid one in the agent's settings.",
-    404: "{api} does not know the model {model} ({error}). Choose another in the agent's settings.",
-    400: "{api} refused the model's settings ({error}). Check the key and the model's name in the "
-    "agent's settings.",
-}
 
 
 class AgentStatus(BaseModel):
@@ -142,58 +125,13 @@ def _checked(settings: ModelSettings) -> AgentStatus:
     user's answering, as an address the settings give a provider's API (a proxy in front of it);
     a provider's own API taking the key and knowing the model."""
     found = AgentStatus(available=False, model=settings.llm_model, provider=settings.llm_provider)
-    if settings.llm_base_url:
-        from paco.llm.chat import unanswered
+    from paco.llm.chat import unanswered
 
-        # Reached as the popup's connection test reaches it (a company's gateway: its
-        # certificates, which may take seconds to answer, and answer anything).
-        if (error := unanswered(settings.llm_base_url, settings.llm_api_key, CHECK_S)) is not None:
-            url = settings.llm_base_url.rstrip("/")
-            return found.model_copy(
-                update={
-                    "reason": f"The model server at {url} does not answer ({error}). Start it, "
-                    "or choose another model in the agent's settings."
-                }
-            )
-    elif (
-        said := refused(settings.llm_provider, settings.llm_model, settings.llm_api_key, CHECK_S)
-    ) is not None:
-        return found.model_copy(update={"reason": said})
+    # Reached as the popup's connection test reaches it (a company's gateway: its certificates,
+    # which may take seconds to answer, and answer anything).
+    if (reason := unanswered(settings, CHECK_S)) is not None:
+        return found.model_copy(update={"reason": reason})
     return found.model_copy(update={"available": True})
-
-
-def refused(provider: Provider, model: str, api_key: SecretStr, wait_s: float) -> str | None:
-    """Why `provider`'s own API refuses `model` with `api_key` (REFUSALS), or does not answer;
-    None when it takes them. Asked of its models API, which costs no token, as the chat's client
-    reaches it, within about `wait_s` seconds, half for the connection, half for the answer."""
-    import anthropic
-    import openai
-    from paco.llm.chat import ADDRESSES
-
-    api = APIS.get(provider, provider)
-    key = api_key.get_secret_value()
-    try:
-        if provider == "anthropic":
-            with anthropic.Anthropic(api_key=key, timeout=wait_s / 2, max_retries=0) as claude:
-                claude.models.retrieve(model)
-        else:
-            with openai.OpenAI(
-                api_key=key, base_url=ADDRESSES.get(provider), timeout=wait_s / 2, max_retries=0
-            ) as other:
-                other.models.retrieve(model)
-    except (anthropic.APIStatusError, openai.APIStatusError) as error:
-        said = REFUSALS.get(error.status_code)
-        if said is None:
-            return None
-        return said.format(api=api, model=model, error=f"{type(error).__name__}: {error}")
-    except (anthropic.APIConnectionError, openai.APIConnectionError) as error:
-        cause = error.__cause__ or error
-        reason = f"{type(cause).__name__}: {cause}" if str(cause) else type(cause).__name__
-        return (
-            f"{api} does not answer ({reason}). Check this machine's connection, or choose "
-            "another model in the agent's settings."
-        )
-    return None
 
 
 # How many times the settings PACo runs with changed since PAC started, counted while

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { API } from "../api";
+import { live } from "./jobs";
 import type { Job } from "./RunPanel";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
@@ -35,7 +36,8 @@ const NOTHING: Running = {
 };
 const EVERY_MS = 3000;
 
-async function running(): Promise<Running> {
+/** What runs now: the jobs not ended (queued or running) by kind, and the agent's conversations. */
+export async function running(): Promise<Running> {
   const jobs = await fetch(`${API}/jobs`)
     .then((res) => (res.ok ? (res.json() as Promise<Job[]>) : []))
     .catch(() => [] as Job[]);
@@ -43,13 +45,13 @@ async function running(): Promise<Running> {
   const sessions = await fetch(`${API}/agent/sessions`)
     .then((res) => (res.ok ? (res.json() as Promise<Conversation[]>) : null))
     .catch(() => null);
-  const live = jobs.filter((job) => job.state === "running");
+  const unended = jobs.filter(live);
   return {
-    processing: new Set(live.filter((job) => job.kind === "processing").map((job) => job.mode ?? "")),
-    inversion: live.some((job) => job.kind === "inversion"),
-    petro: live.some((job) => job.kind === "petro_inversion"),
-    modeling: live.some((job) => job.kind === "modeling"),
-    wavefield: live.some((job) => job.kind === "wavefield"),
+    processing: new Set(unended.filter((job) => job.kind === "processing").map((job) => job.mode ?? "")),
+    inversion: unended.some((job) => job.kind === "inversion"),
+    petro: unended.some((job) => job.kind === "petro_inversion"),
+    modeling: unended.some((job) => job.kind === "modeling"),
+    wavefield: unended.some((job) => job.kind === "wavefield"),
     assistant: sessions?.some((one) => one.busy) ?? false,
     conversations: sessions,
   };

@@ -38,7 +38,8 @@ const TAB20 = [
   "#17becf", "#9edae5",
 ];
 
-/** An N value as said on hover: a blow count, or smoothed along the line, to a tenth. */
+/** An N value (a coordination number) as said on hover: whole, or smoothed along the line, to a
+ * tenth. */
 function coordinationNumberText(coordinationNumber: number | null): string {
   if (coordinationNumber === null) return "—";
   return Number.isInteger(coordinationNumber) ? String(coordinationNumber) : coordinationNumber.toFixed(1);

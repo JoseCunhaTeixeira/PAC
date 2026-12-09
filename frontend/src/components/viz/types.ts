@@ -10,19 +10,22 @@ import type { VelocityType, WaveType } from "../modes";
 export type Status = "pass" | "note" | "fail" | "none";
 // A sentence's badge: within the limits, a warning, a failure, or what was done, unjudged.
 export type Mark = "pass" | "warn" | "fail" | "info";
-// Who set a setting: the user (PAC's form, or their request), or the preset's default.
-export type SetBy = "you" | "default";
+// Who set a setting: the user (PAC's form, or their request), PACo's workflow, or the preset's
+// default.
+export type SetBy = "you" | "workflow" | "default";
 export type StageKey = "records" | "dispersion" | "inversion" | "petro";
 export type ModelName = "best" | "smooth_best" | "median" | "smooth_median" | "ensemble";
 
 export interface RunEntry {
   folder: string;
   run_id: string | null;
-  started_at: string | null;
+  started_at: string | null; // null: a run to convert
   mode: string | null;
   windows: number;
-  /** Receivers per window; null: not said (the older layout). */
+  /** Receivers per window; null: a run to convert. */
   window_receiver_count: number | null;
+  /** A run from an earlier PAC, whose manifest does not read until it is converted. */
+  to_convert: boolean;
 }
 
 export interface ProfileRuns {
@@ -35,7 +38,7 @@ export interface Setting {
   key: string;
   label: string;
   value: string; // what to read first: "6 m"
-  detail: string; // what goes with it: "5 receivers"
+  details: string[]; // its other parameters, a line each: "every 3 receivers"
   why: string;
   origin: SetBy | null; // null: no one to name (nothing made yet, or what a run left out)
 }
@@ -56,9 +59,9 @@ export interface LineWindow {
 export interface RunCard {
   folder: string;
   profile: string;
-  run_id: string | null;
-  mode: string | null;
-  started_at: string | null;
+  run_id: string;
+  mode: string;
+  started_at: string;
   finished_at: string | null;
   records: ProfileRecords | null; // its profile's; null: they are gone
   settings: Setting[];

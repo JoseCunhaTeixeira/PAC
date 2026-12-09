@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { API } from "../api";
 import { Callout } from "./kit";
 import { RunPicker } from "./viz/RunPicker";
+import { newestRun } from "./viz/format";
 import type { ProfileRuns } from "./viz/types";
 import { useJson } from "./viz/useJson";
 
@@ -20,9 +21,7 @@ export function RunSelect({
 }) {
   const runs = useJson<ProfileRuns[]>(`${API}/quality/runs`);
   const profiles = runs.data ?? [];
-  const newest = profiles
-    .flatMap((one) => one.runs)
-    .sort((a, b) => (b.started_at ?? "").localeCompare(a.started_at ?? ""))[0]?.folder;
+  const newest = newestRun(profiles)?.folder;
 
   useEffect(() => {
     if (!folder && newest) onChange(newest);

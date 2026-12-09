@@ -320,26 +320,6 @@ export interface ShotDomain {
   half_space_top_m: Point[];
 }
 
-/** SPECFEM2D's programs as sigpipe finds them (sigpipe's Programs): where (the folder
- * SIGPIPE_SPECFEM2D names, the install command's, the PATH's or the image), their release and
- * commit (null where unknown), whether they are built for NVIDIA's GPUs, and the build's name. */
-export interface Programs {
-  source: "variable" | "installed" | "path" | "image";
-  folder: string | null;
-  version: string | null;
-  commit: string | null;
-  cuda: boolean;
-  build_name: string;
-}
-
-/** What this machine offers a line's making (PAC's Machine): its cores, SPECFEM2D's programs
- * (null: not found) and sigpipe's word on them, or on how to install them. */
-export interface Machine {
-  cores: number;
-  specfem2d: Programs | null;
-  specfem2d_check: string;
-}
-
 /** The drawings (the folders of the modeling folder holding one) and the files a drawing
  * begins from (a line's, a grid's or a section's), by name. */
 export interface DrawingsAndStarts {

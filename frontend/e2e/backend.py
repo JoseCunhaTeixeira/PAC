@@ -2,8 +2,10 @@
 the port given, SPECFEM2D's runs stood in for as PAC's own tests stand in for them
 (tests/modeling.py: the stub's seismograms for a line's making, its dumps for a shot's waves), all
 else PAC's own: a line made and a shot's waves watched by PAC's jobs, into PAC's files, read by
-PAC's routes."""
+PAC's routes. Its records folder holds PAC's tests' two small profiles (tests/synthetic.py: shots
+and noise), which Processing's pages compute, pick and invert."""
 
+import os
 import sys
 import threading
 from pathlib import Path
@@ -14,6 +16,7 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' stand-ins
 
 from tests.modeling import stub_frames, stub_seismograms
+from tests.synthetic import write_profiles
 
 from sigpipe.algorithms.forward.waveform.fullwave import runs, shots, wavefields
 from sigpipe.running.tasks import ProgressCallback, threaded
@@ -32,4 +35,7 @@ def simulate(
 shots.simulate = simulate
 wavefields.simulate_frames = stub_frames
 
-uvicorn.run("masw.api.main:app", host="127.0.0.1", port=int(sys.argv[1]))
+# Not in the processes a processing job starts, which import this module again.
+if __name__ == "__main__":
+    write_profiles(Path(os.environ["MASW_RECORDS_DIR"]))
+    uvicorn.run("masw.api.main:app", host="127.0.0.1", port=int(sys.argv[1]))

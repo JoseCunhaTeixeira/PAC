@@ -1,5 +1,5 @@
-"""The figures a run saves (PAC's jobs and the assistant draw them), as Visualization lists and
-serves them: read, never drawn here. At the run's root, its sections and pseudo-section
+"""The figures a run saves (sigpipe's, drawn by PAC's jobs and PACo's workflow), as Visualization
+lists and serves them: read, never drawn here. At the run's root, its sections and pseudo-section
 comparisons; in a window's folder, its processing's (the stacked correlations, the segments
 selected, the dispersion image: the inversion's are its card's); in a record's, its
 preprocessed traces."""

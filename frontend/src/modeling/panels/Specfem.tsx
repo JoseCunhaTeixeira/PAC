@@ -7,27 +7,28 @@ import { useState } from "react";
 import { CrossIcon } from "../../components/icons";
 import { FieldError, NumberField, SegmentedField, TextField } from "../../components/kit";
 import { bound } from "../../components/numbers";
-import { refusedAt } from "../api";
+import { refusedAt, type Refusal } from "../api";
 import { cpuWarnings, parText, parValue, withGeometry } from "../edit";
-import type { Machine, ParFileEntry, Specfem2D } from "../model";
+import type { Machine } from "../../api";
+import type { ParFileEntry, Specfem2D } from "../model";
 import { Group } from "./Group";
 
 export function SpecfemSettings({
   settings,
   qualityFactor,
   machine,
-  errors,
+  refusals,
   onChange,
 }: {
   settings: Specfem2D;
   /** The line's, the ground's: null, an elastic line. */
   qualityFactor: number | null;
   machine: Machine | null;
-  errors: string[];
+  refusals: Refusal[];
   onChange(next: Specfem2D): void;
 }) {
   const set = (changes: Partial<Specfem2D>) => onChange({ ...settings, ...changes });
-  const refused = (field: keyof Specfem2D) => refusedAt(errors, ["line", "specfem2d", field])[0];
+  const refused = (field: keyof Specfem2D) => refusedAt(refusals, ["line", "specfem2d", field])[0];
   const axisymmetric = settings.geometry === "axisymmetric";
   const pml = settings.absorbing_boundary === "c-pml";
   const warnings = cpuWarnings(settings, machine);
@@ -172,7 +173,7 @@ export function SpecfemSettings({
 
       <ParEntries
         entries={settings.par_file_entries}
-        errors={errors}
+        refusals={refusals}
         onChange={(par_file_entries) => set({ par_file_entries })}
       />
     </>
@@ -185,11 +186,11 @@ const REFUSED_ENTRY = "par_file_entries: ";
 /** The other Par_file entries, each its name and value, and a new one's. */
 function ParEntries({
   entries,
-  errors,
+  refusals,
   onChange,
 }: {
   entries: ParFileEntry[];
-  errors: string[];
+  refusals: Refusal[];
   onChange(next: ParFileEntry[]): void;
 }) {
   const [draft, setDraft] = useState({ name: "", value: "" });
@@ -202,7 +203,7 @@ function ParEntries({
     onChange(entries.map((given, i) => (i === index ? entry : given)));
   // Refused with the settings, each by its entry's name: one SPECFEM2D lacks, one the runs write,
   // one given twice.
-  const refusedEntries = refusedAt(errors, ["line", "specfem2d"]).filter((reason) => reason.startsWith(REFUSED_ENTRY));
+  const refusedEntries = refusedAt(refusals, ["line", "specfem2d"]).filter((reason) => reason.startsWith(REFUSED_ENTRY));
   return (
     <Group title="Other Par_file entries" note="Any other entry of SPECFEM2D's Par_file, written as given.">
       {entries.length > 0 && (

@@ -1,5 +1,5 @@
 import { thousands } from "../numbers";
-import type { Measure, RunEntry, SetBy, StageKey, Status } from "./types";
+import type { Measure, ProfileRuns, RunEntry, SetBy, StageKey, Status } from "./types";
 
 // How Visualization says things: the measures (a name a geophysicist reads, what it is on its
 // hover, and the value in the unit it is judged in), numbers, dates, and who set a setting.
@@ -27,10 +27,6 @@ const METRICS: Record<string, [string, string]> = {
     "Trigger error",
     "The shot time read from the first breaks, against the record's time zero\nJudged on a muted record only: its mute starts at time zero",
   ],
-  trigger_shift_s: [
-    "Trigger error",
-    "The shot time read from the first breaks, against the record's time zero",
-  ], // its name in older runs' saved measures
   trigger_scatter_s: [
     "Scatter of the first breaks",
     "How far the first breaks stray from a straight line\nLarge when the delay differs from trace to trace",
@@ -133,6 +129,9 @@ export const DEPTH_INFORMED_TIP =
   "From the surface down to where the models' Vs uncertainty goes over 25 %\n" +
   "The jumps at the layers' interfaces aside\n" +
   "Deeper, veiled: the data no longer constrain Vs";
+
+/** What a soil's N is, as both apps' hovers say it (sigpipe's coordination_number). */
+export const COORDINATION_NUMBER_TIP = "Its grains' coordination number: the contacts each grain has with its neighbours";
 
 export const MODEL_LABELS: Record<string, string> = {
   ensemble: "median of the ensemble",
@@ -238,7 +237,7 @@ export function metricValue(metric: Measure, value: number | null = metric.value
 }
 
 // The measures judged by their size whichever their sign: a trigger early or late.
-const SIGNED = new Set(["trigger_error_s", "trigger_shift_s"]);
+const SIGNED = new Set(["trigger_error_s"]);
 
 /** The metric's limit in words: "at most 1.1", "at least 400 m/s", "at most 0", "within
  * ±10 ms"; "no limit" when it is reported only. */
@@ -263,7 +262,7 @@ export function parameterLabel(name: string, unit = true): string {
 }
 
 // Who set a setting, as the card tags it.
-export const ORIGIN_LABELS: Record<SetBy, string> = { you: "User", default: "Default" };
+export const ORIGIN_LABELS: Record<SetBy, string> = { you: "User", workflow: "Workflow", default: "Default" };
 
 export const STATUS_LABELS: Record<Status, string> = {
   pass: "within limits",
@@ -273,8 +272,7 @@ export const STATUS_LABELS: Record<Status, string> = {
 };
 
 /** A run's start, as its selector and header show it: "26 Sep 2026, 15:13". */
-export function runDate(iso: string | null): string {
-  if (!iso) return "";
+export function runDate(iso: string): string {
   const date = new Date(iso);
   return date.toLocaleString("en-GB", {
     day: "numeric",
@@ -287,14 +285,18 @@ export function runDate(iso: string | null): string {
 
 /** A run in a selector: when, how many windows. */
 export function runLabel(run: RunEntry): string {
-  if (run.run_id === null) return `${run.folder} (older layout)`;
-  const length = run.window_receiver_count ? ` of ${run.window_receiver_count} receivers` : "";
-  return [runDate(run.started_at), `${run.windows} windows${length}`].filter(Boolean).join(" · ");
+  if (run.to_convert || run.started_at === null) return `${run.folder} · from an earlier PAC, to convert`;
+  return `${runDate(run.started_at)} · ${run.windows} windows of ${run.window_receiver_count} receivers`;
 }
 
-/** A window's folder as its position: "xmid_103.50" as 103.5. */
-export function xmidOf(key: string): number {
-  return Number(key.replace(/^xmid_/, ""));
+/** The newest run of `profiles`, a run to convert never; undefined without one. */
+export function newestRun(profiles: ProfileRuns[]): RunEntry | undefined {
+  const readable = (run: RunEntry): run is RunEntry & { started_at: string } =>
+    !run.to_convert && run.started_at !== null;
+  return profiles
+    .flatMap((one) => one.runs)
+    .filter(readable)
+    .sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
 }
 
 export function capitalized(text: string): string {

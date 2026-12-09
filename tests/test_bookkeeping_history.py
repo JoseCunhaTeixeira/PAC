@@ -39,7 +39,7 @@ def _run(tmp_path: Path) -> Path:
     archive.mkdir(parents=True)
     (archive / "SeismicInversion_Result_0000.hdf5").write_text("first models", encoding="utf-8")
     (run / "SeismicInversion_VelocitySection_0000.png").write_text("section", encoding="utf-8")
-    (run / "seismic_inversion_config.json").write_text("{}", encoding="utf-8")
+    (run / "petro_inversion_config.json").write_text("{}", encoding="utf-8")
     return run
 
 
@@ -126,7 +126,7 @@ def test_picks_changed_by_hand_erase_what_was_made_of_the_old_ones(tmp_path: Pat
     # The line's files left to whoever saves the line again (applications.line.products: its products
     # record what they were made of); the run's configuration kept.
     assert (run / "SeismicInversion_VelocitySection_0000.png").exists()
-    assert (run / "seismic_inversion_config.json").exists()
+    assert (run / "petro_inversion_config.json").exists()
     assert (run / "xmid_6.50" / "SeismicInversion_Result_0000.hdf5").exists()
 
 

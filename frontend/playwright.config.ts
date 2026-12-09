@@ -20,11 +20,12 @@ export default defineConfig({
   outputDir: ".e2e/results",
   timeout: 180_000,
   use: { baseURL: PAGE_URL, viewport: { width: 1_440, height: 900 } },
-  // Modeling's Visualization makes a line in the backend's modeling folder, whose drawing the Draw
-  // page would list and, while its line is made, open: its tests run once the others have.
+  // Modeling's Visualization makes a line in the backend's modeling folder, whose drawing
+  // Modeling's Computing page would list and, while its line is made, open: its tests run once
+  // the others have.
   projects: [
-    { name: "pages", testIgnore: /visualization\.spec\.ts$/ },
-    { name: "made lines", testMatch: /visualization\.spec\.ts$/, dependencies: ["pages"] },
+    { name: "pages", testIgnore: /modeling-visualization\.spec\.ts$/ },
+    { name: "made lines", testMatch: /modeling-visualization\.spec\.ts$/, dependencies: ["pages"] },
   ],
   webServer: [
     {

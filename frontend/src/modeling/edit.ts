@@ -1,12 +1,12 @@
 // The drawing's edits, each a new drawing (the one given is never changed), and their history.
 
+import type { Machine } from "../api";
 import {
   type Curve,
   type CurveName,
   type Drawing,
   type Kind,
   type LineFile,
-  type Machine,
   type Material,
   type ParFileEntry,
   type Point,

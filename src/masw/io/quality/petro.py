@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from masw.io.paths import FileUnreadable
 from masw.io.quality.files import folder_path, fundamental
-from masw.io.quality.inversion import FitCurve, fit_curve
+from masw.io.quality.inversion import FitCurve, fit_curve, fit_sentence
 from masw.io.quality.view import (
     NO_REPORT,
     Card,
@@ -42,11 +42,9 @@ from sigpipe.figures.style import soil_colors
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import soil_name
 from sigpipe.objects.inversion.silex import RangeGap, SilexCard
-from sigpipe.objects.measures.limits import SoilLimits
 from sigpipe.objects.measures.report import ModelFit, SoilReport, report_path, reported
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
-BAND_NAMES = {3: ("short", "middle", "long")}
 # How a curve falls outside a model's range, in words.
 GAPS: dict[RangeGap, str] = {
     "starts_late": "starts above {start_hz:g} Hz",
@@ -148,7 +146,6 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
     window = run_folder / unit
     if not window.is_dir():
         raise ValueError(f"No window for folder={folder}, xmid={xmid_m}")
-    limits = SoilLimits()
     comparison = _comparison(run_folder)
     card = comparison.card
     curve = fundamental(window)
@@ -166,7 +163,8 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
     else:
         said += _column_sentences(column)
     if report is not None:
-        said += _fit_sentences(report.petro.fit, limits)
+        misfits = [one for one in metrics if one.name.startswith("misfit_")]
+        said.append(fit_sentence("The soil column", misfits))
         said += warnings(metrics)
     return PetroCard(
         key=unit,
@@ -234,9 +232,11 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
             key="model",
             label="Silex model",
             value=card.name,
-            detail=f"trained on {span(card.min_frequency_hz, card.max_frequency_hz, 'Hz')} · "
-            f"{span(card.min_velocity_m_per_s, card.max_velocity_m_per_s, 'm/s')} · covers {covered} of the "
-            f"{plural(len(found), 'picked curve')}",
+            details=(
+                f"trained on {span(card.min_frequency_hz, card.max_frequency_hz, 'Hz')}",
+                span(card.min_velocity_m_per_s, card.max_velocity_m_per_s, "m/s"),
+                f"covers {covered} of the {plural(len(found), 'picked curve')}",
+            ),
             why=f"the others: {left_out}" if left_out else "",
             origin="you",
         ),
@@ -287,24 +287,6 @@ def _column_sentences(column: SoilColumn) -> list[Sentence]:
         Sentence(mark="info", text=f"Soil column, top down: {', '.join(layers)}."),
         Sentence(mark="info", text=f"Water table at {number(column.water_table_depth_m)} m."),
     ]
-
-
-def _fit_sentences(fit: ModelFit, limits: SoilLimits) -> list[Sentence]:
-    """How the soil column's curve fits the pick: its worst band against the limit."""
-    known = [(band.misfit, i) for i, band in enumerate(fit.bands) if band.misfit is not None]
-    if not known:
-        return [Sentence(mark="warn", text="Its curve could not be compared with the pick.")]
-    names = BAND_NAMES.get(len(fit.bands))
-    worst, at = max(known)
-    limit = number(limits.max_misfit)
-    if worst <= limits.max_misfit:
-        return [
-            Sentence(
-                mark="pass", text=f"Fits its curve: misfit {worst:.2f} at worst, {limit} allowed."
-            )
-        ]
-    where = f" at the {names[at]} wavelengths" if names else ""
-    return [Sentence(mark="warn", text=f"Misfits its curve: {worst:.2f}{where}, {limit} allowed.")]
 
 
 def _curve(window: Path, observed: DispersionCurve | None) -> FitCurve | None:

@@ -21,7 +21,6 @@ from openai.types.chat import (
 from paco.agent import Reply
 from paco.agent.loop import STOPPED as NOTED
 from paco.llm.settings import Provider
-from pydantic import SecretStr
 
 from masw import agent
 from masw.api.main import app
@@ -192,57 +191,6 @@ def test_a_key_the_provider_no_longer_takes_is_said_before_any_message(
     # Asked of the models API alone, which costs no token; no conversation starts.
     assert asked == ["/v1/models/claude-sonnet-5-5"] * 2
     assert (refused.status_code, refused.json()["detail"]) == (503, found["reason"])
-
-
-@pytest.mark.parametrize(
-    ("provider", "status", "said"),
-    [
-        ("openai", 401, "OpenAI's API refused the API key (AuthenticationError"),
-        ("mistral", 401, "Mistral's API refused the API key (AuthenticationError"),
-        # Gemini's refuses a key it does not take as a request refused as made.
-        ("gemini", 400, "Google's Gemini API refused the model's settings (BadRequestError"),
-        ("anthropic", 404, "Anthropic's API does not know the model the-model (NotFoundError"),
-    ],
-)
-def test_what_the_provider_refuses_is_said(
-    provider: Provider, status: int, said: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    with provider_api(status, {"error": {"message": "refused"}}) as (address, asked):
-        _reached_at(provider, address, monkeypatch)
-        reason = agent.refused(provider, "the-model", SecretStr("a-key"), 5.0)
-
-    assert reason is not None and reason.startswith(said), reason
-    assert len(asked) == 1 and asked[0].endswith("/models/the-model")
-
-
-@pytest.mark.parametrize(
-    ("provider", "status"),
-    [
-        # A key barred from the models' list alone, as OpenAI's restricted keys may be: the chat
-        # may take it.
-        ("openai", 403),
-        # A limit reached, the API overloaded: the chat says it if they last.
-        ("anthropic", 429),
-        ("anthropic", 529),
-        ("anthropic", 200),
-    ],
-)
-def test_a_provider_answering_otherwise_takes_the_settings(
-    provider: Provider, status: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model = {"type": "model", "id": "the-model", "display_name": "The model"}
-    with provider_api(status, model if status == 200 else {"error": {}}) as (address, _):
-        _reached_at(provider, address, monkeypatch)
-
-        assert agent.refused(provider, "the-model", SecretStr("a-key"), 5.0) is None
-
-
-def test_a_provider_out_of_reach_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
-    _reached_at("mistral", "http://127.0.0.1:9/v1", monkeypatch)  # nothing listens there
-
-    reason = agent.refused("mistral", "mistral-large-latest", SecretStr("a-key"), 5.0)
-
-    assert reason is not None and reason.startswith("Mistral's API does not answer (")
 
 
 def test_a_message_gets_the_model_s_answer_without_tools() -> None:

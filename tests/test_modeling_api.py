@@ -142,7 +142,7 @@ def _once(holds: Callable[[dict[str, Any]], bool], job: dict[str, Any]) -> dict[
 
 
 def _ended(job: dict[str, Any]) -> dict[str, Any]:
-    return _once(lambda one: one["state"] != "running", job)
+    return _once(lambda one: one["state"] not in ("queued", "running"), job)
 
 
 def _scratch() -> list[str]:
@@ -499,8 +499,14 @@ def test_a_wavelet_refused_says_why() -> None:
 
 
 def _upload(name: str, text: str) -> Response:
-    """The wavelet's file `name` holding `text`, uploaded into the drawing a."""
-    return client.put("/modeling/drawings/a/wavelet_file", params={"name": name}, content=text)
+    """The wavelet's file `name` holding `text`, uploaded into the drawing a as the page sends
+    it."""
+    return client.put(
+        "/modeling/drawings/a/wavelet_file",
+        params={"name": name},
+        content=text,
+        headers={"Content-Type": "application/octet-stream"},
+    )
 
 
 def test_a_wavelet_file_uploaded_is_kept_beside_the_drawing(modeling_folder: Path) -> None:
@@ -873,7 +879,7 @@ def test_a_line_asked_while_a_job_runs_waits_and_stops_before_it_starts(
     queued = client.post("/modeling/drawings/a/run", json=_new("a")).json()
 
     # Queued behind the job that runs, as PAC queues its jobs: stopped before it starts.
-    assert client.get(f"/jobs/{queued['id']}").json()["state"] == "running"
+    assert client.get(f"/jobs/{queued['id']}").json()["state"] == "queued"
     stopped = client.post(f"/jobs/{queued['id']}/stop").json()
     assert (stopped["state"], stopped["elapsed_s"]) == ("stopped", 0.0)
     client.post(f"/jobs/{running['id']}/stop")
@@ -885,7 +891,7 @@ def test_a_line_asked_while_a_job_runs_waits_and_stops_before_it_starts(
 def test_without_specfem2d_a_drawing_is_checked_and_saved_and_its_line_says_how_to_install_it(
     modeling_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    machine = client.get("/modeling/machine").json()
+    machine = client.get("/machine").json()
     assert machine["specfem2d"] is None and INSTALL in machine["specfem2d_check"]
     drawing = _new("a")
 
@@ -903,14 +909,16 @@ def test_without_specfem2d_a_drawing_is_checked_and_saved_and_its_line_says_how_
 
 
 def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    machine = client.get("/modeling/machine").json()
+    # A route of its own: its cores the workers' ceiling of every page's jobs, Processing's too.
+    assert client.get("/modeling/machine").status_code == 404
+    machine = client.get("/machine").json()
     assert machine["cores"] == os.cpu_count()
     assert set(machine) == {"cores", "specfem2d", "specfem2d_check"}
     assert machine["specfem2d"] is None
     assert INSTALL in machine["specfem2d_check"]
     folder = fake_programs(nowhere / "build" / "bin", TESTED | {"cuda": True})
     monkeypatch.setenv(programs.VARIABLE, str(folder))
-    machine = client.get("/modeling/machine").json()
+    machine = client.get("/machine").json()
     assert machine["specfem2d"] == {
         "source": "variable",
         "folder": str(folder),

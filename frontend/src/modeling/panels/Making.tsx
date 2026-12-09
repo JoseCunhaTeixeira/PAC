@@ -5,7 +5,9 @@ import { AlertIcon, CheckIcon, CpuIcon } from "../../components/icons";
 import { Card, Fields, SelectField } from "../../components/kit";
 import { num } from "../../components/viz/format";
 import { editLine } from "../edit";
-import type { Check, Drawing, Machine, Preview } from "../model";
+import type { Machine } from "../../api";
+import type { Refusal } from "../api";
+import type { Check, Drawing, Preview } from "../model";
 import { SpecfemSettings } from "./Specfem";
 
 interface Props {
@@ -14,13 +16,13 @@ interface Props {
   machine: Machine | null;
   checks: Check[] | null;
   checking: boolean;
-  /** What the server refused, where (api.said). */
-  errors: string[];
+  /** What the server refused, each reason at its place (api.refusalsOf). */
+  refusals: Refusal[];
   onEdit(next: Drawing): void;
   onCheck(): void;
 }
 
-export function MakingPanel({ drawing, preview, machine, checks, checking, errors, onEdit, onCheck }: Props) {
+export function MakingPanel({ drawing, preview, machine, checks, checking, refusals, onEdit, onCheck }: Props) {
   const line = drawing.line;
   const shotXsM = preview?.shot_positions_m ?? [];
   return (
@@ -32,7 +34,7 @@ export function MakingPanel({ drawing, preview, machine, checks, checking, error
         settings={line.specfem2d}
         qualityFactor={line.quality_factor}
         machine={machine}
-        errors={errors}
+        refusals={refusals}
         onChange={(specfem2d) => onEdit(editLine(drawing, { specfem2d }))}
       />
 

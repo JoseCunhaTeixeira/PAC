@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException
 
+from masw.api.checks import check_run
 from masw.api.jobs import Job, job_manager
 from masw.io import petro_inversion as io
 from masw.io import silex_models
@@ -41,6 +42,7 @@ def import_silex_model(
 
 @router.post("/petro_inversion/run", status_code=202)
 def start_petro_inversion(config: PetroInversionRunConfig) -> Job:
+    check_run(config.folder, config.positions_m, config.model_name)
     return job_manager.submit_petro_inversion(config)
 
 

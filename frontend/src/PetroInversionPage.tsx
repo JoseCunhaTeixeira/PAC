@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API } from "./api";
+import { PROCESSING_PLACE, useAddress } from "./components/address";
 import { ArrowRightIcon, CpuIcon, OutcropIcon } from "./components/icons";
 import {
   Callout,
@@ -28,6 +29,7 @@ import { RunPanel } from "./components/RunPanel";
 import { runningJob } from "./components/jobs";
 import { useStoredState } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
+import { useJson } from "./components/viz/useJson";
 import { modeName, WAVE_TYPE } from "./components/modes";
 
 // Petrophysical inversion: the fundamental mode's curves, a Silex model (sigpipe's, or a site's
@@ -59,23 +61,35 @@ async function json<T>(res: Response): Promise<T> {
   return res.json();
 }
 
+// None yet: the same list from one render to the next.
+const NONE: never[] = [];
+
 export default function PetroInversionPage() {
-  // The run, kept when the page is left.
-  const [folder, setFolder] = useStoredState("pac.petro.folder", "");
+  // The run: the address's, shared with the picking page (its window kept for it).
+  const [params, update] = useAddress(PROCESSING_PLACE);
+  const folder = params.get("run") ?? "";
+  // The window is the run's own: another run clears it.
+  const setFolder = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
   // Back on the page while its job runs: its run, so that its run bar shows the job.
+  const chooseRunning = useEffectEvent((run: string) => {
+    if (run !== folder) setFolder(run);
+  });
   useEffect(() => {
     let cancelled = false;
     runningJob("petro_inversion").then((job) => {
-      if (!cancelled && job) setFolder(job.target);
+      if (!cancelled && job) chooseRunning(job.target);
     });
     return () => {
       cancelled = true;
     };
-  }, [setFolder]);
-  const [xmidsM, setXmidsM] = useState<number[]>([]);
-  const [positionPicks, setPositionPicks] = useState<
-    { xmid_m: number; modes: number[] }[]
-  >([]);
+  }, []);
+  // The run's windows and picks by position, each its run's own (another run's late answer is
+  // none).
+  const run = folder ? encodeURIComponent(folder) : null;
+  const xmids = useJson<number[]>(run && `${API}/xmids/${run}`);
+  const positions = useJson<{ xmid_m: number; modes: number[] }[]>(run && `${API}/dispersion_picks_by_position/${run}`);
+  const xmidsM = xmids.data ?? NONE;
+  const positionPicks = positions.data ?? NONE;
   // Each run's positions, the model and the workers, kept when the page is left.
   const [selections, setSelections] = useStoredState<Record<string, number[]>>(
     "pac.petro.selections",
@@ -105,7 +119,8 @@ export default function PetroInversionPage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [workerCount, setWorkerCount] = useStoredState("pac.petro.workers", 1);
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
-  const [error, setError] = useState<string | null>(null);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const error = modelsError ?? xmids.error ?? positions.error;
   // Which positions are inverted, and their checks, as Visualization shows them; again after a run.
   const [runs, setRuns] = useState(0);
   const { states, loading: statesLoading, legend } = useStageStates(
@@ -115,10 +130,6 @@ export default function PetroInversionPage() {
   );
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
-  // Starts true so the first render after picking a folder doesn't flash
-  // "No picked dispersion data found" before the effect below runs.
-  const [loadingPicks, setLoadingPicks] = useState(true);
-  const cpuCount = navigator.hardwareConcurrency || 1;
 
   useEffect(() => {
     fetch(`${API}/petro/models`)
@@ -135,7 +146,7 @@ export default function PetroInversionPage() {
         );
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
+        setModelsError(err instanceof Error ? err.message : String(err)),
       );
   }, [setModelName]);
 
@@ -160,44 +171,11 @@ export default function PetroInversionPage() {
       .finally(() => setImporting(false));
   };
 
-  const refresh = useCallback((folderName: string) => {
-    Promise.resolve().then(() => setLoadingPicks(true));
-    fetch(`${API}/xmids/${encodeURIComponent(folderName)}`)
-      .then((res) => json<number[]>(res))
-      .then(setXmidsM)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      );
-    fetch(
-      `${API}/dispersion_picks_by_position/${encodeURIComponent(folderName)}`,
-    )
-      .then((res) => json<{ xmid_m: number; modes: number[] }[]>(res))
-      .then(setPositionPicks)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      )
-      .finally(() => setLoadingPicks(false));
-  }, []);
-
-  useEffect(() => {
-    Promise.resolve().then(() => {
-      setXmidsM([]);
-      setPositionPicks([]);
-      setError(null);
-    });
-    if (folder) refresh(folder);
-  }, [folder, refresh]);
-
   const eligible = xmidsM.filter((xmidM) => {
     const picks = positionPicks.find((one) => one.xmid_m === xmidM);
     return !!picks && picks.modes.includes(0);
   });
   const selectedXmidsM = eligible.filter((xmidM) => selectedPositions[xmidM]);
-  const maxWorkers =
-    selectedXmidsM.length > 0 ? Math.min(cpuCount, selectedXmidsM.length) : cpuCount;
-  // Fewer positions than workers: as many workers, for good (more positions later do not raise
-  // them).
-  if (workerCount > maxWorkers) setWorkerCount(maxWorkers);
   const cells: RailCell[] = xmidsM.map((xmidM) => {
     const can = eligible.includes(xmidM);
     const state = states.get(xmidKey(xmidM));
@@ -240,9 +218,9 @@ export default function PetroInversionPage() {
       }
     >
       {error && <Callout tone="error">{error}</Callout>}
-      {folder && !loadingPicks && eligible.length === 0 && (
+      {xmids.data && positions.data && eligible.length === 0 && (
         <Callout tone="warn" title="No fundamental mode picked in this run">
-          <Link to="/dispersion_picking">Pick {modeName(WAVE_TYPE, 0)} first.</Link>
+          <Link to={`/dispersion_picking?run=${encodeURIComponent(folder)}`}>Pick {modeName(WAVE_TYPE, 0)} first.</Link>
         </Callout>
       )}
 
@@ -381,10 +359,11 @@ export default function PetroInversionPage() {
                   {selectedXmidsM.length === 1 ? "window" : "windows"} to
                   invert
                 </span>
+                {/* A worker a window at most. */}
                 <WorkersField
                   workers={workerCount}
                   setWorkers={setWorkerCount}
-                  maxWorkers={maxWorkers}
+                  most={selectedXmidsM.length || undefined}
                   tip="Windows inverted in parallel"
                 />
               </>

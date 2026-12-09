@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { API } from "../../api";
 import { Callout } from "../kit";
-import { runningJob } from "../jobs";
+import { followJob, live, runningJob } from "../jobs";
 import type { Job } from "../RunPanel";
 
 // The run's Measure job, one for the run wherever its button shows: its card, a unit's card
@@ -30,7 +30,7 @@ export function MeasureProvider({
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const running = job?.state === "running";
+  const running = job !== null && live(job);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,20 +42,22 @@ export function MeasureProvider({
     };
   }, [folder]);
 
+  // Followed while it waits behind another job, then runs.
   useEffect(() => {
-    if (!job || job.state !== "running") return;
-    const timer = setInterval(() => {
-      fetch(`${API}/jobs/${job.id}`)
-        .then((res) => (res.ok ? (res.json() as Promise<Job>) : null))
-        .then((next) => {
-          if (!next || next.state === "running") return;
-          setJob(next);
-          if (next.state === "succeeded") onMeasured();
-          else setError(next.error ?? `The measuring ${next.state}.`);
-        })
-        .catch(() => undefined);
-    }, EVERY_MS);
-    return () => clearInterval(timer);
+    if (!job || !live(job)) return;
+    return followJob(
+      job.id,
+      EVERY_MS,
+      (ended) => {
+        setJob(ended);
+        if (ended.state === "succeeded") onMeasured();
+        else setError(ended.error ?? `The measuring ${ended.state}.`);
+      },
+      (why) => {
+        setJob(null);
+        setError(`PAC no longer knows this measuring (${why}). Measure again.`);
+      },
+    );
   }, [job, onMeasured]);
 
   const measure = useCallback(() => {

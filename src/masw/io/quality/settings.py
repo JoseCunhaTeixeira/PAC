@@ -6,7 +6,6 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from masw.io.quality.view import number, span
-from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import (
@@ -27,9 +26,6 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebit,
     WhitenOnebitApodized,
 )
-
-# A setting's parameters apart: a tile's lines.
-SEP = " · "
 
 
 def stage_step(pipelines: tuple[Pipeline, ...], key: str) -> Step | None:
@@ -59,16 +55,14 @@ def step_words(key: str, pipelines: tuple[Pipeline, ...]) -> tuple[str, tuple[st
     return (name, tuple(parts)) if parts else None
 
 
-def shots_used(windowing: Windowing) -> str:
-    """The shots a window stacks, by their distance from its middle: from the settings' nearest
-    to their farthest."""
-    min_distance_m, max_distance_m = windowing.min_distance_m, windowing.max_distance_m
-    beyond_m = min_distance_m if min_distance_m is not None and min_distance_m > 0 else None
-    if beyond_m is None:
-        return "any distance" if max_distance_m is None else f"up to {number(max_distance_m, 4)} m"
-    if max_distance_m is None:
-        return f"beyond {number(beyond_m, 4)} m"
-    return span(beyond_m, max_distance_m, "m", 4)
+def shots_used(near_m: float, far_m: float | None) -> str:
+    """The shots a window stacks, by their distance from its middle (files.shot_distances): from
+    the nearest, `near_m` (0: none), to the farthest, `far_m` (None: none)."""
+    if near_m <= 0:
+        return "any distance" if far_m is None else f"up to {number(far_m, 4)} m"
+    if far_m is None:
+        return f"beyond {number(near_m, 4)} m"
+    return span(near_m, far_m, "m", 4)
 
 
 def trigger_delay(values: Mapping[str, Any]) -> str:

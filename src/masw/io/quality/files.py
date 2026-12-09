@@ -3,13 +3,12 @@ its windows stack, each window's picked fundamental mode and window.json (the re
 stacks), the line's geometry (where every receiver and every shot of the profile lies), and the
 line's products as sigpipe saved them."""
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from masw.io.paths import processing_folder
-from sigpipe.applications.line.folder import LineProduct, xmid_of
-from sigpipe.applications.line.manifest import RunManifest
+from masw.io.paths import FileUnreadable, processing_folder
+from sigpipe.applications.line.folder import LineProduct
+from sigpipe.applications.line.manifest import RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import load_curves
 from sigpipe.applications.line.products import load_product
 from sigpipe.objects.acquisition.window import Window, Windowing
@@ -30,15 +29,6 @@ class NeedsMeasuring(Exception):
         super().__init__(NOT_SAVED)
 
 
-def pac_inverted(config: Path, unit: str) -> bool:
-    """Whether PAC's last inversion job in the run, as its configuration `config` says, inverted
-    window `unit`."""
-    if not config.exists():
-        return False
-    positions_m = json.loads(config.read_text(encoding="utf-8")).get("positions_m") or ()
-    return any(abs(float(one) - xmid_of(unit)) < 1e-6 for one in positions_m)
-
-
 def folder_path(folder: str) -> Path:
     """Folder `folder` of the processing folder; raises ValueError when there is none."""
     path = processing_folder(folder)
@@ -57,21 +47,41 @@ def line_product[P: LineProduct](folder: str, kind: type[P]) -> P:
 
 
 def read_manifest(folder: Path) -> RunManifest | None:
-    """The run's manifest; None for a folder of the older layout, which has none."""
+    """The run's manifest; None for a folder of the older layout, which has none; FileUnreadable
+    when it does not read (a run from an earlier PAC)."""
     path = folder / MANIFEST_FILE
-    return (
-        RunManifest.model_validate_json(path.read_text(encoding="utf-8")) if path.exists() else None
-    )
+    if not path.exists():
+        return None
+    try:
+        return RunManifest.load(path)
+    except ValueError as exc:
+        raise FileUnreadable(f"The run's {MANIFEST_FILE}") from exc
+
+
+def run_manifest(folder: str) -> RunManifest:
+    """Run `folder`'s manifest (read_manifest); ValueError when `folder` is no run: no such
+    folder, or one without a manifest."""
+    manifest = read_manifest(folder_path(folder))
+    if manifest is None:
+        raise ValueError(f"Not a run: {folder}")
+    return manifest
 
 
 # The farthest distance older runs recorded for none (an older sigpipe's stand-in).
 FORMER_UNBOUNDED_M = 1_000.0
 
 
-def shot_distances(windowing: Windowing) -> tuple[float, float | None]:
+def shot_distances(
+    windowing: Windowing, window: Window | WindowOutcome | None = None
+) -> tuple[float, float | None]:
     """The distances from a window's middle its shots lie within: the nearest (0 for none), the
-    farthest (None for none, as an older run's 1000 m)."""
-    min_distance_m, max_distance_m = windowing.min_distance_m, windowing.max_distance_m
+    farthest (None for none, as an older run's 1000 m). The window's own range where it holds one
+    (a bound of its own, as a workflow sets them window by window; None there: no bound), else
+    the line's (`windowing`)."""
+    if window is not None and (window.min_distance_m, window.max_distance_m) != (None, None):
+        min_distance_m, max_distance_m = window.min_distance_m, window.max_distance_m
+    else:
+        min_distance_m, max_distance_m = windowing.min_distance_m, windowing.max_distance_m
     farthest_m = (
         None if max_distance_m is None or max_distance_m >= FORMER_UNBOUNDED_M else max_distance_m
     )

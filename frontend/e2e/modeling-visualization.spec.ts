@@ -20,7 +20,8 @@ async function makeLine(
   const posted = await request.post(`${API_URL}/modeling/drawings/${name}/run`, { data: { ...drawing, workers: 1 } });
   expect(posted.status(), await posted.text()).toBe(202);
   let job = await posted.json();
-  for (const deadline = Date.now() + 90_000; job.state === "running"; ) {
+  // Queued behind the job that runs (PAC runs one at a time), then running.
+  for (const deadline = Date.now() + 90_000; job.state === "queued" || job.state === "running"; ) {
     expect(Date.now(), "the line made in time").toBeLessThan(deadline);
     await new Promise((resolve) => setTimeout(resolve, 250));
     job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json();

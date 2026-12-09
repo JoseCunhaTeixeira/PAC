@@ -37,11 +37,11 @@ def processing_folder(folder: str) -> Path:
 
 
 class FileUnreadable(ValueError):
-    """A run's file that does not read: a run from an earlier PAC, which upgrade_runs.py
-    converts. `what` names it: a window's file by its path in the run, or, read saving the
-    run's line or measuring the run, by the object it holds."""
+    """A run's file that does not read: a run from an earlier PAC, which must be converted.
+    `what` names it: the run's manifest, a window's file by its path in the run, or, read saving
+    the run's line or measuring the run, by the object it holds."""
 
     def __init__(self, what: str) -> None:
         super().__init__(
-            f"{what} does not read: a run from an earlier PAC, which upgrade_runs.py converts"
+            f"{what} does not read: a run from an earlier PAC, which must be converted"
         )

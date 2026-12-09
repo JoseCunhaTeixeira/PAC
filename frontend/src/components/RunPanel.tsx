@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { API } from "../api";
 import { AlertCircleIcon, CheckIcon, PlayIcon, StopIcon } from "./icons";
-import { runningJob } from "./jobs";
+import { live, runningJob, storedJobKey } from "./jobs";
 import { useWrongCount } from "./numbers";
 import { readStored, writeStored } from "./stored";
 
@@ -17,7 +17,7 @@ export interface Job {
   kind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling" | "wavefield";
   mode?: string | null; // a processing job's mode
   target: string; // a processing job's profile, an inversion's or a measuring's run folder, a modeling's drawing, a wavefield's line
-  state: string; // running, succeeded, failed, stopped
+  state: "queued" | "running" | "succeeded" | "failed" | "stopped"; // queued: behind the one running
   stopping?: boolean; // a stop was asked, and the job has not ended yet
   completed: number;
   total: number;
@@ -112,7 +112,7 @@ export function RunPanel({
   const target =
     givenTarget ?? (config as { profile?: unknown; folder?: unknown } | null)?.profile ?? (config as { folder?: unknown } | null)?.folder;
   // The last job this page started, kept for this tab: found again with its result.
-  const jobKey = `pac.job.${kind}.${typeof mode === "string" ? mode : "any"}`;
+  const jobKey = storedJobKey(kind, mode);
 
   const stopPolling = () => {
     if (pollRef.current) {
@@ -135,7 +135,7 @@ export function RunPanel({
         .then((j: Job) => {
           const normalizedJob = normalizeJob(j);
           setJob(normalizedJob);
-          if (normalizedJob.state !== "running") {
+          if (!live(normalizedJob)) {
             stopPolling();
             onDoneRef.current?.(normalizedJob);
           }
@@ -149,8 +149,9 @@ export function RunPanel({
 
   useEffect(() => stopPolling, []);
 
-  // Back on the page: the job of its kind still running (a computing page's, of its mode), else
-  // the last one this page started, with its result, when it ran on what the page shows.
+  // Back on the page: the job of its kind not ended (a computing page's, of its mode), its own
+  // first, else the last one this page started, with its result, when it ran on what the page
+  // shows.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -163,7 +164,7 @@ export function RunPanel({
       }
       if (cancelled || !found) return;
       setJob(normalizeJob(found));
-      if (found.state === "running") poll(found.id);
+      if (live(found)) poll(found.id);
     })();
     return () => {
       cancelled = true;
@@ -214,7 +215,9 @@ export function RunPanel({
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   }
 
-  const running = job?.state === "running";
+  // Not ended: queued behind the job running, or running.
+  const running = !!job && live(job);
+  const queued = job?.state === "queued";
   const onRunningRef = useRef(onRunning);
   useEffect(() => {
     onRunningRef.current = onRunning;
@@ -237,7 +240,14 @@ export function RunPanel({
     <>
       <div className="run-bar">
         <div className="run-bar-info">
-          {running && uncounted ? (
+          {queued ? (
+            <>
+              <div className="progress unknown" aria-label="Queued, not started">
+                <span />
+              </div>
+              <span>Queued behind the job running</span>
+            </>
+          ) : running && uncounted ? (
             <>
               <div className="progress unknown" aria-label="Progress, not measured">
                 <span />
@@ -338,7 +348,11 @@ export function RunPanel({
             </button>
           )}
           <button type="button" className="large" onClick={compute} disabled={running || blocked}>
-            {running ? (
+            {queued ? (
+              <>
+                <span className="spinner" /> Queued…
+              </>
+            ) : running ? (
               <>
                 <span className="spinner" /> Computing…
               </>

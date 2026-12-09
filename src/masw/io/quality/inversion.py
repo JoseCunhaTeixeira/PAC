@@ -8,7 +8,7 @@ its measures from the report sigpipe saves beside it (its ModelReport), its chai
 sigpipe saves with it (load_chains)."""
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -61,11 +61,11 @@ from sigpipe.objects.inversion.inversion import (
     ModelName,
     Sampling,
 )
-from sigpipe.objects.measures.limits import ModelLimits
 from sigpipe.objects.measures.report import (
     INTERFACE_DEPTH_STEP_M,
     BoundFraction,
     InversionMeasures,
+    Measure,
     ModelFit,
     ModelReport,
     report_path,
@@ -74,7 +74,6 @@ from sigpipe.objects.measures.report import (
 
 logger = logging.getLogger(__name__)
 
-BAND_NAMES = {3: ("short", "middle", "long")}
 # A model's name in a sentence.
 MODEL_WORDS: dict[str, str] = {
     "ensemble": "The median of the ensemble",
@@ -282,7 +281,12 @@ def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ..
         thinnest_m = min(layer.thickness_bounds_m[0] for layer in prior.layers[:-1])
     return (
         Setting(
-            key="layers", label="Layers", value=layers[0], detail=layers[1], why="", origin="you"
+            key="layers",
+            label="Layers",
+            value=layers[0],
+            details=(layers[1],),
+            why="",
+            origin="you",
         ),
         Setting(
             key="vs",
@@ -309,7 +313,7 @@ def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ..
             key="drop",
             label="Vs drop",
             value=f"{number(100 * prior.max_shear_velocity_drop_fraction)} % at most",
-            detail="from a layer to the next",
+            details=("from a layer to the next",),
             why="",
             origin="you",
         ),
@@ -317,7 +321,7 @@ def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ..
             key="ratio",
             label="Vp/Vs",
             value=number(prior.compressional_to_shear_ratio),
-            detail="in every layer",
+            details=("in every layer",),
             why="",
             origin="you",
         ),
@@ -325,8 +329,10 @@ def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ..
             key="effort",
             label="Sampling",
             value=f"{grouped(sampling.iteration_count)} iterations",
-            detail=f"{grouped(sampling.burn_in_count)} burn-in · "
-            f"{plural(sampling.chain_count, 'chain')}",
+            details=(
+                f"{grouped(sampling.burn_in_count)} burn-in",
+                plural(sampling.chain_count, "chain"),
+            ),
             why="",
             origin="you",
         ),
@@ -339,7 +345,6 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     window = run_folder / unit
     if not window.is_dir():
         raise ValueError(f"No window for folder={folder}, xmid={xmid_m}")
-    limits = ModelLimits()
     result = window_result(window)
     title = f"xmid {number(xmid_m, 4)} m"
     if result is None:
@@ -351,9 +356,9 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     metrics = report.measures if report is not None else ()
     said: list[Sentence] = []
     if report is not None:
-        said += _depth_sentences(prior, report.inversion, limits)
-        said += _fit_sentences(report.inversion, limits, model)
-        said.append(_convergence_sentence(report, limits))
+        said += _depth_sentences(report)
+        said += _fit_sentences(report, model)
+        said.append(_convergence_sentence(report))
     if fixed := _fixed(prior):
         said.append(Sentence(mark="info", text=f"Fixed, not sampled: {fixed}."))
     said += warnings(metrics)
@@ -427,16 +432,17 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
     )
 
 
-def _depth_sentences(
-    prior: AnyPrior, measures: InversionMeasures, limits: ModelLimits
-) -> list[Sentence]:
+def _depth_sentences(report: ModelReport) -> list[Sentence]:
     """How much of the model the data inform: down to where the kept models' relative
     uncertainty of Vs, U(z) = (P90 - P10) / (2 P50), gets above a limit, but at an interface they
-    place at depths a little apart (sigpipe's useful_depth_m); its definition, on the measure's
-    hover."""
-    bottom_depth_m = measures.max_depth_m
-    informed_depth_m = measures.useful_depth_m
-    enough_depth_m = limits.min_useful_fraction * model_depth(prior)
+    place at depths a little apart (sigpipe's useful_depth_m), enough or not as the report judged
+    it (its depth_informed_m: no limit when the data chose the layers); its definition, on the
+    measure's hover."""
+    bottom_depth_m = report.inversion.max_depth_m
+    informed_depth_m = report.inversion.useful_depth_m
+    enough = next(
+        (one.passed for one in report.measures if one.name == "depth_informed_m"), report.informed
+    )
     if informed_depth_m is None:
         return [
             Sentence(
@@ -453,38 +459,45 @@ def _depth_sentences(
         ]
     return [
         Sentence(
-            mark="pass" if informed_depth_m >= enough_depth_m else "warn",
+            mark="pass" if enough else "warn",
             text=f"The data inform it down to {number(informed_depth_m)} m of the "
             f"{number(bottom_depth_m)} m modeled.",
         )
     ]
 
 
-def _fit_sentences(
-    measures: InversionMeasures, limits: ModelLimits, model: ModelName
-) -> list[Sentence]:
-    """How `model` fits its curve when measured, else the monitored model, named: its worst
-    band against the limit."""
-    fit = next((one for one in measures.fits if one.model == model), measures.fits[0])
-    names = BAND_NAMES.get(len(fit.bands))
-    said: list[Sentence] = []
-    known = [(band.misfit, i) for i, band in enumerate(fit.bands) if band.misfit is not None]
-    if known:
-        worst, at = max(known)
-        limit = number(limits.max_misfit)
-        who = MODEL_WORDS.get(fit.model, fit.model)
-        where = f" at the {names[at]} wavelengths" if names else ""
-        said.append(
-            Sentence(
-                mark="pass",
-                text=f"{who} fits its curve: misfit {worst:.2f} at worst, {limit} allowed.",
-            )
-            if worst <= limits.max_misfit
-            else Sentence(
-                mark="warn",
-                text=f"{who} misfits its curve: {worst:.2f}{where}, {limit} allowed.",
-            )
-        )
+def fit_sentence(who: str, misfits: Sequence[Measure]) -> Sentence:
+    """How `who` fits its curve as its report judged it: its misfits (sigpipe's measures, by
+    band of wavelength or one over the whole curve), the worst beyond its limit or, all within,
+    the worst, with the limit they were judged at."""
+    measured = [(one.value, one) for one in misfits if one.value is not None]
+    if not measured:
+        return Sentence(mark="warn", text=f"{who} could not be compared with its curve.")
+    beyond = [(value, one) for value, one in measured if not one.passed]
+    value, worst = max(beyond or measured, key=lambda pair: pair[0])
+    allowed = f", {number(worst.threshold)} allowed" if worst.threshold is not None else ""
+    if not beyond:
+        at = " at worst" if len(measured) > 1 else ""
+        return Sentence(mark="pass", text=f"{who} fits its curve: misfit {value:.2f}{at}{allowed}.")
+    band = worst.name.removeprefix("misfit_")
+    where = f" at the {band} wavelengths" if len(misfits) > 1 else ""
+    return Sentence(mark="warn", text=f"{who} misfits its curve: {value:.2f}{where}{allowed}.")
+
+
+def _fit_sentences(report: ModelReport, model: ModelName) -> list[Sentence]:
+    """How `model` fits its curve when measured, else the monitored model, named, as the report
+    judged it: the monitored model by band, the layered median over its whole curve; the picked
+    points it has no fundamental mode at."""
+    fit = next(
+        (one for one in report.inversion.fits if one.model == model), report.inversion.fits[0]
+    )
+    layered = fit.model == "median"
+    misfits = [
+        one
+        for one in report.measures
+        if one.name.startswith("misfit_") and (one.name == "misfit_layered") == layered
+    ]
+    said = [fit_sentence(MODEL_WORDS.get(fit.model, fit.model), misfits)]
     if fit.missing_point_count:
         below = (
             f" below {number(fit.lowest_missing_frequency_hz)} Hz"
@@ -501,20 +514,23 @@ def _fit_sentences(
     return said
 
 
-def _convergence_sentence(report: ModelReport, limits: ModelLimits) -> Sentence:
-    """Whether the chains agree on Vs at the depths watched (the report's worst R-hat), and hold
-    enough independent samples (its fewest); their numbers in the measures."""
-    agree = report.worst_rhat is not None and report.worst_rhat <= limits.max_rhat
-    enough = report.min_ess is None or report.min_ess >= limits.min_ess
+def _convergence_sentence(report: ModelReport) -> Sentence:
+    """Whether the chains agree on Vs at the depths watched, each with enough samples, and hold
+    enough independent samples, as the report judged them; their numbers in the measures."""
     watched = len(report.inversion.watched_series)
     at = f" on Vs at the {plural(watched, 'depth')} watched" if watched else ""
-    if not agree:
-        return Sentence(mark="warn", text=f"The chains disagree{at}.")
-    if not enough:
+    if report.converged:
+        return Sentence(mark="pass", text=f"The chains agree{at}.")
+    if report.chains_agree:
         return Sentence(
             mark="warn", text=f"The chains agree{at}, but hold few independent samples."
         )
-    return Sentence(mark="pass", text=f"The chains agree{at}.")
+    if any(not one.passed for one in report.measures if one.name == "sample_count_per_chain"):
+        return Sentence(
+            mark="warn",
+            text=f"The chains hold too few samples each to tell whether they agree{at}.",
+        )
+    return Sentence(mark="warn", text=f"The chains disagree{at}.")
 
 
 def _fixed(prior: AnyPrior) -> str:

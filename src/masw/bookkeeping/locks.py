@@ -1,11 +1,12 @@
-"""The run's lock between programs: one application writing a run at a time.
+"""The run's lock between programs, a lock file in the run's folder (`.run.lock`).
 
-The lock is a lock file in the run's folder, `.run.lock`. A writer that must be alone holds it
-exclusively; writers that may work beside each other hold it shared, so that they do not exclude
-each other (a curve picked while the run is inverted) but exclude an exclusive one, which excludes
-them. A writer that finds the run held waits up to `wait_s`, then is refused with who holds it. A
-thread holding the run takes it again freely (a tool calling another that writes the same run).
-PAC's pages and jobs hold it shared (`writing`)."""
+PAC's pages and jobs writing a run hold it shared (`writing`): beside each other (a curve picked
+while the run is inverted), keeping an exclusive holder out. The upgrade script alone holds it
+exclusively, converting a run, and keeps them out meanwhile. A run being made (PAC's processing
+job, PACo's workflow) is held by none, nor does PACo hold any. A writer that finds the run held
+waits up to `wait_s`, then is refused with the exclusive holder's name. A thread holding the run
+takes it again freely, in the hold it has (a job's history written while the job holds the
+run)."""
 
 import threading
 import time
@@ -20,12 +21,13 @@ from sigpipe.running.locking import lock_file, unlock_file
 RUN_LOCK = ".run.lock"
 # How often a writer waiting for the run tries again.
 _POLL_S = 0.1
-# How long a page waits for a run another program writes, before it is refused.
+# How long PAC waits for a run the upgrade script converts, before it is refused.
 WAIT_S = 5.0
 
 
 class RunBusy(RunError):
-    """Another application, or another task, writes the run."""
+    """The run held by a writer that keeps this one out: the upgrade script converting it, or PAC
+    writing it while the upgrade script asks."""
 
 
 _held = threading.local()
@@ -36,8 +38,9 @@ def run_lock(
     run_folder: Path, owner: str, *, shared: bool = False, wait_s: float = 0.0
 ) -> Generator[None]:
     """Run `run_folder` held for `owner` (who writes, named in RunBusy) while the block writes it:
-    exclusively, or `shared` with the other shared writers. Raises RunBusy, naming the exclusive
-    holder, when the run stays held otherwise past `wait_s` seconds."""
+    exclusively, or `shared` with the other shared writers; a thread holding it already takes it
+    again in the hold it has, whatever `shared` asks. Raises RunBusy, naming the exclusive holder,
+    when the run stays held otherwise past `wait_s` seconds."""
     holding: dict[Path, int] = getattr(_held, "runs", None) or {}
     _held.runs = holding
     key = run_folder.resolve()
@@ -84,6 +87,7 @@ def _say(lock: TextIO, owner: str) -> None:
 
 
 def writing(run_folder: Path) -> AbstractContextManager[None]:
-    """`run_folder` held while PAC writes it: shared with PAC's other pages and jobs, a writer
-    of its own kept out meanwhile (run_lock). Raises RunBusy, saying so, while one writes it."""
+    """`run_folder` held while PAC writes it: shared with PAC's other pages and jobs, the upgrade
+    script kept out meanwhile (run_lock). Raises RunBusy, naming it, while it converts the run
+    past WAIT_S."""
     return run_lock(run_folder, "PAC", shared=True, wait_s=WAIT_S)

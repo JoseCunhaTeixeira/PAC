@@ -1,5 +1,5 @@
-"""One application writing a run at a time (masw.bookkeeping.locks): an exclusive writer alone,
-shared writers among themselves."""
+"""The run's lock between programs (masw.bookkeeping.locks): the upgrade script, its exclusive
+holder, alone; PAC's pages and jobs, its shared holders, among themselves."""
 
 import threading
 from collections.abc import Callable
@@ -33,16 +33,16 @@ def _hold(run: Path, owner: str, shared: bool, wait_s: float = 0.0) -> Callable[
 
 
 def test_one_writer_holds_a_run_exclusively(tmp_path: Path) -> None:
-    with run_lock(tmp_path, "tool: pick"):
+    with run_lock(tmp_path, "upgrade_runs.py"):
         refused = _in_thread(_hold(tmp_path, "PAC", shared=True))
-        other = _in_thread(_hold(tmp_path, "tool: invert", shared=False))
-        # The same thread takes it again freely: a tool calling another.
-        with run_lock(tmp_path, "tool: judge"):
+        other = _in_thread(_hold(tmp_path, "upgrade_runs.py", shared=False))
+        # The same thread takes it again freely: the script holding a run it converts.
+        with run_lock(tmp_path, "upgrade_runs.py"):
             pass
 
     assert isinstance(refused, RunBusy) and isinstance(other, RunBusy)
     assert str(refused) == (
-        f"Run {tmp_path.name} is being written by tool: pick: try again when it ends."
+        f"Run {tmp_path.name} is being written by upgrade_runs.py: try again when it ends."
     )
     # Released: free again, the holder's name gone.
     assert _in_thread(_hold(tmp_path, "PAC", shared=True)) is None
@@ -52,7 +52,7 @@ def test_one_writer_holds_a_run_exclusively(tmp_path: Path) -> None:
 def test_shared_writers_share_a_run_and_keep_an_exclusive_one_out(tmp_path: Path) -> None:
     with run_lock(tmp_path, "PAC", shared=True):
         assert _in_thread(_hold(tmp_path, "PAC", shared=True)) is None
-        refused = _in_thread(_hold(tmp_path, "tool: pick", shared=False))
+        refused = _in_thread(_hold(tmp_path, "upgrade_runs.py", shared=False))
 
     assert isinstance(refused, RunBusy)
     # Shared writers leave no name: the one refused is told of another writer.
@@ -73,5 +73,5 @@ def test_a_writer_waits_for_the_run_up_to_its_limit(tmp_path: Path) -> None:
     threading.Timer(0.3, release.set).start()
 
     # Released within the wait: taken.
-    assert _in_thread(_hold(tmp_path, "tool: pick", shared=False, wait_s=5)) is None
+    assert _in_thread(_hold(tmp_path, "upgrade_runs.py", shared=False, wait_s=5)) is None
     thread.join(timeout=10)

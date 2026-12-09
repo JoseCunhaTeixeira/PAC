@@ -39,6 +39,8 @@ from masw.api.routers import (
 )
 from masw.io.quality.files import NeedsMeasuring
 from masw.logging_config import setup_logging
+from masw.models.modeling import Machine
+from masw.runners.modeling import machine
 from sigpipe.running.workers import one_thread_each
 
 logger = logging.getLogger(__name__)
@@ -113,3 +115,10 @@ def health() -> dict[str, str]:
 @app.get("/version")
 def get_version() -> dict[str, str]:
     return {"version": __version__}
+
+
+@app.get("/machine")
+def get_machine() -> Machine:
+    """What the machine offers every page's jobs: its cores, the most workers a job takes, and
+    SPECFEM2D's programs, which a line's making needs."""
+    return machine()

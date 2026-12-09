@@ -25,9 +25,11 @@ Its routes:
 - PUT /modeling/drawings/{drawing}/wavelet_file?name={its file's name}, the file as the body: the
   wavelet's file kept in the drawing's folder (drawings.keep_wavelet), the wavelet that names it
   (sigpipe's FileWavelet);
-- GET /modeling/machine: what the machine offers the making (Machine);
 - GET /modeling/soils: each soil type's properties (sigpipe's SOILS), which the Ground panel shows
   and a soil of its own starts from.
+
+What the machine offers the making (SPECFEM2D's programs, its cores) is every page's: GET /machine
+(masw.api.main).
 
 The files a request names (the drawing's background, its line's ground's and wavelet's, a wavelet's
 to plot) are read in the drawing's folder where their path is relative, and only inside
@@ -41,7 +43,7 @@ from pathlib import Path
 from typing import Annotated
 
 import fastapi
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Body, HTTPException, Query
 
 from masw.api.jobs import Job, job_manager
 from masw.io.drawings import DRAWING_FILE, STARTS, begin, keep_wavelet, save
@@ -51,13 +53,11 @@ from masw.models.modeling import (
     NAME_PATTERN,
     Drawing,
     DrawingsAndStarts,
-    Machine,
     ModelingRequest,
     New,
     Preview,
     WaveletToPlot,
 )
-from masw.runners.modeling import machine
 from masw.views import ShotDomain, WaveletPlot, drawn_grid_picture, shot_domains, wavelet_plot
 from sigpipe.algorithms.forward.waveform.fullwave.checks import grid_check, mesh_checks, shot_mesh
 from sigpipe.algorithms.grounds.drawing import (
@@ -178,18 +178,15 @@ def plot_wavelet(drawing: PathName, asked: WaveletToPlot) -> WaveletPlot:
 
 
 @router.put("/modeling/drawings/{drawing}/wavelet_file")
-async def keep_wavelet_file(
-    drawing: PathName, name: Annotated[str, Query(pattern=NAME_PATTERN)], request: Request
+def keep_wavelet_file(
+    drawing: PathName,
+    name: Annotated[str, Query(pattern=NAME_PATTERN)],
+    data: Annotated[bytes, Body(media_type="application/octet-stream")],
 ) -> FileWavelet:
-    """The wavelet's file `name` (the request's body) kept beside the drawing, once sigpipe reads
-    it: the wavelet that names it."""
-    folder, data = _drawing_folder(drawing), await request.body()
+    """The wavelet's file `name` (the request's body, sent as application/octet-stream) kept
+    beside the drawing, once sigpipe reads it: the wavelet that names it."""
+    folder = _drawing_folder(drawing)
     return refused(lambda: keep_wavelet(folder, name, data))
-
-
-@router.get("/modeling/machine")
-def get_machine() -> Machine:
-    return machine()
 
 
 @router.get("/modeling/soils")

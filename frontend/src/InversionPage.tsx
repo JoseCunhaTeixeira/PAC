@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { API } from "./api";
+import { PROCESSING_PLACE, useAddress } from "./components/address";
 import {
   ArrowRightIcon,
   CrosshairIcon,
@@ -46,7 +47,7 @@ import { runningJob } from "./components/jobs";
 import { modeName, WAVE_TYPE, type ModeCount } from "./components/modes";
 import { useStoredState } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
-import { useRunFromAddress } from "./components/runAddress";
+import { useJson } from "./components/viz/useJson";
 
 // Seismic inversion: which picked curves to invert, the layers (chosen by the data within
 // bounds, or given in a table), the Vs drop allowed, Vp/Vs and the chains' effort, then the run.
@@ -100,26 +101,37 @@ async function json<T>(res: Response): Promise<T> {
   return res.json();
 }
 
+// None yet: the same list from one render to the next.
+const NONE: never[] = [];
+
 export default function InversionPage() {
-  // The run, kept when the page is left.
-  const [folder, setFolder] = useStoredState("pac.inversion.folder", "");
-  // A run named in the address, as the assistant's answers link it.
-  useRunFromAddress(setFolder);
+  // The run: the address's, shared with the picking page (its window kept for it).
+  const [params, update] = useAddress(PROCESSING_PLACE);
+  const folder = params.get("run") ?? "";
+  // The window is the run's own: another run clears it.
+  const setFolder = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
   // Back on the page while its job runs: its run, so that its run bar shows the job.
+  const chooseRunning = useEffectEvent((run: string) => {
+    if (run !== folder) setFolder(run);
+  });
   useEffect(() => {
     let cancelled = false;
     runningJob("inversion").then((job) => {
-      if (!cancelled && job) setFolder(job.target);
+      if (!cancelled && job) chooseRunning(job.target);
     });
     return () => {
       cancelled = true;
     };
-  }, [setFolder]);
-  const [xmidsM, setXmidsM] = useState<number[]>([]);
-  const [modeCounts, setModeCounts] = useState<ModeCount[]>([]);
-  const [positionPicks, setPositionPicks] = useState<
-    { xmid_m: number; modes: number[] }[]
-  >([]);
+  }, []);
+  // The run's windows, modes and picks by position, each its run's own (another run's late
+  // answer is none).
+  const run = folder ? encodeURIComponent(folder) : null;
+  const xmids = useJson<number[]>(run && `${API}/xmids/${run}`);
+  const modes = useJson<ModeCount[]>(run && `${API}/dispersion_image_modes/${run}`);
+  const positions = useJson<{ xmid_m: number; modes: number[] }[]>(run && `${API}/dispersion_picks_by_position/${run}`);
+  const xmidsM = xmids.data ?? NONE;
+  const modeCounts = modes.data ?? NONE;
+  const positionPicks = positions.data ?? NONE;
   // Each run's modes and positions, kept when the page is left: every mode, to begin with.
   const [selections, setSelections] = useStoredState<Record<string, Selection>>(
     "pac.inversion.selections@2",
@@ -194,8 +206,8 @@ export default function InversionPage() {
     );
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
 
-  const [error, setError] = useState<string | null>(null);
-  const [loadingModes, setLoadingModes] = useState(true);
+  const [defaultsError, setDefaultsError] = useState<string | null>(null);
+  const error = defaultsError ?? xmids.error ?? modes.error ?? positions.error;
   // Which positions are inverted, and their checks, as Visualization shows them; again after a run.
   const [runs, setRuns] = useState(0);
   const { states, loading: statesLoading, legend } = useStageStates(
@@ -205,7 +217,6 @@ export default function InversionPage() {
   );
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
-  const cpuCount = navigator.hardwareConcurrency || 1;
 
   useEffect(() => {
     fetch(`${API}/inversion/defaults`)
@@ -224,44 +235,9 @@ export default function InversionPage() {
         );
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
+        setDefaultsError(err instanceof Error ? err.message : String(err)),
       );
   }, [setSettings]);
-
-  const refresh = useCallback((folderName: string) => {
-    Promise.resolve().then(() => setLoadingModes(true));
-    fetch(`${API}/xmids/${encodeURIComponent(folderName)}`)
-      .then((res) => json<number[]>(res))
-      .then(setXmidsM)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      );
-    fetch(`${API}/dispersion_image_modes/${encodeURIComponent(folderName)}`)
-      .then((res) => json<ModeCount[]>(res))
-      .then(setModeCounts)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      )
-      .finally(() => setLoadingModes(false));
-    fetch(
-      `${API}/dispersion_picks_by_position/${encodeURIComponent(folderName)}`,
-    )
-      .then((res) => json<{ xmid_m: number; modes: number[] }[]>(res))
-      .then(setPositionPicks)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      );
-  }, []);
-
-  useEffect(() => {
-    Promise.resolve().then(() => {
-      setXmidsM([]);
-      setModeCounts([]);
-      setPositionPicks([]);
-      setError(null);
-    });
-    if (folder) refresh(folder);
-  }, [folder, refresh]);
 
   function toggleMode(mode: number) {
     setSelectedModes((prev) =>
@@ -279,12 +255,7 @@ export default function InversionPage() {
   // Every window's chains share the workers, each on whichever is free (the layers given run a
   // window's chains together, as one): no more workers than chains to run.
   const chainsEach = layering === "free" ? (sampling?.chain_count ?? 0) : 1;
-  const maxWorkers =
-    selectedXmidsM.length > 0 && chainsEach > 0
-      ? Math.min(cpuCount, selectedXmidsM.length * chainsEach)
-      : cpuCount;
-  // Fewer chains than workers: as many workers, for good (more chains later do not raise them).
-  if (workerCount > maxWorkers) setWorkerCount(maxWorkers);
+  const chainCount = selectedXmidsM.length * chainsEach;
   const cells: RailCell[] = xmidsM.map((xmidM) => {
     const picks = positionPicks.find((one) => one.xmid_m === xmidM);
     const can = eligible.includes(xmidM);
@@ -392,9 +363,9 @@ export default function InversionPage() {
       }
     >
       {error && <Callout tone="error">{error}</Callout>}
-      {folder && !loadingModes && allModes.length === 0 && (
+      {modes.data && allModes.length === 0 && (
         <Callout tone="warn" title="No curve picked in this run">
-          <Link to="/dispersion_picking">Pick its curves first.</Link>
+          <Link to={`/dispersion_picking?run=${encodeURIComponent(folder)}`}>Pick its curves first.</Link>
         </Callout>
       )}
 
@@ -641,7 +612,7 @@ export default function InversionPage() {
                 <WorkersField
                   workers={workerCount}
                   setWorkers={setWorkerCount}
-                  maxWorkers={maxWorkers}
+                  most={chainCount || undefined}
                   tip="Chains run in parallel, across the windows"
                 />
               </>

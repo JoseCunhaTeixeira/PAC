@@ -7,7 +7,7 @@
 
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { API, type Acquisition } from "../api";
+import { API, type Acquisition, type Machine } from "../api";
 import { cividis } from "../components/colormaps";
 import { WorkersField } from "../components/computing";
 import {
@@ -39,7 +39,7 @@ import { RunPanel } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../components/stored";
 import { RecordsOnly } from "../components/viz/RecordsPanel";
 import { useJson } from "../components/viz/useJson";
-import { api, runUrl, said } from "./api";
+import { api, type Refusal, refusalsOf, runUrl, said, worded } from "./api";
 import { colored } from "./colors";
 import {
   amend,
@@ -60,7 +60,6 @@ import {
   type Drawing,
   type DrawingsAndStarts,
   hasSoil,
-  type Machine,
   type Preview,
   shotDepthsM,
   type ShotDomain,
@@ -99,8 +98,6 @@ const DOMAIN_WAIT_S = 0.25;
 const DRAWING_KEY = "pac.modeling.drawing";
 const EDIT_KEY = "pac.modeling.edit";
 const WORKERS_KEY = "pac.modeling.workers";
-// Where the Active page keeps its profile: the made line opened there.
-const ACTIVE_PROFILE_KEY = "pac.computing.active.profile";
 // A drawing's name, a folder's own (as the server's): no separator, not starting with a dot.
 const NAME_PATTERN = String.raw`[^\/\\.][^\/\\]*`;
 
@@ -309,7 +306,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
   const [fitted, setFitted] = useState(0);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [picture, setPicture] = useState<string | null>(null);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [refusals, setRefusals] = useState<Refusal[]>([]);
   const [domain, setDomain] = useState<ShotDomain | null>(null);
   const [domainRefusal, setDomainRefusal] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -319,9 +316,8 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
-  // SPECFEM2D's runs at once, a core each: the machine's cores at most.
+  // SPECFEM2D's runs at once, a core each (WorkersField: the machine's cores at most).
   const [workers, setWorkers] = useStoredState(WORKERS_KEY, 1);
-  if (machine && workers > machine.cores) setWorkers(machine.cores);
   // The line made again: its records read afresh.
   const [made, setMade] = useState(0);
   const madeLine = useJson<Acquisition>(`${API}/acquisitions/${encodeURIComponent(name)}`, made);
@@ -371,14 +367,9 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
           const painted = await colored(found.grid.png, cividis);
           setPreview(found);
           setPicture(painted);
-          setErrors([]);
+          setRefusals([]);
         } catch (failure) {
-          setErrors(
-            said(
-              failure,
-              next.shapes.regions.map((region) => region.name),
-            ),
-          );
+          setRefusals(refusalsOf(failure));
         }
       }
       busy.current = false;
@@ -491,7 +482,13 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
   }, [dirty]);
 
   // Each said once: the domain's route refuses what the preview's does.
-  const problems = [...new Set([...errors, ...(preview?.empty ? [preview.empty] : []), ...domainRefusal])];
+  const problems = [
+    ...new Set([
+      ...refusals.map((refusal) => worded(refusal, names)),
+      ...(preview?.empty ? [preview.empty] : []),
+      ...domainRefusal,
+    ]),
+  ];
   const status = saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved";
   const shotCount = preview?.shot_positions_m.length;
 
@@ -652,7 +649,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
                 drawing={drawing}
                 preview={preview}
                 selection={selection}
-                errors={errors}
+                refusals={refusals}
                 soils={soils}
                 onSelect={setSelection}
                 onEdit={edit}
@@ -665,7 +662,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
                 drawing={drawing}
                 preview={preview}
                 selection={selection}
-                errors={errors}
+                refusals={refusals}
                 onSelect={setSelection}
                 onEdit={edit}
               />
@@ -677,7 +674,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
                 machine={machine}
                 checks={checks}
                 checking={checking}
-                errors={errors}
+                refusals={refusals}
                 onEdit={edit}
                 onCheck={() => void check()}
               />
@@ -712,12 +709,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
                 <b>{shotCount}</b> {shotCount === 1 ? "shot" : "shots"} to make
               </span>
             )}
-            <WorkersField
-              workers={workers}
-              setWorkers={setWorkers}
-              maxWorkers={machine?.cores ?? workers}
-              tip="SPECFEM2D runs at once, a core each"
-            />
+            <WorkersField workers={workers} setWorkers={setWorkers} tip="SPECFEM2D runs at once, a core each" />
           </>
         }
         after={() => (
@@ -725,7 +717,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
             <Link to={`/modeling/visualization?line=${encodeURIComponent(name)}`}>
               Open in Visualization <ArrowRightIcon size={13} />
             </Link>
-            <Link to="/active" onClick={() => writeStored(ACTIVE_PROFILE_KEY, name)}>
+            <Link to={`/active?profile=${encodeURIComponent(name)}`}>
               Open on the Active page <ArrowRightIcon size={13} />
             </Link>
           </span>

@@ -8,10 +8,10 @@ import { PetroSectionCanvas, type PetroGridPlot } from "../PetroSectionCanvas";
 import { PseudoSectionComparisonCanvas, type ComparisonGrids } from "../PseudoSectionComparisonCanvas";
 import { useZoomLink } from "../useZoom";
 import { VelocitySectionCanvas } from "../VelocitySectionCanvas";
-import { xmidOf } from "./format";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, SoilColumnView, type CurveAxis } from "./plots";
+import { COORDINATION_NUMBER_TIP } from "./format";
 import type { Overview, PetroCard } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
 import { Empty, ErrorBox, SavedFigures, Skeleton, SmoothingSwitch } from "./ui";
@@ -44,6 +44,7 @@ interface RockPhysicsGrid {
 export function PetroPanel({
   folder,
   selected,
+  xmidM,
   measured,
   done,
   overview,
@@ -51,6 +52,8 @@ export function PetroPanel({
 }: {
   folder: string;
   selected: string | null;
+  /** The selected window's middle (m), as the run's card sends it with its key. */
+  xmidM: number | null;
   /** Bumped once the run is measured again: its card reads its report again, the line its
    * sections and comparison. */
   measured: number;
@@ -68,7 +71,6 @@ export function PetroPanel({
   // Vs section.
   const [soilSmoothing, setSoilSmoothing] = useState(true);
   const [rockSmoothing, setRockSmoothing] = useState(true);
-  const xmidM = selected ? xmidOf(selected) : null;
   const card = useJson<PetroCard>(
     xmidM !== null ? `${API}/quality/petro/card/${at(folder)}/${xmidM}` : null,
     measured,
@@ -167,9 +169,9 @@ export function PetroPanel({
           <Card
             className="viz-section"
             icon={<OutcropIcon size={17} />}
-            title="Soil type and penetration resistance (N) sections"
+            title="Soil type and coordination number (N) sections"
             plots
-            hint={"N (SPT)\nBlow count: the soil's resistance to a driven sampler"}
+            hint={`N\n${COORDINATION_NUMBER_TIP}`}
             aside={<SmoothingSwitch on={soilSmoothing} onChange={setSoilSmoothing} />}
           >
             {soils ? (

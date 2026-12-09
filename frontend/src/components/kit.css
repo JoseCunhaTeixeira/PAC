@@ -1864,6 +1864,13 @@ button.rail-cell:active {
   margin-top: 0;
 }
 
+/* The last window shown while the next loads: faded in its place, its arrows as they are. */
+.pick-grid.pick-stale .card > :not(.card-head),
+.pick-grid.pick-stale .card-title {
+  opacity: 0.45;
+  transition: opacity 0.2s ease 0.15s;
+}
+
 .pick-bar {
   display: flex;
   flex-wrap: wrap;

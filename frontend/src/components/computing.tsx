@@ -1,19 +1,20 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, type Acquisition, type ListedProfile, profileLabel, type Windowing } from "../api";
+import { API, type Acquisition, type ListedProfile, type Machine, profileLabel, type Windowing } from "../api";
 import { type DispersionState, type FilteringState, type MutingState, type StackingState } from "../processing";
 import { bound } from "./numbers";
 import { GeometryPlot } from "./GeometryPlot";
 import { ArrowRightIcon, CpuIcon, FilterIcon, FolderIcon, InfoIcon, RulerIcon, ScissorsIcon, SpectrumIcon, StackIcon } from "./icons";
 import { BoxTools, Callout, Card, Empty, Fields, NumberField, NumberInput, Page, PlotBox, Segmented, SelectField, Stat, Stats } from "./kit";
+import { useAddress } from "./address";
 import { runningJob } from "./jobs";
 import { boundsOf, tipOf, written } from "./numbers";
 import { dataEnd, distinct, sampleOf, shortestRecord } from "./records";
-import { useStoredState } from "./stored";
 import { FilterSpectrum } from "./FilterSpectrum";
 import { MuteGather } from "./MuteGather";
 import type { ArtKind } from "./PageArt";
 import type { Job } from "./RunPanel";
+import { useJson } from "./viz/useJson";
 
 // What the three computing pages share: the page and its profile, the acquisition's summary,
 // the MASW windows with their geometry, the stages' rows, and the links once a run is done.
@@ -44,58 +45,30 @@ export function ComputingPage({
   needsSources: boolean;
   Form: (props: FormProps) => ReactNode;
 }) {
-  const [profiles, setProfiles] = useState<ListedProfile[]>([]);
-  // The profile, kept when the page is left.
-  const [selected, setSelected] = useStoredState(`pac.computing.${mode}.profile`, "");
+  // The profile: the address's (?profile=), kept for the tab, each mode its own.
+  const [params, update] = useAddress(`pac.computing.${mode}`);
+  const selected = params.get("profile") ?? "";
+  const select = (profile: string) => update({ profile: profile || null });
   const [running, setRunning] = useState(false); // the profile frozen while its job runs
-  const [acquisition, setAcquisition] = useState<Acquisition | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loadingProfiles, setLoadingProfiles] = useState(true);
+  const profileList = useJson<ListedProfile[]>(`${API}/profiles`);
+  const profiles = profileList.data ?? [];
+  // The profile's records, its own: none while they load, the last profile's never shown under
+  // its name.
+  const read = useJson<Acquisition>(selected ? `${API}/acquisitions/${encodeURIComponent(selected)}` : null);
+  const acquisition = read.data;
+  const error = profileList.error ?? read.error;
 
   // Back on the page while its job runs: its profile, so that its run bar shows the job.
+  const chooseRunning = useEffectEvent((profile: string) => update({ profile }));
   useEffect(() => {
     let cancelled = false;
     runningJob("processing", mode).then((job) => {
-      if (!cancelled && job) setSelected(job.target);
+      if (!cancelled && job) chooseRunning(job.target);
     });
     return () => {
       cancelled = true;
     };
-  }, [mode, setSelected]);
-
-  useEffect(() => {
-    fetch(`${API}/profiles`)
-      .then((res) => res.json())
-      .then((data: ListedProfile[]) => setProfiles(data))
-      .catch((err) => setError(String(err)))
-      .finally(() => setLoadingProfiles(false));
-  }, []);
-
-  useEffect(() => {
-    if (!selected) {
-      Promise.resolve().then(() => setAcquisition(null));
-      return;
-    }
-    Promise.resolve().then(() => {
-      setLoading(true);
-      setError(null);
-    });
-    fetch(`${API}/acquisitions/${selected}`)
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data: Acquisition) => setAcquisition(data))
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : String(err));
-        setAcquisition(null);
-      })
-      .finally(() => setLoading(false));
-  }, [selected]);
+  }, [mode]);
 
   const missingSources = needsSources && acquisition !== null && acquisition.source_positions_m.length === 0;
 
@@ -109,7 +82,7 @@ export function ComputingPage({
         <SelectField
           label="Profile"
           value={selected}
-          onChange={setSelected}
+          onChange={select}
           icon={<FolderIcon size={15} />}
           disabled={running}
         >
@@ -122,7 +95,7 @@ export function ComputingPage({
         </SelectField>
       }
     >
-      {!loadingProfiles && profiles.length === 0 && (
+      {profileList.data && profiles.length === 0 && (
         <Callout tone="warn" title="No profile found">
           Put each field profile's records in its own folder of data/records, or make a synthetic
           line in the <Link to="/modeling">Modeling app</Link>.
@@ -132,7 +105,7 @@ export function ComputingPage({
       {!selected && profiles.length > 0 && (
         <Empty icon={<FolderIcon size={22} />} title="Choose a profile" />
       )}
-      {loading && <p className="muted">Reading the profile…</p>}
+      {read.loading && <p className="muted">Reading the profile…</p>}
       {missingSources && (
         <Callout tone="error" title="No shot positions">
           This mode needs source_positions.yaml in the profile's folder.
@@ -703,18 +676,26 @@ export function DispersionRows({
   );
 }
 
-/** The workers of a run bar, alike on every page: its icon, its number, its bounds on hover. */
+/** The workers of a run bar, alike on every page: its icon, its number, its bounds on hover. At
+ * most the cores of the machine the jobs run on (the server's), and the job's own most (`most`:
+ * a worker a window, a chain); more than that, as many, for good (more windows later do not raise
+ * them). */
 export function WorkersField({
   workers,
   setWorkers,
-  maxWorkers,
+  most,
   tip = "Windows computed in parallel",
 }: {
   workers: number;
   setWorkers: (workerCount: number) => void;
-  maxWorkers: number;
+  most?: number;
   tip?: string;
 }) {
+  const cores = useJson<Machine>(`${API}/machine`).data?.cores;
+  const maxWorkers = cores === undefined ? most : Math.min(cores, most ?? cores);
+  useEffect(() => {
+    if (maxWorkers !== undefined && workers > maxWorkers) setWorkers(maxWorkers);
+  }, [workers, maxWorkers, setWorkers]);
   // Its icon and its word say it as its number does: what it is, then its bounds.
   return (
     <label className="workers" data-tip={tipOf(tip, boundsOf({ min: 1, max: maxWorkers }))}>
@@ -725,15 +706,16 @@ export function WorkersField({
   );
 }
 
-/** Where to go once a processing run is done. */
+/** Where to go once a processing run is done: its run's picking and Visualization. */
 export function NextSteps({ job }: { job: Job }) {
   if (!job.run) return null;
+  const run = encodeURIComponent(job.run);
   return (
     <span className="run-next">
-      <Link to="/dispersion_picking">
+      <Link to={`/dispersion_picking?run=${run}`}>
         Pick the curves <ArrowRightIcon size={13} />
       </Link>
-      <Link to={`/visualization?run=${encodeURIComponent(job.run)}`}>
+      <Link to={`/visualization?run=${run}`}>
         Review <ArrowRightIcon size={13} />
       </Link>
     </span>

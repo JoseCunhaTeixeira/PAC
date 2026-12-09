@@ -53,7 +53,7 @@ const COMPUTE: Way[] = [
 
 const INVERT: Way[] = [
   { to: "/seismic_inversion", icon: <DepthIcon size={20} />, title: "Seismic", text: "Vs profiles by MCMC" },
-  { to: "/petro_inversion", icon: <OutcropIcon size={20} />, title: "Petrophysical", text: "Soil types and penetration resistance" },
+  { to: "/petro_inversion", icon: <OutcropIcon size={20} />, title: "Petrophysical", text: "Soil types and coordination numbers" },
 ];
 
 const TOOLS = [

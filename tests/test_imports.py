@@ -18,7 +18,6 @@ MODULES = [
     "masw.runners.computing",
     "masw.runners.inversion",
     "masw.runners.modeling",
-    "masw.runners.petro_inversion",
     "masw.views",
 ]
 

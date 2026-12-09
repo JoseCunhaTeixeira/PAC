@@ -8,23 +8,21 @@ from pydantic import ValidationError
 from masw.bookkeeping.locks import writing
 from masw.io.paths import FileUnreadable
 from masw.io.profiles import profile_folder
-from masw.io.quality.files import folder_path
+from masw.io.quality.files import folder_path, run_manifest
 from masw.io.quality.petro import model_of
 from masw.io.silex_models import model_folder
 from masw.runners.computing import WindowError
-from sigpipe.applications.line.folder import MANIFEST_FILE
-from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.applications.line.measuring import measure_run
 
 
 def run_measuring(folder: str) -> list[WindowError]:
     """Run `folder` measured again; no window's error of its own (a unit sigpipe cannot measure
-    is logged, left without its report). A window's file from an earlier PAC, which sigpipe does
-    not read saving the line, raises FileUnreadable."""
+    is logged, left without its report). A file from an earlier PAC (the run's manifest, or a
+    window's, which sigpipe does not read saving the line) raises FileUnreadable."""
     run_folder = folder_path(folder)
     with writing(run_folder):
         try:
-            profile = RunManifest.load(run_folder / MANIFEST_FILE).profile
+            profile = run_manifest(folder).profile
             model = model_of(run_folder)
             measure_run(
                 run_folder,

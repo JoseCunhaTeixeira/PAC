@@ -1,33 +1,39 @@
-"""Seismic inversions of a run's positions, as PAC's inversion job does them: sigpipe's inversion
-of each position (invert_line, sigpipe.applications.line.inversion: every position's chains share
-the job's workers, each on whichever is free, the costliest first; a window's files replace its
-own only once it succeeded), with what is PAC's around it: its config and outcome files, the run
-held while the job writes it, each window's history, and, stopped or not, the line saved again
-with its figures (sigpipe's save_line). Stoppable: see sigpipe.running.stopping."""
+"""A run's positions inverted, as PAC's two inversion jobs do it: seismically (sigpipe's
+invert_line, sigpipe.applications.line.inversion: every position's chains share the job's
+workers, each on whichever is free, the costliest first) or petrophysically (invert_line_petro,
+sigpipe.applications.line.petro, on the Silex model the config names); a window's files replace
+its own only once it succeeded. What is PAC's around sigpipe's call: the run held while the job
+writes it (shared, as PAC's pages and jobs hold it: see masw.bookkeeping.locks), each window's
+history, and, stopped or not, the line saved again with its figures (sigpipe's save_line).
+Stoppable: see sigpipe.running.stopping."""
 
-import json
 import logging
 import threading
-from collections.abc import Callable, Iterable
-from dataclasses import asdict
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import cast
+from typing import Literal
 
-from masw.bookkeeping.changes import record_inversion
+from masw.bookkeeping.changes import record_inversion, record_soils
 from masw.bookkeeping.history import redone
 from masw.bookkeeping.locks import writing
 from masw.io.dispersion_images import xmid_folder
 from masw.io.paths import processing_folder
+from masw.io.quality.petro import CONFIG_FILE
+from masw.io.silex_models import model_folder
 from masw.models.inversion import InversionRunConfig
-from masw.runners.computing import WindowError
+from masw.models.petro_inversion import PetroInversionRunConfig
+from masw.runners.computing import ProgressCallback, WindowError
 from sigpipe.applications.line.inversion import invert_line
-from sigpipe.applications.line.manifest import InversionOutcome
+from sigpipe.applications.line.manifest import InversionOutcome, PetroOutcome
+from sigpipe.applications.line.petro import invert_line_petro
 from sigpipe.applications.line.products import save_line, save_line_figures
-from sigpipe.running.tasks import Stopped
 
 logger = logging.getLogger(__name__)
 
-ProgressCallback = Callable[[int, int, "WindowError | None"], None]
+type Stage = Literal["inversion", "petro_inversion"]
+type Outcome = InversionOutcome | PetroOutcome
+# What is told each window's outcome as it ends: those ended, of the total.
+type OnWindow = Callable[[int, int, Outcome], None]
 
 
 def run_inversion(
@@ -35,47 +41,83 @@ def run_inversion(
     on_progress: ProgressCallback | None = None,
     stop: threading.Event | None = None,
 ) -> list[WindowError]:
-    """The failed positions; Stopped once `stop` is set: the positions that finished kept, the
-    others as they were. Stopped or not, the line saved again with its figures, made of the
-    windows as the job leaves them. The job holds the run while it writes it, shared with PAC's
-    pages (the assistant kept out meanwhile); one the assistant writes fails the job, saying
-    so."""
-    run_folder = processing_folder(config.folder)
-    with writing(run_folder):
-        try:
-            return _run_inversion(config, on_progress, stop)
-        finally:
-            try:
-                save_line_figures(run_folder, save_line(run_folder))
-            except Exception:
-                logger.exception("Failed to save the line of folder=%s", config.folder)
+    """The failed positions of `config`'s seismic inversion; Stopped once `stop` is set: the
+    positions that finished kept, the others as they were. Stopped or not, the line saved again
+    with its figures, made of the windows as the job leaves them."""
 
+    def invert(run_folder: Path, units: list[str], on_window: OnWindow) -> None:
+        invert_line(
+            run_folder,
+            units,
+            config.prior,
+            config.sampling,
+            config.modes,
+            config.workers,
+            on_window,
+            stop,
+        )
 
-def _run_inversion(
-    config: InversionRunConfig,
-    on_progress: ProgressCallback | None,
-    stop: threading.Event | None,
-) -> list[WindowError]:
-    total = len(config.positions_m)
+    def record(window: Path, aside: str | None) -> None:
+        record_inversion(window, config.modes, config.prior, config.sampling, aside)
 
     logger.info(
-        "Starting inversion: %d positions, %d workers",
-        total,
+        "Starting inversion: %d positions, %d workers", len(config.positions_m), config.workers
+    )
+    return _invert(config.folder, config.positions_m, "inversion", invert, record, on_progress)
+
+
+def run_petro_inversion(
+    config: PetroInversionRunConfig,
+    on_progress: ProgressCallback | None = None,
+    stop: threading.Event | None = None,
+) -> list[WindowError]:
+    """The failed positions of `config`'s petrophysical inversion, on the Silex model it names
+    (bundled or imported: an unknown name fails the job, saying which models there are); Stopped
+    once `stop` is set, as run_inversion. Stopped or not, the line saved again with its figures
+    (sigpipe's save_line, with the job's model): the soil sections over every window holding a
+    model, those inverted before included, and the model's coverage of each window's curve,
+    those that failed included. The config kept in the run's folder (CONFIG_FILE): its measuring
+    reads the model it names."""
+    model_dir = model_folder(config.model_name)
+
+    def invert(run_folder: Path, units: list[str], on_window: OnWindow) -> None:
+        (run_folder / CONFIG_FILE).write_text(config.model_dump_json(indent=2), encoding="utf-8")
+        invert_line_petro(run_folder, units, model_dir, config.workers, on_window, stop)
+
+    def record(window: Path, aside: str | None) -> None:
+        record_soils(window, config.model_name, aside)
+
+    logger.info(
+        "Starting petro inversion: %d positions, model=%s, %d workers",
+        len(config.positions_m),
+        config.model_name,
         config.workers,
     )
-
-    run_folder = processing_folder(config.folder)
-    run_folder.mkdir(parents=True, exist_ok=True)
-    (run_folder / "seismic_inversion_config.json").write_text(
-        config.model_dump_json(indent=2), encoding="utf-8"
+    return _invert(
+        config.folder, config.positions_m, "petro_inversion", invert, record, on_progress, model_dir
     )
 
-    xmids_m = {xmid_folder(config.folder, xmid_m).name: xmid_m for xmid_m in config.positions_m}
-    errors: dict[str, WindowError] = {}
-    if on_progress is not None:
-        on_progress(0, total, None)
 
-    def on_window(done: int, total: int, outcome: InversionOutcome) -> None:
+def _invert(
+    folder: str,
+    positions_m: Sequence[float],
+    stage: Stage,
+    invert: Callable[[Path, list[str], OnWindow], None],
+    record: Callable[[Path, str | None], None],
+    on_progress: ProgressCallback | None,
+    silex_model_dir: Path | None = None,
+) -> list[WindowError]:
+    """`stage` of run `folder`'s windows at `positions_m`, by `invert` (sigpipe's, given the run's
+    folder, the window folders and what is told each one's outcome), the run held meanwhile: each
+    window that failed a WindowError, each that succeeded its earlier attempts forgotten and its
+    change recorded (`record`, given the window's folder and where its replaced files were set
+    aside). Stopped or not, the line saved again with its figures (with the Silex model in
+    `silex_model_dir`, where one is given)."""
+    run_folder = processing_folder(folder)
+    xmids_m = {xmid_folder(folder, xmid_m).name: xmid_m for xmid_m in positions_m}
+    errors: list[WindowError] = []
+
+    def on_window(done: int, total: int, outcome: Outcome) -> None:
         error = None
         if outcome.error_type is not None:
             error = WindowError(
@@ -84,59 +126,27 @@ def _run_inversion(
                 message=outcome.message or "",
                 traceback=outcome.traceback or "",
             )
-            errors[outcome.unit] = error
-            logger.error("Inversion failed for xmid=%.2f: %s", error.xmid_m, error.message)
+            errors.append(error)
+            logger.error("%s failed for xmid=%.2f: %s", stage, error.xmid_m, error.message)
         else:
             # In place (sigpipe set aside all its old results): its earlier attempts forgotten,
             # the change in its history.
             window = run_folder / outcome.unit
-            redone(window, "inversion", outcome.aside)
-            record_inversion(window, config.modes, config.prior, config.sampling, outcome.aside)
+            redone(window, stage, outcome.aside)
+            record(window, outcome.aside)
             logger.info("Finished xmid=%.2f", xmids_m[outcome.unit])
         if on_progress is not None:
             on_progress(done, total, error)
 
-    try:
-        outcomes = invert_line(
-            run_folder,
-            list(xmids_m),
-            config.prior,
-            config.sampling,
-            config.modes,
-            config.workers,
-            on_window,
-            stop,
-        )
-    except Stopped as stopped:
-        finished = cast(tuple[InversionOutcome, ...], stopped.kept or ())
-        _write_outcome(run_folder, finished, xmids_m, errors)
-        logger.info("Inversion stopped: %d of %d positions finished", len(finished), total)
-        raise
-
-    _write_outcome(run_folder, outcomes, xmids_m, errors)
-    logger.info("%d/%d succeeded, %d failed", total - len(errors), total, len(errors))
-    return list(errors.values())
-
-
-def _write_outcome(
-    run_folder: Path,
-    outcomes: Iterable[InversionOutcome],
-    xmids_m: dict[str, float],
-    errors: dict[str, WindowError],
-) -> None:
-    """The positions that finished, by xmid, with their status and duration: the time each one's
-    chains, files and measures took in the workers."""
-    results: list[dict[str, object]] = [
-        {"xmid_m": xmids_m[outcome.unit], "status": "success", "duration_s": outcome.duration_s}
-        if outcome.error_type is None
-        else {
-            "xmid_m": xmids_m[outcome.unit],
-            "status": "failed",
-            "duration_s": None,
-            **asdict(errors[outcome.unit]),
-        }
-        for outcome in sorted(outcomes, key=lambda one: xmids_m[one.unit])
-    ]
-    (run_folder / "seismic_inversion_outcome.json").write_text(
-        json.dumps(results, indent=2), encoding="utf-8"
-    )
+    with writing(run_folder):
+        try:
+            if on_progress is not None:
+                on_progress(0, len(xmids_m), None)
+            invert(run_folder, list(xmids_m), on_window)
+            logger.info("%d/%d succeeded", len(xmids_m) - len(errors), len(xmids_m))
+            return errors
+        finally:
+            try:
+                save_line_figures(run_folder, save_line(run_folder, silex_model_dir))
+            except Exception:
+                logger.exception("Failed to save the line of folder=%s", folder)

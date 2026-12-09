@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from masw.io.quality.files import NeedsMeasuring, folder_path, line_geometry, read_manifest
+from masw.io.quality.files import NeedsMeasuring, folder_path, line_geometry, run_manifest
 from masw.io.quality.sources import stacking_windows
 from masw.io.quality.view import (
     NO_REPORT,
@@ -30,7 +30,6 @@ from masw.io.quality.view import (
 from sigpipe.applications.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.figures.records import GATHER_SAMPLES, gather_view
-from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.measures.report import SignalReport, report_path, reported
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
@@ -47,15 +46,18 @@ class RecordCard(Card):
 def records_overview(folder: str) -> Overview:
     """Each record at its shot: its measures against their limits, and its median SNR."""
     run_folder = folder_path(folder)
-    manifest = _manifest(run_folder, folder)
+    manifest = run_manifest(folder)
     source_positions_m = line_geometry(manifest).source_positions_m
     excluded = set(manifest.exclusions.records)
     cells: list[Cell] = []
+    # The SNR's limit, as the reports judged it: none to draw when they were judged at others.
+    snr_limits_db: set[float | None] = set()
     # A record's red: failed to preprocess, or left out of every window.
     states = States(none=NO_REPORT, failed="not used")
     for record in manifest.records:
         report = _report(run_folder, manifest, record.name)
         metrics = report.measures if report is not None else ()
+        snr_limits_db |= {one.threshold for one in metrics if one.name == "snr_db"}
         usable_band_hz = report.usable_band_hz if report is not None else None
         snr_db = next((one.value for one in metrics if one.name == "snr_db"), None)
         if record.status == "failed":
@@ -107,7 +109,7 @@ def records_overview(folder: str) -> Overview:
             label="Median SNR (dB)",
             short="SNR",
             kind="value",
-            limit=SignalLimits().min_snr_db,
+            limit=snr_limits_db.pop() if len(snr_limits_db) == 1 else None,
             bound="min",
         ),
     )
@@ -130,7 +132,7 @@ def record_gather(folder: str, name: str, norm: str = "trace") -> RecordGather:
     """Record `name` preprocessed, as sigpipe's gather view shows it (gather_of), normalized by
     trace or over the record."""
     run_folder = folder_path(folder)
-    manifest = _manifest(run_folder, folder)
+    manifest = run_manifest(folder)
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         raise ValueError(f"No preprocessed record {name} in folder={folder}")
@@ -189,7 +191,7 @@ def record_spectra(folder: str, name: str) -> TraceSpectra:
     NeedsMeasuring when it saved none (a run from before they were saved: the run's Measure saves
     them)."""
     run_folder = folder_path(folder)
-    manifest = _manifest(run_folder, folder)
+    manifest = run_manifest(folder)
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
         raise ValueError(f"No preprocessed record {name} in folder={folder}")
@@ -201,7 +203,7 @@ def record_spectra(folder: str, name: str) -> TraceSpectra:
 
 def record_card(folder: str, name: str) -> RecordCard:
     run_folder = folder_path(folder)
-    manifest = _manifest(run_folder, folder)
+    manifest = run_manifest(folder)
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None:
         raise ValueError(f"No record {name} in folder={folder}")
@@ -271,10 +273,3 @@ def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Sentence:
         mark="info",
         text=f"Its {'trace' if len(traces) == 1 else 'traces'} at {where} left out of the windows.",
     )
-
-
-def _manifest(run_folder: Path, folder: str) -> RunManifest:
-    manifest = read_manifest(run_folder)
-    if manifest is None:
-        raise ValueError(f"No run manifest in folder={folder}: a folder of the older layout")
-    return manifest

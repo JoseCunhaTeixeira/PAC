@@ -4,7 +4,7 @@ import { DispersionImageCanvas, type DispersionImage, type WindowPicks } from ".
 import { StrataIcon } from "../icons";
 import { Card, PlotBox, Segmented } from "../kit";
 import type { Range } from "../useZoom";
-import { num, xmidOf } from "./format";
+import { num } from "./format";
 import { LineGather, type GatherData } from "./LineGather";
 import { LinePlot } from "./LinePlot";
 import { vizPalette } from "./palette";
@@ -158,6 +158,7 @@ function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
 export function DispersionPanel({
   folder,
   selected,
+  xmidM,
   measured,
   overview,
   sources,
@@ -165,6 +166,8 @@ export function DispersionPanel({
 }: {
   folder: string;
   selected: string | null;
+  /** The selected window's middle (m), as the run's card sends it with its key. */
+  xmidM: number | null;
   /** Bumped once the run is measured again: its card reads its report again, the line its
    * pseudo-sections. */
   measured: number;
@@ -172,7 +175,6 @@ export function DispersionPanel({
   sources: WindowSources | null;
   onSelect: (key: string) => void;
 }) {
-  const xmidM = selected ? xmidOf(selected) : null;
   const card = useJson<WindowCard>(
     xmidM !== null ? `${API}/quality/dispersion/card/${at(folder)}/${xmidM}` : null,
     measured,
