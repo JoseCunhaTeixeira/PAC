@@ -1,35 +1,27 @@
 name: CI
 
-on:
-  push:
-    branches: [main]
-  pull_request:
+on: [push, pull_request]
 
 jobs:
-  backend:
+  checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      # setup-uv publishes no major tag (v10) since v8: pin the release.
+      - uses: astral-sh/setup-uv@v10.2.0
         with:
+          version: "0.10.9"
           enable-cache: true
-
-      - name: Install dependencies
-        run: uv sync --group dev
-
-      - name: Ruff check
-        run: uv run ruff check src tests
-
-      - name: Ruff format check
-        run: uv run ruff format --check src tests
-
-      - name: Pyright
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check
+      - name: Format
+        run: uv run ruff format --check
+      - name: Types
         run: uv run pyright
-
-      - name: Pytest
-        run: uv run pytest -q
+      - name: Tests
+        run: uv run pytest
 
   frontend:
     runs-on: ubuntu-latest
@@ -37,22 +29,17 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
+      - name: Install
         run: npm ci
-
-      - name: ESLint
+      - name: Lint
         run: npm run lint
-
-      - name: TypeScript build
-        run: npx tsc -b
-
-      - name: Vitest
+      - name: Build
+        run: npm run build
+      - name: Tests
         run: npm test

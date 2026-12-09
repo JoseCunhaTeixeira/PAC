@@ -23,7 +23,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.14", "pyright>=1.1", "pre-commit>=4"]
+dev = [
+    "pytest>=8",
+    "ruff==0.16.5",
+    "pyright>=1.1",
+    "pre-commit>=4",
+]
 
 [tool.uv.sources]
 # torch on the CPU, on Linux, where PyPI's is the CUDA build: sigpipe's petrophysical model runs
@@ -61,7 +66,7 @@ typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
 
-include = ["src", "scripts"]
+include = ["src", "tests", "scripts"]
 
 exclude = [
     "**/__pycache__",

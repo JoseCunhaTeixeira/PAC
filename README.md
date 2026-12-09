@@ -232,12 +232,18 @@ Your messages to the agent and its answers, with PACo's instructions to the mode
 | The settings popup opens at every start | The settings are incomplete: choose a model, and save. |
 
 ### For developers (without Docker)
-With the source code and [uv](https://docs.astral.sh/uv/):
+You need [Git](https://git-scm.com/downloads), Python 3.14, [uv](https://docs.astral.sh/uv/) and, for the web app, [Node.js](https://nodejs.org/) 22:
 ```sh
-uv sync                                              # PAC, its agent included
+git clone https://github.com/JoseCunhaTeixeira/PAC.git
+cd PAC
+uv sync                                              # PAC, its dev tools, its agent (PACo) and sigpipe, both from GitHub
 uv run uvicorn masw.api.main:app --host 127.0.0.1 --port 8000
 ```
-and the web app with `npm install && npm run dev` in `frontend/`. Set the agent's model in its settings popup, or in a `.env` file in the `PAC` folder, which the backend reads when started from there (`PACO_LLM_PROVIDER`, `PACO_LLM_MODEL`, `PACO_LLM_API_KEY` or `PACO_LLM_BASE_URL`, `PACO_LLM_CONTEXT`); the popup's settings win.
+and the web app with `npm install && npm run dev` in `frontend/`. On Linux, `uv sync` takes torch from PyTorch's CPU index (`[tool.uv.sources]` in `pyproject.toml`): sigpipe's Silex model runs on the CPU, and PyPI's CUDA build would add 4 GB of libraries nobody uses.
+
+Set the agent's model in its settings popup, or in a `.env` file in the `PAC` folder, which the backend reads when started from there (`PACO_LLM_PROVIDER`, `PACO_LLM_MODEL`, `PACO_LLM_API_KEY` or `PACO_LLM_BASE_URL`, `PACO_LLM_CONTEXT`); the popup's settings win.
+
+`uv run pre-commit install` makes each commit run ruff, pyright and the web app's checks; CI runs them too, with the tests (`uv run pytest`, `npm test` in `frontend/`).
 
 ## License
 Copyright (c) 2026 J. Cunha Teixeira. This project is under the GNU Affero General Public License v3.0 or later (see `LICENSE`).
