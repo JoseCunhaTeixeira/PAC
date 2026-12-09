@@ -239,8 +239,7 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
 
 
 def _coverage(card: SilexCard, curve: DispersionCurve, gaps: tuple[RangeGap, ...]) -> Sentence:
-    min_frequency_hz = float(curve.frequencies_hz.min())
-    max_frequency_hz = float(curve.frequencies_hz.max())
+    min_frequency_hz, max_frequency_hz = curve.frequency_band_hz
     if not gaps:
         return Sentence(
             mark="pass",

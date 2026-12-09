@@ -272,11 +272,7 @@ def dispersion_card(folder: str, xmid_m: float) -> Card:
 
 def _points(curve: DispersionCurve) -> str:
     """A curve's points and band, as its file holds them: "53 points, 6-41.5 Hz"."""
-    frequencies_hz = curve.frequencies_hz
-    return (
-        f"{plural(len(frequencies_hz), 'point')}, "
-        f"{span(float(frequencies_hz.min()), float(frequencies_hz.max()), 'Hz')}"
-    )
+    return f"{plural(len(curve.frequencies_hz), 'point')}, {span(*curve.frequency_band_hz, 'Hz')}"
 
 
 def _picks(

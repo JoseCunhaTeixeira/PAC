@@ -25,18 +25,10 @@ def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
     none (a curve deleted)."""
     if curve is None or len(curve.frequencies_hz) == 0:
         return {}
-    frequencies_hz = curve.frequencies_hz
-    wavelengths_m = curve.wavelengths_m
     return {
-        "point_count": int(frequencies_hz.size),
-        "frequency_band_hz": [
-            round(float(frequencies_hz.min()), 3),
-            round(float(frequencies_hz.max()), 3),
-        ],
-        "wavelength_band_m": [
-            round(float(wavelengths_m.min()), 2),
-            round(float(wavelengths_m.max()), 2),
-        ],
+        "point_count": len(curve.frequencies_hz),
+        "frequency_band_hz": [round(value, 3) for value in curve.frequency_band_hz],
+        "wavelength_band_m": [round(value, 2) for value in curve.wavelength_band_m],
     }
 
 
