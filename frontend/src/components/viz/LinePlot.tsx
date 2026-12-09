@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../../theme";
 import { useContainerWidth } from "../useContainerWidth";
-import { tickDecimals, useZoom, type PlotRect, type Range } from "../useZoom";
+import { tickDecimals, useZoom, type PlotRect, type Range, TICK_MARGIN_IN_STEPS } from "../useZoom";
 import { ZoomSelection } from "../ZoomOverlay";
 import { TipLines } from "../HoverTooltip";
 import { withUnit, type Tip } from "../tips";
@@ -315,6 +315,6 @@ function ticks(low: number, high: number, count: number): number[] {
   const mantissa = raw / power;
   const step = (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
   const found: number[] = [];
-  for (let t = Math.ceil(low / step) * step; t <= high + step * 1e-9; t += step) found.push(+t.toFixed(10));
+  for (let t = Math.ceil(low / step) * step; t <= high + step * TICK_MARGIN_IN_STEPS; t += step) found.push(+t.toFixed(10));
   return found;
 }

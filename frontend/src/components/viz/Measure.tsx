@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { API } from "../../api";
+import { fetchJson, messageOf, sent } from "../../api";
 import { Callout } from "../kit";
-import { followJob, live, runningJob } from "../jobs";
-import type { Job } from "../RunPanel";
+import { followJob, jobUrl, live, runningJob } from "../jobs";
+import type { SchemaJob as Job } from "../../schema";
 
 // The run's Measure job, one for the run wherever its button shows: its card, a unit's card
 // without its report, a view of what only Measure saves. Its progress and its error alike in each.
@@ -62,13 +62,7 @@ export function MeasureProvider({
 
   const measure = useCallback(() => {
     setError(null);
-    fetch(`${API}/quality/measure/${encodeURIComponent(folder)}`, { method: "POST" })
-      .then(async (res) => {
-        const body = await res.json();
-        if (!res.ok) throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        setJob(body as Job);
-      })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+    fetchJson<Job>(jobUrl("measuring"), sent({ folder })).then(setJob, (err: unknown) => setError(messageOf(err)));
   }, [folder]);
 
   const measuring = useMemo(() => ({ running, error, measure }), [running, error, measure]);

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { API } from "./api";
+import { API, messageOf, fetchJson, sent } from "./api";
 import { Callout } from "./components/kit";
 import { CrossIcon, LockIcon } from "./components/icons";
 import { thousands } from "./components/numbers";
-import type { AssistantSettings } from "./components/assistantSettings";
-import "./AssistantSettings.css";
+import "./AgentSettingsPopup.css";
+import type { SchemaAgentSettings as AgentSettings, SchemaConnectionTest as ConnectionTest } from "./schema";
 
 // The assistant's settings, in a popup over any page (GET/PUT /agent/settings): its model. Nothing
 // is chosen for the user: the popup starts from what is set (saved here, or in .env), and saves
@@ -47,14 +47,7 @@ interface Form {
 
 const EMPTY: Form = { way: null, api: null, model: "", baseUrl: "", context: "" };
 
-// A connection test (POST /agent/settings/test): one short call.
-interface Tested {
-  ok: boolean;
-  duration_s: number | null;
-  error: string | null;
-}
-
-function formOf(settings: AssistantSettings): Form {
+function formOf(settings: AgentSettings): Form {
   const api = APIS.find((one) => one.value === settings.provider)?.value ?? null;
   return {
     way: settings.provider === "server" ? "server" : api ? "api" : null,
@@ -84,17 +77,8 @@ function bodyOf(form: Form) {
   };
 }
 
-function message(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-async function detail(res: Response): Promise<string> {
-  const body = await res.json().catch(() => null);
-  return typeof body?.detail === "string" ? body.detail : `HTTP ${res.status}`;
-}
-
 /** The settings popup: shown while `open`, a fresh form each time; locked while `answering`. */
-export default function AssistantSettingsPopup({
+export default function AgentSettingsPopup({
   open,
   answering,
   onClose,
@@ -128,7 +112,7 @@ function SettingsForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [saved, setSaved] = useState<AssistantSettings | null>(null);
+  const [saved, setSaved] = useState<AgentSettings | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
   // A key typed; empty: the one set kept (for the same provider), else none.
   const [key, setKey] = useState("");
@@ -136,22 +120,18 @@ function SettingsForm({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [leftS, setLeftS] = useState(TEST_S);
-  const [tested, setTested] = useState<Tested | null>(null);
+  const [tested, setTested] = useState<ConnectionTest | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API}/agent/settings`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error(await detail(res));
-        return (await res.json()) as AssistantSettings;
-      })
+    fetchJson<AgentSettings>(`${API}/agent/settings`)
       .then((found) => {
         if (cancelled) return;
         setSaved(found);
         setForm(formOf(found));
       })
       .catch((err) => {
-        if (!cancelled) setError(message(err));
+        if (!cancelled) setError(messageOf(err));
       });
     return () => {
       cancelled = true;
@@ -161,7 +141,7 @@ function SettingsForm({
   // The test's countdown, a second at a time while it runs.
   useEffect(() => {
     if (!testing) return;
-    const timer = window.setInterval(() => setLeftS((previousLeftS) => Math.max(0, previousLeftS - 1)), 1000);
+    const timer = window.setInterval(() => setLeftS((previousLeftS) => Math.max(0, previousLeftS - 1)), 1_000);
     return () => window.clearInterval(timer);
   }, [testing]);
 
@@ -209,15 +189,9 @@ function SettingsForm({
     setLeftS(TEST_S);
     setTesting(true);
     try {
-      const res = await fetch(`${API}/agent/settings/test`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body()),
-      });
-      if (!res.ok) throw new Error(await detail(res));
-      setTested((await res.json()) as Tested);
+      setTested(await fetchJson<ConnectionTest>(`${API}/agent/settings/test`, sent(body())));
     } catch (err) {
-      setTested({ ok: false, duration_s: null, error: message(err) });
+      setTested({ ok: false, duration_s: null, error: messageOf(err) });
     } finally {
       setTesting(false);
     }
@@ -228,14 +202,9 @@ function SettingsForm({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(`${API}/agent/settings`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body()),
-      });
-      if (!res.ok) throw new Error(await detail(res));
+      await fetchJson<AgentSettings>(`${API}/agent/settings`, sent(body(), "PUT"));
     } catch (err) {
-      setError(message(err));
+      setError(messageOf(err));
       setSaving(false);
       return;
     }

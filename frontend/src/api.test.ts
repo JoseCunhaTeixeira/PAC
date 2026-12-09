@@ -1,0 +1,25 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { fetchJson, Refused } from "./api";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("says a refused body's reasons, each at its place past the body", () => {
+  const refused = new Refused(422, [
+    { loc: ["body", "processing", "windowing", "receiver_count"], msg: "Input should be greater than 1" },
+    { loc: ["body"], msg: "Value error, no shot" },
+  ]);
+
+  expect(refused.message).toBe("processing.windowing.receiver_count: Input should be greater than 1; Value error, no shot");
+});
+
+it("refuses a failed answer with what the server detailed, and whether only Measure saves it", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ detail: "Not measured", needs_measuring: true }), { status: 404 })),
+  );
+
+  const refused = await fetchJson("/somewhere").catch((error: unknown) => error);
+
+  expect(refused).toBeInstanceOf(Refused);
+  expect(refused).toMatchObject({ status: 404, message: "Not measured", needsMeasuring: true });
+});

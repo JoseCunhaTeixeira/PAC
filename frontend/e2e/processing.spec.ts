@@ -45,7 +45,7 @@ async function lasso(page: Page) {
 async function computed(request: APIRequestContext): Promise<string> {
   const { processing } = await (await request.get(`${API_URL}/presets/active`)).json();
   const windowing = { ...processing.windowing, receiver_count: 6, receiver_step: 3 };
-  const posted = await request.post(`${API_URL}/run`, {
+  const posted = await request.post(`${API_URL}/jobs/processing`, {
     data: { profile: PROFILE, processing: { ...processing, windowing }, workers: 1 },
   });
   let job = await posted.json();
@@ -124,7 +124,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(pickButton(page)).toBeEnabled();
   const releaseImage = await hold(
     page,
-    (url) => url.pathname.startsWith("/dispersion_images/") && url.pathname.endsWith("/5.5"),
+    (url) => url.pathname.startsWith("/dispersion/") && url.pathname.endsWith("/windows/5.5/image"),
   );
   await page.keyboard.press("ArrowRight");
   await expect(windowTitle(page)).toHaveText("xmid 2.50 m");
@@ -137,7 +137,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // A curve lassoed on the second window, its answer late: the third window shown meanwhile
   // keeps its own curves (none), the second's saved on the second.
   await lasso(page);
-  const releasePick = await hold(page, (url) => url.pathname.endsWith("/pick/lasso"));
+  const releasePick = await hold(page, (url) => url.pathname.endsWith("/picks/lasso"));
   await pickButton(page).click();
   await page.keyboard.press("ArrowRight");
   await expect(windowTitle(page)).toHaveText("xmid 8.50 m");
@@ -146,7 +146,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(pickedCurves(page).getByText("None yet.")).toBeVisible();
   await expect(pickedCurves(page).getByText("rayleigh_0")).toHaveCount(0);
   const picks = (await (
-    await request.get(`${API_URL}/dispersion_picks_by_position/${encodeURIComponent(run)}`)
+    await request.get(`${API_URL}/dispersion/${encodeURIComponent(run)}/picked`)
   ).json()) as { xmid_m: number; modes: number[] }[];
   expect(picks.map(({ xmid_m, modes }) => [xmid_m, modes])).toEqual([
     [2.5, [0]],
@@ -175,9 +175,9 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // Reviewed in Visualization: its inversion's windows.
   await page.getByRole("link", { name: "See the models" }).click();
   await expect(page).toHaveURL(/\/visualization\?/);
-  const stages = page.getByRole("navigation", { name: "Stages" });
-  await expect(stages.getByRole("button", { name: /Seismic inversion/ })).toHaveClass(/active/);
-  await expect(stages.getByRole("button", { name: /Seismic inversion/ })).toContainText("2/3");
+  const stages = page.getByRole("tablist", { name: "Stages" });
+  await expect(stages.getByRole("tab", { name: /Seismic inversion/ })).toHaveAttribute("aria-selected", "true");
+  await expect(stages.getByRole("tab", { name: /Seismic inversion/ })).toContainText("2/3");
   await page.screenshot({ path: test.info().outputPath("visualization.png") });
 
   // Back on the picking page from the menu: the run, and the window last shown.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { gistSternR } from "./colormaps";
+import { COLOR_MAPS } from "./colormaps";
 import { dispersionHeatmap } from "./dispersionHeatmap";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
@@ -9,42 +9,8 @@ import type { DragTool } from "./plotBox";
 import { ZoomSelection } from "./ZoomOverlay";
 import { HoverTooltip } from "./HoverTooltip";
 import type { Tip } from "./tips";
-import { modeName, VELOCITY_AXES, type VelocityType, type WaveType } from "./modes";
-
-/** How a curve was picked: automatically ("auto") or by hand ("hand"). */
-export type Origin = "auto" | "hand";
-
-/** sigpipe's DispersionCurve, the fields drawn: a mode's curve, of one wave, by its velocity
- * type. */
-export interface DispersionCurve {
-  wave_type: WaveType;
-  velocity_type: VelocityType;
-  mode: number;
-  frequencies_hz: number[];
-  velocities_m_per_s: number[];
-  velocity_stds_m_per_s: number[] | null;
-}
-
-/** sigpipe's DispersionImage, the fields drawn. */
-export interface DispersionImage {
-  /** energies[i][j] at frequencies[i] and velocities[j]. */
-  energies: number[][];
-  frequencies_hz: number[];
-  velocities_m_per_s: number[];
-  wave_type: WaveType;
-  velocity_type: VelocityType;
-}
-
-/** A window's picks, beside its image (PAC's answer of its own): sigpipe's curves as saved, who
- * picked each (by its mode), and where the checks' flags start. */
-export interface WindowPicks {
-  curves: DispersionCurve[];
-  picked_by: Record<number, Origin>;
-  /** Under it the aliasing zone; null for an unknown geometry. */
-  min_wavelength_m: number | null;
-  /** Over it, beyond the window's reach. */
-  max_wavelength_m: number | null;
-}
+import { modeName, VELOCITY_AXES } from "./modes";
+import type { DispersionImage, WindowPicks } from "../arrays";
 
 // The top margin holds the colour bar.
 const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 38;
@@ -120,7 +86,7 @@ export function DispersionImageCanvas({
     if (legendContext) {
       const data = legendContext.createImageData(256, 1);
       for (let px = 0; px < 256; px++) {
-        const [r, g, b] = gistSternR((px / 255) ** 2);
+        const [r, g, b] = COLOR_MAPS.dispersion_energy((px / 255) ** 2);
         data.data.set([r, g, b, 255], px * 4);
       }
       legendContext.putImageData(data, 0, 0);

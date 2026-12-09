@@ -30,8 +30,7 @@ export class ErrorBoundary extends Component<{ resetKey: string; children: React
           <div>
             <strong>This page failed to draw.</strong>
             <div className="callout-body">
-              {this.state.error.message}. Reload the page; if it happens again, the backend may be
-              older than the page: restart it.
+              {this.state.error.message}. Reload the page.
             </div>
           </div>
         </div>

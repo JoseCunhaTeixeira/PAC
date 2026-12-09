@@ -22,12 +22,6 @@ def test_health() -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_version() -> None:
-    response = client.get("/version")
-    assert response.status_code == 200
-    assert "version" in response.json()
-
-
 def test_openapi_schema_builds() -> None:
     response = client.get("/openapi.json")
     assert response.status_code == 200

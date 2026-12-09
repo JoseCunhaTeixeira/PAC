@@ -129,15 +129,15 @@ SAMPLING = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
 NOT_SAVED = {"detail": "Not saved: the run's Measure saves it.", "needs_measuring": True}
 # The line's views, each read from one of the line's products.
 LINE_ROUTES = (
-    "/dispersion_pseudo_section/{folder}/0",
-    "/inversion/velocity_section/{folder}",
-    "/inversion/velocity_section/{folder}?lateral_smoothing=true",
-    "/inversion/pseudo_section_comparison/{folder}/0",
-    "/petro_inversion/section/{folder}",
-    "/petro_inversion/section/{folder}?lateral_smoothing=true",
-    "/petro_inversion/shear_modulus_section/{folder}",
-    "/petro_inversion/shear_velocity_section/{folder}?lateral_smoothing=true",
-    "/petro_inversion/pseudo_section_comparison/{folder}",
+    "/dispersion/{folder}/pseudo_sections/0",
+    "/inversion/{folder}/velocity_section",
+    "/inversion/{folder}/velocity_section?lateral_smoothing=true",
+    "/inversion/{folder}/pseudo_section_comparison/0",
+    "/petro_inversion/{folder}/soil_section",
+    "/petro_inversion/{folder}/soil_section?lateral_smoothing=true",
+    "/petro_inversion/{folder}/shear_modulus_section",
+    "/petro_inversion/{folder}/shear_velocity_section?lateral_smoothing=true",
+    "/petro_inversion/{folder}/pseudo_section_comparison",
 )
 # sigpipe's measures and the line's builders: a view calling one computes what sigpipe saved.
 COMPUTING = (
@@ -232,12 +232,12 @@ def run() -> str:
         "processing": processing("active", receiver_count=6, receiver_step=3),
         "workers": 2,
     }
-    job = _wait(client.post("/run", json=request).json())
+    job = _wait(client.post("/jobs/processing", json=request).json())
     assert job["state"] == "succeeded"
     folder: str = job["run"]
     for xmid_m in (2.5, 5.5):
         assert (
-            client.post(f"/dispersion_images/{folder}/{xmid_m}/pick/box", json=BOX).status_code
+            client.post(f"/dispersion/{folder}/windows/{xmid_m}/picks/box", json=BOX).status_code
             == 200
         )
     config = {
@@ -248,19 +248,19 @@ def run() -> str:
         "sampling": SAMPLING,
         "workers": 2,
     }
-    assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
+    assert _wait(client.post("/jobs/inversion", json=config).json())["state"] == "succeeded"
     petro = {
         "folder": folder,
         "positions_m": [2.5, 5.5],
         "model_name": BUNDLED_MODEL,
         "workers": 2,
     }
-    assert _wait(client.post("/petro_inversion/run", json=petro).json())["state"] == "succeeded"
+    assert _wait(client.post("/jobs/petro_inversion", json=petro).json())["state"] == "succeeded"
     return folder
 
 
 def test_the_runs_are_listed_by_profile(run: str) -> None:
-    profiles = {one["profile"]: one for one in client.get("/quality/runs").json()}
+    profiles = {one["profile"]: one for one in client.get("/runs").json()}
 
     # Every profile, with its runs or none.
     assert set(profiles) >= {"shots", "noise"}
@@ -280,14 +280,14 @@ def test_a_run_cards_windows_are_the_receivers_sigpipe_built_them_of(run: str) -
     window = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps(window | {"receiver_indices": [4, 5, 6, 7]}), encoding="utf-8")
 
-    card = client.get(f"/quality/run/{folder}").json()
+    card = client.get(f"/runs/{folder}").json()
 
     ends = {one["xmid_m"]: (one["first_x_m"], one["last_x_m"]) for one in card["windows"]}
     assert ends == {2.5: (0.0, 5.0), 5.5: (4.0, 7.0), 8.5: (6.0, 11.0)}
 
 
 def test_a_run_card_says_who_set_each_setting(run: str) -> None:
-    card = client.get(f"/quality/run/{run}").json()
+    card = client.get(f"/runs/{run}").json()
 
     assert (card["profile"], card["record_kind"]) == ("shots", "field")
     assert not {"made_by", "tried", "reasons", "history"} & set(card)
@@ -357,7 +357,7 @@ def test_a_run_card_says_who_set_each_setting(run: str) -> None:
 
 
 def test_a_window_says_which_shots_it_stacks(run: str) -> None:
-    sources = client.get(f"/quality/sources/{run}/5.5").json()
+    sources = client.get(f"/visualization/{run}/sources/5.5").json()
 
     assert (sources["first_x_m"], sources["last_x_m"], sources["receiver_count"]) == (3.0, 8.0, 6)
     assert sources["passive"] is False and sources["record_count"] == 2
@@ -384,7 +384,7 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
         window[key] = []
     (target / "xmid_2.50" / "window.json").write_text(json.dumps(window), encoding="utf-8")
 
-    sources = client.get(f"/quality/sources/{folder}/2.5").json()
+    sources = client.get(f"/visualization/{folder}/sources/2.5").json()
 
     shots = {one["name"]: one for one in sources["shots"]}
     # Left out by the run, whoever wrote it there: said as the run has it.
@@ -397,7 +397,7 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     # Each reason in full, in its sentence: no hover to say it again.
     assert _texts(sources) == ["Shots not used: 1 farther than 10 m, 1 left out of every window."]
     assert sources["sentences"][0]["detail"] == ""
-    card = client.get(f"/quality/run/{folder}").json()
+    card = client.get(f"/runs/{folder}").json()
     reach = next(one for one in card["settings"] if one["key"] == "reach")
     assert reach["value"] == "up to 10 m"
     # The preset bounds none: a bound typed is the user's, not the preset's.
@@ -435,8 +435,8 @@ def test_a_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(run: 
     }
     path.write_text(json.dumps(window), encoding="utf-8")
 
-    sources = client.get(f"/quality/sources/{folder}/2.5").json()
-    card = client.get(f"/quality/run/{folder}").json()
+    sources = client.get(f"/visualization/{folder}/sources/2.5").json()
+    card = client.get(f"/runs/{folder}").json()
 
     # The window's own range, not the line's: the other shot beyond it.
     shots = {one["name"]: one for one in sources["shots"]}
@@ -469,7 +469,7 @@ def test_windows_whose_shot_ranges_differ_by_a_floats_noise_hold_one(run: str) -
         window |= {"min_distance_m": None, "max_distance_m": max_distance_m}
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    card = client.get(f"/quality/run/{folder}").json()
+    card = client.get(f"/runs/{folder}").json()
 
     reach = next(one for one in card["settings"] if one["key"] == "reach")
     assert (reach["value"], reach["details"]) == ("up to 6 m", ["from each window's middle"])
@@ -484,10 +484,10 @@ def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
     manifest["exclusions"] = {"records": ["1.mseed"], "traces": {"2.mseed": [3]}}
     path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    card = client.get(f"/quality/run/{folder}").json()
-    overview = client.get(f"/quality/records/overview/{folder}").json()
-    left = client.get(f"/quality/records/card/{folder}/1.mseed").json()
-    kept = client.get(f"/quality/records/card/{folder}/2.mseed").json()
+    card = client.get(f"/runs/{folder}").json()
+    overview = client.get(f"/visualization/{folder}/records/overview").json()
+    left = client.get(f"/visualization/{folder}/records/1.mseed/card").json()
+    kept = client.get(f"/visualization/{folder}/records/2.mseed/card").json()
 
     records = next(one for one in card["settings"] if one["key"] == "records")
     assert (records["value"], records["details"], records["origin"]) == (
@@ -507,7 +507,7 @@ def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
 def test_a_passive_window_stacks_every_record() -> None:
     job = _wait(
         client.post(
-            "/run",
+            "/jobs/processing",
             json={
                 "profile": "noise",
                 "processing": processing(
@@ -521,7 +521,7 @@ def test_a_passive_window_stacks_every_record() -> None:
         ).json()
     )
     assert job["state"] == "succeeded"
-    card = client.get(f"/quality/run/{job['run']}").json()
+    card = client.get(f"/runs/{job['run']}").json()
     assert card["source_positions_m"] == {} and card["reach_m"] is None
     # Its settings in a passive line's order: no shots; the filter off, as by default, not said;
     # a window's images stacked, one a geometry of its stacked correlations.
@@ -544,23 +544,23 @@ def test_a_passive_window_stacks_every_record() -> None:
     assert said["stacking"] == ("Stacking", "phase-weighted", [])
     xmid_m = card["windows"][0]["xmid_m"]
 
-    sources = client.get(f"/quality/sources/{job['run']}/{xmid_m}").json()
+    sources = client.get(f"/visualization/{job['run']}/sources/{xmid_m}").json()
 
     assert sources["passive"] is True and sources["shots"] == []
     assert _texts(sources)[1] == "On a passive line, every record serves every window."
     # Its stacked correlations' spectra, as the job saved them: each trace's, 0 to 1.
-    spectra = client.get(f"/quality/dispersion/spectrum/{job['run']}/{xmid_m}").json()
+    spectra = client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/spectra").json()
     assert len(spectra["amplitudes"]) == len(spectra["positions_m"]) > 1
     assert {len(one) for one in spectra["amplitudes"]} == {len(spectra["frequencies_hz"])}
     assert max(max(one) for one in spectra["amplitudes"]) == 1.0
     assert spectra["min_frequency_hz"] is None and spectra["max_frequency_hz"] is None
     # Its fk selection, as the job saved it: every segment's ratio, kept or not; measured on its
     # card, in its table, not said again in a sentence.
-    selection = client.get(f"/quality/dispersion/selection/{job['run']}/{xmid_m}").json()
+    selection = client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/selection").json()
     assert selection["threshold"] == 0.0
     assert selection["segment_count"] == len(selection["ratios"]) > 0
     assert selection["kept_count"] == sum(selection["kept"])
-    window = client.get(f"/quality/dispersion/card/{job['run']}/{xmid_m}").json()
+    window = client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/card").json()
     assert not any("fk selection" in text for text in _texts(window))
     metrics = _measures(window)
     assert metrics["fk_segments"]["value"] == selection["segment_count"]
@@ -577,7 +577,7 @@ def test_a_passive_window_stacks_every_record() -> None:
 
 
 def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> None:
-    overview = client.get(f"/quality/records/overview/{run}").json()
+    overview = client.get(f"/visualization/{run}/records/overview").json()
 
     assert overview["summary"] == "2 records · 2 within limits"
     # Measured by sigpipe as it preprocessed them, each report beside its record.
@@ -588,7 +588,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     assert all(one["status"] == "pass" and one["value"] > 6 for one in cells)
     assert overview["track"]["limit"] == SignalLimits().min_snr_db
 
-    card = client.get(f"/quality/records/card/{run}/1.mseed").json()
+    card = client.get(f"/visualization/{run}/records/1.mseed/card").json()
     assert card["title"] == "1.mseed · shot at -2 m" and card["status"] == "pass"
     names = [one["name"] for one in card["measures"]]
     # Its spectra measured as a passive record's: every line alike.
@@ -603,23 +603,23 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     # Its measures in their tables, by object; its sentences, what they do not say.
     assert {one["of"] for one in card["measures"]} == {"signal", "spectrum"}
     assert _texts(card) == ["Used by the 3 windows centred from 2.5 to 8.5 m."]
-    assert client.get(f"/quality/records/card/{run}/nope.mseed").status_code == 404
+    assert client.get(f"/visualization/{run}/records/nope.mseed/card").status_code == 404
     # Its spectra, preprocessed, as the job saved them: each trace's, its usable band drawn.
-    spectra = client.get(f"/quality/records/spectrum/{run}/1.mseed").json()
+    spectra = client.get(f"/visualization/{run}/records/1.mseed/spectra").json()
     assert len(spectra["positions_m"]) == len(spectra["amplitudes"]) == 12
     assert spectra["frequencies_hz"][0] == 0.0
     assert spectra["min_frequency_hz"] is not None and spectra["max_frequency_hz"] is not None
-    assert client.get(f"/quality/records/spectrum/{run}/nope.mseed").status_code == 404
+    assert client.get(f"/visualization/{run}/records/nope.mseed/spectra").status_code == 404
     # A run from before the spectra were saved: the run's Measure saves them.
     saved = PROCESSING_DIR / run / "records" / "2" / SPECTRA_FILE
     kept = saved.read_bytes()
     saved.unlink()
     try:
-        missing = client.get(f"/quality/records/spectrum/{run}/2.mseed")
+        missing = client.get(f"/visualization/{run}/records/2.mseed/spectra")
     finally:
         saved.write_bytes(kept)
     assert (missing.status_code, missing.json()) == (404, NOT_SAVED)
-    assert client.get(f"/quality/dispersion/spectrum/{run}/2.5").status_code == 404  # active
+    assert client.get(f"/visualization/{run}/dispersion/2.5/spectra").status_code == 404  # active
 
 
 def test_a_records_card_shows_its_report(run: str) -> None:
@@ -631,7 +631,7 @@ def test_a_records_card_shows_its_report(run: str) -> None:
     assert report is not None and report.trace_distances_m is not None
     assert report.trace_snrs_db is not None
 
-    card = client.get(f"/quality/records/card/{run}/1.mseed").json()
+    card = client.get(f"/visualization/{run}/records/1.mseed/card").json()
 
     shown = [(one["name"], one["value"], one["passed"], one["over"]) for one in card["measures"]]
     assert shown == [(m.name, m.value, m.passed, m.over) for m in report.measures]
@@ -641,7 +641,7 @@ def test_a_records_card_shows_its_report(run: str) -> None:
 
 
 def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
-    overview = client.get(f"/quality/dispersion/overview/{run}").json()
+    overview = client.get(f"/visualization/{run}/dispersion/overview").json()
 
     assert overview["summary"] == "3 windows · 2 picked by hand · 2 within limits · 1 not picked"
     cells = {one["x_m"]: one for one in overview["cells"]}
@@ -670,7 +670,7 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     assert curve["title"] == "Curve" and curve["legend"]["hand"] == "picked by hand"
     assert curve["legend"]["none"] == "not picked" and "fail" not in curve["legend"]
 
-    card = client.get(f"/quality/dispersion/card/{run}/2.5").json()
+    card = client.get(f"/visualization/{run}/dispersion/2.5/card").json()
 
     # The run's settings are its card's: a window has none of its own.
     assert card["settings"] == []
@@ -699,7 +699,7 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     warned = [one["text"] for one in card["sentences"] if one["mark"] == "warn"]
     assert warned and all(text.endswith(".") for text in warned)
 
-    unpicked = client.get(f"/quality/dispersion/card/{run}/8.5").json()
+    unpicked = client.get(f"/visualization/{run}/dispersion/8.5/card").json()
     assert unpicked["status"] == "none" and "Not picked." in _texts(unpicked)
 
 
@@ -731,7 +731,7 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     for curve in (mode_0, mode_1):
         record_pick(window, "auto", curve.mode, {"labels": labels}, curve, None, ())
 
-    texts = _texts(client.get(f"/quality/dispersion/card/{folder}/2.5").json())
+    texts = _texts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
 
     assert any(text.startswith("rayleigh_0 picked automatically: ") for text in texts)
     assert any(
@@ -747,7 +747,7 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
 
     # Mode 1 changed by hand: the user's, no label of the line's said for it.
     mark_edited(window, wave_type="rayleigh", mode=mode_1.mode)
-    texts = _texts(client.get(f"/quality/dispersion/card/{folder}/2.5").json())
+    texts = _texts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
     assert any(text.startswith("Also picked by hand: rayleigh_1") for text in texts)
     assert (
         f"Labelled with the line's other windows: rayleigh_0 at 8{DASH}50 Hz (margin 12.5)."
@@ -770,7 +770,7 @@ def test_a_label_without_its_band_is_said_not_recorded_never_read_from_zero(run:
     }
     record_pick(window, "auto", mode_0.mode, said, mode_0, None, ())
 
-    texts = _texts(client.get(f"/quality/dispersion/card/{folder}/2.5").json())
+    texts = _texts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
 
     # Said as it is: no band recorded, none made up for it (not 0 to 50 Hz).
     assert (
@@ -787,7 +787,7 @@ def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
     assert measures.chain_sample_count > 0
     saved = path.stat().st_mtime_ns
 
-    overview = client.get(f"/quality/inversion/overview/{run}").json()
+    overview = client.get(f"/visualization/{run}/inversion/overview").json()
 
     assert overview["summary"].startswith("3 windows · ")
     cells = {one["x_m"]: one for one in overview["cells"]}
@@ -795,7 +795,7 @@ def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
     assert 0 <= cells[2.5]["value"] <= cells[2.5]["total"]
     assert overview["track"]["kind"] == "depth"
     # The window's own settings, as PAC's inversion page set them.
-    card = client.get(f"/quality/inversion/card/{run}/2.5").json()
+    card = client.get(f"/visualization/{run}/inversion/2.5/card").json()
     settings = {one["key"]: one for one in card["settings"]}
     assert (settings["layers"]["value"], settings["layers"]["details"]) == (
         "1",
@@ -815,9 +815,9 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
     older = (window / RESULT_FILE).stat().st_mtime_ns - 10**9
     os.utime(path, ns=(older, older))
 
-    overview = client.get(f"/quality/inversion/overview/{folder}").json()
-    card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
-    measured = client.get(f"/quality/inversion/card/{run}/5.5").json()
+    overview = client.get(f"/visualization/{folder}/inversion/overview").json()
+    card = client.get(f"/visualization/{folder}/inversion/5.5/card").json()
+    measured = client.get(f"/visualization/{run}/inversion/5.5/card").json()
 
     cell = next(one for one in overview["cells"] if one["x_m"] == 5.5)
     assert (cell["status"], cell["hover"][-1]) == ("none", "No report")
@@ -865,12 +865,12 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     result.replace(dispersion_spreads=()).save(window / RESULT_FILE)
     path.write_text(older, encoding="utf-8")
 
-    card = client.get(f"/quality/inversion/card/{folder}/5.5").json()
+    card = client.get(f"/visualization/{folder}/inversion/5.5/card").json()
     # The line's section made of the inversion as it was: not saved until the line is saved
     # again of the older one (as a pick or the Measure job save it).
-    assert client.get(f"/inversion/velocity_section/{folder}").json() == NOT_SAVED
+    assert client.get(f"/inversion/{folder}/velocity_section").json() == NOT_SAVED
     save_line(PROCESSING_DIR / folder)
-    section = client.get(f"/inversion/velocity_section/{folder}").json()
+    section = client.get(f"/inversion/{folder}/velocity_section").json()
 
     # Visualization only reads: none of them shown, none made.
     profile = card["profile"]
@@ -881,13 +881,13 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
         == []
     )
     # The depth informed is the one it measured, as in the run's own card and section.
-    current = client.get(f"/quality/inversion/card/{run}/5.5").json()
+    current = client.get(f"/visualization/{run}/inversion/5.5/card").json()
     assert profile["informed_depth_m"] == current["profile"]["informed_depth_m"]
     sentences = [text for text in _texts(card) if text.startswith("The data inform")]
     assert sentences == [text for text in _texts(current) if text.startswith("The data inform")]
     assert sentences
     column = next(one for one in section["windows"] if one["position_m"] == 5.5)
-    own = client.get(f"/inversion/velocity_section/{run}").json()
+    own = client.get(f"/inversion/{run}/velocity_section").json()
     assert column["informed_depth_m"] == next(
         one["informed_depth_m"] for one in own["windows"] if one["position_m"] == 5.5
     )
@@ -897,7 +897,7 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
 
 
 def test_the_figures_a_run_saved_are_listed_and_served_as_they_are(run: str) -> None:
-    names = client.get(f"/quality/run_figures/{run}").json()
+    names = client.get(f"/visualization/{run}/figures").json()
 
     # The jobs' sections, each smoothed along the line too, then their pseudo-section
     # comparisons, each by wavelength too.
@@ -913,10 +913,10 @@ def test_the_figures_a_run_saved_are_listed_and_served_as_they_are(run: str) -> 
     } <= set(names)
     sections = names.index("SeismicInversion_VelocitySection_0000.png")
     assert sections < names.index("SeismicInversion_PseudoSectionComparison_0000_rayleigh_0.png")
-    served = client.get(f"/quality/run_figure/{run}/{names[0]}")
+    served = client.get(f"/visualization/{run}/figures/{names[0]}")
     assert served.status_code == 200 and served.headers["content-type"] == "image/png"
     # Nothing else of the run's folder.
-    assert client.get(f"/quality/run_figure/{run}/run.json").status_code == 404
+    assert client.get(f"/visualization/{run}/figures/run.json").status_code == 404
 
 
 def test_a_windows_and_a_records_figures_are_listed_and_served(run: str) -> None:
@@ -925,19 +925,19 @@ def test_a_windows_and_a_records_figures_are_listed_and_served(run: str) -> None
 
     # A record's preprocessed traces and its spectrum; a window's processing figures, not its
     # inversion's.
-    assert client.get(f"/quality/run_figures/{run}?record={record}").json() == [
+    assert client.get(f"/visualization/{run}/figures?record={record}").json() == [
         "Stream_0000.png",
         "TraceSpectra_0000.png",
     ]
-    served = client.get(f"/quality/run_figure/{run}/Stream_0000.png?record={record}")
+    served = client.get(f"/visualization/{run}/figures/Stream_0000.png?record={record}")
     assert served.status_code == 200 and served.headers["content-type"] == "image/png"
-    assert client.get(f"/quality/run_figures/{run}?xmid_m=2.5").json() == [
+    assert client.get(f"/visualization/{run}/figures?xmid_m=2.5").json() == [
         "DispersionImage_0000.png",
         "PetroInversion_Window_0000.png",
     ]
-    assert client.get(f"/quality/run_figures/{run}?record=nothing.dat").status_code == 404
+    assert client.get(f"/visualization/{run}/figures?record=nothing.dat").status_code == 404
     # An active window stacks images, not correlations: no gather of them.
-    assert client.get(f"/quality/dispersion/gather/{run}/2.5").status_code == 404
+    assert client.get(f"/visualization/{run}/dispersion/2.5/gathers").status_code == 404
 
 
 def test_each_card_says_the_settings_it_ran_with(run: str) -> None:
@@ -945,10 +945,10 @@ def test_each_card_says_the_settings_it_ran_with(run: str) -> None:
     record = manifest["records"][0]["name"]
 
     cards = {
-        "record": client.get(f"/quality/records/card/{run}/{record}").json(),
-        "window": client.get(f"/quality/dispersion/card/{run}/2.5").json(),
-        "inversion": client.get(f"/quality/inversion/card/{run}/2.5").json(),
-        "petro": client.get(f"/quality/petro/card/{run}/2.5").json(),
+        "record": client.get(f"/visualization/{run}/records/{record}/card").json(),
+        "window": client.get(f"/visualization/{run}/dispersion/2.5/card").json(),
+        "inversion": client.get(f"/visualization/{run}/inversion/2.5/card").json(),
+        "petro": client.get(f"/visualization/{run}/petro/2.5/card").json(),
     }
 
     labels = {kind: [one["label"] for one in card["settings"]] for kind, card in cards.items()}
@@ -1003,9 +1003,9 @@ def test_the_cards_say_what_their_reports_judged_at_their_own_limits(run: str) -
         signal = SignalReport.load(path)
         signal.replace(measures=tuple(map(judged, signal.measures))).save(path)
 
-    inversion = client.get(f"/quality/inversion/card/{folder}/2.5").json()
-    petro = _texts(client.get(f"/quality/petro/card/{folder}/2.5").json())
-    records = client.get(f"/quality/records/overview/{folder}").json()
+    inversion = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
+    petro = _texts(client.get(f"/visualization/{folder}/petro/2.5/card").json())
+    records = client.get(f"/visualization/{folder}/records/overview").json()
 
     # Each verdict the report's, said with the limit it was judged at.
     marks = {one["text"]: one["mark"] for one in inversion["sentences"]}
@@ -1022,7 +1022,7 @@ def test_the_cards_say_what_their_reports_judged_at_their_own_limits(run: str) -
 
 
 def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> None:
-    card = client.get(f"/quality/inversion/card/{run}/2.5").json()
+    card = client.get(f"/visualization/{run}/inversion/2.5/card").json()
 
     assert card["inverted"] is True and card["title"] == "xmid 2.5 m · 1 layer over a half-space"
     assert len(card["prior"]["layers"]) == 2
@@ -1088,16 +1088,16 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     # The resulting model beside its prior: the posterior's median within its middle 80 %.
     assert vs1["prior"] == [100, 400] and 100 <= vs1["low"] <= vs1["median"] <= vs1["high"] <= 400
     assert vs1["step"] > 0 and vs1["step_relative"] is False  # m/s, as the layer's own
-    assert card["figures"] == ["marginals", "density_curves", "dispersion_image", "chains"]
+    assert list(card["figures"]) == ["marginals", "density_curves", "dispersion_image", "chains"]
     # The median of the ensemble alone said: no layered median.
     assert not any(text.startswith("Layered median") for text in _texts(card))
-    best = client.get(f"/quality/inversion/card/{run}/2.5?model=best").json()
+    best = client.get(f"/visualization/{run}/inversion/2.5/card?model=best").json()
     assert best["profile"]["model"] == "best"
-    assert client.get(f"/quality/inversion/card/{run}/2.5?model=nope").status_code == 422
-    unmodeled = client.get(f"/quality/inversion/card/{run}/8.5").json()
+    assert client.get(f"/visualization/{run}/inversion/2.5/card?model=nope").status_code == 422
+    unmodeled = client.get(f"/visualization/{run}/inversion/8.5/card").json()
     assert unmodeled["inverted"] is False and _texts(unmodeled) == ["Not inverted."]
 
-    chains = client.get(f"/quality/inversion/chains/{run}/2.5").json()
+    chains = client.get(f"/visualization/{run}/inversion/2.5/chains").json()
     assert [one["parameter"] for one in chains["traces"]] == rows
     per_chain = card["chain_sample_count"]
     for traces in chains["traces"]:
@@ -1110,11 +1110,16 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert (vs1["min_value"], vs1["max_value"]) == (100, 400)
     assert all(len(counts) == 40 for counts in vs1["counts"])
     assert sum(map(sum, vs1["counts"])) == per_chain * SAMPLING["chain_count"]
-    assert client.get(f"/quality/inversion/chains/{run}/8.5").status_code == 404
+    assert client.get(f"/visualization/{run}/inversion/8.5/chains").status_code == 404
 
-    figure = client.get(f"/quality/inversion/figure/{run}/2.5/marginals")
+    # Its figures served as the run's others are, by their files in the window; a file of the
+    # window that is no figure, not.
+    window = {"xmid_m": 2.5}
+    marginals = card["figures"]["marginals"]
+    figure = client.get(f"/visualization/{run}/figures/{marginals}", params=window)
     assert figure.status_code == 200 and figure.headers["content-type"] == "image/png"
-    assert client.get(f"/quality/inversion/figure/{run}/2.5/stream").status_code == 422
+    other = client.get(f"/visualization/{run}/figures/{RESULT_FILE}", params=window)
+    assert other.status_code == 404
 
 
 # The grounds as sigpipe names them: the sections' and the profile's answers; a window's model
@@ -1144,7 +1149,7 @@ def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
         dispersion_spreads=(phase, slower),
     ).save(window / RESULT_FILE)
 
-    curve = client.get(f"/quality/inversion/card/{folder}/2.5").json()["curve"]
+    curve = client.get(f"/visualization/{folder}/inversion/2.5/card").json()["curve"]
 
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "group", 0)
     known = np.isfinite(slower.low_velocities_m_per_s) & np.isfinite(slower.high_velocities_m_per_s)
@@ -1159,7 +1164,7 @@ def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
 def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it(
     run: str,
 ) -> None:
-    answer = client.get(f"/inversion/velocity_section/{run}").json()
+    answer = client.get(f"/inversion/{run}/velocity_section").json()
 
     # sigpipe's LineSection, but for what the page does not draw: each window's spread of
     # velocities (thousands of depths a window) and the grid of their stds.
@@ -1190,9 +1195,9 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
 
 
 def test_the_soil_sections_answer_with_sigpipes_grids(run: str) -> None:
-    section = client.get(f"/petro_inversion/section/{run}").json()
-    shear_velocities = client.get(f"/petro_inversion/shear_velocity_section/{run}")
-    shear_moduli = client.get(f"/petro_inversion/shear_modulus_section/{run}")
+    section = client.get(f"/petro_inversion/{run}/soil_section").json()
+    shear_velocities = client.get(f"/petro_inversion/{run}/shear_velocity_section")
+    shear_moduli = client.get(f"/petro_inversion/{run}/shear_modulus_section")
 
     grid = get_petro_section(run)
     assert PetroGrid.model_validate(section["grid"]) == grid
@@ -1215,7 +1220,7 @@ def test_the_soil_sections_answer_with_sigpipes_grids(run: str) -> None:
 
 
 def test_the_profile_names_its_shear_velocities(run: str) -> None:
-    profile = client.get(f"/quality/inversion/card/{run}/2.5").json()["profile"]
+    profile = client.get(f"/visualization/{run}/inversion/2.5/card").json()["profile"]
 
     assert set(profile) == {
         "model",
@@ -1234,7 +1239,7 @@ def test_the_profile_names_its_shear_velocities(run: str) -> None:
 
 
 def test_the_profile_is_sigpipes_thinned_profile(run: str) -> None:
-    profile = client.get(f"/quality/inversion/card/{run}/2.5").json()["profile"]
+    profile = client.get(f"/visualization/{run}/inversion/2.5/card").json()["profile"]
     result = load_result(PROCESSING_DIR / run / "xmid_2.50")
     assert result is not None
 
@@ -1263,7 +1268,7 @@ EARLIER = "does not read: a run from an earlier PAC, which must be converted"
 def test_a_model_from_before_answers_409_saying_it_must_be_converted(run: str) -> None:
     folder = _result_before(run, "model-before")
 
-    answer = client.get(f"/quality/inversion/card/{folder}/2.5")
+    answer = client.get(f"/visualization/{folder}/inversion/2.5/card")
 
     assert answer.status_code == 409
     assert answer.json()["detail"] == f"xmid_2.50/{RESULT_FILE} {EARLIER}"
@@ -1279,11 +1284,11 @@ def test_a_run_whose_manifest_is_from_before_is_listed_and_said_to_be_converted(
         manifest = json.loads(path.read_text(encoding="utf-8")) | {"gone": 1}
         path.write_text(json.dumps(manifest), encoding="utf-8")
 
-        profiles = {one["profile"]: one for one in client.get("/quality/runs").json()}
+        profiles = {one["profile"]: one for one in client.get("/runs").json()}
         answers = [
-            client.get(f"/quality/run/{folder}"),
-            client.get(f"/quality/records/overview/{folder}"),
-            client.post(f"/quality/measure/{folder}"),
+            client.get(f"/runs/{folder}"),
+            client.get(f"/visualization/{folder}/records/overview"),
+            client.post("/jobs/measuring", json={"folder": folder}),
         ]
         inversion = {
             "folder": folder,
@@ -1293,7 +1298,7 @@ def test_a_run_whose_manifest_is_from_before_is_listed_and_said_to_be_converted(
             "sampling": SAMPLING,
             "workers": 1,
         }
-        answers.append(client.post("/inversion/run", json=inversion))
+        answers.append(client.post("/jobs/inversion", json=inversion))
     finally:
         shutil.rmtree(PROCESSING_DIR / folder)
 
@@ -1315,13 +1320,13 @@ def test_a_folder_of_the_older_layout_is_listed_to_be_converted_and_read_by_noth
     for window in ("xmid_2.50", "xmid_5.50"):
         shutil.copytree(PROCESSING_DIR / run / window, PROCESSING_DIR / folder / window)
     try:
-        profiles = {one["profile"]: one for one in client.get("/quality/runs").json()}
+        profiles = {one["profile"]: one for one in client.get("/runs").json()}
         answers = [
-            client.get(f"/quality/run/{folder}"),
-            client.get(f"/xmids/{folder}"),
-            client.get(f"/dispersion_picks/{folder}/2.5"),
-            client.get(f"/quality/dispersion/overview/{folder}"),
-            client.post(f"/quality/measure/{folder}"),
+            client.get(f"/runs/{folder}"),
+            client.get(f"/dispersion/{folder}/windows"),
+            client.get(f"/dispersion/{folder}/windows/2.5/picks"),
+            client.get(f"/visualization/{folder}/dispersion/overview"),
+            client.post("/jobs/measuring", json={"folder": folder}),
         ]
     finally:
         shutil.rmtree(PROCESSING_DIR / folder)
@@ -1338,7 +1343,7 @@ def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
     folder = _result_before(run, "pick-before")
 
     # A pick elsewhere on the line: the line saved again reads every window's inversion.
-    answer = client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX)
+    answer = client.post(f"/dispersion/{folder}/windows/8.5/picks/box", json=BOX)
 
     assert answer.status_code == 409 and EARLIER in answer.json()["detail"]
     # The pick saved and recorded, the line not.
@@ -1350,7 +1355,7 @@ def test_a_pick_on_a_run_from_before_answers_409(run: str) -> None:
 def test_a_pick_says_in_its_history_what_it_made_in_full(run: str) -> None:
     folder = _copy(run, "pick-history")
 
-    answer = client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX)
+    answer = client.post(f"/dispersion/{folder}/windows/8.5/picks/box", json=BOX)
 
     assert answer.status_code == 200, answer.text
     change = read_changes(PROCESSING_DIR / folder / "xmid_8.50")[-1]
@@ -1361,20 +1366,20 @@ def test_a_pick_says_in_its_history_what_it_made_in_full(run: str) -> None:
 def test_measuring_a_run_from_before_says_it_must_be_converted(run: str) -> None:
     folder = _result_before(run, "measure-before")
 
-    job = _wait(client.post(f"/quality/measure/{folder}").json())
+    job = _wait(client.post("/jobs/measuring", json={"folder": folder}).json())
 
     assert job["state"] == "failed"
     assert job["error"] == f"A window's InversionResult file {EARLIER}"
 
 
 def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> None:
-    overview = client.get(f"/quality/petro/overview/{run}").json()
+    overview = client.get(f"/visualization/{run}/petro/overview").json()
 
     assert overview["summary"].startswith(f"3 windows · soil model {BUNDLED_MODEL} · ")
     cells = {one["x_m"]: one for one in overview["cells"]}
     assert cells[8.5]["status"] == "none" and cells[2.5]["value"] > 0
 
-    card = client.get(f"/quality/petro/card/{run}/2.5").json()
+    card = client.get(f"/visualization/{run}/petro/2.5/card").json()
     (setting,) = card["settings"]
     assert setting["value"] == BUNDLED_MODEL and setting["details"][0].startswith("trained on ")
     assert setting["details"][2].startswith("covers ")
@@ -1400,9 +1405,9 @@ def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
     (PROCESSING_DIR / folder / "xmid_2.50" / "PetroInversion_Report_0000.json").unlink()
     save_line(PROCESSING_DIR / folder)  # as upgrade_runs.py saves an older run's line
 
-    overview = client.get(f"/quality/petro/overview/{folder}").json()
-    card = client.get(f"/quality/petro/card/{folder}/2.5").json()
-    measured = client.get(f"/quality/petro/card/{run}/2.5").json()
+    overview = client.get(f"/visualization/{folder}/petro/overview").json()
+    card = client.get(f"/visualization/{folder}/petro/2.5/card").json()
+    measured = client.get(f"/visualization/{run}/petro/2.5/card").json()
 
     # Its cell: no report, its column's water table and soils as its file holds them.
     cell = next(one for one in overview["cells"] if one["x_m"] == 2.5)
@@ -1451,17 +1456,17 @@ def test_the_measures_said_apart_are_named_as_sigpipe_names_them() -> None:
 
 def test_an_unknown_folder_is_not_found() -> None:
     for path in (
-        "/quality/run/nope",
-        "/quality/sources/nope/2.5",
-        "/quality/records/overview/nope",
-        "/quality/dispersion/overview/nope",
-        "/quality/dispersion/card/nope/2.5",
-        "/quality/inversion/overview/nope",
-        "/quality/inversion/card/nope/2.5",
-        "/quality/inversion/chains/nope/2.5",
-        "/quality/petro/overview/nope",
-        "/quality/petro/card/nope/2.5",
-        "/quality/inversion/overview/..%2F..%2Fetc",
+        "/runs/nope",
+        "/visualization/nope/sources/2.5",
+        "/visualization/nope/records/overview",
+        "/visualization/nope/dispersion/overview",
+        "/visualization/nope/dispersion/2.5/card",
+        "/visualization/nope/inversion/overview",
+        "/visualization/nope/inversion/2.5/card",
+        "/visualization/nope/inversion/2.5/chains",
+        "/visualization/nope/petro/overview",
+        "/visualization/nope/petro/2.5/card",
+        "/visualization/..%2F..%2Fetc/inversion/overview",
         *(route.format(folder="nope") for route in LINE_ROUTES),
     ):
         assert client.get(path).status_code == 404, path
@@ -1480,9 +1485,9 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
         "sampling": {"iteration_count": 1_500, "chain_count": 2},
         "workers": 1,
     }
-    assert _wait(client.post("/inversion/run", json=config).json())["state"] == "succeeded"
+    assert _wait(client.post("/jobs/inversion", json=config).json())["state"] == "succeeded"
 
-    card = client.get(f"/quality/inversion/card/{folder}/2.5").json()
+    card = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
 
     assert {"birth", "death", "vs", "noise"} <= set(card["move_acceptance_fractions"])
     assert set(card["move_step_fractions"]) == {"interface", "vs", "noise", "shift", "stretch"}
@@ -1598,21 +1603,21 @@ def test_every_view_reads_what_was_saved_and_computes_nothing(
     _computing_raises(monkeypatch)
 
     for path in (
-        f"/quality/run/{run}",
-        f"/quality/sources/{run}/2.5",
-        f"/quality/records/overview/{run}",
-        f"/quality/records/card/{run}/1.mseed",
-        f"/quality/records/spectrum/{run}/1.mseed",
-        f"/quality/dispersion/overview/{run}",
-        *(f"/quality/dispersion/card/{run}/{xmid_m}" for xmid_m in (2.5, 5.5, 8.5)),
-        f"/quality/inversion/overview/{run}",
-        f"/quality/inversion/card/{run}/2.5",
-        f"/quality/inversion/chains/{run}/2.5",
-        f"/quality/petro/overview/{run}",
-        f"/quality/petro/card/{run}/2.5",
+        f"/runs/{run}",
+        f"/visualization/{run}/sources/2.5",
+        f"/visualization/{run}/records/overview",
+        f"/visualization/{run}/records/1.mseed/card",
+        f"/visualization/{run}/records/1.mseed/spectra",
+        f"/visualization/{run}/dispersion/overview",
+        *(f"/visualization/{run}/dispersion/{xmid_m}/card" for xmid_m in (2.5, 5.5, 8.5)),
+        f"/visualization/{run}/inversion/overview",
+        f"/visualization/{run}/inversion/2.5/card",
+        f"/visualization/{run}/inversion/2.5/chains",
+        f"/visualization/{run}/petro/overview",
+        f"/visualization/{run}/petro/2.5/card",
         *(route.format(folder=run) for route in LINE_ROUTES),
-        f"/dispersion_image_modes/{run}",
-        f"/dispersion_picks_by_position/{run}",
+        f"/dispersion/{run}/modes",
+        f"/dispersion/{run}/picked",
     ):
         assert client.get(path).status_code == 200, path
 
@@ -1625,19 +1630,19 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
 
     # Its card counts its units saved without their report: 2 records, 3 images, 2 M0s, 2
     # inversions and 2 soil columns.
-    assert client.get(f"/quality/run/{folder}").json()["unmeasured_count"] == len(made) == 11
+    assert client.get(f"/runs/{folder}").json()["unmeasured_count"] == len(made) == 11
     # Each stage says so, and each unit's card: no report, what its files hold shown.
-    records = client.get(f"/quality/records/overview/{folder}").json()
+    records = client.get(f"/visualization/{folder}/records/overview").json()
     assert records["summary"] == "2 records · 2 without a report"
     assert records["legend"] == {"none": "no report"}
-    windows = client.get(f"/quality/dispersion/overview/{folder}").json()
+    windows = client.get(f"/visualization/{folder}/dispersion/overview").json()
     assert windows["summary"] == "3 windows · 2 picked by hand · 3 without a report"
     for stage in ("inversion", "petro"):
-        overview = client.get(f"/quality/{stage}/overview/{folder}").json()
+        overview = client.get(f"/visualization/{folder}/{stage}/overview").json()
         assert "2 without a report" in overview["summary"].split(" · "), stage
     units = {"records": "1.mseed", "dispersion": "2.5", "inversion": "2.5", "petro": "2.5"}
     cards = {
-        stage: client.get(f"/quality/{stage}/card/{folder}/{unit}").json()
+        stage: client.get(f"/visualization/{folder}/{stage}/{unit}/card").json()
         for stage, unit in units.items()
     }
     for stage, card in cards.items():
@@ -1648,7 +1653,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
     assert cards["inversion"]["profile"] and cards["inversion"]["curve"]
     assert cards["petro"]["column"] and cards["petro"]["curve"]
 
-    measuring = client.post(f"/quality/measure/{folder}").json()
+    measuring = client.post("/jobs/measuring", json={"folder": folder}).json()
     # A measuring takes no stop: asked one, it says so and goes on.
     refused = client.post(f"/jobs/{measuring['id']}/stop")
     job = _wait(measuring)
@@ -1657,13 +1662,13 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
     assert job["kind"] == "measuring" and job["state"] == "succeeded"
     # Every report written again as the run's jobs wrote it.
     assert _reports(folder) == made
-    assert client.get(f"/quality/run/{folder}").json()["unmeasured_count"] == 0
+    assert client.get(f"/runs/{folder}").json()["unmeasured_count"] == 0
     for stage, unit in units.items():
         assert (
-            client.get(f"/quality/{stage}/overview/{folder}").json()["summary"]
-            == client.get(f"/quality/{stage}/overview/{run}").json()["summary"]
+            client.get(f"/visualization/{folder}/{stage}/overview").json()["summary"]
+            == client.get(f"/visualization/{run}/{stage}/overview").json()["summary"]
         ), stage
-        card = client.get(f"/quality/{stage}/card/{folder}/{unit}").json()
+        card = client.get(f"/visualization/{folder}/{stage}/{unit}/card").json()
         assert card["no_report"] is False and card["measures"], stage
 
 
@@ -1682,24 +1687,29 @@ def test_a_run_inverted_with_an_imported_model_names_it_and_is_measured_with_it(
     run: str, imported_models: Path
 ) -> None:
     folder = _copy(run, "imported-model")
-    assert client.post("/petro/models", content=silex_model_zip("site_a"), headers=ZIP).is_success
+    assert client.post(
+        "/petro_inversion/models", content=silex_model_zip("site_a"), headers=ZIP
+    ).is_success
     config = {"folder": folder, "positions_m": [2.5], "model_name": "site_a", "workers": 1}
 
-    job = _wait(client.post("/petro_inversion/run", json=config).json())
+    job = _wait(client.post("/jobs/petro_inversion", json=config).json())
 
     # The line saved with the imported model's card, its name on the page.
     assert job["state"] == "succeeded" and job["errors"] == []
     comparison = load_product(PROCESSING_DIR / folder, PetroComparison)
     assert comparison is not None and comparison.card is not None
     assert comparison.card.name == "site_a"
-    summary = client.get(f"/quality/petro/overview/{folder}").json()["summary"]
+    summary = client.get(f"/visualization/{folder}/petro/overview").json()["summary"]
     assert summary.startswith("3 windows · soil model site_a · ")
-    card = client.get(f"/quality/petro/card/{folder}/2.5").json()
+    card = client.get(f"/visualization/{folder}/petro/2.5/card").json()
     assert card["model"] == "site_a" and card["settings"][0]["value"] == "site_a"
     # Measured again with it, the model the run's configuration names; without it, saying so.
-    assert _wait(client.post(f"/quality/measure/{folder}").json())["state"] == "succeeded"
+    assert (
+        _wait(client.post("/jobs/measuring", json={"folder": folder}).json())["state"]
+        == "succeeded"
+    )
     shutil.rmtree(imported_models / "site_a")
-    failed = _wait(client.post(f"/quality/measure/{folder}").json())
+    failed = _wait(client.post("/jobs/measuring", json={"folder": folder}).json())
     assert failed["state"] == "failed" and "Unknown Silex model 'site_a'" in failed["error"]
 
 
@@ -1747,7 +1757,7 @@ def test_a_pick_saves_the_line_before_its_answer(run: str) -> None:
     run_folder = PROCESSING_DIR / folder
 
     # Mode 0 picked in the window not inverted.
-    assert client.post(f"/dispersion_images/{folder}/8.5/pick/box", json=BOX).status_code == 200
+    assert client.post(f"/dispersion/{folder}/windows/8.5/picks/box", json=BOX).status_code == 200
 
     assert unsaved(run_folder) == ()
     sections = load_product(run_folder, PseudoSections)
@@ -1800,9 +1810,9 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
     run_folder = PROCESSING_DIR / folder
     read = [
         *(route.format(folder=folder) for route in LINE_ROUTES),
-        f"/quality/inversion/chains/{folder}/2.5",
-        f"/quality/petro/overview/{folder}",
-        f"/quality/petro/card/{folder}/2.5",
+        f"/visualization/{folder}/inversion/2.5/chains",
+        f"/visualization/{folder}/petro/overview",
+        f"/visualization/{folder}/petro/2.5/card",
     ]
     before = {path: client.get(path).json() for path in read}
     for kind in PRODUCTS:
@@ -1814,9 +1824,9 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
     for path in (route.format(folder=folder) for route in LINE_ROUTES):
         answer = client.get(path)
         assert (answer.status_code, answer.json()) == (404, NOT_SAVED), path
-    chains = client.get(f"/quality/inversion/chains/{folder}/2.5")
+    chains = client.get(f"/visualization/{folder}/inversion/2.5/chains")
     assert (chains.status_code, chains.json()) == (404, NOT_SAVED)
-    card = client.get(f"/quality/run/{folder}").json()
+    card = client.get(f"/runs/{folder}").json()
     assert card["unmeasured_count"] == 1
     assert card["unsaved"] == [
         "pseudo-sections",
@@ -1826,10 +1836,10 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
         "soil columns' fit",
     ]
 
-    job = _wait(client.post(f"/quality/measure/{folder}").json())
+    job = _wait(client.post("/jobs/measuring", json={"folder": folder}).json())
 
     assert job["state"] == "succeeded"
-    card = client.get(f"/quality/run/{folder}").json()
+    card = client.get(f"/runs/{folder}").json()
     assert (card["unmeasured_count"], card["unsaved"]) == (0, [])
     for path in read:
         assert client.get(path).json() == before[path], path
@@ -1839,24 +1849,24 @@ def test_a_line_with_one_window_left_needs_two_and_is_saved(run: str) -> None:
     folder = _copy(run, "one-left")
 
     # Mode 0 picked again in 5.5: its inversion and soil column set aside, the line saved again.
-    assert client.post(f"/dispersion_images/{folder}/5.5/pick/box", json=BOX).status_code == 200
+    assert client.post(f"/dispersion/{folder}/windows/5.5/picks/box", json=BOX).status_code == 200
 
     for path, sentence in (
-        (f"/inversion/velocity_section/{folder}", "Needs 2 inverted windows."),
+        (f"/inversion/{folder}/velocity_section", "Needs 2 inverted windows."),
         (
-            f"/inversion/pseudo_section_comparison/{folder}/0",
+            f"/inversion/{folder}/pseudo_section_comparison/0",
             "Needs 2 windows with a pick and a model.",
         ),
-        (f"/petro_inversion/section/{folder}", "Needs 2 windows with a soil column."),
+        (f"/petro_inversion/{folder}/soil_section", "Needs 2 windows with a soil column."),
         (
-            f"/petro_inversion/shear_velocity_section/{folder}",
+            f"/petro_inversion/{folder}/shear_velocity_section",
             "Needs 2 windows with a soil column.",
         ),
         (
-            f"/petro_inversion/pseudo_section_comparison/{folder}",
+            f"/petro_inversion/{folder}/pseudo_section_comparison",
             "Needs 2 windows with a pick and a soil column.",
         ),
     ):
         answer = client.get(path)
         assert (answer.status_code, answer.json()) == (404, {"detail": sentence}), path
-    assert client.get(f"/quality/run/{folder}").json()["unsaved"] == []
+    assert client.get(f"/runs/{folder}").json()["unsaved"] == []

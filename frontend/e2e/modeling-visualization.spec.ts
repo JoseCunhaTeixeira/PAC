@@ -17,7 +17,7 @@ async function makeLine(
   expect(begun.status(), await begun.text()).toBe(201);
   const drawing = await begun.json();
   drawn(drawing.shapes);
-  const posted = await request.post(`${API_URL}/modeling/drawings/${name}/run`, { data: { ...drawing, workers: 1 } });
+  const posted = await request.post(`${API_URL}/jobs/modeling`, { data: { drawing: name, ...drawing, workers: 1 } });
   expect(posted.status(), await posted.text()).toBe(202);
   let job = await posted.json();
   // Queued behind the job that runs (PAC runs one at a time), then running.
@@ -37,7 +37,7 @@ async function at(section: Locator, fx: number, fz: number) {
 }
 
 const view = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Views" }).getByRole("button", { name, exact: true });
+  page.getByRole("tablist", { name: "Views" }).getByRole("tab", { name, exact: true });
 // The colour bar's label, turned beside it.
 const barLabel = (page: Page) => page.locator(".section .colour-bar text.axis");
 
@@ -85,7 +85,7 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
     model.soil_colors.clay,
   ]);
   await expect(page.locator(".section .colour-bar")).toHaveCount(0);
-  await expect(page.getByLabel("Soils", { exact: true })).toHaveText(/Clay.*Sand.*Water table/);
+  await expect(page.getByLabel("Soils", { exact: true })).toHaveText(/clay.*sand.*Water table/);
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-soils.png") });
 });
 
@@ -225,8 +225,7 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
     error: null,
     errors: [],
   });
-  await page.route("**/modeling/lines/made/wavefields/2.mseed", (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
+  await page.route("**/jobs/wavefield", (route) => {
     posted = true;
     return route.fulfill({ status: 202, json: job() });
   });

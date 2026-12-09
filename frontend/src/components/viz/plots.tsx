@@ -6,8 +6,9 @@ import type { Range } from "../useZoom";
 import { LinePlot, type PlotArea, type PlotRef, type PlotSeries } from "./LinePlot";
 import { DEPTH_INFORMED_TIP, MODEL_LABELS, num } from "./format";
 import { vizPalette } from "./palette";
-import type { FitCurve, ShearVelocityProfile, SoilColumn } from "./types";
 import { PlotHead } from "./ui";
+import type { SchemaFitCurve as FitCurve, SchemaSoilColumn as SoilColumn } from "../../schema";
+import type { ShearVelocityProfile } from "../../arrays";
 
 // The plots of a selected window's card: its model's Vs against depth, with the depth its data
 // inform; its picked curve against the one its model gives back; its soil column.

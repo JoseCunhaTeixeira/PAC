@@ -1,4 +1,4 @@
-import { gistSternR } from "./colormaps";
+import { COLOR_MAPS } from "./colormaps";
 
 /** A dispersion image's heatmap at its native resolution (a column a frequency, a row a
  * velocity, the fastest at the top), each frequency scaled to its own maximum, squared, in the
@@ -18,7 +18,7 @@ export function dispersionHeatmap(energies: number[][]): HTMLCanvasElement {
       for (let j = 0; j < velocityCount; j++) max = Math.max(max, row[j]);
       if (max <= 0) max = 1;
       for (let j = 0; j < velocityCount; j++) {
-        const [r, g, b] = gistSternR((row[j] / max) ** 2);
+        const [r, g, b] = COLOR_MAPS.dispersion_energy((row[j] / max) ** 2);
         const byteIndex = ((velocityCount - 1 - j) * frequencyCount + i) * 4;
         imageData.data[byteIndex] = r;
         imageData.data[byteIndex + 1] = g;
@@ -45,7 +45,7 @@ export function thumbHeatmap(image: number[][]): HTMLCanvasElement {
     const imageData = heatmapContext.createImageData(frequencyCount, velocityCount);
     for (let j = 0; j < velocityCount; j++) {
       for (let i = 0; i < frequencyCount; i++) {
-        const [r, g, b] = gistSternR((image[j][i] / 255) ** 2);
+        const [r, g, b] = COLOR_MAPS.dispersion_energy((image[j][i] / 255) ** 2);
         const byteIndex = ((velocityCount - 1 - j) * frequencyCount + i) * 4;
         imageData.data[byteIndex] = r;
         imageData.data[byteIndex + 1] = g;

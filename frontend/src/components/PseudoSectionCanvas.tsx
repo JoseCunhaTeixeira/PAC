@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { cividis } from "./colormaps";
+import { COLOR_MAPS } from "./colormaps";
 import { HoverTooltip } from "./HoverTooltip";
 import { Badge } from "./kit";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
@@ -16,18 +16,8 @@ import {
   visibleColumns,
 } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
-import { modeName, WAVE_TYPE, type WaveType } from "./modes";
-
-/** A mode's phase velocities along the line, of one wave. */
-export interface PseudoSection {
-  wave_type: WaveType;
-  mode: number;
-  positions_m: number[];
-  frequencies_hz: number[];
-  phase_velocities_by_frequency_m_per_s: (number | null)[][];
-  wavelengths_m: number[];
-  phase_velocities_by_wavelength_m_per_s: (number | null)[][];
-}
+import { modeName, WAVE_TYPE } from "./modes";
+import type { PseudoSection } from "../arrays";
 
 const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 120, MARGIN_TOP_PX = 16, MARGIN_BOTTOM_PX = 40;
 const BASE_W = 820; // the drawing's width until its card is measured
@@ -234,7 +224,7 @@ export function PseudoSectionCanvas({
           continue;
         }
 
-        const [r, g, b] = cividis((velocityMPerS - minVelocityMPerS) / velocitySpanMPerS);
+        const [r, g, b] = COLOR_MAPS.phase_velocity((velocityMPerS - minVelocityMPerS) / velocitySpanMPerS);
 
         imageData.data[byteIndex] = r;
         imageData.data[byteIndex + 1] = g;
@@ -305,7 +295,7 @@ export function PseudoSectionCanvas({
       const legendImageData = legendContext.createImageData(1, legendRowCount);
       for (let py = 0; py < legendRowCount; py++) {
         const t = 1 - py / (legendRowCount - 1);
-        const [r, g, b] = cividis(t);
+        const [r, g, b] = COLOR_MAPS.phase_velocity(t);
         const byteIndex = py * 4;
         legendImageData.data[byteIndex] = r;
         legendImageData.data[byteIndex + 1] = g;

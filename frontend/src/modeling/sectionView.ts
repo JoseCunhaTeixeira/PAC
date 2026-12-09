@@ -3,9 +3,9 @@
 // plot or at true scale, zoomed with the wheel about the cursor and panned by a drag, and where
 // a point of the world is on the plot.
 
-import { type PointerEvent as ReactPointerEvent, type SVGProps, useEffect, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, useEffect, useRef, useState } from "react";
 import { useContainerWidth } from "../components/useContainerWidth";
-import { niceTicks, tickDecimals } from "../components/useZoom";
+import { niceTicks, tickDecimals, WHEEL_RATE } from "../components/useZoom";
 import { num } from "../components/viz/format";
 import { baseDepthM, type Point } from "./model";
 
@@ -20,8 +20,8 @@ export const RECEIVER_ROW_PX = 9;
 const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
 // The ticks' spacing at least, across and down.
 export const TICK_ACROSS_PX = 80, TICK_DOWN_PX = 44;
-// The wheel's zoom: this factor's exponent a pixel of the wheel's turn.
-const WHEEL_ZOOM_PER_PX = 0.0015;
+// A view whose scales are within this fraction of the whole's shows the whole: a float's rounding.
+const WHOLE_MARGIN_FRACTION = 1e-9;
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */
@@ -42,6 +42,31 @@ function fit(spanM: readonly [number, number], depthM: number, width: number, he
   return trueScale
     ? { x0M: startM, z0M: 0, xPxPerM: pxPerM, zPxPerM: pxPerM }
     : { x0M: startM, z0M: 0, xPxPerM, zPxPerM };
+}
+
+/** `view` held to the section (`spanM` along the line, `depthM` deep) as Processing's plots hold
+ * theirs (useZoom's clampView): zoomed out no further than the `whole` (the fitted view), its
+ * scales kept in their ratio, and panned no further than the section's edges along an axis it
+ * does not show whole (`plotPx`: the plot's width and height). */
+export function clampedView(
+  view: View,
+  whole: View,
+  spanM: readonly [number, number],
+  depthM: number,
+  plotPx: readonly [number, number],
+): View {
+  const factor = Math.max(1, whole.xPxPerM / view.xPxPerM, whole.zPxPerM / view.zPxPerM);
+  const [xPxPerM, zPxPerM] = [view.xPxPerM * factor, view.zPxPerM * factor];
+  // Along an axis: where the section's whole length is in sight, the whole's start; else the
+  // view's, kept between the section's edges.
+  const within = (startM: number, endM: number, shownM: number, wholeStartM: number, atM: number) =>
+    shownM >= endM - startM ? wholeStartM : Math.min(Math.max(atM, startM), endM - shownM);
+  return {
+    x0M: within(spanM[0], spanM[1], plotPx[0] / xPxPerM, whole.x0M, view.x0M),
+    z0M: within(0, depthM, plotPx[1] / zPxPerM, whole.z0M, view.z0M),
+    xPxPerM,
+    zPxPerM,
+  };
 }
 
 /** An axis's ticks from `from` to `to`, `count` of them about (PAC's niceTicks), each written
@@ -81,13 +106,31 @@ export function useSectionView(
   const width = measuredWidth || BASE_WIDTH_PX;
   const height = measuredHeight || BASE_HEIGHT_PX;
   const [trueScale, setTrueScale] = useState(false);
-  const [view, setView] = useState<View>(() => fit(spanM, depthM, width, height, false));
+  const [view, setShownView] = useState<View>(() => fit(spanM, depthM, width, height, false));
   const fitting = [spanM[0], spanM[1], depthM, width, height, trueScale, fitted].join(" ");
   const [fittedAs, setFittedAs] = useState(fitting);
   if (fittedAs !== fitting) {
     setFittedAs(fitting);
-    setView(fit(spanM, depthM, width, height, trueScale));
+    setShownView(fit(spanM, depthM, width, height, trueScale));
   }
+  // Every view a wheel or a drag asks for, held to the section (clampedView); `reset` the whole.
+  const whole = fit(spanM, depthM, width, height, trueScale);
+  const plotPx = [width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX] as const;
+  const held = (next: View) => clampedView(next, whole, spanM, depthM, plotPx);
+  // The latest frame's limits, for the wheel's listener and a drag (setView stays one function).
+  const holding = useRef(held);
+  useEffect(() => {
+    holding.current = held;
+  });
+  const setView = useCallback(
+    (next: View | ((now: View) => View)) =>
+      setShownView((now) => holding.current(typeof next === "function" ? next(now) : next)),
+    [],
+  );
+  const reset = () => setShownView(whole);
+  const isWhole =
+    Math.abs(view.xPxPerM - whole.xPxPerM) <= WHOLE_MARGIN_FRACTION * whole.xPxPerM &&
+    Math.abs(view.zPxPerM - whole.zPxPerM) <= WHOLE_MARGIN_FRACTION * whole.zPxPerM;
 
   // The wheel zooms around the cursor (a listener of its own: React's wheel ones are passive).
   const scaled = useRef(onScaleWheel);
@@ -98,7 +141,7 @@ export function useSectionView(
     const element = svg.current!;
     const zoom = (event: WheelEvent) => {
       event.preventDefault();
-      const factor = Math.exp(-event.deltaY * WHEEL_ZOOM_PER_PX);
+      const factor = Math.exp(-event.deltaY * WHEEL_RATE);
       if (event.ctrlKey && scaled.current) {
         scaled.current(factor);
         return;
@@ -113,7 +156,7 @@ export function useSectionView(
     };
     element.addEventListener("wheel", zoom, { passive: false });
     return () => element.removeEventListener("wheel", zoom);
-  }, []);
+  }, [setView]);
 
   const sx = (xM: number) => MARGIN_LEFT_PX + (xM - view.x0M) * view.xPxPerM;
   const sz = (depthM: number) => MARGIN_TOP_PX + (depthM - view.z0M) * view.zPxPerM;
@@ -121,7 +164,7 @@ export function useSectionView(
     view.x0M + (px - MARGIN_LEFT_PX) / view.xPxPerM,
     view.z0M + (py - MARGIN_TOP_PX) / view.zPxPerM,
   ];
-  return { svg, frame, width, height, view, setView, trueScale, setTrueScale, sx, sz, worldM };
+  return { svg, frame, width, height, view, setView, reset, isWhole, trueScale, setTrueScale, sx, sz, worldM };
 }
 
 export type SectionView = ReturnType<typeof useSectionView>;

@@ -62,6 +62,9 @@ from sigpipe.objects.records.selection import Selection
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
 
+# A window's stacked correlations, a file each stack, numbered as sigpipe's Save numbers them
+# (STREAM_FILE the first: Stream_0000.hdf5, Stream_0001.hdf5, ...).
+STREAM_FILES = STREAM_FILE.replace("0000", "*")
 # A mode's label the images leave open: the next best labelling of the line costs less than this
 # more (about one point's disagreement with a neighbour).
 OPEN_MARGIN = 1.0
@@ -382,12 +385,13 @@ def window_spectra(folder: str, xmid_m: float) -> TraceSpectra:
     return saved_spectra(window_path(folder, xmid_m), f"window xmid={xmid_m} in folder={folder}")
 
 
-def window_gather(folder: str, xmid_m: float, norm: str = "trace") -> RecordGather:
+def window_gathers(folder: str, xmid_m: float, norm: str = "trace") -> list[RecordGather]:
     """The stacked correlations window `xmid_m`'s image was made of (passive and passive-active:
-    its Stream_0000.hdf5), as the wiggle plot takes them, the whole of them; the virtual source
-    its star. None in an active window: a ValueError."""
-    path = window_path(folder, xmid_m) / STREAM_FILE
-    if not path.exists():
+    its Stream_*.hdf5, a stack each geometry, in the order sigpipe saved them), each as the wiggle
+    plot takes it, the whole of it, on its own virtual source (a passive-active window's far stack
+    on its last receiver, its traces each at its receiver), named by its file. None in an active
+    window: a ValueError."""
+    paths = sorted(window_path(folder, xmid_m).glob(STREAM_FILES))
+    if not paths:
         raise ValueError(f"No stacked correlations for folder={folder}, xmid={xmid_m}")
-    stream = Stream.load(path)
-    return gather_of(stream, f"xmid {xmid_m:g} m", norm)
+    return [gather_of(Stream.load(path), path.name, norm) for path in paths]

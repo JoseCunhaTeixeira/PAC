@@ -1,20 +1,26 @@
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, type ListedProfile, type Machine, type Profile, profileLabel, type Windowing } from "../api";
+import { API, profileLabel } from "../api";
 import { type DispersionState, type FilteringState, type MutingState, type StackingState } from "../processing";
-import { bound } from "./numbers";
+import { bound, sameTime } from "./numbers";
 import { GeometryPlot } from "./GeometryPlot";
 import { ArrowRightIcon, CpuIcon, FilterIcon, FolderIcon, InfoIcon, RulerIcon, ScissorsIcon, SpectrumIcon, StackIcon } from "./icons";
 import { BoxTools, Callout, Card, Empty, Fields, NumberField, NumberInput, Page, PlotBox, Segmented, SelectField, Stat, Stats } from "./kit";
 import { useAddress } from "./address";
 import { runningJob } from "./jobs";
 import { boundsOf, tipOf, written } from "./numbers";
-import { dataEnd, distinct, sampleOf, shortestRecord } from "./records";
+import { dataEnd, distinct, receiverSpacingM, sampleOf, shortestRecord } from "./records";
 import { FilterSpectrum } from "./FilterSpectrum";
 import { MuteGather } from "./MuteGather";
 import type { ArtKind } from "./PageArt";
-import type { Job } from "./RunPanel";
 import { useJson } from "./viz/useJson";
+import type {
+  SchemaJob as Job,
+  SchemaListedProfile as ListedProfile,
+  SchemaMachine as Machine,
+  SchemaProfile as Profile,
+  SchemaWindowing as Windowing,
+} from "../schema";
 
 // What the three computing pages share: the page and its profile, the acquisition's summary,
 // the MASW windows with their geometry, the stages' rows, and the links once a run is done.
@@ -80,6 +86,7 @@ export function ComputingPage({
       art={art}
       actions={
         <SelectField
+          title="The profile whose records are computed"
           label="Profile"
           value={selected}
           onChange={select}
@@ -126,15 +133,9 @@ export function ComputingPage({
   );
 }
 
-function spacingOf(positionsM: number[]): number {
-  const sorted = [...positionsM].sort((a, b) => a - b);
-  const gapsM = sorted.slice(1).map((positionM, i) => positionM - sorted[i]).sort((a, b) => a - b);
-  return gapsM.length ? gapsM[Math.floor(gapsM.length / 2)] : 0;
-}
-
 function AcquisitionCard({ acquisition, showSources }: { acquisition: Profile; showSources: boolean }) {
   const receiverPositionsM = acquisition.receivers.map((receiver) => receiver.x_m);
-  const spacingM = spacingOf(receiverPositionsM);
+  const spacingM = receiverSpacingM(receiverPositionsM) ?? 0;
   const lengthM = receiverPositionsM.length ? Math.max(...receiverPositionsM) - Math.min(...receiverPositionsM) : 0;
   // Every length the records have; the shortest sets the settings' limits (see records.ts).
   const durationsS = distinct(acquisition.records.map((record) => record.duration_s));
@@ -229,12 +230,13 @@ export function WindowsCard({
   unit?: string;
 }) {
   const receiverCount = acquisition.receivers.length;
-  const spacingM = useMemo(() => spacingOf(acquisition.receivers.map((receiver) => receiver.x_m)), [acquisition]);
+  const spacingM = useMemo(() => receiverSpacingM(acquisition.receivers.map((receiver) => receiver.x_m)) ?? 0, [acquisition]);
   return (
     <Card step={1} title="MASW windows">
       <PlotBox>
         <Fields>
           <NumberField
+            title="The receivers each window holds: longer, its image reaches lower frequencies and blurs more along the line"
             label="Length"
             unit="receivers"
             value={windowing.receiver_count}
@@ -245,6 +247,7 @@ export function WindowsCard({
             hint={Number.isFinite(windowing.receiver_count) ? `${+((windowing.receiver_count - 1) * spacingM).toFixed(2)} m` : undefined}
           />
           <NumberField
+            title="The receivers from one window to the next: how densely the windows cover the line"
             label="Step"
             unit="receivers"
             value={windowing.receiver_step}
@@ -367,6 +370,7 @@ export function MutingRow({
           <Fields min={100} fit>
             {trigger && (
               <NumberField
+                title="When each shot fired after its record began: its traces are shifted back by it"
                 label="Trigger delay"
                 unit="s"
                 value={trigger.triggerTimeS ?? Number.NaN}
@@ -380,6 +384,7 @@ export function MutingRow({
               />
             )}
             <NumberField
+              title="Each trace kept from this time on: what comes before is muted"
               label="From"
               unit="s"
               value={muting.min_time_s ?? Number.NaN}
@@ -390,6 +395,7 @@ export function MutingRow({
               step={0.1}
             />
             <NumberField
+              title="Each trace kept up to this time: what comes after is muted"
               label="To"
               unit="s"
               value={muting.max_time_s ?? Number.NaN}
@@ -399,8 +405,9 @@ export function MutingRow({
               max={recordDurationS}
               step={0.1}
             />
-            <NumberField label="Slowest" unit="m/s" value={muting.min_velocity_m_per_s ?? Number.NaN} optional="none" onChange={(newMinVelocityMPerS) => setMuting({ ...muting, min_velocity_m_per_s: newMinVelocityMPerS })} min={0} />
+            <NumberField title="The slowest waves kept: what reaches a trace later than its offset over this velocity, past the signal width, is muted" label="Slowest" unit="m/s" value={muting.min_velocity_m_per_s ?? Number.NaN} optional="none" onChange={(newMinVelocityMPerS) => setMuting({ ...muting, min_velocity_m_per_s: newMinVelocityMPerS })} min={0} />
             <NumberField
+              title="The fastest waves kept: what reaches a trace before its offset over this velocity is muted"
               label="Fastest"
               unit="m/s"
               value={muting.max_velocity_m_per_s ?? Number.NaN}
@@ -410,9 +417,10 @@ export function MutingRow({
             />
             {/* Empty: one sample (the least, the default). */}
             <NumberField
+              title="How long each trace is kept after the slowest waves arrive"
               label="Signal width"
               unit="s"
-              value={muting.pulse_duration_s !== null && Math.abs(muting.pulse_duration_s - sampleDurationS) > 1e-12 ? muting.pulse_duration_s : Number.NaN}
+              value={muting.pulse_duration_s != null && !sameTime(muting.pulse_duration_s, sampleDurationS) ? muting.pulse_duration_s : Number.NaN}
               optional={written(sampleDurationS)}
               onChange={(newPulseDurationS) => setMuting({ ...muting, pulse_duration_s: newPulseDurationS })}
               min={sampleDurationS}
@@ -420,6 +428,7 @@ export function MutingRow({
               step={0.01}
             />
             <NumberField
+              title="The samples over which the mute fades in and out, rather than cutting"
               label="Taper"
               unit="samples"
               value={muting.taper_sample_count ? muting.taper_sample_count : Number.NaN}
@@ -557,9 +566,10 @@ export function FilteringRow({
     >
       {filtering.step === "FilterIIR" && (
         <Fields>
-          <NumberField label="Low cut" unit="Hz" value={filtering.min_frequency_hz} onChange={(minFrequencyHz) => setFiltering({ ...filtering, min_frequency_hz: minFrequencyHz })} min={0} max={nyquist} step={5} />
+          <NumberField title="The lowest frequency kept: below it the band-pass filter removes the signal" label="Low cut" unit="Hz" value={filtering.min_frequency_hz} onChange={(minFrequencyHz) => setFiltering({ ...filtering, min_frequency_hz: minFrequencyHz })} min={0} max={nyquist} step={5} />
           {/* Below Nyquist, strictly: the filter's design refuses it. */}
           <NumberField
+            title="The highest frequency kept: above it the band-pass filter removes the signal"
             label="High cut"
             unit="Hz"
             value={filtering.max_frequency_hz ?? Number.NaN}
@@ -569,7 +579,7 @@ export function FilteringRow({
             lt={nyquist}
             step={5}
           />
-          <NumberField label="Order" value={filtering.order} onChange={(order) => setFiltering({ ...filtering, order })} min={4} step={1} whole />
+          <NumberField title="The band-pass filter's order: higher, steeper edges and longer ringing" label="Order" value={filtering.order} onChange={(order) => setFiltering({ ...filtering, order })} min={4} step={1} whole />
         </Fields>
       )}
       {/* As the muting's record: shown only with a filter on. */}
@@ -614,12 +624,12 @@ export function StackingRow({
     >
       {stacking.step === "StackPhaseWeighted" && (
         <Fields>
-          <NumberField label="Power ν" value={stacking.coherence_power} onChange={(coherencePower) => setStacking({ ...stacking, coherence_power: coherencePower })} min={0} whole />
+          <NumberField title="How strongly the stack favours samples whose phases agree across the traces: 0 is a plain mean" label="Power ν" value={stacking.coherence_power} onChange={(coherencePower) => setStacking({ ...stacking, coherence_power: coherencePower })} min={0} whole />
         </Fields>
       )}
       {stacking.step === root && (
         <Fields>
-          <NumberField label="Root n" value={stacking.root_order} onChange={(rootOrder) => setStacking({ ...stacking, root_order: rootOrder })} min={1} whole />
+          <NumberField title="The root taken of each value before stacking, raised back after: higher, the coherent signal stands out more" label="Root n" value={stacking.root_order} onChange={(rootOrder) => setStacking({ ...stacking, root_order: rootOrder })} min={1} whole />
         </Fields>
       )}
     </Row>
@@ -644,8 +654,9 @@ export function DispersionRows({
     <>
       <Row icon={<SpectrumIcon size={16} />} title="Frequencies">
         <Fields>
-          <NumberField label="From" unit="Hz" value={dispersion.min_frequency_hz} onChange={(minFrequencyHz) => setDispersion({ ...dispersion, min_frequency_hz: minFrequencyHz })} min={0} lt={Math.min(nyquist, keptHigh)} />
+          <NumberField title="The image's lowest frequency" label="From" unit="Hz" value={dispersion.min_frequency_hz} onChange={(minFrequencyHz) => setDispersion({ ...dispersion, min_frequency_hz: minFrequencyHz })} min={0} lt={Math.min(nyquist, keptHigh)} />
           <NumberField
+            title="The image's highest frequency"
             label="To"
             unit="Hz"
             value={dispersion.max_frequency_hz}
@@ -657,15 +668,16 @@ export function DispersionRows({
       </Row>
       <Row icon={<RulerIcon size={16} />} title="Phase velocities">
         <Fields>
-          <NumberField label="From" unit="m/s" value={dispersion.min_velocity_m_per_s} onChange={(minVelocityMPerS) => setDispersion({ ...dispersion, min_velocity_m_per_s: minVelocityMPerS })} min={1} />
+          <NumberField title="The image's lowest phase velocity" label="From" unit="m/s" value={dispersion.min_velocity_m_per_s} onChange={(minVelocityMPerS) => setDispersion({ ...dispersion, min_velocity_m_per_s: minVelocityMPerS })} min={1} />
           <NumberField
+            title="The image's highest phase velocity"
             label="To"
             unit="m/s"
             value={dispersion.max_velocity_m_per_s}
             onChange={(maxVelocityMPerS) => setDispersion({ ...dispersion, max_velocity_m_per_s: maxVelocityMPerS })}
             gt={dispersion.min_velocity_m_per_s}
           />
-          <NumberField label="Steps" value={dispersion.velocity_count} onChange={(velocityCount) => setDispersion({ ...dispersion, velocity_count: velocityCount })} min={1000} whole />
+          <NumberField title="How many velocities the image is computed at, between its lowest and highest" label="Steps" value={dispersion.velocity_count} onChange={(velocityCount) => setDispersion({ ...dispersion, velocity_count: velocityCount })} min={1_000} whole />
         </Fields>
       </Row>
     </>
@@ -696,7 +708,7 @@ export function WorkersField({
   return (
     <label className="workers" data-tip={tipOf(tip, boundsOf({ min: 1, max: maxWorkers }))}>
       <CpuIcon size={15} />
-      <NumberInput min={1} max={maxWorkers} value={workers} onChange={setWorkers} data-tip={tip} whole />
+      <NumberInput min={1} max={maxWorkers} value={workers} onChange={setWorkers} title={tip} whole />
       <span>workers</span>
     </label>
   );

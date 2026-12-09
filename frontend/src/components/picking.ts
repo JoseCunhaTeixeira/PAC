@@ -1,9 +1,13 @@
-import type { DispersionImage, Origin, WindowPicks } from "./DispersionImageCanvas";
 import { modeName, WAVE_TYPE } from "./modes";
 import type { RailCell, RailTone } from "./PositionRail";
 import { judged } from "./railStates";
 import { num } from "./viz/format";
-import type { Cell, PartState } from "./viz/types";
+import type {
+  SchemaCell as Cell,
+  SchemaPartState as PartState,
+  SchemaPositionPicks as PositionPicks,
+} from "../schema";
+import type { DispersionImage, WindowPicks } from "../arrays";
 
 // The picking page's window: its image and its picks loaded together, with the window they are
 // of, so that the card says and acts on that window alone, whichever is asked meanwhile; and each
@@ -26,9 +30,20 @@ export interface Lasso extends WindowAt {
   polygon: [number, number][];
 }
 
+// How near two windows' middles (m) are to be one window's, as PAC's backend matches them
+// (pac.io.paths.XMID_MARGIN_M): over a float's rounding, under any receiver spacing.
+export const XMID_MARGIN_M = 0.005;
+
+/** Whether `oneM` and `otherM` are one window's middle (m), within XMID_MARGIN_M. */
+export const sameXmid = (oneM: number, otherM: number): boolean => Math.abs(oneM - otherM) <= XMID_MARGIN_M;
+
+/** Where window `xmidM` is among `xmidsM` (m): its index, -1 where none is it. */
+export const xmidIndex = (xmidsM: readonly number[], xmidM: number): number =>
+  xmidsM.findIndex((oneM) => sameXmid(oneM, xmidM));
+
 /** Whether `one` and `other` are one window. */
 export function sameWindow(one: WindowAt | null, other: WindowAt | null): boolean {
-  return one !== null && other !== null && one.folder === other.folder && one.xmidM === other.xmidM;
+  return one !== null && other !== null && one.folder === other.folder && sameXmid(one.xmidM, other.xmidM);
 }
 
 /** `loaded` with the picks a pick's, an auto-pick's or a deletion's answer gave for window `at`;
@@ -48,13 +63,6 @@ export function nextMode(curves: { mode: number }[]): string {
   let mode = 0;
   while (taken.has(mode)) mode += 1;
   return String(mode);
-}
-
-/** A position's picks, and who made them: PACo's picker, automatically, or a person, by hand. */
-export interface PositionPicks {
-  xmid_m: number;
-  modes: number[];
-  picked_by?: Origin | null;
 }
 
 /** A part's state against its limits, else none. */

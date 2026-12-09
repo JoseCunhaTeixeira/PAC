@@ -1,23 +1,30 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { API } from "../../api";
-import { DispersionImageCanvas, type DispersionImage, type WindowPicks } from "../DispersionImageCanvas";
+import { DispersionImageCanvas } from "../DispersionImageCanvas";
 import { StrataIcon } from "../icons";
 import { Card, PlotBox, Segmented } from "../kit";
 import type { Range } from "../useZoom";
-import { num } from "./format";
-import { LineGather, type GatherData } from "./LineGather";
+import { num, stackTitle } from "./format";
+import { LineGather } from "./LineGather";
 import { LinePlot } from "./LinePlot";
 import { vizPalette } from "./palette";
 import { UnitCard } from "./panel";
 import { Normalization, SavedSpectrum } from "./RecordsPanel";
 import { runFigures, useRunFigures } from "./runFigures";
-import type { Card as WindowCard, Overview, WindowSources } from "./types";
 import { PickedSection } from "./PickedSection";
-import type { ModeCount } from "../modes";
 import { Empty, PlotHead, SavedFigures, Skeleton } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson, useShownUnit } from "./useJson";
 import { useTheme } from "../../theme";
+import type {
+  SchemaCard as WindowCard,
+  SchemaModeCount as ModeCount,
+  SchemaOverview as Overview,
+  SchemaRecordGather as RecordGather,
+  SchemaSelection as Selection,
+  SchemaWindowSources as WindowSources,
+} from "../../schema";
+import type { DispersionImage, WindowPicks } from "../../arrays";
 
 // The dispersion stage: the selected window's card (the shots its image stacks, its image and
 // picks against their limits), its image with the picks on it, and along the line, the pseudo-section
@@ -26,40 +33,46 @@ import { useTheme } from "../../theme";
 const at = (folder: string) => encodeURIComponent(folder);
 
 /** The stacked correlations a passive or passive-active window's image was made of, each trace
- * at its receiver; nothing in an active window (it stacks images, not correlations). */
+ * at its receiver, each stack on its virtual shot (two where the window's shots are not at the
+ * same distances on its two sides); nothing in an active window (it stacks images, not
+ * correlations). */
 function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
   const [norm, setNorm] = useState<"trace" | "global">("trace");
   const [gain, setGain] = useState(1);
   const [xZoom, setXZoom] = useState<Range | null>(null);
-  const gather = useJson<GatherData>(`${API}/quality/dispersion/gather/${at(folder)}/${xmidM}?norm=${norm}`);
-  const shown = useShownUnit(xmidM, gather.loading);
-  const positionsM = gather.shown?.positions_m;
+  const gathers = useJson<RecordGather[]>(`${API}/visualization/${at(folder)}/dispersion/${xmidM}/gathers?norm=${norm}`);
+  const shown = useShownUnit(xmidM, gathers.loading);
+  const stacks = gathers.shown;
   const extent = useMemo((): Range => {
-    const extentPositionsM = positionsM && positionsM.length > 0 ? positionsM : [0, 1];
+    const positionsM = stacks?.flatMap((stack) => stack.positions_m) ?? [];
+    const extentPositionsM = positionsM.length > 0 ? positionsM : [0, 1];
     const low = Math.min(...extentPositionsM);
     const high = Math.max(...extentPositionsM);
     const pad = Math.max((high - low) / Math.max(extentPositionsM.length - 1, 1), 0.5);
     return [low - pad, high + pad];
-  }, [positionsM]);
-  if (!gather.shown) return null;
+  }, [stacks]);
+  if (!stacks) return null;
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={gather.loading ? "viz-stale" : undefined}>
-        <PlotHead title="Stacked correlations · the image's signal">
-          <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
-        </PlotHead>
-        <LineGather
-          key={shown}
-          data={gather.shown}
-          extent={extent}
-          xZoom={xZoom}
-          onXZoom={setXZoom}
-          height={320}
-          gain={gain}
-          onGain={setGain}
-        />
+      <div style={{ marginTop: 16 }} className={gathers.loading ? "viz-stale" : undefined}>
+        {stacks.map((stack, i) => (
+          <Fragment key={`${shown}/${stack.name}`}>
+            <PlotHead title={stackTitle(stack)}>
+              {i === 0 && <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />}
+            </PlotHead>
+            <LineGather
+              data={stack}
+              extent={extent}
+              xZoom={xZoom}
+              onXZoom={setXZoom}
+              height={320}
+              gain={gain}
+              onGain={setGain}
+            />
+          </Fragment>
+        ))}
         <SavedSpectrum
-          url={`${API}/quality/dispersion/spectrum/${at(folder)}/${xmidM}`}
+          url={`${API}/visualization/${at(folder)}/dispersion/${xmidM}/spectra`}
           title="Stacked correlations · their spectrum"
           outside="outside the band"
           extent={extent}
@@ -69,22 +82,12 @@ function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
   );
 }
 
-interface Selection {
-  threshold: number;
-  flip_negatives: boolean;
-  ratios: number[];
-  kept: boolean[];
-  segment_count: number;
-  kept_count: number;
-  flipped_count: number;
-}
-
 /** A passive window's fk segment selection, as its job saved it: each segment's f-k ratio (in
  * the order the window met them, record after record), kept, kept and flipped, or left out,
  * around ±its threshold; nothing without one. */
 function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
   const palette = vizPalette(useTheme());
-  const selection = useJson<Selection>(`${API}/quality/dispersion/selection/${at(folder)}/${xmidM}`);
+  const selection = useJson<Selection>(`${API}/visualization/${at(folder)}/dispersion/${xmidM}/selection`);
   const shown = useShownUnit(xmidM, selection.loading);
   const data = selection.shown;
   if (!data) return null;
@@ -176,11 +179,11 @@ export function DispersionPanel({
   onSelect: (key: string) => void;
 }) {
   const card = useJson<WindowCard>(
-    xmidM !== null ? `${API}/quality/dispersion/card/${at(folder)}/${xmidM}` : null,
+    xmidM !== null ? `${API}/visualization/${at(folder)}/dispersion/${xmidM}/card` : null,
     measured,
   );
-  const image = useJson<DispersionImage>(xmidM !== null ? `${API}/dispersion_images/${at(folder)}/${xmidM}` : null);
-  const picks = useJson<WindowPicks>(xmidM !== null ? `${API}/dispersion_picks/${at(folder)}/${xmidM}` : null);
+  const image = useJson<DispersionImage>(xmidM !== null ? `${API}/dispersion/${at(folder)}/windows/${xmidM}/image` : null);
+  const picks = useJson<WindowPicks>(xmidM !== null ? `${API}/dispersion/${at(folder)}/windows/${xmidM}/picks` : null);
   const shown = card.shown;
   // The image and the picks of a window, shown together: while the next window's load, the last
   // pair stays, never the picks over another window's image.
@@ -192,7 +195,7 @@ export function DispersionPanel({
   const shownImage = useShownUnit(imageData, imageLoading);
   // The image's own zoom, back to the whole image with the next window's.
   const imaged = useShownUnit(xmidM, imageLoading);
-  const counts = useJson<ModeCount[]>(`${API}/dispersion_image_modes/${at(folder)}`);
+  const counts = useJson<ModeCount[]>(`${API}/dispersion/${at(folder)}/modes`);
   const modes = counts.data ?? [];
   const windows = overview?.cells.length ?? 0;
   const place = xmidM !== null ? { xmidM } : null;

@@ -1,8 +1,9 @@
 import { API } from "../../api";
-import { ModeHead, PseudoSectionCanvas, type PseudoSection } from "../PseudoSectionCanvas";
+import { ModeHead, PseudoSectionCanvas } from "../PseudoSectionCanvas";
 import { MeasureCallout } from "./Measure";
 import { Empty, ErrorBox, Skeleton } from "./ui";
 import { useJson } from "./useJson";
+import type { PseudoSection } from "../../arrays";
 
 /** One mode's picked curves along the line, as Visualization and the picking page show them: its
  * head, then its pseudo-section as the line was saved, read again at each `version` (a run
@@ -31,7 +32,7 @@ export function PickedSection({
 }) {
   const section = useJson<PseudoSection>(
     count >= 2
-      ? `${API}/dispersion_pseudo_section/${encodeURIComponent(folder)}/${mode}`
+      ? `${API}/dispersion/${encodeURIComponent(folder)}/pseudo_sections/${mode}`
       : null,
     version,
   );

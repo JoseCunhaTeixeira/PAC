@@ -1,24 +1,23 @@
-import logging
+"""The Seismic inversion page's routes: its form's starting values (sigpipe's), and a run's
+velocity section and pseudo-section comparison of a mode, as the page draws them. A run's
+windows are inverted by a job (POST /jobs/inversion)."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import NonNegativeInt
 
-from pac.api.checks import check_run
-from pac.api.jobs import job_manager
+from pac.api.answers import answered
 from pac.io import inversion as io
-from pac.models.inversion import InversionDefaults, InversionRunConfig
-from pac.models.jobs import Job
+from pac.models.inversion import InversionDefaults
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.sections import LineSection
 from sigpipe.objects.inversion.inversion import (
     HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
+    SAVE_EVERY,
     FixedLayers,
     FreeLayers,
     LayerPrior,
     Sampling,
 )
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["inversion"])
 
@@ -38,28 +37,17 @@ def get_inversion_defaults() -> InversionDefaults:
         free_layers=FreeLayers(),
         fixed_layers=FixedLayers(),
         sampling=Sampling(),
+        iterations_per_kept_model=SAVE_EVERY,
         layer=LayerPrior(),
         highest_checked_compressional_to_shear_ratio=HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
     )
 
 
-@router.post("/inversion/run", status_code=202)
-def start_inversion(config: InversionRunConfig) -> Job:
-    check_run(config.folder, config.positions_m)
-    return job_manager.submit_inversion(config)
+@router.get("/inversion/{run:path}/velocity_section", response_model_exclude=NOT_DRAWN)
+def get_velocity_section(run: str, lateral_smoothing: bool = False) -> LineSection:
+    return answered(lambda: io.get_velocity_section(run, lateral_smoothing))
 
 
-@router.get("/inversion/velocity_section/{folder:path}", response_model_exclude=NOT_DRAWN)
-def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSection:
-    try:
-        return io.get_velocity_section(folder, lateral_smoothing)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-
-@router.get("/inversion/pseudo_section_comparison/{folder:path}/{mode}")
-def get_pseudo_section_comparison(folder: str, mode: NonNegativeInt) -> ComparisonGrids:
-    try:
-        return io.get_pseudo_section_comparison(folder, mode)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+@router.get("/inversion/{run:path}/pseudo_section_comparison/{mode}")
+def get_pseudo_section_comparison(run: str, mode: NonNegativeInt) -> ComparisonGrids:
+    return answered(lambda: io.get_pseudo_section_comparison(run, mode))

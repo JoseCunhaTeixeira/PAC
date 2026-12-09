@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pac.io.paths import run_path, window_path
 from pac.io.quality.files import run_manifest
+from pac.io.quality.inversion import FIGURES
 from sigpipe.applications.line.folder import RUN_FIGURE_PREFIXES, WINDOW_FIGURE_PREFIXES
 
 
@@ -56,7 +57,10 @@ def run_figures(folder: str, xmid_m: float | None = None, record: str | None = N
 def run_figure_path(
     folder: str, name: str, xmid_m: float | None = None, record: str | None = None
 ) -> Path:
-    """Where run `folder` keeps its figure `name` (run_figures'), nothing else."""
-    if name not in run_figures(folder, xmid_m, record):
+    """Where run `folder` keeps its figure `name` (run_figures', or one of its window's inversion's
+    figures, which its card shows), nothing else."""
+    path = unit_folder(folder, xmid_m, record) / name
+    inverted = xmid_m is not None and name in FIGURES.values() and path.is_file()
+    if not inverted and name not in run_figures(folder, xmid_m, record):
         raise ValueError(f"No figure {name} for folder={folder}")
-    return unit_folder(folder, xmid_m, record) / name
+    return path

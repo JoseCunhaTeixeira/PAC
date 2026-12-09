@@ -1,19 +1,9 @@
 import { createContext, useContext } from "react";
-
-// The assistant's settings (GET /agent/settings), as the settings popup shows them: only what is
-// set (saved by the popup, or in .env), nothing made up. The API key is never sent back: whether
-// one is set.
-export interface AssistantSettings {
-  provider: string | null; // a provider's ("anthropic", "openai", "gemini", "mistral"), or "server"
-  model: string;
-  base_url: string;
-  context_token_count: number | null; // the model's context, in tokens
-  key_set: boolean;
-}
+import type { SchemaAgentSettings as AgentSettings } from "../schema";
 
 /** Whether the settings let the assistant run: a model, and where it is (a server's address, a
  * provider's key). */
-export function complete(settings: AssistantSettings): boolean {
+export function complete(settings: AgentSettings): boolean {
   if (!settings.provider || !settings.model) return false;
   return settings.provider === "server" ? settings.base_url !== "" : settings.key_set;
 }

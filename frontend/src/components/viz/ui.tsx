@@ -11,9 +11,18 @@ import {
   ORIGIN_LABELS,
   STATUS_LABELS,
 } from "./format";
-import type { Mark, Measure, PartState, SetBy, Sentence, Setting, StageKey, Status } from "./types";
 import type { SavedFigure } from "./runFigures";
 import "./viz.css";
+import type {
+  SchemaMark as Mark,
+  SchemaMeasure as Measure,
+  SchemaPartState as PartState,
+  SchemaSentence as Sentence,
+  SchemaSetBy as SetBy,
+  SchemaSetting as Setting,
+  SchemaStageKey as StageKey,
+  SchemaStatus as Status,
+} from "../../schema";
 
 // The pieces every panel of Visualization says things with: a state's badge, a card's
 // sentences, the settings a stage ran with, and folded under a card, its measures against their

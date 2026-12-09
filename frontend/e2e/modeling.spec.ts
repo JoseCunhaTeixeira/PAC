@@ -109,6 +109,17 @@ async function beginDrawing(page: Page, name: string) {
   await expect(page.getByLabel("Regions, the top one first").getByRole("listitem")).toHaveCount(1);
 }
 
+test("a field reached by the keyboard says what it means and its bounds, as a hover does", async ({ page }) => {
+  await page.goto("/modeling");
+  await page.getByLabel("Name", { exact: true }).click();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("combobox", { name: "Begin from" })).toBeFocused();
+  await expect(page.getByText("What the new drawing begins with")).toBeVisible();
+  // Left, it says nothing.
+  await page.keyboard.press("Tab");
+  await expect(page.getByText("What the new drawing begins with")).toHaveCount(0);
+});
+
 // The two records of a made line as PAC's gather route gives them: a pulse crossing 25 receivers a
 // metre apart at 200 m/s, from a shot beyond each end, each trace scaled to its own peak, or all
 // to the gather's (`global`: the pulse weaker away from its shot).
@@ -152,7 +163,7 @@ const SPECTRA = {
 async function answerTheLine(page: Page, drawing: string) {
   const job = { id: "e2e", kind: "modeling", target: drawing, stopping: false, error: null, errors: [] };
   let made = false;
-  await page.route(`**/modeling/drawings/${drawing}/run`, (route) => {
+  await page.route("**/jobs/modeling", (route) => {
     made = true;
     return route.fulfill({ status: 202, json: { ...job, state: "running", completed: 0, total: 2, elapsed_s: null } });
   });
@@ -180,14 +191,15 @@ async function answerTheLine(page: Page, drawing: string) {
     })),
   );
   await page.route("**/profiles", (route) => route.fulfill({ json: made ? [{ name: drawing, record_kind: "synthetic" }] : [] }));
-  const record = (route: Route) => RECORDS.indexOf(decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop()!));
+  // A record's route: /profiles/{profile}/records/{record}/gather or /spectra.
+  const record = (route: Route) => RECORDS.indexOf(decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!));
   await page.route(
-    (url) => url.pathname.startsWith(`/gather/${drawing}/`),
+    (url) => url.pathname.startsWith(`/profiles/${drawing}/records/`) && url.pathname.endsWith("/gather"),
     (route) =>
       profile(route, () => gatherOf(record(route), new URL(route.request().url()).searchParams.get("norm") === "global")),
   );
   await page.route(
-    (url) => url.pathname.startsWith(`/spectrum/${drawing}/`),
+    (url) => url.pathname.startsWith(`/profiles/${drawing}/records/`) && url.pathname.endsWith("/spectra"),
     (route) => profile(route, () => SPECTRA),
   );
 }
@@ -211,12 +223,15 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(legend.getByRole("listitem")).toHaveCount(2);
   await expect(legend).toContainText("smooth layer");
 
-  // A drag on a region not selected pans the view, the region kept; a click selects it.
+  // A drag on a region not selected pans the view (zoomed in: the whole section is held in
+  // place), the region kept; a click selects it.
   await tool(page, "Select and move");
   const picture = page.locator("image.picture");
-  const before = await picture.getAttribute("x");
   const from = await at(page, 0.3, 0.9);
   await page.mouse.move(from.x, from.y);
+  await page.mouse.wheel(0, -400);
+  await expect(page.getByRole("button", { name: "Reset zoom" })).toBeVisible();
+  const before = await picture.getAttribute("x");
   await page.mouse.down();
   await page.mouse.move(from.x + 40, from.y + 30, { steps: 4 });
   await page.mouse.up();
@@ -502,7 +517,7 @@ test("a region's material: elastic, or a soil that needs the water table", async
   await expect(page.getByLabel("Non-slipping")).toHaveValue("0.3");
   await expect(page.getByLabel("Porosity")).toHaveValue("0.38");
   await expect(page.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
-  await expect(legend).toContainText("Clay");
+  await expect(legend).toContainText("clay");
   await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
   await page.screenshot({ path: test.info().outputPath("soil.png") });
 
@@ -512,7 +527,7 @@ test("a region's material: elastic, or a soil that needs the water table", async
   await page.getByLabel("Porosity").press("Enter");
   await expect(page.getByLabel("Type")).toHaveValue("own");
   await expect(page.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
-  await expect(legend).toContainText("Own soil");
+  await expect(legend).toContainText("own soil");
   await expect(page.locator(".problems > *")).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("own-soil.png") });
   // Back to a type: its properties again.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { API } from "../api";
+import { API, fetchJson } from "../api";
 import { live } from "./jobs";
-import type { Job } from "./RunPanel";
+import type { SchemaJob as Job } from "../schema";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
 // mode, a line's making on the Computing page, a shot's waves watched on Modeling's Visualization)
@@ -34,17 +34,13 @@ const NOTHING: Running = {
   assistant: false,
   conversations: null,
 };
-const EVERY_MS = 3000;
+const EVERY_MS = 3_000;
 
 /** What runs now: the jobs not ended (queued or running) by kind, and the agent's conversations. */
 export async function running(): Promise<Running> {
-  const jobs = await fetch(`${API}/jobs`)
-    .then((res) => (res.ok ? (res.json() as Promise<Job[]>) : []))
-    .catch(() => [] as Job[]);
+  const jobs = await fetchJson<Job[]>(`${API}/jobs`).catch(() => [] as Job[]);
   // Not heard of when the assistant's conversations do not answer.
-  const sessions = await fetch(`${API}/agent/sessions`)
-    .then((res) => (res.ok ? (res.json() as Promise<Conversation[]>) : null))
-    .catch(() => null);
+  const sessions = await fetchJson<Conversation[]>(`${API}/agent/sessions`).catch(() => null);
   const unended = jobs.filter(live);
   return {
     processing: new Set(unended.filter((job) => job.kind === "processing").map((job) => job.mode ?? "")),

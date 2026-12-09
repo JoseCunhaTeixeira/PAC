@@ -7,8 +7,8 @@
 
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { API, type Machine, type Profile } from "../api";
-import { cividis } from "../components/colormaps";
+import { API } from "../api";
+import { COLOR_MAPS } from "../components/colormaps";
 import { WorkersField } from "../components/computing";
 import {
   AddPointIcon,
@@ -34,12 +34,12 @@ import {
   WaterTableIcon,
 } from "../components/icons";
 import { runningJob } from "../components/jobs";
-import { Badge, Callout, Card, Page, SelectField } from "../components/kit";
+import { Badge, Callout, Card, Page, SelectField, Tabs } from "../components/kit";
 import { RunPanel } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../components/stored";
 import { RecordsOnly } from "../components/viz/RecordsPanel";
 import { useJson } from "../components/viz/useJson";
-import { api, type Refusal, refusalsOf, runUrl, said, worded } from "./api";
+import { api, type Refusal, refusalsOf, said, worded } from "./api";
 import { colored } from "./colors";
 import {
   amend,
@@ -55,21 +55,21 @@ import {
   setCurve,
   undo,
 } from "./edit";
-import {
-  type Check,
-  type Drawing,
-  type DrawingsAndStarts,
-  hasSoil,
-  type Preview,
-  shotDepthsM,
-  type ShotDomain,
-  type Soils,
-} from "./model";
+import { hasSoil, shotDepthsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
 import { LinePanel } from "./panels/Line";
 import { MakingPanel } from "./panels/Making";
 import { Section, type Selection, type Tool } from "./Section";
 import "./modeling.css";
+import type {
+  SchemaCheck as Check,
+  SchemaDrawing as Drawing,
+  SchemaDrawingsAndStarts as DrawingsAndStarts,
+  SchemaMachine as Machine,
+  SchemaProfile as Profile,
+  SchemaSoilChoice as SoilChoice,
+} from "../schema";
+import type { Preview, ShotDomain } from "../arrays";
 
 const TOOLS: { tool: Tool; label: string; key: string; icon: ReactNode }[] = [
   { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
@@ -183,6 +183,7 @@ export default function ComputingPage() {
       actions={
         <SelectField
           label="Drawing"
+          title="The drawing shown and edited, kept in data/modeling"
           value={name}
           onChange={choose}
           icon={<FolderIcon size={15} />}
@@ -266,6 +267,7 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
         </label>
         <SelectField
           label="Begin from"
+              title="What the new drawing begins with: nothing, or one of data/modeling's files"
           value={start}
           onChange={setStart}
           hint="A line's file brings its drawing or layers, and its line; a grid or a section goes under the drawing."
@@ -312,7 +314,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
   const [notice, setNotice] = useState<string | null>(null);
   const [machine, setMachine] = useState<Machine | null>(null);
   // Each soil type's properties, which the Ground panel shows.
-  const [soils, setSoils] = useState<Soils | null>(null);
+  const [soils, setSoils] = useState<SoilChoice[] | null>(null);
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -364,7 +366,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
         asked.current = null;
         try {
           const found = await api.preview(name, next);
-          const painted = await colored(found.grid.png, cividis);
+          const painted = await colored(found.grid.png, COLOR_MAPS.shear_velocity);
           setPreview(found);
           setPicture(painted);
           setRefusals([]);
@@ -587,6 +589,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
           >
             <Section
               drawing={drawing}
+              soils={soils}
               preview={preview}
               picture={picture}
               domain={domain}
@@ -629,20 +632,13 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
         </div>
 
         <aside className="side-panel" aria-label="The drawing's settings">
-          <div className="side-tabs segmented" role="tablist">
-            {TABS.map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                className={tab === id ? "active" : ""}
-                onClick={() => setTab(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            label="Settings"
+            className="side-tabs segmented"
+            value={tab}
+            tabs={TABS.map(([id, label]) => ({ value: id, label }))}
+            onChange={setTab}
+          />
           <div className="side-body" role="tabpanel">
             {tab === "ground" && (
               <GroundPanel
@@ -684,10 +680,8 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
       </div>
 
       <RunPanel
-        config={{ ...drawing, workers }}
-        runUrl={runUrl(name)}
+        config={{ drawing: name, ...drawing, workers }}
         kind="modeling"
-        target={name}
         itemLabel="SPECFEM2D runs"
         itemLabelSingular="SPECFEM2D run"
         label="Make the line"

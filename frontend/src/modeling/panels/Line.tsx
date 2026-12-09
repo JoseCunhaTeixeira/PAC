@@ -2,17 +2,24 @@
 // below the surface), its records, source and noise, and its file (JSON, which YAML reads) for
 // every other setting.
 
+import { messageOf } from "../../api";
 import { useState } from "react";
 import { CrossIcon } from "../../components/icons";
 import { Callout, FieldError, NumberField, NumberInput, SegmentedField, Toggle } from "../../components/kit";
 import { bound } from "../../components/numbers";
+import { receiverSpacingM } from "../../components/records";
 import { refusedAt, type Refusal, within } from "../api";
 import { editLine, moveReceiver, moveShot, placeRow, removeReceiver, removeShot } from "../edit";
-import type { Drawing, LineFile, MotionQuantity, Preview } from "../model";
 import { receiverDepthsM, receiverPositionsM, shotDepthsM } from "../model";
 import type { Selection } from "../Section";
 import { Group } from "./Group";
 import { SourceGroup } from "./Source";
+import type {
+  SchemaDrawing as Drawing,
+  SchemaLineDescription as LineFile,
+  SchemaMotionQuantity as MotionQuantity,
+} from "../../schema";
+import type { Preview } from "../../arrays";
 
 interface Props {
   /** The drawing's name. */
@@ -34,8 +41,12 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
   const shotXsM = line.shots.positions_m ?? preview?.shot_positions_m ?? [];
   const shotZsM = shotDepthsM(line.shots, shotXsM);
   // The row's fields, set apart from the receivers until placed; they follow the receivers as
-  // placed.
-  const placed = { firstM: receiverXsM[0] ?? 0, spacingM: line.receivers.spacing_m, count: line.receivers.count };
+  // placed (placed one at a time, their count and their usual spacing).
+  const placed = {
+    firstM: receiverXsM[0] ?? 0,
+    spacingM: line.receivers.spacing_m ?? receiverSpacingM(receiverXsM) ?? Number.NaN,
+    count: line.receivers.count ?? receiverXsM.length,
+  };
   const [row, setRow] = useState(placed);
   const [rowOf, setRowOf] = useState(line.receivers);
   if (rowOf !== line.receivers) {
@@ -50,12 +61,14 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         note="Place a row here, or one at a time with the receiver tool: dragged down, it stands underground."
       >
         <NumberField
+          title="Where the first receiver is along the line"
           label="First at x"
           unit="m"
           value={row.firstM}
           onChange={(firstM) => setRow({ ...row, firstM })}
         />
         <NumberField
+          title="The distance from one receiver to the next"
           label="Spacing"
           unit="m"
           gt={0}
@@ -63,7 +76,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           value={row.spacingM}
           onChange={(spacingM) => setRow({ ...row, spacingM })}
         />
-        <NumberField label="Count" whole min={2} value={row.count} onChange={(count) => setRow({ ...row, count })} />
+        <NumberField title="How many receivers the line holds" label="Count" whole min={2} value={row.count} onChange={(count) => setRow({ ...row, count })} />
         <button
           type="button"
           className="secondary"
@@ -104,6 +117,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         {line.shots.positions_m === null ? (
           <>
             <NumberField
+              title="A shot at every so many receivers, from the line's first: empty, sigpipe's own choice"
               label="A shot every"
               unit="receivers"
               whole
@@ -146,6 +160,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
 
       <Group title="Records">
         <NumberField
+          title="How long each record lasts"
           label="Length"
           unit="s"
           gt={0}
@@ -155,6 +170,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           onChange={(durationS) => set({ record: { ...line.record, duration_s: durationS } })}
         />
         <NumberField
+          title="How many samples each record holds per second"
           label="Sampled at"
           unit="Hz"
           gt={0}
@@ -163,7 +179,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           value={line.record.sampling_frequency_hz}
           onChange={(samplingFrequencyHz) => set({ record: { ...line.record, sampling_frequency_hz: samplingFrequencyHz } })}
         />
-        <SegmentedField<MotionQuantity>
+        <SegmentedField<MotionQuantity> title="What the receivers record of the ground's vertical motion"
           label="The receivers record"
           value={line.record.quantity}
           options={[
@@ -195,6 +211,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           onChange={(snrDb) => set({ noise: { ...line.noise, snr_db: bound(snrDb) } })}
         />
         <NumberField
+          title="In each record, bursts of noise (3 levels, 32 samples), each on 2 to 5 neighbouring traces"
           label="Bursts"
           whole
           min={0}
@@ -204,6 +221,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           onChange={(burstCount) => set({ noise: { ...line.noise, burst_count: burstCount } })}
         />
         <NumberField
+          title="In each record, spikes (10 levels, one sample), each on 2 to 5 neighbouring traces"
           label="Spikes"
           whole
           min={0}
@@ -262,7 +280,7 @@ function Places(props: {
                 <td>
                   <NumberInput
                     aria-label={`${what} ${i + 1}: x`}
-                    data-tip="Along the line"
+                    title="Along the line"
                     unit="m"
                     takenOnLeave
                     value={Number(xM.toFixed(6))}
@@ -272,7 +290,7 @@ function Places(props: {
                 <td>
                   <NumberInput
                     aria-label={`${what} ${i + 1}: depth`}
-                    data-tip="Below the surface where it stands"
+                    title="Below the surface where it stands"
                     unit="m"
                     min={0}
                     takenOnLeave
@@ -324,7 +342,7 @@ function LineFileText({ line, onChange }: { line: LineFile; onChange(next: LineF
       setDraft(null);
       onChange({ ...read, ground: line.ground });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(messageOf(failure));
     }
   };
   return (

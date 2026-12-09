@@ -22,7 +22,7 @@ import {
   NumberField,
   Segmented,
 } from "./components/kit";
-import { bound, written } from "./components/numbers";
+import { bound, written, sameTime } from "./components/numbers";
 import { shortestRecord } from "./components/records";
 import { RunPanel } from "./components/RunPanel";
 import { useStoredState } from "./components/stored";
@@ -31,8 +31,8 @@ import {
   processingOf,
   stageOf,
   usePreset,
-  type Preset,
 } from "./processing";
+import type { SchemaPreset as Preset } from "./schema";
 
 export function ConfigForm({ acquisition, profile, onRunning }: FormProps) {
   const { preset, error } = usePreset("passive");
@@ -77,7 +77,7 @@ function Form({
   // The step, empty: the segment's length, segments end to end.
   const [slicing, setSlicing] = useState(() => {
     const given = stageOf(preset, "slicing");
-    return { ...given, segment_step_s: given.segment_step_s === given.segment_duration_s ? null : given.segment_step_s };
+    return { ...given, segment_step_s: given.segment_step_s != null && sameTime(given.segment_step_s, given.segment_duration_s) ? null : given.segment_step_s };
   });
   // What the records hold (see records.ts): a segment within the shortest record; its
   // frequency step, 1/segment.
@@ -173,6 +173,7 @@ function Form({
             >
               <Fields>
                 <NumberField
+                  title="How long each noise segment is: each is correlated apart, then the correlations stacked"
                   label="Segment"
                   unit="s"
                   value={slicing.segment_duration_s}
@@ -184,6 +185,7 @@ function Form({
                   step={0.05}
                 />
                 <NumberField
+                  title="How far one segment starts after the last: less than a segment, they overlap"
                   label="Step"
                   unit="s"
                   value={slicing.segment_step_s ?? Number.NaN}
@@ -198,10 +200,11 @@ function Form({
             <Row
               icon={<SlidersIcon size={16} />}
               title="Segment selection"
-              hint="Keeps the segments whose energy travels along the line (FK, always on)."
+              hint="Keeps the segments whose energy travels along the line (FK, always on); a window with a trace left out is refused."
             >
               <Fields>
                 <NumberField
+                  title="How much of a segment's f-k energy must run one way along the line for it to be kept: 0 keeps all, 1 only waves running one way"
                   label="Threshold"
                   value={selection.threshold}
                   onChange={(threshold) =>
@@ -213,6 +216,7 @@ function Form({
                 />
                 {/* The band's velocities: empty, the band open on that side (0, ∞). */}
                 <NumberField
+                  title="The slowest waves the f-k selection weighs"
                   label="Slowest"
                   unit="m/s"
                   value={selection.min_velocity_m_per_s ?? Number.NaN}
@@ -221,6 +225,7 @@ function Form({
                   min={0}
                 />
                 <NumberField
+                  title="The fastest waves the f-k selection weighs"
                   label="Fastest"
                   unit="m/s"
                   value={selection.max_velocity_m_per_s ?? Number.NaN}
@@ -251,6 +256,7 @@ function Form({
               {whitening.step === "WhitenOnebitApodized" && (
                 <Fields>
                   <NumberField
+                    title="The lowest frequency whitened"
                     label="From"
                     unit="Hz"
                     value={whitening.min_frequency_hz}
@@ -261,6 +267,7 @@ function Form({
                   />
                   {/* Two of a segment's frequency steps at least: sigpipe whitens no narrower. */}
                   <NumberField
+                    title="The highest frequency whitened"
                     label="To"
                     unit="Hz"
                     value={whitening.max_frequency_hz ?? Number.NaN}
@@ -273,6 +280,7 @@ function Form({
                   />
                   {/* Narrower than the band, when there is one (its "To" says otherwise). */}
                   <NumberField
+                    title="The width over which the whitened band fades at each edge"
                     label="Taper"
                     unit="Hz"
                     value={whitening.taper_bandwidth_hz}
@@ -332,6 +340,7 @@ function Form({
       </fieldset>
 
       <RunPanel
+        kind="processing"
         onRunning={(now) => {
           setRunning(now);
           onRunning?.(now);

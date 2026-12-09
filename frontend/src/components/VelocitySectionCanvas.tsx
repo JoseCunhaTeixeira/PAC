@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from "react";
-import { cividis } from "./colormaps";
 import { HoverTooltip } from "./HoverTooltip";
 import { withUnit } from "./tips";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
@@ -17,6 +16,8 @@ import {
 } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
+import type { SectionWindow } from "../arrays";
+import { POSITION_MARGIN_M } from "./numbers";
 
 const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 120, MARGIN_TOP_PX = 16, MARGIN_BOTTOM_PX = 40;
 const BASE_W = 820; // the drawing's width until its card is measured
@@ -28,18 +29,6 @@ const FONT = CANVAS_FONT;
 // hover/draw effects below to always see a "changed" dependency. Velocities
 // whole, in m/s, as the pseudo-sections' colour bars write them.
 const DEFAULT_FORMAT_VALUE = (value: number) => value.toFixed(0);
-
-/** sigpipe's SectionWindow: a window's column in the sections: its middle, its ground's
- * elevation, how deep its model reaches and how deep the data inform it (m; null: not measured),
- * and per step of depth the fraction of its kept models with an interface there. The answer leaves
- * out its spread of shear velocities, which no page draws. */
-export interface SectionWindow {
-  position_m: number;
-  ground_elevation_m: number;
-  max_depth_m: number;
-  informed_depth_m: number | null;
-  interface_fractions: (number | null)[];
-}
 
 /** The depth the data inform, over a section: `informed_elevations_m`, per column of its grid,
  * the elevation down to which they do (smoothed across positions as the section is; null: not
@@ -55,7 +44,7 @@ export interface InformedOverlay {
 function informedText(one: SectionWindow): string | null {
   if (one.informed_depth_m === null) return null;
   const metres = (value: number) => `${+value.toFixed(2)} m`;
-  if (one.informed_depth_m >= one.max_depth_m - 1e-6) return `informed to ${metres(one.max_depth_m)} (its bottom)`;
+  if (one.informed_depth_m >= one.max_depth_m - POSITION_MARGIN_M) return `informed to ${metres(one.max_depth_m)} (its bottom)`;
   return one.informed_depth_m > 0 ? `informed to ${metres(one.informed_depth_m)}` : "not informed";
 }
 
@@ -111,7 +100,7 @@ export function VelocitySectionCanvas({
   elevationsM,
   values,
   colorLabel,
-  colormap = cividis,
+  colormap,
   height = 320,
   formatValue = DEFAULT_FORMAT_VALUE,
   link,
@@ -124,7 +113,7 @@ export function VelocitySectionCanvas({
   elevationsM: number[];
   values: (number | null)[][];
   colorLabel: string;
-  colormap?: (t: number) => [number, number, number];
+  colormap: (t: number) => [number, number, number];
   height?: number;
   // Values are typically Vs-scale (tens to thousands) but this canvas is
   // reused for other continuous fields too (e.g. shear modulus in GPa,

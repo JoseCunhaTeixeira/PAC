@@ -2,7 +2,7 @@ import { profileLabel } from "../../api";
 import { ClockIcon, FolderIcon } from "../icons";
 import { SelectField } from "../kit";
 import { runLabel } from "./format";
-import type { ProfileRuns } from "./types";
+import type { SchemaProfileRuns as ProfileRuns } from "../../schema";
 
 // Which run to show: a profile, then one of its runs, the newest first. A profile without a run
 // shows its records alone. Every page that reads a run chooses it with these two.
@@ -32,6 +32,7 @@ export function RunPicker({
     <>
       <SelectField
         label="Profile"
+        title="The profile whose runs are shown"
         value={profile}
         icon={<FolderIcon size={15} />}
         disabled={disabled}
@@ -51,6 +52,7 @@ export function RunPicker({
       {current && (
         <SelectField
           label="Run"
+        title="The run shown: a computing of the profile's records, or the records alone"
           value={folder}
           icon={<ClockIcon size={15} />}
           disabled={disabled}

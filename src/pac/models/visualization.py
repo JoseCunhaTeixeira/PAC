@@ -3,7 +3,8 @@ ProfileRuns); a run's card and line (RunCard, StageCount, LineWindow, LineGeomet
 stage shows alike (Overview, Cell, Track, Card, Sentence, Setting, Part, PartLegend); and each
 stage's own: the records' (RecordCard, RecordGather), a window's shots (WindowSources, Shot), the
 dispersion's (WindowReports), the seismic inversion's (InversionCard, ShearVelocityProfile,
-FitCurve, Convergence) and the petrophysical inversion's (PetroCard, SoilColumn)."""
+FitCurve, Convergence) and the petrophysical inversion's (PetroCard, SoilColumn); and a run
+measured again (MeasuringRequest)."""
 
 from datetime import datetime
 from typing import Literal
@@ -11,6 +12,7 @@ from typing import Literal
 from pydantic import Field
 
 from pac.models.processing import RecordKind
+from pac.models.request import Request
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.objects.dispersion.dispersion import VelocityType, WaveType
 from sigpipe.objects.inversion.inversion import AnyPrior, ModelName, Sampling
@@ -351,7 +353,9 @@ class InversionCard(Card):
     bound_fractions: tuple[BoundFraction, ...]  # the most piled first
     profile: ShearVelocityProfile | None
     curve: FitCurve | None
-    figures: tuple[FigureName, ...]  # the figures the inversion saved
+    # The figures the inversion saved, each its file's name in the window (the run's figures'
+    # route serves it).
+    figures: dict[FigureName, str]
 
 
 class SoilColumn(Model):
@@ -373,3 +377,9 @@ class PetroCard(Card):
     curve: FitCurve | None
     fit: ModelFit | None
     gaps: tuple[RangeGap, ...]  # how its curve falls outside the model's range
+
+
+class MeasuringRequest(Request):
+    """Run `folder` (<profile>/<run_id>, as the inversions' bodies name a run) measured again."""
+
+    folder: str

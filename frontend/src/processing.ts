@@ -1,55 +1,23 @@
-import { useEffect, useState } from "react";
-import { API, type Dispersion, type Windowing } from "./api";
+import { API, type Dispersion, type Muting } from "./api";
 import { bound } from "./components/numbers";
+import { useJson } from "./components/viz/useJson";
+import type {
+  SchemaLineProcessing as LineProcessing,
+  SchemaPreset as Preset,
+  SchemaWindowing as Windowing,
+} from "./schema";
 
 // sigpipe's processing of a line, as the forms edit it: its mode, its windowing and two pipelines
 // of typed steps, the records' (run once on each whole record) and the windows' (run on each
 // window's records). A step is its kind (`step`) and its settings; a form's stage switches between
 // the kinds of one of them (a filter, a stacking) and keeps the values of every kind.
 
-export interface Step {
-  step: string;
-  [setting: string]: unknown;
-}
+export type Step = LineProcessing["records"]["steps"][number];
 
-export interface LineProcessing {
-  mode: string;
-  windowing: Windowing;
-  records: { steps: Step[] };
-  windows: { steps: Step[] };
-}
-
-/** What GET /presets/{mode} answers: the mode's processing, and the defaults of each kind of step
- * a form may switch to (a field without a default is absent). */
-export interface Preset {
-  processing: LineProcessing;
-  steps: Record<string, Step | undefined>;
-}
-
+/** `mode`'s preset (GET /presets/{mode}): null while it loads; `error` what failed. */
 export function usePreset(mode: string) {
-  const [preset, setPreset] = useState<Preset | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`${API}/presets/${mode}`)
-      .then(async (res) => {
-        const body = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        return body as Preset;
-      })
-      .then((data) => {
-        if (!cancelled) setPreset(data);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode]);
-
-  return { preset, error };
+  const { data, error } = useJson<Preset>(`${API}/presets/${mode}`);
+  return { preset: data, error };
 }
 
 /** A stage's form state: the kind of step it is on (`step`, "none" when off) and the values of all
@@ -57,7 +25,7 @@ export function usePreset(mode: string) {
 export type StageState = { step: string };
 
 // A bound may be empty (null, or NaN in its field): none, no stand-in value.
-export interface MutingState extends StageState { min_time_s: number | null; max_time_s: number | null; min_velocity_m_per_s: number | null; max_velocity_m_per_s: number | null; pulse_duration_s: number | null; taper_sample_count: number | null; }
+export type MutingState = StageState & Muting;
 // Empty (null, or NaN once emptied): 0, no shift.
 export interface TriggerState extends StageState { trigger_time_s: number | null; }
 // A top left empty (null, or NaN once emptied) is sigpipe's own: the filter's, the whitening's.

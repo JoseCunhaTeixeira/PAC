@@ -1,6 +1,7 @@
 import { CANVAS_FONT, canvasFont, type Theme } from "../theme";
-import { tickDecimals } from "./useZoom";
-import type { PartState } from "./viz/types";
+import { receiverSpacingM } from "./records";
+import { tickDecimals, TICK_MARGIN_IN_STEPS } from "./useZoom";
+import type { SchemaPartState as PartState } from "../schema";
 
 // What every plot of a line from above shares, so that the computing pages' geometry and
 // Visualization's line look alike: the lanes, the line's extent (a window as wide on both), the
@@ -159,17 +160,10 @@ function tightestGap(positionsM: readonly number[]): number {
   return gapM;
 }
 
-/** The receivers' usual spacing: the median of their gaps; Infinity without two apart. */
-function receiverSpacing(receiverPositionsM: readonly number[]): number {
-  const sortedReceiverPositionsM = [...receiverPositionsM].sort((a, b) => a - b);
-  const gapsM = sortedReceiverPositionsM.slice(1).map((x, i) => x - sortedReceiverPositionsM[i]).filter((gap) => gap > 0).sort((a, b) => a - b);
-  return gapsM.length ? gapsM[Math.floor(gapsM.length / 2)] : Infinity;
-}
-
 /** A cell's share of the line, in metres: a receiver's spacing, whatever the windows' step (the
  * tightest gap between windows at most, so that none overlap; that gap without receivers). */
 export function cellMetres(xmidsM: readonly number[], receiverPositionsM: readonly number[]): number {
-  return Math.min(tightestGap(xmidsM), receiverSpacing(receiverPositionsM));
+  return Math.min(tightestGap(xmidsM), receiverSpacingM(receiverPositionsM) ?? Infinity);
 }
 
 /** The cells' width on screen: their share of the line, less the rails' gap, never wider than
@@ -205,7 +199,7 @@ export function niceTicks(low: number, high: number, count: number): number[] {
   if (!(raw > 0)) return [low];
   const step = niceStep(raw);
   const ticks: number[] = [];
-  for (let t = Math.ceil(low / step) * step; t <= high + step * 1e-9; t += step) ticks.push(+t.toFixed(9));
+  for (let t = Math.ceil(low / step) * step; t <= high + step * TICK_MARGIN_IN_STEPS; t += step) ticks.push(+t.toFixed(9));
   return ticks;
 }
 

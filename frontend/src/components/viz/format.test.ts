@@ -12,8 +12,9 @@ import {
   pct,
   range,
   runLabel,
+  stackTitle,
 } from "./format";
-import type { Measure, RunEntry } from "./types";
+import type { SchemaMeasure as Measure, SchemaRunEntry as RunEntry } from "../../schema";
 
 const measure = (changes: Partial<Measure>): Measure => ({
   name: "snr_db",
@@ -72,12 +73,34 @@ describe("a measure", () => {
     );
   });
 
+  it("is named by its id in words, a window's stacks and the fits' misfits among them", () => {
+    expect(metricLabel("stack_count")).toBe("Stacks");
+    expect(metricLabel("fk_segments")).toBe("Segments judged");
+    expect(metricLabel("normalized_rms_short")).toBe("Misfit, short wavelengths");
+    expect(metricLabel("normalized_rms_layered")).toBe("Misfit of the layered median");
+  });
+
+  it("titles a window's stack by its virtual shot", () => {
+    const stack = { name: "Stream_0001.hdf5", positions_m: [0, 1], time_step_s: 0.001, traces: [], excluded: [] };
+    expect(stackTitle({ ...stack, source_position_m: 47.5 })).toBe("Stacked correlations · virtual shot at 47.5 m");
+    expect(stackTitle({ ...stack, source_position_m: null })).toBe("Stacked correlations");
+  });
+
   it("has its value in the unit it is judged in", () => {
     expect(metricValue(measure({}))).toBe("12 dB");
     expect(metricValue(measure({ name: "trigger_error_s", value: 0.0042, unit: "s" }))).toBe("4.2 ms");
     expect(metricValue(measure({ name: "coherent_columns", value: 0.83, unit: "" }))).toBe("83 %");
     expect(metricValue(measure({ name: "fk_kept", value: 1 / 2_736, unit: "" }))).toBe("0.037 %");
-    expect(metricValue(measure({ name: "band_at_fmin", value: 1, unit: "" }))).toBe("yes");
+    expect(metricValue(measure({ name: "band_at_min_frequency", value: 1, unit: "" }))).toBe("yes");
+    // Each fraction of sigpipe's measures (their ids since S2) as a percentage.
+    for (const name of [
+      "on_data_fraction",
+      "aliased_fraction",
+      "beyond_reach_fraction",
+      "ridge_at_min_velocity_fraction",
+      "ridge_at_max_velocity_fraction",
+    ])
+      expect(metricValue(measure({ name, value: 0.5, unit: "" }))).toBe("50 %");
     expect(metricValue(measure({ value: null }))).toBe("not measured");
     expect(metricValue(measure({ name: "depth_informed_m", value: null, unit: "m" }))).toBe("the whole model");
   });
@@ -90,7 +113,9 @@ describe("a measure", () => {
     expect(metricLimit(measure({ name: "trigger_error_s", unit: "s", threshold: 0.01, bound: "max" }))).toBe(
       "within ±10 ms",
     );
-    expect(metricLimit(measure({ name: "band_at_fmax", unit: "", threshold: 0, bound: "max" }))).toBe("not allowed");
+    expect(metricLimit(measure({ name: "band_at_max_frequency", unit: "", threshold: 0, bound: "max" }))).toBe(
+      "not allowed",
+    );
     expect(metricLimit(measure({ threshold: null, bound: null }))).toBe("no limit");
   });
 });

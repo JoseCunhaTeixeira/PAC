@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { API, fetchJson } from "./api";
+import { API, fetchJson, messageOf, Refused } from "./api";
 import { PROCESSING_PLACE, useAddress } from "./components/address";
 import {
   DispersionImageCanvas,
-  type DispersionImage,
-  type WindowPicks,
 } from "./components/DispersionImageCanvas";
 import { PICK_TOOLS } from "./components/dragTools";
 import {
@@ -39,9 +37,10 @@ import {
   type LoadedWindow,
   nextMode,
   pickingCell,
-  type PositionPicks,
   sameWindow,
   type WindowAt,
+  sameXmid,
+  xmidIndex,
 } from "./components/picking";
 import {
   PositionRail,
@@ -53,7 +52,9 @@ import { useStoredState } from "./components/stored";
 import { railItems, useReceivers, useStageStates, xmidKey } from "./components/railStates";
 import { useArrowKeys } from "./components/viz/cells";
 import { useJson } from "./components/viz/useJson";
-import { modeName, WAVE_TYPE, type ModeCount } from "./components/modes";
+import { modeName, WAVE_TYPE } from "./components/modes";
+import type { SchemaModeCount as ModeCount, SchemaPositionPicks as PositionPicks } from "./schema";
+import type { DispersionImage, WindowPicks } from "./arrays";
 
 // The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
 // its measures against their limits, or by hand).
@@ -74,7 +75,6 @@ const PICKED = { auto: "Automatic", hand: "By hand" } as const;
 // None yet: the same list from one render to the next.
 const NONE: never[] = [];
 
-const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export default function DispersionPickingPage() {
   // The run and the window: the address's, shared with the inversion pages.
@@ -92,9 +92,9 @@ export default function DispersionPickingPage() {
   // each its run's own (another run's late answer is none).
   const [pickCount, setPickCount] = useState(0);
   const run = folder ? encodeURIComponent(folder) : null;
-  const xmids = useJson<number[]>(run && `${API}/xmids/${run}`);
-  const modes = useJson<ModeCount[]>(run && `${API}/dispersion_image_modes/${run}`, pickCount);
-  const positions = useJson<PositionPicks[]>(run && `${API}/dispersion_picks_by_position/${run}`, pickCount);
+  const xmids = useJson<number[]>(run && `${API}/dispersion/${run}/windows`);
+  const modes = useJson<ModeCount[]>(run && `${API}/dispersion/${run}/modes`, pickCount);
+  const positions = useJson<PositionPicks[]>(run && `${API}/dispersion/${run}/picked`, pickCount);
   const xmidsM = xmids.data ?? NONE;
   const modeCounts = modes.data ?? NONE;
   const positionPicks = positions.data ?? NONE;
@@ -107,11 +107,8 @@ export default function DispersionPickingPage() {
   useEffect(() => {
     if (folder === "" || xmidM === null) return;
     let cancelled = false;
-    const path = `${encodeURIComponent(folder)}/${xmidM}`;
-    Promise.all([
-      fetchJson<DispersionImage>(`${API}/dispersion_images/${path}`),
-      fetchJson<WindowPicks>(`${API}/dispersion_picks/${path}`),
-    ]).then(
+    const windowUrl = `${API}/dispersion/${encodeURIComponent(folder)}/windows/${xmidM}`;
+    Promise.all([fetchJson<DispersionImage>(`${windowUrl}/image`), fetchJson<WindowPicks>(`${windowUrl}/picks`)]).then(
       ([image, picks]) => {
         if (!cancelled) setLoaded({ folder, xmidM, image, picks });
       },
@@ -188,25 +185,18 @@ export default function DispersionPickingPage() {
     const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
     setAutoPicking(true);
     setActionError(null);
-    fetch(`${API}/dispersion_images/${encodeURIComponent(here.folder)}/${here.xmidM}/pick/auto`, { method: "POST" })
-      .then(async (res) => {
-        // No mode found: said beside the image, to be picked by hand.
-        if (res.status === 422) {
-          setAutoFailed((failed) => new Set(failed).add(`${here.folder}|${here.xmidM}`));
-          return null;
-        }
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data: WindowPicks | null) => {
-        if (data === null) return;
+    fetchJson<WindowPicks>(`${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/auto`, {
+      method: "POST",
+    })
+      .then((data) => {
         pickedAt(here);
         onAnswer(here, data);
       })
-      .catch((err) => setActionError(messageOf(err)))
+      .catch((err: unknown) => {
+        // No mode found: said beside the image, to be picked by hand.
+        if (err instanceof Refused && err.status === 422) setAutoFailed((failed) => new Set(failed).add(`${here.folder}|${here.xmidM}`));
+        else setActionError(messageOf(err));
+      })
       .finally(() => setAutoPicking(false));
   }
 
@@ -215,7 +205,7 @@ export default function DispersionPickingPage() {
     const here: WindowAt = { folder: lasso.folder, xmidM: lasso.xmidM };
     setActionError(null);
     fetchJson<WindowPicks>(
-      `${API}/dispersion_images/${encodeURIComponent(here.folder)}/${here.xmidM}/pick/lasso`,
+      `${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/lasso`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -235,7 +225,7 @@ export default function DispersionPickingPage() {
     const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
     setActionError(null);
     fetchJson<WindowPicks>(
-      `${API}/dispersion_images/${encodeURIComponent(here.folder)}/${here.xmidM}/pick/${curveMode}`,
+      `${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/${curveMode}`,
       {
         method: "DELETE",
       },
@@ -247,7 +237,7 @@ export default function DispersionPickingPage() {
   // ← and → step along the line, unless a field has the focus.
   useArrowKeys((direction) => {
     if (xmidsM.length === 0) return;
-    const index = xmidM === null ? -1 : xmidsM.indexOf(xmidM);
+    const index = xmidM === null ? -1 : xmidIndex(xmidsM, xmidM);
     chooseWindow(xmidsM[direction > 0 ? Math.min(xmidsM.length - 1, index + 1) : Math.max(0, index - 1)]);
   });
 
@@ -263,7 +253,7 @@ export default function DispersionPickingPage() {
     ...(imageTones.size ? [{ title: "Image", items: railItems(IMAGE_TONES, imageTones, words("Image")) }] : []),
     { title: "Curve", items: railItems(CURVE_TONES, curveTones, words("Curve")) },
   ];
-  const index = xmidM === null ? -1 : xmidsM.indexOf(xmidM);
+  const index = xmidM === null ? -1 : xmidIndex(xmidsM, xmidM);
 
   return (
     <Page
@@ -302,7 +292,7 @@ export default function DispersionPickingPage() {
               <PositionRail
                 cells={cells}
                 receiverPositionsM={receiverPositionsM}
-                isActive={(x) => x === xmidM}
+                isActive={(x) => xmidM !== null && sameXmid(x, xmidM)}
                 onClick={chooseWindow}
               />
             )}

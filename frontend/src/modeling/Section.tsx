@@ -5,7 +5,7 @@
 // wheel, panned by a drag on empty ground, drawn on with the tools.
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from "react";
-import { cividis } from "../components/colormaps";
+import { COLOR_MAPS } from "../components/colormaps";
 import {
   addCurvePoint,
   addPoint,
@@ -30,22 +30,22 @@ import {
 } from "./edit";
 import {
   type CurveName,
-  type Drawing,
   described,
   drawnCurve,
   drawnDomain,
   type Point,
-  type Preview,
-  type Region,
   receiverDepthsM,
   receiverPositionsM,
   shotDepthsM,
-  type ShotDomain,
+  soilName,
   standingDepthM,
   surfaceDepthM,
 } from "./model";
 import { SectionPlot } from "./SectionPlot";
 import { holds, placeText, plotted, RECEIVER_ROW_PX, useSectionView, type View } from "./sectionView";
+import type { SchemaAnyRegion as Region, SchemaDrawing as Drawing, SchemaSoilChoice as SoilChoice } from "../schema";
+import type { Preview, ShotDomain } from "../arrays";
+import { samePosition } from "../components/numbers";
 
 export type Tool =
   "select" | "point" | "layer" | "body" | "circle" | "ellipse" | "rectangle" | CurveName | "receivers" | "shots";
@@ -60,6 +60,8 @@ export type Selection =
 
 interface Props {
   drawing: Drawing;
+  /** The soil types, by sigpipe's names (null: not answered yet). */
+  soils: readonly SoilChoice[] | null;
   preview: Preview | null;
   picture: string | null;
   /** The chosen shot's domain (null: none known). */
@@ -215,7 +217,7 @@ export function Section(props: Props) {
 
   const finish = (pointsM: Point[]) => {
     const keptM = pointsM.filter(
-      (pointM, i) => i === 0 || pointM[0] !== pointsM[i - 1][0] || pointM[1] !== pointsM[i - 1][1],
+      (pointM, i) => i === 0 || !samePosition(pointM[0], pointsM[i - 1][0]) || !samePosition(pointM[1], pointsM[i - 1][1]),
     );
     setDraftM([]);
     if (keptM.length < (tool === "body" ? 3 : 1)) return;
@@ -291,7 +293,7 @@ export function Section(props: Props) {
         edit(next, "new");
         const placedXsM =
           kind === "receiver" ? receiverPositionsM(next.line.receivers) : (next.line.shots.positions_m ?? []);
-        props.onSelect({ kind, index: placedXsM.indexOf(xM) });
+        props.onSelect({ kind, index: placedXsM.findIndex((placedM) => samePosition(placedM, xM)) });
       }
       return;
     }
@@ -327,7 +329,7 @@ export function Section(props: Props) {
       const placedM = place(atM);
       const next = addCurvePoint(drawing, chosenCurve, placedM);
       edit(next, "new");
-      const placed = next.shapes[chosenCurve]!.points_m.findIndex(([xM]) => xM === placedM[0]);
+      const placed = next.shapes[chosenCurve]!.points_m.findIndex(([xM]) => samePosition(xM, placedM[0]));
       props.onSelect({ kind: chosenCurve, point: placed });
       begin(event, { kind: "curvePoint", name: chosenCurve, point: placed, fromM: atM, moved: true });
       return;
@@ -485,6 +487,7 @@ export function Section(props: Props) {
   );
 
   const under = cursorM ? regionAt(cursorM) : -1;
+  const material = under >= 0 ? regions[under].material : null;
   const grid = preview?.grid;
   const shapeDraft = drag?.kind === "shape" ? drag : null;
   const cursorStyle =
@@ -592,7 +595,7 @@ export function Section(props: Props) {
       }))}
       bar={
         grid && grid.min_shear_velocity_m_per_s !== null && grid.max_shear_velocity_m_per_s !== null
-          ? { low: grid.min_shear_velocity_m_per_s, high: grid.max_shear_velocity_m_per_s, label: "Vs (m/s)", color: cividis }
+          ? { low: grid.min_shear_velocity_m_per_s, high: grid.max_shear_velocity_m_per_s, label: "Vs (m/s)", color: COLOR_MAPS.shear_velocity }
           : null
       }
       readout={
@@ -601,7 +604,7 @@ export function Section(props: Props) {
             <span>{placeText(cursorM)}</span>
             {under >= 0 && (
               <span>
-                {regions[under].name}, {described(regions[under].material)}
+                {regions[under].name}, {material && described(material, material.kind === "soil" ? soilName(material, props.soils) : null)}
               </span>
             )}
           </>

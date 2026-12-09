@@ -17,7 +17,7 @@ function counted(conversations: readonly Conversation[]): Seen {
 
 /** Whether the assistant answered since its page was last open (never while it is open, or
  * before the conversations are first heard of). */
-export function useAssistantNews(conversations: readonly Conversation[] | null, onPage: boolean): boolean {
+export function useAgentNews(conversations: readonly Conversation[] | null, onPage: boolean): boolean {
   const [seen, setSeen] = useState<Seen | undefined>(() => readStored<Seen>(KEY));
   // The page open, or the first answers this tab hears of: all seen.
   if (conversations !== null && (onPage || seen === undefined)) {

@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { DispersionImage, WindowPicks } from "./DispersionImageCanvas";
-import { answered, digits, type LoadedWindow, nextMode, pickingCell, sameWindow } from "./picking";
-import type { Cell } from "./viz/types";
+import { answered, digits, type LoadedWindow, nextMode, pickingCell, sameWindow, xmidIndex } from "./picking";
+import type { SchemaCell as Cell } from "../schema";
+import type { DispersionImage, WindowPicks } from "../arrays";
 
+// Where the image's traces were recorded (sigpipe's Acquisition): a shot and two receivers.
+const ACQUISITION: DispersionImage["acquisition"] = {
+  kind: "any",
+  source: { x_m: 0, y_m: 0, z_m: 0 },
+  receivers: [
+    { x_m: 1, y_m: 0, z_m: 0 },
+    { x_m: 2, y_m: 0, z_m: 0 },
+  ],
+};
 const IMAGE: DispersionImage = {
   energies: [
     [0, 1],
@@ -12,6 +21,7 @@ const IMAGE: DispersionImage = {
   velocities_m_per_s: [100, 200],
   wave_type: "rayleigh",
   velocity_type: "phase",
+  acquisition: ACQUISITION,
 };
 const picksOf = (modes: number[]): WindowPicks => ({
   curves: modes.map((mode) => ({
@@ -21,6 +31,7 @@ const picksOf = (modes: number[]): WindowPicks => ({
     frequencies_hz: [5, 10],
     velocities_m_per_s: [150, 140],
     velocity_stds_m_per_s: null,
+    acquisition: ACQUISITION,
   })),
   picked_by: Object.fromEntries(modes.map((mode) => [mode, "hand"])),
   min_wavelength_m: 2,
@@ -34,6 +45,14 @@ describe("a window on the picking page", () => {
     expect(sameWindow(FIRST, { folder: "line/run_1", xmidM: 5.5 })).toBe(false);
     expect(sameWindow(FIRST, { folder: "line/run_2", xmidM: 2.5 })).toBe(false);
     expect(sameWindow(FIRST, null)).toBe(false);
+  });
+
+  it("is named by its middle within a margin, as the backend matches it, never by an exact float", () => {
+    // 2.5 m written back through a sum: 2.5000000000000004.
+    expect(sameWindow(FIRST, { folder: "line/run_1", xmidM: 0.1 * 3 + 2.2 })).toBe(true);
+    expect(sameWindow(FIRST, { folder: "line/run_1", xmidM: 2.51 })).toBe(false);
+    expect(xmidIndex([2.5, 5.5, 8.5], 5.5 + 1e-9)).toBe(1);
+    expect(xmidIndex([2.5, 5.5, 8.5], 6)).toBe(-1);
   });
 
   it("takes a pick's answer for itself", () => {

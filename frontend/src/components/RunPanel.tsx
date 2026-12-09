@@ -1,53 +1,24 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { API } from "../api";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { API, fetchJson, sent, messageOf } from "../api";
 import { AlertCircleIcon, CheckIcon, PlayIcon, StopIcon } from "./icons";
-import { live, runningJob, storedJobKey } from "./jobs";
+import { followJob, jobUrl, live, runningJob, storedJobKey } from "./jobs";
 import { useWrongCount } from "./numbers";
 import { readStored, writeStored } from "./stored";
+import type { SchemaJob as Job, SchemaJobKind as JobKind } from "../schema";
 
-interface WindowError {
-  xmid_m: number;
-  error_type: string;
-  message: string;
-  traceback: string;
-}
-
-export interface Job {
-  id: string;
-  kind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling" | "wavefield";
-  mode?: string | null; // a processing job's mode
-  target: string; // a processing job's profile, an inversion's or a measuring's run folder, a modeling's drawing, a wavefield's line
-  state: "queued" | "running" | "succeeded" | "failed" | "stopped"; // queued: behind the one running
-  stopping?: boolean; // a stop was asked, and the job has not ended yet
-  completed: number;
-  total: number;
-  elapsed_s: number | null;
-  error: string | null;
-  errors: WindowError[];
-  run?: string | null; // a processing job's run, <profile>/<run_id>, once it has ended
-}
-
-// The job a page starts, by where it posts it.
-const KIND_OF: Record<string, Job["kind"]> = {
-  "/run": "processing",
-  "/inversion/run": "inversion",
-  "/petro_inversion/run": "petro_inversion",
-};
+// How often a job running is asked how far it went.
+const FOLLOW_EVERY_MS = 1_000;
 
 function formatDuration(durationS: number): string {
   if (durationS < 60) return `${durationS.toFixed(1)} s`;
-  if (durationS < 3600) {
+  if (durationS < 3_600) {
     const minutes = Math.floor(durationS / 60);
     const seconds = Math.round(durationS % 60);
     return `${minutes} min ${seconds} s`;
   }
-  const hours = Math.floor(durationS / 3600);
-  const minutes = Math.round((durationS % 3600) / 60);
+  const hours = Math.floor(durationS / 3_600);
+  const minutes = Math.round((durationS % 3_600) / 60);
   return `${hours} h ${minutes} min`;
-}
-
-function normalizeJob(j: Job): Job {
-  return { ...j, errors: j.errors ?? [] };
 }
 
 /** The page's main action, in a bar that stays at the bottom of the screen: what will run
@@ -55,8 +26,7 @@ function normalizeJob(j: Job): Job {
  * (`after`). A page left while its job ran finds it again when it comes back. */
 export function RunPanel({
   config,
-  runUrl = "/run",
-  kind: givenKind,
+  kind,
   target: givenTarget,
   itemLabel = "windows",
   itemLabelSingular = "window",
@@ -70,11 +40,11 @@ export function RunPanel({
   onRunning,
   after,
 }: {
+  /** The job's request, started at its kind's route (POST /jobs/{kind}). */
   config: unknown;
-  runUrl?: string;
-  /** The job's kind and what it runs on, where its route and its config do not say them (a
-   * drawing's line: its route names the drawing). */
-  kind?: Job["kind"];
+  kind: JobKind;
+  /** What the job runs on, where its request does not say it (a shot's waves: its line and
+   * record); else the request's profile, run folder or drawing. */
   target?: string;
   itemLabel?: string;
   itemLabelSingular?: string;
@@ -100,54 +70,32 @@ export function RunPanel({
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pollRef = useRef<number | null>(null);
   // Read through a ref: pages pass a fresh callback on every render.
   const onDoneRef = useRef(onDone);
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
-  const kind = givenKind ?? KIND_OF[runUrl];
-  const mode = (config as { processing?: { mode?: unknown } } | null)?.processing?.mode;
-  // What the page runs on: a computing page's profile, an inversion page's run.
-  const target =
-    givenTarget ?? (config as { profile?: unknown; folder?: unknown } | null)?.profile ?? (config as { folder?: unknown } | null)?.folder;
+  const request = config as { processing?: { mode?: unknown }; profile?: unknown; folder?: unknown; drawing?: unknown } | null;
+  const mode = request?.processing?.mode;
+  // What the page runs on: a computing page's profile, an inversion page's run, a drawing.
+  const target = givenTarget ?? request?.profile ?? request?.folder ?? request?.drawing;
   // The last job this page started, kept for this tab: found again with its result.
   const jobKey = storedJobKey(kind, mode);
-
-  const stopPolling = () => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-  };
-
-  const poll = useCallback((id: string) => {
-    stopPolling();
-    pollRef.current = window.setInterval(() => {
-      fetch(`${API}/jobs/${id}`)
-        .then(async (res) => {
-          if (!res.ok) {
-            const body = await res.json().catch(() => null);
-            throw new Error(body?.detail ?? `HTTP ${res.status}`);
-          }
-          return res.json();
-        })
-        .then((j: Job) => {
-          const normalizedJob = normalizeJob(j);
-          setJob(normalizedJob);
-          if (!live(normalizedJob)) {
-            stopPolling();
-            onDoneRef.current?.(normalizedJob);
-          }
-        })
-        .catch((err) => {
-          setError(err instanceof Error ? err.message : String(err));
-          stopPolling();
-        });
-    }, 1000);
-  }, []);
-
-  useEffect(() => stopPolling, []);
+  // The job followed, by its id: followed while it has not ended.
+  const followed = job && live(job) ? job.id : null;
+  useEffect(() => {
+    if (followed === null) return;
+    return followJob(
+      followed,
+      FOLLOW_EVERY_MS,
+      (ended) => {
+        setJob(ended);
+        onDoneRef.current?.(ended);
+      },
+      (why) => setError(why),
+      setJob,
+    );
+  }, [followed]);
 
   // Back on the page: the job of its kind not ended (a computing page's, of its mode), its own
   // first, else the last one this page started, with its result, when it ran on what the page
@@ -158,61 +106,35 @@ export function RunPanel({
       let found = await runningJob(kind, mode);
       const last = readStored<string>(jobKey);
       if (!found && last) {
-        const res = await fetch(`${API}/jobs/${last}`).catch(() => null);
-        const kept = res?.ok ? ((await res.json()) as Job) : null;
+        const kept = await fetchJson<Job>(`${API}/jobs/${last}`).catch(() => null);
         found = kept && kept.target === target ? kept : null;
       }
-      if (cancelled || !found) return;
-      setJob(normalizeJob(found));
-      if (live(found)) poll(found.id);
+      if (!cancelled && found) setJob(found);
     })();
     return () => {
       cancelled = true;
     };
-  }, [kind, mode, target, jobKey, poll]);
+  }, [kind, mode, target, jobKey]);
 
   function compute() {
     setError(null);
     setJob(null);
-    stopPolling();
-    fetch(`${API}${runUrl}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(config),
-    })
-      .then(async (res) => {
-        if (res.status === 422) {
-          const body = await res.json();
-          const message = Array.isArray(body.detail)
-            ? body.detail
-                .map((e: { loc: (string | number)[]; msg: string }) => `${e.loc.slice(1).join(".")}: ${e.msg}`)
-                .join("; ")
-            : String(body.detail);
-          throw new Error("Invalid settings: " + message);
-        }
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((j: Job) => {
-        const normalizedJob = normalizeJob(j);
-        writeStored(jobKey, normalizedJob.id);
-        setJob(normalizedJob);
-        poll(normalizedJob.id);
-        onStarted?.(normalizedJob);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+    fetchJson<Job>(jobUrl(kind), sent(config)).then(
+      (started) => {
+        writeStored(jobKey, started.id);
+        setJob(started);
+        onStarted?.(started);
+      },
+      (err: unknown) => setError(messageOf(err)),
+    );
   }
 
   // At once: what had finished kept, nothing half-written left.
   function stop() {
     if (!job) return;
-    fetch(`${API}/jobs/${job.id}/stop`, { method: "POST" })
-      .then((res) => (res.ok ? (res.json() as Promise<Job>) : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((j) => setJob(normalizeJob(j)))
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+    fetchJson<Job>(`${API}/jobs/${job.id}/stop`, { method: "POST" }).then(setJob, (err: unknown) =>
+      setError(messageOf(err)),
+    );
   }
 
   // Not ended: queued behind the job running, or running.
@@ -375,7 +297,7 @@ export function RunPanel({
           {job.errors.map((e, i) => (
             <details key={i} className="fold">
               <summary>
-                xmid {e.xmid_m.toFixed(2)}: {e.error_type}: {e.message}
+                xmid {e.xmid_m} m: {e.error_type}: {e.message}
               </summary>
               <pre>{e.traceback}</pre>
             </details>

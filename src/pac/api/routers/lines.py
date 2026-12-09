@@ -4,26 +4,26 @@ GET /profiles), each shown from its own files alone (sigpipe's read_line_files a
 described_ground), never from its drawing as it is edited since; and a shot's waves, watched on
 demand.
 
-Its routes, `{line}` a drawing's name and `{shot}` a record's file name (as GET
-/gather/{folder}/{file} takes it):
+Its routes, `{drawing}` the drawing whose line was made and `{record}` a shot's record's file
+name (as GET /profiles/{profile}/records/{record}/gather takes it):
 
-- GET /modeling/lines/{line}/model: the line's model (LineModel): its drawing, its soils as
+- GET /modeling/lines/{drawing}/model: the line's model (LineModel): its drawing, its soils as
   sigpipe names and colours them, the grid it paints pictured (its shear and compressional
   velocities and densities), its curves as drawn, its receivers' and shots' positions and depths;
-- GET /modeling/lines/{line}/meshes: its SPECFEM2D runs' meshes, by name (write_line's: shot<n>,
-  all_shots, shots_<depth>_m_down), as a person counts them (_counted);
-- GET /modeling/lines/{line}/meshes/{file}: a mesh's picture (<name>.png) or Gmsh's file
+- GET /modeling/lines/{drawing}/meshes: its SPECFEM2D runs' meshes, by name (write_line's:
+  shot<n>, all_shots, shots_<depth>_m_down), as a person counts them (_counted);
+- GET /modeling/lines/{drawing}/meshes/{file}: a mesh's picture (<name>.png) or Gmsh's file
   (<name>.msh, an attachment), as written;
-- POST /modeling/lines/{line}/wavefields/{shot}: Watch: 202, the Job (kind wavefield, its target
-  <line>/<shot>; GET /jobs/{id}, POST /jobs/{id}/stop): the shot's waves made by a SPECFEM2D run
-  of their own (pac.runners.modeling.run_wavefield), queued behind PAC's other jobs, a shot
-  watched before watched again;
-- GET /modeling/lines/{line}/wavefields: the shots watched, by their records' names, in the
+- GET /modeling/lines/{drawing}/wavefields: the shots watched, by their records' names, in the
   shots' order;
-- GET /modeling/lines/{line}/wavefields/{shot}: the shot's waves without their frames
+- GET /modeling/lines/{drawing}/wavefields/{record}: the shot's waves without their frames
   (WavefieldAxes);
-- GET /modeling/lines/{line}/wavefields/{shot}/frames/{frame}: one of their frames, from 0
+- GET /modeling/lines/{drawing}/wavefields/{record}/frames/{frame}: one of their frames, from 0
   (WavefieldFrame): the whole view is too much for one answer.
+
+A shot is watched by a job, POST /jobs/wavefield (pac.api.routers.jobs): the shot's waves made by
+a SPECFEM2D run of their own (pac.runners.modeling.run_wavefield), queued behind PAC's other
+jobs, a shot watched before watched again.
 
 A line, a shot, a mesh, a shot's waves or a frame that is not there: 404; a name that is not one
 of its folder's own: 422. Every file a request names is read inside its line's drawing's folder;
@@ -35,20 +35,17 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from pac.api.jobs import job_manager
-from pac.api.routers.modeling import PathName, drawn_curves, refused
-from pac.io.drawings import RECORDS_FOLDER, shot_index, view_file
+from pac.api.answers import PathName, answered
+from pac.api.checks import made_line, made_line_folder, shot_of
+from pac.io.drawings import view_file
 from pac.io.paths import MODELING_DIR
-from pac.models.jobs import Job
 from pac.models.modeling import LineModel, WavefieldAxes, WavefieldFrame
-from pac.views import ground_pictures
+from pac.views import drawn_curves, ground_pictures
 from sigpipe.applications.line.modeling import (
-    DESCRIPTION_FILE,
     MESH_FOLDER,
     DrawnLine,
     LineDescription,
     described_ground,
-    read_line_files,
     receiver_depths_m,
     receiver_positions_m,
     shot_depths_m,
@@ -65,49 +62,43 @@ _PICTURE_SUFFIX = ".png"
 _MESH_SUFFIXES = (_PICTURE_SUFFIX, ".msh")
 
 
-@router.get("/modeling/lines/{line}/model")
-def line_model(line: PathName) -> LineModel:
-    description, drawn = _line_files(line)
-    return refused(lambda: _model(description, drawn))
+@router.get("/modeling/lines/{drawing}/model")
+def line_model(drawing: PathName) -> LineModel:
+    description, drawn = made_line(drawing)
+    return answered(lambda: _model(description, drawn), refused_status=422)
 
 
-@router.get("/modeling/lines/{line}/meshes")
-def line_meshes(line: PathName) -> list[str]:
-    folder = _records_folder(line) / MESH_FOLDER
+@router.get("/modeling/lines/{drawing}/meshes")
+def line_meshes(drawing: PathName) -> list[str]:
+    folder = made_line_folder(drawing) / MESH_FOLDER
     files = folder.iterdir() if folder.is_dir() else ()
-    names = {path.stem for path in files if path.suffix in _MESH_SUFFIXES and _held(path, line)}
+    names = {path.stem for path in files if path.suffix in _MESH_SUFFIXES and _held(path, drawing)}
     return sorted(names, key=_counted)
 
 
-@router.get("/modeling/lines/{line}/meshes/{file}")
-def line_mesh_file(line: PathName, file: PathName) -> FileResponse:
-    path = _records_folder(line) / MESH_FOLDER / file
-    if path.suffix not in _MESH_SUFFIXES or not _held(path, line):
-        raise HTTPException(status_code=404, detail=f"No mesh file {file!r} of line {line!r}")
+@router.get("/modeling/lines/{drawing}/meshes/{file}")
+def line_mesh_file(drawing: PathName, file: PathName) -> FileResponse:
+    path = made_line_folder(drawing) / MESH_FOLDER / file
+    if path.suffix not in _MESH_SUFFIXES or not _held(path, drawing):
+        raise HTTPException(status_code=404, detail=f"No mesh file {file!r} of line {drawing!r}")
     if path.suffix == _PICTURE_SUFFIX:
         return FileResponse(path, media_type="image/png")
     return FileResponse(path, media_type="application/octet-stream", filename=file)
 
 
-@router.post("/modeling/lines/{line}/wavefields/{shot}", status_code=202)
-def watch_shot(line: PathName, shot: PathName) -> Job:
-    """The shot's waves made by a job, queued behind PAC's other jobs."""
-    _, drawn = _line_files(line)
-    _shot(drawn, shot)
-    return job_manager.submit_wavefield(line, shot)
-
-
-@router.get("/modeling/lines/{line}/wavefields")
-def watched_shots(line: PathName) -> list[str]:
-    _, drawn = _line_files(line)
+@router.get("/modeling/lines/{drawing}/wavefields")
+def watched_shots(drawing: PathName) -> list[str]:
+    _, drawn = made_line(drawing)
     return [
-        one.record for one in drawn.shots if _held(view_file(MODELING_DIR / line, one.record), line)
+        one.record
+        for one in drawn.shots
+        if _held(view_file(MODELING_DIR / drawing, one.record), drawing)
     ]
 
 
-@router.get("/modeling/lines/{line}/wavefields/{shot}")
-def shot_waves(line: PathName, shot: PathName) -> WavefieldAxes:
-    view = _view(line, shot)
+@router.get("/modeling/lines/{drawing}/wavefields/{record}")
+def shot_waves(drawing: PathName, record: PathName) -> WavefieldAxes:
+    view = _view(drawing, record)
     return WavefieldAxes(
         positions_m=view.positions_m,
         elevations_m=view.elevations_m,
@@ -116,15 +107,15 @@ def shot_waves(line: PathName, shot: PathName) -> WavefieldAxes:
     )
 
 
-@router.get("/modeling/lines/{line}/wavefields/{shot}/frames/{frame}")
-def shot_waves_frame(line: PathName, shot: PathName, frame: int) -> WavefieldFrame:
-    view = _view(line, shot)
+@router.get("/modeling/lines/{drawing}/wavefields/{record}/frames/{frame}")
+def shot_waves_frame(drawing: PathName, record: PathName, frame: int) -> WavefieldFrame:
+    view = _view(drawing, record)
     count = view.times_s.size
     if not 0 <= frame < count:
         raise HTTPException(
             status_code=404,
-            detail=f"The waves of shot {shot!r} of line {line!r} hold {count} frames (from 0), "
-            f"not {frame}",
+            detail=f"The waves of shot {record!r} of line {drawing!r} hold {count} frames (from "
+            f"0), not {frame}",
         )
     return WavefieldFrame(
         time_s=float(view.times_s[frame]),
@@ -140,48 +131,24 @@ def _counted(name: str) -> list[str | float]:
     return [float(part) if place % 2 else part for place, part in enumerate(parts)]
 
 
-def _records_folder(line: str) -> Path:
-    """The records' folder of the line made in drawing `line`'s folder; 404 where the drawing made
-    none (its RECORDS_FOLDER holds no DESCRIPTION_FILE: write_line writes one)."""
-    folder = MODELING_DIR / line / RECORDS_FOLDER
-    if not (folder / DESCRIPTION_FILE).is_file():
-        raise HTTPException(status_code=404, detail=f"No line made of drawing {line!r}")
-    return folder
+def _held(path: Path, drawing: str) -> bool:
+    """Whether `path` is a file inside drawing `drawing`'s folder, its links followed."""
+    return path.is_file() and path.resolve().is_relative_to((MODELING_DIR / drawing).resolve())
 
 
-def _line_files(line: str) -> tuple[LineDescription, DrawnLine]:
-    """The description and what the line drew of the line made in drawing `line`'s folder
-    (_records_folder; sigpipe's read_line_files, its errors 422)."""
-    folder = _records_folder(line)
-    return refused(lambda: read_line_files(folder))
-
-
-def _shot(drawn: DrawnLine, shot: str) -> int:
-    """The index of shot `shot` (its record's file name) among those the line drew; 404 where
-    it drew none."""
-    try:
-        return shot_index(drawn, shot)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-
-def _held(path: Path, line: str) -> bool:
-    """Whether `path` is a file inside drawing `line`'s folder, its links followed."""
-    return path.is_file() and path.resolve().is_relative_to((MODELING_DIR / line).resolve())
-
-
-def _view(line: str, shot: str) -> Wavefield:
-    """The view of the waves of shot `shot` of the line made in drawing `line`'s folder, read
-    from its file at each request (2 ms at the view's caps); 404 where the line drew no such shot,
-    or where its waves are not watched."""
-    _shot(_line_files(line)[1], shot)
-    path = view_file(MODELING_DIR / line, shot)
-    if not _held(path, line):
+def _view(drawing: str, record: str) -> Wavefield:
+    """The view of the waves of shot `record` (its record's file name) of the line made in drawing
+    `drawing`'s folder, read from its file at each request (2 ms at the view's caps); 404 where the
+    line drew no such shot, or where its waves are not watched."""
+    shot_of(made_line(drawing)[1], record)
+    path = view_file(MODELING_DIR / drawing, record)
+    if not _held(path, drawing):
         raise HTTPException(
             status_code=404,
-            detail=f"The waves of shot {shot!r} of line {line!r} are not watched: Watch runs them",
+            detail=f"The waves of shot {record!r} of line {drawing!r} are not watched: Watch runs "
+            "them",
         )
-    return refused(lambda: Wavefield.load(path))
+    return answered(lambda: Wavefield.load(path), refused_status=422)
 
 
 def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:

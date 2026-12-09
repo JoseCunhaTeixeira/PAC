@@ -8,20 +8,13 @@ import type { Tip } from "../tips";
 import { num } from "./format";
 import { alongLine } from "./line";
 import { vizPalette } from "./palette";
+import type { SchemaRecordGather as RecordGather } from "../../schema";
 
 // A record's traces as wiggles, each at its receiver's position along the line, under the line
 // plot and aligned with it (the same margins, the same zoom along the line): the shot a star
 // above its position, the traces the windows left out grey. Time runs down. A computing page's
 // muting shows on it too: what it removes of each trace veiled, its tapers half-veiled; and a
 // shot's waves played beside it, the time of the frame shown, a line across.
-
-export interface GatherData {
-  positions_m: number[]; // each trace's receiver, m along the line
-  source_position_m: number | null;
-  time_step_s: number; // s between samples
-  traces: number[][]; // normalized: the largest |value| 1
-  excluded: number[]; // traces left out of the windows
-}
 
 /** A muting to preview: each trace kept from the later of `minTime` and its offset over
  * `maxVelocity` to the earlier of `maxTime` and its offset over `minVelocity` (0: no limit),
@@ -66,7 +59,7 @@ export function LineGather({
   onGain,
   timeS = null,
 }: {
-  data: GatherData;
+  data: RecordGather;
   /** The line's extent along x, as the line plot has it. */
   extent: Range;
   /** The zoom along the line, shared with the line plot; null for the whole line. */
@@ -134,7 +127,7 @@ export function LineGather({
     let timeText = "";
     if (mouse.y >= MARGIN_TOP_PX) {
       const timeS = viewStartTimeS + ((mouse.y - MARGIN_TOP_PX) / plotH) * (viewEndTimeS - viewStartTimeS);
-      timeText = `; ${num(timeS * 1000, 4)} ms`;
+      timeText = `; ${num(timeS * 1_000, 4)} ms`;
       if (mute) {
         const [from, to] = kept(mute, pointed);
         if (timeS < from || timeS > to) notes.push("muted");

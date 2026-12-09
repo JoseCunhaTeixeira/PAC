@@ -8,7 +8,7 @@ import { ZoomSelection } from "../ZoomOverlay";
 import { written } from "../numbers";
 import { num, parameterLabel } from "./format";
 import { vizPalette } from "./palette";
-import type { ChainTraces, Marginal } from "./types";
+import type { SchemaChainTraces as ChainTraces, SchemaMarginal as Marginal } from "../../schema";
 
 // The chains of one window's inversion: each chain's samples of a parameter along the run
 // (one line a chain: chains that agree overlap, a stuck chain stays flat), and each

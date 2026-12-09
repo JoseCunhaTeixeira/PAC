@@ -1,8 +1,8 @@
-// The ground's colours: Vs in cividis, from the least (dark blue) to the most (yellow), as PAC
-// draws a Vs section, for the painted grid and the regions' swatches alike; a picture of the grid
-// in any colour map.
+// The ground's colours: Vs in its colour map (COLOR_MAPS: terrain, as Processing draws an inverted
+// Vs), from the least to the most, for the painted grid and the regions' swatches alike; a picture
+// of the grid in any colour map.
 
-import { cividis } from "../components/colormaps";
+import { COLOR_MAPS } from "../components/colormaps";
 
 /** Where `value` lies on a grid's picture of the values from `least` to `greatest`, as views'
  * _pictured greys its cells: a grey level, 0 the least, 1 the greatest; 0 where the grid holds
@@ -19,7 +19,7 @@ export function shearVelocityColor(
   lowMPerS: number | null,
   highMPerS: number | null,
 ): string {
-  const [r, g, b] = cividis(pictureLevel(shearVelocityMPerS, lowMPerS, highMPerS));
+  const [r, g, b] = COLOR_MAPS.shear_velocity(pictureLevel(shearVelocityMPerS, lowMPerS, highMPerS));
   return `rgb(${r} ${g} ${b})`;
 }
 

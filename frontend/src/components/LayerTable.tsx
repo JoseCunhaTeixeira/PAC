@@ -6,7 +6,8 @@ import {
 } from "react";
 import { CopyIcon, GripIcon, LockIcon, StrataIcon, TrashIcon } from "./icons";
 import { NumberInput } from "./kit";
-import { copied, moved, removed, type LayerPrior } from "./layers";
+import { copied, moved, removed } from "./layers";
+import type { SchemaLayerPrior as LayerPrior } from "../schema";
 
 // The seismic inversion's layered model, top down: each layer's Vs and thickness as a range the
 // chains sample, or fixed at one value; the half-space last, with no thickness.
@@ -250,6 +251,7 @@ export function LayerTable({
                         <NumberInput
                           className="layer-fixed"
                           aria-label={`${name}: thickness, fixed`}
+                          title="The layer's thickness, fixed"
                           min={0.1}
                           unit="m"
                           step={0.1}
@@ -264,6 +266,7 @@ export function LayerTable({
                             min={0.1}
                             unit="m"
                             step={0.1}
+                            title="The thinnest the layer may be"
                             value={layer.min_thickness_m ?? Number.NaN}
                             onChange={(minThicknessM) => set(i, { min_thickness_m: minThicknessM })}
                           />
@@ -274,6 +277,7 @@ export function LayerTable({
                             gt={layer.min_thickness_m ?? Number.NaN}
                             unit="m"
                             step={0.1}
+                            title="The thickest the layer may be"
                             value={layer.max_thickness_m ?? Number.NaN}
                             onChange={(maxThicknessM) => set(i, { max_thickness_m: maxThicknessM })}
                           />
@@ -294,6 +298,7 @@ export function LayerTable({
                     <NumberInput
                       className="layer-fixed"
                       aria-label={`${name}: Vs, fixed`}
+                      title="The layer's shear-wave velocity, fixed"
                       min={10}
                       unit="m/s"
                       step={10}
@@ -308,6 +313,7 @@ export function LayerTable({
                         min={10}
                         unit="m/s"
                         step={10}
+                        title="The slowest shear-wave velocity the layer may have"
                         value={layer.min_shear_velocity_m_per_s}
                         onChange={(minShearVelocityMPerS) => set(i, { min_shear_velocity_m_per_s: minShearVelocityMPerS })}
                       />
@@ -318,6 +324,7 @@ export function LayerTable({
                         gt={layer.min_shear_velocity_m_per_s}
                         unit="m/s"
                         step={10}
+                        title="The fastest shear-wave velocity the layer may have"
                         value={layer.max_shear_velocity_m_per_s}
                         onChange={(maxShearVelocityMPerS) => set(i, { max_shear_velocity_m_per_s: maxShearVelocityMPerS })}
                       />

@@ -1,6 +1,6 @@
 """The Computing pages' data (active, passive and passive-active): the profiles they list
-(ListedProfile), a mode's preset (Preset), the windows a windowing makes of a profile
-(WindowRequest, WindowSummary), and a profile processed (ProcessingRequest)."""
+(ListedProfile), a mode's preset (Preset), a window a windowing makes of a profile
+(WindowSummary), and a profile processed (ProcessingRequest)."""
 
 from typing import Any, Literal
 
@@ -8,7 +8,6 @@ from pydantic import Field
 
 from pac.models.request import Request
 from sigpipe.applications.line.processing import LineProcessing
-from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.objects.model import Model
 
 # Whose records a profile's are: a field profile's (the records folder's) or a synthetic one's (a
@@ -28,11 +27,6 @@ class ListedProfile(Model):
 class Preset(Model):
     processing: LineProcessing  # the mode's preset
     steps: dict[str, dict[str, Any]]  # each form step's defaults, a field without one absent
-
-
-class WindowRequest(Request):
-    profile: str
-    windowing: Windowing
 
 
 class WindowSummary(Model):

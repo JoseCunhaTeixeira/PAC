@@ -5,6 +5,8 @@ computes, sigpipe computing the rest. The Modeling page's:
 - A shot's waves as a display plays them (wavefield_view): thinned, scaled to a percentile.
 - A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a drawn
   ground's grid as a picture of each of its properties (ground_pictures).
+- The curves of a drawing as drawn (drawn_curves): each region's, its surface's, its water
+  table's.
 - Where each of a line's shots' runs meshes the ground (shot_domains), from its run's layout
   (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
   shot: cheap enough to ask as the ground is drawn.
@@ -49,6 +51,7 @@ from pac.models.modeling import (
 from pac.models.visualization import ThinnedProfile
 from sigpipe.algorithms.forward.waveform.fullwave.mesh import MeshLayout
 from sigpipe.algorithms.forward.waveform.fullwave.shots import RunPlan, run_layout, shot_runs
+from sigpipe.algorithms.grounds.drawing import drawn_curve
 from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
@@ -57,6 +60,7 @@ from sigpipe.objects.grounds.boundaries import Boundaries
 from sigpipe.objects.grounds.drawing import DrawnGround, ModeledGround, Shapes
 from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
+from sigpipe.objects.model import Array
 from sigpipe.objects.records.stream import Stream
 
 # A plot's points in time and in frequency.
@@ -220,6 +224,16 @@ def _pictured(
         depth_m=elevation_count * down_m,
     )
     return picture, (least, greatest)
+
+
+def drawn_curves(shapes: Shapes) -> tuple[tuple[Array, ...], Array | None, Array | None]:
+    """The curves of the drawing `shapes` as drawn (sigpipe's drawn_curve): each region's, in the
+    regions' order, its surface's and its water table's (None: none)."""
+    return (
+        tuple(drawn_curve(region, shapes) for region in shapes.regions),
+        None if shapes.surface is None else drawn_curve(shapes.surface, shapes),
+        None if shapes.water_table is None else drawn_curve(shapes.water_table, shapes),
+    )
 
 
 def shot_domains(

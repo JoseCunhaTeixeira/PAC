@@ -2,8 +2,8 @@
 // fetch next (the one shown first, then the rest in order, none twice), the one played next (once
 // fetched), and a frame's component painted on the waves' map.
 
-import { waves } from "../components/colormaps";
-import type { WavefieldFrame } from "./madeLine";
+import { COLOR_MAPS } from "../components/colormaps";
+import type { WavefieldFrame } from "../arrays";
 
 /** A frame of the waves: each component's motion, its rows one after the other (NaN above the
  * surface). */
@@ -46,7 +46,7 @@ export function playedAfter(frame: number, count: number, held: Held): number | 
 }
 
 // The waves' map, 256 levels from the most negative to the most positive.
-const LEVELS = Array.from({ length: 256 }, (_, level) => waves(level / 255));
+const LEVELS = Array.from({ length: 256 }, (_, level) => COLOR_MAPS.wave_amplitude(level / 255));
 
 /** `amplitudes` (a frame's component, 1 its view's 99th percentile) painted into `pixels` (RGBA,
  * a pixel a value): each on the waves' map at `gain`, ±1/gain its ends (held beyond them), grey

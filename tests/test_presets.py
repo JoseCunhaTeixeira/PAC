@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from pac.api.main import app
 from pac.io.paths import PROCESSING_DIR, RECORDS_DIR
 from pac.presets import preset
-from sigpipe.applications.line.folder import IMAGE_FILE, load_image
+from sigpipe.applications.line.folder import IMAGE_FILE, STREAM_FILE, load_image
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.pipelines.steps.dispersion import StackImagesLinear
 
@@ -35,7 +35,7 @@ def test_each_preset_reads_as_its_mode(mode: ProcessingMode) -> None:
 def _run(profile: str, body: dict[str, Any]) -> Path:
     """The folder of `profile`'s run of processing `body`, once its job succeeded."""
     request = {"profile": profile, "processing": body, "workers": 2}
-    job = client.post("/run", json=request).json()
+    job = client.post("/jobs/processing", json=request).json()
     for _ in range(600):
         job = client.get(f"/jobs/{job['id']}").json()
         if job["state"] not in ("queued", "running"):
@@ -91,3 +91,25 @@ def test_an_even_passive_active_windows_image_is_its_one_stacks(uneven: tuple[Pa
     stacked, alone = uneven
 
     assert load_image(stacked / "xmid_8.50") == load_image(alone / "xmid_8.50")
+
+
+def test_an_uneven_windows_stacks_are_each_its_gather_on_its_virtual_source(
+    uneven: tuple[Path, Path],
+) -> None:
+    # The window at 2.5 m holds a stack each geometry, in the order sigpipe saved them: the near
+    # shot's on the window's first receiver, the far shot's on its last, each trace at its own
+    # receiver; the even window at 8.5 m holds one.
+    stacked, _ = uneven
+    run = stacked.relative_to(PROCESSING_DIR).as_posix()
+
+    near, far = client.get(f"/visualization/{run}/dispersion/2.5/gathers").json()
+    (even,) = client.get(f"/visualization/{run}/dispersion/8.5/gathers").json()
+
+    assert (near["name"], far["name"], even["name"]) == (
+        STREAM_FILE,
+        "Stream_0001.hdf5",
+        STREAM_FILE,
+    )
+    assert near["source_position_m"] == min(near["positions_m"])
+    assert far["source_position_m"] == max(far["positions_m"])
+    assert sorted(near["positions_m"]) == sorted(far["positions_m"])

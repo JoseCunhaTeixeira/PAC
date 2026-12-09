@@ -306,7 +306,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         bound_fractions=measures.bound_fractions if measures is not None else (),
         profile=_profile(result, model, measures),
         curve=_curve(window, result, model),
-        figures=tuple(name for name, file in FIGURES.items() if (window / file).exists()),
+        figures={name: file for name, file in FIGURES.items() if (window / file).exists()},
     )
 
 
@@ -320,13 +320,6 @@ def inversion_chains(folder: str, xmid_m: float) -> Chains:
     if chains is None:
         raise NeedsMeasuring
     return chains
-
-
-def figure_path(folder: str, xmid_m: float, name: FigureName) -> Path:
-    path = window_path(folder, xmid_m) / FIGURES[name]
-    if not path.exists():
-        raise ValueError(f"No {name} figure for folder={folder}, xmid={xmid_m}")
-    return path
 
 
 def _not_inverted(unit: str, title: str) -> InversionCard:
@@ -346,7 +339,7 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
         bound_fractions=(),
         profile=None,
         curve=None,
-        figures=(),
+        figures={},
     )
 
 

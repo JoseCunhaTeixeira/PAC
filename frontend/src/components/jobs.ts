@@ -1,60 +1,84 @@
-import { API } from "../api";
-import type { Job } from "./RunPanel";
+import { API, fetchJson, Refused } from "../api";
+import type { SchemaJob as Job, SchemaJobKind as JobKind } from "../schema";
 import { readStored } from "./stored";
 
-// PAC's jobs as the pages find them again: a page left while its job ran shows it on its return.
+// PAC's jobs as the pages start and follow them: a job of a kind started at its route, followed
+// to its end, and found again by a page left while it ran.
 
 /** Whether `job` has not ended: queued behind the one running, or running. */
 export function live(job: Job): boolean {
   return job.state === "queued" || job.state === "running";
 }
 
+/** Where a job of `kind` is started: POST its request there. */
+export const jobUrl = (kind: JobKind) => `${API}/jobs/${kind}`;
+
 /** Where this tab keeps the last job a page of `kind` started (a computing page's, of `mode`). */
-export function storedJobKey(kind: Job["kind"], mode?: unknown): string {
+export function storedJobKey(kind: JobKind, mode?: unknown): string {
   return `pac.job.${kind}.${typeof mode === "string" ? mode : "any"}`;
 }
 
 /** The job of `kind` not ended yet (a processing job, of `mode` when given), or null: the one
  * this tab's page started last when it is one of them, else the one running, else the first
  * queued. */
-export async function runningJob(kind: Job["kind"], mode?: unknown): Promise<Job | null> {
-  try {
-    const res = await fetch(`${API}/jobs`);
-    if (!res.ok) return null;
-    const jobs = ((await res.json()) as Job[]).filter(
-      (one) => one.kind === kind && live(one) && (mode === undefined || one.mode === mode),
-    );
-    const own = readStored<string>(storedJobKey(kind, mode));
-    return jobs.find((one) => one.id === own) ?? jobs.find((one) => one.state === "running") ?? jobs[0] ?? null;
-  } catch {
-    return null;
-  }
+export async function runningJob(kind: JobKind, mode?: unknown): Promise<Job | null> {
+  const jobs = (await fetchJson<Job[]>(`${API}/jobs`).catch(() => [] as Job[])).filter(
+    (one) => one.kind === kind && live(one) && (mode === undefined || one.mode === mode),
+  );
+  const own = readStored<string>(storedJobKey(kind, mode));
+  return jobs.find((one) => one.id === own) ?? jobs.find((one) => one.state === "running") ?? jobs[0] ?? null;
 }
 
-/** Follow job `id`, asked every `everyMs`, to its end: `onEnd` with it ended, or `onLost` with
- * why the backend no longer gives it (restarted: it forgot its jobs). A question unanswered (the
- * backend away) is asked again. Returns what stops following it. */
+/** Ask `url()` every `everyMs` for what it answers, each answer to `onAnswer`, until it has ended
+ * (`onAnswer` returns true) or the server refuses (`onLost`, its refusal: gone). A question
+ * unanswered (the backend away) is asked again. Returns what stops following it. */
+export function follow<T>(
+  url: () => string,
+  everyMs: number,
+  onAnswer: (answer: T) => boolean,
+  onLost: (refused: Refused) => void,
+): () => void {
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+  const timer = setInterval(() => {
+    fetchJson<T>(url()).then(
+      (answer) => {
+        if (!stopped && onAnswer(answer)) stop();
+      },
+      (error) => {
+        if (stopped || !(error instanceof Refused)) return;
+        stop();
+        onLost(error);
+      },
+    );
+  }, everyMs);
+  return stop;
+}
+
+/** Follow job `id`, asked every `everyMs`, to its end: `onUpdate` with it at each answer while it
+ * has not ended, `onEnd` with it ended, or `onLost` with why the backend no longer gives it
+ * (restarted: it forgot its jobs). Returns what stops following it. */
 export function followJob(
   id: string,
   everyMs: number,
   onEnd: (job: Job) => void,
   onLost: (why: string) => void,
+  onUpdate: (job: Job) => void = () => undefined,
 ): () => void {
-  const timer = setInterval(() => {
-    fetch(`${API}/jobs/${id}`)
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as { detail?: string } | null;
-          clearInterval(timer);
-          onLost(body?.detail ?? `HTTP ${res.status}`);
-          return;
-        }
-        const job = (await res.json()) as Job;
-        if (live(job)) return;
-        clearInterval(timer);
-        onEnd(job);
-      })
-      .catch(() => undefined);
-  }, everyMs);
-  return () => clearInterval(timer);
+  return follow<Job>(
+    () => `${API}/jobs/${id}`,
+    everyMs,
+    (job) => {
+      if (live(job)) {
+        onUpdate(job);
+        return false;
+      }
+      onEnd(job);
+      return true;
+    },
+    (refused) => onLost(refused.message),
+  );
 }

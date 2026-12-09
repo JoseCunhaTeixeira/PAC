@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from "react";
-import type { Cell } from "./types";
+import type { SchemaCell as Cell } from "../../schema";
 
 // Moving along a stage's units: the one before and after the selected, every unit of the line,
 // an arrow's click or ← and → away.

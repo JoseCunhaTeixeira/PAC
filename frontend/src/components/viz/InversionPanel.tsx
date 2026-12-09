@@ -2,23 +2,21 @@ import { useState } from "react";
 import { API } from "../../api";
 import { written } from "../numbers";
 import { canvasPalette, useTheme } from "../../theme";
-import { afmhotR, purples, terrain } from "../colormaps";
+import { COLOR_MAPS } from "../colormaps";
 import { LayersIcon, StrataIcon } from "../icons";
 import { BoxTools, Card, PlotBox, Segmented } from "../kit";
 import { ModeHead } from "../PseudoSectionCanvas";
-import { PseudoSectionComparisonCanvas, type ComparisonGrids } from "../PseudoSectionComparisonCanvas";
+import { PseudoSectionComparisonCanvas } from "../PseudoSectionComparisonCanvas";
 import { useZoomLink } from "../useZoom";
 import {
   VelocitySectionCanvas,
   type InformedOverlay,
-  type SectionWindow,
 } from "../VelocitySectionCanvas";
 import { ChainLegend, ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
 import { DEPTH_INFORMED_TIP, MODEL_LABELS, num, parameterLabel } from "./format";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, ShearVelocityProfilePlot, type CurveAxis } from "./plots";
-import type { Chains, InversionCard, ModelName, Overview } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
 import {
   Empty,
@@ -30,8 +28,14 @@ import {
   SmoothingSwitch,
 } from "./ui";
 import { nearestCell } from "./cells";
-import type { ModeCount } from "../modes";
 import { useJson } from "./useJson";
+import type {
+  SchemaChains as Chains,
+  SchemaModeCount as ModeCount,
+  SchemaModelName as ModelName,
+  SchemaOverview as Overview,
+} from "../../schema";
+import type { ComparisonGrids, InversionCard, LineSection } from "../../arrays";
 
 // The seismic inversion stage: the display settings, the selected window's card (how deep its
 // data inform its model, its fit, its chains, what it ran with), its
@@ -42,7 +46,7 @@ const at = (folder: string) => encodeURIComponent(folder);
 
 // The interfaces' shares, mostly under a third where the models agree only roughly: coloured by
 // their square root, so that those show too (the colour bar keeps the shares).
-const interfaceColours = (t: number) => purples(Math.sqrt(t));
+const interfaceColours = (t: number) => COLOR_MAPS.interface_fraction(Math.sqrt(t));
 // A fraction in the percents the colour bars and hovers of shares and uncertainties write.
 const formatPercents = (fraction: number) => (100 * fraction).toFixed(0);
 
@@ -50,36 +54,9 @@ const formatPercents = (fraction: number) => (100 * fraction).toFixed(0);
 // the others too (sigpipe's measures read the layered median).
 const MODEL: ModelName = "ensemble";
 
-/** sigpipe's VelocityGrid: the shear velocities by position and elevation (a cell outside a
- * column null), each column's ground and floor. The answer leaves out the velocities' stds, which
- * no page draws. */
-interface VelocityGrid {
-  positions_m: number[];
-  elevations_m: number[];
-  shear_velocities_m_per_s: (number | null)[][];
-  ground_elevations_m: number[];
-  floor_elevations_m: number[]; // per column, the elevation its models end at
-  compressional_velocities_m_per_s: (number | null)[][] | null;
-  densities_kg_per_m3: (number | null)[][] | null;
-}
-
-/** sigpipe's LineSection: the windows' models as a section, and what the data inform of it. */
-interface LineSection {
-  grid: VelocityGrid;
-  // Each window's column, how deep its data inform it as its inversion measured.
-  windows: SectionWindow[];
-  // Per column: the elevation down to which the data inform it, smoothed as the section.
-  informed_elevations_m: (number | null)[];
-  // The fraction of the kept models with an interface (null: not known).
-  interface_fractions: (number | null)[][];
-  // The kept models' relative uncertainty of their shear velocities, U = (P90 - P10) / (2 P50),
-  // a fraction (null: not known): the depth informed read from it.
-  shear_velocity_uncertainties: (number | null)[][];
-}
-
 /** The legend's swatch of the veil: the Vs colours seen through it. */
 function veiled(veil: string): string {
-  const stops = [0.15, 0.5, 0.85].map((t) => `rgb(${terrain(t).join(", ")})`);
+  const stops = [0.15, 0.5, 0.85].map((t) => `rgb(${COLOR_MAPS.shear_velocity(t).join(", ")})`);
   return `linear-gradient(${veil}, ${veil}), linear-gradient(90deg, ${stops.join(", ")})`;
 }
 
@@ -260,10 +237,10 @@ function FitsTable({ card }: { card: InversionCard }) {
           {card.fits.filter((fit) => fit.model === MODEL).map((fit) => (
             <tr key={fit.model}>
               <td>{MODEL_LABELS[fit.model] ?? fit.model}</td>
-              <td className="num">{num(fit.misfit)}</td>
+              <td className="num">{num(fit.normalized_rms)}</td>
               {fit.bands.map((band, i) => (
                 <td key={i} className="num">
-                  {num(band.misfit)}
+                  {num(band.normalized_rms)}
                 </td>
               ))}
               <td className="num">{fit.missing_point_count}</td>
@@ -277,7 +254,7 @@ function FitsTable({ card }: { card: InversionCard }) {
 
 /** The window's chains as its inversion saved them, read again once the run is `measured`. */
 function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number; measured: number }) {
-  const chains = useJson<Chains>(`${API}/quality/inversion/chains/${at(folder)}/${xmidM}`, measured);
+  const chains = useJson<Chains>(`${API}/visualization/${at(folder)}/inversion/${xmidM}/chains`, measured);
   const [parameter, setParameter] = useState<string | null>(null);
   const data = chains.shown;
   if (chains.needsMeasuring) return <MeasureCallout>{chains.error}</MeasureCallout>;
@@ -351,11 +328,11 @@ export function InversionPanel({
   const [comparisonAxis, setComparisonAxis] = useState<"frequency" | "wavelength">("frequency");
   const zoomLink = useZoomLink(folder);
   const card = useJson<InversionCard>(
-    xmidM !== null ? `${API}/quality/inversion/card/${at(folder)}/${xmidM}?model=${model}` : null,
+    xmidM !== null ? `${API}/visualization/${at(folder)}/inversion/${xmidM}/card?model=${model}` : null,
     measured,
   );
   const section = useJson<LineSection>(
-    `${API}/inversion/velocity_section/${at(folder)}?lateral_smoothing=${smoothing}`,
+    `${API}/inversion/${at(folder)}/velocity_section?lateral_smoothing=${smoothing}`,
     measured,
   );
   // Smoothed or not, the last section stays until the next is made.
@@ -368,7 +345,7 @@ export function InversionPanel({
           floor_elevations_m: sectioned.grid.floor_elevations_m,
         }
       : undefined;
-  const counts = useJson<ModeCount[]>(`${API}/dispersion_image_modes/${at(folder)}`);
+  const counts = useJson<ModeCount[]>(`${API}/dispersion/${at(folder)}/modes`);
   const modes = (counts.data ?? []).map(({ mode }) => mode);
   const saved = useRunFigures(folder);
   const modelLabel = MODEL_LABELS[model] ?? model;
@@ -411,9 +388,9 @@ export function InversionPanel({
                         {chainsOpen && xmidM !== null && <ChainsView folder={folder} xmidM={xmidM} measured={measured} />}
                       </Fold>
                       <SavedFigures
-                        figures={inversionCard.figures.map((name) => ({
+                        figures={Object.entries(inversionCard.figures).map(([name, file]) => ({
                           name: name.replaceAll("_", " "),
-                          url: `${API}/quality/inversion/figure/${at(folder)}/${xmidM}/${name}`,
+                          url: `${API}/visualization/${at(folder)}/figures/${encodeURIComponent(file)}?xmid_m=${xmidM}`,
                         }))}
                       />
                     </>
@@ -502,7 +479,7 @@ export function InversionPanel({
                   elevationsM={sectioned.grid.elevations_m}
                   values={sectioned.grid.shear_velocities_m_per_s}
                   colorLabel="Vs (m/s)"
-                  colormap={terrain}
+                  colormap={COLOR_MAPS.shear_velocity}
                   height={200}
                   link={zoomLink}
                   colorRange={range}
@@ -516,7 +493,7 @@ export function InversionPanel({
                   values={sectioned.shear_velocity_uncertainties}
                   colorLabel="Vs uncertainty (%)"
                   formatValue={formatPercents}
-                  colormap={afmhotR}
+                  colormap={COLOR_MAPS.shear_velocity_std}
                   height={200}
                   link={zoomLink}
                   marker={xmidM ?? undefined}
@@ -630,7 +607,7 @@ function ComparedSection({
   onPick: (positionM: number) => void;
 }) {
   const comparison = useJson<ComparisonGrids>(
-    `${API}/inversion/pseudo_section_comparison/${at(folder)}/${mode}`,
+    `${API}/inversion/${at(folder)}/pseudo_section_comparison/${mode}`,
     measured,
   );
   return (

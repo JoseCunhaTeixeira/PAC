@@ -37,14 +37,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install
         run: npm ci
-      - name: Lint
-        run: npm run lint
-      - name: Build
-        run: npm run build
-      - name: Tests
-        run: npm test
-      # The end-to-end tests serve PAC's backend, SPECFEM2D stood in for: its install by
-      # e2e/specfem2d, its runs by PAC's tests' stand-ins (e2e/backend.py).
+      # The backend: its schema types the page's requests and answers; the end-to-end tests serve
+      # it, SPECFEM2D stood in for (its install by e2e/specfem2d, its runs by PAC's tests'
+      # stand-ins: e2e/backend.py).
       - uses: astral-sh/setup-uv@v10.2.0
         with:
           version: "0.10.9"
@@ -52,6 +47,15 @@ jobs:
       - name: Install the backend
         working-directory: .
         run: uv sync --locked
+      # src/schema.ts generated from the backend's routes (npm run api-types): stale, it fails.
+      - name: API types
+        run: npm run api-types -- --check
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Tests
+        run: npm test
       - name: Install the browser
         run: npx playwright install --with-deps --only-shell chromium
       - name: End-to-end tests

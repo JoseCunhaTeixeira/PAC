@@ -18,7 +18,13 @@ import type { Tip } from "../tips";
 import { num } from "./format";
 import { lineExtent } from "./line";
 import { vizPalette } from "./palette";
-import type { Cell, RunCard, Shot, WindowSources } from "./types";
+import { POSITION_MARGIN_M } from "../numbers";
+import type {
+  SchemaCell as Cell,
+  SchemaRunCard as RunCard,
+  SchemaShot as Shot,
+  SchemaWindowSources as WindowSources,
+} from "../../schema";
 
 // The line from above: every shot (a star) and receiver (an inverted triangle) along it, every
 // window as a cell coloured by the stage's state, and the selected window: its receivers, the
@@ -168,7 +174,7 @@ export function ProfilePlot({
     }
     if (hit.row === "receiver") {
       const x = card.receiver_positions_m[hit.index];
-      const inside = selectedWindow && x >= selectedWindow.first_x_m - 1e-9 && x <= selectedWindow.last_x_m + 1e-9;
+      const inside = selectedWindow && x >= selectedWindow.first_x_m - POSITION_MARGIN_M && x <= selectedWindow.last_x_m + POSITION_MARGIN_M;
       return { title: `Receiver ${hit.index + 1}`, values: `${num(x, 4)} m`, notes: inside ? ["in the selected window"] : [] };
     }
     const window = card.windows[hit.index];
@@ -291,7 +297,7 @@ export function ProfilePlot({
     // Receivers: inverted triangles, those of the selected window and of the window under the
     // pointer blue; the one under the pointer bigger and darker (blue is a window's).
     const within = (positionM: number, window: typeof selectedWindow) =>
-      window !== undefined && positionM >= window.first_x_m - 1e-9 && positionM <= window.last_x_m + 1e-9;
+      window !== undefined && positionM >= window.first_x_m - POSITION_MARGIN_M && positionM <= window.last_x_m + POSITION_MARGIN_M;
     card.receiver_positions_m.forEach((positionM, i) => {
       const inWindow = within(positionM, selectedWindow) || within(positionM, hovered);
       const pointed = hit?.row === "receiver" && hit.index === i;

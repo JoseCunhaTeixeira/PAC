@@ -60,10 +60,14 @@ const THIN_PX = 10;
 
 // Past a millionth of the full range there is nothing more to see.
 const MIN_ZOOM_FRACTION = 1e-6;
+// A tick at a range's end within this many steps is on it: a float's rounding, not a step.
+export const TICK_MARGIN_IN_STEPS = 1e-9;
+// A view's end within this fraction of its range is the grid's own end: a float's rounding.
+const END_MARGIN_FRACTION = 1e-9;
 
 // The wheel's zoom: a view scaled by exp(this x the wheel's pixels), about 20 %
 // a notch.
-const WHEEL_RATE = 0.002;
+export const WHEEL_RATE = 0.002;
 
 /** Where a drag started: in a plot, or on one of its axis strips. */
 type Region = "plot" | "x" | "y";
@@ -497,7 +501,7 @@ export function niceTicks(low: number, high: number, count: number): number[] {
   const mantissa = raw / power;
   const step = (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
   const ticks: number[] = [];
-  for (let t = Math.ceil(low / step) * step; t <= high + step * 1e-9; t += step) ticks.push(+t.toFixed(9));
+  for (let t = Math.ceil(low / step) * step; t <= high + step * TICK_MARGIN_IN_STEPS; t += step) ticks.push(+t.toFixed(9));
   return ticks;
 }
 
@@ -508,14 +512,14 @@ export function evenTicks(low: number, high: number, count: number): number[] {
 /** Decimals that keep ticks `step` apart distinct in their labels, and at least `min`. */
 export function tickDecimals(step: number, min = 0): number {
   if (!(step > 0) || !Number.isFinite(step)) return min;
-  return Math.min(8, Math.max(min, Math.ceil(-Math.log10(step) - 1e-9)));
+  return Math.min(8, Math.max(min, Math.ceil(-Math.log10(step) - TICK_MARGIN_IN_STEPS)));
 }
 
 /** Indices of up to `max` + 1 values of an ascending grid inside [`low`, `high`],
  * evenly spread, both ends of that stretch included. Empty when none is inside. */
 export function gridTickIndices(grid: number[], low: number, high: number, max: number): number[] {
   // The full view's ends are the grid's own ends, give or take rounding.
-  const eps = (high - low) * 1e-9;
+  const eps = (high - low) * END_MARGIN_FRACTION;
   let first = -1;
   let last = -1;
   for (let i = 0; i < grid.length; i++) {

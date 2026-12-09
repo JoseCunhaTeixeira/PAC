@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { bone, boneR } from "./colormaps";
+import { COLOR_MAPS } from "./colormaps";
 import { HoverTooltip } from "./HoverTooltip";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
@@ -9,6 +9,10 @@ import { ZoomSelection } from "./ZoomOverlay";
 import type { Tip } from "./tips";
 import { num } from "./viz/format";
 import { vizPalette } from "./viz/palette";
+import type { TraceSpectra } from "../arrays";
+
+/** A record's spectra on a light page: their map reversed, the strongest dark. */
+const spectraOnLight = (t: number) => COLOR_MAPS.spectral_amplitude(1 - t);
 
 // A record's spectra as its saved figure draws them (sigpipe's plot_trace_spectra): each trace's
 // amplitude spectrum at its receiver along the line, frequency up, in bone (reversed on a light
@@ -17,12 +21,6 @@ import { vizPalette } from "./viz/palette";
 // The wheel zooms; a drag does what its box's tools say. Its zoom is its own, along the line as
 // in frequency: under a gather, it starts on the gather's extent, its margins the gather's (its
 // colour bar above it), and zooms apart from it.
-
-export interface TraceSpectra {
-  frequencies_hz: number[];
-  /** Each trace's, in the record's order (traces x frequencies), 0 to 1 of its largest. */
-  amplitudes: number[][];
-}
 
 // A gather's margins (LineGather), the colour bar in the top one.
 const MARGIN_LEFT_PX = 84, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 46;
@@ -137,7 +135,7 @@ export function SpectrumCanvas({
   const theme = useTheme();
   const palette = canvasPalette(theme);
   const pass = vizPalette(theme).status.pass;
-  const colour = theme === "dark" ? bone : boneR;
+  const colour = theme === "dark" ? COLOR_MAPS.spectral_amplitude : spectraOnLight;
   const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>();
   const TOTAL_W = Math.max(420, Math.round(containerWidth || BASE_W));
   const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;

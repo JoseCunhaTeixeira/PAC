@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { API, type Profile } from "../api";
+import { API } from "../api";
 import { bandOf, type FilteringState } from "../processing";
 import { BoxTools, PlotBox } from "./kit";
-import { SpectrumCanvas, type TraceSpectra } from "./SpectrumCanvas";
+import { SpectrumCanvas } from "./SpectrumCanvas";
 import { useJson, useShownUnit } from "./viz/useJson";
+import type { SchemaProfile as Profile } from "../schema";
+import type { TraceSpectra } from "../arrays";
 
 // The filter's preview on a computing page, as the muting's is: a record's spectra as its saved
 // figure draws them (each trace's, at its receiver, the whole of it), the band the filter keeps
@@ -17,7 +19,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Profil
   const files = acquisition.records.map((record) => record.name);
   const file = chosen !== null && files.includes(chosen) ? chosen : (files[0] ?? "");
   const loaded = useJson<TraceSpectra>(
-    file ? `${API}/spectrum/${encodeURIComponent(profile)}/${encodeURIComponent(file)}` : null,
+    file ? `${API}/profiles/${encodeURIComponent(profile)}/records/${encodeURIComponent(file)}/spectra` : null,
   );
   // While the next record's spectra load, the last ones stay.
   const spectra = loaded.shown;

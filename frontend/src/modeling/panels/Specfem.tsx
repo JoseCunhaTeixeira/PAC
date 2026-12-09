@@ -9,9 +9,12 @@ import { FieldError, NumberField, SegmentedField, TextField } from "../../compon
 import { bound } from "../../components/numbers";
 import { refusedAt, type Refusal } from "../api";
 import { cpuWarnings, parText, parValue, withGeometry } from "../edit";
-import type { Machine } from "../../api";
-import type { ParFileEntry, Specfem2D } from "../model";
 import { Group } from "./Group";
+import type {
+  SchemaMachine as Machine,
+  SchemaParFileEntry as ParFileEntry,
+  SchemaSpecfem2D as Specfem2D,
+} from "../../schema";
 
 export function SpecfemSettings({
   settings,
@@ -154,6 +157,7 @@ export function SpecfemSettings({
 
       <Group title="Source mechanism">
         <SegmentedField<Specfem2D["source_type"]>
+                title="What the shot is: a vertical or horizontal force at the surface, or an explosion (a pressure source)"
           label="At the shot"
           value={settings.source_type}
           options={[
@@ -210,8 +214,8 @@ function ParEntries({
         <ol className="par-file">
           {entries.map(([name, value], i) => (
             <li key={i}>
-              <TextField label="Name" value={name} onChange={(next) => edited(i, [next, value])} />
-              <TextField label="Value" value={parText(value)} onChange={(next) => edited(i, [name, parValue(next)])} />
+              <TextField title="A parameter of SPECFEM2D's Par_file, by its name there" label="Name" value={name} onChange={(next) => edited(i, [next, value])} />
+              <TextField title="The parameter's value, as the Par_file writes it" label="Value" value={parText(value)} onChange={(next) => edited(i, [name, parValue(next)])} />
               <button
                 type="button"
                 className="ghost icon"

@@ -13,17 +13,20 @@ from sigpipe.algorithms.forward.waveform.fullwave.programs import Programs
 from sigpipe.applications.line.modeling import LineDescription, shot_count
 from sigpipe.objects.forward.wavelet import AnyWavelet
 from sigpipe.objects.grounds.drawing import Shapes
+from sigpipe.objects.grounds.petro_model import SoilProperties, SoilType
 from sigpipe.objects.model import Array, Float32Array, Float64Array, Model
 
 # A drawing's name, or a file's: a name of its folder's own (no separator; not hidden, nor `..`).
 NAME_PATTERN = r"^[^/\\.][^/\\]*$"
+# A drawing's name, or a file's, in a body: a name of its folder's own.
+type FolderName = Annotated[str, StringConstraints(pattern=NAME_PATTERN)]
 
 
 class New(Request):
     """A new drawing: its `name`, and the file of MODELING_DIR it begins from (`start`, relative
     to it; None: blank)."""
 
-    name: Annotated[str, StringConstraints(pattern=NAME_PATTERN)]
+    name: FolderName
     start: Path | None = None
 
 
@@ -46,10 +49,19 @@ class Drawing(Request):
 
 
 class ModelingRequest(Drawing):
-    """A drawing's line made: the drawing as the page holds it, its SPECFEM2D runs `workers` at
-    once (a core each)."""
+    """Drawing `drawing`'s line made: the drawing as the page holds it, its SPECFEM2D runs
+    `workers` at once (a core each)."""
 
+    drawing: FolderName
     workers: int = Field(default=1, gt=0)
+
+
+class WavefieldRequest(Request):
+    """The waves of a made line's shot watched: the line's drawing, and the shot by its record's
+    file name."""
+
+    drawing: FolderName
+    record: FolderName
 
 
 class WaveletToPlot(Request):
@@ -216,3 +228,13 @@ class Machine(Model):
     core_count: int
     specfem2d: Programs | None
     specfem2d_check: str
+
+
+class SoilChoice(Model):
+    """A soil type the Ground panel offers: the type, its name (sigpipe's soil_name: what every
+    page, section and legend writes) and its grains' and pores' properties (sigpipe's SOILS'),
+    which a soil of its own starts from."""
+
+    type: SoilType
+    name: str
+    properties: SoilProperties

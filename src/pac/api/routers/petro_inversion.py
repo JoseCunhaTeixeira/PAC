@@ -1,31 +1,31 @@
-import logging
+"""The Petrophysical inversion page's routes: the Silex models it inverts with (sigpipe's bundled
+ones and a site's own, imported), and a run's soil, shear modulus and shear velocity sections and
+its pseudo-section comparison, as the page draws them. A run's windows are inverted by a job
+(POST /jobs/petro_inversion)."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException
 
-from pac.api.checks import check_run
-from pac.api.jobs import job_manager
+from pac.api.answers import answered
 from pac.io import petro_inversion as io
 from pac.io import silex_models
-from pac.models.jobs import Job
-from pac.models.petro_inversion import PetroGridPlot, PetroInversionRunConfig, SilexModel
+from pac.models.petro_inversion import PetroGridPlot, SilexModel
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
 
-logger = logging.getLogger(__name__)
-
 router = APIRouter(tags=["petro_inversion"])
 
 
-@router.get("/petro/models")
+@router.get("/petro_inversion/models")
 def get_silex_models() -> list[SilexModel]:
     """The Silex models to invert with: those sigpipe bundles, then the site's own imported, each
     with its card (what it was trained on)."""
     return silex_models.list_models()
 
 
-@router.post("/petro/models", status_code=201)
+@router.post("/petro_inversion/models", status_code=201)
 def import_silex_model(
     archive: Annotated[bytes, Body(media_type="application/zip")],
 ) -> SilexModel:
@@ -40,45 +40,30 @@ def import_silex_model(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.post("/petro_inversion/run", status_code=202)
-def start_petro_inversion(config: PetroInversionRunConfig) -> Job:
-    check_run(config.folder, config.positions_m, config.model_name)
-    return job_manager.submit_petro_inversion(config)
-
-
-@router.get("/petro_inversion/section/{folder:path}")
-def get_petro_section(folder: str, lateral_smoothing: bool = False) -> PetroGridPlot:
+@router.get("/petro_inversion/{run:path}/soil_section")
+def get_soil_section(run: str, lateral_smoothing: bool = False) -> PetroGridPlot:
     """The run's soils along the line (io.get_petro_section) and their legend, as sigpipe colours
     it."""
-    try:
-        grid = io.get_petro_section(folder, lateral_smoothing)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    grid = answered(lambda: io.get_petro_section(run, lateral_smoothing))
     return PetroGridPlot(grid=grid, soil_colors=soil_colors(grid.soil_names.ravel().tolist()))
 
 
-@router.get("/petro_inversion/shear_modulus_section/{folder:path}")
-def get_shear_modulus_section(folder: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
-    return _rock_physics(folder, "shear_modulus_pa", lateral_smoothing)
+@router.get("/petro_inversion/{run:path}/shear_modulus_section")
+def get_shear_modulus_section(run: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
+    return _rock_physics(run, "shear_modulus_pa", lateral_smoothing)
 
 
-@router.get("/petro_inversion/shear_velocity_section/{folder:path}")
-def get_shear_velocity_section(folder: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
-    return _rock_physics(folder, "shear_velocity_m_per_s", lateral_smoothing)
+@router.get("/petro_inversion/{run:path}/shear_velocity_section")
+def get_shear_velocity_section(run: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
+    return _rock_physics(run, "shear_velocity_m_per_s", lateral_smoothing)
+
+
+@router.get("/petro_inversion/{run:path}/pseudo_section_comparison")
+def get_pseudo_section_comparison(run: str) -> ComparisonGrids:
+    return answered(lambda: io.get_pseudo_section_comparison(run))
 
 
 def _rock_physics(
-    folder: str, quantity: RockPhysicsQuantity, lateral_smoothing: bool
+    run: str, quantity: RockPhysicsQuantity, lateral_smoothing: bool
 ) -> RockPhysicsGrid:
-    try:
-        return io.get_rock_physics_section(folder, quantity, lateral_smoothing)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-
-@router.get("/petro_inversion/pseudo_section_comparison/{folder:path}")
-def get_pseudo_section_comparison(folder: str) -> ComparisonGrids:
-    try:
-        return io.get_pseudo_section_comparison(folder)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return answered(lambda: io.get_rock_physics_section(run, quantity, lateral_smoothing))

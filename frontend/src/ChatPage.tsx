@@ -7,7 +7,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { API } from "./api";
+import { API, fetchJson, messageOf, Refused, sent } from "./api";
+import { follow } from "./components/jobs";
 import {
   CheckIcon,
   ChevronIcon,
@@ -20,16 +21,18 @@ import {
   TrashIcon,
 } from "./components/icons";
 import { PageArt } from "./components/PageArt";
-import { complete, useSettingsPopup, type AssistantSettings } from "./components/assistantSettings";
+import { complete, useSettingsPopup } from "./components/agentSettings";
 import { usePageTitle } from "./components/pageTitle";
 import "./ChatPage.css";
-
-// PACo's agent, in PAC's process (GET /agent/status says whether it can run, and if not why).
-interface AgentStatus {
-  available: boolean;
-  reason: string | null;
-  model: string | null;
-}
+import type {
+  SchemaAgentSettings as AgentSettings,
+  SchemaAgentStatus as AgentStatus,
+  SchemaChatEvent as ChatEvent,
+  SchemaNewSession as NewSession,
+  SchemaSessionEvents as SessionEvents,
+  SchemaSessionInfo as SessionInfo,
+  SchemaTokens as Tokens,
+} from "./schema";
 
 // How long the check of the agent may take, in seconds, as the backend's (CHECK_S): the badge
 // counts it down.
@@ -37,39 +40,6 @@ const CHECK_S = 60;
 // What a conversation cleared under the page says: the settings changed elsewhere.
 const CLEARED =
   "The agent's settings changed: the conversations were cleared. Your next message starts a new one.";
-
-// The model's tokens: read (cached: from its provider's cache) and written.
-interface Tokens {
-  prompt_token_count: number;
-  cached_token_count: number;
-  completion_token_count: number;
-}
-
-interface ChatEvent {
-  index: number;
-  kind: "user" | "step" | "answer" | "error" | "stopped";
-  text: string;
-  tokens?: Tokens | null; // an answer's: the model's tokens for it
-}
-
-interface EventsOut {
-  events: ChatEvent[];
-  busy: boolean;
-  stopping?: boolean; // a stop was asked, and the answer has not ended yet
-  progress: string | null;
-  closed: boolean;
-}
-
-// A conversation the server keeps, as the list shows it.
-interface SessionInfo {
-  id: string;
-  title: string; // its first question; empty before any
-  busy: boolean;
-  closed: boolean;
-  started_at: string;
-  updated_at: string;
-  tokens?: Tokens | null; // the model's, for its answers so far
-}
 
 // The conversation this tab shows, to find it again when the page comes back.
 const SESSION_KEY = "pac.assistant.session";
@@ -148,10 +118,8 @@ const NOT_RUN: Record<string, string> = {
   "the same call just failed": "it had just failed",
 };
 
-async function detail(res: Response): Promise<string> {
-  const body = await res.json().catch(() => null);
-  return body?.detail ?? `HTTP ${res.status}`;
-}
+// How often a conversation answering is asked for what it said since.
+const FOLLOW_EVERY_MS = 1_000;
 
 export default function ChatPage() {
   usePageTitle("AI agent");
@@ -170,30 +138,23 @@ export default function ChatPage() {
   const [listOpen, setListOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const pollRef = useRef<number | null>(null);
+  const pollRef = useRef<(() => void) | null>(null);
   const seenRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const stopPolling = () => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
+    pollRef.current?.();
+    pollRef.current = null;
   };
 
   const checkStatus = useCallback(() => {
-    fetch(`${API}/agent/status`)
-      .then((res) => res.json())
-      .then((data: AgentStatus) => setStatus(data))
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      );
+    fetchJson<AgentStatus>(`${API}/agent/status`).then(setStatus, (err: unknown) => setError(messageOf(err)));
   }, []);
   // The check's countdown, a second at a time while it runs.
   useEffect(() => {
     if (status !== null) return;
-    const timer = window.setInterval(() => setCheckLeftS((leftS) => Math.max(0, leftS - 1)), 1000);
+    const timer = window.setInterval(() => setCheckLeftS((leftS) => Math.max(0, leftS - 1)), 1_000);
     return () => window.clearInterval(timer);
   }, [status]);
 
@@ -209,14 +170,13 @@ export default function ChatPage() {
     if (settings.saved > 0) takeSaved();
   }, [settings.saved]);
   // On this page alone, the popup opens by itself while the settings are incomplete.
-  const openIncomplete = useEffectEvent((found: AssistantSettings) => {
+  const openIncomplete = useEffectEvent((found: AgentSettings) => {
     if (!complete(found)) settings.open();
   });
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API}/agent/settings`)
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((found: AssistantSettings) => {
+    fetchJson<AgentSettings>(`${API}/agent/settings`)
+      .then((found) => {
         if (!cancelled) openIncomplete(found);
       })
       .catch(() => null);
@@ -227,14 +187,9 @@ export default function ChatPage() {
 
   // The conversations the server keeps, the latest first.
   const refreshList = useCallback(async (): Promise<SessionInfo[]> => {
-    try {
-      const res = await fetch(`${API}/agent/sessions`);
-      const listed = res.ok ? ((await res.json()) as SessionInfo[]) : [];
-      setSessions(listed);
-      return listed;
-    } catch {
-      return [];
-    }
+    const listed = await fetchJson<SessionInfo[]>(`${API}/agent/sessions`).catch(() => null);
+    if (listed) setSessions(listed);
+    return listed ?? [];
   }, []);
 
   // The conversations' menu closes on a click elsewhere, or Escape.
@@ -276,38 +231,31 @@ export default function ChatPage() {
   const poll = useCallback(
     (id: string) => {
       stopPolling();
-      pollRef.current = window.setInterval(() => {
-        fetch(`${API}/agent/sessions/${id}/events?after=${seenRef.current}`)
-          .then(async (res) => {
-            if (res.status === 404) {
-              // Cleared: the assistant's settings changed, in another tab or browser.
-              remember(null);
-              setSession(null);
-              throw new Error(CLEARED);
-            }
-            if (!res.ok) throw new Error(await detail(res));
-            return (await res.json()) as EventsOut;
-          })
-          .then((body) => {
-            if (body.events.length > 0) {
-              seenRef.current += body.events.length;
-              setEvents((previous) => [...previous, ...body.events]);
-            }
-            setBusy(body.busy);
-            setStopping(body.stopping ?? false);
-            setProgress(body.progress);
-            setClosed(body.closed);
-            if (!body.busy) {
-              stopPolling();
-              void refreshList();
-            }
-          })
-          .catch((err) => {
-            setError(err instanceof Error ? err.message : String(err));
-            setBusy(false);
-            stopPolling();
-          });
-      }, 1000);
+      pollRef.current = follow<SessionEvents>(
+        () => `${API}/agent/sessions/${id}/events?after=${seenRef.current}`,
+        FOLLOW_EVERY_MS,
+        (body) => {
+          if (body.events.length > 0) {
+            seenRef.current += body.events.length;
+            setEvents((previous) => [...previous, ...body.events]);
+          }
+          setBusy(body.busy);
+          setStopping(body.stopping);
+          setProgress(body.progress);
+          setClosed(body.closed);
+          if (!body.busy) void refreshList();
+          return !body.busy;
+        },
+        (refused) => {
+          // Cleared: the assistant's settings changed, in another tab or browser.
+          if (refused.status === 404) {
+            remember(null);
+            setSession(null);
+          }
+          setError(refused.status === 404 ? CLEARED : refused.message);
+          setBusy(false);
+        },
+      );
     },
     [refreshList],
   );
@@ -317,13 +265,12 @@ export default function ChatPage() {
     async (id: string) => {
       stopPolling();
       setError(null);
-      const res = await fetch(`${API}/agent/sessions/${id}/events?after=0`);
-      if (!res.ok) {
+      const body = await fetchJson<SessionEvents>(`${API}/agent/sessions/${id}/events?after=0`).catch(() => null);
+      if (!body) {
         remember(null);
         setSession(null);
         return;
       }
-      const body = (await res.json()) as EventsOut;
       remember(id);
       setSession(id);
       setUnfolded(new Set());
@@ -360,12 +307,12 @@ export default function ChatPage() {
 
   // A new conversation, shown empty: its id, or none when the assistant cannot run.
   async function begin(): Promise<string | null> {
-    const res = await fetch(`${API}/agent/sessions`, { method: "POST" });
-    if (!res.ok) {
-      setError(await detail(res));
+    const created = await fetchJson<NewSession>(`${API}/agent/sessions`, { method: "POST" }).catch((err: unknown) => {
+      setError(messageOf(err));
       return null;
-    }
-    const id = ((await res.json()) as { id: string }).id;
+    });
+    if (!created) return null;
+    const id = created.id;
     remember(id);
     setSession(id);
     setEvents([]);
@@ -381,21 +328,21 @@ export default function ChatPage() {
     setError(null);
     let id = session && !closed ? session : await begin();
     if (!id) return;
+    // Sent: nothing; refused: why.
     const ask = (to: string) =>
-      fetch(`${API}/agent/sessions/${to}/messages`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: message }),
-      });
-    let res = await ask(id);
+      fetchJson<null>(`${API}/agent/sessions/${to}/messages`, sent({ text: message })).then(
+        () => null,
+        (err: unknown) => err,
+      );
+    let refused = await ask(id);
     // Cleared or ended meanwhile (the settings changed): the message starts a new conversation.
-    if (res.status === 404 || res.status === 410) {
+    if (refused instanceof Refused && (refused.status === 404 || refused.status === 410)) {
       id = await begin();
       if (!id) return;
-      res = await ask(id);
+      refused = await ask(id);
     }
-    if (!res.ok) {
-      setError(await detail(res));
+    if (refused) {
+      setError(messageOf(refused));
       return;
     }
     setText("");
@@ -408,16 +355,12 @@ export default function ChatPage() {
   function stop() {
     if (!session) return;
     setStopping(true);
-    fetch(`${API}/agent/sessions/${session}/stop`, { method: "POST" }).catch(
-      (err) => setError(err instanceof Error ? err.message : String(err)),
-    );
+    fetchJson<void>(`${API}/agent/sessions/${session}/stop`, { method: "POST" }).catch((err: unknown) => setError(messageOf(err)));
   }
 
   // A conversation deleted: its answer stopped first if it runs.
   async function remove(id: string) {
-    await fetch(`${API}/agent/sessions/${id}`, { method: "DELETE" }).catch(
-      () => null,
-    );
+    await fetchJson<void>(`${API}/agent/sessions/${id}`, { method: "DELETE" }).catch(() => null);
     if (id === session) newConversation();
     void refreshList();
   }
@@ -822,9 +765,9 @@ function TurnView({
 
 /** A count in few figures: 950, 1.2k, 894k, 1.2M. */
 function counted(value: number): string {
-  if (value < 1000) return String(value);
-  if (value < 10_000) return `${(value / 1000).toFixed(1)}k`;
-  if (value < 1_000_000) return `${Math.round(value / 1000)}k`;
+  if (value < 1_000) return String(value);
+  if (value < 10_000) return `${(value / 1_000).toFixed(1)}k`;
+  if (value < 1_000_000) return `${Math.round(value / 1_000)}k`;
   return `${(value / 1_000_000).toFixed(1)}M`;
 }
 

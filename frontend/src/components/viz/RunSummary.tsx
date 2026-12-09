@@ -1,8 +1,8 @@
 import { runDate } from "./format";
 import { FolderIcon } from "../icons";
 import { MeasureCallout } from "./Measure";
-import type { RunCard, Setting } from "./types";
 import { OriginTag } from "./ui";
+import type { SchemaRunCard as RunCard, SchemaSetting as Setting } from "../../schema";
 
 // A run at a glance, for someone who does not know how it was made: its settings in a strip, in
 // the order its records went through them, each with who set it; its units saved without their
@@ -49,7 +49,7 @@ export function RunSummary({ card }: { card: RunCard }) {
         <span className="viz-chip" data-tip={"Processing mode"}>
           {card.mode}
         </span>
-        <span className="viz-chip">{runDate(card.started_at)}</span>
+        {card.started_at && <span className="viz-chip">{runDate(card.started_at)}</span>}
       </div>
       {(card.unmeasured_count > 0 || card.unsaved.length > 0) && (
         <MeasureCallout>

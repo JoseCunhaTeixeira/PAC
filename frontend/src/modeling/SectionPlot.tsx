@@ -78,7 +78,7 @@ interface Props {
 
 export function SectionPlot(props: Props) {
   const { plot, spanM, depthM, regions, surfaceM, waterTableM, chosenCurve = null, receivers, shots, bar } = props;
-  const { svg, frame, width, height, view, trueScale, setTrueScale, sx, sz } = plot;
+  const { svg, frame, width, height, view, reset, isWhole, trueScale, setTrueScale, sx, sz } = plot;
   // The plot's colours, PAC's: its axes', and the symbols' ink and muted grey.
   const theme = useTheme();
   const { axis: axisColor } = canvasPalette(theme);
@@ -285,6 +285,12 @@ export function SectionPlot(props: Props) {
           {(exaggerated || trueScale) && (
             <button type="button" className="ghost" onClick={() => setTrueScale(!trueScale)}>
               {trueScale ? "Fill the view" : "Show at true scale"}
+            </button>
+          )}
+          {/* Zoomed or dragged: back to the whole section, as Processing's plots go back. */}
+          {!isWhole && (
+            <button type="button" className="ghost" onClick={reset}>
+              Reset zoom
             </button>
           )}
         </div>

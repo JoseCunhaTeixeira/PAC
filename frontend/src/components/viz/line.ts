@@ -1,6 +1,7 @@
 import { lineSpan } from "../lineDraw";
 import type { Range, View, ZoomLink } from "../useZoom";
-import type { RunCard } from "./types";
+import type { SchemaRunCard as RunCard } from "../../schema";
+import { samePosition } from "../numbers";
 
 // What the plots along the line share: their extent (every receiver, shot and window of the
 // line, a margin around), and the line plot and a record's traces one zoom along it, so that
@@ -35,5 +36,5 @@ export function alongLine(
 }
 
 function same(a: Range, b: Range): boolean {
-  return Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+  return samePosition(a[0], b[0]) && samePosition(a[1], b[1]);
 }

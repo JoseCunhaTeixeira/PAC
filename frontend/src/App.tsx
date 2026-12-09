@@ -11,15 +11,15 @@ import VisualizationPage from "./VisualizationPage";
 import ChatPage from "./ChatPage";
 import ModelingComputingPage from "./modeling/ComputingPage";
 import ModelingVisualizationPage from "./modeling/VisualizationPage";
-import AssistantSettingsPopup from "./AssistantSettings";
+import AgentSettingsPopup from "./AgentSettingsPopup";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { appOf, type AppName, pageToOpen } from "./components/apps";
 import { useStayPut } from "./components/stayPut";
 import { useStoredState } from "./components/stored";
 import { TipLayer } from "./components/TipLayer";
 import { runsAt, useRunning } from "./components/running";
-import { useAssistantNews } from "./components/assistantNews";
-import { SettingsPopupContext } from "./components/assistantSettings";
+import { useAgentNews } from "./components/agentNews";
+import { SettingsPopupContext } from "./components/agentSettings";
 import { applyTheme, getInitialTheme, ThemeContext, type Theme } from "./theme";
 import {
   ActiveIcon,
@@ -132,7 +132,7 @@ export default function App() {
   const running = useRunning();
   const onAgentPage = location.pathname === "/assistant";
   // Whether the assistant answered while its page was not open: its menu row says so.
-  const news = useAssistantNews(running.conversations, onAgentPage);
+  const news = useAgentNews(running.conversations, onAgentPage);
   // The assistant's settings popup, on its page only (opened there, or by itself while the
   // settings are incomplete), and its saves, for the chat to read them again.
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -268,7 +268,7 @@ export default function App() {
           </Routes>
           </ErrorBoundary>
         </main>
-        <AssistantSettingsPopup
+        <AgentSettingsPopup
           open={settingsOpen && onAgentPage}
           answering={running.assistant}
           onClose={() => setSettingsOpen(false)}

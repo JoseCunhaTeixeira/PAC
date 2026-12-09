@@ -9,7 +9,6 @@ import {
 } from "../icons";
 import { neighbours } from "./cells";
 import { MeasureCallout } from "./Measure";
-import type { Card, Cell, Overview, Sentence, StageKey } from "./types";
 import {
   Empty,
   ErrorBox,
@@ -21,6 +20,13 @@ import {
   Skeleton,
   StatusBadge,
 } from "./ui";
+import type {
+  SchemaCard as Card,
+  SchemaCell as Cell,
+  SchemaOverview as Overview,
+  SchemaSentence as Sentence,
+  SchemaStageKey as StageKey,
+} from "../../schema";
 
 // What every stage's panel is made of: its summary, and the selected unit's card, with its
 // neighbours a click away. A card's badges say its state; it shows the unit, then, folded, what

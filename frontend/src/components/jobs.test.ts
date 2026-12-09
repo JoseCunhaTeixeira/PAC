@@ -1,12 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { followJob } from "./jobs";
-import type { Job } from "./RunPanel";
+import { follow, followJob } from "./jobs";
+import type { SchemaJob as Job } from "../schema";
 
 const job = (state: Job["state"]): Job => ({
   id: "job_1",
   kind: "measuring",
   target: "line/run_1",
   state,
+  stopping: false,
   completed: 0,
   total: 0,
   elapsed_s: null,
@@ -68,4 +69,46 @@ it("keeps asking through a backend that does not answer, and stops when told", a
   await vi.advanceTimersByTimeAsync(3_000);
 
   expect(asked).toHaveBeenCalledTimes(3);
+});
+
+it("tells each answer while the job runs, its progress counted, then its end", async () => {
+  vi.useFakeTimers();
+  backend([job("queued"), { ...job("running"), completed: 1, total: 3 }, job("succeeded")]);
+  const told: string[] = [];
+
+  followJob(
+    "job_1",
+    1_000,
+    (one) => told.push(`ended ${one.state}`),
+    () => undefined,
+    (one) => told.push(`${one.state} ${one.completed}/${one.total}`),
+  );
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  expect(told).toEqual(["queued 0/0", "running 1/3", "ended succeeded"]);
+});
+
+it("follows anything the backend says has ended or not, as a conversation answering", async () => {
+  vi.useFakeTimers();
+  const answers = [{ busy: true }, { busy: true }, { busy: false }];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => new Response(JSON.stringify({ ...answers.shift(), url }))),
+  );
+  const asked: string[] = [];
+  let seen = 0;
+
+  follow<{ busy: boolean; url: string }>(
+    () => `/events?after=${seen}`,
+    1_000,
+    (answer) => {
+      asked.push(answer.url);
+      seen += 1;
+      return !answer.busy;
+    },
+    () => undefined,
+  );
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  expect(asked).toEqual(["/events?after=0", "/events?after=1", "/events?after=2"]);
 });

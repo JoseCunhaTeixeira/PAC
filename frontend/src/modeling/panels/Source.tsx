@@ -10,11 +10,14 @@ import { num } from "../../components/viz/format";
 import { LinePlot } from "../../components/viz/LinePlot";
 import { useTheme } from "../../theme";
 import { api, refusalsOf, refusedAt, type Refusal, said } from "../api";
-import { WAVELETS } from "../edit";
-import type { Source, Wavelet, WaveletKind, WaveletPlot } from "../model";
+import type { WaveletKind } from "../model";
 import { Group } from "./Group";
-
-type FileWavelet = Extract<Wavelet, { kind: "file" }>;
+import type {
+  SchemaAnyWavelet as Wavelet,
+  SchemaFileWavelet as FileWavelet,
+  SchemaShotSource as Source,
+} from "../../schema";
+import type { WaveletPlot } from "../../arrays";
 
 // The wavelet's plots: as tall, its amplitude a little past its peak.
 const PLOT_HEIGHT_PX = 170;
@@ -25,12 +28,12 @@ const ABOVE_ZERO: Bounds = { gt: 0 };
 
 /** Each kind's name, and its parameters: each one's field, label, unit (none: a number), meaning
  * and bounds (none: above 0); a file's are its samples. */
-const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, string?, string?, Bounds?][] } } = {
+const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, string | undefined, string, Bounds?][] } } = {
   band: {
     name: "A band, from its onset",
     parameters: [
-      ["min_frequency_hz", "From", "Hz"],
-      ["max_frequency_hz", "To", "Hz"],
+      ["min_frequency_hz", "From", "Hz", "Where its flat band begins"],
+      ["max_frequency_hz", "To", "Hz", "Where its flat band ends"],
     ],
   },
   ricker: { name: "Ricker", parameters: [["peak_frequency_hz", "Peak at", "Hz", "Where its spectrum peaks"]] },
@@ -43,18 +46,18 @@ const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, 
         "Hz",
         "Its spectrum is a trapezoid: it rises from this frequency, is flat between the next two and is gone at the last",
       ],
-      ["rise_end_frequency_hz", "Flat from", "Hz"],
-      ["fall_start_frequency_hz", "Flat to", "Hz"],
-      ["fall_end_frequency_hz", "Gone at", "Hz"],
+      ["rise_end_frequency_hz", "Flat from", "Hz", "Where its spectrum reaches its full level"],
+      ["fall_start_frequency_hz", "Flat to", "Hz", "Where its spectrum begins to fall"],
+      ["fall_end_frequency_hz", "Gone at", "Hz", "Where its spectrum is gone"],
       ["pulse_duration_s", "Length", "s", "The pulse kept about its peak, tapered to its ends"],
     ],
   },
   klauder: {
     name: "Klauder, a sweep's correlation",
     parameters: [
-      ["start_frequency_hz", "Sweep from", "Hz"],
-      ["end_frequency_hz", "Sweep to", "Hz"],
-      ["sweep_duration_s", "Sweep length", "s"],
+      ["start_frequency_hz", "Sweep from", "Hz", "The sweep's first frequency"],
+      ["end_frequency_hz", "Sweep to", "Hz", "The sweep's last frequency"],
+      ["sweep_duration_s", "Sweep length", "s", "How long the sweep lasts"],
       ["taper_duration_s", "Taper", "s", "Each end of the sweep tapered over this long", { min: 0 }],
       ["pulse_duration_s", "Length", "s", "The correlation kept about its peak, tapered to its ends"],
     ],
@@ -62,7 +65,7 @@ const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, 
   sinusoid: {
     name: "Sinusoid",
     parameters: [
-      ["frequency_hz", "Frequency", "Hz"],
+      ["frequency_hz", "Frequency", "Hz", "The sinusoid's frequency"],
       ["cycle_count", "Cycles", undefined, "Its periods, under a Hann window as long: its middle its time zero"],
     ],
   },
@@ -89,14 +92,33 @@ export function SourceGroup({
   // The name of the file given, which the line's file was kept from (held here: the part's fields
   // are made anew as its plots come and go).
   const [given, setGiven] = useState<string | null>(null);
+  // Each kind as it begins when chosen, the server's (sigpipe's defaults).
+  const [begun, setBegun] = useState<readonly Wavelet[]>([]);
+  useEffect(() => {
+    api.wavelets().then(setBegun, () => setBegun([]));
+  }, []);
   const kind = fileChosen ? "file" : wavelet.kind;
   const choose = (chosen: WaveletKind) => {
     setFileChosen(chosen === "file" && wavelet.kind !== "file");
-    if (chosen !== "file") onChange({ ...source, wavelet: WAVELETS[chosen] });
+    if (chosen === "file") return;
+    const take = (kinds: readonly Wavelet[]) => {
+      const chosenWavelet = kinds.find((one) => one.kind === chosen);
+      if (chosenWavelet) onChange({ ...source, wavelet: chosenWavelet });
+    };
+    // Chosen before the kinds came: taken once they do.
+    if (begun.length > 0) take(begun);
+    else
+      api.wavelets().then(
+        (kinds) => {
+          setBegun(kinds);
+          take(kinds);
+        },
+        () => undefined,
+      );
   };
   return (
     <Group title="Source" plots={!fileChosen}>
-      <SelectField label="Function" value={kind} onChange={(chosen) => choose(chosen as WaveletKind)}>
+      <SelectField label="Function" title="The shot's wavelet: its force against time, by a formula or from a file" value={kind} onChange={(chosen) => choose(chosen as WaveletKind)}>
         {Object.entries(KINDS).map(([kind, { name }]) => (
           <option key={kind} value={kind}>
             {name}

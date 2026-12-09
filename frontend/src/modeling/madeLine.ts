@@ -2,42 +2,22 @@
 // line's own files (data/modeling/<drawing>/records/, never the drawing as edited since), and a
 // shot's waves watched, a frame at a time; what the page shows of them.
 
-import { cividis } from "../components/colormaps";
-import {
-  type CompressionalVelocityPicture,
-  type DensityPicture,
-  type GridPicture,
-  type Point,
-  type Shapes,
-  SOIL_NAMES,
-  type SoilType,
-  type ShearVelocityPicture,
-} from "./model";
+import { COLOR_MAPS } from "../components/colormaps";
 import type { Bar } from "./SectionPlot";
+import type {
+  SchemaCompressionalVelocityPicture as CompressionalVelocityPicture,
+  SchemaDensityPicture as DensityPicture,
+  SchemaShearVelocityPicture as ShearVelocityPicture,
+} from "../schema";
+import type { LineModel } from "../arrays";
 
-/** A made line's model (PAC's LineModel): its drawing (`shapes`); each region's soil as sigpipe
- * names it (`soil_names`, in the regions' order; null: a region of no soil) and their legend
- * (`soil_colors`: each soil's colour as sigpipe's figures draw it, in the legend's order); each
- * region's curve as sampled (`curves_m`, in the regions' order), its surface and water table as
- * drawn (null: none); the grid it paints, a picture a property (no densities where it holds
- * none); its receivers' and shots' positions (m along the line) and depths (m below the surface
- * where each stands); and the record each shot made (its file's name, in the shots' order). */
-export interface LineModel {
-  shapes: Shapes;
-  soil_names: (string | null)[];
-  soil_colors: Record<string, string>;
-  curves_m: Point[][];
-  surface_curve_m: Point[] | null;
-  water_table_curve_m: Point[] | null;
-  shear_velocity_picture: ShearVelocityPicture;
-  compressional_velocity_picture: CompressionalVelocityPicture;
-  density_picture: DensityPicture | null;
-  receiver_positions_m: number[];
-  receiver_depths_m: number[];
-  shot_positions_m: number[];
-  shot_depths_m: number[];
-  shot_records: string[];
-}
+/** One of the painted grid's properties as a picture (views'): a PNG of grey levels, a pixel a
+ * cell, the surface on top, from `start_m` to `end_m` along the line and `depth_m` down, grey
+ * from the property's least (black) to its greatest (white), transparent where a cell holds
+ * none. */
+export type GridPicture = ShearVelocityPicture | CompressionalVelocityPicture | DensityPicture;
+/** A colour map: a colour for each place from 0 to 1. */
+type ColorMap = (fraction: number) => [number, number, number];
 
 /** What the model's view shows: a property of its grid, or a soil drawing's soils. */
 export type Shown = "shear_velocity" | "compressional_velocity" | "density" | "soils";
@@ -53,49 +33,31 @@ export function offered(model: LineModel): { value: Shown; label: string }[] {
   ];
 }
 
-/** `shown`'s picture and its colour bar (cividis, as the Computing page paints Vs; none where no
- * cell holds the property); null for the soils, or densities the grid does not hold. */
-export function pictured(model: LineModel, shown: Shown): { picture: GridPicture; bar: Bar | null } | null {
-  const bar = (low: number | null, high: number | null, label: string): Bar | null =>
-    low !== null && high !== null ? { low, high, label, color: cividis } : null;
+/** `shown`'s picture, its colour map (its quantity's, COLOR_MAPS) and its colour bar (none where
+ * no cell holds the property); null for the soils, or densities the grid does not hold. */
+export function pictured(
+  model: LineModel,
+  shown: Shown,
+): { picture: GridPicture; color: ColorMap; bar: Bar | null } | null {
+  const shownAs = (picture: GridPicture, color: ColorMap, low: number | null, high: number | null, label: string) => ({
+    picture,
+    color,
+    bar: low !== null && high !== null ? { low, high, label, color } : null,
+  });
   if (shown === "shear_velocity") {
     const picture = model.shear_velocity_picture;
-    return { picture, bar: bar(picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s, "Vs (m/s)") };
+    return shownAs(picture, COLOR_MAPS.shear_velocity, picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s, "Vs (m/s)");
   }
   if (shown === "compressional_velocity") {
     const picture = model.compressional_velocity_picture;
-    return {
+    return shownAs(
       picture,
-      bar: bar(picture.min_compressional_velocity_m_per_s, picture.max_compressional_velocity_m_per_s, "Vp (m/s)"),
-    };
+      COLOR_MAPS.compressional_velocity,
+      picture.min_compressional_velocity_m_per_s,
+      picture.max_compressional_velocity_m_per_s,
+      "Vp (m/s)",
+    );
   }
   const picture = shown === "density" ? model.density_picture : null;
-  return picture && { picture, bar: bar(picture.min_density_kg_per_m3, picture.max_density_kg_per_m3, "Density (kg/m³)") };
-}
-
-/** The soil sigpipe names `name` as the page says it: a type by the Computing page's name, a soil
- * of its own properties by sigpipe's sentence. */
-export function soilLabel(name: string): string {
-  return SOIL_NAMES[name as SoilType] ?? name.charAt(0).toUpperCase() + name.slice(1);
-}
-
-/** A shot's waves watched, without their frames (PAC's WavefieldAxes): their grid's columns
- * (`positions_m`, m along the line, increasing) and rows (`elevations_m`, m, from the top down:
- * the section's top at 0), and each frame's time in the shot's record (`times_s`, s),
- * `frame_count` of them. */
-export interface WavefieldAxes {
-  positions_m: number[];
-  elevations_m: number[];
-  times_s: number[];
-  frame_count: number;
-}
-
-/** One frame of a shot's waves (PAC's WavefieldFrame): its time in the shot's record (s), and
- * the ground's motion on the view's grid, a row a list, scaled as the view is (1 its clip level,
- * its louder points beyond), null above the surface; vertical downward positive, horizontal
- * toward the line's increasing positions. */
-export interface WavefieldFrame {
-  time_s: number;
-  vertical_amplitudes: (number | null)[][];
-  horizontal_amplitudes: (number | null)[][];
+  return picture && shownAs(picture, COLOR_MAPS.density, picture.min_density_kg_per_m3, picture.max_density_kg_per_m3, "Density (kg/m³)");
 }

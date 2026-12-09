@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { API, type Muting, type Profile } from "../api";
+import { API, type Muting, messageOf, fetchJson } from "../api";
 import { BoxTools, PlotBox } from "./kit";
 import type { Range } from "./useZoom";
-import { LineGather, type GatherData, type MuteOverlay } from "./viz/LineGather";
+import { LineGather, type MuteOverlay } from "./viz/LineGather";
+import type {
+  SchemaProfile as Profile,
+  SchemaRecordGather as RecordGather,
+} from "../schema";
 
 // The muting's preview on a computing page: a record drawn as Visualization draws one (each
 // trace at its receiver along the line, the shot a star above it), what the muting and the
@@ -30,7 +34,7 @@ export function MuteGather({
   const files = useMemo(() => acquisition.records.map((record) => record.name), [acquisition]);
   const [internalFile, setInternalFile] = useState(files[0] ?? "");
   const file = fileProp ?? internalFile;
-  const [data, setData] = useState<GatherData | null>(null);
+  const [data, setData] = useState<RecordGather | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The zoom along the line, back to the whole record with another shot.
   const [zoomed, setZoomed] = useState<{ file: string; x: Range | null }>({ file, x: null });
@@ -46,16 +50,10 @@ export function MuteGather({
   useEffect(() => {
     if (!file) return;
     Promise.resolve().then(() => setError(null));
-    fetch(`${API}/gather/${encodeURIComponent(profile)}/${encodeURIComponent(file)}?norm=${norm}`)
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw new Error(body?.detail ?? `HTTP ${res.status}`);
-        }
-        return res.json();
-      })
-      .then((gather: GatherData) => setData(gather))
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+    fetchJson<RecordGather>(`${API}/profiles/${encodeURIComponent(profile)}/records/${encodeURIComponent(file)}/gather?norm=${norm}`).then(
+      setData,
+      (err: unknown) => setError(messageOf(err)),
+    );
   }, [file, profile, norm]);
 
   const record = acquisition.records.find((one) => one.name === file);

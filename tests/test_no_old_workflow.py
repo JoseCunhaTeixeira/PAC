@@ -112,7 +112,7 @@ def test_a_run_the_old_agent_made_opens() -> None:
         "profile": "shots",
         "processing": processing("active", receiver_count=6, receiver_step=3),
     }
-    job = _wait(client.post("/run", json=request).json())
+    job = _wait(client.post("/jobs/processing", json=request).json())
     assert job["state"] == "succeeded"
     folder: str = job["run"]
     run_folder = PROCESSING_DIR / folder
@@ -133,22 +133,22 @@ def test_a_run_the_old_agent_made_opens() -> None:
     (study / "journal.jsonl").write_text('{"kind": "decision", "text": "kept"}\n', encoding="utf-8")
     manifest = json.loads((run_folder / "run.json").read_text(encoding="utf-8"))
     record = manifest["records"][0]["name"]
-    xmid_m = client.get(f"/quality/dispersion/overview/{folder}").json()["cells"][0]["x_m"]
+    xmid_m = client.get(f"/visualization/{folder}/dispersion/overview").json()["cells"][0]["x_m"]
 
     answers = {
         path: client.get(path)
         for path in (
-            "/quality/runs",
-            f"/quality/run/{folder}",
-            f"/quality/sources/{folder}/{xmid_m}",
-            f"/quality/records/overview/{folder}",
-            f"/quality/records/card/{folder}/{record}",
-            f"/quality/dispersion/overview/{folder}",
-            f"/quality/dispersion/card/{folder}/{xmid_m}",
-            f"/quality/inversion/overview/{folder}",
-            f"/quality/inversion/card/{folder}/{xmid_m}",
-            f"/quality/petro/overview/{folder}",
-            f"/quality/petro/card/{folder}/{xmid_m}",
+            "/runs",
+            f"/runs/{folder}",
+            f"/visualization/{folder}/sources/{xmid_m}",
+            f"/visualization/{folder}/records/overview",
+            f"/visualization/{folder}/records/{record}/card",
+            f"/visualization/{folder}/dispersion/overview",
+            f"/visualization/{folder}/dispersion/{xmid_m}/card",
+            f"/visualization/{folder}/inversion/overview",
+            f"/visualization/{folder}/inversion/{xmid_m}/card",
+            f"/visualization/{folder}/petro/overview",
+            f"/visualization/{folder}/petro/{xmid_m}/card",
         )
     }
 

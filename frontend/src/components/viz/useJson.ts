@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fetchJson, Refused, messageOf } from "../../api";
 
 interface Loaded<T> {
   url: string;
@@ -20,26 +21,22 @@ export function useJson<T>(url: string | null, version: unknown = 0) {
   useEffect(() => {
     if (!url) return;
     let cancelled = false;
-    fetch(url)
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => null);
-          throw Object.assign(new Error(body?.detail ?? `HTTP ${res.status}`), {
-            status: res.status,
-            needsMeasuring: body?.needs_measuring === true,
-          });
-        }
-        return res.json() as Promise<T>;
-      })
-      .then((data) => {
+    fetchJson<T>(url).then(
+      (data) => {
         if (!cancelled) setLoaded({ url, data, error: null, status: null, needsMeasuring: false });
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          const { status = null, needsMeasuring = false } = err as { status?: number; needsMeasuring?: boolean };
-          setLoaded({ url, data: null, error: err instanceof Error ? err.message : String(err), status, needsMeasuring });
-        }
-      });
+      },
+      (err: unknown) => {
+        if (cancelled) return;
+        const refused = err instanceof Refused ? err : null;
+        setLoaded({
+          url,
+          data: null,
+          error: messageOf(err),
+          status: refused?.status ?? null,
+          needsMeasuring: refused?.needsMeasuring ?? false,
+        });
+      },
+    );
     return () => {
       cancelled = true;
     };

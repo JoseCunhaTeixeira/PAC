@@ -1,24 +1,26 @@
 // The drawing's edits, each a new drawing (the one given is never changed), and their history.
 
-import type { Machine } from "../api";
+import { receiverSpacingM } from "../components/records";
+import { samePosition } from "../components/numbers";
 import {
-  type Curve,
   type CurveName,
-  type Drawing,
   type Kind,
-  type LineFile,
-  type Material,
-  type ParFileEntry,
   type Point,
-  type Region,
-  type Shapes,
-  type Specfem2D,
-  type Wavelet,
-  type WaveletKind,
   baseDepthM,
   receiverDepthsM,
   receiverPositionsM,
 } from "./model";
+import type {
+  SchemaAnyRegion as Region,
+  SchemaSectionCurve as SectionCurve,
+  SchemaDrawing as Drawing,
+  SchemaLineDescription as LineFile,
+  SchemaMachine as Machine,
+  SchemaMaterial as Material,
+  SchemaParFileEntry as ParFileEntry,
+  SchemaShapes as Shapes,
+  SchemaSpecfem2D as Specfem2D,
+} from "../schema";
 
 // Two neighbours along the line are kept this far apart at least (m): a layer's points and the
 // receivers go strictly along it.
@@ -39,36 +41,8 @@ const ANOMALY: Material = {
   density_kg_per_m3: 1_700,
 };
 const SOIL: Material = { kind: "soil", soil: "sand", coordination_number: 9, non_slipping_fraction: 0.3 };
-/** Each kind of wavelet as it begins when chosen: sigpipe's defaults (a file's is the file given). */
-export const WAVELETS: { [K in Exclude<WaveletKind, "file">]: Extract<Wavelet, { kind: K }> } = {
-  band: { kind: "band", min_frequency_hz: 4, max_frequency_hz: 80 },
-  ricker: { kind: "ricker", peak_frequency_hz: 30 },
-  sinusoid: { kind: "sinusoid", frequency_hz: 30, cycle_count: 3 },
-  ormsby: {
-    kind: "ormsby",
-    rise_start_frequency_hz: 4,
-    rise_end_frequency_hz: 8,
-    fall_start_frequency_hz: 60,
-    fall_end_frequency_hz: 80,
-    pulse_duration_s: 0.4,
-  },
-  klauder: {
-    kind: "klauder",
-    start_frequency_hz: 4,
-    end_frequency_hz: 80,
-    sweep_duration_s: 8,
-    taper_duration_s: 0.25,
-    pulse_duration_s: 0.4,
-  },
-};
-
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 const distanceM = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const median = (values: number[]) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
 
 function withRegion(drawing: Drawing, index: number, region: Region): Drawing {
   const regions = drawing.shapes.regions.map((given, i) => (i === index ? region : given));
@@ -93,7 +67,7 @@ const lengthKept = (valueM: number, shapes: Shapes) => on(valueM, Math.min(...sh
 /** `pointM` among `pointsM` (a base's or a curve's, x increasing) in order of x, in place of a
  * point at its x. */
 function inserted(pointsM: Point[], pointM: Point): Point[] {
-  const found = pointsM.filter(([xM]) => xM !== pointM[0]);
+  const found = pointsM.filter(([xM]) => !samePosition(xM, pointM[0]));
   const after = found.findIndex(([xM]) => xM > pointM[0]);
   found.splice(after === -1 ? found.length : after, 0, pointM);
   return found;
@@ -155,20 +129,20 @@ export function removePoint(drawing: Drawing, index: number, point: number): Dra
 }
 
 /** The drawing with its curve `name` (the surface or the water table) `curve`: null, none. */
-export function setCurve(drawing: Drawing, name: CurveName, curve: Curve | null): Drawing {
+export function setCurve(drawing: Drawing, name: CurveName, curve: SectionCurve | null): Drawing {
   return { ...drawing, shapes: { ...drawing.shapes, [name]: curve } };
 }
 
 /** The curve `name` with `changes` (its smoothness or points); where the drawing has none, as it is. */
-export function editCurve(drawing: Drawing, name: CurveName, changes: Partial<Curve>): Drawing {
+export function editCurve(drawing: Drawing, name: CurveName, changes: Partial<SectionCurve>): Drawing {
   const curve = drawing.shapes[name];
-  return curve === null ? drawing : setCurve(drawing, name, { ...curve, ...changes });
+  return curve == null ? drawing : setCurve(drawing, name, { ...curve, ...changes });
 }
 
 /** `pointM` added to the curve `name`, in order of x (in place of a point at its x). */
 export function addCurvePoint(drawing: Drawing, name: CurveName, pointM: Point): Drawing {
   const curve = drawing.shapes[name];
-  if (curve === null) return drawing;
+  if (curve == null) return drawing;
   return editCurve(drawing, name, { points_m: inserted(curve.points_m, [pointM[0], Math.max(pointM[1], 0)]) });
 }
 
@@ -176,7 +150,7 @@ export function addCurvePoint(drawing: Drawing, name: CurveName, pointM: Point):
  * higher than the section's top. */
 export function moveCurvePoint(drawing: Drawing, name: CurveName, point: number, toM: Point): Drawing {
   const curve = drawing.shapes[name];
-  if (curve === null) return drawing;
+  if (curve == null) return drawing;
   const pointsM = [...curve.points_m];
   pointsM[point] = between(pointsM, point, toM);
   return editCurve(drawing, name, { points_m: pointsM });
@@ -185,7 +159,7 @@ export function moveCurvePoint(drawing: Drawing, name: CurveName, point: number,
 /** Point `point` of the curve `name` removed: a curve keeps one point. */
 export function removeCurvePoint(drawing: Drawing, name: CurveName, point: number): Drawing {
   const curve = drawing.shapes[name];
-  if (curve === null || curve.points_m.length <= 1) return drawing;
+  if (curve == null || curve.points_m.length <= 1) return drawing;
   return editCurve(drawing, name, { points_m: curve.points_m.filter((_, i) => i !== point) });
 }
 
@@ -245,7 +219,7 @@ export function newRegion(kind: Kind, pointsM: Point[], shapes: Shapes, smooth =
 
 /** A new curve (the surface, the water table) through the points drawn (`pointsM`: x and depth,
  * m), in order of x. */
-export function newCurve(pointsM: Point[], shapes: Shapes, smooth = false): Curve {
+export function newCurve(pointsM: Point[], shapes: Shapes, smooth = false): SectionCurve {
   return { points_m: alongTheLine(pointsM, shapes), smooth };
 }
 
@@ -378,21 +352,25 @@ export function parValue(text: string): ParFileEntry[1] {
 export const parText = (value: ParFileEntry[1]): string => String(value);
 
 /** The depths (m) as the line holds them: none where all stand on the surface. */
-const held = (depthsM: number[]) => (depthsM.every((depthM) => depthM === 0) ? null : depthsM);
+const held = (depthsM: number[]) => (depthsM.every((depthM) => samePosition(depthM, 0)) ? null : depthsM);
 /** Where `xM` goes among `positionsM` (in order): after those at its x. */
 const placeOf = (positionsM: number[], xM: number) => positionsM.filter((placedM) => placedM <= xM).length;
 
 function withReceivers(drawing: Drawing, positionsM: number[], depthsM: number[]): Drawing {
-  const gapsM = positionsM.slice(1).map((xM, i) => xM - positionsM[i]);
   return editLine(drawing, {
-    receivers: { positions_m: positionsM, count: positionsM.length, spacing_m: median(gapsM), depths_m: held(depthsM) },
+    receivers: {
+      positions_m: positionsM,
+      count: positionsM.length,
+      spacing_m: receiverSpacingM(positionsM),
+      depths_m: held(depthsM),
+    },
   });
 }
 
 /** `count` receivers in a row from `firstM` (m) at `spacingM` (m), on the surface: the line's own
  * row from 0. */
 export function placeRow(drawing: Drawing, firstM: number, spacingM: number, count: number): Drawing {
-  if (firstM === 0)
+  if (samePosition(firstM, 0))
     return editLine(drawing, { receivers: { positions_m: null, count, spacing_m: spacingM, depths_m: null } });
   return withReceivers(
     drawing,
@@ -405,7 +383,7 @@ export function placeRow(drawing: Drawing, firstM: number, spacingM: number, cou
 export function addReceiver(drawing: Drawing, xM: number): Drawing {
   const { receivers } = drawing.line;
   const positionsM = receiverPositionsM(receivers);
-  if (positionsM.includes(xM)) return drawing;
+  if (positionsM.some((placedM) => samePosition(placedM, xM))) return drawing;
   const place = placeOf(positionsM, xM);
   return withReceivers(drawing, positionsM.toSpliced(place, 0, xM), receiverDepthsM(receivers).toSpliced(place, 0, 0));
 }
@@ -419,7 +397,7 @@ export function moveReceiver(drawing: Drawing, index: number, xM: number, depthM
   const highM = index < positionsM.length - 1 ? positionsM[index + 1] - GAP_M : Infinity;
   const toM = clamp(xM, lowM, highM);
   const depthsM = receiverDepthsM(receivers).with(index, depthM);
-  return toM === positionsM[index]
+  return samePosition(toM, positionsM[index])
     ? editLine(drawing, { receivers: { ...receivers, depths_m: held(depthsM) } })
     : withReceivers(drawing, positionsM.with(index, toM), depthsM);
 }
@@ -463,7 +441,7 @@ export function moveShot(
     index > 0 ? shotPositionsM[index - 1] : -Infinity,
     index < shotPositionsM.length - 1 ? shotPositionsM[index + 1] : Infinity,
   );
-  if (toM === shotPositionsM[index] && depthM === shotDepthsM[index]) return drawing;
+  if (samePosition(toM, shotPositionsM[index]) && samePosition(depthM, shotDepthsM[index])) return drawing;
   return withShots(drawing, shotPositionsM.with(index, toM), shotDepthsM.with(index, depthM));
 }
 

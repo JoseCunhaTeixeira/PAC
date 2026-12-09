@@ -1,13 +1,42 @@
-"""What PAC's jobs on a run check before they are submitted, every route alike: a mistake said at
-once (404, 409 or 422), not by a job that fails, nor by files written where there is no run."""
+"""What PAC's jobs check before they are submitted, every route alike: a mistake said at once (404,
+409 or 422), not by a job that fails, nor by files written where there is none: a profile's
+processing (check_processing), a run and its windows (check_run), a drawing and the files it
+names (drawing_folder, edited_folder), a made line and its shot (made_line, shot_of)."""
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from fastapi import HTTPException
 
-from pac.io.paths import XMID_MARGIN_M
+from pac.api.answers import answered
+from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, shot_index
+from pac.io.paths import MODELING_DIR, XMID_MARGIN_M
+from pac.io.profiles import load_profile
 from pac.io.quality.files import run_manifest
 from pac.io.silex_models import model_folder
+from pac.models.modeling import Drawing
+from pac.models.processing import ProcessingRequest
+from sigpipe.applications.line.modeling import (
+    DESCRIPTION_FILE,
+    DrawnLine,
+    LineDescription,
+    read_line_files,
+)
+from sigpipe.applications.line.processing import LineError, check_line
+from sigpipe.io.profile_folder import ProfileError
+from sigpipe.objects.forward.wavelet import FileWavelet
+from sigpipe.objects.grounds.drawing import DrawingFile
+from sigpipe.objects.grounds.ground import GridFile, SectionFile
+from sigpipe.objects.model import Model
+
+
+def check_processing(request: ProcessingRequest) -> None:
+    """The request's processing checked against its profile: a 422 with every problem, one per
+    line, before any work."""
+    try:
+        check_line(request.processing, load_profile(request.profile)[1])
+    except (ProfileError, LineError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def check_run(
@@ -17,10 +46,7 @@ def check_run(
     pac.api.main), with a window at each of `positions_m` (a 422 naming those it has not) and,
     where one is named, the Silex model `model_name` among PAC's (a 422 naming those there
     are)."""
-    try:
-        manifest = run_manifest(folder)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    manifest = answered(lambda: run_manifest(folder))
     if missing := [
         xmid_m
         for xmid_m in positions_m
@@ -31,7 +57,62 @@ def check_run(
             detail=f"Run {folder} has no window at {', '.join(f'{x:g}' for x in missing)} m.",
         )
     if model_name is not None:
-        try:
-            model_folder(model_name)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        answered(lambda: model_folder(model_name), refused_status=422)
+
+
+def drawing_folder(drawing: str) -> Path:
+    """The folder of drawing `drawing`; 404 where MODELING_DIR holds no such drawing."""
+    folder = MODELING_DIR / drawing
+    if not (folder / DRAWING_FILE).is_file():
+        raise HTTPException(status_code=404, detail=f"No drawing {drawing!r}")
+    return folder
+
+
+def edited_folder(drawing: str, edited: Drawing) -> Path:
+    """The folder of drawing `drawing` (drawing_folder), `edited` (the page's drawing) naming
+    files inside MODELING_DIR alone (inside)."""
+    folder = drawing_folder(drawing)
+    inside(folder, edited.shapes.background, edited.line.ground, edited.line.source.wavelet)
+    return folder
+
+
+def inside(folder: Path, *named: Model | None) -> None:
+    """422 where one of `named` (what a request gives: a drawing's background, a line's ground,
+    a wavelet) names a file (a ground's, a drawing's or a wavelet's) whose path, read in `folder`
+    where it is relative, lies outside MODELING_DIR: the page reads and writes the modeling
+    folder's files alone, as it reaches PAC over the network."""
+    for file in named:
+        if isinstance(file, GridFile | SectionFile | DrawingFile | FileWavelet) and not (
+            within_modeling_folder(folder / file.path)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=f"{file.path}: a drawing names files of the modeling folder alone",
+            )
+
+
+def within_modeling_folder(path: Path) -> bool:
+    """Whether `path` lies inside MODELING_DIR, its links followed."""
+    return path.resolve().is_relative_to(MODELING_DIR.resolve())
+
+
+def made_line_folder(drawing: str) -> Path:
+    """The records' folder of the line made in drawing `drawing`'s folder; 404 where the drawing
+    made none (its RECORDS_FOLDER holds no DESCRIPTION_FILE: write_line writes one)."""
+    folder = MODELING_DIR / drawing / RECORDS_FOLDER
+    if not (folder / DESCRIPTION_FILE).is_file():
+        raise HTTPException(status_code=404, detail=f"No line made of drawing {drawing!r}")
+    return folder
+
+
+def made_line(drawing: str) -> tuple[LineDescription, DrawnLine]:
+    """The description and what the line drew of the line made in drawing `drawing`'s folder
+    (made_line_folder; sigpipe's read_line_files, its errors 422)."""
+    folder = made_line_folder(drawing)
+    return answered(lambda: read_line_files(folder), refused_status=422)
+
+
+def shot_of(drawn: DrawnLine, record: str) -> int:
+    """The index of the shot whose record is `record` (its file's name) among those the line
+    drew; 404 where it drew none."""
+    return answered(lambda: shot_index(drawn, record))

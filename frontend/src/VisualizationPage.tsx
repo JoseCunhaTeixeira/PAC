@@ -13,25 +13,25 @@ import { RECORDS_ONLY, RunPicker } from "./components/viz/RunPicker";
 import { RunSummary } from "./components/viz/RunSummary";
 import { StageHead } from "./components/viz/panel";
 import { Steady } from "./components/viz/Steady";
-import type {
-  Overview,
-  PartState,
-  ProfileRuns,
-  RecordCard,
-  RunCard,
-  StageKey,
-  Status,
-  Use,
-  WindowSources,
-} from "./components/viz/types";
 import { Empty, ErrorBox, Skeleton } from "./components/viz/ui";
 import { useJson } from "./components/viz/useJson";
 import { EyeIcon } from "./components/icons";
-import { Page } from "./components/kit";
+import { Page, Tabs } from "./components/kit";
 import { lineExtent } from "./components/viz/line";
 import { vizPalette } from "./components/viz/palette";
 import { useTheme } from "./theme";
 import type { Range } from "./components/useZoom";
+import type {
+  SchemaOverview as Overview,
+  SchemaPartState as PartState,
+  SchemaProfileRuns as ProfileRuns,
+  SchemaRecordCard as RecordCard,
+  SchemaRunCard as RunCard,
+  SchemaStageKey as StageKey,
+  SchemaStatus as Status,
+  SchemaUse as Use,
+  SchemaWindowSources as WindowSources,
+} from "./schema";
 
 // Visualization: one run at a time. Its card (its windows' length and step, the shots they
 // stack, every setting and who set it), its line from above, and its stages as tabs: the
@@ -135,7 +135,7 @@ function LineLegend({
 export default function VisualizationPage() {
   // Opened from the menu (no address of its own): where it was, for this tab; kept as it goes.
   const [params, update] = useAddress(VIEW_KEY);
-  const runs = useJson<ProfileRuns[]>(`${API}/quality/runs`);
+  const runs = useJson<ProfileRuns[]>(`${API}/runs`);
   const profiles = runs.data ?? [];
   const newest = newestRun(profiles);
   const folder = params.get("run") ?? newest?.folder ?? RECORDS_ONLY;
@@ -152,7 +152,7 @@ export default function VisualizationPage() {
   const [measured, setMeasured] = useState(0);
   const onMeasured = useCallback(() => setMeasured((count) => count + 1), []);
   const card = useJson<RunCard>(
-    folder ? `${API}/quality/run/${at(folder)}` : null,
+    folder ? `${API}/runs/${at(folder)}` : null,
     measured,
   );
   const run = card.data;
@@ -168,7 +168,7 @@ export default function VisualizationPage() {
       ? tabParam
       : furthest;
   const overview = useJson<Overview>(
-    run ? `${API}/quality/${tab}/overview/${at(folder)}` : null,
+    run ? `${API}/visualization/${at(folder)}/${tab}/overview` : null,
     measured,
   );
   const cells = useMemo(() => overview.data?.cells ?? [], [overview.data]);
@@ -187,11 +187,11 @@ export default function VisualizationPage() {
   // The selected window's shots and the selected record's card; while the next loads, the
   // last one's, so that the page does not move.
   const sources = useJson<WindowSources>(
-    xmidM !== null && !records ? `${API}/quality/sources/${at(folder)}/${xmidM}` : null,
+    xmidM !== null && !records ? `${API}/visualization/${at(folder)}/sources/${xmidM}` : null,
   ).shown;
   const recordCard = useJson<RecordCard>(
     records && recordKey
-      ? `${API}/quality/records/card/${at(folder)}/${encodeURIComponent(recordKey)}`
+      ? `${API}/visualization/${at(folder)}/records/${encodeURIComponent(recordKey)}/card`
       : null,
     measured,
   );
@@ -334,30 +334,32 @@ export default function VisualizationPage() {
             {/* The stages' tabs, the line, and the stage along it in a line, in one card; while
                 another stage's loads, the last one's, dimmed. */}
             <section className={`viz-card viz-stage${overview.loading ? " viz-stale" : ""}`}>
-              <nav className="viz-tabs" aria-label="Stages">
-                {TABS.filter((one) =>
-                  stages.some((stage) => stage.key === one.key),
-                ).map((one) => {
+              <Tabs
+                label="Stages"
+                className="viz-tabs"
+                tabClassName="viz-tab"
+                value={tab}
+                tabs={TABS.flatMap((one) => {
                   const stage = stages.find((item) => item.key === one.key);
-                  return (
-                    <button
-                      key={one.key}
-                      type="button"
-                      className={`viz-tab${tab === one.key ? " active" : ""}`}
-                      onClick={() => update({ tab: one.key })}
-                    >
-                      {one.label}
-                      {stage && (
-                        <small
-                          data-tip={`${stage.done} of ${stage.total} ${one.key === "records" ? "records used" : "windows with a result"}`}
-                        >
-                          {stage.done}/{stage.total}
-                        </small>
-                      )}
-                    </button>
-                  );
+                  return stage
+                    ? [
+                        {
+                          value: one.key,
+                          label: (
+                            <>
+                              {one.label}
+                              <small>
+                                {stage.done}/{stage.total}
+                              </small>
+                            </>
+                          ),
+                          title: `${stage.done} of ${stage.total} ${one.key === "records" ? "records used" : "windows with a result"}`,
+                        },
+                      ]
+                    : [];
                 })}
-              </nav>
+                onChange={(next) => update({ tab: next })}
+              />
               {(run.windows.length > 0 ||
                 Object.keys(run.source_positions_m).length > 0) && (
                 <>

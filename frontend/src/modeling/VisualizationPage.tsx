@@ -6,10 +6,10 @@
 
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, type ListedProfile } from "../api";
+import { API } from "../api";
 import { useAddress } from "../components/address";
 import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, WavesIcon } from "../components/icons";
-import { Page, SelectField } from "../components/kit";
+import { Page, SelectField, Tabs } from "../components/kit";
 import { RecordsOnly } from "../components/viz/RecordsPanel";
 import { Empty, ErrorBox, Skeleton } from "../components/viz/ui";
 import { useJson } from "../components/viz/useJson";
@@ -18,6 +18,7 @@ import { MeshesPanel } from "./visualization/MeshesPanel";
 import { ModelPanel } from "./visualization/ModelPanel";
 import { WavesPanel } from "./visualization/WavesPanel";
 import "./modeling.css";
+import type { SchemaListedProfile as ListedProfile } from "../schema";
 
 type View = "model" | "meshes" | "shots" | "waves";
 
@@ -40,7 +41,8 @@ export default function ModelingVisualizationPage() {
   const made = (profiles.data ?? []).filter((profile) => profile.record_kind === "synthetic").map((profile) => profile.name);
   const asked = params.get("line");
   const line = asked !== null && made.includes(asked) ? asked : (made[0] ?? null);
-  const view = VIEWS.some((one) => one.view === params.get("view")) ? (params.get("view") as View) : "model";
+  // The view in the address's `tab`, as Processing's Visualization names its stage.
+  const view = VIEWS.some((one) => one.view === params.get("tab")) ? (params.get("tab") as View) : "model";
   const shot = params.get("shot");
 
   return (
@@ -54,6 +56,7 @@ export default function ModelingVisualizationPage() {
           made.length > 0 && (
             <SelectField
               label="Line"
+          title="The made line shown: a drawing whose records were made"
               value={line ?? ""}
               onChange={(next) => update({ line: next, shot: null })}
               icon={<FolderIcon size={15} />}
@@ -76,20 +79,22 @@ export default function ModelingVisualizationPage() {
         )}
         {line !== null && (
           <div className="modeling made-line-views">
-            <nav className="viz-tabs" aria-label="Views">
-              {VIEWS.map((one) => (
-                <button
-                  key={one.view}
-                  type="button"
-                  className={`viz-tab${view === one.view ? " active" : ""}`}
-                  aria-pressed={view === one.view}
-                  onClick={() => update({ view: one.view })}
-                >
-                  {one.icon}
-                  {one.label}
-                </button>
-              ))}
-            </nav>
+            <Tabs
+              label="Views"
+              className="viz-tabs"
+              tabClassName="viz-tab"
+              value={view}
+              tabs={VIEWS.map((one) => ({
+                value: one.view,
+                label: (
+                  <>
+                    {one.icon}
+                    {one.label}
+                  </>
+                ),
+              }))}
+              onChange={(next) => update({ tab: next })}
+            />
             {view === "model" && (
               <ModelPanel
                 key={line}

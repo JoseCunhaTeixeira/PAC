@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TooltipLines } from "./HoverTooltip";
 
-// Every element with a `data-tip` says it on hover, as the plots' own tooltips do: its first line
+// Every element with a `data-tip` says it on hover, and on a keyboard's focus (the field reached by
+// Tab says what a hover would), as the plots' own tooltips do: its first line
 // in bold, then one bullet a line (the lines split on "\n"). One layer for the whole app, so that
 // every hover looks alike; the innermost element's tip wins. `data-tip-align="right"` opens it
 // leftward (an element at a card's right edge), `data-tip-place="above"` over the element,
@@ -27,7 +28,10 @@ export function TipLayer() {
   const tip = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    function over(event: MouseEvent) {
+    // Whether the last thing done was a key's: a field focused by a click says nothing more than
+    // its hover.
+    let byKeyboard = false;
+    function show(event: Event) {
       const target = event.target instanceof Element ? event.target : null;
       const element = target?.closest<HTMLElement>("[data-tip]") ?? null;
       const text = element?.dataset.tip;
@@ -51,15 +55,31 @@ export function TipLayer() {
     function hide() {
       setShown(null);
     }
-    document.addEventListener("mouseover", over);
+    function keyed() {
+      byKeyboard = true;
+    }
+    function pointed() {
+      byKeyboard = false;
+      hide();
+    }
+    function focused(event: FocusEvent) {
+      if (byKeyboard) show(event);
+    }
+    document.addEventListener("mouseover", show);
     document.addEventListener("mouseleave", hide);
+    document.addEventListener("focusin", focused);
+    document.addEventListener("focusout", hide);
+    window.addEventListener("keydown", keyed, true);
     window.addEventListener("scroll", hide, true);
-    window.addEventListener("mousedown", hide, true);
+    window.addEventListener("mousedown", pointed, true);
     return () => {
-      document.removeEventListener("mouseover", over);
+      document.removeEventListener("mouseover", show);
       document.removeEventListener("mouseleave", hide);
+      document.removeEventListener("focusin", focused);
+      document.removeEventListener("focusout", hide);
+      window.removeEventListener("keydown", keyed, true);
       window.removeEventListener("scroll", hide, true);
-      window.removeEventListener("mousedown", hide, true);
+      window.removeEventListener("mousedown", pointed, true);
     };
   }, []);
 

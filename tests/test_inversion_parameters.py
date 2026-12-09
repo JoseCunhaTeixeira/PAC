@@ -49,7 +49,7 @@ def test_a_fixed_prior_and_its_sampling_are_read_as_sent() -> None:
 
 
 def test_a_burn_in_that_leaves_nothing_to_sample_is_refused() -> None:
-    response = client.post("/inversion/run", json=_config(burn_in_count=10_000))
+    response = client.post("/jobs/inversion", json=_config(burn_in_count=10_000))
 
     assert response.status_code == 422
     (error,) = response.json()["detail"]
@@ -61,7 +61,7 @@ def test_a_burn_in_that_leaves_nothing_to_sample_is_refused() -> None:
 
 def test_the_old_names_are_refused_by_name() -> None:
     # A form of an older PAC, sending the chains' effort by its old names: refused, naming each.
-    response = client.post("/inversion/run", json=_config(n_iterations=1_000))
+    response = client.post("/jobs/inversion", json=_config(n_iterations=1_000))
 
     assert response.status_code == 422
     (error,) = response.json()["detail"]
@@ -71,7 +71,7 @@ def test_the_old_names_are_refused_by_name() -> None:
     # The fixed layering's layers by their old name, the same.
     config = _config()
     config["prior"]["vs_layers"] = config["prior"]["layers"]
-    response = client.post("/inversion/run", json=config)
+    response = client.post("/jobs/inversion", json=config)
 
     assert response.status_code == 422
     (error,) = response.json()["detail"]
@@ -85,7 +85,7 @@ def test_an_older_pages_settings_are_refused_never_run_with_the_defaults() -> No
     # defaults in their place.
     config = {key: value for key, value in _config().items() if key not in ("prior", "sampling")}
     old = {"layering": "free", "n_iterations": 2_000, "n_burnin_iterations": 500, "n_chains": 5}
-    response = client.post("/inversion/run", json=config | {"parameters": old})
+    response = client.post("/jobs/inversion", json=config | {"parameters": old})
 
     assert response.status_code == 422
     assert [(error["type"], error["loc"]) for error in response.json()["detail"]] == [

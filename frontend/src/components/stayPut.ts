@@ -4,7 +4,7 @@ import { useEffect } from "react";
 // reloading above it, a message appearing): for HOLD_MS after the press, each frame scrolls its
 // drift back, which the browser's own anchoring does not always do. Scrolling on purpose (the
 // wheel, a touch, a key that scrolls, the scrollbar) lets it go.
-const HOLD_MS = 2500;
+const HOLD_MS = 2_500;
 // The keys that scroll the page, or move the focus, which scrolls to it.
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Tab"]);
 let held: { element: Element; top: number; until: number } | null = null;

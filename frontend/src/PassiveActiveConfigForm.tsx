@@ -18,8 +18,8 @@ import {
   processingOf,
   stageOf,
   usePreset,
-  type Preset,
 } from "./processing";
+import type { SchemaPreset as Preset } from "./schema";
 
 export function ConfigForm({ acquisition, profile, onRunning }: FormProps) {
   const { preset, error } = usePreset("passive-active");
@@ -158,6 +158,7 @@ function Form({
       </fieldset>
 
       <RunPanel
+        kind="processing"
         onRunning={(now) => {
           setRunning(now);
           onRunning?.(now);

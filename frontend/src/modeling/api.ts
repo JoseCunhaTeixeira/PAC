@@ -1,33 +1,23 @@
 // The Modeling app's routes (pac.api.routers.modeling): the Computing page's, each a promise of
 // its answer, a refusal PAC's Refused, and what a refusal says, where in the drawing; a drawing's
-// line made by a PAC job (RunPanel posts it: runUrl). Visualization's, where a made line's files
-// are read (lineUrls), a shot's waves watched by a PAC job (watchUrl).
+// line made by a PAC job (RunPanel starts it, a modeling job). Visualization's, where a made
+// line's files are read (lineUrls); a shot's waves watched by a PAC job (a wavefield job).
 
-import { API, fetchJson, type Machine, Refused } from "../api";
+import { API, fetchJson, Refused, sent } from "../api";
 import type {
-  Check,
-  Drawing,
-  DrawingsAndStarts,
-  Preview,
-  ShotDomain,
-  Soils,
-  Wavelet,
-  WaveletPlot,
-} from "./model";
+  SchemaAnyWavelet as Wavelet,
+  SchemaCheck as Check,
+  SchemaDrawing as Drawing,
+  SchemaDrawingsAndStarts as DrawingsAndStarts,
+  SchemaMachine as Machine,
+  SchemaSoilChoice as SoilChoice,
+} from "../schema";
+import type { Preview, ShotDomain, WaveletPlot } from "../arrays";
 
 const DRAWINGS = `${API}/modeling/drawings`;
 const at = (drawing: string) => `${DRAWINGS}/${encodeURIComponent(drawing)}`;
-const posted = (body: unknown): RequestInit => ({
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
 
-/** Where a drawing's line is made: its job's route (RunPanel's runUrl, after API). */
-export const runUrl = (drawing: string) => `/modeling/drawings/${encodeURIComponent(drawing)}/run`;
-
-const LINES = "/modeling/lines";
-const lineAt = (line: string) => `${API}${LINES}/${encodeURIComponent(line)}`;
+const lineAt = (line: string) => `${API}/modeling/lines/${encodeURIComponent(line)}`;
 
 /** A made line's routes: its model, its runs' meshes (a mesh's files by name: `<name>.png`, its
  * picture, and `<name>.msh`, Gmsh's), its shots watched, a shot's waves and each of their frames
@@ -42,22 +32,20 @@ export const lineUrls = {
     `${lineAt(line)}/wavefields/${encodeURIComponent(shot)}/frames/${frame}`,
 };
 
-/** Where a made line's shot is watched: its job's route (RunPanel's runUrl, after API). */
-export const watchUrl = (line: string, shot: string) =>
-  `${LINES}/${encodeURIComponent(line)}/wavefields/${encodeURIComponent(shot)}`;
-
 export const api = {
   drawings: () => fetchJson<DrawingsAndStarts>(DRAWINGS),
-  create: (name: string, start: string | null) => fetchJson<Drawing>(DRAWINGS, posted({ name, start })),
+  create: (name: string, start: string | null) => fetchJson<Drawing>(DRAWINGS, sent({ name, start })),
   open: (drawing: string) => fetchJson<Drawing>(at(drawing)),
-  preview: (drawing: string, edited: Drawing) => fetchJson<Preview>(`${at(drawing)}/preview`, posted(edited)),
-  checks: (drawing: string, edited: Drawing) => fetchJson<Check[]>(`${at(drawing)}/checks`, posted(edited)),
-  domain: (drawing: string, edited: Drawing) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, posted(edited)),
-  save: (drawing: string, edited: Drawing) => fetchJson<void>(`${at(drawing)}/save`, posted(edited)),
+  preview: (drawing: string, edited: Drawing) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
+  checks: (drawing: string, edited: Drawing) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
+  domain: (drawing: string, edited: Drawing) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
+  save: (drawing: string, edited: Drawing) => fetchJson<void>(`${at(drawing)}/save`, sent(edited)),
   machine: () => fetchJson<Machine>(`${API}/machine`),
-  soils: () => fetchJson<Soils>(`${API}/modeling/soils`),
+  soils: () => fetchJson<SoilChoice[]>(`${API}/modeling/soils`),
+  /** Each kind of wavelet as it begins when chosen: sigpipe's defaults (none for a file's). */
+  wavelets: () => fetchJson<Wavelet[]>(`${API}/modeling/wavelets`),
   wavelet: (drawing: string, wavelet: Wavelet) =>
-    fetchJson<WaveletPlot>(`${at(drawing)}/wavelet`, posted({ wavelet })),
+    fetchJson<WaveletPlot>(`${at(drawing)}/wavelet`, sent({ wavelet })),
   /** The wavelet's `file` kept in the drawing's folder: the wavelet that names it there. */
   waveletFile: (drawing: string, file: File) =>
     fetchJson<Extract<Wavelet, { kind: "file" }>>(

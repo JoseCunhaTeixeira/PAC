@@ -1,5 +1,13 @@
 import { thousands } from "../numbers";
-import type { Measure, ProfileRuns, RunEntry, SetBy, StageKey, Status } from "./types";
+import type {
+  SchemaMeasure as Measure,
+  SchemaProfileRuns as ProfileRuns,
+  SchemaRecordGather as RecordGather,
+  SchemaRunEntry as RunEntry,
+  SchemaSetBy as SetBy,
+  SchemaStageKey as StageKey,
+  SchemaStatus as Status,
+} from "../../schema";
 
 // How Visualization says things: the measures (a name a geophysicist reads, what it is on its
 // hover, and the value in the unit it is judged in), numbers, dates, and who set a setting.
@@ -38,19 +46,19 @@ const METRICS: Record<string, [string, string]> = {
   ],
   // A dispersion image
   coherent_columns: ["Coherent frequencies", "The share of the image's frequencies whose peak stands over the background"],
-  ridge_at_vmin: [
+  ridge_at_min_velocity_fraction: [
     "Peaks at the lowest velocity",
     "The share of the coherent frequencies peaking at the image's lowest velocity\nIts velocities may start too high",
   ],
-  ridge_at_vmax: [
+  ridge_at_max_velocity_fraction: [
     "Peaks at the highest velocity",
     "The share of the coherent frequencies peaking at the image's highest velocity\nIts velocities may stop too low",
   ],
-  band_at_fmin: [
+  band_at_min_frequency: [
     "Coherent band at the lowest frequency",
     "The coherent band reaches the image's lowest frequency\nIt may go on below it",
   ],
-  band_at_fmax: [
+  band_at_max_frequency: [
     "Coherent band at the highest frequency",
     "The coherent band reaches the image's highest frequency\nIt may go on above it",
   ],
@@ -66,22 +74,26 @@ const METRICS: Record<string, [string, string]> = {
   ],
   // A passive window's segments, by its FK selection
   fk_segments: ["Segments judged", "The window's noise segments the FK selection judged"],
+  stack_count: [
+    "Stacks",
+    "The window's stacked correlations: one, or two where its shots are not at the same distances on its two sides (each on its own virtual shot)",
+  ],
   fk_kept: ["Segments kept", "The share of the segments the FK selection kept"],
   fk_flipped: ["Segments flipped", "Segments whose waves travel the other way, turned before stacking"],
   // A curve
   sharpness: ["Sharpness", "How narrow the ridge is, against a plane wave's through the window\n1 when as narrow"],
   prominence: ["Prominence", "How much the ridge stands over the rest of its frequency, against a plane wave's"],
-  on_data: ["Points on the ridge's top", "The share of the picked points at their frequency's brightest value, within 10 %"],
+  on_data_fraction: ["Points on the ridge's top", "The share of the picked points at their frequency's brightest value, within 10 %"],
   constant_wavelength_fraction: [
     "Points at constant wavelength",
     "The share of the points where velocity grows like frequency\nA wavelength set by the window, not by the ground",
   ],
   point_count: ["Points picked", "The points of the pick kept on its ridge"],
-  aliased_points: [
+  aliased_fraction: [
     "Points in the aliasing zone",
     "The share of the curve's points at wavelengths under twice the receiver spacing",
   ],
-  beyond_reach_points: [
+  beyond_reach_fraction: [
     "Points beyond the window's reach",
     "The share of the curve's points at wavelengths over three window lengths",
   ],
@@ -96,13 +108,13 @@ const METRICS: Record<string, [string, string]> = {
     "The distance from the window's receivers to its nearest shot\nNearer than half the longest wavelength, the long wavelengths may read slow (near field)",
   ],
   // A seismic model
-  misfit_short: ["Misfit, short wavelengths", "The model's curve against the picked points at the shortest wavelengths\nIn uncertainties: under 1 within them"],
-  misfit_middle: ["Misfit, middle wavelengths", "The model's curve against the picked points at the middle wavelengths\nIn uncertainties: under 1 within them"],
-  misfit_long: ["Misfit, long wavelengths", "The model's curve against the picked points at the longest wavelengths\nIn uncertainties: under 1 within them"],
+  normalized_rms_short: ["Misfit, short wavelengths", "The model's curve against the picked points at the shortest wavelengths\nIn uncertainties: under 1 within them"],
+  normalized_rms_middle: ["Misfit, middle wavelengths", "The model's curve against the picked points at the middle wavelengths\nIn uncertainties: under 1 within them"],
+  normalized_rms_long: ["Misfit, long wavelengths", "The model's curve against the picked points at the longest wavelengths\nIn uncertainties: under 1 within them"],
   residual_short: ["Residual, short wavelengths", "(modeled − picked) / modeled, the median over those points"],
   residual_middle: ["Residual, middle wavelengths", "(modeled − picked) / modeled, the median over those points"],
   residual_long: ["Residual, long wavelengths", "(modeled − picked) / modeled, the median over those points"],
-  misfit_layered: ["Misfit of the layered median", "The layered median's curve against every picked point"],
+  normalized_rms_layered: ["Misfit of the layered median", "The layered median's curve against every picked point"],
   rhat: ["Chains' agreement (R-hat)", "How well the chains agree on Vs at the depths watched: 1 when they agree\nThe worst over those depths"],
   acceptance: ["Moves accepted", "The share of the moves the chains accepted, the median"],
   ess: ["Effective samples", "The independent samples the chains hold, the fewest over the depths watched"],
@@ -158,6 +170,13 @@ const STAGE_OBJECTS: Partial<Record<StageKey, Record<string, string>>> = {
   dispersion: { signal: "Stacked correlations", spectrum: "Their spectrum" },
 };
 
+/** A window's stack of correlations, titled by its virtual shot: where its correlations'
+ * source is (a passive-active window's far stack on its last receiver). */
+export function stackTitle(stack: RecordGather): string {
+  const sourceM = stack.source_position_m;
+  return sourceM == null ? "Stacked correlations" : `Stacked correlations · virtual shot at ${num(sourceM)} m`;
+}
+
 /** The title of the measures of one thing measured, at `stage`. */
 export function objectTitle(of: string, stage?: StageKey): string {
   return (stage ? STAGE_OBJECTS[stage]?.[of] : undefined) ?? OBJECT_TITLES[of] ?? capitalized(of);
@@ -180,27 +199,27 @@ export function metricTip(name: string): string {
 // Fractions shown as percentages; a boolean metric (1 or 0) as yes or no.
 const FRACTIONS = new Set([
   "coherent_columns",
-  "ridge_at_vmin",
-  "ridge_at_vmax",
+  "ridge_at_min_velocity_fraction",
+  "ridge_at_max_velocity_fraction",
   "competing_ridges",
   "band_fraction_of_usable",
   "fk_kept",
-  "on_data",
+  "on_data_fraction",
   "constant_wavelength_fraction",
-  "aliased_points",
-  "beyond_reach_points",
+  "aliased_fraction",
+  "beyond_reach_fraction",
   "air_wave_fraction",
   "uncertainty",
   "at_bound",
   "acceptance",
 ]);
-const BOOLEANS = new Set(["band_at_fmin", "band_at_fmax"]);
+const BOOLEANS = new Set(["band_at_min_frequency", "band_at_max_frequency"]);
 
 /** A number with about 3 significant digits, its thousands as SI writes them. */
 export function num(value: number | null | undefined, digits = 3): string {
   if (value == null || !Number.isFinite(value)) return "—";
   const a = Math.abs(value);
-  if (a >= 1000) return thousands(String(Math.round(value)));
+  if (a >= 1_000) return thousands(String(Math.round(value)));
   if (a === 0) return "0";
   const decimals = Math.max(0, Math.min(4, digits - 1 - Math.floor(Math.log10(a))));
   // Without trailing zeros: 0.5, not 0.500.
@@ -232,7 +251,7 @@ export function metricValue(metric: Measure, value: number | null = metric.value
   // (the fk selection's 1 segment of 2736: 0.04 %).
   if (FRACTIONS.has(metric.name) && metric.unit === "")
     return value > 0 && value < 0.1 ? `${num(100 * value, 2)} %` : pct(value);
-  if (metric.unit === "s") return `${num(value * 1000)} ms`;
+  if (metric.unit === "s") return `${num(value * 1_000)} ms`;
   return metric.unit ? `${num(value)} ${metric.unit}` : num(value);
 }
 

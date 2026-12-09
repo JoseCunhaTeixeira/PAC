@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { API } from "./api";
+import { API, messageOf, fetchJson } from "./api";
 import { PROCESSING_PLACE, useAddress } from "./components/address";
 import { ArrowRightIcon, CpuIcon, OutcropIcon } from "./components/icons";
 import {
@@ -31,35 +31,14 @@ import { useStoredState } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
 import { useJson } from "./components/viz/useJson";
 import { modeName, WAVE_TYPE } from "./components/modes";
+import type { SchemaSilexModel as SilexModel } from "./schema";
+import { sameXmid, xmidIndex } from "./components/picking";
 
 // Petrophysical inversion: the fundamental mode's curves, a Silex model (sigpipe's, or a site's
 // own, imported), then the run. Its results are read in Visualization.
 
-/** sigpipe's SilexCard: what a Silex model was trained on (the fields the page shows). */
-interface SilexCard {
-  name: string;
-  min_frequency_hz: number;
-  max_frequency_hz: number;
-  min_velocity_m_per_s: number;
-  max_velocity_m_per_s: number;
-}
-
-/** A Silex model to invert with: where it comes from, and its card, which names it. */
-interface SilexModel {
-  source: "bundled" | "imported";
-  card: SilexCard;
-}
-
 // A value, or how to change the previous one.
 type Update<T> = T | ((previous: T) => T);
-
-async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.detail ?? `HTTP ${res.status}`);
-  }
-  return res.json();
-}
 
 // None yet: the same list from one render to the next.
 const NONE: never[] = [];
@@ -86,8 +65,8 @@ export default function PetroInversionPage() {
   // The run's windows and picks by position, each its run's own (another run's late answer is
   // none).
   const run = folder ? encodeURIComponent(folder) : null;
-  const xmids = useJson<number[]>(run && `${API}/xmids/${run}`);
-  const positions = useJson<{ xmid_m: number; modes: number[] }[]>(run && `${API}/dispersion_picks_by_position/${run}`);
+  const xmids = useJson<number[]>(run && `${API}/dispersion/${run}/windows`);
+  const positions = useJson<{ xmid_m: number; modes: number[] }[]>(run && `${API}/dispersion/${run}/picked`);
   const xmidsM = xmids.data ?? NONE;
   const positionPicks = positions.data ?? NONE;
   // Each run's positions, the model and the workers, kept when the page is left.
@@ -132,8 +111,7 @@ export default function PetroInversionPage() {
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
 
   useEffect(() => {
-    fetch(`${API}/petro/models`)
-      .then((res) => json<SilexModel[]>(res))
+    fetchJson<SilexModel[]>(`${API}/petro_inversion/models`)
       .then((data) => {
         setModels(data);
         // The model kept from before while it is still listed, else the only one there is.
@@ -146,7 +124,7 @@ export default function PetroInversionPage() {
         );
       })
       .catch((err) =>
-        setModelsError(err instanceof Error ? err.message : String(err)),
+        setModelsError(messageOf(err)),
       );
   }, [setModelName]);
 
@@ -155,29 +133,28 @@ export default function PetroInversionPage() {
   const importModel = (zip: File) => {
     setImporting(true);
     setImportError(null);
-    fetch(`${API}/petro/models`, {
+    fetchJson<SilexModel>(`${API}/petro_inversion/models`, {
       method: "POST",
       headers: { "Content-Type": "application/zip" },
       body: zip,
     })
-      .then((res) => json<SilexModel>(res))
       .then((model) => {
         setModels((current) => [...current, model]);
         setModelName(model.card.name);
       })
       .catch((err) =>
-        setImportError(err instanceof Error ? err.message : String(err)),
+        setImportError(messageOf(err)),
       )
       .finally(() => setImporting(false));
   };
 
   const eligible = xmidsM.filter((xmidM) => {
-    const picks = positionPicks.find((one) => one.xmid_m === xmidM);
+    const picks = positionPicks.find((one) => sameXmid(one.xmid_m, xmidM));
     return !!picks && picks.modes.includes(0);
   });
   const selectedXmidsM = eligible.filter((xmidM) => selectedPositions[xmidM]);
   const cells: RailCell[] = xmidsM.map((xmidM) => {
-    const can = eligible.includes(xmidM);
+    const can = xmidIndex(eligible, xmidM) >= 0;
     const state = states.get(xmidKey(xmidM));
     const measured = judged(state);
     const lines = !can
@@ -272,7 +249,7 @@ export default function PetroInversionPage() {
                   cells={cells}
                   receiverPositionsM={receiverPositionsM}
                   isActive={(xmidM) =>
-                    !!selectedPositions[xmidM] && eligible.includes(xmidM)
+                    !!selectedPositions[xmidM] && xmidIndex(eligible, xmidM) >= 0
                   }
                   onPaint={(xmidM, on) =>
                     setSelectedPositions((prev) => ({ ...prev, [xmidM]: on }))
@@ -292,6 +269,7 @@ export default function PetroInversionPage() {
                 ) : (
                   <div style={{ maxWidth: 360, flex: 1 }}>
                     <SelectField
+                      title="The site's trained model the petro inversion runs"
                       value={modelName}
                       onChange={setModelName}
                       icon={<CpuIcon size={15} />}
@@ -346,7 +324,7 @@ export default function PetroInversionPage() {
           <RunPanel
             onRunning={setRunning}
             config={config}
-            runUrl="/petro_inversion/run"
+            kind="petro_inversion"
             itemLabel="windows"
             itemLabelSingular="window"
             label="Invert"

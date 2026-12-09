@@ -1,8 +1,18 @@
-import type { Profile } from "../api";
+import type { SchemaProfile as Profile } from "../schema";
 
 // What a profile's records set the settings' limits by. Files that differ (their lengths, their
 // triggers): the least of each is the reference, so that every record keeps to the limits; the
 // pages list every value the files say.
+
+/** The receivers' usual spacing (m), as sigpipe takes it (a profile's, a placed line's): the median
+ * of the gaps between `positionsM` in order; null without two receivers. */
+export function receiverSpacingM(positionsM: readonly number[]): number | null {
+  const sortedM = [...positionsM].sort((a, b) => a - b);
+  const gapsM = sortedM.slice(1).map((positionM, i) => positionM - sortedM[i]).sort((a, b) => a - b);
+  if (gapsM.length === 0) return null;
+  const middle = gapsM.length >> 1;
+  return gapsM.length % 2 ? gapsM[middle] : (gapsM[middle - 1] + gapsM[middle]) / 2;
+}
 
 /** The shortest record, s: its last sample's time. */
 export function shortestRecord(profile: Profile): number {

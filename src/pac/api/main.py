@@ -25,17 +25,16 @@ from pac import agent_settings
 from pac.agent import sessions
 from pac.api.routers import (
     agent,
-    config,
-    dispersion_images,
-    gather,
+    dispersion,
     inversion,
+    jobs,
     lines,
     modeling,
     petro_inversion,
+    presets,
     profiles,
-    quality,
-    run,
-    windows,
+    runs,
+    visualization,
 )
 from pac.io.paths import FileUnreadable
 from pac.io.quality.files import NeedsMeasuring
@@ -88,14 +87,13 @@ app.add_middleware(
 )
 
 app.include_router(profiles.router)
-app.include_router(config.router)
-app.include_router(run.router)
-app.include_router(windows.router)
-app.include_router(gather.router)
-app.include_router(dispersion_images.router)
+app.include_router(presets.router)
+app.include_router(jobs.router)
+app.include_router(runs.router)
+app.include_router(dispersion.router)
 app.include_router(inversion.router)
 app.include_router(petro_inversion.router)
-app.include_router(quality.router)
+app.include_router(visualization.router)
 app.include_router(modeling.router)
 app.include_router(lines.router)
 app.include_router(agent.router)
@@ -117,11 +115,6 @@ def file_unreadable(_request: Request, exc: FileUnreadable) -> JSONResponse:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
-
-
-@app.get("/version")
-def get_version() -> dict[str, str]:
-    return {"version": __version__}
 
 
 @app.get("/machine")

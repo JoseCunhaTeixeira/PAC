@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { Link } from "react-router-dom";
-import { API } from "./api";
+import { API, messageOf, fetchJson } from "./api";
 import { PROCESSING_PLACE, useAddress } from "./components/address";
 import {
   ArrowRightIcon,
@@ -20,11 +20,7 @@ import { WorkersField } from "./components/computing";
 import { LayerTable } from "./components/LayerTable";
 import {
   added,
-  type FixedLayers,
-  type FreeLayers,
-  type LayerPrior,
   type Prior,
-  type Sampling,
 } from "./components/layers";
 import {
   PositionRail,
@@ -44,27 +40,25 @@ import { bound } from "./components/numbers";
 import { num } from "./components/viz/format";
 import { RunPanel } from "./components/RunPanel";
 import { runningJob } from "./components/jobs";
-import { modeName, WAVE_TYPE, type ModeCount } from "./components/modes";
+import { modeName, WAVE_TYPE } from "./components/modes";
 import { useStoredState } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
 import { useJson } from "./components/viz/useJson";
+import { sameXmid, xmidIndex } from "./components/picking";
+import type {
+  SchemaFixedLayers as FixedLayers,
+  SchemaFreeLayers as FreeLayers,
+  SchemaInversionDefaults as InversionDefaults,
+  SchemaLayerPrior as LayerPrior,
+  SchemaModeCount as ModeCount,
+  SchemaSampling as Sampling,
+} from "./schema";
 
 // Seismic inversion: which picked curves to invert, the layers (chosen by the data within
 // bounds, or given in a table), the Vs drop allowed, Vp/Vs and the chains' effort, then the run.
 // Its results are read in Visualization.
 
 type Layering = "free" | "fixed";
-
-// sigpipe's defaults (GET /inversion/defaults): the form's starting values, and those of a layer
-// it adds.
-interface InversionDefaults {
-  free_layers: FreeLayers;
-  fixed_layers: FixedLayers;
-  sampling: Sampling;
-  layer: LayerPrior;
-  // The highest Vp/Vs sigpipe's forward model is checked at: above it, the field warns.
-  highest_checked_compressional_to_shear_ratio: number;
-}
 
 // A value, or how to change the previous one.
 type Update<T> = T | ((previous: T) => T);
@@ -90,16 +84,6 @@ const SETTINGS_KEY = "pac.inversion.settings.4";
 const DROP_TIP =
   "How much slower a layer may be than the one above\n0: Vs only increases with depth";
 const RATIO_TIP = "Vp over Vs in every layer";
-// sigpipe keeps a model every SAVE_EVERY iterations after the burn-in.
-const SAVE_EVERY = 150;
-
-async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.detail ?? `HTTP ${res.status}`);
-  }
-  return res.json();
-}
 
 // None yet: the same list from one render to the next.
 const NONE: never[] = [];
@@ -126,9 +110,9 @@ export default function InversionPage() {
   // The run's windows, modes and picks by position, each its run's own (another run's late
   // answer is none).
   const run = folder ? encodeURIComponent(folder) : null;
-  const xmids = useJson<number[]>(run && `${API}/xmids/${run}`);
-  const modes = useJson<ModeCount[]>(run && `${API}/dispersion_image_modes/${run}`);
-  const positions = useJson<{ xmid_m: number; modes: number[] }[]>(run && `${API}/dispersion_picks_by_position/${run}`);
+  const xmids = useJson<number[]>(run && `${API}/dispersion/${run}/windows`);
+  const modes = useJson<ModeCount[]>(run && `${API}/dispersion/${run}/modes`);
+  const positions = useJson<{ xmid_m: number; modes: number[] }[]>(run && `${API}/dispersion/${run}/picked`);
   const xmidsM = xmids.data ?? NONE;
   const modeCounts = modes.data ?? NONE;
   const positionPicks = positions.data ?? NONE;
@@ -219,8 +203,7 @@ export default function InversionPage() {
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
 
   useEffect(() => {
-    fetch(`${API}/inversion/defaults`)
-      .then((res) => json<InversionDefaults>(res))
+    fetchJson<InversionDefaults>(`${API}/inversion/defaults`)
       .then((data) => {
         setDefaults(data);
         // sigpipe's, unless the page's own were kept.
@@ -235,7 +218,7 @@ export default function InversionPage() {
         );
       })
       .catch((err) =>
-        setDefaultsError(err instanceof Error ? err.message : String(err)),
+        setDefaultsError(messageOf(err)),
       );
   }, [setSettings]);
 
@@ -248,7 +231,7 @@ export default function InversionPage() {
   }
 
   const eligible = xmidsM.filter((xmidM) => {
-    const picks = positionPicks.find((one) => one.xmid_m === xmidM);
+    const picks = positionPicks.find((one) => sameXmid(one.xmid_m, xmidM));
     return !!picks && picks.modes.some((mode) => selectedModes.includes(mode));
   });
   const selectedXmidsM = eligible.filter((xmidM) => selectedPositions[xmidM]);
@@ -257,8 +240,8 @@ export default function InversionPage() {
   const chainsEach = layering === "free" ? (sampling?.chain_count ?? 0) : 1;
   const chainCount = selectedXmidsM.length * chainsEach;
   const cells: RailCell[] = xmidsM.map((xmidM) => {
-    const picks = positionPicks.find((one) => one.xmid_m === xmidM);
-    const can = eligible.includes(xmidM);
+    const picks = positionPicks.find((one) => sameXmid(one.xmid_m, xmidM));
+    const can = xmidIndex(eligible, xmidM) >= 0;
     const state = states.get(xmidKey(xmidM));
     const measured = judged(state);
     const lines = !can
@@ -434,7 +417,7 @@ export default function InversionPage() {
                   cells={cells}
                   receiverPositionsM={receiverPositionsM}
                   isActive={(xmidM) =>
-                    !!selectedPositions[xmidM] && eligible.includes(xmidM)
+                    !!selectedPositions[xmidM] && xmidIndex(eligible, xmidM) >= 0
                   }
                   onPaint={(xmidM, on) =>
                     setSelectedPositions((prev) => ({ ...prev, [xmidM]: on }))
@@ -576,7 +559,7 @@ export default function InversionPage() {
                     value={sampling.burn_in_count}
                     min={1}
                     // A model kept at least, after it.
-                    max={sampling.iteration_count - SAVE_EVERY}
+                    max={sampling.iteration_count - (defaults?.iterations_per_kept_model ?? 0)}
                     step={100}
                     onChange={(value) => setSampling({ burn_in_count: value })}
                   />
@@ -597,7 +580,7 @@ export default function InversionPage() {
           <RunPanel
             onRunning={setRunning}
             config={config}
-            runUrl="/inversion/run"
+            kind="inversion"
             itemLabel="windows"
             itemLabelSingular="window"
             label="Invert"

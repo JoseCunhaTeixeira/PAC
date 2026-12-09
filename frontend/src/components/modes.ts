@@ -1,21 +1,9 @@
-/** The waves a curve or an image is of, named in full. */
-export type WaveType = "rayleigh" | "love";
-
-/** Which velocities a curve or an image holds: the waves' phase velocities, or their group
- * velocities (FTAN's). */
-export type VelocityType = "phase" | "group";
-
+import type { SchemaVelocityType as VelocityType, SchemaWaveType as WaveType } from "../schema";
 /** A velocity type's axis, as the plots write it. */
 export const VELOCITY_AXES: Record<VelocityType, string> = {
   phase: "Phase velocity (m/s)",
   group: "Group velocity (m/s)",
 };
-
-/** A mode picked on a line, and the windows holding a curve of it. */
-export interface ModeCount {
-  mode: number;
-  window_count: number;
-}
 
 /** The waves PAC's lines are of: Rayleigh waves, as the server's (pac.runners.computing). */
 export const WAVE_TYPE: WaveType = "rayleigh";

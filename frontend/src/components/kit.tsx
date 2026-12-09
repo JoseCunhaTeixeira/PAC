@@ -172,6 +172,7 @@ export function NumberInput({
   unit,
   whole,
   takenOnLeave,
+  title,
   onFocus,
   onBlur,
   onKeyDown,
@@ -179,6 +180,8 @@ export function NumberInput({
 }: {
   value: number;
   onChange: (value: number) => void;
+  /** What the number means, on hover and focus (its bounds follow it). */
+  title: string;
   /** Its bounds: inclusive, or strict (most often a pair's other value, which moves). */
   min?: number;
   max?: number;
@@ -192,10 +195,10 @@ export function NumberInput({
   whole?: boolean;
   /** Taken once the field is left or Enter pressed, not as it is typed (see useNumberDraft). */
   takenOnLeave?: boolean;
-} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "min" | "max" | "type">) {
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "min" | "max" | "type" | "title">) {
   const { input, issue } = useNumberDraft({ value, onChange, min, max, gt, lt, optional, unit, whole, takenOnLeave });
-  // What it means (its data-tip), then its bounds.
-  const tip = tipOf((rest as { "data-tip"?: string })["data-tip"], boundsOf({ min, max, gt, lt }, unit));
+  // What it means, then its bounds.
+  const tip = tipOf(title, boundsOf({ min, max, gt, lt }, unit));
   return (
     <input
       {...rest}
@@ -251,8 +254,8 @@ export function NumberField({
   step?: number;
   /** A short read-out under the field (the length in metres). */
   hint?: ReactNode;
-  /** What the field means, on hover. */
-  title?: string;
+  /** What the field means, on hover and focus (its bounds follow it). */
+  title: string;
   disabled?: boolean;
   /** May be left empty (NaN): the word shown then, such as "auto". */
   optional?: string;
@@ -366,8 +369,8 @@ export function TextField({
   label: ReactNode;
   value: string;
   onChange: (value: string) => void;
-  /** What the field means, on hover. */
-  title?: string;
+  /** What the field means, on hover and focus. */
+  title: string;
   placeholder?: string;
   error?: string | null;
 }) {
@@ -416,7 +419,8 @@ export function Toggle({
   label: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  title?: string;
+  /** What the setting means, on hover and focus. */
+  title: string;
   disabled?: boolean;
 }) {
   return (
@@ -432,6 +436,7 @@ export function SelectField({
   value,
   onChange,
   children,
+  title,
   hint,
   icon,
   disabled = false,
@@ -440,14 +445,20 @@ export function SelectField({
   value: string;
   onChange: (value: string) => void;
   children: ReactNode;
+  /** What the choice means, on hover and focus. */
+  title: string;
   hint?: ReactNode;
   icon?: ReactNode;
   disabled?: boolean;
 }) {
   return (
     <label className="field">
-      {label && <span className="field-label">{label}</span>}
-      <span className={"field-control select" + (icon ? " with-icon" : "")}>
+      {label && (
+        <span className="field-label" data-tip={title} data-tip-place="above">
+          {label}
+        </span>
+      )}
+      <span className={"field-control select" + (icon ? " with-icon" : "")} data-tip={title}>
         {icon && <span className="field-icon">{icon}</span>}
         <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
           {children}
@@ -502,6 +513,50 @@ export function Segmented<T extends string>({
   );
 }
 
+/** A tab of `Tabs`: its value, what it shows (`label`: words, an icon, a count) and its hover. */
+export interface Tab<T extends string> {
+  value: T;
+  label: ReactNode;
+  title?: string;
+}
+
+/** Views to choose one of, as tabs: one markup and one meaning for a screen reader (a tablist
+ * named `label`, each a tab, the chosen one selected), the bar's look its `className` and each
+ * tab's `tabClassName` (the chosen one "active" too). */
+export function Tabs<T extends string>({
+  label,
+  value,
+  tabs,
+  onChange,
+  className,
+  tabClassName = "",
+}: {
+  label: string;
+  value: T;
+  tabs: Tab<T>[];
+  onChange: (value: T) => void;
+  className: string;
+  tabClassName?: string;
+}) {
+  return (
+    <div className={className} role="tablist" aria-label={label}>
+      {tabs.map((tab) => (
+        <button
+          key={tab.value}
+          type="button"
+          role="tab"
+          aria-selected={tab.value === value}
+          className={[tabClassName, tab.value === value ? "active" : ""].filter(Boolean).join(" ") || undefined}
+          data-tip={tab.title}
+          onClick={() => onChange(tab.value)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A choice of a few under its name, as a field: `title` what it means, on hover; `warning` a
  * caution the value calls for, a sign after the options and its text on a click (as
  * NumberField's). */
@@ -517,7 +572,8 @@ export function SegmentedField<T extends string>({
   value: T;
   options: SegmentOption<T>[];
   onChange: (value: T) => void;
-  title?: string;
+  /** What the choice means, on hover and focus. */
+  title: string;
   warning?: string;
 }) {
   const { field, sign, text } = useWarning<HTMLDivElement>(warning);

@@ -1,22 +1,23 @@
 import { useState } from "react";
 import { API } from "../../api";
-import { terrain, viridis } from "../colormaps";
+import { COLOR_MAPS } from "../colormaps";
 import { LayersIcon, OutcropIcon, StrataIcon } from "../icons";
 import { Card, Segmented } from "../kit";
 import { ModeHead } from "../PseudoSectionCanvas";
-import { PetroSectionCanvas, type PetroGridPlot } from "../PetroSectionCanvas";
-import { PseudoSectionComparisonCanvas, type ComparisonGrids } from "../PseudoSectionComparisonCanvas";
+import { PetroSectionCanvas } from "../PetroSectionCanvas";
+import { PseudoSectionComparisonCanvas } from "../PseudoSectionComparisonCanvas";
 import { useZoomLink } from "../useZoom";
 import { VelocitySectionCanvas } from "../VelocitySectionCanvas";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, SoilColumnView, type CurveAxis } from "./plots";
 import { COORDINATION_NUMBER_TIP } from "./format";
-import type { Overview, PetroCard } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
 import { Empty, ErrorBox, SavedFigures, Skeleton, SmoothingSwitch } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson } from "./useJson";
+import type { SchemaOverview as Overview, SchemaPetroCard as PetroCard } from "../../schema";
+import type { ComparisonGrids, PetroGridPlot, RockPhysicsGrid } from "../../arrays";
 
 // The petrophysical stage: the selected window's card (its soil column, its fit, whether the
 // Silex model covers its curve, its measures), and along the line, the soils and N values, the
@@ -31,14 +32,6 @@ const formatGPa = (shearModulusPa: number) => (shearModulusPa / PA_PER_GPA).toFi
 /** A section the server failed to make: not one it has none of (a 404). */
 function failed(loaded: { error: string | null; missing: boolean }): boolean {
   return loaded.error !== null && !loaded.missing;
-}
-
-/** sigpipe's RockPhysicsGrid: a rock-physics quantity along the line, in its SI unit (the shear
- * modulus's Pa, Vs's m/s); a cell outside a column null. */
-interface RockPhysicsGrid {
-  positions_m: number[];
-  elevations_m: number[];
-  values: (number | null)[][];
 }
 
 export function PetroPanel({
@@ -72,7 +65,7 @@ export function PetroPanel({
   const [soilSmoothing, setSoilSmoothing] = useState(true);
   const [rockSmoothing, setRockSmoothing] = useState(true);
   const card = useJson<PetroCard>(
-    xmidM !== null ? `${API}/quality/petro/card/${at(folder)}/${xmidM}` : null,
+    xmidM !== null ? `${API}/visualization/${at(folder)}/petro/${xmidM}/card` : null,
     measured,
   );
   const inverted = done > 0;
@@ -82,19 +75,19 @@ export function PetroPanel({
   const windowSaved = useRunFigures(folder, xmidM !== null ? { xmidM } : null);
   // The line's sections and comparison as it was saved, read again once the run is measured.
   const section = useJson<PetroGridPlot>(
-    line ? `${API}/petro_inversion/section/${at(folder)}?lateral_smoothing=${soilSmoothing}` : null,
+    line ? `${API}/petro_inversion/${at(folder)}/soil_section?lateral_smoothing=${soilSmoothing}` : null,
     measured,
   );
   const shearModulusLoad = useJson<RockPhysicsGrid>(
-    line ? `${API}/petro_inversion/shear_modulus_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
+    line ? `${API}/petro_inversion/${at(folder)}/shear_modulus_section?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
   const shearVelocityLoad = useJson<RockPhysicsGrid>(
-    line ? `${API}/petro_inversion/shear_velocity_section/${at(folder)}?lateral_smoothing=${rockSmoothing}` : null,
+    line ? `${API}/petro_inversion/${at(folder)}/shear_velocity_section?lateral_smoothing=${rockSmoothing}` : null,
     measured,
   );
   const comparison = useJson<ComparisonGrids>(
-    line ? `${API}/petro_inversion/pseudo_section_comparison/${at(folder)}` : null,
+    line ? `${API}/petro_inversion/${at(folder)}/pseudo_section_comparison` : null,
     measured,
   );
   const pick = (positionM: number) => {
@@ -212,7 +205,7 @@ export function PetroPanel({
                   elevationsM={shearModulusSection.elevations_m}
                   values={shearModulusSection.values}
                   colorLabel="Shear modulus (GPa)"
-                  colormap={viridis}
+                  colormap={COLOR_MAPS.shear_modulus}
                   height={180}
                   formatValue={formatGPa}
                   link={zoomLink}
@@ -226,7 +219,7 @@ export function PetroPanel({
                   elevationsM={shearVelocitySection.elevations_m}
                   values={shearVelocitySection.values}
                   colorLabel="Vs (m/s)"
-                  colormap={terrain}
+                  colormap={COLOR_MAPS.shear_velocity}
                   height={180}
                   link={zoomLink}
                   marker={xmidM ?? undefined}

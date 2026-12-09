@@ -4,22 +4,23 @@
 // PAC job, Watch's), then played with no run; watched again only on Watch.
 
 import { useEffect, useRef, useState } from "react";
-import { API, type Machine } from "../../api";
-import { waves } from "../../components/colormaps";
+import { API, messageOf, fetchJson } from "../../api";
+import { COLOR_MAPS } from "../../components/colormaps";
 import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../components/icons";
 import { runningJob } from "../../components/jobs";
 import { Card, Segmented, SelectField } from "../../components/kit";
-import { type Job, RunPanel } from "../../components/RunPanel";
+import { RunPanel } from "../../components/RunPanel";
 import { num } from "../../components/viz/format";
 import { Gather } from "../../components/viz/RecordsPanel";
 import { Empty, ErrorBox, Skeleton } from "../../components/viz/ui";
 import { useJson } from "../../components/viz/useJson";
-import { lineUrls, watchUrl } from "../api";
-import type { LineModel, WavefieldAxes, WavefieldFrame } from "../madeLine";
+import { lineUrls } from "../api";
 import { standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeText, usePanned, useSectionView } from "../sectionView";
 import { type Component, type Frame, frameOf, frameToFetch, FRAMES_PER_S, paint, playedAfter, SPEEDS } from "../waves";
+import type { SchemaJob as Job, SchemaMachine as Machine } from "../../schema";
+import type { LineModel, WavefieldAxes, WavefieldFrame } from "../../arrays";
 
 const COMPONENTS: { value: Component; label: string; title: string }[] = [
   { value: "vertical", label: "Vertical", title: "The ground's vertical motion, downward positive" },
@@ -71,7 +72,7 @@ export function WavesPanel({
         icon={<WavesIcon size={17} />}
         hint="A shot's waves over the section, from a SPECFEM2D run of their own"
         aside={
-          <SelectField label="Shot" value={picked} onChange={onShot} icon={<PulseIcon size={15} />}>
+          <SelectField label="Shot" title="The shot whose waves are shown, by its record" value={picked} onChange={onShot} icon={<PulseIcon size={15} />}>
             {records.map((record) => (
               <option key={record} value={record}>
                 {held.includes(record) ? `${record} · watched` : record}
@@ -98,8 +99,7 @@ export function WavesPanel({
       </Card>
       <RunPanel
         key={picked}
-        config={null}
-        runUrl={watchUrl(line, picked)}
+        config={{ drawing: line, record: picked }}
         kind="wavefield"
         target={`${line}/${picked}`}
         label="Watch"
@@ -154,13 +154,12 @@ function useFrames(line: string, shot: string, count: number, wanted: number) {
     const held = new Map<number, Frame>();
     void (async () => {
       for (let next = frameToFetch(wantedRef.current, count, held); next !== null; next = frameToFetch(wantedRef.current, count, held)) {
-        const answer = await fetch(lineUrls.frame(line, shot, next), { signal: controller.signal });
-        if (!answer.ok) throw new Error((await answer.json().catch(() => null))?.detail ?? `HTTP ${answer.status}`);
-        held.set(next, frameOf((await answer.json()) as WavefieldFrame));
+        const answer = await fetchJson<WavefieldFrame>(lineUrls.frame(line, shot, next), { signal: controller.signal });
+        held.set(next, frameOf(answer));
         setFrames(new Map(held));
       }
     })().catch((error: unknown) => {
-      if (!controller.signal.aborted) setFailure(error instanceof Error ? error.message : String(error));
+      if (!controller.signal.aborted) setFailure(messageOf(error));
     });
     return () => controller.abort();
   }, [line, shot, count]);
@@ -233,7 +232,7 @@ function Playing({
   const [topM, bottomM] = [-axes.elevations_m[0] - downM / 2, -axes.elevations_m[rows - 1] + downM / 2];
   // The motion at the grid point under the pointer (none above the surface, or off the grid).
   const pointed = (() => {
-    if (!cursorM || !shown || acrossM === 0 || downM === 0) return null;
+    if (!cursorM || !shown || !(acrossM > 0) || !(downM > 0)) return null;
     const column = Math.round((cursorM[0] - axes.positions_m[0]) / acrossM);
     const row = Math.round((cursorM[1] + axes.elevations_m[0]) / downM);
     if (column < 0 || column >= columns || row < 0 || row >= rows) return null;
@@ -275,7 +274,7 @@ function Playing({
                 depthM: standingDepthM(surfaceM, model.shot_positions_m[index], model.shot_depths_m[index]),
               },
             ]}
-            bar={{ low: -1 / gain, high: 1 / gain, label: BAR_LABELS[component], color: waves }}
+            bar={{ low: -1 / gain, high: 1 / gain, label: BAR_LABELS[component], color: COLOR_MAPS.wave_amplitude }}
             readout={
               cursorM ? (
                 <>

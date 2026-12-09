@@ -1,17 +1,23 @@
 import { useMemo, useState } from "react";
-import { API, type Profile } from "../../api";
+import { API } from "../../api";
 import { PulseIcon } from "../icons";
 import { PlotBox, Segmented, SelectField, Stat } from "../kit";
-import { SpectrumCanvas, type TraceSpectra } from "../SpectrumCanvas";
+import { SpectrumCanvas } from "../SpectrumCanvas";
 import type { Range } from "../useZoom";
 import { useArrowKeys } from "./cells";
-import { LineGather, type GatherData } from "./LineGather";
+import { LineGather } from "./LineGather";
 import { MeasureCallout } from "./Measure";
 import { StepArrows, UnitCard } from "./panel";
-import type { Overview, RecordCard } from "./types";
 import { runFigures, useRunFigures } from "./runFigures";
 import { Empty, ErrorBox, PlotHead, SavedFigures, Skeleton } from "./ui";
 import { useJson, useShownUnit } from "./useJson";
+import type {
+  SchemaOverview as Overview,
+  SchemaProfile as Profile,
+  SchemaRecordCard as RecordCard,
+  SchemaRecordGather as RecordGather,
+} from "../../schema";
+import type { TraceSpectra } from "../../arrays";
 
 // The records: the selected record's card (its signal against its limits, the windows that stack
 // it) and its traces along the line, under the line plot and aligned with it.
@@ -32,8 +38,8 @@ function RunGather({
 }) {
   const [norm, setNorm] = useState<"trace" | "global">("trace");
   const [gain, setGain] = useState(1);
-  const gather = useJson<GatherData>(
-    `${API}/quality/records/gather/${encodeURIComponent(folder)}/${encodeURIComponent(name)}?norm=${norm}`,
+  const gather = useJson<RecordGather>(
+    `${API}/visualization/${encodeURIComponent(folder)}/records/${encodeURIComponent(name)}/gather?norm=${norm}`,
   );
   const shown = useShownUnit(name, gather.loading);
   return (
@@ -178,11 +184,11 @@ export function Gather({
   const [zoomed, setZoomed] = useState<{ file: string; x: Range | null }>({ file, x: null });
   const xZoom = zoomed.file === file ? zoomed.x : null;
   const setXZoom = (x: Range | null) => setZoomed({ file, x });
-  const gather = useJson<GatherData>(
-    `${API}/gather/${encodeURIComponent(profile)}/${encodeURIComponent(file)}?norm=${norm}`,
+  const gather = useJson<RecordGather>(
+    `${API}/profiles/${encodeURIComponent(profile)}/records/${encodeURIComponent(file)}/gather?norm=${norm}`,
   );
   const spectra = useJson<TraceSpectra>(
-    spectrum ? `${API}/spectrum/${encodeURIComponent(profile)}/${encodeURIComponent(file)}` : null,
+    spectrum ? `${API}/profiles/${encodeURIComponent(profile)}/records/${encodeURIComponent(file)}/spectra` : null,
   );
   // While the next record loads, the last one's traces and spectrum, with its own shot.
   const traced = useShownUnit(file, gather.loading);
@@ -284,7 +290,7 @@ export function RecordsPanel({
             <>
               <RunGather folder={folder} name={card.key} extent={extent} xZoom={xZoom} onXZoom={onXZoom} />
               <SavedSpectrum
-                url={`${API}/quality/records/spectrum/${encodeURIComponent(folder)}/${encodeURIComponent(card.key)}`}
+                url={`${API}/visualization/${encodeURIComponent(folder)}/records/${encodeURIComponent(card.key)}/spectra`}
                 title={`${card.key} · its spectrum, preprocessed`}
                 outside="outside its usable band"
                 extent={extent}
@@ -331,7 +337,7 @@ export function RecordsOnly({
       {/* As the computing pages count them, the record shown chosen beside, or stepped to. */}
       <div className="viz-records-head">
         <Stat label="Records" value={files.length} />
-        <SelectField label="Record" value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
+        <SelectField label="Record" title="The record shown, by its file" value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
           {files.map((one) => (
             <option key={one} value={one}>
               {one}

@@ -68,7 +68,14 @@ from sigpipe.applications.line.modeling import (
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.forward.wavefield import Wavefield
-from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet
+from sigpipe.objects.forward.wavelet import (
+    BandWavelet,
+    FileWavelet,
+    Klauder,
+    Ormsby,
+    Ricker,
+    Sinusoid,
+)
 from sigpipe.objects.grounds.drawing import DrawnGround, Layer, Shapes
 from sigpipe.objects.grounds.ground import GridFile
 from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
@@ -260,10 +267,12 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
         (drawing | {"line": drawing["line"] | {"ground": grid}}, grid["path"]),
         (drawing | {"line": drawing["line"] | {"source": {"wavelet": wavelet}}}, wavelet["path"]),
     ):
-        for route in ("preview", "checks", "domain", "save", "run"):
+        for route in ("preview", "checks", "domain", "save"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=edited)
             assert reply.status_code == 422, (route, edited)
             assert reply.json()["detail"] == f"{path}: {OUTSIDE}"
+        reply = client.post("/jobs/modeling", json={"drawing": "a"} | edited)
+        assert reply.status_code == 422 and reply.json()["detail"] == f"{path}: {OUTSIDE}"
     reply = client.post("/modeling/drawings/a/wavelet", json={"wavelet": wavelet})
     assert reply.status_code == 422 and reply.json()["detail"] == f"{wavelet['path']}: {OUTSIDE}"
     assert _files(modeling_folder / "a") == saved
@@ -432,7 +441,7 @@ def test_a_request_with_an_unknown_field_is_refused_at_its_place(modeling_folder
         ("POST", "/modeling/drawings/a/checks"): drawing,
         ("POST", "/modeling/drawings/a/domain"): drawing,
         ("POST", "/modeling/drawings/a/save"): drawing,
-        ("POST", "/modeling/drawings/a/run"): drawing | {"workers": 1},
+        ("POST", "/jobs/modeling"): {"drawing": "a"} | drawing | {"workers": 1},
         ("POST", "/modeling/drawings/a/wavelet"): wavelet,
     }
     started = [job["id"] for job in client.get("/jobs").json()]
@@ -479,14 +488,26 @@ def test_a_wavelet_is_sampled_for_its_plot(wavelet: dict[str, Any]) -> None:
     }
 
 
-def test_the_soil_types_are_sent_with_their_properties() -> None:
-    # The Ground panel shows a type's properties, which a soil of its own starts from.
+def test_the_soil_types_are_sent_with_sigpipes_names_and_their_properties() -> None:
+    # The Ground panel offers each type by the name sigpipe gives it (the one every legend and
+    # section writes), and shows its properties, which a soil of its own starts from.
     reply = client.get("/modeling/soils")
     assert reply.status_code == 200
-    assert reply.json() == {
-        str(soil): properties.model_dump() for soil, properties in SOILS.items()
-    }
-    assert list(reply.json())[:2] == ["clay", "silt"] and len(reply.json()) == 10
+    assert reply.json() == [
+        {"type": str(soil), "name": soil_name(soil), "properties": properties.model_dump()}
+        for soil, properties in SOILS.items()
+    ]
+    assert [one["type"] for one in reply.json()][:2] == ["clay", "silt"] and len(reply.json()) == 10
+
+
+def test_each_kind_of_wavelet_is_sent_as_sigpipe_begins_it() -> None:
+    # The Source panel's kinds, each as it begins when chosen: sigpipe's defaults (a file's is
+    # the file given, so none is sent).
+    reply = client.get("/modeling/wavelets")
+    assert reply.status_code == 200
+    assert reply.json() == [
+        kind().model_dump() for kind in (BandWavelet, Ricker, Sinusoid, Ormsby, Klauder)
+    ]
 
 
 def test_a_wavelet_refused_says_why() -> None:
@@ -735,7 +756,7 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
         "sampling_frequency_hz": 1_000.0,
         "quantity": "displacement",
     }
-    reply = client.post("/modeling/drawings/a/run", json=drawing | {"workers": 2})
+    reply = client.post("/jobs/modeling", json={"drawing": "a"} | drawing | {"workers": 2})
     assert reply.status_code == 202, reply.text
     assert (reply.json()["kind"], reply.json()["target"]) == ("modeling", "a")
     job = _ended(reply.json())
@@ -754,7 +775,7 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     assert sources_m == pytest.approx(shot_positions_m(line))
     assert [receiver.x_m for receiver in made.receivers] == [float(i) for i in range(12)]
     # Its records shown as any profile's, by PAC's gather route.
-    gather = client.get(f"/gather/a/{records[1]}").json()
+    gather = client.get(f"/profiles/a/records/{records[1]}/gather").json()
     assert gather["source_position_m"] == 6.0
     assert gather["positions_m"] == [float(i) for i in range(12)]
     assert np.array(gather["traces"]).shape == (12, 800) and GATHER_SAMPLES >= 800
@@ -764,24 +785,24 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
         "profile": "a",
         "processing": processing("active", receiver_count=6, receiver_step=3),
     }
-    run = _ended(client.post("/run", json=request).json())
+    run = _ended(client.post("/jobs/processing", json=request).json())
     assert run["state"] == "succeeded" and run["errors"] == [], run
     assert run["run"].startswith("a/") and (PROCESSING_DIR / run["run"]).is_dir()
-    listed = {one["profile"]: one["record_kind"] for one in client.get("/quality/runs").json()}
-    card = client.get(f"/quality/run/{run['run']}").json()
+    listed = {one["profile"]: one["record_kind"] for one in client.get("/runs").json()}
+    card = client.get(f"/runs/{run['run']}").json()
     assert (card["profile"], card["record_kind"]) == ("a", listed["a"]) == ("a", "synthetic")
 
     (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).mkdir()  # a shot's waves saved from the records
     drawing["shapes"]["regions"].insert(0, CAVITY)  # a ground that changes: a run a shot
-    again = _ended(client.post("/modeling/drawings/a/run", json=drawing).json())
+    again = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
     assert again["state"] == "succeeded" and again["completed"] == again["total"] == 3, again
     # The records made before replaced by the new ones, their waves gone, nothing else left.
     made = described_ground(read_description(profile / DESCRIPTION_FILE))
     assert isinstance(made, DrawnGround) and made.shapes.regions[0].name == "cavity"
-    assert client.get(f"/gather/a/{records[2]}").status_code == 200
+    assert client.get(f"/profiles/a/records/{records[2]}/gather").status_code == 200
     assert not (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).exists() and _scratch() == []
     shutil.rmtree(profile)  # its records gone: its run's none
-    assert client.get(f"/quality/run/{run['run']}").json()["record_kind"] is None
+    assert client.get(f"/runs/{run['run']}").json()["record_kind"] is None
 
 
 def test_no_modeling_route_or_job_writes_into_the_records_folder() -> None:
@@ -789,7 +810,7 @@ def test_no_modeling_route_or_job_writes_into_the_records_folder() -> None:
     drawing = _new("a")
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
     assert _upload("pulse.txt", WAVELET_TEXT).status_code == 200
-    job = _ended(client.post("/modeling/drawings/a/run", json=drawing).json())
+    job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
     assert job["state"] == "succeeded", job
     assert _records() == before
 
@@ -803,7 +824,7 @@ def test_a_stopped_making_leaves_the_records_made_before(monkeypatch: pytest.Mon
     made.mkdir()
     (made / DESCRIPTION_FILE).write_text("the line made before", encoding="utf-8")
     (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).mkdir()
-    job = client.post("/modeling/drawings/a/run", json=drawing).json()
+    job = client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json()
     assert began.wait(10)
     assert client.get(f"/jobs/{job['id']}").json()["state"] == "running"
 
@@ -827,11 +848,11 @@ def test_a_failed_making_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(modeling, "model_line", failing)
     drawing = _new("a")
     for body in (drawing, drawing | {"workers": 3}):
-        job = _ended(client.post("/modeling/drawings/a/run", json=body).json())
+        job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | body).json())
         assert job["state"] == "failed" and job["error"] == "SPECFEM2D's run grows at its end"
     # Its runs one at a time unless asked; none at all refused.
     assert workers == [1, 3]
-    reply = client.post("/modeling/drawings/a/run", json=drawing | {"workers": 0})
+    reply = client.post("/jobs/modeling", json={"drawing": "a"} | drawing | {"workers": 0})
     assert reply.status_code == 422
     assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
 
@@ -854,7 +875,7 @@ def test_a_field_profile_named_as_a_drawing_since_is_left_as_it_is_and_the_name_
     try:
         (RECORDS_DIR / "a" / "1.dat").write_text("the user's", encoding="utf-8")
 
-        job = _ended(client.post("/modeling/drawings/a/run", json=drawing).json())
+        job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
 
         # The records made into the drawing's own folder, the field profile as it was; the name
         # both hold refused where the processing pages meet it, until one is renamed.
@@ -873,10 +894,10 @@ def test_a_line_asked_while_a_job_runs_waits_and_stops_before_it_starts(
     began = threading.Event()
     monkeypatch.setattr(jobs, "run_compute", _held(began))
     request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
-    running = client.post("/run", json=request).json()
+    running = client.post("/jobs/processing", json=request).json()
     assert began.wait(10)
 
-    queued = client.post("/modeling/drawings/a/run", json=_new("a")).json()
+    queued = client.post("/jobs/modeling", json={"drawing": "a"} | _new("a")).json()
 
     # Queued behind the job that runs, as PAC queues its jobs: stopped before it starts.
     assert client.get(f"/jobs/{queued['id']}").json()["state"] == "queued"
@@ -898,7 +919,7 @@ def test_without_specfem2d_a_drawing_is_checked_and_saved_and_its_line_says_how_
     checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
     saved = client.post("/modeling/drawings/a/save", json=drawing)
     monkeypatch.setattr(shots, "simulate", runs.simulate)  # sigpipe's runs: SPECFEM2D's own
-    job = _ended(client.post("/modeling/drawings/a/run", json=drawing).json())
+    job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
 
     assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
     assert (
@@ -936,14 +957,14 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
 
 def _made(drawing: dict[str, Any]) -> list[str]:
     """Drawing a's line made of `drawing` (its job ended): its records' names."""
-    job = _ended(client.post("/modeling/drawings/a/run", json=drawing).json())
+    job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
     assert job["state"] == "succeeded", job
     return [record["name"] for record in client.get("/profiles/a").json()["records"]]
 
 
 def _watched(shot: str) -> dict[str, Any]:
     """Shot `shot` of line a watched (its job ended)."""
-    reply = client.post(f"/modeling/lines/a/wavefields/{shot}")
+    reply = client.post("/jobs/wavefield", json={"drawing": "a", "record": shot})
     assert reply.status_code == 202, reply.text
     return _ended(reply.json())
 
@@ -1069,7 +1090,7 @@ def test_a_shots_waves_are_watched_by_a_job_and_played_frame_by_frame(
     shot = _made(drawing)[1]
     assert client.get("/modeling/lines/a/wavefields").json() == []
 
-    reply = client.post(f"/modeling/lines/a/wavefields/{shot}")
+    reply = client.post("/jobs/wavefield", json={"drawing": "a", "record": shot})
 
     assert reply.status_code == 202, reply.text
     assert (reply.json()["kind"], reply.json()["target"]) == ("wavefield", f"a/{shot}")
@@ -1114,7 +1135,7 @@ def test_a_stopped_watch_leaves_the_waves_watched_before(monkeypatch: pytest.Mon
 
     for shot in (first, second):
         began.clear()
-        job = client.post(f"/modeling/lines/a/wavefields/{shot}").json()
+        job = client.post("/jobs/wavefield", json={"drawing": "a", "record": shot}).json()
         assert began.wait(10)
         client.post(f"/jobs/{job['id']}/stop")
         assert _ended(job)["state"] == "stopped", shot
@@ -1145,11 +1166,13 @@ def test_a_line_a_shot_or_waves_that_are_not_there_are_404() -> None:
     for line in ("a", "nowhere"):
         for route in (*routes, "wavefields/1.mseed/frames/0"):
             assert client.get(f"/modeling/lines/{line}/{route}").status_code == 404, (line, route)
-        assert client.post(f"/modeling/lines/{line}/wavefields/1.mseed").status_code == 404
+        watched = {"drawing": line, "record": "1.mseed"}
+        assert client.post("/jobs/wavefield", json=watched).status_code == 404
     shot = _made(drawing)[0]
     # No shot of the line's, even one named as a record but for its suffix.
     for other in ("9.mseed", f"{Path(shot).stem}.other"):
-        assert client.post(f"/modeling/lines/a/wavefields/{other}").status_code == 404, other
+        watched = {"drawing": "a", "record": other}
+        assert client.post("/jobs/wavefield", json=watched).status_code == 404, other
         assert client.get(f"/modeling/lines/a/wavefields/{other}").status_code == 404, other
     # Its waves not watched.
     for route in (f"wavefields/{shot}", f"wavefields/{shot}/frames/0"):

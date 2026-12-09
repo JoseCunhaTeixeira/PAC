@@ -5,10 +5,10 @@ import { AlertIcon, CheckIcon, CpuIcon } from "../../components/icons";
 import { Card, Fields, SelectField } from "../../components/kit";
 import { num } from "../../components/viz/format";
 import { editLine } from "../edit";
-import type { Machine } from "../../api";
 import type { Refusal } from "../api";
-import type { Check, Drawing, Preview } from "../model";
 import { SpecfemSettings } from "./Specfem";
+import type { SchemaCheck as Check, SchemaDrawing as Drawing, SchemaMachine as Machine } from "../../schema";
+import type { Preview } from "../../arrays";
 
 interface Props {
   drawing: Drawing;
@@ -43,6 +43,7 @@ export function MakingPanel({ drawing, preview, machine, checks, checking, refus
           <Fields min={140}>
             <SelectField
               label="Meshes of shot"
+          title="The shot whose meshes are checked and shown"
               value={String(drawing.shot)}
               onChange={(shot) => onEdit({ ...drawing, shot: Number(shot) })}
             >

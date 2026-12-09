@@ -34,6 +34,18 @@ function sidesOf({ min, max, gt, lt }: Bounds) {
 }
 
 /** A field's value as sent: a field left empty (NaN, or null) is none. */
+// Two positions this near (m) are one place: a float's rounding, far under any receiver spacing.
+export const POSITION_MARGIN_M = 1e-6;
+
+/** Whether `oneM` and `otherM` (m) are one place, within POSITION_MARGIN_M. */
+export const samePosition = (oneM: number, otherM: number): boolean => Math.abs(oneM - otherM) <= POSITION_MARGIN_M;
+
+// Two times this near (s) are one: a float's rounding, far under a sample at any rate.
+export const TIME_MARGIN_S = 1e-9;
+
+/** Whether `oneS` and `otherS` (s) are one time, within TIME_MARGIN_S. */
+export const sameTime = (oneS: number, otherS: number): boolean => Math.abs(oneS - otherS) <= TIME_MARGIN_S;
+
 export const bound = (value: number | null | undefined) =>
   value !== null && value !== undefined && Number.isFinite(value) ? value : null;
 

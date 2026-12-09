@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { bwr, cividis } from "./colormaps";
+import { COLOR_MAPS } from "./colormaps";
 import { HoverTooltip } from "./HoverTooltip";
 import { withUnit } from "./tips";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
@@ -17,24 +17,7 @@ import {
 } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
-import type { WaveType } from "./modes";
-
-/** A mode's picked phase velocities against the modeled along the line, of one wave: picked,
- * modeled and their residual (a fraction of the modeled) by position and frequency, and by
- * position and wavelength (sigpipe's ComparisonGrids). */
-export interface ComparisonGrids {
-  wave_type: WaveType;
-  mode: number;
-  positions_m: number[];
-  frequencies_hz: number[];
-  wavelengths_m: number[];
-  observed_phase_velocities_by_frequency_m_per_s: (number | null)[][];
-  predicted_phase_velocities_by_frequency_m_per_s: (number | null)[][];
-  phase_velocity_residual_fractions_by_frequency: (number | null)[][];
-  observed_phase_velocities_by_wavelength_m_per_s: (number | null)[][];
-  predicted_phase_velocities_by_wavelength_m_per_s: (number | null)[][];
-  phase_velocity_residual_fractions_by_wavelength: (number | null)[][];
-}
+import type { ComparisonGrids } from "../arrays";
 
 /** The comparison along `mode`'s axis: its values, and the three grids on them. */
 function along(comparison: ComparisonGrids, mode: "frequency" | "wavelength") {
@@ -393,9 +376,9 @@ export function PseudoSectionComparisonCanvas({
     const top2 = top1 + PLOT_H + PANEL_GAP;
     const top3 = top2 + PLOT_H + PANEL_GAP;
 
-    drawPanel(ctx, top1, observed, minVelocityMPerS, maxVelocityMPerS, cividis, `Picked ${velocityLabel.toLowerCase()}`, 1, 0);
-    drawPanel(ctx, top2, predicted, minVelocityMPerS, maxVelocityMPerS, cividis, `Modeled ${velocityLabel.toLowerCase()}`, 1, 0);
-    drawPanel(ctx, top3, residual, -residualLimit, residualLimit, bwr, "Residual (%)", 100, 1);
+    drawPanel(ctx, top1, observed, minVelocityMPerS, maxVelocityMPerS, COLOR_MAPS.phase_velocity, `Picked ${velocityLabel.toLowerCase()}`, 1, 0);
+    drawPanel(ctx, top2, predicted, minVelocityMPerS, maxVelocityMPerS, COLOR_MAPS.phase_velocity, `Modeled ${velocityLabel.toLowerCase()}`, 1, 0);
+    drawPanel(ctx, top3, residual, -residualLimit, residualLimit, COLOR_MAPS.phase_velocity_residual, "Residual (%)", 100, 1);
 
     ctx.fillStyle = palette.title;
     ctx.textAlign = "center";

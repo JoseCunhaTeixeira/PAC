@@ -3,8 +3,8 @@ import { API } from "../api";
 import { Callout } from "./kit";
 import { RunPicker } from "./viz/RunPicker";
 import { newestRun } from "./viz/format";
-import type { ProfileRuns } from "./viz/types";
 import { useJson } from "./viz/useJson";
+import type { SchemaProfileRuns as ProfileRuns } from "../schema";
 
 // A run to work on, as Visualization chooses it: a profile, then one of its runs. With none
 // chosen yet, the newest run of all.
@@ -19,7 +19,7 @@ export function RunSelect({
   /** Frozen: a job runs on the run chosen. */
   disabled?: boolean;
 }) {
-  const runs = useJson<ProfileRuns[]>(`${API}/quality/runs`);
+  const runs = useJson<ProfileRuns[]>(`${API}/runs`);
   const profiles = runs.data ?? [];
   const newest = newestRun(profiles)?.folder;
 

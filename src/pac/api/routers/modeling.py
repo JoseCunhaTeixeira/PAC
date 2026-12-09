@@ -17,56 +17,54 @@ Its routes:
 - POST /modeling/drawings/{drawing}/preview, /checks, /domain and /save, the page's Drawing: its
   Preview; its checks (the grid's, and the shot's mesh's); its shot's domain (views' ShotDomain:
   where the run's mesh lies, its absorbing layers and its half-space); saved, 204;
-- POST /modeling/drawings/{drawing}/run, the page's Drawing and `workers` (ModelingRequest):
-  saved, and its records made into its folder by a job: 202, the Job (GET /jobs/{id}, POST
-  /jobs/{id}/stop);
 - POST /modeling/drawings/{drawing}/wavelet {wavelet}: a source's wavelet as the page plots it
   (views' WaveletPlot), a file's read in the drawing's folder;
 - PUT /modeling/drawings/{drawing}/wavelet_file?name={its file's name}, the file as the body: the
   wavelet's file kept in the drawing's folder (drawings.keep_wavelet), the wavelet that names it
   (sigpipe's FileWavelet);
-- GET /modeling/soils: each soil type's properties (sigpipe's SOILS), which the Ground panel shows
-  and a soil of its own starts from.
+- GET /modeling/soils: each soil type by its name (sigpipe's soil_name) with its properties
+  (sigpipe's SOILS), which the Ground panel offers and shows, and a soil of its own starts from;
+- GET /modeling/wavelets: each kind of wavelet as the Source panel begins it (sigpipe's
+  defaults).
 
-What the machine offers the making (SPECFEM2D's programs, its cores) is every page's: GET /machine
+A drawing's line is made by a job, POST /jobs/modeling (pac.api.routers.jobs): the page's Drawing,
+its name and `workers` (ModelingRequest), saved, and its records made into its folder. What the
+machine offers the making (SPECFEM2D's programs, its cores) is every page's: GET /machine
 (pac.api.main).
 
 The files a request names (the drawing's background, its line's ground's and wavelet's, a wavelet's
 to plot) are read in the drawing's folder where their path is relative, and only inside
-MODELING_DIR, as a start (_inside): the page reaches PAC over the network. A body refused is 422,
+MODELING_DIR, as a start (pac.api.checks.inside): the page reaches PAC over the network. A body refused is 422,
 pydantic's errors each at its field; a drawing, a start or a file refused (one outside
 MODELING_DIR, an empty cell saved, a file sigpipe cannot read) 422 too, the reason its detail; a
 drawing that is not there 404."""
 
-from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
-import fastapi
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from pac.api.jobs import job_manager
+from pac.api.answers import PathName, answered
+from pac.api.checks import drawing_folder, edited_folder, inside, within_modeling_folder
 from pac.io.drawings import DRAWING_FILE, STARTS, begin, keep_wavelet, save
 from pac.io.paths import MODELING_DIR
 from pac.io.profiles import record_kinds
-from pac.models.jobs import Job
 from pac.models.modeling import (
     NAME_PATTERN,
     Drawing,
     DrawingsAndStarts,
-    ModelingRequest,
     New,
     Preview,
     ShotDomain,
+    SoilChoice,
     WaveletPlot,
     WaveletToPlot,
 )
-from pac.views import drawn_grid_picture, shot_domains, wavelet_plot
+from pac.views import drawn_curves, drawn_grid_picture, shot_domains, wavelet_plot
 from sigpipe.algorithms.forward.waveform.fullwave.checks import grid_check, mesh_checks, shot_mesh
 from sigpipe.algorithms.grounds.drawing import (
     background_cells,
     cells_grid,
-    drawn_curve,
     drawn_ground,
     empty_cells,
     painted,
@@ -79,16 +77,18 @@ from sigpipe.applications.line.modeling import (
     shot_positions_m,
 )
 from sigpipe.objects.forward.checks import Check
-from sigpipe.objects.forward.wavelet import FileWavelet
-from sigpipe.objects.grounds.drawing import DrawingFile, DrawnGround, Shapes
-from sigpipe.objects.grounds.ground import GridFile, SectionFile
-from sigpipe.objects.grounds.petro_model import SOILS, SoilProperties, SoilType
-from sigpipe.objects.model import Array, Model
+from sigpipe.objects.forward.wavelet import (
+    BandWavelet,
+    FileWavelet,
+    Klauder,
+    Ormsby,
+    Ricker,
+    Sinusoid,
+)
+from sigpipe.objects.grounds.drawing import DrawnGround
+from sigpipe.objects.grounds.petro_model import SOILS, soil_name
 
 router = APIRouter(tags=["modeling"])
-
-# A drawing's name, or a file's, in a route's path: a name of its folder's own.
-type PathName = Annotated[str, fastapi.Path(pattern=NAME_PATTERN)]
 
 
 @router.get("/modeling/drawings")
@@ -119,65 +119,56 @@ def new_drawing(asked: New) -> Drawing:
             "are a profile named as the drawing. Name the drawing otherwise.",
         )
     start = None if asked.start is None else (MODELING_DIR / asked.start).resolve()
-    if start is not None and not (_within_modeling_folder(start) and start.is_file()):
+    if start is not None and not (within_modeling_folder(start) and start.is_file()):
         raise HTTPException(
             status_code=422,
             detail=f"{asked.start}: a drawing begins from a file of the modeling folder",
         )
-    shapes, line = refused(lambda: begin(folder, start))
-    _inside(folder, shapes.background, line.ground, line.source.wavelet)
-    refused(lambda: save(folder, shapes, line, 0))
+    shapes, line = answered(lambda: begin(folder, start), refused_status=422)
+    inside(folder, shapes.background, line.ground, line.source.wavelet)
+    answered(lambda: save(folder, shapes, line, 0), refused_status=422)
     return Drawing(shapes=shapes, line=line)
 
 
 @router.get("/modeling/drawings/{drawing}")
 def open_drawing(drawing: PathName) -> Drawing:
-    folder = _drawing_folder(drawing)
-    shapes, line = refused(lambda: begin(folder, None))
+    folder = drawing_folder(drawing)
+    shapes, line = answered(lambda: begin(folder, None), refused_status=422)
     return Drawing(shapes=shapes, line=line)
 
 
 @router.post("/modeling/drawings/{drawing}/preview")
 def preview_drawing(drawing: PathName, edited: Drawing) -> Preview:
-    folder = _edited_folder(drawing, edited)
-    return refused(lambda: _preview(edited, folder))
+    folder = edited_folder(drawing, edited)
+    return answered(lambda: _preview(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/checks")
 def check_drawing(drawing: PathName, edited: Drawing) -> list[Check]:
-    folder = _edited_folder(drawing, edited)
-    return refused(lambda: _checks(edited, folder))
+    folder = edited_folder(drawing, edited)
+    return answered(lambda: _checks(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/domain")
 def shot_domain(drawing: PathName, edited: Drawing) -> ShotDomain:
     """The domain of the drawing's chosen shot."""
-    folder = _edited_folder(drawing, edited)
-    return refused(lambda: _domain(edited, folder))
+    folder = edited_folder(drawing, edited)
+    return answered(lambda: _domain(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/save", status_code=204)
 def save_drawing(drawing: PathName, edited: Drawing) -> None:
-    folder = _edited_folder(drawing, edited)
-    refused(lambda: save(folder, edited.shapes, edited.line, edited.shot))
-
-
-@router.post("/modeling/drawings/{drawing}/run", status_code=202)
-def make_line(drawing: PathName, request: ModelingRequest) -> Job:
-    """The drawing saved, and its records made into its folder by a job, queued behind PAC's
-    other jobs."""
-    folder = _edited_folder(drawing, request)
-    refused(lambda: save(folder, request.shapes, request.line, request.shot))
-    return job_manager.submit_modeling(drawing, request.workers)
+    folder = edited_folder(drawing, edited)
+    answered(lambda: save(folder, edited.shapes, edited.line, edited.shot), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/wavelet")
 def plot_wavelet(drawing: PathName, asked: WaveletToPlot) -> WaveletPlot:
-    folder, wavelet = _drawing_folder(drawing), asked.wavelet
-    _inside(folder, wavelet)
+    folder, wavelet = drawing_folder(drawing), asked.wavelet
+    inside(folder, wavelet)
     if isinstance(wavelet, FileWavelet):  # read in the folder, as located_in reads a line's
         wavelet = wavelet.replace(path=folder / wavelet.path)
-    return refused(lambda: wavelet_plot(wavelet))
+    return answered(lambda: wavelet_plot(wavelet), refused_status=422)
 
 
 @router.put("/modeling/drawings/{drawing}/wavelet_file")
@@ -188,68 +179,24 @@ def keep_wavelet_file(
 ) -> FileWavelet:
     """The wavelet's file `name` (the request's body, sent as application/octet-stream) kept
     beside the drawing, once sigpipe reads it: the wavelet that names it."""
-    folder = _drawing_folder(drawing)
-    return refused(lambda: keep_wavelet(folder, name, data))
+    folder = drawing_folder(drawing)
+    return answered(lambda: keep_wavelet(folder, name, data), refused_status=422)
 
 
 @router.get("/modeling/soils")
-def get_soils() -> dict[SoilType, SoilProperties]:
-    return SOILS
+def get_soils() -> list[SoilChoice]:
+    """Each soil type, in sigpipe's order, by its name and with its properties."""
+    return [
+        SoilChoice(type=soil, name=soil_name(soil), properties=properties)
+        for soil, properties in SOILS.items()
+    ]
 
 
-def refused[T](do: Callable[[], T]) -> T:
-    """`do()`, a drawing, a line or a file refused (a ValueError, an OSError) as a 422 saying
-    why."""
-    try:
-        return do()
-    except (ValueError, OSError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-def _drawing_folder(drawing: str) -> Path:
-    """The folder of drawing `drawing`; 404 where MODELING_DIR holds no such drawing."""
-    folder = MODELING_DIR / drawing
-    if not (folder / DRAWING_FILE).is_file():
-        raise HTTPException(status_code=404, detail=f"No drawing {drawing!r}")
-    return folder
-
-
-def _edited_folder(drawing: str, edited: Drawing) -> Path:
-    """The folder of drawing `drawing` (_drawing_folder), `edited` (the page's drawing) naming
-    files inside MODELING_DIR alone (_inside)."""
-    folder = _drawing_folder(drawing)
-    _inside(folder, edited.shapes.background, edited.line.ground, edited.line.source.wavelet)
-    return folder
-
-
-def _inside(folder: Path, *named: Model | None) -> None:
-    """422 where one of `named` (what a request gives: a drawing's background, a line's ground,
-    a wavelet) names a file (a ground's, a drawing's or a wavelet's) whose path, read in `folder`
-    where it is relative, lies outside MODELING_DIR: the page reads and writes the modeling
-    folder's files alone, as it reaches PAC over the network."""
-    for file in named:
-        if isinstance(file, GridFile | SectionFile | DrawingFile | FileWavelet) and not (
-            _within_modeling_folder(folder / file.path)
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail=f"{file.path}: a drawing names files of the modeling folder alone",
-            )
-
-
-def _within_modeling_folder(path: Path) -> bool:
-    """Whether `path` lies inside MODELING_DIR, its links followed."""
-    return path.resolve().is_relative_to(MODELING_DIR.resolve())
-
-
-def drawn_curves(shapes: Shapes) -> tuple[tuple[Array, ...], Array | None, Array | None]:
-    """The curves of the drawing `shapes` as drawn (sigpipe's drawn_curve): each region's, in the
-    regions' order, its surface's and its water table's (None: none)."""
-    return (
-        tuple(drawn_curve(region, shapes) for region in shapes.regions),
-        None if shapes.surface is None else drawn_curve(shapes.surface, shapes),
-        None if shapes.water_table is None else drawn_curve(shapes.water_table, shapes),
-    )
+@router.get("/modeling/wavelets")
+def get_wavelets() -> list[BandWavelet | Ricker | Sinusoid | Ormsby | Klauder]:
+    """Each kind of wavelet as it begins when chosen: sigpipe's defaults (a file's is the file
+    given)."""
+    return [BandWavelet(), Ricker(), Sinusoid(), Ormsby(), Klauder()]
 
 
 def _preview(drawing: Drawing, folder: Path) -> Preview:

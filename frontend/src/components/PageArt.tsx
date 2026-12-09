@@ -115,7 +115,7 @@ function Soil({ id }: { id: string }) {
   return (
     <defs>
       <clipPath id={id}>
-        <rect x={-600} y={GROUND} width={1000} height={60} />
+        <rect x={-600} y={GROUND} width={1_000} height={60} />
       </clipPath>
     </defs>
   );
@@ -215,9 +215,9 @@ function VirtualShot({ at }: { at: number }) {
 function Strata() {
   return (
     <>
-      <rect x={-600} y={GROUND} width={1000} height={16} className="art-layer one" />
-      <rect x={-600} y={GROUND + 16} width={1000} height={18} className="art-layer two" />
-      <rect x={-600} y={GROUND + 34} width={1000} height={30} className="art-layer three" />
+      <rect x={-600} y={GROUND} width={1_000} height={16} className="art-layer one" />
+      <rect x={-600} y={GROUND + 16} width={1_000} height={18} className="art-layer two" />
+      <rect x={-600} y={GROUND + 34} width={1_000} height={30} className="art-layer three" />
     </>
   );
 }

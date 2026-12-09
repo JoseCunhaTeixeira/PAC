@@ -7,17 +7,18 @@
 // the wheel zooms. The soils' names and colours are sigpipe's, as the line's model gives them.
 
 import { useEffect, useState } from "react";
-import { cividis, softGreys } from "../../components/colormaps";
+import { softGreys } from "../../components/colormaps";
 import { StrataIcon } from "../../components/icons";
 import { Card, Segmented } from "../../components/kit";
 import { ErrorBox, Skeleton } from "../../components/viz/ui";
 import { useJson } from "../../components/viz/useJson";
 import { lineUrls } from "../api";
 import { colored, pictureLevel } from "../colors";
-import { type LineModel, offered, pictured, type Shown, soilLabel } from "../madeLine";
+import { offered, pictured, type Shown } from "../madeLine";
 import { curveFromM, described, type Point, standingDepthM, surfaceDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { holds, placeText, plotted, type SectionView, usePanned, useSectionView } from "../sectionView";
+import type { LineModel } from "../../arrays";
 
 export function ModelPanel({
   line,
@@ -68,15 +69,16 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const { handlers, cursorM, cursor } = usePanned(plot);
   const { sx, sz, view } = plot;
   const property = pictured(model, shown);
-  // The property in cividis; under the soils, the ground's Vs in soft greys.
+  // The property in its colour map; under the soils, the ground's Vs in soft greys.
   const picture = property?.picture ?? model.shear_velocity_picture;
-  const href = useColored(picture.png, property ? cividis : softGreys);
+  const href = useColored(picture.png, property?.color ?? softGreys);
   const surfaceM = model.surface_curve_m;
   // The region under the pointer, under the surface: the first that holds it, as it is painted.
-  const pointed =
+  const pointedIndex =
     cursorM && cursorM[1] >= surfaceDepthM(surfaceM, cursorM[0])
-      ? shapes.regions.find((region, i) => holds(region.kind === "layer", model.curves_m[i], cursorM))
-      : undefined;
+      ? shapes.regions.findIndex((region, i) => holds(region.kind === "layer", model.curves_m[i], cursorM))
+      : -1;
+  const pointed = shapes.regions[pointedIndex];
   return (
     <div className="made-line-plot">
       <SectionPlot
@@ -116,7 +118,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
               <span>{placeText(cursorM)}</span>
               {pointed && (
                 <span>
-                  {pointed.name}, {described(pointed.material)}
+                  {pointed.name}, {described(pointed.material, model.soil_names[pointedIndex] ?? null)}
                 </span>
               )}
             </>
@@ -176,7 +178,7 @@ function SoilsLegend({ model }: { model: LineModel }) {
       {Object.entries(model.soil_colors).map(([soil, color]) => (
         <span key={soil}>
           <i className="area" style={{ background: color }} />
-          {soilLabel(soil)}
+          {soil}
         </span>
       ))}
       {model.water_table_curve_m && (

@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { cividis, softGreys, waves } from "./colormaps";
+import { cividis, COLOR_MAPS, softGreys, terrain, waves } from "./colormaps";
 
-describe("cividis, the colour map of a Vs section", () => {
+describe("each quantity's colour map, one in both apps", () => {
+  it("draws Vs, Vp and density in terrain, as sigpipe's figures draw Vs", () => {
+    expect(COLOR_MAPS.shear_velocity).toBe(terrain);
+    expect(COLOR_MAPS.compressional_velocity).toBe(terrain);
+    expect(COLOR_MAPS.density).toBe(terrain);
+  });
+
+  it("draws a phase velocity in cividis", () => {
+    expect(COLOR_MAPS.phase_velocity).toBe(cividis);
+  });
+});
+
+describe("cividis, the colour map of a phase velocity", () => {
   it("runs from its table's first colour to its last", () => {
     expect(cividis(0)).toEqual([0, 34, 78]);
     expect(cividis(1)).toEqual([254, 232, 56]);

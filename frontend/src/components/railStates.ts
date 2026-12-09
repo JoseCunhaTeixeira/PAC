@@ -2,7 +2,12 @@ import { useMemo } from "react";
 import { API } from "../api";
 import { useJson } from "./viz/useJson";
 import type { RailTone } from "./PositionRail";
-import type { Cell, Overview, RunCard, StageKey } from "./viz/types";
+import type {
+  SchemaCell as Cell,
+  SchemaOverview as Overview,
+  SchemaRunCard as RunCard,
+  SchemaStageKey as StageKey,
+} from "../schema";
 
 // Each window's state at a stage, as Visualization shows it (within or beyond its limits; none:
 // no curve, or not inverted), for the position rails of the picking and inversion pages.
@@ -14,7 +19,7 @@ export const xmidKey = (xmidM: number) => xmidM.toFixed(3);
  * until they come (empty for a run without them). */
 export function useStageStates(folder: string, stage: StageKey, version: unknown = 0) {
   const overview = useJson<Overview>(
-    folder ? `${API}/quality/${stage}/overview/${encodeURIComponent(folder)}` : null,
+    folder ? `${API}/visualization/${encodeURIComponent(folder)}/${stage}/overview` : null,
     version,
   );
   const states = useMemo(
@@ -57,7 +62,7 @@ const NO_RECEIVERS: number[] = [];
 /** The line's receivers (its run card's), so that a rail's cells are their spacing wide whatever
  * the windows' step; none without a card, `loading` until it comes. */
 export function useReceivers(folder: string) {
-  const card = useJson<RunCard>(folder ? `${API}/quality/run/${encodeURIComponent(folder)}` : null);
+  const card = useJson<RunCard>(folder ? `${API}/runs/${encodeURIComponent(folder)}` : null);
   return { receiverPositionsM: card.data?.receiver_positions_m ?? NO_RECEIVERS, loading: card.loading };
 }
 

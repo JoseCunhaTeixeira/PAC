@@ -22,7 +22,7 @@ function query(place: FigurePlace): string {
 /** The figures a run saved at `place` (none asked for with null), by name: PAC's jobs and the
  * assistant draw them, Visualization only shows them. */
 export function useRunFigures(folder: string, place: FigurePlace | null = {}): string[] {
-  const url = place ? `${API}/quality/run_figures/${encodeURIComponent(folder)}${query(place)}` : null;
+  const url = place ? `${API}/visualization/${encodeURIComponent(folder)}/figures${query(place)}` : null;
   return useJson<string[]>(url).shown ?? [];
 }
 
@@ -37,5 +37,5 @@ export function runFigures(
   const prefixes = typeof prefix === "string" ? [prefix] : prefix;
   return names
     .filter((name) => prefixes.some((one) => name.startsWith(one)))
-    .map((name) => ({ name, url: `${API}/quality/run_figure/${encodeURIComponent(folder)}/${name}${query(place)}` }));
+    .map((name) => ({ name, url: `${API}/visualization/${encodeURIComponent(folder)}/figures/${name}${query(place)}` }));
 }

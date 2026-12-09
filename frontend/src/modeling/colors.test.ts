@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cividis } from "../components/colormaps";
+import { terrain } from "../components/colormaps";
 import { pictureLevel, shearVelocityColor } from "./colors";
 
 describe("a value on a grid's picture, as views' _pictured greys its cells", () => {
@@ -16,13 +16,13 @@ describe("a value on a grid's picture, as views' _pictured greys its cells", () 
 });
 
 describe("the ground's colours", () => {
-  it("are cividis from the least Vs to the most", () => {
-    expect(shearVelocityColor(100, 100, 500)).toBe("rgb(0 34 78)");
-    expect(shearVelocityColor(500, 100, 500)).toBe("rgb(254 232 56)");
+  it("are terrain from the least Vs to the most, as Processing draws an inverted Vs", () => {
+    expect(shearVelocityColor(100, 100, 500)).toBe(`rgb(${terrain(0).join(" ")})`);
+    expect(shearVelocityColor(500, 100, 500)).toBe(`rgb(${terrain(1).join(" ")})`);
   });
 
   it("give a region's swatch its cells' colour where the grid holds one Vs", () => {
-    const [r, g, b] = cividis(0);
+    const [r, g, b] = terrain(0);
     expect(shearVelocityColor(200, 200, 200)).toBe(`rgb(${r} ${g} ${b})`);
   });
 });

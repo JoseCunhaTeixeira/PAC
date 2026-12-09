@@ -33,13 +33,19 @@ import {
   setCurve,
   snapped,
   undo,
-  WAVELETS,
   withGeometry,
   withQualityFactor,
 } from "./edit";
-import { baseDepthM, described, drawnCurve, drawnDomain, hasSoil, standingDepthM } from "./model";
-import type { Machine } from "../api";
-import type { Body, Drawing, Layer, Point, ShotDomain, Specfem2D } from "./model";
+import { baseDepthM, described, drawnCurve, drawnDomain, hasSoil, soilName, standingDepthM } from "./model";
+import type { Point } from "./model";
+import type {
+  SchemaBody as Body,
+  SchemaDrawing as Drawing,
+  SchemaLayer as Layer,
+  SchemaMachine as Machine,
+  SchemaSpecfem2D as Specfem2D,
+} from "../schema";
+import type { ShotDomain } from "../arrays";
 
 const values = {
   material: {
@@ -88,7 +94,7 @@ const drawing: Drawing = {
     quality_factor: 30,
     receivers: { positions_m: null, count: 4, spacing_m: 2, depths_m: null },
     shots: { every: null, between: false, positions_m: null, times_s: null, depths_m: null },
-    record: { duration_s: 1, sampling_frequency_hz: 1000, quantity: "displacement" },
+    record: { duration_s: 1, sampling_frequency_hz: 1_000, quantity: "displacement" },
     source: { wavelet: { kind: "band", min_frequency_hz: 4, max_frequency_hz: 80 } },
     noise: {
       snr_db: 20,
@@ -556,28 +562,6 @@ describe("history", () => {
 });
 
 describe("the source and SPECFEM2D's settings", () => {
-  it("begins each kind of wavelet at sigpipe's defaults", () => {
-    expect(WAVELETS.band).toEqual({ kind: "band", min_frequency_hz: 4, max_frequency_hz: 80 });
-    expect(WAVELETS.ricker).toEqual({ kind: "ricker", peak_frequency_hz: 30 });
-    expect(WAVELETS.sinusoid).toEqual({ kind: "sinusoid", frequency_hz: 30, cycle_count: 3 });
-    expect(WAVELETS.ormsby).toEqual({
-      kind: "ormsby",
-      rise_start_frequency_hz: 4,
-      rise_end_frequency_hz: 8,
-      fall_start_frequency_hz: 60,
-      fall_end_frequency_hz: 80,
-      pulse_duration_s: 0.4,
-    });
-    expect(WAVELETS.klauder).toEqual({
-      kind: "klauder",
-      start_frequency_hz: 4,
-      end_frequency_hz: 80,
-      sweep_duration_s: 8,
-      taper_duration_s: 0.25,
-      pulse_duration_s: 0.4,
-    });
-  });
-
   it("gives an axisymmetric run a vertical force and C-PML, and leaves plane strain's as they are", () => {
     const settings: Specfem2D = {
       ...drawing.line.specfem2d,
@@ -653,17 +637,36 @@ describe("the source and SPECFEM2D's settings", () => {
 });
 
 describe("a material's label", () => {
-  it("reads its velocity and its contacts by their full names", () => {
+  // Sand's grains and pores, as sigpipe's SOILS give them.
+  const SOIL_PROPERTIES = {
+    sand_fraction: 0.92,
+    clay_fraction: 0.03,
+    porosity: 0.43,
+    van_genuchten_alpha_per_m: 14.5,
+    van_genuchten_n: 2.68,
+    residual_water_content: 0.045,
+  };
+  const SAND = { type: "sand", name: "sand", properties: SOIL_PROPERTIES } as const;
+
+  it("reads its velocity, or its soil by sigpipe's name, and its contacts", () => {
     expect(
-      described({
-        kind: "elastic",
-        shear_velocity_m_per_s: 300,
-        compressional_velocity_m_per_s: 600,
-        density_kg_per_m3: 1900,
-      }),
+      described(
+        {
+          kind: "elastic",
+          shear_velocity_m_per_s: 300,
+          compressional_velocity_m_per_s: 600,
+          density_kg_per_m3: 1_900,
+        },
+        null,
+      ),
     ).toBe("Vs 300 m/s");
-    expect(described({ kind: "soil", soil: "sand", coordination_number: 8, non_slipping_fraction: 0.2 })).toBe(
-      "Sand, N 8",
+    const sand = { kind: "soil", soil: "sand", coordination_number: 8, non_slipping_fraction: 0.2 } as const;
+    expect(described(sand, soilName(sand, [SAND]))).toBe("sand, N 8");
+  });
+
+  it("names a soil of its own properties so", () => {
+    expect(soilName({ kind: "soil", soil: SOIL_PROPERTIES, coordination_number: 8, non_slipping_fraction: 0.2 }, [SAND])).toBe(
+      "own soil",
     );
   });
 });

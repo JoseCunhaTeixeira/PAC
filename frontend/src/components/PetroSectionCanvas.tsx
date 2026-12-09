@@ -6,23 +6,7 @@ import { useContainerWidth } from "./useContainerWidth";
 import { evenTicks, positionTicks, tickDecimals, useZoom, visibleCells, type PlotRect } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
-
-/** sigpipe's PetroGrid: the soils (their names, "" outside a column's model) and coordination
- * numbers (null outside) by position and elevation, and each column's water table's elevation. */
-export interface PetroGrid {
-  positions_m: number[];
-  elevations_m: number[];
-  soil_names: string[][];
-  coordination_numbers: (number | null)[][];
-  water_table_elevations_m: number[];
-}
-
-/** PAC's PetroGridPlot: a run's soils along the line (`grid`) and their legend (`soil_colors`:
- * each soil's colour as sigpipe's figures draw it, in the legend's order). */
-export interface PetroGridPlot {
-  grid: PetroGrid;
-  soil_colors: Record<string, string>;
-}
+import type { PetroGrid } from "../arrays";
 
 // matplotlib's tab10/tab20 categorical palettes, as in sigpipe's
 // dataio.plot_config.n_value_colors (tab10 for <=10 distinct values, else

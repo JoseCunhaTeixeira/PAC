@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { API, type Profile, type Windowing } from "../api";
-import { bound } from "./numbers";
+import { API, messageOf, fetchJson, sent } from "../api";
+import { bound, samePosition } from "./numbers";
 import { windowingOf } from "../processing";
 import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
@@ -27,20 +27,17 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { TipLines } from "./HoverTooltip";
 import type { Tip } from "./tips";
 import { vizPalette } from "./viz/palette";
+import type {
+  SchemaProfile as Profile,
+  SchemaWindowSummary as WindowSummary,
+  SchemaWindowing as Windowing,
+} from "../schema";
 
 // The line a computing page will process, from above: its shots (stars), its receivers
 // (inverted triangles) and the windows the MASW settings make (a cell at each middle), and the
 // line's topography under them (straight when it is flat). Hover a shot, a receiver or a window
 // for what it is; a window shows its receivers, the shots it stacks and the distances it takes
 // them within. The wheel zooms along the line; a drag does what its box's tools say (above it).
-
-interface WindowSummary {
-  xmid_m: number;
-  start_index: number;
-  end_index: number;
-  shot_count: number;
-  source_positions_m?: number[]; // older backends give none
-}
 
 type Hit = { row: "shot" | "receiver" | "window"; index: number };
 
@@ -51,7 +48,7 @@ const SHOT_Y = LANE.shotY;
 const WINDOW_Y = LANE.windowY;
 const ELEVATION_TOP = LANE_BOTTOM + ELEVATION.gap;
 
-const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+const same = samePosition;
 
 export function GeometryPlot({
   acquisition,
@@ -96,16 +93,7 @@ export function GeometryPlot({
   useEffect(() => {
     if (!settled) return;
     const timer = setTimeout(() => {
-      fetch(`${API}/windows`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ profile: acquisition.name, windowing: windowingOf(windowing) }),
-      })
-        .then(async (res) => {
-          const body = await res.json().catch(() => null);
-          if (!res.ok) throw new Error(typeof body?.detail === "string" ? body.detail : "");
-          return body as WindowSummary[];
-        })
+      fetchJson<WindowSummary[]>(`${API}/profiles/${encodeURIComponent(acquisition.name)}/windows`, sent(windowingOf(windowing)))
         .then((data) => {
           setWindows(data);
           setInvalid(null);
@@ -113,7 +101,7 @@ export function GeometryPlot({
         })
         .catch((err) => {
           setWindows([]);
-          setInvalid(err instanceof Error ? err.message : String(err));
+          setInvalid(messageOf(err));
           onCountRef.current?.(0);
         });
     }, 250);
@@ -155,7 +143,7 @@ export function GeometryPlot({
     height,
     link: {
       zoom: xZoom ? { x: xZoom, y: full.y } : null,
-      setZoom: (view) => setXZoom(view && (Math.abs(view.x[0] - extent[0]) > 1e-9 || Math.abs(view.x[1] - extent[1]) > 1e-9) ? view.x : null),
+      setZoom: (view) => setXZoom(view && !(samePosition(view.x[0], extent[0]) && samePosition(view.x[1], extent[1])) ? view.x : null),
     },
     canvas: canvasRef,
   });
@@ -202,11 +190,11 @@ export function GeometryPlot({
     if (!hit) return null;
     if (hit.row === "shot") {
       const shot = shots[hit.index];
-      const stacking = windows.filter((w) => (w.source_positions_m ?? []).some((positionM) => same(positionM, shot.positionM))).length;
+      const stacking = windows.filter((w) => w.source_positions_m.some((positionM) => same(positionM, shot.positionM))).length;
       return {
         title: `Shot ${shot.name}`,
         values: `${shot.positionM.toFixed(2)} m${sloped ? `; elevation ${shot.elevationM.toFixed(2)} m` : ""}`,
-        notes: windows.some((w) => w.source_positions_m) ? [`stacked by ${stacking} of the ${windows.length} windows`] : [],
+        notes: [`stacked by ${stacking} of the ${windows.length} windows`],
       };
     }
     if (hit.row === "receiver") {
@@ -277,9 +265,8 @@ export function GeometryPlot({
 
     // Shots: those the window under the pointer stacks blue, the others grey.
     if (showSources) {
-      const stacked = new Set((picked?.source_positions_m ?? []).map((positionM) => positionM.toFixed(3)));
       shots.forEach((shot, i) => {
-        const on = !picked || !picked.source_positions_m || stacked.has(shot.positionM.toFixed(3));
+        const on = !picked || picked.source_positions_m.some((positionM) => same(positionM, shot.positionM));
         const hovered = hit?.row === "shot" && hit.index === i;
         ctx.fillStyle = on ? palette.series : palette.faint;
         starPath(ctx, px(shot.positionM), SHOT_Y, hovered ? starR * 1.35 : starR);

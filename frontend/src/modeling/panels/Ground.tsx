@@ -31,22 +31,21 @@ import {
   setCurve,
   withQualityFactor,
 } from "../edit";
-import { hasSoil, SOIL_NAMES, soilName } from "../model";
-import type {
-  CurveName,
-  Drawing,
-  Elastic,
-  Material,
-  Point,
-  Preview,
-  Region,
-  Soil,
-  SoilProperties,
-  Soils,
-  SoilType,
-} from "../model";
+import { hasSoil, soilName } from "../model";
+import type { CurveName, Point } from "../model";
 import type { Selection, Tool } from "../Section";
 import { Group } from "./Group";
+import type {
+  SchemaAnyRegion as Region,
+  SchemaDrawing as Drawing,
+  SchemaElastic as Elastic,
+  SchemaMaterial as Material,
+  SchemaSoil as Soil,
+  SchemaSoilChoice as SoilChoice,
+  SchemaSoilProperties as SoilProperties,
+  SchemaSoilType as SoilType,
+} from "../../schema";
+import type { Preview } from "../../arrays";
 
 const KINDS: Record<Region["kind"], string> = {
   layer: "layer",
@@ -73,7 +72,7 @@ interface Props {
   selection: Selection;
   refusals: Refusal[];
   /** Each soil type's properties, the server's; null until they come. */
-  soils: Soils | null;
+  soils: readonly SoilChoice[] | null;
   onSelect(selection: Selection): void;
   onEdit(next: Drawing): void;
   /** A tool taken up: the curves' parts begin their drawing. */
@@ -111,7 +110,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                     {KINDS[region.kind]}
                   </span>
                   <span className="vs">
-                    {region.material.kind === "elastic" ? region.material.shear_velocity_m_per_s : soilName(region.material)}
+                    {region.material.kind === "elastic" ? region.material.shear_velocity_m_per_s : soilName(region.material, soils)}
                   </span>
                 </button>
                 <span className="order">
@@ -200,7 +199,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
 function RegionFields(props: {
   region: Region;
   refusals: Refusal[];
-  soils: Soils | null;
+  soils: readonly SoilChoice[] | null;
   point: number | undefined;
   onChange(changes: Partial<Region>): void;
   onRemovePoint(point: number): void;
@@ -224,7 +223,7 @@ function RegionFields(props: {
   return (
     <div className="inspector">
       <Group title={`The ${KINDS[region.kind]}`}>
-        <TextField label="Name" value={region.name} onChange={(name) => onChange({ name })} />
+        <TextField title="The region's name, as the list and the files say it" label="Name" value={region.name} onChange={(name) => onChange({ name })} />
         {(region.kind === "layer" || region.kind === "body") && (
           <Toggle
             label="Smooth"
@@ -265,6 +264,7 @@ function RegionFields(props: {
 function Kind({ kind, onChoose }: { kind: Material["kind"]; onChoose(kind: Material["kind"]): void }) {
   return (
     <SegmentedField
+      title="What the region is made of: an elastic material (its velocities and density) or a soil (its grains, converted by rock physics)"
       label="Kind"
       value={kind}
       options={[
@@ -350,12 +350,13 @@ function SoilFields({
   onChange,
 }: {
   material: Soil;
-  soils: Soils | null;
+  soils: readonly SoilChoice[] | null;
   onChoose(kind: Material["kind"]): void;
   onChange(material: Soil): void;
 }) {
   const own = typeof material.soil !== "string";
-  const properties = typeof material.soil === "string" ? (soils?.[material.soil] ?? null) : material.soil;
+  const properties =
+    typeof material.soil === "string" ? (soils?.find((one) => one.type === material.soil)?.properties ?? null) : material.soil;
   const set = (key: keyof SoilProperties) => (value: number) =>
     properties !== null && onChange({ ...material, soil: { ...properties, [key]: value } });
   const silt = properties === null ? 0 : Number((1 - properties.sand_fraction - properties.clay_fraction).toFixed(3));
@@ -367,13 +368,14 @@ function SoilFields({
       >
         <Kind kind="soil" onChoose={onChoose} />
         <SelectField
+          title="The soil's type: its grains' and pores' properties, sigpipe's"
           label="Type"
           value={own ? OWN : (material.soil as SoilType)}
           onChange={(soil) => onChange({ ...material, soil: soil === OWN ? (properties ?? material.soil) : (soil as SoilType) })}
         >
-          {Object.entries(SOIL_NAMES).map(([soil, name]) => (
-            <option key={soil} value={soil}>
-              {name}
+          {(soils ?? []).map((one) => (
+            <option key={one.type} value={one.type}>
+              {one.name}
             </option>
           ))}
           <option value={OWN} disabled={properties === null}>
@@ -405,7 +407,7 @@ function SoilFields({
           title="Grains and pores"
           note={
             <>
-              {own ? "Its own" : `${soilName(material)}'s (Carsel and Parrish, 1988)`}: silt {silt}, the rest of its grains.
+              {own ? "Its own" : `${soilName(material, soils)}'s (Carsel and Parrish, 1988)`}: silt {silt}, the rest of its grains.
               {own ? "" : " Editing one makes the soil its own."}
             </>
           }
@@ -464,9 +466,10 @@ function Shape({ region, point, onChange, onRemovePoint }: Parameters<typeof Reg
     case "circle":
       return (
         <Group title="Where it is">
-          <NumberField label="Centre x" unit="m" takenOnLeave value={region.center_m[0]} onChange={center(0)} />
-          <NumberField label="Centre depth" unit="m" takenOnLeave value={region.center_m[1]} onChange={center(1)} />
+          <NumberField title="Where the circle's centre is along the line" label="Centre x" unit="m" takenOnLeave value={region.center_m[0]} onChange={center(0)} />
+          <NumberField title="How deep the circle's centre is" label="Centre depth" unit="m" takenOnLeave value={region.center_m[1]} onChange={center(1)} />
           <NumberField
+            title="The circle's radius"
             label="Radius"
             unit="m"
             gt={0}
@@ -482,9 +485,10 @@ function Shape({ region, point, onChange, onRemovePoint }: Parameters<typeof Reg
       const [acrossM, downM] = region.kind === "ellipse" ? region.radii_m : region.size_m;
       return (
         <Group title="Where it is" note="Turned clockwise as drawn.">
-          <NumberField label="Centre x" unit="m" takenOnLeave value={region.center_m[0]} onChange={center(0)} />
-          <NumberField label="Centre depth" unit="m" takenOnLeave value={region.center_m[1]} onChange={center(1)} />
+          <NumberField title="Where the shape's centre is along the line" label="Centre x" unit="m" takenOnLeave value={region.center_m[0]} onChange={center(0)} />
+          <NumberField title="How deep the shape's centre is" label="Centre depth" unit="m" takenOnLeave value={region.center_m[1]} onChange={center(1)} />
           <NumberField
+            title="How wide the shape is across, before it is turned (an ellipse: its radius)"
             label={region.kind === "ellipse" ? "Radius across" : "Width"}
             unit="m"
             gt={0}
@@ -493,6 +497,7 @@ function Shape({ region, point, onChange, onRemovePoint }: Parameters<typeof Reg
             onChange={pair(key, 0)}
           />
           <NumberField
+            title="How tall the shape is downwards, before it is turned (an ellipse: its radius)"
             label={region.kind === "ellipse" ? "Radius down" : "Height"}
             unit="m"
             gt={0}
@@ -501,6 +506,7 @@ function Shape({ region, point, onChange, onRemovePoint }: Parameters<typeof Reg
             onChange={pair(key, 1)}
           />
           <NumberField
+            title="How far the shape is turned, clockwise"
             label="Angle"
             unit="°"
             takenOnLeave
@@ -545,7 +551,7 @@ function PointsTable(props: {
             <td>
               <NumberInput
                 aria-label={`${what} ${i + 1}: x`}
-                data-tip="Along the line"
+                title="Along the line"
                 unit="m"
                 takenOnLeave
                 value={xM}
@@ -555,7 +561,7 @@ function PointsTable(props: {
             <td>
               <NumberInput
                 aria-label={`${what} ${i + 1}: depth`}
-                data-tip="Under the section's top"
+                title="Under the section's top"
                 unit="m"
                 takenOnLeave
                 value={depthM}
@@ -614,7 +620,7 @@ function CurveFields(props: {
   const refused = refusedAt(refusals, ["shapes", name]);
   return (
     <Group title={title} note={note}>
-      {curve === null ? (
+      {curve == null ? (
         <>
           <p className="note">{none}</p>
           <button type="button" className="secondary" onClick={() => onTool(name)}>
@@ -666,6 +672,7 @@ function FrameFields({ drawing, onEdit }: { drawing: Drawing; onEdit(next: Drawi
         note="Select a region on the section or in the list to edit it. The line is made on what is drawn: the mesh follows its regions, its surface and its water table."
       >
         <NumberField
+          title="Where the section begins along the line"
           label="From x"
           unit="m"
           lt={spanM[1]}
@@ -674,6 +681,7 @@ function FrameFields({ drawing, onEdit }: { drawing: Drawing; onEdit(next: Drawi
           onChange={(value) => set({ span_m: [value, spanM[1]] })}
         />
         <NumberField
+          title="Where the section ends along the line"
           label="To x"
           unit="m"
           gt={spanM[0]}
@@ -681,8 +689,9 @@ function FrameFields({ drawing, onEdit }: { drawing: Drawing; onEdit(next: Drawi
           value={spanM[1]}
           onChange={(value) => set({ span_m: [spanM[0], value] })}
         />
-        <NumberField label="Depth" unit="m" gt={0} takenOnLeave value={depthM} onChange={(value) => set({ depth_m: value })} />
+        <NumberField title="How deep the section goes, below its highest point" label="Depth" unit="m" gt={0} takenOnLeave value={depthM} onChange={(value) => set({ depth_m: value })} />
         <NumberField
+          title="Each grid cell's width: finer, the ground drawn more closely and the grid larger"
           label="Cell across"
           unit="m"
           gt={0}
@@ -692,6 +701,7 @@ function FrameFields({ drawing, onEdit }: { drawing: Drawing; onEdit(next: Drawi
           onChange={(value) => set({ cell_m: [value, cellM[1]] })}
         />
         <NumberField
+          title="Each grid cell's height: finer, the ground drawn more closely and the grid larger"
           label="Cell down"
           unit="m"
           gt={0}
