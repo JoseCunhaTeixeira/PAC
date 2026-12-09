@@ -243,7 +243,7 @@ PAC keeps your records in `data/records` (`data/input` before), its results in `
 
 ## Modeling
 
-The **Modeling** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, a synthetic profile kept with its drawing. PAC's processing pages list, read and compute it as any of yours, on a ground you know.
+The **Modeling** app's **Draw** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, a synthetic profile kept with its drawing. PAC's processing pages list, read and compute it as any of yours, on a ground you know. Its **Visualization** page shows the lines made: their model, their meshes and their shots' waves.
 
 ### The drawings
 
@@ -256,6 +256,7 @@ The drawings are kept in `data/modeling/`, a folder each, beside the files a dra
         - `wavelet.txt`: the source's wavelet, where it is a file of your own (its suffix yours)
         - `mesh/shot<n>/`: the chosen shot's mesh and model files, as SPECFEM2D reads them
         - `records/`: the records made of its line (below), a synthetic profile named as the drawing
+        - `wavefields/<shot>/view.hdf5`: a shot's waves watched ([Visualization](#visualization)), `<shot>` its record's name without its suffix
     - `my_line.yaml`: a line's file a drawing can begin from; a grid (`.hdf5`) or a section of columns (`.json`) too
 
 A drawing names files of `data/modeling/` alone (what it begins from, its background, its wavelet's file), as the page may reach PAC over the network: a file elsewhere, by its path or up out of the folder, is refused; move it into the folder.
@@ -282,7 +283,15 @@ A refusal says why, in red. **Save** writes the drawing, its line's file and the
 - `line.yaml` (the line's file, every key written: it makes the line again), `drawn.json` (what the line drew: each shot's record, position and time, each bad trace) and `model/` (a copy of each file `line.yaml` names): the folder moves anywhere;
 - `meshes/`: each SPECFEM2D run's mesh, a picture (`.png`) and Gmsh's file (`.msh`).
 
-A line makes the same records every time, bit for bit, on any number of cores. Made again, its new records replace those made before once they are made: a making stopped or failed leaves those as they were. Nothing is written into `data/records/`: a drawing is never begun under the name of a profile of yours, and a name a profile of yours and a drawing's records both hold is refused by the processing pages until one is renamed. Open the line on the **Active** page, as any profile.
+A line makes the same records every time, bit for bit, on any number of cores. Made again, its new records replace those made before once they are made, its shots' waves watched going with them: a making stopped or failed leaves those as they were. Nothing is written into `data/records/`: a drawing is never begun under the name of a profile of yours, and a name a profile of yours and a drawing's records both hold is refused by the processing pages until one is renamed. Open the line on the **Active** page, as any profile.
+
+### Visualization
+
+The **Visualization** page shows a made line from its `records/` alone, as it was made: the drawing edited since changes nothing there until the line is made again.
+
+- **Its model**: the drawing's regions and curves (a soil region by its soil, the water table), the Vs, Vp and density of the grid it paints, each pictured with its range, and the receivers and the shots where they stand.
+- **Its meshes**: each SPECFEM2D run's, its picture and Gmsh's file (`gmsh <file>` opens it).
+- **A shot's waves**: **Watch** runs the shot again in a PAC job, one at a time with PAC's other jobs and stopped at will, its SPECFEM2D run dumping 60 frames of the ground's motion (vertical and along the line, in the records' quantity) over the section. They are kept with the line, thinned to 20_000 grid points at most and scaled to their 99th percentile, written whole or not at all; a shot watched before is shown as kept, and watched again only when asked. The page plays them a frame at a time: a frame is about 0.75 MB, answered in about 6 ms (a 20_000-point view, over HTTP on the machine running PAC).
 
 ### SPECFEM2D
 

@@ -1,6 +1,7 @@
 """What PAC's pages draw that sigpipe does not give (masw.views): a source's wavelet in time and
 in frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
-(drawn_grid_picture), a shot's waves as a display plays them (wavefield_view), and where each of a
+(drawn_grid_picture) and a drawn ground's as a picture of each of its properties
+(ground_pictures), a shot's waves as a display plays them (wavefield_view), and where each of a
 line's shots' runs meshes the ground (shot_domains), from its run's layout, without Gmsh: the
 outline and the absorbing layers' inner edges of the mesh the run makes (under Stacey's condition
 the outline), an axisymmetric shot's and one of a ground the same all along covering both sides,
@@ -19,13 +20,14 @@ from masw.views import (
     PLOT_POINT_COUNT,
     VIEW_CLIP_PERCENTILE,
     drawn_grid_picture,
+    ground_pictures,
     half_space_top,
     shot_domains,
     wavefield_view,
     wavelet_plot,
 )
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
-from sigpipe.algorithms.grounds.drawing import axes, painted
+from sigpipe.algorithms.grounds.drawing import axes, drawn_ground, painted
 from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
 from sigpipe.objects.coordinate import Coordinate
@@ -34,7 +36,7 @@ from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
 from sigpipe.objects.grounds.boundaries import Boundaries, Curve
-from sigpipe.objects.grounds.drawing import Circle, Layer, SectionCurve, Shapes
+from sigpipe.objects.grounds.drawing import Circle, DrawnGround, Layer, SectionCurve, Shapes
 from sigpipe.objects.grounds.ground import LateralChange, LineGround
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
 
@@ -186,6 +188,35 @@ def test_a_grid_that_holds_nothing_has_no_range() -> None:
     assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (None, None)
     _, opacity = _pixels(picture.png)
     assert not opacity.any()
+
+
+def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
+    ground = drawn_ground(SECTION, Path())
+
+    shear, compressional, density = ground_pictures(ground)
+
+    # Its shear velocities as the drawing's grid is pictured; the others alike, each its range.
+    assert shear == drawn_grid_picture(SECTION, painted(SECTION, None))
+    assert density is not None
+    for picture in (compressional, density):
+        assert (picture.start_m, picture.end_m, picture.depth_m) == (
+            shear.start_m,
+            shear.end_m,
+            shear.depth_m,
+        )
+    assert (
+        compressional.min_compressional_velocity_m_per_s,
+        compressional.max_compressional_velocity_m_per_s,
+    ) == (200, 900)
+    assert (density.min_density_kg_per_m3, density.max_density_kg_per_m3) == (1_500, 2_000)
+    grey, opacity = _pixels(compressional.png)
+    assert grey[0, 0] == round(255 * 100 / 700) and (opacity == 255).all()  # 300 m/s
+    grey, _ = _pixels(density.png)
+    assert grey[0, 0] == round(255 * 300 / 500) and grey[-1, 0] == 255  # 1_800 kg/m³, then 2_000
+
+    # A grid that holds no densities: none pictured.
+    unknown = DrawnGround(shapes=SECTION, grid=ground.grid.replace(densities_kg_per_m3=None))
+    assert ground_pictures(unknown)[2] is None
 
 
 def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() -> None:

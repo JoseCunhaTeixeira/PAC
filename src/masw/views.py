@@ -3,7 +3,8 @@ computes, sigpipe computing the rest. The Modeling page's:
 
 - A source's wavelet as a display plots it (wavelet_plot): in time and its amplitude spectrum.
 - A shot's waves as a display plays them (wavefield_view): thinned, scaled to a percentile.
-- A drawn section's grid as a picture (drawn_grid_picture).
+- A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a drawn
+  ground's grid as a picture of each of its properties (ground_pictures).
 - Where each of a line's shots' runs meshes the ground (shot_domains), from its run's layout
   (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
   shot: cheap enough to ask as the ground is drawn.
@@ -36,7 +37,7 @@ from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
 from sigpipe.objects.grounds.boundaries import Boundaries
-from sigpipe.objects.grounds.drawing import ModeledGround, Shapes
+from sigpipe.objects.grounds.drawing import DrawnGround, ModeledGround, Shapes
 from sigpipe.objects.model import Array
 
 # A plot's points in time and in frequency.
@@ -76,10 +77,11 @@ class WaveletPlot(BaseModel):
 
 
 class GridPicture(BaseModel):
-    """A drawing's grid as a display draws it: its shear velocities (m/s) a PNG (`png`, a data
-    URL), a pixel a cell, the surface on top, grey from `min_shear_velocity_m_per_s` (black) to
-    `max_shear_velocity_m_per_s` (white) and transparent where a cell is empty (None: every one
-    is), over `start_m` to `end_m` (m along the line) and down to `depth_m` (m)."""
+    """One of a drawing's grid's properties as a display draws it: a PNG (`png`, a data URL), a
+    pixel a cell, the surface on top, grey from the property's least (black) to its greatest
+    (white) and transparent where a cell holds none, over `start_m` to `end_m` (m along the line)
+    and down to `depth_m` (m). Its kinds say which property, and its least and greatest (None: no
+    cell holds one)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -87,8 +89,27 @@ class GridPicture(BaseModel):
     start_m: float
     end_m: float
     depth_m: float
+
+
+class ShearVelocityPicture(GridPicture):
+    """The grid's shear velocities (m/s) pictured."""
+
     min_shear_velocity_m_per_s: float | None
     max_shear_velocity_m_per_s: float | None
+
+
+class CompressionalVelocityPicture(GridPicture):
+    """The grid's compressional velocities (m/s) pictured."""
+
+    min_compressional_velocity_m_per_s: float | None
+    max_compressional_velocity_m_per_s: float | None
+
+
+class DensityPicture(GridPicture):
+    """The grid's densities (kg/m³) pictured."""
+
+    min_density_kg_per_m3: float | None
+    max_density_kg_per_m3: float | None
 
 
 class ShotDomain(BaseModel):
@@ -177,36 +198,80 @@ def wavefield_view(
     )
 
 
-def drawn_grid_picture(shapes: Shapes, cells: np.ndarray) -> GridPicture:
+def drawn_grid_picture(shapes: Shapes, cells: np.ndarray) -> ShearVelocityPicture:
     """The grid of the drawing `shapes` (`cells`: its painted cells, (3, positions, elevations):
-    shear and compressional velocities and density) as a picture of its shear velocities: a pixel
-    a cell, grey from the least (black) to the greatest (white), transparent where a cell holds
-    none."""
-    shear_velocities_m_per_s = cells[0].T  # a row a depth, from the surface down
-    held = np.isfinite(shear_velocities_m_per_s)
-    grey = np.zeros(shear_velocities_m_per_s.shape, dtype=np.uint8)
-    min_m_per_s = max_m_per_s = None
+    shear and compressional velocities and density) as a picture of its shear velocities
+    (_pictured)."""
+    picture, (least, greatest) = _pictured(shapes, cells[0])
+    return ShearVelocityPicture(
+        **picture.model_dump(),
+        min_shear_velocity_m_per_s=least,
+        max_shear_velocity_m_per_s=greatest,
+    )
+
+
+def ground_pictures(
+    ground: DrawnGround,
+) -> tuple[ShearVelocityPicture, CompressionalVelocityPicture, DensityPicture | None]:
+    """The grid the drawn `ground` paints as a picture of each of its properties (_pictured): its
+    shear and compressional velocities and, where it holds them, its densities (None: it holds
+    none)."""
+    shapes, grid = ground.shapes, ground.grid
+    shear, (least_shear, greatest_shear) = _pictured(shapes, grid.shear_velocities_m_per_s)
+    assert grid.compressional_velocities_m_per_s is not None  # a drawing's cells hold them
+    compressional, (least_compressional, greatest_compressional) = _pictured(
+        shapes, grid.compressional_velocities_m_per_s
+    )
+    densities = None
+    if grid.densities_kg_per_m3 is not None:
+        density, (least_density, greatest_density) = _pictured(shapes, grid.densities_kg_per_m3)
+        densities = DensityPicture(
+            **density.model_dump(),
+            min_density_kg_per_m3=least_density,
+            max_density_kg_per_m3=greatest_density,
+        )
+    return (
+        ShearVelocityPicture(
+            **shear.model_dump(),
+            min_shear_velocity_m_per_s=least_shear,
+            max_shear_velocity_m_per_s=greatest_shear,
+        ),
+        CompressionalVelocityPicture(
+            **compressional.model_dump(),
+            min_compressional_velocity_m_per_s=least_compressional,
+            max_compressional_velocity_m_per_s=greatest_compressional,
+        ),
+        densities,
+    )
+
+
+def _pictured(
+    shapes: Shapes, values: np.ndarray
+) -> tuple[GridPicture, tuple[float | None, float | None]]:
+    """`values` (positions, elevations: one property of the grid of the drawing `shapes`) as a
+    picture, a pixel a cell, grey from the least (black) to the greatest (white), transparent
+    where a cell holds none; and their least and greatest (None: no cell holds one)."""
+    by_depth = values.T  # a row a depth, from the surface down
+    held = np.isfinite(by_depth)
+    grey = np.zeros(by_depth.shape, dtype=np.uint8)
+    least = greatest = None
     if held.any():
-        min_m_per_s = float(shear_velocities_m_per_s[held].min())
-        max_m_per_s = float(shear_velocities_m_per_s[held].max())
-        if max_m_per_s > min_m_per_s:
-            grey[held] = np.round(
-                255 * (shear_velocities_m_per_s[held] - min_m_per_s) / (max_m_per_s - min_m_per_s)
-            )
+        least, greatest = float(by_depth[held].min()), float(by_depth[held].max())
+        if greatest > least:
+            grey[held] = np.round(255 * (by_depth[held] - least) / (greatest - least))
     buffer = io.BytesIO()
     imsave(
         buffer, np.dstack((grey, grey, grey, np.where(held, 255, 0).astype(np.uint8))), format="png"
     )
     (start_m, _), (across_m, down_m) = shapes.span_m, shapes.cell_m
-    position_count, elevation_count = cells[0].shape
-    return GridPicture(
+    position_count, elevation_count = values.shape
+    picture = GridPicture(
         png="data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
         start_m=start_m - across_m / 2,
         end_m=start_m + across_m * (position_count - 1) + across_m / 2,
         depth_m=elevation_count * down_m,
-        min_shear_velocity_m_per_s=min_m_per_s,
-        max_shear_velocity_m_per_s=max_m_per_s,
     )
+    return picture, (least, greatest)
 
 
 def shot_domains(

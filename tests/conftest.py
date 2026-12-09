@@ -1,7 +1,8 @@
 """PAC's tests read and write their own folders: two field profiles (tests/synthetic.py's) in a
 temporary records folder, runs in a temporary processing folder, the Modeling page's drawings in
-a temporary modeling folder. Set before any masw module reads them. SPECFEM2D is stood in for where a test asks
-(specfem_runs: the stub's seismograms), and found nowhere where a test asks (nowhere)."""
+a temporary modeling folder. Set before any masw module reads them. SPECFEM2D is stood in for
+where a test asks (specfem_runs: the stub's seismograms; specfem_frames: the stub's dumps of a
+shot's waves), and found nowhere where a test asks (nowhere)."""
 
 import atexit
 import os
@@ -15,7 +16,7 @@ import matplotlib
 import numpy as np
 import pytest
 
-from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
+from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots, wavefields
 from sigpipe.running.tasks import ProgressCallback, threaded
 
 _ROOT = Path(tempfile.mkdtemp(prefix="pac-tests-"))
@@ -32,7 +33,7 @@ os.environ["MASW_MODELING_DIR"] = str(_ROOT / "modeling")
 (_ROOT / "records").mkdir()
 (_ROOT / "processing").mkdir()
 
-from .modeling import stub_seismograms  # noqa: E402
+from .modeling import stub_frames, stub_seismograms  # noqa: E402
 from .synthetic import write_profiles  # noqa: E402
 
 write_profiles(_ROOT / "records")
@@ -102,4 +103,19 @@ def specfem_runs(monkeypatch: pytest.MonkeyPatch) -> list[runs.Run]:
         return threaded(stub_seismograms, given, workers, on_progress, stop)
 
     monkeypatch.setattr(shots, "simulate", simulate)
+    return asked
+
+
+@pytest.fixture
+def specfem_frames(monkeypatch: pytest.MonkeyPatch) -> list[runs.Run]:
+    """The runs dumping a shot's waves asked of SPECFEM2D, the stub's dumps standing for its."""
+    asked: list[runs.Run] = []
+
+    def simulate_frames(
+        run: runs.Run, stop: threading.Event | None = None
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        asked.append(run)
+        return stub_frames(run, stop)
+
+    monkeypatch.setattr(wavefields, "simulate_frames", simulate_frames)
     return asked

@@ -11,7 +11,7 @@ import pytest
 
 from masw.io.drawings import (
     DRAWING_FILE,
-    MESH_FOLDER,
+    SHOT_MESH_FOLDER,
     begin,
     blank,
     from_drawing,
@@ -94,17 +94,17 @@ def test_a_saved_folder_opens_as_it_was(tmp_path: Path) -> None:
     save(folder, shapes, LINE, 1)
     assert begin(folder, None) == (shapes, LINE)
     # The drawing and its line on it: the drawing is the line's ground, no grid beside them.
-    kept = {name for name in _files(folder) if not name.startswith(f"{MESH_FOLDER}/")}
+    kept = {name for name in _files(folder) if not name.startswith(f"{SHOT_MESH_FOLDER}/")}
     assert kept == {DRAWING_FILE, DESCRIPTION_FILE}
     assert read_description(folder / DESCRIPTION_FILE).ground == DrawingFile(
         path=folder / DRAWING_FILE
     )
     # The second of three shots' mesh, as SPECFEM2D reads it (a section's: plane strain).
     assert {
-        f"{MESH_FOLDER}/shot2/DATA/{name}" for name in ("mesh_file", "proc000000_vs.bin")
+        f"{SHOT_MESH_FOLDER}/shot2/DATA/{name}" for name in ("mesh_file", "proc000000_vs.bin")
     } <= set(_files(folder))
     save(folder, shapes, LINE, 0)  # its own files replaced: one shot's mesh
-    assert {name.split("/")[1] for name in _files(folder) if name.startswith(MESH_FOLDER)} == {
+    assert {name.split("/")[1] for name in _files(folder) if name.startswith(SHOT_MESH_FOLDER)} == {
         "shot1"
     }
 

@@ -3,9 +3,9 @@ the drawing's saved line, model_line (each shot SPECFEM2D's, `workers` runs at o
 told, stopped at will) and write_line, into the drawing's folder as its RECORDS_FOLDER, a
 synthetic profile that PAC's processing pages list, read and process as any (masw.io.profiles).
 The records made before are replaced once the new ones are made, written beside them in a hidden
-scratch folder of the drawing's, so that a failed or stopped making leaves them as they were; a
-shot's waves saved from them (WAVEFIELDS_FOLDER) go with them. And what this machine offers the
-making (machine)."""
+scratch folder of the drawing's, so that a failed or stopped making leaves them as they were; the
+shots' waves watched from them (WAVEFIELDS_FOLDER) go with them. A shot's waves watched, as PAC's
+wavefield job runs them (run_wavefield). And what this machine offers the making (machine)."""
 
 import logging
 import os
@@ -14,15 +14,18 @@ import tempfile
 import threading
 from pathlib import Path
 
-from masw.io.drawings import RECORDS_FOLDER, WAVEFIELDS_FOLDER
+from masw.io.drawings import RECORDS_FOLDER, WAVEFIELDS_FOLDER, shot_index, view_file
 from masw.io.paths import MODELING_DIR
 from masw.models.modeling import Machine
 from masw.runners.computing import ProgressCallback, WindowError
+from masw.views import VIEW_FRAME_COUNT, wavefield_view
 from sigpipe.algorithms.forward.waveform.fullwave.programs import describe, find_programs
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     model_line,
     read_description,
+    read_line_files,
+    shot_wavefield,
     write_line,
 )
 
@@ -59,6 +62,35 @@ def run_modeling(
         made.rename(folder / RECORDS_FOLDER)
     shutil.rmtree(folder / WAVEFIELDS_FOLDER, ignore_errors=True)  # the records' before
     logger.info("Made the records of drawing %s: %d records", drawing, len(line.records))
+    return []
+
+
+def run_wavefield(line: str, shot: str, stop: threading.Event | None = None) -> list[WindowError]:
+    """The waves of shot `shot` (its record's file name) of the line made in drawing `line`'s
+    folder, from the line's own files (its RECORDS_FOLDER's, sigpipe's read_line_files): the run
+    that makes the shot's record, dumping VIEW_FRAME_COUNT frames over the section (sigpipe's
+    shot_wavefield; the record it gives again not kept: the line's own is shown), viewed as the
+    page plays them (views' wavefield_view) and kept as the shot's view (drawings.view_file),
+    written whole or not at all (sigpipe's Wavefield.save) in place of the one watched before; no
+    window's error of its own. Stopped once `stop` is set, nothing written; a ValueError for a
+    shot the line does not hold, and shot_wavefield's errors (ValueError where the physics refuses
+    the run, ProgramsMissing where SPECFEM2D is found nowhere)."""
+    folder = MODELING_DIR / line
+    description, drawn = read_line_files(folder / RECORDS_FOLDER)
+    index = shot_index(drawn, shot)
+    logger.info("Watching shot %s of line %s", shot, line)
+    wavefield, _ = shot_wavefield(description, index, VIEW_FRAME_COUNT, stop)
+    view = wavefield_view(wavefield)
+    path = view_file(folder, shot)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    view.save(path)
+    logger.info(
+        "Watched shot %s of line %s: %d frames of %d points",
+        shot,
+        line,
+        view.times_s.size,
+        view.positions_m.size * view.elevations_m.size,
+    )
     return []
 
 

@@ -15,14 +15,16 @@ from masw.models.processing import ProcessingRequest
 from masw.runners.computing import WindowError, run_compute
 from masw.runners.inversion import run_inversion
 from masw.runners.measuring import run_measuring
-from masw.runners.modeling import run_modeling
+from masw.runners.modeling import run_modeling, run_wavefield
 from masw.runners.petro_inversion import run_petro_inversion
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.running.tasks import Stopped
 
 logger = logging.getLogger(__name__)
 
-type JobKind = Literal["processing", "inversion", "petro_inversion", "measuring", "modeling"]
+type JobKind = Literal[
+    "processing", "inversion", "petro_inversion", "measuring", "modeling", "wavefield"
+]
 
 
 class JobState(StrEnum):
@@ -37,7 +39,7 @@ class Job(BaseModel):
     kind: JobKind
     mode: str | None = None  # a processing job's mode
     # What it runs on: a processing job's profile, an inversion's or a measuring's run folder,
-    # a modeling's drawing.
+    # a modeling's drawing, a wavefield's line and shot (<line>/<shot>).
     target: str
     state: JobState = JobState.RUNNING
     stopping: bool = False  # a stop was asked, and the job has not ended yet
@@ -96,6 +98,14 @@ class JobManager:
         job = self._new_job("modeling", drawing)
         stop = self._stops[job.id]
         return self._launch(job, lambda: run_modeling(drawing, workers, self._progress(job), stop))
+
+    def submit_wavefield(self, line: str, shot: str) -> Job:
+        """Watch shot `shot` (its record's file name) of the line made in drawing `line`: one
+        SPECFEM2D run, its waves kept with the line; no progress told (sigpipe tells none);
+        stopped, nothing kept."""
+        job = self._new_job("wavefield", f"{line}/{shot}")
+        stop = self._stops[job.id]
+        return self._launch(job, lambda: run_wavefield(line, shot, stop))
 
     def stop(self, job_id: str) -> Job | None:
         """Ask job `job_id` to stop: at once, what had finished kept; one not started yet never

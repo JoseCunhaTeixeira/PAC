@@ -1,10 +1,11 @@
 """A drawing's folder, a folder of MODELING_DIR: the drawing (DRAWING_FILE: sigpipe's Shapes, its
 JSON), its line's description (sigpipe's DESCRIPTION_FILE: the line on that drawing), the
 source's wavelet file where one is given (sigpipe's WAVELET_FILE and its file's suffix:
-keep_wavelet), the chosen shot's mesh (MESH_FOLDER: a folder for the shot holding its SPECFEM2D
+keep_wavelet), the chosen shot's mesh (SHOT_MESH_FOLDER: a folder for the shot holding its SPECFEM2D
 mesh and model files), the records the Modeling page's job makes of its line (RECORDS_FOLDER:
-sigpipe's write_line's folder, a synthetic profile, masw.runners.modeling) and a shot's waves
-saved from them (WAVEFIELDS_FOLDER). A drawing begins blank, or from a line's, a grid's or a
+sigpipe's write_line's folder, a synthetic profile, masw.runners.modeling) and the shots' waves
+watched from them (WAVEFIELDS_FOLDER: a folder a shot, named by its record's stem, holding its
+view as VIEW_FILE: view_file). A drawing begins blank, or from a line's, a grid's or a
 section's file (STARTS), named relative to its folder (the drawings a line begins from: blank,
 from_layers, over_ground, from_drawing); it is opened and saved, the files its line names named
 relative to the folder."""
@@ -23,6 +24,7 @@ from sigpipe.applications.line.modeling import (
     WAVELET_FILE,
     ChangingGround,
     ColumnGround,
+    DrawnLine,
     LineDescription,
     located_in,
     read_description,
@@ -40,10 +42,12 @@ from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, Veloci
 from sigpipe.objects.model import replacing, save_yaml
 
 DRAWING_FILE = "drawing.json"
-MESH_FOLDER = "mesh"
-# The records made of the drawing's line, a synthetic profile; a shot's waves saved from them.
+SHOT_MESH_FOLDER = "mesh"
+# The records made of the drawing's line, a synthetic profile; the shots' waves watched from them,
+# a folder a shot holding their view (views' wavefield_view).
 RECORDS_FOLDER = "records"
 WAVEFIELDS_FOLDER = "wavefields"
+VIEW_FILE = "view.hdf5"
 # A blank drawing's ground.
 BLANK_GROUND = Elastic(
     shear_velocity_m_per_s=400.0, compressional_velocity_m_per_s=800.0, density_kg_per_m3=2_000.0
@@ -108,10 +112,11 @@ def begin(folder: Path, start: Path | None) -> tuple[Shapes, LineDescription]:
 def save(folder: Path, shapes: Shapes, line: LineDescription, shot: int) -> None:
     """Write the drawing into `folder` (made where missing), each file in place of its own:
     DRAWING_FILE, DESCRIPTION_FILE (`line`, the files it names relative to `folder`, on that
-    drawing) and MESH_FOLDER: the mesh of its shot `shot` (from 0), a folder shot<n> holding its
-    SPECFEM2D mesh and model files (sigpipe's algorithms.forward.waveform.fullwave.runs.mesh_files).
-    The mesh follows what is drawn (sigpipe's drawn_ground) and is made first: where it is refused
-    (an empty cell, a wavelet's file it cannot read), nothing is written."""
+    drawing) and SHOT_MESH_FOLDER: the mesh of its shot `shot` (from 0), a folder shot<n> holding
+    its SPECFEM2D mesh and model files (sigpipe's
+    algorithms.forward.waveform.fullwave.runs.mesh_files). The mesh follows what is drawn
+    (sigpipe's drawn_ground) and is made first: where it is refused (an empty cell, a wavelet's
+    file it cannot read), nothing is written."""
     mesh = shot_mesh(
         drawn_ground(shapes, folder),
         shot_positions_m(line),
@@ -125,9 +130,9 @@ def save(folder: Path, shapes: Shapes, line: LineDescription, shot: int) -> None
     folder.mkdir(parents=True, exist_ok=True)
     shapes.save(folder / DRAWING_FILE)
     save_yaml(_on_drawing(line), folder / DESCRIPTION_FILE)
-    if (folder / MESH_FOLDER).exists():
-        shutil.rmtree(folder / MESH_FOLDER)
-    named = folder / MESH_FOLDER / f"shot{shot + 1:0{len(str(shot_count(line)))}d}"
+    if (folder / SHOT_MESH_FOLDER).exists():
+        shutil.rmtree(folder / SHOT_MESH_FOLDER)
+    named = folder / SHOT_MESH_FOLDER / f"shot{shot + 1:0{len(str(shot_count(line)))}d}"
     for name, data in mesh_files(mesh).items():
         (named / name).parent.mkdir(parents=True, exist_ok=True)
         (named / name).write_bytes(data)
@@ -153,6 +158,23 @@ def keep_wavelet(folder: Path, name: str, data: bytes) -> FileWavelet:
         if earlier.is_file() and earlier.stem == WAVELET_FILE and earlier != kept:
             earlier.unlink()
     return FileWavelet(path=Path(kept.name))
+
+
+def shot_index(drawn: DrawnLine, shot: str) -> int:
+    """The index (from 0, in the records' order) of the shot whose record is `shot` (its file's
+    name) among those a made line drew (`drawn`, its DRAWN_FILE's); ValueError where it drew
+    none."""
+    records = [one.record for one in drawn.shots]
+    if shot not in records:
+        raise ValueError(f"The line has no shot {shot!r}: its shots are {', '.join(records)}")
+    return records.index(shot)
+
+
+def view_file(folder: Path, shot: str) -> Path:
+    """Where the view of the waves of shot `shot` (its record's file name) of the line made in
+    drawing folder `folder` is kept: in WAVEFIELDS_FOLDER, a folder named by the record's stem, as
+    VIEW_FILE."""
+    return folder / WAVEFIELDS_FOLDER / Path(shot).stem / VIEW_FILE
 
 
 def _on_drawing(line: LineDescription) -> LineDescription:

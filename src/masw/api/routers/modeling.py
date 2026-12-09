@@ -77,15 +77,15 @@ from sigpipe.applications.line.modeling import (
 )
 from sigpipe.objects.forward.checks import Check
 from sigpipe.objects.forward.wavelet import FileWavelet
-from sigpipe.objects.grounds.drawing import DrawingFile, DrawnGround
+from sigpipe.objects.grounds.drawing import DrawingFile, DrawnGround, Shapes
 from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.grounds.petro_model import SOILS, SoilProperties, SoilType
-from sigpipe.objects.model import Model
+from sigpipe.objects.model import Array, Model
 
 router = APIRouter(tags=["modeling"])
 
-# A drawing's name in a route's path.
-type DrawingName = Annotated[str, fastapi.Path(pattern=NAME_PATTERN)]
+# A drawing's name, or a file's, in a route's path: a name of its folder's own.
+type PathName = Annotated[str, fastapi.Path(pattern=NAME_PATTERN)]
 
 
 @router.get("/modeling/drawings")
@@ -121,70 +121,70 @@ def new_drawing(asked: New) -> Drawing:
             status_code=422,
             detail=f"{asked.start}: a drawing begins from a file of the modeling folder",
         )
-    shapes, line = _refused(lambda: begin(folder, start))
+    shapes, line = refused(lambda: begin(folder, start))
     _inside(folder, shapes.background, line.ground, line.source.wavelet)
-    _refused(lambda: save(folder, shapes, line, 0))
+    refused(lambda: save(folder, shapes, line, 0))
     return Drawing(shapes=shapes, line=line)
 
 
 @router.get("/modeling/drawings/{drawing}")
-def open_drawing(drawing: DrawingName) -> Drawing:
+def open_drawing(drawing: PathName) -> Drawing:
     folder = _drawing_folder(drawing)
-    shapes, line = _refused(lambda: begin(folder, None))
+    shapes, line = refused(lambda: begin(folder, None))
     return Drawing(shapes=shapes, line=line)
 
 
 @router.post("/modeling/drawings/{drawing}/preview")
-def preview_drawing(drawing: DrawingName, edited: Drawing) -> Preview:
+def preview_drawing(drawing: PathName, edited: Drawing) -> Preview:
     folder = _edited_folder(drawing, edited)
-    return _refused(lambda: _preview(edited, folder))
+    return refused(lambda: _preview(edited, folder))
 
 
 @router.post("/modeling/drawings/{drawing}/checks")
-def check_drawing(drawing: DrawingName, edited: Drawing) -> list[Check]:
+def check_drawing(drawing: PathName, edited: Drawing) -> list[Check]:
     folder = _edited_folder(drawing, edited)
-    return _refused(lambda: _checks(edited, folder))
+    return refused(lambda: _checks(edited, folder))
 
 
 @router.post("/modeling/drawings/{drawing}/domain")
-def shot_domain(drawing: DrawingName, edited: Drawing) -> ShotDomain:
+def shot_domain(drawing: PathName, edited: Drawing) -> ShotDomain:
     """The domain of the drawing's chosen shot."""
     folder = _edited_folder(drawing, edited)
-    return _refused(lambda: _domain(edited, folder))
+    return refused(lambda: _domain(edited, folder))
 
 
 @router.post("/modeling/drawings/{drawing}/save", status_code=204)
-def save_drawing(drawing: DrawingName, edited: Drawing) -> None:
+def save_drawing(drawing: PathName, edited: Drawing) -> None:
     folder = _edited_folder(drawing, edited)
-    _refused(lambda: save(folder, edited.shapes, edited.line, edited.shot))
+    refused(lambda: save(folder, edited.shapes, edited.line, edited.shot))
 
 
 @router.post("/modeling/drawings/{drawing}/run", status_code=202)
-def make_line(drawing: DrawingName, request: ModelingRequest) -> Job:
+def make_line(drawing: PathName, request: ModelingRequest) -> Job:
     """The drawing saved, and its records made into its folder by a job, queued behind PAC's
     other jobs."""
     folder = _edited_folder(drawing, request)
-    _refused(lambda: save(folder, request.shapes, request.line, request.shot))
+    refused(lambda: save(folder, request.shapes, request.line, request.shot))
     return job_manager.submit_modeling(drawing, request.workers)
 
 
 @router.post("/modeling/drawings/{drawing}/wavelet")
-def plot_wavelet(drawing: DrawingName, asked: WaveletToPlot) -> WaveletPlot:
+def plot_wavelet(drawing: PathName, asked: WaveletToPlot) -> WaveletPlot:
     folder, wavelet = _drawing_folder(drawing), asked.wavelet
     _inside(folder, wavelet)
     if isinstance(wavelet, FileWavelet):  # read in the folder, as located_in reads a line's
         wavelet = wavelet.replace(path=folder / wavelet.path)
-    return _refused(lambda: wavelet_plot(wavelet))
+    return refused(lambda: wavelet_plot(wavelet))
 
 
 @router.put("/modeling/drawings/{drawing}/wavelet_file")
 async def keep_wavelet_file(
-    drawing: DrawingName, name: Annotated[str, Query(pattern=NAME_PATTERN)], request: Request
+    drawing: PathName, name: Annotated[str, Query(pattern=NAME_PATTERN)], request: Request
 ) -> FileWavelet:
     """The wavelet's file `name` (the request's body) kept beside the drawing, once sigpipe reads
     it: the wavelet that names it."""
     folder, data = _drawing_folder(drawing), await request.body()
-    return _refused(lambda: keep_wavelet(folder, name, data))
+    return refused(lambda: keep_wavelet(folder, name, data))
 
 
 @router.get("/modeling/machine")
@@ -197,7 +197,7 @@ def get_soils() -> dict[SoilType, SoilProperties]:
     return SOILS
 
 
-def _refused[T](do: Callable[[], T]) -> T:
+def refused[T](do: Callable[[], T]) -> T:
     """`do()`, a drawing, a line or a file refused (a ValueError, an OSError) as a 422 saying
     why."""
     try:
@@ -242,16 +242,25 @@ def _within_modeling_folder(path: Path) -> bool:
     return path.resolve().is_relative_to(MODELING_DIR.resolve())
 
 
+def drawn_curves(shapes: Shapes) -> tuple[tuple[Array, ...], Array | None, Array | None]:
+    """The curves of the drawing `shapes` as drawn (sigpipe's drawn_curve): each region's, in the
+    regions' order, its surface's and its water table's (None: none)."""
+    return (
+        tuple(drawn_curve(region, shapes) for region in shapes.regions),
+        None if shapes.surface is None else drawn_curve(shapes.surface, shapes),
+        None if shapes.water_table is None else drawn_curve(shapes.water_table, shapes),
+    )
+
+
 def _preview(drawing: Drawing, folder: Path) -> Preview:
     shapes, line = drawing.shapes, drawing.line
     cells = painted(shapes, background_cells(shapes, folder))
+    curves_m, surface_curve_m, water_table_curve_m = drawn_curves(shapes)
     return Preview(
         grid=drawn_grid_picture(shapes, cells),
-        curves_m=tuple(drawn_curve(region, shapes) for region in shapes.regions),
-        surface_curve_m=None if shapes.surface is None else drawn_curve(shapes.surface, shapes),
-        water_table_curve_m=(
-            None if shapes.water_table is None else drawn_curve(shapes.water_table, shapes)
-        ),
+        curves_m=curves_m,
+        surface_curve_m=surface_curve_m,
+        water_table_curve_m=water_table_curve_m,
         receiver_positions_m=receiver_positions_m(line.receivers),
         shot_positions_m=shot_positions_m(line),
         empty=empty_cells(shapes, cells),

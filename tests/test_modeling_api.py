@@ -1,13 +1,19 @@
-"""The Modeling page's routes (masw.api.routers.modeling) on the modeling folder: drawings begun
-blank or from one of its files (none outside it) and opened again; the page's drawing previewed
-(its curves sampled, its grid painted by sigpipe and pictured), checked (its grid's checks and
-its shot's mesh's) and saved; its source's wavelet plotted, its file kept beside the drawing; its
-chosen shot's domain; every file a request names read inside the modeling folder alone; its
-records made by a PAC job (queued behind the others, its progress told, stopped, failing with its
-reason) into its folder, a synthetic profile that PAC's pages read and compute as any, nothing
-written into the records folder, no drawing begun under a field profile's name; the machine,
-SPECFEM2D missing too; and the soils. SPECFEM2D's seismograms are the stub's (specfem_runs)."""
+"""The Modeling app's routes on the modeling folder. The Draw page's (masw.api.routers.modeling):
+drawings begun blank or from one of its files (none outside it) and opened again; the page's
+drawing previewed (its curves sampled, its grid painted by sigpipe and pictured), checked (its
+grid's checks and its shot's mesh's) and saved; its source's wavelet plotted, its file kept beside
+the drawing; its chosen shot's domain; every file a request names read inside the modeling folder
+alone; its records made by a PAC job (queued behind the others, its progress told, stopped,
+failing with its reason) into its folder, a synthetic profile that PAC's pages read and compute as
+any, nothing written into the records folder, no drawing begun under a field profile's name; the
+machine, SPECFEM2D missing too; and the soils. The Visualization page's
+(masw.api.routers.lines): a made line's model from its own files (an elastic and a soil
+drawing's), its runs' meshes listed and served (none outside its folder), a shot's waves watched by
+a PAC job, kept with the line and played frame by frame (a stopped watch leaving nothing, the
+waves gone with the records made again), and what is not there 404. SPECFEM2D's seismograms and
+dumps are the stub's (specfem_runs, specfem_frames)."""
 
+import copy
 import os
 import shutil
 import threading
@@ -24,18 +30,26 @@ from httpx2 import Response
 
 from masw.api import jobs
 from masw.api.main import app
-from masw.io.drawings import DRAWING_FILE, MESH_FOLDER, RECORDS_FOLDER, WAVEFIELDS_FOLDER
+from masw.io.drawings import (
+    DRAWING_FILE,
+    RECORDS_FOLDER,
+    SHOT_MESH_FOLDER,
+    VIEW_FILE,
+    WAVEFIELDS_FOLDER,
+    view_file,
+)
 from masw.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
 from masw.presets import new_line
 from masw.runners import modeling
-from masw.views import drawn_grid_picture
-from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
+from masw.views import VIEW_FRAME_COUNT, drawn_grid_picture, ground_pictures
+from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots, wavefields
 from sigpipe.algorithms.forward.waveform.fullwave.checks import mesh_checks, shot_mesh
 from sigpipe.algorithms.grounds.drawing import axes, background_cells, cells_grid, painted
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     DRAWN_FILE,
+    MESH_FOLDER,
     MODEL_FOLDER,
     ColumnGround,
     LineDescription,
@@ -45,12 +59,14 @@ from sigpipe.applications.line.modeling import (
     ShotSource,
     described_ground,
     read_description,
+    read_line_files,
     receiver_depths_m,
     receiver_positions_m,
     shot_depths_m,
     shot_positions_m,
 )
 from sigpipe.figures.records import GATHER_SAMPLES
+from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet
 from sigpipe.objects.grounds.drawing import DrawnGround, Layer, Shapes
 from sigpipe.objects.grounds.ground import GridFile
@@ -177,7 +193,7 @@ def test_the_modeling_folder_lists_its_drawings_and_what_they_begin_from(
     assert layers["line"]["receivers"]["count"] == 12 and layers["shot"] == 0
     assert layers["line"]["ground"] == {"kind": "drawing", "path": DRAWING_FILE}
     written = {p.name for p in (modeling_folder / "layered").iterdir()}
-    assert written == {DRAWING_FILE, DESCRIPTION_FILE, MESH_FOLDER}  # the drawing, no grid
+    assert written == {DRAWING_FILE, DESCRIPTION_FILE, SHOT_MESH_FOLDER}  # the drawing, no grid
     listed = {"drawings": ["blank", "layered"], "starts": ["layers.yaml"]}
     assert client.get("/modeling/drawings").json() == listed
     assert client.get("/modeling/drawings/layered").json() == layers
@@ -604,7 +620,7 @@ def test_save_then_open_again(modeling_folder: Path) -> None:
     first = drawing["shapes"]["regions"][0]
     assert opened["shapes"]["regions"][0] == first | {"angle_degrees": 0.0}
     assert opened["line"] == drawing["line"]
-    meshes = [path.name for path in (modeling_folder / "a" / MESH_FOLDER).iterdir()]
+    meshes = [path.name for path in (modeling_folder / "a" / SHOT_MESH_FOLDER).iterdir()]
     assert meshes == ["shot1"]  # the first of three shots' mesh
 
     shallow = drawing | {"shapes": drawing["shapes"] | {"regions": [CAVITY]}}
@@ -878,7 +894,9 @@ def test_without_specfem2d_a_drawing_is_checked_and_saved_and_its_line_says_how_
     job = _ended(client.post("/modeling/drawings/a/run", json=drawing).json())
 
     assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
-    assert saved.status_code == 204 and (modeling_folder / "a" / MESH_FOLDER / "shot1").is_dir()
+    assert (
+        saved.status_code == 204 and (modeling_folder / "a" / SHOT_MESH_FOLDER / "shot1").is_dir()
+    )
     assert job["state"] == "failed" and INSTALL in job["error"]
     assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
 
@@ -902,3 +920,226 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
     }
     assert str(folder) in machine["specfem2d_check"]
     assert "Stacey" in machine["specfem2d_check"]  # the GPU's limit, as sigpipe tells it
+
+
+# The Visualization page's routes: the lines the drawings made.
+
+
+def _made(drawing: dict[str, Any]) -> list[str]:
+    """Drawing a's line made of `drawing` (its job ended): its records' names."""
+    job = _ended(client.post("/modeling/drawings/a/run", json=drawing).json())
+    assert job["state"] == "succeeded", job
+    return client.get("/acquisitions/a").json()["files"]
+
+
+def _watched(shot: str) -> dict[str, Any]:
+    """Shot `shot` of line a watched (its job ended)."""
+    reply = client.post(f"/modeling/lines/a/wavefields/{shot}")
+    assert reply.status_code == 202, reply.text
+    return _ended(reply.json())
+
+
+def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
+    drawing = _new("a")
+    drawing["shapes"]["regions"].insert(0, CAVITY)
+    records = _made(drawing)
+    # The drawing edited and saved since: the line is still the one made.
+    edited = copy.deepcopy(drawing)
+    del edited["shapes"]["regions"][0]
+    assert client.post("/modeling/drawings/a/save", json=edited).status_code == 204
+
+    reply = client.get("/modeling/lines/a/model")
+
+    assert reply.status_code == 200, reply.text
+    model = reply.json()
+    assert model["shapes"] == Shapes.model_validate(drawing["shapes"]).model_dump(mode="json")
+    description, _ = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
+    ground = described_ground(description)
+    assert isinstance(ground, DrawnGround)
+    names = ("shear_velocity_picture", "compressional_velocity_picture", "density_picture")
+    pictures = ground_pictures(ground)
+    assert [model[name] for name in names] == [
+        None if one is None else one.model_dump(mode="json") for one in pictures
+    ]
+    shear, compressional, density = (model[name] for name in names)
+    assert (shear["min_shear_velocity_m_per_s"], shear["max_shear_velocity_m_per_s"]) == (100, 450)
+    assert (
+        compressional["min_compressional_velocity_m_per_s"],
+        compressional["max_compressional_velocity_m_per_s"],
+    ) == (200, 900)
+    assert (density["min_density_kg_per_m3"], density["max_density_kg_per_m3"]) == (1_700, 2_000)
+    ring = np.array(model["curves_m"][0])
+    np.testing.assert_allclose(np.hypot(*(ring - (5.0, 1.5)).T), 1.0)
+    assert len(model["curves_m"]) == 4
+    assert model["surface_curve_m"] is None and model["water_table_curve_m"] is None
+    assert model["receiver_positions_m"] == [float(i) for i in range(12)]
+    assert model["receiver_depths_m"] == [0.0] * 12
+    assert model["shot_positions_m"] == list(shot_positions_m(LINE))
+    assert model["shot_depths_m"] == [0.0] * 3 and model["shot_records"] == records
+
+
+def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
+    drawing = _new("a")
+    _made(drawing)
+    # The line's drawing a soil drawing, as write_line writes it: a soil's mesh takes some 20 s to
+    # make, so the elastic line's records stand for the soil line's.
+    drawing["shapes"]["regions"][0]["material"] = SAND
+    drawing["shapes"]["water_table"] = {"points_m": [[0.0, 1.0]], "smooth": True}
+    made = MODELING_DIR / "a" / RECORDS_FOLDER / MODEL_FOLDER / DRAWING_FILE
+    Shapes.model_validate(drawing["shapes"]).save(made)
+
+    model = client.get("/modeling/lines/a/model").json()
+
+    assert model["shapes"]["regions"][0]["material"] == SAND
+    curve = np.array(model["water_table_curve_m"])
+    assert curve[0].tolist() == [drawing["shapes"]["span_m"][0], 1.0] and (curve[:, 1] == 1.0).all()
+    # Its grid painted by the sand's rock physics under the water table, as the line's files say.
+    description, _ = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
+    ground = described_ground(description)
+    assert isinstance(ground, DrawnGround)
+    shear, compressional, density = ground_pictures(ground)
+    assert density is not None and (
+        model["shear_velocity_picture"],
+        model["compressional_velocity_picture"],
+        model["density_picture"],
+    ) == (
+        shear.model_dump(mode="json"),
+        compressional.model_dump(mode="json"),
+        density.model_dump(mode="json"),
+    )
+
+
+def test_a_made_lines_meshes_are_listed_and_served_as_written(modeling_folder: Path) -> None:
+    drawing = _new("a")
+    _made(drawing)
+    meshes = MODELING_DIR / "a" / RECORDS_FOLDER / MESH_FOLDER
+
+    # One ground all along the line: one run makes its three shots.
+    assert client.get("/modeling/lines/a/meshes").json() == ["all_shots"]
+    picture = client.get("/modeling/lines/a/meshes/all_shots.png")
+    assert picture.status_code == 200 and picture.headers["content-type"] == "image/png"
+    assert picture.content == (meshes / "all_shots.png").read_bytes()
+    gmsh = client.get("/modeling/lines/a/meshes/all_shots.msh")
+    assert gmsh.status_code == 200 and gmsh.content == (meshes / "all_shots.msh").read_bytes()
+    assert gmsh.headers["content-disposition"] == 'attachment; filename="all_shots.msh"'
+
+    # A ground that changes: a run a shot.
+    drawing["shapes"]["regions"].insert(0, CAVITY)
+    _made(drawing)
+    assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
+
+    # A mesh's files alone, none outside the line's folder, no name but one of the folder's own.
+    (meshes / "notes.txt").write_text("the user's", encoding="utf-8")
+    (meshes / "outside.png").symlink_to(modeling_folder / "layers.yaml")
+    assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
+    for file in ("notes.txt", "outside.png", "all_shots.png"):
+        assert client.get(f"/modeling/lines/a/meshes/{file}").status_code == 404, file
+    assert client.get("/modeling/lines/a/meshes/.shot1.png").status_code == 422
+
+    # As a person counts them, by shot and then by depth (write_line's names): numbers as numbers.
+    for name in ("shots_10_m_down", "shots_2.5_m_down"):
+        shutil.copy(meshes / "shot1.png", meshes / f"{name}.png")
+    assert client.get("/modeling/lines/a/meshes").json() == [
+        *("shot1", "shot2", "shot3"),
+        *("shots_2.5_m_down", "shots_10_m_down"),
+    ]
+
+
+def test_a_shots_waves_are_watched_by_a_job_and_played_frame_by_frame(
+    specfem_frames: list[runs.Run],
+) -> None:
+    drawing = _new("a")
+    drawing["shapes"]["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]]}  # air above it
+    shot = _made(drawing)[1]
+    assert client.get("/modeling/lines/a/wavefields").json() == []
+
+    reply = client.post(f"/modeling/lines/a/wavefields/{shot}")
+
+    assert reply.status_code == 202, reply.text
+    assert (reply.json()["kind"], reply.json()["target"]) == ("wavefield", f"a/{shot}")
+    job = _ended(reply.json())
+    assert job["state"] == "succeeded" and len(specfem_frames) == 1, job
+    # Its view kept with the line, whole: alone in its shot's folder.
+    path = view_file(MODELING_DIR / "a", shot)
+    assert path.parent.parent == MODELING_DIR / "a" / WAVEFIELDS_FOLDER
+    assert [one.name for one in path.parent.iterdir()] == [VIEW_FILE]
+    view = Wavefield.load(path)
+    assert client.get("/modeling/lines/a/wavefields").json() == [shot]
+    # Its grid and times, then one frame at a time, null above the surface.
+    assert client.get(f"/modeling/lines/a/wavefields/{shot}").json() == {
+        "positions_m": view.positions_m.tolist(),
+        "elevations_m": view.elevations_m.tolist(),
+        "times_s": view.times_s.tolist(),
+        "frame_count": VIEW_FRAME_COUNT,
+    }
+    frame = client.get(f"/modeling/lines/a/wavefields/{shot}/frames/7").json()
+    assert frame["time_s"] == view.times_s[7]
+    for name in ("vertical_amplitudes", "horizontal_amplitudes"):
+        amplitudes = np.array(frame[name], dtype=float)  # null: NaN
+        np.testing.assert_array_equal(amplitudes, getattr(view, name)[7])
+    vertical = np.array(frame["vertical_amplitudes"], dtype=float)
+    assert None in frame["vertical_amplitudes"][0] and np.nanmax(np.abs(vertical)) > 0  # a ring
+    for outside in (-1, VIEW_FRAME_COUNT):
+        reply = client.get(f"/modeling/lines/a/wavefields/{shot}/frames/{outside}")
+        assert reply.status_code == 404, outside
+
+    # Watched again on this request alone: run again, its view in place of the one before.
+    assert _watched(shot)["state"] == "succeeded" and len(specfem_frames) == 2
+    assert [one.name for one in path.parent.iterdir()] == [VIEW_FILE]
+
+
+@pytest.mark.usefixtures("specfem_frames")
+def test_a_stopped_watch_leaves_the_waves_watched_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    first, second, _ = _made(_new("a"))
+    assert _watched(first)["state"] == "succeeded"
+    kept = view_file(MODELING_DIR / "a", first).read_bytes()
+    began = threading.Event()
+    monkeypatch.setattr(wavefields, "simulate_frames", _held(began))
+
+    for shot in (first, second):
+        began.clear()
+        job = client.post(f"/modeling/lines/a/wavefields/{shot}").json()
+        assert began.wait(10)
+        client.post(f"/jobs/{job['id']}/stop")
+        assert _ended(job)["state"] == "stopped", shot
+
+    assert view_file(MODELING_DIR / "a", first).read_bytes() == kept
+    assert [one.name for one in (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).iterdir()] == [
+        Path(first).stem
+    ]
+    assert client.get("/modeling/lines/a/wavefields").json() == [first]
+
+
+@pytest.mark.usefixtures("specfem_frames")
+def test_the_waves_watched_go_with_the_records_made_again() -> None:
+    drawing = _new("a")
+    shot = _made(drawing)[0]
+    assert _watched(shot)["state"] == "succeeded"
+
+    _made(drawing)
+
+    assert not (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).exists() and _scratch() == []
+    assert client.get("/modeling/lines/a/wavefields").json() == []
+    assert client.get(f"/modeling/lines/a/wavefields/{shot}").status_code == 404
+
+
+def test_a_line_a_shot_or_waves_that_are_not_there_are_404() -> None:
+    drawing = _new("a")  # begun, its line not made
+    routes = ("model", "meshes", "meshes/all_shots.png", "wavefields", "wavefields/1.mseed")
+    for line in ("a", "nowhere"):
+        for route in (*routes, "wavefields/1.mseed/frames/0"):
+            assert client.get(f"/modeling/lines/{line}/{route}").status_code == 404, (line, route)
+        assert client.post(f"/modeling/lines/{line}/wavefields/1.mseed").status_code == 404
+    shot = _made(drawing)[0]
+    # No shot of the line's, even one named as a record but for its suffix.
+    for other in ("9.mseed", f"{Path(shot).stem}.other"):
+        assert client.post(f"/modeling/lines/a/wavefields/{other}").status_code == 404, other
+        assert client.get(f"/modeling/lines/a/wavefields/{other}").status_code == 404, other
+    # Its waves not watched.
+    for route in (f"wavefields/{shot}", f"wavefields/{shot}/frames/0"):
+        assert client.get(f"/modeling/lines/a/{route}").status_code == 404, route
+    # A name not of its folder's own refused, and a line whose ground is no drawing.
+    assert client.get("/modeling/lines/.a/model").status_code == 422
+    save_yaml(LINE, MODELING_DIR / "a" / RECORDS_FOLDER / DESCRIPTION_FILE)
+    reply = client.get("/modeling/lines/a/model")
+    assert reply.status_code == 422 and "not a drawing" in reply.json()["detail"]
