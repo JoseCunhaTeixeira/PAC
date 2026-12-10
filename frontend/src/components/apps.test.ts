@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appOf, pageToOpen } from "./apps";
+import { appOf, pageToOpen, tabAppOf } from "./apps";
 
 describe("the app a route belongs to", () => {
   it("is Modeling's under /modeling", () => {
@@ -27,5 +27,19 @@ describe("the page a switch opens", () => {
   it("is never the other app's page", () => {
     expect(pageToOpen("modeling", "/active")).toBe("/modeling");
     expect(pageToOpen("processing", "/modeling")).toBe("/");
+  });
+});
+
+describe("the app a page's browser tab names", () => {
+  it("is the page's own", () => {
+    expect(tabAppOf("/visualization")).toBe("processing");
+    expect(tabAppOf("/active")).toBe("processing");
+    expect(tabAppOf("/modeling")).toBe("modeling");
+    expect(tabAppOf("/modeling/visualization")).toBe("modeling");
+  });
+
+  it("is none on the pages that speak for PAC as a whole: the home page, the AI agent", () => {
+    expect(tabAppOf("/")).toBeNull();
+    expect(tabAppOf("/agent")).toBeNull();
   });
 });

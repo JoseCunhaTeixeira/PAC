@@ -90,6 +90,21 @@ test("the theme chosen comes back on a new visit", async ({ page }) => {
   await expect(html).toHaveAttribute("data-theme", "light");
 });
 
+test("each page's browser tab names its app, the home page's and the AI agent's none", async ({ page }) => {
+  // Both apps have a Visualization: their tabs differ by the app.
+  for (const [path, title] of [
+    ["/", "PAC - Home"],
+    ["/agent", "PAC - AI agent"],
+    ["/active", "PAC - Processing - Active computing"],
+    ["/visualization", "PAC - Processing - Visualization"],
+    ["/modeling", "PAC - Modeling - Computing"],
+    ["/modeling/visualization", "PAC - Modeling - Visualization"],
+  ]) {
+    await page.goto(path);
+    await expect(page).toHaveTitle(title);
+  }
+});
+
 test("an unknown address says so, and leads home", async ({ page }) => {
   await page.goto("/no-such-page");
   await expect(page.getByText("No page at this address.")).toBeVisible();

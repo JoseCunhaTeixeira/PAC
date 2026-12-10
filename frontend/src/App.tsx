@@ -13,8 +13,9 @@ import ModelingComputingPage from "./modeling/ComputingPage";
 import ModelingVisualizationPage from "./modeling/VisualizationPage";
 import AgentSettingsPopup from "./AgentSettingsPopup";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { appOf, type AppName, pageToOpen } from "./components/apps";
+import { appOf, type AppName, pageToOpen, tabAppOf } from "./components/apps";
 import { useStayPut } from "./components/stayPut";
+import { TabAppContext } from "./kit/pageTitle";
 import { useStoredState } from "./kit/stored";
 import { TipLayer } from "./components/TipLayer";
 import { runsAt, useRunning } from "./components/running";
@@ -115,7 +116,6 @@ const APPS: { app: AppName; label: string; tip: string; icon: ReactNode }[] = [
 // Each app's last page, which the switch opens.
 const LAST_PAGES_KEY = "pac.apps.last_pages";
 
-// The agent's news on its menu row: a new answer.
 // An address no page answers: said, and the way home.
 function NoPage() {
   return (
@@ -127,6 +127,7 @@ function NoPage() {
   );
 }
 
+// The agent's news on its menu row: a new answer.
 function NewsMark() {
   return <i className="sidebar-news" aria-label="New answer" data-tip="New answer" />;
 }
@@ -136,6 +137,8 @@ export default function App() {
   const navigate = useNavigate();
   // The app the route belongs to, its page kept as its last for the switch to open again.
   const app = appOf(location.pathname);
+  // The app the page's browser tab names, none on the pages that speak for PAC as a whole.
+  const tabApp = APPS.find((one) => one.app === tabAppOf(location.pathname))?.label ?? null;
   const page = location.pathname + location.search;
   const [lastPages, setLastPages] = useStoredState<Partial<Record<AppName, string>>>(LAST_PAGES_KEY, {});
   if (lastPages[app] !== page) setLastPages({ ...lastPages, [app]: page });
@@ -266,6 +269,7 @@ export default function App() {
         <TipLayer />
         <main className="app-main">
           <ErrorBoundary resetKey={location.pathname}>
+          <TabAppContext.Provider value={tabApp}>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/active" element={<ActiveComputingPage />} />
@@ -280,6 +284,7 @@ export default function App() {
             <Route path="/modeling/visualization" element={<ModelingVisualizationPage />} />
             <Route path="*" element={<NoPage />} />
           </Routes>
+          </TabAppContext.Provider>
           </ErrorBoundary>
         </main>
         <AgentSettingsPopup
