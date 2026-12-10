@@ -15,11 +15,10 @@ import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' stand-ins
 
-from tests.modeling import stub_frames, stub_seismograms
-from tests.synthetic import write_profiles
-
 from sigpipe.algorithms.forward.waveform.fullwave import runs, shots, wavefields
 from sigpipe.running.tasks import ProgressCallback, threaded
+from tests.modeling import stub_frames, stub_seismograms
+from tests.synthetic import write_profiles
 
 
 def simulate(

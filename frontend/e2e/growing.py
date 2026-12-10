@@ -11,9 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' helpers
 
-from tests.growing import computed_so_far, finish_window
-
 from sigpipe.applications.line.folder import MANIFEST_FILE, computing
+from tests.growing import computed_so_far, finish_window
 
 
 def main(processing: Path, run: str) -> None:
