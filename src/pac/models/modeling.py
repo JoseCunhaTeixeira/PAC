@@ -6,20 +6,30 @@ page's: a made line's model, and a shot's waves watched, without their frames an
 from pathlib import Path
 from typing import Annotated, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, WithJsonSchema, model_validator
 
 from pac.models.request import Request
-from sigpipe.algorithms.forward.waveform.fullwave.programs import Programs
 from sigpipe.applications.line.modeling import LineDescription, shot_count
+from sigpipe.objects.forward.modeling import Programs
 from sigpipe.objects.forward.wavelet import AnyWavelet
-from sigpipe.objects.grounds.drawing import Shapes
+from sigpipe.objects.grounds.drawing import Drawing
 from sigpipe.objects.grounds.petro_model import SoilProperties, SoilType
-from sigpipe.objects.model import Array, Float32Array, Float64Array, Model
+from sigpipe.objects.model import Array, Float32Array, Float64Array, Model, array_schema
 
 # A drawing's name, or a file's: a name of its folder's own (no separator; not hidden, nor `..`).
 NAME_PATTERN = r"^[^/\\.][^/\\]*$"
 # A drawing's name, or a file's, in a body: a name of its folder's own.
 type FolderName = Annotated[str, StringConstraints(pattern=NAME_PATTERN)]
+# Points of a section, a row each: x along the line and depth below its top (m).
+Points = Annotated[Array, array_schema(2)]
+# A frame's grid (rows, columns) as the page reads it: null where it holds no value (NaN, above
+# the surface).
+FrameGrid = Annotated[
+    Float32Array,
+    WithJsonSchema(
+        {"type": "array", "items": {"type": "array", "items": {"type": ["number", "null"]}}}
+    ),
+]
 
 
 class New(Request):
@@ -30,12 +40,12 @@ class New(Request):
     start: Path | None = None
 
 
-class Drawing(Request):
-    """A drawing as the page holds it: its `shapes` and its `line` (sigpipe's LineDescription),
-    and the `shot` (from 0) whose domain the section draws and whose mesh the checks and the save
-    make."""
+class DrawingAndLine(Request):
+    """A drawing and its line as the page holds them: the `drawing` (sigpipe's Drawing) and its
+    `line` (sigpipe's LineDescription), and the `shot` (from 0) whose domain the section draws and
+    whose mesh the checks and the save make."""
 
-    shapes: Shapes
+    drawing: Drawing
     line: LineDescription
     shot: int = Field(default=0, ge=0)
 
@@ -48,11 +58,11 @@ class Drawing(Request):
         return self
 
 
-class ModelingRequest(Drawing):
-    """Drawing `drawing`'s line made: the drawing as the page holds it, its SPECFEM2D runs
-    `workers` at once (a core each)."""
+class ModelingRequest(DrawingAndLine):
+    """The line of drawing `name` (its folder's) made: the drawing and its line as the page holds
+    them, its SPECFEM2D runs `workers` at once (a core each)."""
 
-    drawing: FolderName
+    name: FolderName
     workers: int = Field(default=1, gt=0)
 
 
@@ -139,7 +149,7 @@ class ShotDomain(Model):
     absorbing_left_m: float
     absorbing_right_m: float
     absorbing_bottom_m: float
-    half_space_top_m: Array
+    half_space_top_m: Points
 
 
 class DrawingsAndStarts(Model):
@@ -156,9 +166,9 @@ class DrawnSection(Model):
     and `water_table_curve_m` as drawn (None: none), and its receivers' and shots' positions (m
     along the line)."""
 
-    curves_m: tuple[Array, ...]
-    surface_curve_m: Array | None
-    water_table_curve_m: Array | None
+    curves_m: tuple[Points, ...]
+    surface_curve_m: Points | None
+    water_table_curve_m: Points | None
     receiver_positions_m: tuple[float, ...]
     shot_positions_m: tuple[float, ...]
 
@@ -173,8 +183,8 @@ class Preview(DrawnSection):
 
 class LineModel(DrawnSection):
     """A made line's model as the Visualization page draws it, from the line's own files (its
-    records' folder, as sigpipe's read_line_files and described_ground read it): its drawing
-    (`shapes`: its regions, each its material, a soil drawing's soils among them as the Computing
+    records' folder, as sigpipe's read_line_files and described_ground read it): its `drawing`
+    (its regions, each its material, a soil drawing's soils among them as the Computing
     page names them, its surface and its water table); each region's soil as sigpipe names it
     (`soil_names`: soil_name's, in the regions' order; None for a region of no soil) and their
     legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
@@ -182,9 +192,10 @@ class LineModel(DrawnSection):
     `shear_velocity_picture`, `compressional_velocity_picture` and `density_picture`, None where
     it holds no densities); its receivers' and shots' depths (m below the surface where each
     stands), in the order of their positions; and the record each shot made (`shot_records`, its
-    file's name, in the shots' order)."""
+    file's name, in the shots' order) and the receivers it left out (sigpipe's DrawnShot's
+    left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots' order."""
 
-    shapes: Shapes
+    drawing: Drawing
     soil_names: tuple[str | None, ...]
     soil_colors: dict[str, str]
     shear_velocity_picture: ShearVelocityPicture
@@ -193,6 +204,7 @@ class LineModel(DrawnSection):
     receiver_depths_m: tuple[float, ...]
     shot_depths_m: tuple[float, ...]
     shot_records: tuple[str, ...]
+    shot_left_out_receiver_indices: tuple[tuple[int, ...], ...]
 
 
 class WavefieldAxes(Model):
@@ -214,8 +226,8 @@ class WavefieldFrame(Model):
     as the view is (its clip level 1, its louder points beyond), null above the surface."""
 
     time_s: float
-    vertical_amplitudes: Float32Array
-    horizontal_amplitudes: Float32Array
+    vertical_amplitudes: FrameGrid
+    horizontal_amplitudes: FrameGrid
 
 
 class Machine(Model):

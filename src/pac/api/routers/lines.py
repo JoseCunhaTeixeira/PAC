@@ -158,15 +158,15 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
     ground = described_ground(description)
     if not isinstance(ground, DrawnGround):
         raise ValueError(f"The line's ground is a {description.ground.kind} ground, not a drawing")
-    shapes = ground.shapes
+    drawing = ground.drawing
     soil_names = tuple(
         soil_name(region.material.soil) if isinstance(region.material, Soil) else None
-        for region in shapes.regions
+        for region in drawing.regions
     )
     shear_velocity_picture, compressional_velocity_picture, density_picture = ground_pictures(
         ground
     )
-    curves_m, surface_curve_m, water_table_curve_m = drawn_curves(shapes)
+    curves_m, surface_curve_m, water_table_curve_m = drawn_curves(drawing)
     receivers = description.receivers
     return LineModel(
         curves_m=curves_m,
@@ -174,7 +174,7 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
         water_table_curve_m=water_table_curve_m,
         receiver_positions_m=receiver_positions_m(receivers),
         shot_positions_m=tuple(one.position_m for one in drawn.shots),
-        shapes=shapes,
+        drawing=drawing,
         soil_names=soil_names,
         soil_colors=soil_colors(name for name in soil_names if name is not None),
         shear_velocity_picture=shear_velocity_picture,
@@ -183,4 +183,5 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
         receiver_depths_m=receiver_depths_m(receivers),
         shot_depths_m=shot_depths_m(description),
         shot_records=tuple(one.record for one in drawn.shots),
+        shot_left_out_receiver_indices=tuple(one.left_out_receiver_indices for one in drawn.shots),
     )

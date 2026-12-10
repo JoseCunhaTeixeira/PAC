@@ -2,7 +2,8 @@
 left out of every window, failed to preprocess, within the window, too near or too far from its
 middle, or left with too few receivers once its bad traces were left out. From the window's
 window.json (the records it stacks, as the run built it, and its own shot range where it holds
-one) and the run's manifest (its exclusions, and the line's shot range)."""
+one) and the run's manifest (its exclusions, and the line's shot range); each place and distance
+judged as sigpipe's window_shots judges it, within POSITION_MARGIN_M of another being it."""
 
 import math
 from functools import lru_cache
@@ -21,6 +22,7 @@ from pac.models.visualization import LineGeometry, Sentence, Shot, WindowSources
 from sigpipe.applications.line.folder import WINDOW_FILE, window_folders
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.objects.acquisition.window import Window
+from sigpipe.objects.coordinate import POSITION_MARGIN_M
 
 
 def window_sources(folder: str, xmid_m: float) -> WindowSources:
@@ -98,9 +100,9 @@ def _shots(
                     why=f"failed to preprocess ({record.error or 'no error saved'})",
                 )
             )
-        elif first_x_m < x_m < last_x_m:
+        elif first_x_m + POSITION_MARGIN_M < x_m < last_x_m - POSITION_MARGIN_M:
             shots.append(Shot(name=record.name, x_m=x_m, use="inside", why="within the window"))
-        elif distance_m <= near_m:
+        elif distance_m <= near_m + POSITION_MARGIN_M:
             shots.append(
                 Shot(
                     name=record.name,
@@ -109,7 +111,7 @@ def _shots(
                     why=f"{away}: within the {number(near_m, 4)} m kept clear",
                 )
             )
-        elif distance_m >= far_m:
+        elif distance_m >= far_m - POSITION_MARGIN_M:
             shots.append(
                 Shot(
                     name=record.name,

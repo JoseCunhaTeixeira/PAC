@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+from pac.bookkeeping.locks import RunBeingComputed
 from pac.bookkeeping.origin import PICKED, Origin, pick_origin
 from pac.io.folders import older_folders, run_folders
 from pac.io.paths import PROCESSING_DIR, FileUnreadable, run_path
@@ -72,17 +73,21 @@ PRODUCT_NAMES: dict[type[LineProduct], str] = {
 
 def list_runs() -> tuple[ProfileRuns, ...]:
     """Every profile with its runs, newest first: the processing folder's runs, and the profiles
-    without a run (field and synthetic ones: their records alone); an earlier PAC's run (its
-    manifest does not read) under the profile its folder names, a folder of its layout under its
-    own name, both to be converted."""
+    without a run (field and synthetic ones: their records alone); a run being computed (its lock
+    held, whatever its manifest says) under the profile its folder names, marked so; an earlier
+    PAC's run (its manifest does not read) under that profile too and a folder of its layout under
+    its own name, both to be converted."""
     found: dict[str, list[RunEntry]] = {}
     for folder in run_folders():
+        profile, _, run_id = folder.partition("/")
         try:
             manifest = run_manifest(folder)
+        except RunBeingComputed:
+            found.setdefault(profile, []).append(_being_computed(folder, run_id))
+            continue
         except ValueError:  # a link leading out of the processing folder
             continue
         except FileUnreadable:
-            profile, _, run_id = folder.partition("/")
             found.setdefault(profile, []).append(_to_convert(folder, run_id))
             continue
         found.setdefault(manifest.profile.name, []).append(
@@ -93,6 +98,7 @@ def list_runs() -> tuple[ProfileRuns, ...]:
                 mode=manifest.processing.mode,
                 window_count=len(manifest.windows),
                 window_receiver_count=manifest.processing.windowing.receiver_count,
+                ended=manifest.ended,
             )
         )
     for folder in older_folders():
@@ -121,6 +127,8 @@ def run_card(folder: str) -> RunCard:
         mode=manifest.processing.mode,
         started_at=manifest.started_at,
         finished_at=manifest.finished_at,
+        ended=manifest.ended,
+        error=manifest.error,
         record_kind=record_kinds().get(manifest.profile.name),
         settings=settings,
         stages=stages,
@@ -351,6 +359,20 @@ def _windows(
             )
         )
     return tuple(found)
+
+
+def _being_computed(folder: str, run_id: str) -> RunEntry:
+    """Run `folder` (`run_id`, its folder's name), being computed: marked so, its windows so
+    far; its start, its mode and how it ends read once its lock is free (a manifest written
+    before, as PACo's run_line writes it ahead of the line's products, may yet change)."""
+    return RunEntry(
+        folder=folder,
+        run_id=run_id,
+        started_at=None,
+        mode=None,
+        window_count=len(window_folders(PROCESSING_DIR / folder)),
+        being_computed=True,
+    )
 
 
 def _to_convert(folder: str, run_id: str | None) -> RunEntry:

@@ -14,10 +14,10 @@ import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { colored, pictureLevel } from "../colors";
 import { offered, pictured, type Shown } from "../madeLine";
-import { curveFromM, described, type Point, standingDepthM, surfaceDepthM } from "../model";
+import { curveFromM, described, standingDepthM, surfaceDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { holds, placeText, plotted, type SectionView, usePanned, useSectionView } from "../sectionView";
-import type { LineModel } from "../../arrays";
+import type { SchemaLineModel as LineModel } from "../../schema";
 
 export function ModelPanel({
   line,
@@ -63,8 +63,8 @@ function useColored(png: string, color: (fraction: number) => [number, number, n
 }
 
 function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
-  const { shapes } = model;
-  const plot = useSectionView(shapes.span_m, shapes.depth_m);
+  const { drawing } = model;
+  const plot = useSectionView(drawing.span_m, drawing.depth_m);
   const { handlers, cursorM, cursor } = usePanned(plot);
   const { sx, sz, view } = plot;
   const property = pictured(model, shown);
@@ -75,15 +75,15 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   // The region under the pointer, under the surface: the first that holds it, as it is painted.
   const pointedIndex =
     cursorM && cursorM[1] >= surfaceDepthM(surfaceM, cursorM[0])
-      ? shapes.regions.findIndex((region, i) => holds(region.kind === "layer", model.curves_m[i], cursorM))
+      ? drawing.regions.findIndex((region, i) => holds(region.kind === "layer", model.curves_m[i], cursorM))
       : -1;
-  const pointed = shapes.regions[pointedIndex];
+  const pointed = drawing.regions[pointedIndex];
   return (
     <div className="made-line-plot">
       <SectionPlot
         plot={plot}
-        spanM={shapes.span_m}
-        depthM={shapes.depth_m}
+        spanM={drawing.span_m}
+        depthM={drawing.depth_m}
         label="The made line's model"
         cursor={cursor}
         under={
@@ -102,7 +102,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
             {!property && <SoilFills model={model} plot={plot} />}
           </>
         }
-        regions={model.curves_m.map((curveM, i) => ({ curveM, closed: shapes.regions[i].kind !== "layer" }))}
+        regions={model.curves_m.map((curveM, i) => ({ curveM, closed: drawing.regions[i].kind !== "layer" }))}
         surfaceM={surfaceM}
         waterTableM={model.water_table_curve_m}
         receivers={model.receiver_positions_m.map((xM, i) => ({
@@ -136,11 +136,11 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
  * Vs) its Vs in the grid's soft greys, as its cells are (a layer from the section's top down to
  * its base, flat past its points; a body its outline). */
 function SoilFills({ model, plot }: { model: LineModel; plot: SectionView }) {
-  const { shapes, shear_velocity_picture: picture } = model;
+  const { drawing, shear_velocity_picture: picture } = model;
   const { view } = plot;
-  const [startM, endM] = shapes.span_m;
-  const surfaceM: Point[] = curveFromM(model.surface_curve_m, startM, endM);
-  const ground = plotted([...surfaceM, [endM, shapes.depth_m], [startM, shapes.depth_m]], view);
+  const [startM, endM] = drawing.span_m;
+  const surfaceM = curveFromM(model.surface_curve_m, startM, endM);
+  const ground = plotted([...surfaceM, [endM, drawing.depth_m], [startM, drawing.depth_m]], view);
   return (
     <g className="soils">
       <defs>
@@ -149,10 +149,10 @@ function SoilFills({ model, plot }: { model: LineModel; plot: SectionView }) {
         </clipPath>
       </defs>
       <g clipPath="url(#modeling-under-surface)">
-        {shapes.regions
+        {drawing.regions
           .map((region, i) => {
             const curveM = model.curves_m[i];
-            const areaM: Point[] =
+            const areaM =
               region.kind === "layer" ? [[startM, 0], [endM, 0], ...curveFromM(curveM, endM, startM)] : curveM;
             const soil = model.soil_names[i];
             const { material } = region;

@@ -8,7 +8,7 @@ import { type CSSProperties, type ReactNode, type SVGProps, useId, useMemo } fro
 import { num } from "../kit/numbers";
 import { vizPalette } from "../plots/palette";
 import { canvasPalette, useTheme } from "../theme";
-import { baseDepthM, type Point } from "./model";
+import { baseDepthM } from "./model";
 import {
   axis,
   BAR_GAP_PX,
@@ -28,17 +28,18 @@ import {
 
 /** A region's curve as drawn: a layer's base (open), or an outline (closed). */
 export interface DrawnRegion {
-  curveM: Point[];
+  curveM: number[][];
   closed: boolean;
   chosen?: boolean;
 }
 
 /** A receiver or a shot where it stands: x along the line and its depth under the section's
- * top (m). */
+ * top (m); a receiver its shot's record left out (at the shot's point) hollow. */
 export interface Standing {
   xM: number;
   depthM: number;
   chosen?: boolean;
+  leftOut?: boolean;
 }
 
 /** The colour bar: `color` from `low` (its bottom) to `high` (its top), four ticks about, its
@@ -66,8 +67,8 @@ interface Props {
   regions: DrawnRegion[];
   /** The surface and the water table as drawn (null: none; the surface is then the section's
    * top), and which of them is chosen. */
-  surfaceM: Point[] | null;
-  waterTableM: Point[] | null;
+  surfaceM: number[][] | null;
+  waterTableM: number[][] | null;
   chosenCurve?: "surface" | "water_table" | null;
   receivers: Standing[];
   shots: Standing[];
@@ -217,8 +218,10 @@ export function SectionPlot(props: Props) {
                 <path
                   key={`r${i}`}
                   d={`M${cx - half},${cy - RECEIVER_ROW_PX - half + 1} L${cx + half},${cy - RECEIVER_ROW_PX - half + 1} L${cx},${cy - 1} Z`}
-                  className={receiver.chosen ? "receiver chosen" : "receiver"}
-                />
+                  className={`receiver${receiver.chosen ? " chosen" : ""}${receiver.leftOut ? " left-out" : ""}`}
+                >
+                  {receiver.leftOut && <title>Left out of this shot's record: at its point</title>}
+                </path>
               );
             })}
             {shots.map((shot, i) => (

@@ -26,7 +26,7 @@ import {
   type InformedOverlay,
 } from "../../plots/VelocitySectionCanvas";
 import { ChainLegend, ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
-import { DEPTH_INFORMED_TIP, MODEL_LABELS, parameterLabel } from "./format";
+import { DEPTH_INFORMED_TIP, halfSpaceSeries, MODEL_LABELS, parameterLabel } from "./format";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, ShearVelocityProfilePlot, type CurveAxis } from "./plots";
@@ -36,11 +36,13 @@ import { nearestCell } from "./cells";
 import { useJson } from "../../kit/useJson";
 import type {
   SchemaChains as Chains,
+  SchemaComparisonGrids as ComparisonGrids,
+  SchemaInversionCard as InversionCard,
+  SchemaLineSection as LineSection,
   SchemaModeCount as ModeCount,
   SchemaModelName as ModelName,
   SchemaOverview as Overview,
 } from "../../schema";
-import type { ComparisonGrids, InversionCard, LineSection } from "../../arrays";
 
 // The seismic inversion stage: the display settings, the selected window's card (how deep its
 // data inform its model, its fit, its chains, what it ran with), its
@@ -69,7 +71,7 @@ function veiled(veil: string): string {
 // measured (samples kept, acceptance, convergence, steps, bounds, fits) only with it.
 function ModelTable({ card }: { card: InversionCard }) {
   // The half-space's own row, when the layers were given.
-  const layerCount = card.prior?.layering === "fixed" ? card.prior.layers.length : 0;
+  const layerCount = card.prior?.kind === "fixed" ? card.prior.layers.length : 0;
   return (
     <div className="viz-section">
       <ul className="viz-step-lines viz-model-facts">
@@ -102,7 +104,7 @@ function ModelTable({ card }: { card: InversionCard }) {
                 <tr key={row.parameter}>
                   <td>
                     {parameterLabel(row.parameter)}
-                    {row.parameter === `vs${layerCount}` ? " (half-space)" : ""}
+                    {row.parameter === halfSpaceSeries(layerCount) ? " (half-space)" : ""}
                   </td>
                   <td className="num">
                     {row.fixed != null ? (
@@ -183,10 +185,10 @@ function MovesTable({ card }: { card: InversionCard }) {
 
 // The parameters the bounds are watched on when the data chose the layers.
 const BOUND_LABELS: Record<string, string> = {
-  top_vs: "Top Vs [m/s]",
-  half_space_vs: "Half-space Vs [m/s]",
-  deepest_interface: "Deepest interface [m]",
-  layers: "Layers",
+  shear_velocity_m_per_s_of_top_layer: "Top Vs [m/s]",
+  shear_velocity_m_per_s_of_half_space: "Half-space Vs [m/s]",
+  depth_m_of_deepest_interface: "Deepest interface [m]",
+  layer_count: "Layers",
 };
 
 function BoundsTable({ card }: { card: InversionCard }) {

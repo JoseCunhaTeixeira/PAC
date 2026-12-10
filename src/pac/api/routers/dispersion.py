@@ -80,7 +80,9 @@ def get_picks(run: str, xmid_m: float) -> WindowPicks:
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/lasso")
 def pick_lasso(run: str, xmid_m: float, request: LassoPickRequest) -> WindowPicks:
-    return _picks(run, xmid_m, lambda: io.pick_lasso(run, xmid_m, request.polygon, request.mode))
+    return _picks(
+        run, xmid_m, lambda: io.pick_lasso(run, xmid_m, request.lasso_vertices, request.mode)
+    )
 
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/box")

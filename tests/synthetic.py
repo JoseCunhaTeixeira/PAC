@@ -18,7 +18,7 @@ from pac.presets import preset
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     CARD_FILE,
     MODEL_FILES,
-    bundled_silex_model_dir,
+    bundled_silex_model_folder,
     list_bundled_silex_models,
 )
 from sigpipe.objects.acquisition.profile import ProcessingMode
@@ -122,7 +122,7 @@ def processing(
 def silex_model_zip(name: str, in_a_folder: bool = True, without: str | None = None) -> bytes:
     """A zip of a Silex model's folder: sigpipe's bundled model under card name `name`, its files
     in a folder of the zip (as a folder zipped) or at its root, file `without` left out."""
-    bundled = bundled_silex_model_dir(BUNDLED_MODEL)
+    bundled = bundled_silex_model_folder(BUNDLED_MODEL)
     card = json.loads((bundled / CARD_FILE).read_text(encoding="utf-8")) | {"name": name}
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:

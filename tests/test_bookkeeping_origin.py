@@ -20,7 +20,6 @@ from pac.bookkeeping.origin import (
     pick_origin,
 )
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
-from sigpipe.objects.acquisition.acquisition import UNKNOWN_ACQUISITION
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
 
 
@@ -32,7 +31,8 @@ def _curve(mode: int) -> DispersionCurve:
         wave_type="rayleigh",
         velocity_type="phase",
         mode=mode,
-        acquisition=UNKNOWN_ACQUISITION,
+        acquisition=None,
+        position=None,
     )
 
 

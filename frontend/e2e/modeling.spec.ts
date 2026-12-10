@@ -570,7 +570,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   // A hill, its points clicked left to right and ended with Enter (the tool leaves).
   await tool(page, "Surface");
   const previewed = page.waitForResponse(
-    (reply) => reply.url().endsWith("/preview") && reply.request().postDataJSON().shapes.surface !== null,
+    (reply) => reply.url().endsWith("/preview") && reply.request().postDataJSON().drawing.surface !== null,
   );
   for (const [fx, fz] of [
     [0.02, 0.4],
@@ -597,8 +597,8 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   // depth to within a cell.
   const drawing = (await previewed).request().postDataJSON();
   const sampled: [number, number][] = (await (await previewed).json()).surface_curve_m;
-  const [spanStartM] = drawing.shapes.span_m;
-  const [acrossM, downM] = drawing.shapes.cell_m;
+  const [spanStartM] = drawing.drawing.span_m;
+  const [acrossM, downM] = drawing.drawing.cell_m;
   const depthAt = (xM: number) => {
     const after = sampled.findIndex(([sampledX]) => sampledX >= xM);
     if (after <= 0) return sampled[Math.max(after, 0)][1];
@@ -944,7 +944,7 @@ test("the chosen shot's domain: its absorbing bands past the receivers, its half
   await page.getByRole("button", { name: "Begin the drawing" }).click();
   const reply = await answered;
   const domain = await reply.json();
-  const { shapes } = reply.request().postDataJSON();
+  const { drawing: drawn } = reply.request().postDataJSON();
   const bands = page.locator(".domain .absorbing");
   await expect(bands).toHaveCount(1);
   await expect(page.locator(".domain .half-space")).toHaveCount(1);
@@ -956,10 +956,10 @@ test("the chosen shot's domain: its absorbing bands past the receivers, its half
     const rect = document.querySelector("rect.frame")!;
     return ["x", "y", "width", "height"].map((name) => Number(rect.getAttribute(name)));
   });
-  const [startM, endM] = shapes.span_m;
+  const [startM, endM] = drawn.span_m;
   const drawnAt = (xM: number, depthM: number) => [
     frame[0] + ((xM - startM) * frame[2]) / (endM - startM),
-    frame[1] + (depthM * frame[3]) / shapes.depth_m,
+    frame[1] + (depthM * frame[3]) / drawn.depth_m,
   ];
   const inBands = (xM: number, depthM: number) =>
     bands.evaluate((band: SVGPolygonElement, [x, y]) => band.isPointInFill(new DOMPoint(x, y)), drawnAt(xM, depthM));

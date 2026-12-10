@@ -11,13 +11,13 @@ import { API_URL } from "../playwright.config";
 async function makeLine(
   request: APIRequestContext,
   name: string,
-  drawn: (shapes: { span_m: [number, number]; regions: object[]; [part: string]: unknown }) => void,
+  drawn: (drawing: { span_m: [number, number]; regions: object[]; [part: string]: unknown }) => void,
 ) {
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
   const drawing = await begun.json();
-  drawn(drawing.shapes);
-  const posted = await request.post(`${API_URL}/jobs/modeling`, { data: { drawing: name, ...drawing, workers: 1 } });
+  drawn(drawing.drawing);
+  const posted = await request.post(`${API_URL}/jobs/modeling`, { data: { name, ...drawing, workers: 1 } });
   expect(posted.status(), await posted.text()).toBe(202);
   let job = await posted.json();
   // Queued behind the job that runs (PAC runs one at a time), then running.
@@ -57,15 +57,15 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
   // sloping surface.
   const soil = (type: string) => ({ kind: "soil", soil: type, coordination_number: 9, non_slipping_fraction: 1 });
   const elastic = { kind: "elastic", shear_velocity_m_per_s: 600, compressional_velocity_m_per_s: 1_200, density_kg_per_m3: 2_100 };
-  await makeLine(request, "soils", (shapes) => {
-    const [startM, endM] = shapes.span_m;
-    shapes.regions.unshift(
+  await makeLine(request, "soils", (drawing) => {
+    const [startM, endM] = drawing.span_m;
+    drawing.regions.unshift(
       { kind: "circle", name: "lens", center_m: [14, 7], radius_m: 3, material: soil("clay") },
       { kind: "circle", name: "boulder", center_m: [34, 4], radius_m: 1.8, material: elastic },
       { kind: "layer", name: "sand", points_m: [[startM, 5], [endM, 8]], smooth: false, material: soil("sand") },
     );
-    shapes.surface = { points_m: [[startM, 0.5], [endM, 1.5]], smooth: false };
-    shapes.water_table = { points_m: [[startM, 3]], smooth: true };
+    drawing.surface = { points_m: [[startM, 0.5], [endM, 1.5]], smooth: false };
+    drawing.water_table = { points_m: [[startM, 3]], smooth: true };
   });
   const model = await (await request.get(`${API_URL}/modeling/lines/soils/model`)).json();
   expect(model.soil_names).toEqual(["clay", null, "sand", null]);
@@ -94,8 +94,8 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   request,
 }) => {
   // A slow cavity in the blank drawing's ground (a run a shot).
-  await makeLine(request, "made", (shapes) =>
-    shapes.regions.unshift({
+  await makeLine(request, "made", (drawing) =>
+    drawing.regions.unshift({
       kind: "circle",
       name: "cavity",
       center_m: [23, 5],

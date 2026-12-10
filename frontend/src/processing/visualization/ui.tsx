@@ -9,6 +9,7 @@ import {
   metricValue,
   objectTitle,
   ORIGIN_LABELS,
+  stackTitle,
   STATUS_LABELS,
 } from "./format";
 import type { SavedFigure } from "./runFigures";
@@ -20,6 +21,7 @@ import type {
   SchemaSentence as Sentence,
   SchemaSetBy as SetBy,
   SchemaSetting as Setting,
+  SchemaStackMeasures as StackMeasures,
   SchemaStageKey as StageKey,
   SchemaStatus as Status,
 } from "../../schema";
@@ -199,11 +201,14 @@ function band(low: Measure, high: Measure): string {
   return `${unit && from.endsWith(` ${unit}`) ? from.slice(0, -unit.length - 1) : from} to ${to}`;
 }
 
-/** Measures by the thing they describe (a record's signal, its spectrum), in the order
- * measured. */
+/** Measures by the thing they describe (a record's signal, its spectrum; "" where not said), in
+ * the order measured. */
 function byObject(metrics: Measure[]): [string, Measure[]][] {
   const objects = new Map<string, Measure[]>();
-  for (const metric of metrics) objects.set(metric.of, [...(objects.get(metric.of) ?? []), metric]);
+  for (const metric of metrics) {
+    const of = metric.of ?? "";
+    objects.set(of, [...(objects.get(of) ?? []), metric]);
+  }
   return [...objects];
 }
 
@@ -247,15 +252,33 @@ function MetricTable({ metrics, title }: { metrics: Measure[]; title?: string })
 }
 
 /** A card's measures against their limits, folded: a table for each thing they describe (a
- * record's signal, its spectrum), titled when there are several; nothing without any. */
-export function MeasureTables({ measures, stage }: { measures: Measure[]; stage?: StageKey }) {
-  if (measures.length === 0) return null;
-  const objects = byObject(measures);
+ * record's signal, its spectrum), titled when there are several, a window's stacks of
+ * correlations' each apart, by its virtual shot; nothing without any. */
+export function MeasureTables({
+  measures,
+  stacks = [],
+  stage,
+}: {
+  measures: Measure[];
+  stacks?: StackMeasures[];
+  stage?: StageKey;
+}) {
+  const title = (of: string) => (of ? objectTitle(of, stage) : "Measure");
+  const tables = [
+    ...byObject(measures).map(([of, metrics]): [string, Measure[]] => [title(of), metrics]),
+    ...stacks.flatMap((stack) =>
+      byObject(stack.measures).map(([of, metrics]): [string, Measure[]] => [
+        stackTitle(stack.virtual_source?.x_m, title(of)),
+        metrics,
+      ]),
+    ),
+  ];
+  if (tables.length === 0) return null;
   return (
     <Fold title="Measures and limits">
       <div className="viz-measure-tables">
-        {objects.map(([of, metrics]) => (
-          <MetricTable key={of} metrics={metrics} title={objects.length > 1 ? objectTitle(of, stage) : undefined} />
+        {tables.map(([name, metrics], i) => (
+          <MetricTable key={`${i} ${name}`} metrics={metrics} title={tables.length > 1 ? name : undefined} />
         ))}
       </div>
     </Fold>

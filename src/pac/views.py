@@ -49,15 +49,15 @@ from pac.models.modeling import (
     WaveletPlot,
 )
 from pac.models.visualization import ThinnedProfile
-from sigpipe.algorithms.forward.waveform.fullwave.mesh import MeshLayout
-from sigpipe.algorithms.forward.waveform.fullwave.shots import RunPlan, run_layout, shot_runs
+from sigpipe.algorithms.forward.waveform.fullwave.shots import run_layout, shot_runs
 from sigpipe.algorithms.grounds.drawing import drawn_curve
 from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M
+from sigpipe.objects.forward.mesh import MeshLayout, RunPlan
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
 from sigpipe.objects.grounds.boundaries import Boundaries
-from sigpipe.objects.grounds.drawing import DrawnGround, ModeledGround, Shapes
+from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, ModeledGround
 from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.model import Array
@@ -150,14 +150,15 @@ def wavefield_view(
         times_s=wavefield.times_s[::frame_stride],
         vertical_amplitudes=vertical * scale,
         horizontal_amplitudes=horizontal * scale,
+        quantity=wavefield.quantity,
     )
 
 
-def drawn_grid_picture(shapes: Shapes, cells: np.ndarray) -> ShearVelocityPicture:
-    """The grid of the drawing `shapes` (`cells`: its painted cells, (3, positions, elevations):
+def drawn_grid_picture(drawing: Drawing, cells: np.ndarray) -> ShearVelocityPicture:
+    """The grid of `drawing` (`cells`: its painted cells, (3, positions, elevations):
     shear and compressional velocities and density) as a picture of its shear velocities
     (_pictured)."""
-    picture, (least, greatest) = _pictured(shapes, cells[0])
+    picture, (least, greatest) = _pictured(drawing, cells[0])
     return ShearVelocityPicture(
         **picture.model_dump(),
         min_shear_velocity_m_per_s=least,
@@ -171,15 +172,15 @@ def ground_pictures(
     """The grid the drawn `ground` paints as a picture of each of its properties (_pictured): its
     shear and compressional velocities and, where it holds them, its densities (None: it holds
     none)."""
-    shapes, grid = ground.shapes, ground.grid
-    shear, (least_shear, greatest_shear) = _pictured(shapes, grid.shear_velocities_m_per_s)
+    drawing, grid = ground.drawing, ground.grid
+    shear, (least_shear, greatest_shear) = _pictured(drawing, grid.shear_velocities_m_per_s)
     assert grid.compressional_velocities_m_per_s is not None  # a drawing's cells hold them
     compressional, (least_compressional, greatest_compressional) = _pictured(
-        shapes, grid.compressional_velocities_m_per_s
+        drawing, grid.compressional_velocities_m_per_s
     )
     densities = None
     if grid.densities_kg_per_m3 is not None:
-        density, (least_density, greatest_density) = _pictured(shapes, grid.densities_kg_per_m3)
+        density, (least_density, greatest_density) = _pictured(drawing, grid.densities_kg_per_m3)
         densities = DensityPicture(
             **density.model_dump(),
             min_density_kg_per_m3=least_density,
@@ -201,9 +202,9 @@ def ground_pictures(
 
 
 def _pictured(
-    shapes: Shapes, values: np.ndarray
+    drawing: Drawing, values: np.ndarray
 ) -> tuple[GridPicture, tuple[float | None, float | None]]:
-    """`values` (positions, elevations: one property of the grid of the drawing `shapes`) as a
+    """`values` (positions, elevations: one property of the grid of `drawing`) as a
     picture, a pixel a cell, grey from the least (black) to the greatest (white), all black where
     they are one (within PICTURE_MARGIN_FRACTION), transparent where a cell holds none; and their
     least and greatest (None: no cell holds one)."""
@@ -219,7 +220,7 @@ def _pictured(
     imsave(
         buffer, np.dstack((grey, grey, grey, np.where(held, 255, 0).astype(np.uint8))), format="png"
     )
-    (start_m, _), (across_m, down_m) = shapes.span_m, shapes.cell_m
+    (start_m, _), (across_m, down_m) = drawing.span_m, drawing.cell_m
     position_count, elevation_count = values.shape
     picture = GridPicture(
         png="data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
@@ -230,13 +231,13 @@ def _pictured(
     return picture, (least, greatest)
 
 
-def drawn_curves(shapes: Shapes) -> tuple[tuple[Array, ...], Array | None, Array | None]:
-    """The curves of the drawing `shapes` as drawn (sigpipe's drawn_curve): each region's, in the
+def drawn_curves(drawing: Drawing) -> tuple[tuple[Array, ...], Array | None, Array | None]:
+    """The curves of `drawing` as drawn (sigpipe's drawn_curve): each region's, in the
     regions' order, its surface's and its water table's (None: none)."""
     return (
-        tuple(drawn_curve(region, shapes) for region in shapes.regions),
-        None if shapes.surface is None else drawn_curve(shapes.surface, shapes),
-        None if shapes.water_table is None else drawn_curve(shapes.water_table, shapes),
+        tuple(drawn_curve(region, drawing) for region in drawing.regions),
+        None if drawing.surface is None else drawn_curve(drawing.surface, drawing),
+        None if drawing.water_table is None else drawn_curve(drawing.water_table, drawing),
     )
 
 

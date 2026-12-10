@@ -17,9 +17,24 @@ import { lineUrls } from "../api";
 import { standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeText, usePanned, useSectionView } from "../sectionView";
-import { type Component, type Frame, frameOf, frameToFetch, FRAMES_PER_S, paint, playedAfter, SPEEDS } from "../waves";
-import type { SchemaJob as Job, SchemaMachine as Machine } from "../../schema";
-import type { LineModel, WavefieldAxes, WavefieldFrame } from "../../arrays";
+import {
+  type Component,
+  type Frame,
+  frameOf,
+  frameToFetch,
+  FRAMES_PER_S,
+  leftOutSaid,
+  paint,
+  playedAfter,
+  SPEEDS,
+} from "../waves";
+import type {
+  SchemaJob as Job,
+  SchemaLineModel as LineModel,
+  SchemaMachine as Machine,
+  SchemaWavefieldAxes as WavefieldAxes,
+  SchemaWavefieldFrame as WavefieldFrame,
+} from "../../schema";
 
 const COMPONENTS: { value: Component; label: string; title: string }[] = [
   { value: "vertical", label: "Vertical", title: "The ground's vertical motion, downward positive" },
@@ -182,8 +197,8 @@ function Playing({
   const [component, setComponent] = useState<Component>("vertical");
   const [gain, setGain] = useState(1);
   const { frames, failure } = useFrames(line, shot, count, frame);
-  const { shapes } = model;
-  const plot = useSectionView(shapes.span_m, shapes.depth_m, {
+  const { drawing } = model;
+  const plot = useSectionView(drawing.span_m, drawing.depth_m, {
     onScaleWheel: (factor) => setGain((now) => Math.min(MAX_GAIN, Math.max(MIN_GAIN, now * factor))),
   });
   const { handlers, cursorM, cursor } = usePanned(plot);
@@ -234,14 +249,17 @@ function Playing({
   })();
   const surfaceM = model.surface_curve_m;
   const timeS = axes.times_s[frame];
+  // The receivers the shot's record left out (one at its point), marked and said under it.
+  const leftOut = model.shot_left_out_receiver_indices[index];
+  const leftOutNote = leftOutSaid(leftOut, model.receiver_positions_m);
   return (
     <div className="waves-stage">
       <div className="waves-view">
         <div className="made-line-plot">
           <SectionPlot
             plot={plot}
-            spanM={shapes.span_m}
-            depthM={shapes.depth_m}
+            spanM={drawing.span_m}
+            depthM={drawing.depth_m}
             label={`${shot}'s waves`}
             cursor={cursor}
             under={
@@ -254,12 +272,13 @@ function Playing({
                 <canvas ref={canvas} width={columns} height={rows} className="waves-frame" />
               </foreignObject>
             }
-            regions={model.curves_m.map((curveM, i) => ({ curveM, closed: shapes.regions[i].kind !== "layer" }))}
+            regions={model.curves_m.map((curveM, i) => ({ curveM, closed: drawing.regions[i].kind !== "layer" }))}
             surfaceM={surfaceM}
             waterTableM={model.water_table_curve_m}
             receivers={model.receiver_positions_m.map((xM, i) => ({
               xM,
               depthM: standingDepthM(surfaceM, xM, model.receiver_depths_m[i]),
+              leftOut: leftOut.includes(i),
             }))}
             shots={[
               {
@@ -331,6 +350,7 @@ function Playing({
       </div>
       <div className="waves-record">
         <Gather profile={line} file={shot} spectrum={false} timeS={timeS} />
+        {leftOutNote && <p className="note">{leftOutNote}</p>}
       </div>
     </div>
   );

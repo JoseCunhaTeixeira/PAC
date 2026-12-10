@@ -4,10 +4,11 @@ import { judged } from "./railStates";
 import { num } from "../kit/numbers";
 import type {
   SchemaCell as Cell,
+  SchemaDispersionImage as DispersionImage,
   SchemaPartState as PartState,
   SchemaPositionPicks as PositionPicks,
+  SchemaWindowPicks as WindowPicks,
 } from "../schema";
-import type { DispersionImage, WindowPicks } from "../arrays";
 
 // The picking page's window: its image and its picks loaded together, with the window they are
 // of, so that the card says and acts on that window alone, whichever is asked meanwhile; and each
@@ -27,11 +28,12 @@ export interface LoadedWindow extends WindowAt {
 
 /** A lasso drawn on a window's image: its points (Hz, m/s), with the window. */
 export interface Lasso extends WindowAt {
-  polygon: [number, number][];
+  vertices: [number, number][]; // (frequency in Hz, velocity in m/s): sigpipe's lasso_vertices
 }
 
 // How near two windows' middles (m) are to be one window's, as PAC's backend matches them
-// (pac.io.paths.XMID_MARGIN_M): over a float's rounding, under any receiver spacing.
+// (sigpipe's XMID_MARGIN_M, sigpipe.applications.line.folder): over a float's rounding, under any
+// receiver spacing.
 export const XMID_MARGIN_M = 0.005;
 
 /** Whether `oneM` and `otherM` are one window's middle (m), within XMID_MARGIN_M. */

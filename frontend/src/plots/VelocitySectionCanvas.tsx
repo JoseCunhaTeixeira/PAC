@@ -8,7 +8,7 @@ import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns, type ZoomLink } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
-import type { SectionWindow } from "../arrays";
+import type { SchemaSectionWindow as SectionWindow } from "../schema";
 import { POSITION_MARGIN_M } from "../kit/numbers";
 
 const BASE_W = 820; // the drawing's width until its card is measured

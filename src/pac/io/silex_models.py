@@ -15,7 +15,7 @@ from pac.models.petro_inversion import SilexModel, SilexModelSource
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     CARD_FILE,
     MODEL_FILES,
-    bundled_silex_model_dir,
+    bundled_silex_model_folder,
     check_silex_model,
     list_bundled_silex_models,
 )
@@ -83,7 +83,7 @@ def _folders() -> dict[str, tuple[SilexModelSource, Path]]:
     imported ones (a folder of SILEX_MODELS_DIR holding a model's files) not named as a bundled
     one."""
     folders: dict[str, tuple[SilexModelSource, Path]] = {
-        name: ("bundled", bundled_silex_model_dir(name)) for name in list_bundled_silex_models()
+        name: ("bundled", bundled_silex_model_folder(name)) for name in list_bundled_silex_models()
     }
     if SILEX_MODELS_DIR.is_dir():
         for folder in sorted(SILEX_MODELS_DIR.iterdir()):

@@ -10,12 +10,13 @@ from fastapi import HTTPException
 
 from pac.api.answers import answered
 from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, shot_index
-from pac.io.paths import MODELING_DIR, XMID_MARGIN_M
+from pac.io.paths import MODELING_DIR
 from pac.io.profiles import load_profile
 from pac.io.quality.files import run_manifest
 from pac.io.silex_models import model_folder
-from pac.models.modeling import Drawing
+from pac.models.modeling import DrawingAndLine
 from pac.models.processing import ProcessingRequest
+from sigpipe.applications.line.folder import XMID_MARGIN_M
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     DrawnLine,
@@ -68,11 +69,11 @@ def drawing_folder(drawing: str) -> Path:
     return folder
 
 
-def edited_folder(drawing: str, edited: Drawing) -> Path:
-    """The folder of drawing `drawing` (drawing_folder), `edited` (the page's drawing) naming
-    files inside MODELING_DIR alone (inside)."""
+def edited_folder(drawing: str, edited: DrawingAndLine) -> Path:
+    """The folder of drawing `drawing` (drawing_folder), `edited` (the page's drawing and line)
+    naming files inside MODELING_DIR alone (inside)."""
     folder = drawing_folder(drawing)
-    inside(folder, edited.shapes.background, edited.line.ground, edited.line.source.wavelet)
+    inside(folder, edited.drawing.background, edited.line.ground, edited.line.source.wavelet)
     return folder
 
 

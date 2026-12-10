@@ -9,6 +9,7 @@ from typing import Literal
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
+from pydantic import NonNegativeInt
 
 from pac.api.answers import answered
 from pac.io.quality import dispersion, figures, inversion, petro, records, sources
@@ -88,10 +89,10 @@ def get_window_selection(run: str, xmid_m: float) -> Selection:
 
 
 @router.get("/visualization/{run:path}/dispersion/{xmid_m}/spectra")
-def get_window_spectra(run: str, xmid_m: float) -> TraceSpectra:
-    """The spectra of a passive or passive-active window's stacked correlations (its first
-    stack's), as its job saved them."""
-    return answered(lambda: dispersion.window_spectra(run, xmid_m))
+def get_window_spectra(run: str, xmid_m: float, stack: NonNegativeInt = 0) -> TraceSpectra:
+    """The spectra of a passive or passive-active window's stack of correlations `stack` (from 0,
+    as its gathers come), as its job saved them."""
+    return answered(lambda: dispersion.window_spectra(run, xmid_m, stack))
 
 
 @router.get("/visualization/{run:path}/inversion/overview")

@@ -78,11 +78,11 @@ def run_petro_inversion(
     model, those inverted before included, and the model's coverage of each window's curve,
     those that failed included. The config kept in the run's folder (CONFIG_FILE): its measuring
     reads the model it names."""
-    model_dir = model_folder(config.model_name)
+    silex_model_folder = model_folder(config.model_name)
 
     def invert(run_folder: Path, units: list[str], on_window: OnWindow) -> None:
         (run_folder / CONFIG_FILE).write_text(config.model_dump_json(indent=2), encoding="utf-8")
-        invert_line_petro(run_folder, units, model_dir, config.workers, on_window, stop)
+        invert_line_petro(run_folder, units, silex_model_folder, config.workers, on_window, stop)
 
     def record(window: Path, aside: str | None) -> None:
         record_soils(window, config.model_name, aside)
@@ -94,7 +94,13 @@ def run_petro_inversion(
         config.workers,
     )
     return _invert(
-        config.folder, config.positions_m, "petro_inversion", invert, record, on_progress, model_dir
+        config.folder,
+        config.positions_m,
+        "petro_inversion",
+        invert,
+        record,
+        on_progress,
+        silex_model_folder,
     )
 
 
@@ -105,14 +111,14 @@ def _invert(
     invert: Callable[[Path, list[str], OnWindow], None],
     record: Callable[[Path, str | None], None],
     on_progress: ProgressCallback | None,
-    silex_model_dir: Path | None = None,
+    silex_model_folder: Path | None = None,
 ) -> list[WindowError]:
     """`stage` of run `folder`'s windows at `positions_m`, by `invert` (sigpipe's, given the run's
     folder, the window folders and what is told each one's outcome), the run held meanwhile: each
     window that failed a WindowError, each that succeeded its earlier attempts forgotten and its
     change recorded (`record`, given the window's folder and where its replaced files were set
     aside). Stopped or not, the line saved again with its figures (with the Silex model in
-    `silex_model_dir`, where one is given)."""
+    `silex_model_folder`, where one is given)."""
     run_folder = run_path(folder)
     xmids_m = {window_path(folder, xmid_m).name: xmid_m for xmid_m in positions_m}
     errors: list[WindowError] = []
@@ -147,6 +153,6 @@ def _invert(
             return errors
         finally:
             try:
-                save_line_figures(run_folder, save_line(run_folder, silex_model_dir))
+                save_line_figures(run_folder, save_line(run_folder, silex_model_folder))
             except Exception:
                 logger.exception("Failed to save the line of folder=%s", folder)

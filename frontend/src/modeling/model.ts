@@ -6,15 +6,15 @@
 import type {
   SchemaAnyRegion as Region,
   SchemaAnyWavelet as Wavelet,
-  SchemaSectionCurve as SectionCurve,
+  SchemaDrawing as Drawing,
   SchemaMaterial as Material,
   SchemaReceivers as Receivers,
-  SchemaShapes as Shapes,
+  SchemaSectionCurve as SectionCurve,
+  SchemaShotDomain as ShotDomain,
   SchemaShots as Shots,
   SchemaSoil as Soil,
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
-import type { ShotDomain } from "../arrays";
 import { samePosition } from "../kit/numbers";
 
 export type Point = [number, number];
@@ -36,7 +36,7 @@ export function soilName(soil: Soil, soils: readonly SoilChoice[] | null): strin
 
 export type Kind = Region["kind"];
 
-/** The section's two curves, by the name of their field in its shapes. */
+/** The section's two curves, by the name of their field in its drawing. */
 export type CurveName = "surface" | "water_table";
 
 export type WaveletKind = Wavelet["kind"];
@@ -59,7 +59,7 @@ export function shotDepthsM(shots: Shots, positionsM: number[]): number[] {
 
 /** The depth (m) at `xM` of `pointsM` (a layer's base or a curve, x increasing): through its
  * points, flat past its ends. */
-export function baseDepthM(pointsM: Point[], xM: number): number {
+export function baseDepthM(pointsM: number[][], xM: number): number {
   if (xM <= pointsM[0][0]) return pointsM[0][1];
   for (let i = 1; i < pointsM.length; i++) {
     const [x0M, depth0M] = pointsM[i - 1];
@@ -70,21 +70,21 @@ export function baseDepthM(pointsM: Point[], xM: number): number {
 }
 
 /** The surface's depth (m) at `xM`, as drawn (`surfaceM`; null: none, the section's top). */
-export const surfaceDepthM = (surfaceM: Point[] | null, xM: number) =>
+export const surfaceDepthM = (surfaceM: number[][] | null, xM: number) =>
   surfaceM === null ? 0 : baseDepthM(surfaceM, xM);
 
 /** Where what stands `depthM` (m) below the surface at `xM` is, as the section draws it: its
  * depth below the section's top (m; its elevation minus that), the surface as drawn (`surfaceM`;
  * null: none, the section's top) then `depthM` down. */
-export const standingDepthM = (surfaceM: Point[] | null, xM: number, depthM: number) =>
+export const standingDepthM = (surfaceM: number[][] | null, xM: number, depthM: number) =>
   surfaceDepthM(surfaceM, xM) + depthM;
 
 /** A curve as drawn (`curveM`, x increasing: a layer's base, the surface; null: none, the
  * section's top) from `fromM` to `toM` (m along the line, either way): its depth at both and its
  * points between. */
-export function curveFromM(curveM: Point[] | null, fromM: number, toM: number): Point[] {
+export function curveFromM(curveM: number[][] | null, fromM: number, toM: number): number[][] {
   const [lowM, highM] = [Math.min(fromM, toM), Math.max(fromM, toM)];
-  const pointsM: Point[] = [
+  const pointsM = [
     [lowM, surfaceDepthM(curveM, lowM)],
     ...(curveM ?? []).filter(([xM]) => xM > lowM && xM < highM),
     [highM, surfaceDepthM(curveM, highM)],
@@ -98,15 +98,15 @@ export function curveFromM(curveM: Point[] | null, fromM: number, toM: number): 
  * Stacey's condition); under Stacey's condition, the outline's edges that absorb, its sides and
  * its bottom (`edgesM`; null under C-PML); and its half-space, below its top. */
 export interface DrawnDomain {
-  outlineM: Point[];
-  bandsM: Point[] | null;
-  edgesM: Point[] | null;
-  halfSpaceM: Point[];
+  outlineM: number[][];
+  bandsM: number[][] | null;
+  edgesM: number[][] | null;
+  halfSpaceM: number[][];
 }
 
 /** How the section draws `domain` (DrawnDomain) under the surface as drawn (`surfaceM`): Stacey's
  * condition where its inner edges are its outline, as sigpipe gives them. */
-export function drawnDomain(domain: ShotDomain, surfaceM: Point[] | null): DrawnDomain {
+export function drawnDomain(domain: ShotDomain, surfaceM: number[][] | null): DrawnDomain {
   const [leftM, rightM, bottomM] = [domain.left_m, domain.right_m, -domain.bottom_m];
   const [innerLeftM, innerRightM, innerBottomM] = [
     domain.absorbing_left_m,
@@ -132,17 +132,17 @@ export function drawnDomain(domain: ShotDomain, surfaceM: Point[] | null): Drawn
     edgesM: stacey
       ? [[leftM, surfaceDepthM(surfaceM, leftM)], ...corners.toReversed(), [rightM, surfaceDepthM(surfaceM, rightM)]]
       : null,
-    halfSpaceM: [...domain.half_space_top_m.map(([xM, elevationM]): Point => [xM, -elevationM]), ...corners],
+    halfSpaceM: [...domain.half_space_top_m.map(([xM, elevationM]) => [xM, -elevationM]), ...corners],
   };
 }
 
-/** Whether a region of `shapes` is a soil: only soils read the water table. */
-export function hasSoil(shapes: Shapes): boolean {
-  return shapes.regions.some((region) => region.material.kind === "soil");
+/** Whether a region of `drawn` is a soil: only soils read the water table. */
+export function hasSoil(drawn: Drawing): boolean {
+  return drawn.regions.some((region) => region.material.kind === "soil");
 }
 
 /** `curve` as drawn (x, depth; m): the server's sampled one (`sampledM`), the curve's own points
  * until it answers; null where the drawing has none, whatever the server last sampled. */
-export function drawnCurve(curve: SectionCurve | null | undefined, sampledM: Point[] | null): Point[] | null {
+export function drawnCurve(curve: SectionCurve | null | undefined, sampledM: number[][] | null): number[][] | null {
   return curve == null ? null : (sampledM ?? curve.points_m);
 }

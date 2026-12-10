@@ -1,9 +1,10 @@
 // A shot's waves played (Modeling's Visualization): a frame read from its answer, the frame to
 // fetch next (the one shown first, then the rest in order, none twice), the one played next (once
-// fetched), and a frame's component painted on the waves' map.
+// fetched), and a frame's component painted on the waves' map; the receivers its record left out.
 
+import { num } from "../kit/numbers";
 import { COLOR_MAPS } from "../plots/colormaps";
-import type { WavefieldFrame } from "../arrays";
+import type { SchemaWavefieldFrame as WavefieldFrame } from "../schema";
 
 /** A frame of the waves: each component's motion, its rows one after the other (NaN above the
  * surface). */
@@ -20,6 +21,16 @@ type Held = { has(frame: number): boolean };
 // Frames a second at 1×, and the speeds offered.
 export const FRAMES_PER_S = 10;
 export const SPEEDS = [0.25, 0.5, 1, 2];
+
+/** What a shot's record says of the receivers it left out (`leftOut`, their indices among the
+ * receivers at `positionsM`, m: one at the shot's point, sigpipe's DrawnShot says it); null for
+ * none. */
+export function leftOutSaid(leftOut: number[], positionsM: number[]): string | null {
+  if (leftOut.length === 0) return null;
+  const places = leftOut.map((index) => `${num(positionsM[index])} m`).join(", ");
+  const which = leftOut.length === 1 ? "the receiver" : "the receivers";
+  return `Its record leaves out ${which} at ${places}, at the shot's point: ${leftOut.length === 1 ? "its trace" : "their traces"} zeros.`;
+}
 
 /** `answer` as a frame: each component's rows one after the other, null as NaN. */
 export function frameOf(answer: WavefieldFrame): Frame {

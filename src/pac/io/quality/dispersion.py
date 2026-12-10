@@ -14,7 +14,7 @@ from typing import Any, cast
 from pac.bookkeeping.history import read_changes
 from pac.bookkeeping.origin import PICKED, Origin, curve_origin, pick_origin
 from pac.io.paths import run_path, window_path
-from pac.io.quality.records import gather_of, saved_spectra
+from pac.io.quality.records import gather_of
 from pac.io.quality.view import (
     NO_REPORT,
     WORDS,
@@ -37,15 +37,17 @@ from pac.models.visualization import (
     PartState,
     RecordGather,
     Sentence,
+    StackMeasures,
     Status,
     Track,
     WindowReports,
 )
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
-    STREAM_FILE,
     load_selection,
+    spectra_files,
     window_folders,
+    window_stacks,
     xmid_of,
 )
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
@@ -62,9 +64,6 @@ from sigpipe.objects.records.selection import Selection
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
 
-# A window's stacked correlations, a file each stack, numbered as sigpipe's Save numbers them
-# (STREAM_FILE the first: Stream_0000.hdf5, Stream_0001.hdf5, ...).
-STREAM_FILES = STREAM_FILE.replace("0000", "*")
 # A mode's label the images leave open: the next best labelling of the line costs less than this
 # more (about one point's disagreement with a neighbour).
 OPEN_MARGIN = 1.0
@@ -73,19 +72,17 @@ OPEN_MARGIN = 1.0
 def _window_reports(window: Path, picked: bool) -> WindowReports:
     """Window `window`'s reports; `picked`: its mode 0 picked."""
     image_file = window / IMAGE_FILE
-    correlations_file = window / STREAM_FILE
+    stack_files = window_stacks(window)
     curves_file = window / CURVES_FILE
     image = ImageReport.load(report_path(image_file)) if reported(image_file) else None
-    correlations = (
-        SignalReport.load(report_path(correlations_file)) if reported(correlations_file) else None
-    )
+    stacks = tuple(SignalReport.load(report_path(path)) for path in stack_files if reported(path))
     mode_0 = CurveReport.load(report_path(curves_file)) if reported(curves_file) else None
     return WindowReports(
         image=image,
-        correlations=correlations,
+        stacks=stacks,
         mode_0=mode_0,
         no_report=(image is None and image_file.exists())
-        or (correlations is None and correlations_file.exists())
+        or len(stacks) < len(stack_files)
         or (mode_0 is None and picked),
     )
 
@@ -121,9 +118,8 @@ def dispersion_overview(folder: str) -> Overview:
             # Its image and its curve apart, as its cell's parts, then its curve's figures.
             hover += _part_lines("Image", image, reports.image_measures)
             hover += _part_lines("Curve", picks, _judged(reports.mode_0, picked_by))
-        longest_wavelength_m = (
-            _wavelengths(reports.mode_0)[1] if reports.mode_0 is not None else None
-        )
+        wavelengths_m = _wavelengths(reports.mode_0)
+        longest_wavelength_m = wavelengths_m[1] if wavelengths_m is not None else None
         if mode_0 is not None:
             hover.append(f"{mode_name(mode_0.wave_type, mode_0.mode)}: {_points(mode_0)}")
         if longest_wavelength_m is not None:
@@ -215,9 +211,11 @@ def _image_sentences(image: ImageReport | None) -> list[Sentence]:
     ]
 
 
-def _wavelengths(mode_0: CurveReport) -> tuple[float, float]:
+def _wavelengths(mode_0: CurveReport | None) -> tuple[float, float] | None:
     """The shortest and the longest wavelength of a window's mode 0, as sigpipe measured it (its
-    points by wavelength)."""
+    points by wavelength); None where it did not (no report, too few points)."""
+    if mode_0 is None or mode_0.wavelengths_m is None:
+        return None
     return float(mode_0.wavelengths_m[0]), float(mode_0.wavelengths_m[-1])
 
 
@@ -246,7 +244,14 @@ def dispersion_card(folder: str, xmid_m: float) -> Card:
         status=_status(image_state, curve_state),
         title=title,
         sentences=tuple(said),
-        measures=(*reports.image_measures, *(reports.mode_0.measures if reports.mode_0 else ())),
+        measures=(
+            *(reports.image.measures if reports.image else ()),
+            *(reports.mode_0.measures if reports.mode_0 else ()),
+        ),
+        stacks=tuple(
+            StackMeasures(virtual_source=one.virtual_source, measures=one.measures)
+            for one in reports.stacks
+        ),
         parts=(Part(label="image", state=image_state), Part(label="curve", state=curve_state)),
     )
 
@@ -275,8 +280,8 @@ def _picks(
     said = [
         Sentence(mark=mark, text=f"{named} picked {PICKED[picked_by or 'hand']}: {_points(first)}.")
     ]
-    if mode_0 is not None:
-        shortest_wavelength_m, longest_wavelength_m = _wavelengths(mode_0)
+    if (wavelengths_m := _wavelengths(mode_0)) is not None:
+        shortest_wavelength_m, longest_wavelength_m = wavelengths_m
         said.append(
             Sentence(
                 mark="info",
@@ -379,10 +384,15 @@ def window_selection(folder: str, xmid_m: float) -> Selection:
     return found
 
 
-def window_spectra(folder: str, xmid_m: float) -> TraceSpectra:
-    """The spectra of the stacked correlations window `xmid_m`'s image was made of (passive and
-    passive-active), as its job saved them."""
-    return saved_spectra(window_path(folder, xmid_m), f"window xmid={xmid_m} in folder={folder}")
+def window_spectra(folder: str, xmid_m: float, stack: int = 0) -> TraceSpectra:
+    """The spectra of stack `stack` (from 0, in window_stacks' order) of the stacked correlations
+    window `xmid_m`'s image was made of (passive and passive-active), as its job saved them beside
+    it (spectra_files'); a ValueError where it holds no such stack or saved none."""
+    stacks = window_stacks(window_path(folder, xmid_m))
+    path = spectra_files(stacks[stack])[0] if 0 <= stack < len(stacks) else None
+    if path is None or not path.exists():
+        raise ValueError(f"No spectra saved for stack {stack} of window xmid={xmid_m} in {folder}")
+    return TraceSpectra.load(path)
 
 
 def window_gathers(folder: str, xmid_m: float, norm: str = "trace") -> list[RecordGather]:
@@ -391,7 +401,7 @@ def window_gathers(folder: str, xmid_m: float, norm: str = "trace") -> list[Reco
     plot takes it, the whole of it, on its own virtual source (a passive-active window's far stack
     on its last receiver, its traces each at its receiver), named by its file. None in an active
     window: a ValueError."""
-    paths = sorted(window_path(folder, xmid_m).glob(STREAM_FILES))
+    paths = window_stacks(window_path(folder, xmid_m))
     if not paths:
         raise ValueError(f"No stacked correlations for folder={folder}, xmid={xmid_m}")
     return [gather_of(Stream.load(path), path.name, norm) for path in paths]

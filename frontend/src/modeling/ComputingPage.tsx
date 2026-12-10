@@ -61,13 +61,14 @@ import { Section, type Selection, type Tool } from "./Section";
 import "./modeling.css";
 import type {
   SchemaCheck as Check,
-  SchemaDrawing as Drawing,
+  SchemaDrawingAndLine as DrawingAndLine,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
+  SchemaPreview as Preview,
   SchemaProfile as Profile,
+  SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
-import type { Preview, ShotDomain } from "../arrays";
 
 const TOOLS: { tool: Tool; label: string; key: string; icon: ReactNode }[] = [
   { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
@@ -105,14 +106,14 @@ const MAKING = { label: "Make the line", itemLabel: "SPECFEM2D runs", itemLabelS
  * saved. */
 interface Opened {
   name: string;
-  history: History<Drawing>;
-  saved: Drawing;
+  history: History<DrawingAndLine>;
+  saved: DrawingAndLine;
 }
 
 /** The drawing `found` (the server's, as saved) as the tab last left it: its edit kept, where it
  * edited this one. */
-function keptEdit(name: string, found: Drawing): Drawing {
-  const kept = readStored<{ name: string; drawing: Drawing }>(EDIT_KEY);
+function keptEdit(name: string, found: DrawingAndLine): DrawingAndLine {
+  const kept = readStored<{ name: string; drawing: DrawingAndLine }>(EDIT_KEY);
   return kept && kept.name === name && JSON.stringify(kept.drawing) !== JSON.stringify(found) ? kept.drawing : found;
 }
 
@@ -156,13 +157,13 @@ export default function ComputingPage() {
     setError(null);
     setName(next);
   };
-  const begun = (drawing: string, made: Drawing) => {
+  const begun = (drawing: string, made: DrawingAndLine) => {
     setOpened({ name: drawing, history: begin(made), saved: made });
     setListed((now) => now && { ...now, drawings: [...now.drawings, drawing].sort() });
     setName(drawing);
   };
   const change = useCallback(
-    (update: (history: History<Drawing>) => History<Drawing>) =>
+    (update: (history: History<DrawingAndLine>) => History<DrawingAndLine>) =>
       setOpened((now) => now && { ...now, history: update(now.history) }),
     [],
   );
@@ -223,7 +224,7 @@ export default function ComputingPage() {
 
 /** A new drawing: its name, and what it begins from (a blank ground, or a file of the modeling
  * folder); the server's refusal said under it. */
-function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onBegun(name: string, drawing: Drawing): void }) {
+function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onBegun(name: string, drawing: DrawingAndLine): void }) {
   const [name, setName] = useState("");
   const [start, setStart] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -287,10 +288,10 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
 
 interface EditorProps {
   name: string;
-  history: History<Drawing>;
-  saved: Drawing;
-  onHistory(update: (history: History<Drawing>) => History<Drawing>): void;
-  onSaved(drawing: Drawing): void;
+  history: History<DrawingAndLine>;
+  saved: DrawingAndLine;
+  onHistory(update: (history: History<DrawingAndLine>) => History<DrawingAndLine>): void;
+  onSaved(drawing: DrawingAndLine): void;
   /** Whether the drawing's line is being made. */
   onRunning(running: boolean): void;
   /** A line being made found back on the page: its drawing's name, to show it. */
@@ -325,9 +326,9 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
   const madeLine = useJson<Profile>(`${API}/profiles/${encodeURIComponent(name)}`, made);
   const [recordShown, setRecordShown] = useState<string | null>(null);
   const dirty = drawing !== saved;
-  const names = drawing.shapes.regions.map((region) => region.name);
+  const names = drawing.drawing.regions.map((region) => region.name);
   // Only soils read the water table: its tool is offered where a region is one.
-  const soilDrawn = hasSoil(drawing.shapes);
+  const soilDrawn = hasSoil(drawing.drawing);
   const offered = (id: Tool) => id !== "water_table" || soilDrawn;
   if (!offered(tool)) setTool("select");
 
@@ -335,7 +336,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
   useEffect(() => writeStored(EDIT_KEY, { name, drawing }), [name, drawing]);
 
   const edit = useCallback(
-    (next: Drawing, step: "new" | "same" = "new") => {
+    (next: DrawingAndLine, step: "new" | "same" = "new") => {
       onHistory((now) => (step === "new" ? record(now, next) : amend(now, next)));
       setChecks(null);
     },
@@ -343,7 +344,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
   );
 
   // Undo and redo let go of the selection: what it named may be gone.
-  const travel = (to: History<Drawing>) => {
+  const travel = (to: History<DrawingAndLine>) => {
     onHistory(() => to);
     setSelection(null);
     setChecks(null);
@@ -355,7 +356,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
   }, []);
 
   // The preview: one asked at a time, the drawing's latest edit asked next.
-  const asked = useRef<Drawing | null>(null);
+  const asked = useRef<DrawingAndLine | null>(null);
   const busy = useRef(false);
   useEffect(() => {
     asked.current = drawing;
@@ -395,7 +396,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
           setDomainRefusal(
             said(
               failure,
-              drawing.shapes.regions.map((region) => region.name),
+              drawing.drawing.regions.map((region) => region.name),
             ),
           );
         },
@@ -679,7 +680,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
       </div>
 
       <RunPanel
-        config={{ drawing: name, ...drawing, workers }}
+        config={{ name, ...drawing, workers }}
         kind="modeling"
         {...MAKING}
         missing={machine && machine.specfem2d === null ? ["SPECFEM2D"] : []}

@@ -4,8 +4,7 @@ import { bandOf, type FilteringState } from "./processing";
 import { BoxTools, Failed, Loading, PlotBox } from "../kit/kit";
 import { SpectrumCanvas } from "../plots/SpectrumCanvas";
 import { useJson, useShownUnit } from "../kit/useJson";
-import type { SchemaProfile as Profile } from "../schema";
-import type { TraceSpectra } from "../arrays";
+import type { SchemaProfile as Profile, SchemaTraceSpectra as TraceSpectra } from "../schema";
 
 // The filter's preview on a computing page, as the muting's is: a record's spectra as its saved
 // figure draws them (each trace's, at its receiver, the whole of it), the band the filter keeps

@@ -88,7 +88,7 @@ export function axis(from: number, to: number, count: number) {
 
 /** Whether a region drawn as `curveM` holds the point `pointM` (as the server paints: a `layer`
  * down to its base, an outline even-odd). */
-export function holds(layer: boolean, curveM: Point[], pointM: Point): boolean {
+export function holds(layer: boolean, curveM: number[][], pointM: Point): boolean {
   if (layer) return pointM[1] >= 0 && pointM[1] < baseDepthM(curveM, pointM[0]);
   let inside = false;
   for (let i = 0, j = curveM.length - 1; i < curveM.length; j = i++) {
@@ -208,7 +208,7 @@ export function usePanned(plot: SectionView) {
 }
 
 /** `pointsM` (x, depth; m) as an SVG shape's points in `view`. */
-export function plotted(pointsM: Point[], view: View): string {
+export function plotted(pointsM: number[][], view: View): string {
   return pointsM
     .map(
       ([xM, depthM]) =>

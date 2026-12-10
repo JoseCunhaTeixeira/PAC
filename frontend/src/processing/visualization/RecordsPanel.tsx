@@ -14,8 +14,8 @@ import type {
   SchemaOverview as Overview,
   SchemaRecordCard as RecordCard,
   SchemaRecordGather as RecordGather,
+  SchemaTraceSpectra as TraceSpectra,
 } from "../../schema";
-import type { TraceSpectra } from "../../arrays";
 
 // The records: the selected record's card (its signal against its limits, the windows that stack
 // it) and its traces along the line, under the line plot and aligned with it.

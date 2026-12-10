@@ -86,9 +86,9 @@ def start_measuring(request: MeasuringRequest) -> Job:
 @router.post("/jobs/modeling", status_code=202)
 def start_modeling(request: ModelingRequest) -> Job:
     """The drawing saved as the page holds it, and its line's records made into its folder."""
-    folder = edited_folder(request.drawing, request)
-    answered(lambda: save(folder, request.shapes, request.line, request.shot), refused_status=422)
-    return job_manager.submit_modeling(request.drawing, request.workers)
+    folder = edited_folder(request.name, request)
+    answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
+    return job_manager.submit_modeling(request.name, request.workers)
 
 
 @router.post("/jobs/wavefield", status_code=202)

@@ -20,13 +20,14 @@ import { useJson, useShownUnit } from "../../kit/useJson";
 import { useTheme } from "../../theme";
 import type {
   SchemaCard as WindowCard,
+  SchemaDispersionImage as DispersionImage,
   SchemaModeCount as ModeCount,
   SchemaOverview as Overview,
   SchemaRecordGather as RecordGather,
   SchemaSelection as Selection,
+  SchemaWindowPicks as WindowPicks,
   SchemaWindowSources as WindowSources,
 } from "../../schema";
-import type { DispersionImage, WindowPicks } from "../../arrays";
 
 // The dispersion stage: the selected window's card (the shots its image stacks, its image and
 // picks against their limits), its image with the picks on it, and along the line, the pseudo-section
@@ -36,8 +37,8 @@ const at = (folder: string) => encodeURIComponent(folder);
 
 /** The stacked correlations a passive or passive-active window's image was made of, each trace
  * at its receiver, each stack on its virtual shot (two where the window's shots are not at the
- * same distances on its two sides); nothing in an active window (it stacks images, not
- * correlations). */
+ * same distances on its two sides), its spectrum under it; nothing in an active window (it stacks
+ * images, not correlations). */
 function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
   const [norm, setNorm] = useState<"trace" | "global">("trace");
   const [gain, setGain] = useState(1);
@@ -59,7 +60,7 @@ function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
       <div style={{ marginTop: 16 }} className={gathers.loading ? "stale" : undefined}>
         {stacks.map((stack, i) => (
           <Fragment key={`${shown}/${stack.name}`}>
-            <PlotHead title={stackTitle(stack)}>
+            <PlotHead title={stackTitle(stack.source_position_m)}>
               {i === 0 && <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />}
             </PlotHead>
             <LineGather
@@ -71,14 +72,14 @@ function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
               gain={gain}
               onGain={setGain}
             />
+            <SavedSpectrum
+              url={`${API}/visualization/${at(folder)}/dispersion/${xmidM}/spectra?stack=${i}`}
+              title={stackTitle(stack.source_position_m, "Their spectrum")}
+              outside="outside the band"
+              extent={extent}
+            />
           </Fragment>
         ))}
-        <SavedSpectrum
-          url={`${API}/visualization/${at(folder)}/dispersion/${xmidM}/spectra`}
-          title="Stacked correlations · their spectrum"
-          outside="outside the band"
-          extent={extent}
-        />
       </div>
     </PlotBox>
   );
@@ -96,23 +97,24 @@ function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
   const points = (take: (ratio: number, kept: boolean) => boolean) =>
     data.ratios.flatMap((ratio, i): [number, number][] => (take(ratio, data.kept[i]) ? [[i + 1, ratio]] : []));
   const flipped = (ratio: number) => data.flip_negatives && ratio > 0;
-  const { threshold, segment_count: segmentCount } = data;
+  // The segments as the plot shows them, each its dots (sigpipe's counts derive from them).
+  const [leftOut, kept, keptFlipped] = [
+    points((_, keptOne) => !keptOne),
+    points((ratio, keptOne) => keptOne && !flipped(ratio)),
+    points((ratio, keptOne) => keptOne && flipped(ratio)),
+  ];
+  const { threshold } = data;
+  const segmentCount = data.ratios.length;
   return (
     <PlotBox>
       <div style={{ marginTop: 16 }} className={selection.loading ? "stale" : undefined}>
-        <PlotHead title={`fk selection · ${num(data.kept_count)} of ${num(segmentCount)} segments kept`} />
+        <PlotHead title={`fk selection · ${num(kept.length + keptFlipped.length)} of ${num(segmentCount)} segments kept`} />
         <LinePlot
           key={shown}
           series={[
-            { label: "left out", color: palette.use.inside, points: points((_, kept) => !kept), line: false, dots: true },
-            { label: "kept", color: palette.series, points: points((ratio, kept) => kept && !flipped(ratio)), line: false, dots: true },
-            {
-              label: "kept, flipped",
-              color: palette.chains[1],
-              points: points((ratio, kept) => kept && flipped(ratio)),
-              line: false,
-              dots: true,
-            },
+            { label: "left out", color: palette.use.inside, points: leftOut, line: false, dots: true },
+            { label: "kept", color: palette.series, points: kept, line: false, dots: true },
+            { label: "kept, flipped", color: palette.chains[1], points: keptFlipped, line: false, dots: true },
           ]}
           areas={[
             {
@@ -140,7 +142,7 @@ function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
             <i className="dot" style={{ background: palette.series }} />
             kept
           </span>
-          {data.flipped_count > 0 && (
+          {keptFlipped.length > 0 && (
             <span style={{ color: palette.chains[1] }}>
               <i className="dot" style={{ background: palette.chains[1] }} />
               kept, flipped

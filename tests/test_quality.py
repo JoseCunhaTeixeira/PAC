@@ -49,7 +49,14 @@ from sigpipe.algorithms.measures.signal import line_reach, measure_signal, selec
 from sigpipe.algorithms.measures.soil import measure_petro, measure_soil
 from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.algorithms.records.spectra import stream_spectra
-from sigpipe.applications.line.folder import IMAGE_FILE, SPECTRA_FILE, STREAM_FILE, load_image
+from sigpipe.applications.line.folder import (
+    IMAGE_FILE,
+    MANIFEST_FILE,
+    SPECTRA_FILE,
+    STREAM_FILE,
+    computing,
+    load_image,
+)
 from sigpipe.applications.line.inversion import (
     CHAINS_FILE,
     RESULT_FILE,
@@ -81,6 +88,13 @@ from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCur
 from sigpipe.objects.dispersion.picking import Box
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
+from sigpipe.objects.inversion.chains import (
+    DEPTH_SERIES_PREFIX,
+    LAYER_COUNT,
+    LAYER_SHEAR_VELOCITY_PREFIX,
+    LAYER_THICKNESS_PREFIX,
+    NOISE_FACTOR,
+)
 from sigpipe.objects.measures.limits import SignalLimits
 from sigpipe.objects.measures.report import (
     CurveReport,
@@ -92,6 +106,7 @@ from sigpipe.objects.measures.report import (
     report_path,
     reported,
 )
+from sigpipe.objects.records.selection import Selection
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.records import (
@@ -117,7 +132,7 @@ BOX: dict[str, Any] = {
 }
 # A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s; two short chains.
 PRIOR = {
-    "layering": "fixed",
+    "kind": "fixed",
     "layers": [
         {"max_shear_velocity_m_per_s": 400, "max_thickness_m": 5},
         {"max_shear_velocity_m_per_s": 400, "min_thickness_m": None, "max_thickness_m": None},
@@ -405,6 +420,34 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     assert card["reach_m"] == [0.0, 10.0]
 
 
+def test_a_shot_at_an_end_receiver_or_a_bounds_distance_to_rounding_is_said_as_sigpipe_judges(
+    run: str,
+) -> None:
+    # As sigpipe's window_shots judges a shot, within POSITION_MARGIN_M: one at the window's end
+    # receiver to a float's rounding is outside the window (not "within the window"), one at the
+    # farthest distance's bound to rounding is beyond it (not "too few receivers").
+    folder = _copy(run, "rounding")
+    target = PROCESSING_DIR / folder
+    window = json.loads((target / "xmid_2.50" / "window.json").read_text(encoding="utf-8"))
+    for key in ("records", "acquisitions"):
+        window[key] = []
+    (target / "xmid_2.50" / "window.json").write_text(json.dumps(window), encoding="utf-8")
+    manifest = json.loads((target / "run.json").read_text(encoding="utf-8"))
+    # Shot 2 lies 10.5 m from the window's middle; shot 1 moved onto its first receiver.
+    manifest["processing"]["windowing"]["max_distance_m"] = 10.5 + 1e-9
+    receivers = manifest["profile"]["receivers"]
+    (first,) = (one for one in manifest["profile"]["records"] if one["name"] == "1.mseed")
+    first["source"]["x_m"] = receivers[window["receiver_indices"][0]]["x_m"] + 1e-9
+    (target / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    shots = {
+        one["name"]: one["use"]
+        for one in client.get(f"/visualization/{folder}/sources/2.5").json()["shots"]
+    }
+
+    assert shots == {"1.mseed": "traces", "2.mseed": "far"}
+
+
 def test_a_farthest_shot_of_a_kilometre_or_more_is_a_bound_as_any_other() -> None:
     # A long line's range as typed, 1_500 m: not "any distance" (as an older sigpipe's stand-in
     # for none, 1_000 m, was read before the runs holding it were converted).
@@ -556,15 +599,19 @@ def test_a_passive_window_stacks_every_record() -> None:
     assert spectra["min_frequency_hz"] is None and spectra["max_frequency_hz"] is None
     # Its fk selection, as the job saved it: every segment's ratio, kept or not; measured on its
     # card, in its table, not said again in a sentence.
-    selection = client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/selection").json()
-    assert selection["threshold"] == 0.0
-    assert selection["segment_count"] == len(selection["ratios"]) > 0
-    assert selection["kept_count"] == sum(selection["kept"])
+    selection = Selection.model_validate(
+        client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/selection").json()
+    )
+    assert selection.threshold == 0.0 and selection.segment_count > 0
     window = client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/card").json()
     assert not any("fk selection" in text for text in _texts(window))
-    metrics = _measures(window)
-    assert metrics["fk_segments"]["value"] == selection["segment_count"]
-    assert metrics["fk_kept"]["value"] == round(selection["kept_fraction"], 4)
+    # Measured on its stacked correlations (one stack: every record serves the window alike),
+    # beside the virtual source they are taken on.
+    (stack,) = window["stacks"]
+    assert stack["virtual_source"] is not None
+    metrics = _measures(stack)
+    assert metrics["fk_segments"]["value"] == selection.segment_count
+    assert metrics["fk_kept"]["value"] == round(cast(float, selection.kept_fraction), 4)
     # Against sigpipe's limits: the share kept; the stacked correlations measured as a record
     # is, from the virtual source, as the job saved them.
     limits = SignalLimits()
@@ -636,7 +683,7 @@ def test_a_records_card_shows_its_report(run: str) -> None:
     shown = [(one["name"], one["value"], one["passed"], one["over"]) for one in card["measures"]]
     assert shown == [(m.name, m.value, m.passed, m.over) for m in report.measures]
     snr_measure = next(one for one in report.measures if one.name == "snr_db")
-    assert snr_measure.of == "signal"
+    assert snr_measure.of == "signal" and snr_measure.over is not None
     assert "; in its usable band within the images', " in snr_measure.over
 
 
@@ -718,6 +765,7 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
         velocity_type="phase",
         mode=1,
         acquisition=image.acquisition,
+        position=image.position,
     )
     save_curves(window, image, (mode_0, mode_1))
     mark_auto(window, wave_type="rayleigh", modes=[mode_0.mode, mode_1.mode])
@@ -834,9 +882,9 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
     assert {key: value for key, value in card["profile"].items() if key not in from_report} == {
         key: value for key, value in measured["profile"].items() if key not in from_report
     }
-    assert (
-        card["profile"]["interface_fractions"] == [] and card["profile"]["informed_depth_m"] is None
-    )
+    # Not known without its report: none, not an empty list.
+    assert card["profile"]["interface_fractions"] is None
+    assert card["profile"]["informed_depth_m"] is None
     assert (
         card["measures"]
         == card["convergence"]
@@ -1082,9 +1130,10 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     rows = [row["parameter"] for row in card["convergence"]]
     # Vs at the depths the curve resolves first, where the chains are judged; then the layers'
     # own values, the noise factor.
-    watched = [name for name in rows if name.startswith("vs@")]
-    assert watched and rows == [*watched, "vs1", "vs2", "thick1", "noise"]
-    vs1 = card["convergence"][rows.index("vs1")]
+    watched = [name for name in rows if name.startswith(DEPTH_SERIES_PREFIX)]
+    layers = [f"{LAYER_SHEAR_VELOCITY_PREFIX}1", f"{LAYER_SHEAR_VELOCITY_PREFIX}2"]
+    assert watched and rows == [*watched, *layers, f"{LAYER_THICKNESS_PREFIX}1", NOISE_FACTOR]
+    vs1 = card["convergence"][rows.index(layers[0])]
     # The resulting model beside its prior: the posterior's median within its middle 80 %.
     assert vs1["prior"] == [100, 400] and 100 <= vs1["low"] <= vs1["median"] <= vs1["high"] <= 400
     assert vs1["step"] > 0 and vs1["step_relative"] is False  # m/s, as the layer's own
@@ -1106,7 +1155,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
             len(chain) == -(-per_chain // traces["sample_step"]) for chain in traces["values"]
         )
         assert all(len(chain) <= 400 for chain in traces["values"])
-    vs1 = next(one for one in chains["marginals"] if one["parameter"] == "vs1")
+    vs1 = next(one for one in chains["marginals"] if one["parameter"] == layers[0])
     assert (vs1["min_value"], vs1["max_value"]) == (100, 400)
     assert all(len(counts) == 40 for counts in vs1["counts"])
     assert sum(map(sum, vs1["counts"])) == per_chain * SAMPLING["chain_count"]
@@ -1184,6 +1233,7 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
         "floor_elevations_m",
         "compressional_velocities_m_per_s",
         "densities_kg_per_m3",
+        "kind",
     }
     assert {key for window in answer["windows"] for key in window} == {
         "position_m",
@@ -1243,7 +1293,7 @@ def test_the_profile_is_sigpipes_thinned_profile(run: str) -> None:
     result = load_result(PROCESSING_DIR / run / "xmid_2.50")
     assert result is not None
 
-    thinned = thinned_profile(result.model("ensemble"), result.shear_velocity_spread)
+    thinned = thinned_profile(result.models["ensemble"], result.shear_velocity_spread)
 
     # The layers and the kept models' spread, thinned as sigpipe thins them, as sigpipe's object.
     answered = ThinnedProfile.model_validate(
@@ -1310,6 +1360,84 @@ def test_a_run_whose_manifest_is_from_before_is_listed_and_said_to_be_converted(
     for answer in answers:
         assert answer.status_code == 409, answer.url
         assert answer.json()["detail"] == f"The run's run.json {EARLIER}"
+
+
+@pytest.mark.parametrize("written", [False, True])
+def test_a_run_its_runner_computes_is_listed_marked_and_a_pick_measure_or_inversion_waits(
+    run: str, written: bool
+) -> None:
+    # A copy of the run as sigpipe's line runner holds it while it computes it: its lock held,
+    # naming the runner; no run.json yet (sigpipe writes it as the run ends), or one already
+    # written (PACo's run_line writes it before its picks and the line's products, the lock still
+    # held): being computed either way, whatever its run.json says.
+    folder = f"shots/20200101-000000-{'c0de' if written else 'c0d0'}"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    if not written:
+        (PROCESSING_DIR / folder / MANIFEST_FILE).unlink()
+    inversion = {
+        "folder": folder,
+        "positions_m": [2.5],
+        "modes": [0],
+        "prior": PRIOR,
+        "sampling": SAMPLING,
+        "workers": 1,
+    }
+    petro = {"folder": folder, "positions_m": [2.5], "model_name": BUNDLED_MODEL, "workers": 1}
+    try:
+        with computing(PROCESSING_DIR / folder):
+            profiles = {one["profile"]: one for one in client.get("/runs").json()}
+            answers = [
+                client.post(f"/dispersion/{folder}/windows/2.5/picks/box", json=BOX),
+                client.post("/jobs/measuring", json={"folder": folder}),
+                client.post("/jobs/inversion", json=inversion),
+                client.post("/jobs/petro_inversion", json=petro),
+            ]
+    finally:
+        shutil.rmtree(PROCESSING_DIR / folder)
+
+    # Listed under its profile, marked being computed, how it ends not said until its lock is free;
+    # a pick, a measure or an inversion on it refused, a 409 saying it waits for the run's end.
+    (entry,) = (one for one in profiles["shots"]["runs"] if one["folder"] == folder)
+    assert (entry["being_computed"], entry["ended"], entry["started_at"]) == (True, None, None)
+    listed = next(one for one in profiles["shots"]["runs"] if one["folder"] == run)
+    assert (listed["being_computed"], listed["ended"]) == (False, "completed")
+    for answer in answers:
+        assert answer.status_code == 409, answer.url
+        assert answer.json()["detail"] == (
+            f"Run {folder} is being computed: a pick, a measure or an inversion on it waits for "
+            "the run's end."
+        )
+
+
+@pytest.mark.parametrize("ended", ["failed", "stopped"])
+def test_a_run_that_failed_or_stopped_says_how_it_ended_and_its_finished_windows_open(
+    run: str, ended: str
+) -> None:
+    # A copy of the run as its runner leaves one that failed or was stopped: its manifest saying
+    # how it ended (and a failed run's error), the windows that had finished kept.
+    folder = f"shots/20200101-000000-{'fa11' if ended == 'failed' else '5709'}"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    path = PROCESSING_DIR / folder / MANIFEST_FILE
+    error = "MemoryError: the workers ran out of memory" if ended == "failed" else None
+    manifest = json.loads(path.read_text(encoding="utf-8")) | {"ended": ended, "error": error}
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    try:
+        profiles = {one["profile"]: one for one in client.get("/runs").json()}
+        card = client.get(f"/runs/{folder}")
+        windows = [
+            client.get(f"/visualization/{folder}/dispersion/2.5/card"),
+            client.get(f"/visualization/{folder}/inversion/2.5/card"),
+            client.get(f"/dispersion/{folder}/windows/2.5/picks"),
+        ]
+    finally:
+        shutil.rmtree(PROCESSING_DIR / folder)
+
+    (entry,) = (one for one in profiles["shots"]["runs"] if one["folder"] == folder)
+    assert (entry["being_computed"], entry["ended"]) == (False, ended)
+    assert card.status_code == 200
+    assert (card.json()["ended"], card.json()["error"]) == (ended, error)
+    for answer in windows:
+        assert answer.status_code == 200, answer.url
 
 
 def test_a_folder_of_the_older_layout_is_listed_to_be_converted_and_read_by_nothing(
@@ -1426,7 +1554,13 @@ def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
 def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> None:
     def measure(name: str, value: float, threshold: float) -> Measure:
         return Measure(
-            name=name, value=value, unit="", threshold=threshold, bound="max", passed=False
+            name=name,
+            value=value,
+            unit="",
+            threshold=threshold,
+            bound="max",
+            passed=False,
+            kind="number",
         )
 
     # The coherent band at the image's top, a second ridge: information, said as warnings.
@@ -1439,7 +1573,10 @@ def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> 
     # A ridge at the velocity range's top: beyond a limit.
     assert measured_status([*warned, measure("ridge_at_max_velocity_fraction", 0.5, 0.2)]) == "note"
     # Nothing against a limit: no state.
-    assert measured_status([Measure(name="pulse_s", value=0.02, unit="s", passed=True)]) == "none"
+    assert (
+        measured_status([Measure(name="pulse_s", value=0.02, unit="s", passed=True, kind="number")])
+        == "none"
+    )
 
 
 def test_the_measures_said_apart_are_named_as_sigpipe_names_them() -> None:
@@ -1481,7 +1618,7 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
         "folder": folder,
         "positions_m": [2.5],
         "modes": [0],
-        "prior": {"layering": "free"},
+        "prior": {"kind": "free"},
         "sampling": {"iteration_count": 1_500, "chain_count": 2},
         "workers": 1,
     }
@@ -1493,8 +1630,9 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
     assert set(card["move_step_fractions"]) == {"interface", "vs", "noise", "shift", "stretch"}
     assert card["exchange_fraction"] is not None
     rows = {row["parameter"]: row for row in card["convergence"]}
-    assert all(row["step_relative"] for name, row in rows.items() if name.startswith("vs@"))
-    assert rows["noise"]["step_relative"] and rows["layers"]["step"] is None
+    watched = [row for name, row in rows.items() if name.startswith(DEPTH_SERIES_PREFIX)]
+    assert watched and all(row["step_relative"] for row in watched)
+    assert rows[NOISE_FACTOR]["step_relative"] and rows[LAYER_COUNT]["step"] is None
     # The chains' median acceptance: a warning outside 0.2 to 0.3 (their steps aim at 0.3).
     acceptance = [one for one in card["measures"] if one["name"] == "acceptance"]
     assert [(one["threshold"], one["bound"]) for one in acceptance] == [(0.2, "min"), (0.3, "max")]

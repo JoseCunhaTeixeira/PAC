@@ -9,7 +9,7 @@ import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns, type PlotRect } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
-import type { ComparisonGrids } from "../arrays";
+import type { SchemaComparisonGrids as ComparisonGrids } from "../schema";
 
 /** The comparison along `mode`'s axis: its values, and the three grids on them. */
 function along(comparison: ComparisonGrids, mode: "frequency" | "wavelength") {

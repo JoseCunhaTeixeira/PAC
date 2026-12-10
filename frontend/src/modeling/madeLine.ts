@@ -7,9 +7,9 @@ import type { Bar } from "./SectionPlot";
 import type {
   SchemaCompressionalVelocityPicture as CompressionalVelocityPicture,
   SchemaDensityPicture as DensityPicture,
+  SchemaLineModel as LineModel,
   SchemaShearVelocityPicture as ShearVelocityPicture,
 } from "../schema";
-import type { LineModel } from "../arrays";
 
 /** One of the painted grid's properties as a picture (views'): a PNG of grey levels, a pixel a
  * cell, the surface on top, from `start_m` to `end_m` along the line and `depth_m` down, grey

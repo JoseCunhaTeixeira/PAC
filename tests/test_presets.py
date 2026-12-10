@@ -113,3 +113,28 @@ def test_an_uneven_windows_stacks_are_each_its_gather_on_its_virtual_source(
     assert near["source_position_m"] == min(near["positions_m"])
     assert far["source_position_m"] == max(far["positions_m"])
     assert sorted(near["positions_m"]) == sorted(far["positions_m"])
+
+
+def test_an_uneven_windows_stacks_are_each_measured_from_its_virtual_source(
+    uneven: tuple[Path, Path],
+) -> None:
+    # Each stack measured as sigpipe saved it, its report beside it (Stream_Report_0000.json,
+    # Stream_Report_0001.json): on the window's card, apart from its image's and its curve's
+    # measures, each with the virtual source it is taken on, the window's first receiver and its
+    # last.
+    stacked, _ = uneven
+    run = stacked.relative_to(PROCESSING_DIR).as_posix()
+
+    card = client.get(f"/visualization/{run}/dispersion/2.5/card").json()
+
+    near, far = card["stacks"]
+    assert (near["virtual_source"]["x_m"], far["virtual_source"]["x_m"]) == (0.0, 5.0)
+    assert "snr_db" in {one["name"] for one in near["measures"]}
+    assert [one["name"] for one in far["measures"]] == [one["name"] for one in near["measures"]]
+    assert not [one for one in card["measures"] if one in near["measures"] + far["measures"]]
+    # Each its own spectra, as sigpipe saved them beside it (TraceSpectra_0000, _0001).
+    url = f"/visualization/{run}/dispersion/2.5/spectra"
+    spectra = [client.get(url, params={"stack": stack}).json() for stack in (0, 1)]
+    assert all(len(one["amplitudes"]) == len(one["positions_m"]) > 1 for one in spectra)
+    assert spectra[0] != spectra[1] and spectra[0] == client.get(url).json()
+    assert client.get(url, params={"stack": 2}).status_code == 404

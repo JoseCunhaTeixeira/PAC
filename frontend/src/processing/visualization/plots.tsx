@@ -7,8 +7,11 @@ import { LinePlot, type PlotArea, type PlotRef, type PlotSeries } from "../../pl
 import { DEPTH_INFORMED_TIP, informedAbove, MODEL_LABELS } from "./format";
 import { num } from "../../kit/numbers";
 import { vizPalette } from "../../plots/palette";
-import type { SchemaFitCurve as FitCurve, SchemaSoilColumn as SoilColumn } from "../../schema";
-import type { ShearVelocityProfile } from "../../arrays";
+import type {
+  SchemaFitCurve as FitCurve,
+  SchemaShearVelocityProfile as ShearVelocityProfile,
+  SchemaSoilColumn as SoilColumn,
+} from "../../schema";
 
 // The plots of a selected window's card: its model's Vs against depth, with the depth its data
 // inform; its picked curve against the one its model gives back; its soil column.
@@ -92,8 +95,9 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
   const maxUncertaintyPercent = Math.max(10, ...uncertaintyPercents);
   const unlabelled = refs.map((ref) => ({ ...ref, label: "" }));
   const uncertaintyColour = palette.uncertainty;
-  // Where they place layer boundaries: the fraction of them per interface_depth_step_m, as steps.
-  const interfacePercents = profile.interface_fractions.map((fraction) => 100 * fraction);
+  // Where they place layer boundaries: the fraction of them per interface_depth_step_m, as steps
+  // (none drawn where not known: no report).
+  const interfacePercents = (profile.interface_fractions ?? []).map((fraction) => 100 * fraction);
   const boundaries = interfacePercents.flatMap((percent, k): [number, number][] => [
     [percent, k * profile.interface_depth_step_m],
     [percent, (k + 1) * profile.interface_depth_step_m],

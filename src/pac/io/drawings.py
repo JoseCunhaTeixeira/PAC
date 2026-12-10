@@ -1,4 +1,4 @@
-"""A drawing's folder, a folder of MODELING_DIR: the drawing (DRAWING_FILE: sigpipe's Shapes, its
+"""A drawing's folder, a folder of MODELING_DIR: the drawing (DRAWING_FILE: sigpipe's Drawing, its
 JSON), its line's description (sigpipe's DESCRIPTION_FILE: the line on that drawing), the
 source's wavelet file where one is given (sigpipe's WAVELET_FILE and its file's suffix:
 keep_wavelet), the chosen shot's mesh (SHOT_MESH_FOLDER: a folder for the shot holding its SPECFEM2D
@@ -36,7 +36,7 @@ from sigpipe.applications.line.modeling import (
     shot_positions_m,
 )
 from sigpipe.objects.forward.wavelet import FileWavelet
-from sigpipe.objects.grounds.drawing import DrawingFile, Layer, Shapes
+from sigpipe.objects.grounds.drawing import Drawing, DrawingFile, Layer
 from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocityModel
 from sigpipe.objects.model import replacing, save_yaml
@@ -63,7 +63,7 @@ _SECTION_SUFFIXES = (".json",)
 STARTS = _LINE_SUFFIXES + _GRID_SUFFIXES + _SECTION_SUFFIXES
 
 
-def begin(folder: Path, start: Path | None) -> tuple[Shapes, LineDescription]:
+def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
     """The drawing in `folder` and its line: the one saved there (no `start` then), else a new
     one, blank or begun from `start` by its suffix: a line's file, its line and its ground (its
     column's layers drawn as regions, a grid's or a section's file the background, a drawing
@@ -75,7 +75,7 @@ def begin(folder: Path, start: Path | None) -> tuple[Shapes, LineDescription]:
     if (folder / DRAWING_FILE).exists():
         if start is not None:
             raise ValueError(f"{folder} holds a drawing already: open it without a start")
-        return Shapes.load(folder / DRAWING_FILE), _named_in(
+        return Drawing.load(folder / DRAWING_FILE), _named_in(
             read_description(folder / DESCRIPTION_FILE), folder
         )
     if folder.exists() and any(folder.iterdir()):
@@ -109,7 +109,7 @@ def begin(folder: Path, start: Path | None) -> tuple[Shapes, LineDescription]:
             )
 
 
-def save(folder: Path, shapes: Shapes, line: LineDescription, shot: int) -> None:
+def save(folder: Path, drawing: Drawing, line: LineDescription, shot: int) -> None:
     """Write the drawing into `folder` (made where missing), each file in place of its own:
     DRAWING_FILE, DESCRIPTION_FILE (`line`, the files it names relative to `folder`, on that
     drawing) and SHOT_MESH_FOLDER: the mesh of its shot `shot` (from 0), a folder shot<n> holding
@@ -118,7 +118,7 @@ def save(folder: Path, shapes: Shapes, line: LineDescription, shot: int) -> None
     (sigpipe's drawn_ground) and is made first: where it is refused (an empty cell, a wavelet's
     file it cannot read), nothing is written."""
     mesh = shot_mesh(
-        drawn_ground(shapes, folder),
+        drawn_ground(drawing, folder),
         shot_positions_m(line),
         shot_depths_m(line),
         receiver_positions_m(line.receivers),
@@ -128,7 +128,7 @@ def save(folder: Path, shapes: Shapes, line: LineDescription, shot: int) -> None
         shot,
     )
     folder.mkdir(parents=True, exist_ok=True)
-    shapes.save(folder / DRAWING_FILE)
+    drawing.save(folder / DRAWING_FILE)
     save_yaml(_on_drawing(line), folder / DESCRIPTION_FILE)
     if (folder / SHOT_MESH_FOLDER).exists():
         shutil.rmtree(folder / SHOT_MESH_FOLDER)
@@ -204,7 +204,7 @@ def _around(line: LineDescription) -> tuple[tuple[float, ...], float, tuple[floa
     )
 
 
-def _over(file: GridFile | SectionFile, folder: Path, line: LineDescription) -> Shapes:
+def _over(file: GridFile | SectionFile, folder: Path, line: LineDescription) -> Drawing:
     """A drawing in `folder` around `line` (blank's, without its region) over the ground of
     `file` (named relative to `folder`), as over_ground draws it."""
     return over_ground(blank(*_around(line)), file, folder)
@@ -214,7 +214,7 @@ def blank(
     receiver_positions_m: Sequence[float],
     receiver_spacing_m: float,
     shot_positions_m: Sequence[float],
-) -> Shapes:
+) -> Drawing:
     """A drawing around a line of one layer down to its bottom (BLANK_GROUND's values), over its
     receivers and shots and a tenth of its length past them, half its length deep, on cells of
     half a spacing across and a quarter down."""
@@ -227,7 +227,7 @@ def blank(
     )
     depth_m = length_m / 2
     ground = Layer(name="ground", points_m=((span_m[0], depth_m),), material=BLANK_GROUND)
-    return Shapes(
+    return Drawing(
         span_m=span_m,
         depth_m=depth_m,
         cell_m=(receiver_spacing_m / 2, receiver_spacing_m / 4),
@@ -240,17 +240,17 @@ def from_layers(
     receiver_positions_m: Sequence[float],
     receiver_spacing_m: float,
     shot_positions_m: Sequence[float],
-) -> Shapes:
+) -> Drawing:
     """The drawing of `column`'s layers around a line, as blank's, _DEPTH_IN_INTERFACES times as
     deep as its deepest interface at least: each layer a region, the top one first ("layer 1"),
     its base flat across the span; the half-space ("half-space") down to the bottom. ValueError
     for a column without densities: the regions' materials need them."""
     if column.densities_kg_per_m3 is None:
         raise ValueError("the column holds no densities, and the regions' materials need them")
-    shapes = blank(receiver_positions_m, receiver_spacing_m, shot_positions_m)
-    start_m, end_m = shapes.span_m
+    drawing = blank(receiver_positions_m, receiver_spacing_m, shot_positions_m)
+    start_m, end_m = drawing.span_m
     interfaces_m: list[float] = column.depths_m[:-1].tolist()  # the bases over the half-space
-    depth_m = max(shapes.depth_m, _DEPTH_IN_INTERFACES * max(interfaces_m, default=0.0))
+    depth_m = max(drawing.depth_m, _DEPTH_IN_INTERFACES * max(interfaces_m, default=0.0))
     bases_m = [((start_m, d_m), (end_m, d_m)) for d_m in interfaces_m] + [((start_m, depth_m),)]
     names = [f"layer {i + 1}" for i in range(len(interfaces_m))] + ["half-space"]
     materials = (
@@ -270,11 +270,11 @@ def from_layers(
         Layer(name=name, points_m=base_m, material=material)
         for name, base_m, material in zip(names, bases_m, materials, strict=True)
     )
-    return shapes.replace(depth_m=depth_m, regions=regions)
+    return drawing.replace(depth_m=depth_m, regions=regions)
 
 
-def over_ground(shapes: Shapes, file: GridFile | SectionFile, folder: Path) -> Shapes:
-    """`shapes` (blank's, its regions dropped) over the ground of `file`, which becomes its
+def over_ground(drawing: Drawing, file: GridFile | SectionFile, folder: Path) -> Drawing:
+    """`drawing` (blank's, its regions dropped) over the ground of `file`, which becomes its
     background (its path relative to `folder`): over the ground's span too, and as deep as its
     grid, or _DEPTH_IN_INTERFACES times a section's deepest interface."""
     ground = file.read()
@@ -285,22 +285,22 @@ def over_ground(shapes: Shapes, file: GridFile | SectionFile, folder: Path) -> S
     else:
         interfaces_m = [model.depths_m[-2] for model in ground.models if model.layer_count > 1]
         deep_m = _DEPTH_IN_INTERFACES * max(interfaces_m, default=0.0)
-    start_m, end_m = shapes.span_m
-    return shapes.replace(
+    start_m, end_m = drawing.span_m
+    return drawing.replace(
         span_m=(min(start_m, first_m), max(end_m, last_m)),
-        depth_m=max(shapes.depth_m, deep_m),
+        depth_m=max(drawing.depth_m, deep_m),
         background=file.replace(path=_relative(file.path, folder)),
         regions=(),
     )
 
 
-def from_drawing(file: DrawingFile, folder: Path) -> Shapes:
+def from_drawing(file: DrawingFile, folder: Path) -> Drawing:
     """The drawing `file` holds, for a drawing in `folder` begun from it: its background, named
     relative to the folder of `file`, named relative to `folder`."""
-    shapes = file.read()
-    if (background := shapes.background) is None:
-        return shapes
-    return shapes.replace(
+    drawing = file.read()
+    if (background := drawing.background) is None:
+        return drawing
+    return drawing.replace(
         background=background.replace(path=_relative(file.path.parent / background.path, folder))
     )
 

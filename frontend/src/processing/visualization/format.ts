@@ -2,7 +2,7 @@ import { num, pct, POSITION_MARGIN_M } from "../../kit/numbers";
 import type {
   SchemaMeasure as Measure,
   SchemaProfileRuns as ProfileRuns,
-  SchemaRecordGather as RecordGather,
+  SchemaRunEnd as RunEnd,
   SchemaRunEntry as RunEntry,
   SchemaSetBy as SetBy,
   SchemaStageKey as StageKey,
@@ -172,11 +172,11 @@ const STAGE_OBJECTS: Partial<Record<StageKey, Record<string, string>>> = {
   dispersion: { signal: "Stacked correlations", spectrum: "Their spectrum" },
 };
 
-/** A window's stack of correlations, titled by its virtual shot: where its correlations'
- * source is (a passive-active window's far stack on its last receiver). */
-export function stackTitle(stack: RecordGather): string {
-  const sourceM = stack.source_position_m;
-  return sourceM == null ? "Stacked correlations" : `Stacked correlations · virtual shot at ${num(sourceM)} m`;
+/** A window's stack of correlations (or `what` of it a table measures), titled by its virtual
+ * shot (`sourceM`, m; null: not said): where its correlations' source is (a passive-active
+ * window's far stack on its last receiver). */
+export function stackTitle(sourceM: number | null | undefined, what = "Stacked correlations"): string {
+  return sourceM == null ? what : `${what} · virtual shot at ${num(sourceM)} m`;
 }
 
 /** The title of the measures of one thing measured, at `stage`. */
@@ -198,69 +198,57 @@ export function metricTip(name: string): string {
   return metricWords(name)[1];
 }
 
-// Fractions shown as percentages; a boolean metric (1 or 0) as yes or no.
-const FRACTIONS = new Set([
-  "coherent_columns",
-  "ridge_at_min_velocity_fraction",
-  "ridge_at_max_velocity_fraction",
-  "competing_ridges",
-  "band_fraction_of_usable",
-  "fk_kept",
-  "on_data_fraction",
-  "constant_wavelength_fraction",
-  "aliased_fraction",
-  "beyond_reach_fraction",
-  "air_wave_fraction",
-  "uncertainty",
-  "at_bound",
-  "acceptance",
-]);
-const BOOLEANS = new Set(["band_at_min_frequency", "band_at_max_frequency"]);
-
-// The measures whose value none says all of it: the depth informed, down to the model's bottom.
-const WHOLE = new Set(["depth_informed_m"]);
-
-/** Whether a measure has a value to judge: measured, or all of it (WHOLE). */
+/** Whether a measure has a value to judge: measured, or all of it (a whole_model measure's
+ * none: informed to the model's bottom). */
 export function measured(metric: Measure): boolean {
-  return metric.value != null || WHOLE.has(metric.name);
+  return metric.value != null || metric.kind === "whole_model";
 }
 
-/** A measure's value (or threshold) as it is judged, with its unit. */
+/** A measure's value (or threshold) as it is judged, with its unit, read by its kind (sigpipe's):
+ * a fraction as a percentage, a boolean (1 or 0) as yes or no. */
 export function metricValue(metric: Measure, value: number | null = metric.value): string {
-  if (value == null) return WHOLE.has(metric.name) ? "the whole model" : "not measured";
-  if (BOOLEANS.has(metric.name)) return value ? "yes" : "no";
+  if (value == null) return metric.kind === "whole_model" ? "the whole model" : "not measured";
+  if (metric.kind === "boolean") return value ? "yes" : "no";
   // A fraction in whole percents; a small one to two significant digits, never 0 when some are
   // (the fk selection's 1 segment of 2736: 0.04 %).
-  if (FRACTIONS.has(metric.name) && metric.unit === "")
-    return value > 0 && value < 0.1 ? `${num(100 * value, 2)} %` : pct(value);
+  if (metric.kind === "fraction") return value > 0 && value < 0.1 ? `${num(100 * value, 2)} %` : pct(value);
   if (metric.unit === "s") return `${num(value * 1_000)} ms`;
   return metric.unit ? `${num(value)} ${metric.unit}` : num(value);
 }
 
-// The measures judged by their size whichever their sign: a trigger early or late.
-const SIGNED = new Set(["trigger_error_s"]);
-
 /** The metric's limit in words: "at most 1.1", "at least 400 m/s", "at most 0", "within
- * ±10 ms"; "no limit" when it is reported only. */
+ * ±10 ms" (two_sided: judged by its size whichever its sign); "no limit" when it is reported
+ * only. */
 export function metricLimit(metric: Measure): string {
   if (metric.threshold == null || metric.bound == null) return "no limit";
-  if (BOOLEANS.has(metric.name)) return "not allowed";
+  if (metric.kind === "boolean") return "not allowed";
   const limit = metricValue(metric, metric.threshold);
-  if (SIGNED.has(metric.name)) return `within ±${limit}`;
+  if (metric.kind === "two_sided") return `within ±${limit}`;
   return `${metric.bound === "max" ? "at most" : "at least"} ${limit}`;
 }
 
-/** An inversion parameter's name as the figures say it: vs1 as Vs1, thick1 as H1. */
+// The chains' series, as sigpipe names them (sigpipe.objects.inversion.chains).
+const DEPTH_SERIES_PREFIX = "shear_velocity_m_per_s_at_";
+const LAYER_SHEAR_VELOCITY_PREFIX = "shear_velocity_m_per_s_of_layer_";
+const LAYER_THICKNESS_PREFIX = "thickness_m_of_layer_";
+
+/** An inversion parameter's name (a chains' series) as the figures say it:
+ * shear_velocity_m_per_s_of_layer_1 as Vs1, thickness_m_of_layer_1 as H1. */
 export function parameterLabel(name: string, unit = true): string {
-  // Vs at a depth ("vs@2.5m"), what the chains are judged on.
-  if (name.startsWith("vs@"))
-    return `Vs at ${name.slice(3, -1)} m${unit ? " [m/s]" : ""}`;
-  if (name.startsWith("vs")) return `Vs${name.slice(2)}${unit ? " [m/s]" : ""}`;
-  if (name.startsWith("thick")) return `H${name.slice(5)}${unit ? " [m]" : ""}`;
-  if (name === "layers") return "Layers";
-  if (name === "noise") return "Noise factor";
+  // Vs at a depth ("shear_velocity_m_per_s_at_2.5_m"), what the chains are judged on.
+  if (name.startsWith(DEPTH_SERIES_PREFIX))
+    return `Vs at ${name.slice(DEPTH_SERIES_PREFIX.length, -"_m".length)} m${unit ? " [m/s]" : ""}`;
+  if (name.startsWith(LAYER_SHEAR_VELOCITY_PREFIX))
+    return `Vs${name.slice(LAYER_SHEAR_VELOCITY_PREFIX.length)}${unit ? " [m/s]" : ""}`;
+  if (name.startsWith(LAYER_THICKNESS_PREFIX)) return `H${name.slice(LAYER_THICKNESS_PREFIX.length)}${unit ? " [m]" : ""}`;
+  if (name === "layer_count") return "Layers";
+  if (name === "noise_factor") return "Noise factor";
   return name;
 }
+
+/** The half-space's own series among the layers given (`layerCount` of them, the half-space
+ * the last): its Vs. */
+export const halfSpaceSeries = (layerCount: number) => `${LAYER_SHEAR_VELOCITY_PREFIX}${layerCount}`;
 
 // Who set a setting, as the card tags it.
 export const ORIGIN_LABELS: Record<SetBy, string> = { you: "User", workflow: "Workflow", default: "Default" };
@@ -284,10 +272,21 @@ export function runDate(iso: string): string {
   });
 }
 
-/** A run in a selector: when, how many windows. */
+/** A run in a selector: when, how many windows, how it ended where it did not complete; a run
+ * being computed (read-only until it ends) said so, with its windows so far. */
 export function runLabel(run: RunEntry): string {
+  if (run.being_computed) return `${run.folder} · being computed, ${run.window_count} windows so far`;
   if (run.to_convert || run.started_at === null) return `${run.folder} · from an earlier PAC, to convert`;
-  return `${runDate(run.started_at)} · ${run.window_count} windows of ${run.window_receiver_count} receivers`;
+  const short = run.ended === "stopped" || run.ended === "failed" ? ` · ${run.ended}` : "";
+  return `${runDate(run.started_at)} · ${run.window_count} windows of ${run.window_receiver_count} receivers${short}`;
+}
+
+/** How a run that did not complete ended (`ended`, its manifest's; `error`, a failed run's), its
+ * finished windows kept; null for one that completed. */
+export function runEnded(ended: RunEnd, error: string | null | undefined): string | null {
+  if (ended === "completed") return null;
+  const how = ended === "failed" ? `Failed${error ? ` (${error})` : ""}` : "Stopped before its end";
+  return `${how}: the windows that finished are kept.`;
 }
 
 /** The newest run of `profiles`, a run to convert never; undefined without one. */

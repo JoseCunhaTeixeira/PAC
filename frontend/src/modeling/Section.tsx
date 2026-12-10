@@ -43,8 +43,13 @@ import {
 } from "./model";
 import { SectionPlot } from "./SectionPlot";
 import { holds, placeText, plotted, RECEIVER_ROW_PX, useSectionView, type View } from "./sectionView";
-import type { SchemaAnyRegion as Region, SchemaDrawing as Drawing, SchemaSoilChoice as SoilChoice } from "../schema";
-import type { Preview, ShotDomain } from "../arrays";
+import type {
+  SchemaAnyRegion as Region,
+  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaPreview as Preview,
+  SchemaShotDomain as ShotDomain,
+  SchemaSoilChoice as SoilChoice,
+} from "../schema";
 import { samePosition } from "../kit/numbers";
 
 export type Tool =
@@ -59,7 +64,7 @@ export type Selection =
   | null;
 
 interface Props {
-  drawing: Drawing;
+  drawing: DrawingAndLine;
   /** The soil types, by sigpipe's names (null: not answered yet). */
   soils: readonly SoilChoice[] | null;
   preview: Preview | null;
@@ -72,7 +77,7 @@ interface Props {
   selection: Selection;
   fitted: number;
   onSelect(selection: Selection): void;
-  onEdit(next: Drawing, step: "new" | "same"): void;
+  onEdit(next: DrawingAndLine, step: "new" | "same"): void;
   onTool(tool: Tool): void;
 }
 
@@ -88,7 +93,7 @@ type Drag =
   | { kind: "pan"; fromPx: Point; view: View }
   | { kind: "point"; index: number; point: number; fromM: Point; moved: boolean }
   | { kind: "curvePoint"; name: CurveName; point: number; fromM: Point; moved: boolean }
-  | { kind: "region"; index: number; fromM: Point; start: Drawing; moved: boolean }
+  | { kind: "region"; index: number; fromM: Point; start: DrawingAndLine; moved: boolean }
   | { kind: "reshape"; index: number; fromM: Point; moved: boolean }
   | { kind: "receiver" | "shot"; index: number; fromM: Point; placeM: Point; moved: boolean }
   | { kind: "shape"; tool: "circle" | "ellipse" | "rectangle"; fromM: Point; toM: Point };
@@ -132,7 +137,7 @@ function handles(region: Region): Handle[] {
 
 export function Section(props: Props) {
   const { drawing, preview, picture, domain, tool, snap, selection } = props;
-  const plot = useSectionView(drawing.shapes.span_m, drawing.shapes.depth_m, { fitted: props.fitted });
+  const plot = useSectionView(drawing.drawing.span_m, drawing.drawing.depth_m, { fitted: props.fitted });
   const { svg, view, setView, sx, sz, worldM } = plot;
   const [drag, setDrag] = useState<Drag | null>(null);
   // The points drawn so far with the tool in hand: dropped with it.
@@ -140,13 +145,13 @@ export function Section(props: Props) {
   const draftM = draft.tool === tool ? draft.pointsM : [];
   const setDraftM = (pointsM: Point[]) => setDraft({ tool, pointsM });
   const [cursorM, setCursorM] = useState<Point | null>(null);
-  const [startM, endM] = drawing.shapes.span_m;
+  const [startM, endM] = drawing.drawing.span_m;
 
-  const regions = drawing.shapes.regions;
+  const regions = drawing.drawing.regions;
   const curvesM = preview && preview.curves_m.length === regions.length ? preview.curves_m : null;
   // The surface and the water table as drawn (null: none; the surface is then the section's top).
-  const surfaceM = drawnCurve(drawing.shapes.surface, preview?.surface_curve_m ?? null);
-  const waterTableM = drawnCurve(drawing.shapes.water_table, preview?.water_table_curve_m ?? null);
+  const surfaceM = drawnCurve(drawing.drawing.surface, preview?.surface_curve_m ?? null);
+  const waterTableM = drawnCurve(drawing.drawing.water_table, preview?.water_table_curve_m ?? null);
   // The receivers and the shots, each its depth below the surface (its z here), and where each
   // stands: its depth below the section's top.
   const { receivers, shots } = drawing.line;
@@ -164,7 +169,7 @@ export function Section(props: Props) {
   );
   const selected = selection?.kind === "region" ? regions[selection.index] : undefined;
   const chosenCurve = selection?.kind === "surface" || selection?.kind === "water_table" ? selection.kind : null;
-  const chosenShape = chosenCurve === null ? null : drawing.shapes[chosenCurve];
+  const chosenShape = chosenCurve === null ? null : drawing.drawing[chosenCurve];
   // The point of the region or curve selected that is in hand.
   const chosenPoint = selection && "point" in selection ? selection.point : undefined;
   const shownHandles = selected ? handles(selected) : chosenShape ? pointHandles(chosenShape.points_m) : [];
@@ -193,7 +198,7 @@ export function Section(props: Props) {
   const handleAt = (px: number, py: number) =>
     shownHandles.find(({ atM }) => Math.hypot(sx(atM[0]) - px, sz(atM[1]) - py) <= NEAR_PX);
   // How far (px) the curve `curveM` passes from (px, py).
-  const distanceToCurve = (curveM: Point[], px: number, py: number) => {
+  const distanceToCurve = (curveM: number[][], px: number, py: number) => {
     let leastPx = Infinity;
     for (let i = 1; i < curveM.length; i++) {
       const [ax, ay, bx, by] = [sx(curveM[i - 1][0]), sz(curveM[i - 1][1]), sx(curveM[i][0]), sz(curveM[i][1])];
@@ -212,8 +217,8 @@ export function Section(props: Props) {
     return Math.min(waterTablePx, surfacePx) > NEAR_PX ? null : waterTablePx < surfacePx ? "water_table" : "surface";
   };
 
-  const edit = (next: Drawing, step: "new" | "same") => props.onEdit(next, step);
-  const place = (pointM: Point) => snapped(pointM, drawing.shapes, snap);
+  const edit = (next: DrawingAndLine, step: "new" | "same") => props.onEdit(next, step);
+  const place = (pointM: Point) => snapped(pointM, drawing.drawing, snap);
 
   const finish = (pointsM: Point[]) => {
     const keptM = pointsM.filter(
@@ -223,12 +228,12 @@ export function Section(props: Props) {
     if (keptM.length < (tool === "body" ? 3 : 1)) return;
     if (tool === "surface" || tool === "water_table") {
       // A curve drawn takes the place of the one drawn before.
-      edit(setCurve(drawing, tool, newCurve(keptM, drawing.shapes, props.smooth)), "new");
+      edit(setCurve(drawing, tool, newCurve(keptM, drawing.drawing, props.smooth)), "new");
       props.onSelect({ kind: tool });
     } else {
       const made = addRegion(
         drawing,
-        newRegion(tool === "layer" ? "layer" : "body", keptM, drawing.shapes, props.smooth),
+        newRegion(tool === "layer" ? "layer" : "body", keptM, drawing.drawing, props.smooth),
       );
       edit(made.drawing, "new");
       props.onSelect({ kind: "region", index: made.index });
@@ -329,7 +334,7 @@ export function Section(props: Props) {
       const placedM = place(atM);
       const next = addCurvePoint(drawing, chosenCurve, placedM);
       edit(next, "new");
-      const placed = next.shapes[chosenCurve]!.points_m.findIndex(([xM]) => samePosition(xM, placedM[0]));
+      const placed = next.drawing[chosenCurve]!.points_m.findIndex(([xM]) => samePosition(xM, placedM[0]));
       props.onSelect({ kind: chosenCurve, point: placed });
       begin(event, { kind: "curvePoint", name: chosenCurve, point: placed, fromM: atM, moved: true });
       return;
@@ -338,7 +343,7 @@ export function Section(props: Props) {
       const index = selection!.kind === "region" ? selection!.index : 0;
       const next = addPoint(drawing, index, place(atM));
       edit(next, "new");
-      const added = next.shapes.regions[index] as typeof selected;
+      const added = next.drawing.regions[index] as typeof selected;
       const point = added.points_m.findIndex((pointM, i) => pointM !== selected.points_m[i]);
       const placed = point === -1 ? added.points_m.length - 1 : point;
       props.onSelect({ kind: "region", index, point: placed });
@@ -406,7 +411,7 @@ export function Section(props: Props) {
     const far = Math.hypot((atM[0] - drag.fromM[0]) * view.xPxPerM, (atM[1] - drag.fromM[1]) * view.zPxPerM) > DRAG_PX;
     if (!drag.moved && !far) return;
     const now = drawing;
-    let next: Drawing;
+    let next: DrawingAndLine;
     switch (drag.kind) {
       case "point":
         next = movePoint(now, drag.index, drag.point, place(atM));
@@ -428,7 +433,7 @@ export function Section(props: Props) {
         // within reach of it).
         const [fromXM, fromDepthM] = drag.placeM;
         const xM = place([fromXM + atM[0] - drag.fromM[0], 0])[0];
-        const depthM = draggedDepthM(fromDepthM, atM[1] - drag.fromM[1], NEAR_PX / view.zPxPerM, now.shapes, snap);
+        const depthM = draggedDepthM(fromDepthM, atM[1] - drag.fromM[1], NEAR_PX / view.zPxPerM, now.drawing, snap);
         next =
           drag.kind === "receiver"
             ? moveReceiver(now, drag.index, xM, depthM)
@@ -455,7 +460,7 @@ export function Section(props: Props) {
               [fromM[0] + reachM, fromM[1] + reachM / 2],
             ]
         : [fromM, toM];
-      const made = addRegion(drawing, newRegion(drag.tool, pointsM, drawing.shapes));
+      const made = addRegion(drawing, newRegion(drag.tool, pointsM, drawing.drawing));
       edit(made.drawing, "new");
       props.onSelect({ kind: "region", index: made.index });
       props.onTool("select");
@@ -497,8 +502,8 @@ export function Section(props: Props) {
   return (
     <SectionPlot
       plot={plot}
-      spanM={drawing.shapes.span_m}
-      depthM={drawing.shapes.depth_m}
+      spanM={drawing.drawing.span_m}
+      depthM={drawing.drawing.depth_m}
       label="The section: draw on it with the tools"
       cursor={cursorStyle}
       under={

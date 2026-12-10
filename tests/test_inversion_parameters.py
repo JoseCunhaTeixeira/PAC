@@ -19,7 +19,7 @@ def _config(**sampling: Any) -> dict[str, Any]:  # noqa: ANN401
         "positions_m": [10.0],
         "modes": [0],
         "prior": {
-            "layering": "fixed",
+            "kind": "fixed",
             "layers": [
                 {
                     "min_shear_velocity_m_per_s": 100,
@@ -54,9 +54,7 @@ def test_a_burn_in_that_leaves_nothing_to_sample_is_refused() -> None:
     assert response.status_code == 422
     (error,) = response.json()["detail"]
     assert error["loc"] == ["body", "sampling"]
-    assert (
-        "iteration_count (2000) must exceed burn_in_count (10000) by at least 150" in error["msg"]
-    )
+    assert "iteration_count (2000) must exceed the burn-in (10000) by at least 150" in error["msg"]
 
 
 def test_the_old_names_are_refused_by_name() -> None:

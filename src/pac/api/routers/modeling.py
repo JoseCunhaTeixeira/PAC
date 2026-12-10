@@ -11,12 +11,13 @@ Its routes:
 
 - GET /modeling/drawings: the drawings and the files a drawing begins from (DrawingsAndStarts);
 - POST /modeling/drawings {name, start}: a new drawing (New), blank or begun from `start`, saved:
-  201, its Drawing; 409 where MODELING_DIR holds its name already, or the records folder a field
-  profile of its name (its records would be a profile of that name too);
-- GET /modeling/drawings/{drawing}: the Drawing;
-- POST /modeling/drawings/{drawing}/preview, /checks, /domain and /save, the page's Drawing: its
-  Preview; its checks (the grid's, and the shot's mesh's); its shot's domain (views' ShotDomain:
-  where the run's mesh lies, its absorbing layers and its half-space); saved, 204;
+  201, its DrawingAndLine; 409 where MODELING_DIR holds its name already, or the records folder a
+  field profile of its name (its records would be a profile of that name too);
+- GET /modeling/drawings/{drawing}: the DrawingAndLine;
+- POST /modeling/drawings/{drawing}/preview, /checks, /domain and /save, the page's
+  DrawingAndLine: its Preview; its checks (the grid's, and the shot's mesh's); its shot's domain
+  (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); saved,
+  204;
 - POST /modeling/drawings/{drawing}/wavelet {wavelet}: a source's wavelet as the page plots it
   (views' WaveletPlot), a file's read in the drawing's folder;
 - PUT /modeling/drawings/{drawing}/wavelet_file?name={its file's name}, the file as the body: the
@@ -24,13 +25,13 @@ Its routes:
   (sigpipe's FileWavelet);
 - GET /modeling/soils: each soil type by its name (sigpipe's soil_name) with its properties
   (sigpipe's SOILS), which the Ground panel offers and shows, and a soil of its own starts from;
-- GET /modeling/wavelets: each kind of wavelet as the Source panel begins it (sigpipe's
-  defaults).
+- GET /modeling/wavelets: each kind of wavelet as the Source panel begins it (PAC's
+  NEW_WAVELETS: its band PAC's, sigpipe requiring one).
 
-A drawing's line is made by a job, POST /jobs/modeling (pac.api.routers.jobs): the page's Drawing,
-its name and `workers` (ModelingRequest), saved, and its records made into its folder. What the
-machine offers the making (SPECFEM2D's programs, its cores) is every page's: GET /machine
-(pac.api.main).
+A drawing's line is made by a job, POST /jobs/modeling (pac.api.routers.jobs): the page's
+DrawingAndLine, its name and `workers` (ModelingRequest), saved, and its records made into its
+folder. What the machine offers the making (SPECFEM2D's programs, its cores) is every page's: GET
+/machine (pac.api.main).
 
 The files a request names (the drawing's background, its line's ground's and wavelet's, a wavelet's
 to plot) are read in the drawing's folder where their path is relative, and only inside
@@ -51,7 +52,7 @@ from pac.io.paths import MODELING_DIR
 from pac.io.profiles import record_kinds
 from pac.models.modeling import (
     NAME_PATTERN,
-    Drawing,
+    DrawingAndLine,
     DrawingsAndStarts,
     New,
     Preview,
@@ -60,6 +61,7 @@ from pac.models.modeling import (
     WaveletPlot,
     WaveletToPlot,
 )
+from pac.presets import NEW_WAVELETS
 from pac.views import drawn_curves, drawn_grid_picture, shot_domains, wavelet_plot
 from sigpipe.algorithms.forward.waveform.fullwave.checks import grid_check, mesh_checks, shot_mesh
 from sigpipe.algorithms.grounds.drawing import (
@@ -104,7 +106,7 @@ def list_drawings() -> DrawingsAndStarts:
 
 
 @router.post("/modeling/drawings", status_code=201)
-def new_drawing(asked: New) -> Drawing:
+def new_drawing(asked: New) -> DrawingAndLine:
     """A new drawing, blank or begun from a file of MODELING_DIR (none outside it), saved; never
     one named as a field profile (its records would be a profile of that name too)."""
     folder = MODELING_DIR / asked.name
@@ -124,42 +126,42 @@ def new_drawing(asked: New) -> Drawing:
             status_code=422,
             detail=f"{asked.start}: a drawing begins from a file of the modeling folder",
         )
-    shapes, line = answered(lambda: begin(folder, start), refused_status=422)
-    inside(folder, shapes.background, line.ground, line.source.wavelet)
-    answered(lambda: save(folder, shapes, line, 0), refused_status=422)
-    return Drawing(shapes=shapes, line=line)
+    drawn, line = answered(lambda: begin(folder, start), refused_status=422)
+    inside(folder, drawn.background, line.ground, line.source.wavelet)
+    answered(lambda: save(folder, drawn, line, 0), refused_status=422)
+    return DrawingAndLine(drawing=drawn, line=line)
 
 
 @router.get("/modeling/drawings/{drawing}")
-def open_drawing(drawing: PathName) -> Drawing:
+def open_drawing(drawing: PathName) -> DrawingAndLine:
     folder = drawing_folder(drawing)
-    shapes, line = answered(lambda: begin(folder, None), refused_status=422)
-    return Drawing(shapes=shapes, line=line)
+    drawn, line = answered(lambda: begin(folder, None), refused_status=422)
+    return DrawingAndLine(drawing=drawn, line=line)
 
 
 @router.post("/modeling/drawings/{drawing}/preview")
-def preview_drawing(drawing: PathName, edited: Drawing) -> Preview:
+def preview_drawing(drawing: PathName, edited: DrawingAndLine) -> Preview:
     folder = edited_folder(drawing, edited)
     return answered(lambda: _preview(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/checks")
-def check_drawing(drawing: PathName, edited: Drawing) -> list[Check]:
+def check_drawing(drawing: PathName, edited: DrawingAndLine) -> list[Check]:
     folder = edited_folder(drawing, edited)
     return answered(lambda: _checks(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/domain")
-def shot_domain(drawing: PathName, edited: Drawing) -> ShotDomain:
+def shot_domain(drawing: PathName, edited: DrawingAndLine) -> ShotDomain:
     """The domain of the drawing's chosen shot."""
     folder = edited_folder(drawing, edited)
     return answered(lambda: _domain(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/save", status_code=204)
-def save_drawing(drawing: PathName, edited: Drawing) -> None:
+def save_drawing(drawing: PathName, edited: DrawingAndLine) -> None:
     folder = edited_folder(drawing, edited)
-    answered(lambda: save(folder, edited.shapes, edited.line, edited.shot), refused_status=422)
+    answered(lambda: save(folder, edited.drawing, edited.line, edited.shot), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/wavelet")
@@ -194,46 +196,46 @@ def get_soils() -> list[SoilChoice]:
 
 @router.get("/modeling/wavelets")
 def get_wavelets() -> list[BandWavelet | Ricker | Sinusoid | Ormsby | Klauder]:
-    """Each kind of wavelet as it begins when chosen: sigpipe's defaults (a file's is the file
+    """Each kind of wavelet as it begins when chosen: PAC's (NEW_WAVELETS; a file's is the file
     given)."""
-    return [BandWavelet(), Ricker(), Sinusoid(), Ormsby(), Klauder()]
+    return list(NEW_WAVELETS)
 
 
-def _preview(drawing: Drawing, folder: Path) -> Preview:
-    shapes, line = drawing.shapes, drawing.line
-    cells = painted(shapes, background_cells(shapes, folder))
-    curves_m, surface_curve_m, water_table_curve_m = drawn_curves(shapes)
+def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
+    drawing, line = edited.drawing, edited.line
+    cells = painted(drawing, background_cells(drawing, folder))
+    curves_m, surface_curve_m, water_table_curve_m = drawn_curves(drawing)
     return Preview(
-        grid=drawn_grid_picture(shapes, cells),
+        grid=drawn_grid_picture(drawing, cells),
         curves_m=curves_m,
         surface_curve_m=surface_curve_m,
         water_table_curve_m=water_table_curve_m,
         receiver_positions_m=receiver_positions_m(line.receivers),
         shot_positions_m=shot_positions_m(line),
-        empty=empty_cells(shapes, cells),
+        empty=empty_cells(drawing, cells),
     )
 
 
-def _checks(drawing: Drawing, folder: Path) -> list[Check]:
+def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
     """The drawing's checks as the ground of its line (its files read in `folder` where their
     path is relative): its grid's (sigpipe's grid_check) and, where it holds, those of its chosen
     shot's mesh, run by the line's settings for its records (shot_mesh, mesh_checks). ValueError
     where its cells cannot be painted (painted, background_cells)."""
-    shapes, line = drawing.shapes, located_in(drawing.line, folder)
-    cells = painted(shapes, background_cells(shapes, folder))
-    grid = grid_check(shapes, cells)
+    drawing, line = edited.drawing, located_in(edited.line, folder)
+    cells = painted(drawing, background_cells(drawing, folder))
+    grid = grid_check(drawing, cells)
     if not grid.holds:
         return [grid]
     wavelet, settings, record = line.source.wavelet, line.specfem2d, line.record
     mesh = shot_mesh(
-        DrawnGround(shapes=shapes, grid=cells_grid(shapes, cells)),
+        DrawnGround(drawing=drawing, grid=cells_grid(drawing, cells)),
         shot_positions_m(line),
         shot_depths_m(line),
         receiver_positions_m(line.receivers),
         receiver_depths_m(line.receivers),
         wavelet,
         settings,
-        drawing.shot,
+        edited.shot,
     )
     return [
         grid,
@@ -241,14 +243,14 @@ def _checks(drawing: Drawing, folder: Path) -> list[Check]:
     ]
 
 
-def _domain(drawing: Drawing, folder: Path) -> ShotDomain:
-    line = located_in(drawing.line, folder)
+def _domain(edited: DrawingAndLine, folder: Path) -> ShotDomain:
+    line = located_in(edited.line, folder)
     return shot_domains(
-        drawn_ground(drawing.shapes, folder),
+        drawn_ground(edited.drawing, folder),
         shot_positions_m(line),
         shot_depths_m(line),
         receiver_positions_m(line.receivers),
         receiver_depths_m(line.receivers),
         line.source.wavelet,
         line.specfem2d,
-    )[drawing.shot]
+    )[edited.shot]

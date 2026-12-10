@@ -88,7 +88,7 @@ from .synthetic import (
 client = TestClient(app)
 # A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s, as the form sends it.
 TWO_LAYERS = {
-    "layering": "fixed",
+    "kind": "fixed",
     "layers": [
         {"max_shear_velocity_m_per_s": 400, "max_thickness_m": 5},
         {"max_shear_velocity_m_per_s": 400, "min_thickness_m": None, "max_thickness_m": None},
@@ -377,7 +377,7 @@ def test_every_setting_a_form_sends_is_checked_by_its_name_in_full() -> None:
 
 
 def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
-    polygon = [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)]
+    lasso_vertices = [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)]
     box = {
         "min_frequency_hz": 10,
         "max_frequency_hz": 60,
@@ -391,7 +391,10 @@ def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
     requests: dict[tuple[str, str], dict[str, Any]] = {
         ("POST", "/jobs/processing"): processed | {"workers": 1},
         ("POST", "/profiles/shots/windows"): {"receiver_count": 6, "receiver_step": 3},
-        ("POST", f"/dispersion/{run}/windows/2.5/picks/lasso"): {"polygon": polygon, "mode": 0},
+        ("POST", f"/dispersion/{run}/windows/2.5/picks/lasso"): {
+            "lasso_vertices": lasso_vertices,
+            "mode": 0,
+        },
         ("POST", f"/dispersion/{run}/windows/2.5/picks/box"): box,
         ("POST", "/jobs/inversion"): {
             "folder": run,
@@ -495,8 +498,8 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
     assert 150 < sorted(curve["velocities_m_per_s"])[len(curve["velocities_m_per_s"]) // 2] < 250
     # Picked again with the lasso, mode 0 is replaced; mode 1 comes beside it.
-    polygon = [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)]
-    lasso = {"polygon": polygon, "mode": 0}
+    lasso_vertices = [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)]
+    lasso = {"lasso_vertices": lasso_vertices, "mode": 0}
     assert (
         len(client.post(f"/dispersion/{run}/windows/2.5/picks/lasso", json=lasso).json()["curves"])
         == 1
@@ -528,20 +531,27 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
 def test_a_lasso_pick_takes_a_mode_number(run: str) -> None:
     folder = f"{run}-lasso"
     shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
-    polygon = [(30.0, 120.0), (60.0, 120.0), (60.0, 300.0), (30.0, 300.0)]
-    for refused in ({"polygon": polygon, "label": "R0"}, {"polygon": polygon, "mode": -1}):
+    lasso_vertices = [(30.0, 120.0), (60.0, 120.0), (60.0, 300.0), (30.0, 300.0)]
+    for refused in (
+        {"lasso_vertices": lasso_vertices, "label": "R0"},
+        {"lasso_vertices": lasso_vertices, "mode": -1},
+    ):
         lasso = client.post(f"/dispersion/{folder}/windows/2.5/picks/lasso", json=refused)
         assert lasso.status_code == 422
     assert client.delete(f"/dispersion/{folder}/windows/2.5/picks/M0").status_code == 422
 
     picked = client.post(
-        f"/dispersion/{folder}/windows/2.5/picks/lasso", json={"polygon": polygon, "mode": 1}
+        f"/dispersion/{folder}/windows/2.5/picks/lasso",
+        json={"lasso_vertices": lasso_vertices, "mode": 1},
     ).json()
 
     # Beside the run's mode 0, picked before the copy.
     mode_0, mode_1 = picked["curves"]
     assert (mode_0["mode"], mode_1["mode"]) == (0, 1)
     assert (mode_1["wave_type"], mode_1["velocity_type"]) == ("rayleigh", "phase")
+    # Its history says the lasso by sigpipe's name for it.
+    change = read_changes(PROCESSING_DIR / folder / "xmid_2.50")[-1]
+    assert change.inputs == {"lasso_vertices": [list(vertex) for vertex in lasso_vertices]}
 
 
 def test_the_image_answer_is_sigpipes_image(run: str) -> None:
@@ -833,7 +843,7 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
         "folder": folder,
         "positions_m": [2.5, 5.5, 8.5],
         "modes": [0],
-        "prior": {"layering": "free"},
+        "prior": {"kind": "free"},
         "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 3},
         "workers": 4,
     }
@@ -914,7 +924,7 @@ def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
         "folder": run,
         "positions_m": [2.5],
         "modes": [0],
-        "prior": {"layering": "free"},
+        "prior": {"kind": "free"},
         "sampling": {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2},
         "workers": 1,
     }
@@ -1169,7 +1179,7 @@ def test_a_stopped_run_keeps_the_windows_that_finished() -> None:
     folder = PROCESSING_DIR / job["run"]
     manifest = json.loads((folder / "run.json").read_text(encoding="utf-8"))
     kept = {window["folder"] for window in manifest["windows"]}
-    assert manifest["stopped"] and 1 <= len(kept) < job["total"]
+    assert manifest["ended"] == "stopped" and 1 <= len(kept) < job["total"]
     assert {path.name for path in folder.glob("xmid_*")} == kept
     assert not list(folder.rglob(".partial"))
     assert any(one["id"] == job["id"] for one in client.get("/jobs").json())

@@ -8,7 +8,14 @@ name. A folder's variable under its name of before (RENAMED_VARIABLES) stops PAC
 import os
 from pathlib import Path
 
-from sigpipe.applications.line.folder import MANIFEST_FILE, window_folders, xmid_of
+from pac.bookkeeping.locks import RunBeingComputed
+from sigpipe.applications.line.folder import (
+    MANIFEST_FILE,
+    XMID_MARGIN_M,
+    being_computed,
+    window_folders,
+    xmid_of,
+)
 
 # The folders' variables PAC read before it was named PAC alone (2026-12-09), each by its name
 # since: one still set (an older docker compose file's) would leave PAC on folders it was not
@@ -56,11 +63,6 @@ MODELING_DIR = Path(os.environ.get("PAC_MODELING_DIR", PROJECT_ROOT / "data/mode
 # Recorded in a run's manifest with sigpipe's version.
 PACKAGES = ("PAC",)
 
-# A window's middle as its folder's name holds it, to the centimetre (sigpipe's window_folder): a
-# window asked for by its middle is the one within half of that, whatever float noise the
-# position carries.
-XMID_MARGIN_M = 0.005
-
 
 class FileUnreadable(Exception):
     """A run's file that does not read: a run from an earlier PAC, which must be converted.
@@ -78,11 +80,14 @@ class FileUnreadable(Exception):
 def run_path(folder: str) -> Path:
     """Run `folder` (<profile>/<run_id>) of the processing folder. Raises ValueError when it is
     none (no such folder, a path leading out of the processing folder, a folder holding no run),
+    RunBeingComputed while sigpipe's line runner computes it (being_computed: read once it ends),
     FileUnreadable for a folder of an earlier PAC's layout (a profile's windows without run.json),
     which must be converted."""
     path = PROCESSING_DIR / folder
     if not path.resolve().is_relative_to(PROCESSING_DIR.resolve()) or not path.is_dir():
         raise ValueError(f"Processing folder not found: {folder}")
+    if being_computed(path):
+        raise RunBeingComputed(folder)
     if not (path / MANIFEST_FILE).is_file():
         if window_folders(path):
             raise FileUnreadable(f"The run's {MANIFEST_FILE}")
@@ -92,7 +97,7 @@ def run_path(folder: str) -> Path:
 
 def window_path(folder: str, xmid_m: float) -> Path:
     """The window of run `folder` (run_path's errors when it is none) whose middle lies within
-    XMID_MARGIN_M of `xmid_m`; raises ValueError when it has none."""
+    sigpipe's XMID_MARGIN_M of `xmid_m`; raises ValueError when it has none."""
     run_folder = run_path(folder)
     for name in window_folders(run_folder):
         if abs(xmid_of(name) - xmid_m) <= XMID_MARGIN_M:

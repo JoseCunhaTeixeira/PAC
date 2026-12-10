@@ -45,8 +45,8 @@ from sigpipe.objects.forward.mesh import Mesh
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
-from sigpipe.objects.grounds.boundaries import Boundaries, Curve
-from sigpipe.objects.grounds.drawing import Circle, DrawnGround, Layer, SectionCurve, Shapes
+from sigpipe.objects.grounds.boundaries import Boundaries, BoundaryCurve
+from sigpipe.objects.grounds.drawing import Circle, Drawing, DrawnGround, Layer, SectionCurve
 from sigpipe.objects.grounds.ground import LateralChange, LineGround
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityModel, VelocitySection
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
@@ -144,7 +144,7 @@ LAYERS = (
         ),
     ),
 )
-SECTION = Shapes(span_m=(0.0, 10.0), depth_m=5.0, cell_m=(0.5, 0.25), regions=(CAVITY, *LAYERS))
+SECTION = Drawing(span_m=(0.0, 10.0), depth_m=5.0, cell_m=(0.5, 0.25), regions=(CAVITY, *LAYERS))
 
 
 def _pixels(png: str) -> tuple[np.ndarray, np.ndarray]:
@@ -241,7 +241,7 @@ def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
     assert grey[0, 0] == round(255 * 300 / 500) and grey[-1, 0] == 255  # 1_800 kg/m³, then 2_000
 
     # A grid that holds no densities: none pictured.
-    unknown = DrawnGround(shapes=SECTION, grid=ground.grid.replace(densities_kg_per_m3=None))
+    unknown = DrawnGround(drawing=SECTION, grid=ground.grid.replace(densities_kg_per_m3=None))
     assert ground_pictures(unknown)[2] is None
 
 
@@ -261,6 +261,7 @@ def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_sh
         times_s=np.arange(7) / 10,
         vertical_amplitudes=vertical,
         horizontal_amplitudes=horizontal,
+        quantity="displacement",
     )
 
     view = wavefield_view(wavefield, max_point_count=200, max_frame_count=3)
@@ -444,11 +445,15 @@ def test_a_closed_body_is_no_top_of_the_half_space_and_a_bent_boundary_is_follow
     # A body under a boundary bending down from -2 m to -4 m between x = 5 and 15 m, then a short
     # one deeper from 15 to 20 m: the deepest open one at each x, the surface past them.
     bounds = Boundaries(
-        surface=Curve(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
+        surface=BoundaryCurve(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
         curves=(
-            Curve(points_m=np.array([[0.0, -2.0], [5.0, -2.0], [15.0, -4.0], [20.0, -4.0]])),
-            Curve(points_m=np.array([[15.0, -6.0], [20.0, -6.0]])),
-            Curve(points_m=np.array([[8.0, -9.0], [9.0, -10.0], [8.0, -11.0]]), closed=True),
+            BoundaryCurve(
+                points_m=np.array([[0.0, -2.0], [5.0, -2.0], [15.0, -4.0], [20.0, -4.0]])
+            ),
+            BoundaryCurve(points_m=np.array([[15.0, -6.0], [20.0, -6.0]])),
+            BoundaryCurve(
+                points_m=np.array([[8.0, -9.0], [9.0, -10.0], [8.0, -11.0]]), closed=True
+            ),
         ),
         verticals_m=np.zeros((0, 2)),
         deepest_elevation_m=-11.0,
@@ -465,10 +470,10 @@ def test_a_boundary_ending_a_float_noise_past_another_makes_no_step_of_its_own()
     # it by much less than sigpipe's VERTEX_TOLERANCE_M, which is one vertex.
     noise_m = VERTEX_TOLERANCE_M / 100
     bounds = Boundaries(
-        surface=Curve(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
+        surface=BoundaryCurve(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
         curves=(
-            Curve(points_m=np.array([[0.0, -2.0], [15.0 + noise_m, -2.0]])),
-            Curve(points_m=np.array([[15.0, -6.0], [25.0, -6.0]])),
+            BoundaryCurve(points_m=np.array([[0.0, -2.0], [15.0 + noise_m, -2.0]])),
+            BoundaryCurve(points_m=np.array([[15.0, -6.0], [25.0, -6.0]])),
         ),
         verticals_m=np.zeros((0, 2)),
         deepest_elevation_m=-6.0,

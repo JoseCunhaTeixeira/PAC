@@ -15,22 +15,22 @@ import type { Selection } from "../Section";
 import { Group } from "./Group";
 import { SourceGroup } from "./Source";
 import type {
-  SchemaDrawing as Drawing,
+  SchemaDrawingAndLine as DrawingAndLine,
   SchemaLineDescription as LineFile,
   SchemaMotionQuantity as MotionQuantity,
+  SchemaPreview as Preview,
 } from "../../schema";
-import type { Preview } from "../../arrays";
 
 interface Props {
   /** The drawing's name. */
   name: string;
-  drawing: Drawing;
+  drawing: DrawingAndLine;
   preview: Preview | null;
   selection: Selection;
   /** What the server refused, each reason at its place (api.refusalsOf). */
   refusals: Refusal[];
   onSelect(selection: Selection): void;
-  onEdit(next: Drawing): void;
+  onEdit(next: DrawingAndLine): void;
 }
 
 export function LinePanel({ name, drawing, preview, selection, refusals, onSelect, onEdit }: Props) {

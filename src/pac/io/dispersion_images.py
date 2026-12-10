@@ -20,7 +20,7 @@ from pac.io.paths import FileUnreadable, run_path, window_path
 from pac.io.quality.files import line_product
 from sigpipe.algorithms.dispersion.picking.box import pick_box as box
 from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
-from sigpipe.algorithms.dispersion.picking.line import mode_curves
+from sigpipe.algorithms.dispersion.picking.line import labels_said, mode_curves
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     load_image,
@@ -32,7 +32,6 @@ from sigpipe.applications.line.picking import (
     PseudoSections,
     anchor_curves,
     label_run,
-    labels_said,
     load_curves,
     remove_pick,
     save_modes,
@@ -63,21 +62,21 @@ def window_curves(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
 def pick_lasso(
     folder: str,
     xmid_m: float,
-    polygon: Sequence[tuple[float, float]],
+    lasso_vertices: Sequence[tuple[float, float]],
     mode: int,
 ) -> DispersionCurve:
-    """The window's curve of mode `mode` picked inside `polygon` on its image, in place of the
-    one it had, its other curves kept. The curve picked."""
+    """The window's curve of mode `mode` picked inside the lasso of `lasso_vertices` on its
+    image, in place of the one it had, its other curves kept. The curve picked."""
     image = load_dispersion_image(folder, xmid_m)
-    curve = lasso(image, polygon, mode)
+    curve = lasso(image, lasso_vertices, mode)
     window = window_path(folder, xmid_m)
     with writing(window.parent):
         aside = set_aside(window, "picking", copy=True)
         save_pick(window, image, curve)
         inputs = {
-            "polygon": [
+            "lasso_vertices": [
                 [float(frequency_hz), float(velocity_m_per_s)]
-                for frequency_hz, velocity_m_per_s in polygon
+                for frequency_hz, velocity_m_per_s in lasso_vertices
             ]
         }
         _edited(window, image.wave_type, mode, "lasso", inputs, curve, aside)
@@ -213,7 +212,9 @@ def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
             mark_auto(window, wave_type=image.wave_type, modes=saved)
         rules = {
             "modes": LineRules().model_dump(mode="json"),
-            "labels": labels_said(labels[window.name], wave_type=image.wave_type),
+            "labels": labels_said(labels[window.name], wave_type=image.wave_type).model_dump(
+                mode="json"
+            ),
         }
         for mode in saved:
             later = curve_changed(window, mode)

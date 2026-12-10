@@ -7,12 +7,14 @@ import { API, fetchJson, Refused, sent } from "../api";
 import type {
   SchemaAnyWavelet as Wavelet,
   SchemaCheck as Check,
-  SchemaDrawing as Drawing,
+  SchemaDrawingAndLine as DrawingAndLine,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
+  SchemaPreview as Preview,
+  SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
+  SchemaWaveletPlot as WaveletPlot,
 } from "../schema";
-import type { Preview, ShotDomain, WaveletPlot } from "../arrays";
 
 const DRAWINGS = `${API}/modeling/drawings`;
 const at = (drawing: string) => `${DRAWINGS}/${encodeURIComponent(drawing)}`;
@@ -34,15 +36,15 @@ export const lineUrls = {
 
 export const api = {
   drawings: () => fetchJson<DrawingsAndStarts>(DRAWINGS),
-  create: (name: string, start: string | null) => fetchJson<Drawing>(DRAWINGS, sent({ name, start })),
-  open: (drawing: string) => fetchJson<Drawing>(at(drawing)),
-  preview: (drawing: string, edited: Drawing) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
-  checks: (drawing: string, edited: Drawing) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
-  domain: (drawing: string, edited: Drawing) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
-  save: (drawing: string, edited: Drawing) => fetchJson<void>(`${at(drawing)}/save`, sent(edited)),
+  create: (name: string, start: string | null) => fetchJson<DrawingAndLine>(DRAWINGS, sent({ name, start })),
+  open: (drawing: string) => fetchJson<DrawingAndLine>(at(drawing)),
+  preview: (drawing: string, edited: DrawingAndLine) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
+  checks: (drawing: string, edited: DrawingAndLine) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
+  domain: (drawing: string, edited: DrawingAndLine) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
+  save: (drawing: string, edited: DrawingAndLine) => fetchJson<void>(`${at(drawing)}/save`, sent(edited)),
   machine: () => fetchJson<Machine>(`${API}/machine`),
   soils: () => fetchJson<SoilChoice[]>(`${API}/modeling/soils`),
-  /** Each kind of wavelet as it begins when chosen: sigpipe's defaults (none for a file's). */
+  /** Each kind of wavelet as it begins when chosen: PAC's, its band given (none for a file's). */
   wavelets: () => fetchJson<Wavelet[]>(`${API}/modeling/wavelets`),
   wavelet: (drawing: string, wavelet: Wavelet) =>
     fetchJson<WaveletPlot>(`${at(drawing)}/wavelet`, sent({ wavelet })),
@@ -73,7 +75,7 @@ export function refusalsOf(error: unknown): Refusal[] {
   return error.detail.map(({ loc, msg }) => {
     const path = loc.slice(1); // past "body"
     const within = path[4] !== "material" ? path.slice(4) : path.length > 6 ? path.slice(6) : ["material"];
-    const place = path[0] === "shapes" && path[1] === "regions" && typeof path[2] === "number" ? [...path.slice(0, 3), ...within] : path;
+    const place = path[0] === "drawing" && path[1] === "regions" && typeof path[2] === "number" ? [...path.slice(0, 3), ...within] : path;
     return { place, reason: msg.replace(/^Value error, /, "") };
   });
 }
@@ -82,10 +84,10 @@ export function refusalsOf(error: unknown): Refusal[] {
  * drawing's own, and a reason at no place, bare. */
 export function worded({ place, reason }: Refusal, regionNames: string[] = []): string {
   const where =
-    place[0] === "shapes" && place[1] === "regions" && typeof place[2] === "number"
+    place[0] === "drawing" && place[1] === "regions" && typeof place[2] === "number"
       ? [regionNames[place[2]] ?? `region ${place[2] + 1}`, ...place.slice(3)]
       : place;
-  return where.length === 0 || (where.length === 1 && where[0] === "shapes") ? reason : `${where.join(", ")}: ${reason}`;
+  return where.length === 0 || (where.length === 1 && where[0] === "drawing") ? reason : `${where.join(", ")}: ${reason}`;
 }
 
 /** What a failure says, in words (see refusalsOf, worded). */

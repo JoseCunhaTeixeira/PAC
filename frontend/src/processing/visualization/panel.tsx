@@ -122,7 +122,7 @@ export function UnitCard({
           <strong>No report</strong>
         </MeasureCallout>
       ) : (
-        <MeasureTables measures={card.measures} stage={stage} />
+        <MeasureTables measures={card.measures} stacks={card.stacks} stage={stage} />
       )}
       {details}
     </Card>

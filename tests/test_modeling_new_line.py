@@ -50,7 +50,9 @@ def test_a_new_line_is_on_its_drawing_with_the_presets_values() -> None:
     assert line.record == Recording(
         duration_s=1.5, sampling_frequency_hz=1_000.0, quantity="displacement"
     )
-    assert line.source == ShotSource(wavelet=BandWavelet())
+    assert line.source == ShotSource(
+        wavelet=BandWavelet(min_frequency_hz=4.0, max_frequency_hz=80.0)
+    )
     assert line.noise == LineNoise(snr_db=20.0)
     assert line.specfem2d == Specfem2D(geometry="plane_strain", source_type="vertical")
     assert line.seed == 0

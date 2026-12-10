@@ -94,9 +94,9 @@ export function RunPanel({
     onDoneRef.current = onDone;
     onFoundRef.current = onFound;
   }, [onDone, onFound]);
-  const request = config as { profile?: unknown; folder?: unknown; drawing?: unknown } | null;
-  // What the page runs on: a computing page's profile, an inversion page's run, a drawing.
-  const target = givenTarget ?? request?.profile ?? request?.folder ?? request?.drawing;
+  const request = config as { profile?: unknown; folder?: unknown; name?: unknown } | null;
+  // What the page runs on: a computing page's profile, an inversion page's run, a drawing (by name).
+  const target = givenTarget ?? request?.profile ?? request?.folder ?? request?.name;
   // The last job this page started, kept for this tab: found again with its result.
   const jobKey = storedJobKey(kind, mode);
   // The job followed, by its id: followed while it has not ended.

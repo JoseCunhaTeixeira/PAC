@@ -11,7 +11,7 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { HoverTooltip } from "../kit/HoverTooltip";
 import type { Tip } from "../kit/tips";
 import { modeName, VELOCITY_AXES } from "./modes";
-import type { DispersionImage, WindowPicks } from "../arrays";
+import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as WindowPicks } from "../schema";
 
 // The top margin holds the colour bar.
 const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 38;

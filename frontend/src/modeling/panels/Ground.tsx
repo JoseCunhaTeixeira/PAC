@@ -22,7 +22,7 @@ import { shearVelocityColor } from "../colors";
 import {
   editCurve,
   editRegion,
-  editShapes,
+  editDrawing,
   newMaterial,
   removeCurvePoint,
   removePoint,
@@ -37,15 +37,15 @@ import type { Selection, Tool } from "../Section";
 import { Group } from "./Group";
 import type {
   SchemaAnyRegion as Region,
-  SchemaDrawing as Drawing,
+  SchemaDrawingAndLine as DrawingAndLine,
   SchemaElastic as Elastic,
   SchemaMaterial as Material,
+  SchemaPreview as Preview,
   SchemaSoil as Soil,
   SchemaSoilChoice as SoilChoice,
   SchemaSoilProperties as SoilProperties,
   SchemaSoilType as SoilType,
 } from "../../schema";
-import type { Preview } from "../../arrays";
 
 const KINDS: Record<Region["kind"], string> = {
   layer: "layer",
@@ -67,20 +67,20 @@ const PROPERTIES: [keyof SoilProperties, string, string | undefined, string, Bou
 ];
 
 interface Props {
-  drawing: Drawing;
+  drawing: DrawingAndLine;
   preview: Preview | null;
   selection: Selection;
   refusals: Refusal[];
   /** Each soil type's properties, the server's; null until they come. */
   soils: readonly SoilChoice[] | null;
   onSelect(selection: Selection): void;
-  onEdit(next: Drawing): void;
+  onEdit(next: DrawingAndLine): void;
   /** A tool taken up: the curves' parts begin their drawing. */
   onTool(tool: Tool): void;
 }
 
 export function GroundPanel({ drawing, preview, selection, refusals, soils, onSelect, onEdit, onTool }: Props) {
-  const regions = drawing.shapes.regions;
+  const regions = drawing.drawing.regions;
   const [lowMPerS, highMPerS] = [
     preview?.grid.min_shear_velocity_m_per_s ?? null,
     preview?.grid.max_shear_velocity_m_per_s ?? null,
@@ -146,7 +146,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
         <RegionFields
           key={chosen}
           region={regions[chosen]}
-          refusals={within(refusals, ["shapes", "regions", chosen])}
+          refusals={within(refusals, ["drawing", "regions", chosen])}
           soils={soils}
           point={selection?.kind === "region" ? selection.point : undefined}
           onChange={(changes) => onEdit(editRegion(drawing, chosen, changes))}
@@ -160,7 +160,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
         <FrameFields drawing={drawing} onEdit={onEdit} />
       )}
       <CurveFields name="surface" drawing={drawing} selection={selection} refusals={refusals} onEdit={onEdit} onTool={onTool} />
-      {(hasSoil(drawing.shapes) || drawing.shapes.water_table !== null) && (
+      {(hasSoil(drawing.drawing) || drawing.drawing.water_table !== null) && (
         <CurveFields
           name="water_table"
           drawing={drawing}
@@ -608,16 +608,16 @@ const CURVES: Record<CurveName, { title: string; note: string; none: string; dra
  * how to draw it; else its smoothness, its points and its removal. */
 function CurveFields(props: {
   name: CurveName;
-  drawing: Drawing;
+  drawing: DrawingAndLine;
   selection: Selection;
   refusals: Refusal[];
-  onEdit(next: Drawing): void;
+  onEdit(next: DrawingAndLine): void;
   onTool(tool: Tool): void;
 }) {
   const { name, drawing, selection, refusals, onEdit, onTool } = props;
   const { title, note, none, draw, what } = CURVES[name];
-  const curve = drawing.shapes[name];
-  const refused = refusedAt(refusals, ["shapes", name]);
+  const curve = drawing.drawing[name];
+  const refused = refusedAt(refusals, ["drawing", name]);
   return (
     <Group title={title} note={note}>
       {curve == null ? (
@@ -662,9 +662,9 @@ function CurveFields(props: {
   );
 }
 
-function FrameFields({ drawing, onEdit }: { drawing: Drawing; onEdit(next: Drawing): void }) {
-  const { span_m: spanM, depth_m: depthM, cell_m: cellM, background } = drawing.shapes;
-  const set = (changes: Partial<Drawing["shapes"]>) => onEdit(editShapes(drawing, changes));
+function FrameFields({ drawing, onEdit }: { drawing: DrawingAndLine; onEdit(next: DrawingAndLine): void }) {
+  const { span_m: spanM, depth_m: depthM, cell_m: cellM, background } = drawing.drawing;
+  const set = (changes: Partial<DrawingAndLine["drawing"]>) => onEdit(editDrawing(drawing, changes));
   return (
     <div className="inspector">
       <Group

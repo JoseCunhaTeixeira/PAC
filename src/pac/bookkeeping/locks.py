@@ -1,9 +1,11 @@
-"""The run's lock between programs, a lock file in the run's folder (`.run.lock`).
+"""The run's lock between programs, sigpipe's lock file in the run's folder (RUN_LOCK).
 
 PAC's pages and jobs writing a run hold it shared (`writing`): beside each other (a curve picked
-while the run is inverted), keeping an exclusive holder out. The upgrade script alone holds it
-exclusively, converting a run, and keeps them out meanwhile. A run being made (PAC's processing
-job, PACo's workflow) is held by none, nor does PACo hold any. A writer that finds the run held
+while the run is inverted), keeping an exclusive holder out. sigpipe's line runner holds it
+exclusively while it computes the run (PAC's processing job, PACo's workflow: sigpipe's
+computing), and the upgrade script while it converts one; each keeps them out meanwhile. A run
+being computed (sigpipe's being_computed) is read-only until it ends: a pick, a measure or an
+inversion on it is refused at once (RunBeingComputed). A writer that finds the run held otherwise
 waits up to `wait_s`, then is refused with the exclusive holder's name. A thread holding the run
 takes it again freely, in the hold it has (a job's history written while the job holds the
 run)."""
@@ -15,10 +17,9 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import TextIO
 
-from sigpipe.applications.line.folder import RunError
+from sigpipe.applications.line.folder import RUN_LOCK, RunError
 from sigpipe.running.locking import lock_file, unlock_file
 
-RUN_LOCK = ".run.lock"
 # How often a writer waiting for the run tries again.
 _POLL_S = 0.1
 # How long PAC waits for a run the upgrade script converts, before it is refused.
@@ -28,6 +29,17 @@ WAIT_S = 5.0
 class RunBusy(RunError):
     """The run held by a writer that keeps this one out: the upgrade script converting it, or PAC
     writing it while the upgrade script asks."""
+
+
+class RunBeingComputed(RunBusy):
+    """Run `folder` being computed by sigpipe's line runner (being_computed): what reads or
+    changes it waits for the run's end."""
+
+    def __init__(self, folder: str) -> None:
+        super().__init__(
+            f"Run {folder} is being computed: a pick, a measure or an inversion on it waits for "
+            "the run's end."
+        )
 
 
 _held = threading.local()

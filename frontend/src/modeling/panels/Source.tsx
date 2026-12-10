@@ -16,8 +16,8 @@ import type {
   SchemaAnyWavelet as Wavelet,
   SchemaFileWavelet as FileWavelet,
   SchemaShotSource as Source,
+  SchemaWaveletPlot as WaveletPlot,
 } from "../../schema";
-import type { WaveletPlot } from "../../arrays";
 
 // The wavelet's plots: as tall, its amplitude a little past its peak.
 const PLOT_HEIGHT_PX = 170;
@@ -92,7 +92,7 @@ export function SourceGroup({
   // The name of the file given, which the line's file was kept from (held here: the part's fields
   // are made anew as its plots come and go).
   const [given, setGiven] = useState<string | null>(null);
-  // Each kind as it begins when chosen, the server's (sigpipe's defaults).
+  // Each kind as it begins when chosen, the server's (PAC's: its band given, as sigpipe requires).
   const [begun, setBegun] = useState<readonly Wavelet[]>([]);
   useEffect(() => {
     api.wavelets().then(setBegun, () => setBegun([]));

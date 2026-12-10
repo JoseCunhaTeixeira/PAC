@@ -15,8 +15,13 @@ import { runFigures, useRunFigures } from "./runFigures";
 import { SavedFigures, SmoothingSwitch } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson } from "../../kit/useJson";
-import type { SchemaOverview as Overview, SchemaPetroCard as PetroCard } from "../../schema";
-import type { ComparisonGrids, PetroGridPlot, RockPhysicsGrid } from "../../arrays";
+import type {
+  SchemaComparisonGrids as ComparisonGrids,
+  SchemaOverview as Overview,
+  SchemaPetroCard as PetroCard,
+  SchemaPetroGridPlot as PetroGridPlot,
+  SchemaRockPhysicsGrid as RockPhysicsGrid,
+} from "../../schema";
 
 // The petrophysical stage: the selected window's card (its soil column, its fit, whether the
 // Silex model covers its curve, its measures), and along the line, the soils and N values, the

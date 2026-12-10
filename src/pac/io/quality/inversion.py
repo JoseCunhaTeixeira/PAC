@@ -56,7 +56,7 @@ from sigpipe.applications.line.inversion import (
     picked_curve,
 )
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
-from sigpipe.objects.inversion.chains import Chains
+from sigpipe.objects.inversion.chains import DEPTH_SERIES_PREFIX, NOISE_FACTOR, Chains
 from sigpipe.objects.inversion.inversion import (
     AnyPrior,
     DispersionSpread,
@@ -251,7 +251,7 @@ def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ..
             label="Sampling",
             value=f"{grouped(sampling.iteration_count)} iterations",
             details=(
-                f"{grouped(sampling.burn_in_count)} burn-in",
+                f"{grouped(sampling.discarded_count)} burn-in",
                 plural(sampling.chain_count, "chain"),
             ),
             why="",
@@ -296,12 +296,12 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         sampling=sampling,
         acceptance_fractions=measures.acceptance_fractions if measures is not None else (),
         move_acceptance_fractions=dict(result.move_acceptance_fractions),
-        move_step_fractions=_step_fractions(measures.step_sizes)
-        if measures is not None and isinstance(prior, FreeLayers)
+        move_step_fractions=_step_fractions(result.step_sizes)
+        if isinstance(prior, FreeLayers)
         else {},
         exchange_fraction=result.exchange_fraction,
         chain_sample_count=measures.chain_sample_count if measures is not None else 0,
-        convergence=_rows(prior, measures) if measures is not None else (),
+        convergence=_rows(prior, measures, result.step_sizes) if measures is not None else (),
         fits=measures.fits if measures is not None else (),
         bound_fractions=measures.bound_fractions if measures is not None else (),
         profile=_profile(result, model, measures),
@@ -466,11 +466,11 @@ def _profile(
     thinned_profile); its measures' interfaces and the depth informed with them (`measures`, its
     report's: none without it)."""
     prior = result.prior
-    thinned = thinned_profile(result.model(model), result.shear_velocity_spread)
+    thinned = thinned_profile(result.models[model], result.shear_velocity_spread)
     return ShearVelocityProfile(
         **dict(thinned),
         model=model,
-        interface_fractions=measures.interface_fractions if measures is not None else (),
+        interface_fractions=measures.interface_fractions if measures is not None else None,
         max_depth_m=measures.max_depth_m if measures is not None else prior.bottom_depth_m,
         informed_depth_m=measures.useful_depth_m if measures is not None else None,
         max_half_space_depth_m=model_depth(prior),
@@ -554,15 +554,19 @@ def _step(name: str, prior: AnyPrior, steps: dict[str, float]) -> tuple[float | 
     fractions of the value."""
     if not isinstance(prior, FreeLayers):
         return steps.get(name), False
-    move = "vs" if name.startswith("vs@") else name if name == "noise" else None
+    move = (
+        "vs" if name.startswith(DEPTH_SERIES_PREFIX) else "noise" if name == NOISE_FACTOR else None
+    )
     step = steps.get(move) if move is not None else None
     return (round(step, 4), True) if step is not None else (None, False)
 
 
-def _rows(prior: AnyPrior, measures: InversionMeasures) -> tuple[Convergence, ...]:
-    """Each series' prior, posterior and sampling, as its report measured them: Vs at the
-    depths watched, then the layers' own values when given (Vs first, top down; a value fixed, as
-    it was), the number of layers, the noise factor."""
+def _rows(
+    prior: AnyPrior, measures: InversionMeasures, step_sizes: dict[str, float]
+) -> tuple[Convergence, ...]:
+    """Each series' prior, posterior and sampling (`step_sizes`: the result's), as its report
+    measured them: Vs at the depths watched, then the layers' own values when given (Vs first, top
+    down; a value fixed, as it was), the number of layers, the noise factor."""
     priors = series_priors(prior, measures.rhats)
     fixed = prior.fixed_values()
     rows: list[Convergence] = []
@@ -584,7 +588,7 @@ def _rows(prior: AnyPrior, measures: InversionMeasures) -> tuple[Convergence, ..
                 )
             )
             continue
-        step, step_relative = _step(name, prior, measures.step_sizes)
+        step, step_relative = _step(name, prior, step_sizes)
         low, median, high = measures.percentiles.get(name, (None, None, None))
         rows.append(
             Convergence(

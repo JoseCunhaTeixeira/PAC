@@ -32,6 +32,7 @@ from pac.models.visualization import (
 from pac.views import GATHER_SAMPLES, gather_view
 from sigpipe.applications.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
 from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.objects.acquisition.acquisition import known_acquisition
 from sigpipe.objects.measures.report import SignalReport, report_path, reported
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
@@ -139,12 +140,14 @@ def gather_of(
 ) -> RecordGather:
     """`stream` as the wiggle plot takes it, the whole of it: sigpipe's gather view (every trace
     at most GATHER_SAMPLES samples, normalized by trace or over the gather), its values rounded for
-    the answer; its source's position when `with_source`."""
+    the answer; its source's position when `with_source`. ValueError where its receivers are not
+    known (sigpipe's known_acquisition)."""
     view = gather_view(stream, GATHER_SAMPLES, per_trace=norm == "trace")
+    acquisition = known_acquisition(view.acquisition)
     return RecordGather(
         name=name,
-        positions_m=tuple(round(receiver.x_m, 3) for receiver in view.acquisition.receivers),
-        source_position_m=round(view.acquisition.source.x_m, 3) if with_source else None,
+        positions_m=tuple(round(receiver.x_m, 3) for receiver in acquisition.receivers),
+        source_position_m=round(acquisition.source.x_m, 3) if with_source else None,
         time_step_s=1 / view.sampling_frequency_hz,
         traces=tuple(tuple(round(float(value), 2) for value in trace) for trace in view.amplitudes),
         excluded=excluded,
@@ -152,19 +155,10 @@ def gather_of(
 
 
 def _spectra_in(folder: Path) -> TraceSpectra | None:
-    """The spectra sigpipe saved in `folder` (a record's, a window's stacked correlations'), for
-    the spectrum view; None when it saved none."""
+    """The spectra sigpipe saved in a record's `folder`, for the spectrum view; None when it saved
+    none."""
     path = folder / SPECTRA_FILE
     return TraceSpectra.load(path) if path.exists() else None
-
-
-def saved_spectra(folder: Path, what: str) -> TraceSpectra:
-    """The spectra saved in `folder` (a record's, a window's stacked correlations'), as they
-    were saved; a ValueError when none were (a run from before they were)."""
-    found = _spectra_in(folder)
-    if found is None:
-        raise ValueError(f"No spectra saved for {what}")
-    return found
 
 
 def record_spectra(folder: str, name: str) -> TraceSpectra:

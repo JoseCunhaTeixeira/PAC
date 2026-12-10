@@ -7,18 +7,22 @@ import { num } from "../../kit/numbers";
 import { editLine } from "../edit";
 import type { Refusal } from "../api";
 import { SpecfemSettings } from "./Specfem";
-import type { SchemaCheck as Check, SchemaDrawing as Drawing, SchemaMachine as Machine } from "../../schema";
-import type { Preview } from "../../arrays";
+import type {
+  SchemaCheck as Check,
+  SchemaDrawingAndLine as DrawingAndLine,
+  SchemaMachine as Machine,
+  SchemaPreview as Preview,
+} from "../../schema";
 
 interface Props {
-  drawing: Drawing;
+  drawing: DrawingAndLine;
   preview: Preview | null;
   machine: Machine | null;
   checks: Check[] | null;
   checking: boolean;
   /** What the server refused, each reason at its place (api.refusalsOf). */
   refusals: Refusal[];
-  onEdit(next: Drawing): void;
+  onEdit(next: DrawingAndLine): void;
   onCheck(): void;
 }
 

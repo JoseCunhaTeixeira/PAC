@@ -64,9 +64,9 @@ interface InversionSettings {
   sampling: Sampling;
 }
 
-// Kept under a name of its own since the settings are sigpipe's objects: the earlier ones are
-// left unread.
-const SETTINGS_KEY = "pac.inversion.settings.4";
+// Kept under a name of its own since the settings are sigpipe's objects (its priors' kind, a
+// burn-in left out): the earlier ones are left unread.
+const SETTINGS_KEY = "pac.inversion.settings.5";
 
 /** sigpipe's defaults, as the page's settings: the layers found by the data. */
 function settingsOf(defaults: InversionDefaults): InversionSettings {
@@ -417,13 +417,14 @@ export default function InversionPage() {
                     />
                     <NumberField
                       label="Burn-in"
-                      title="Dropped at each chain's start"
-                      value={sampling.burn_in_count}
+                      title="Dropped at each chain's start; left empty, a quarter of the iterations"
+                      optional="a quarter"
+                      value={sampling.burn_in_count ?? Number.NaN}
                       min={1}
                       // A model kept at least, after it.
                       max={sampling.iteration_count - (defaults?.iterations_per_kept_model ?? 0)}
                       step={100}
-                      onChange={(value) => setSampling({ burn_in_count: value })}
+                      onChange={(value) => setSampling({ burn_in_count: bound(value) })}
                     />
                     <NumberField
                       label="Chains"

@@ -3,7 +3,7 @@ import { Empty, Failed, Loading } from "../../kit/kit";
 import { ModeHead, PseudoSectionCanvas } from "../../plots/PseudoSectionCanvas";
 import { MeasureCallout } from "./Measure";
 import { useJson } from "../../kit/useJson";
-import type { PseudoSection } from "../../arrays";
+import type { SchemaPseudoSection as PseudoSection } from "../../schema";
 
 /** One mode's picked curves along the line, as Visualization and the picking page show them: its
  * head, then its pseudo-section as the line was saved, read again at each `version` (a run

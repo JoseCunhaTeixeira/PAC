@@ -13,7 +13,9 @@ from pydantic import Field
 
 from pac.models.processing import RecordKind
 from pac.models.request import Request
+from sigpipe.applications.line.manifest import RunEnd
 from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.dispersion.dispersion import VelocityType, WaveType
 from sigpipe.objects.inversion.inversion import AnyPrior, ModelName, Sampling
 from sigpipe.objects.inversion.silex import RangeGap
@@ -113,6 +115,15 @@ class Overview(Model):
     track: Track | None = None
 
 
+class StackMeasures(Model):
+    """A window's stack of correlations as sigpipe measured it (passive and passive-active: a
+    stack each geometry, its report beside it): the `virtual_source` they are taken on (None: a
+    report from before it was said) and its measures against their limits."""
+
+    virtual_source: Coordinate | None
+    measures: tuple[Measure, ...]
+
+
 class Card(Model):
     """The selected unit's card: its state, a title, a few sentences, and folded under them its
     measures and the settings it ran with."""
@@ -123,6 +134,7 @@ class Card(Model):
     sentences: tuple[Sentence, ...]
     # Its measures against their limits (sigpipe's), each saying what it describes (`of`).
     measures: tuple[Measure, ...] = ()
+    stacks: tuple[StackMeasures, ...] = ()  # a window's stacks of correlations', each apart
     # Saved without its report: what its files hold shown, what only its report holds not (the
     # run's Measure saves it).
     no_report: bool = False
@@ -135,13 +147,18 @@ class RunEntry(Model):
 
     folder: str
     run_id: str | None  # None: a folder of an earlier PAC's layout
-    started_at: datetime | None  # None: a run to convert
+    started_at: datetime | None  # None: a run to convert, or one being computed
     mode: ProcessingMode | None
-    window_count: int
+    window_count: int  # a run being computed's: the windows it holds so far
     window_receiver_count: int | None = None  # receivers per window; None: a run to convert
     # A run from an earlier PAC (its manifest does not read, or its folder has none): what reads
     # it says so until it is converted.
     to_convert: bool = False
+    # A run sigpipe's line runner computes (being_computed): read-only, read once it ends.
+    being_computed: bool = False
+    # How it ended, as its manifest says (completed, stopped, failed); None: being computed, or a
+    # run to convert.
+    ended: RunEnd | None = None
 
 
 class ProfileRuns(Model):
@@ -178,6 +195,10 @@ class RunCard(Model):
     mode: ProcessingMode | None
     started_at: datetime | None
     finished_at: datetime | None
+    # How it ended (completed, stopped, failed: its windows that finished kept), and a failed
+    # run's error ("<type>: <message>"; None otherwise), as its manifest says.
+    ended: RunEnd
+    error: str | None
     record_kind: RecordKind | None  # the profile's records', shown; None: gone
     settings: tuple[Setting, ...]
     stages: tuple[StageCount, ...]
@@ -248,18 +269,18 @@ class RecordGather(Model):
 
 class WindowReports(Model):
     """A window as sigpipe measured it, each unit's report beside it: its image's, with its
-    stacked correlations' on a passive or passive-active line (their fk selection's among
-    them), and its mode 0's."""
+    stacks of correlations' on a passive or passive-active line (a stack each geometry, their fk
+    selection's among them), and its mode 0's."""
 
     image: ImageReport | None  # None: no image, or saved without its report
-    correlations: SignalReport | None
+    stacks: tuple[SignalReport, ...]  # in their order (window_stacks'); none in an active window
     mode_0: CurveReport | None  # None: no mode 0, or saved without its report
     no_report: bool  # one of its units saved without its report
 
     @property
     def image_measures(self) -> tuple[Measure, ...]:
-        """Its image's measures, its stacked correlations' with them."""
-        found = (self.image, self.correlations)
+        """Its image's measures, its stacks' with them."""
+        found = (self.image, *self.stacks)
         return tuple(measure for one in found if one is not None for measure in one.measures)
 
 
@@ -285,8 +306,8 @@ class ShearVelocityProfile(ThinnedProfile):
 
     model: ModelName
     # Per `interface_depth_step_m` from the surface down: the fraction of the kept models placing a
-    # layer boundary there.
-    interface_fractions: tuple[float, ...] = ()
+    # layer boundary there; None: not known (no report).
+    interface_fractions: tuple[float, ...] | None
     interface_depth_step_m: float = INTERFACE_DEPTH_STEP_M
     max_depth_m: float  # the bottom of the models sigpipe builds
     informed_depth_m: float | None  # how deep the data inform them; None: to the bottom, or unknown

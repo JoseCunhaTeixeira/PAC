@@ -7,7 +7,7 @@ import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, visibleCells, type PlotRect } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
-import type { PetroGrid } from "../arrays";
+import type { SchemaPetroGrid as PetroGrid } from "../schema";
 
 // matplotlib's tab10/tab20 categorical palettes, as in sigpipe's
 // dataio.plot_config.n_value_colors (tab10 for <=10 distinct values, else

@@ -138,8 +138,10 @@ export default function VisualizationPage() {
   // answer replaces it.
   const [measured, setMeasured] = useState(0);
   const onMeasured = useCallback(() => setMeasured((count) => count + 1), []);
+  // A run sigpipe's line runner still computes: read-only, its cards read once it ends.
+  const computing = profiles.some((one) => one.runs.some((run) => run.folder === folder && run.being_computed));
   const card = useJson<RunCard>(
-    folder ? `${API}/runs/${at(folder)}` : null,
+    folder && !computing ? `${API}/runs/${at(folder)}` : null,
     measured,
   );
   const run = card.data;
@@ -305,6 +307,9 @@ export default function VisualizationPage() {
           </Steady>
         )}
 
+        {computing && (
+          <Empty title={`Run ${folder} is being computed: its cards open here once it ends.`} />
+        )}
         {folder !== RECORDS_ONLY && card.error && (
           <Failed title="The run's card could not be read">{card.error}</Failed>
         )}

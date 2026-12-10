@@ -338,6 +338,12 @@
   fill: var(--section-ink);
 }
 
+/* A receiver its shot's record left out, at the shot's point: hollow. */
+.modeling .section .receiver.left-out {
+  fill: none;
+  stroke: var(--section-muted);
+}
+
 .modeling .section .shot {
   fill: var(--blue);
 }

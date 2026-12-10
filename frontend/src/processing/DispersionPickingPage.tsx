@@ -43,7 +43,7 @@ import {
 import { useStoredState } from "../kit/stored";
 import { railItems, useReceivers, useRun, useStageStates, xmidKey } from "./railStates";
 import { modeName, WAVE_TYPE } from "../plots/modes";
-import type { DispersionImage, WindowPicks } from "../arrays";
+import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as WindowPicks } from "../schema";
 
 // The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
 // its measures against their limits, or by hand).
@@ -110,7 +110,7 @@ export default function DispersionPickingPage() {
   // The lasso, drawn on the window shown: dropped once another is asked.
   const [lasso, setLasso] = useState<Lasso | null>(null);
   if (lasso !== null && !sameWindow(lasso, at)) setLasso(null);
-  const pendingPolygon = lasso?.polygon ?? null;
+  const pendingPolygon = lasso?.vertices ?? null;
   // The lasso's mode, as typed (a number, 0 the fundamental mode); none while its field is
   // empty: the window's next free mode once its picks come or change.
   const [modeText, setModeText] = useState("0");
@@ -191,7 +191,7 @@ export default function DispersionPickingPage() {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ polygon: lasso.polygon, mode }),
+        body: JSON.stringify({ lasso_vertices: lasso.vertices, mode }),
       },
     )
       .then((data) => {
@@ -331,7 +331,7 @@ export default function DispersionPickingPage() {
                   picks={shown.picks}
                   pendingPolygon={pendingPolygon}
                   onLassoComplete={(polygon) => {
-                    if (current) setLasso({ folder: shown.folder, xmidM: shown.xmidM, polygon });
+                    if (current) setLasso({ folder: shown.folder, xmidM: shown.xmidM, vertices: polygon });
                   }}
                   dragMode={dragMode}
                 />

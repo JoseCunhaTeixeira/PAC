@@ -24,9 +24,10 @@ class WindowPicks(Model):
 
 
 class LassoPickRequest(Request):
-    """A curve picked of mode `mode` inside a polygon drawn on the image."""
+    """A curve picked of mode `mode` inside the lasso drawn on the image, its vertices
+    (`lasso_vertices`: frequency in Hz, velocity in m/s, as sigpipe's pick_lasso takes them)."""
 
-    polygon: list[tuple[float, float]]
+    lasso_vertices: list[tuple[float, float]]
     mode: NonNegativeInt
 
 

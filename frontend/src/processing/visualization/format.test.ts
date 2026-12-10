@@ -9,6 +9,8 @@ import {
   newestRun,
   objectTitle,
   ORIGIN_LABELS,
+  parameterLabel,
+  runEnded,
   runLabel,
   stackTitle,
 } from "./format";
@@ -17,6 +19,7 @@ import type { SchemaMeasure as Measure, SchemaRunEntry as RunEntry } from "../..
 
 const measure = (changes: Partial<Measure>): Measure => ({
   name: "snr_db",
+  kind: "number",
   value: 12,
   threshold: 6,
   bound: "min",
@@ -52,29 +55,25 @@ describe("a measure", () => {
     expect(metricLabel("normalized_rms_layered")).toBe("Misfit of the layered median");
   });
 
-  it("titles a window's stack by its virtual shot", () => {
-    const stack = { name: "Stream_0001.hdf5", positions_m: [0, 1], time_step_s: 0.001, traces: [], excluded: [] };
-    expect(stackTitle({ ...stack, source_position_m: 47.5 })).toBe("Stacked correlations · virtual shot at 47.5 m");
-    expect(stackTitle({ ...stack, source_position_m: null })).toBe("Stacked correlations");
+  it("titles a window's stack, or what of it a table measures, by its virtual shot", () => {
+    expect(stackTitle(47.5)).toBe("Stacked correlations · virtual shot at 47.5 m");
+    expect(stackTitle(null)).toBe("Stacked correlations");
+    expect(stackTitle(0, "Their spectrum")).toBe("Their spectrum · virtual shot at 0 m");
   });
 
   it("has its value in the unit it is judged in", () => {
     expect(metricValue(measure({}))).toBe("12 dB");
     expect(metricValue(measure({ name: "trigger_error_s", value: 0.0042, unit: "s" }))).toBe("4.2 ms");
-    expect(metricValue(measure({ name: "coherent_columns", value: 0.83, unit: "" }))).toBe("83 %");
-    expect(metricValue(measure({ name: "fk_kept", value: 1 / 2_736, unit: "" }))).toBe("0.037 %");
-    expect(metricValue(measure({ name: "band_at_min_frequency", value: 1, unit: "" }))).toBe("yes");
-    // Each fraction of sigpipe's measures (their ids since S2) as a percentage.
-    for (const name of [
-      "on_data_fraction",
-      "aliased_fraction",
-      "beyond_reach_fraction",
-      "ridge_at_min_velocity_fraction",
-      "ridge_at_max_velocity_fraction",
-    ])
-      expect(metricValue(measure({ name, value: 0.5, unit: "" }))).toBe("50 %");
+    expect(metricValue(measure({ name: "coherent_columns", kind: "fraction", value: 0.83, unit: "" }))).toBe("83 %");
+    expect(metricValue(measure({ name: "fk_kept", kind: "fraction", value: 1 / 2_736, unit: "" }))).toBe("0.037 %");
+    expect(metricValue(measure({ name: "band_at_min_frequency", kind: "boolean", value: 1, unit: "" }))).toBe("yes");
+    // Read by the kind sigpipe says it is, whatever its name: one the page never listed too.
+    expect(metricValue(measure({ name: "a_new_fraction", kind: "fraction", value: 0.5, unit: "" }))).toBe("50 %");
+    expect(metricValue(measure({ name: "coherent_columns", kind: "number", value: 0.5, unit: "" }))).toBe("0.5");
     expect(metricValue(measure({ value: null }))).toBe("not measured");
-    expect(metricValue(measure({ name: "depth_informed_m", value: null, unit: "m" }))).toBe("the whole model");
+    expect(metricValue(measure({ name: "a_new_depth_m", kind: "whole_model", value: null, unit: "m" }))).toBe(
+      "the whole model",
+    );
   });
 
   it("has its limit in words", () => {
@@ -82,13 +81,23 @@ describe("a measure", () => {
     expect(metricLimit(measure({ name: "max_jump", value: 0.2, threshold: 0.3, bound: "max", unit: "" }))).toBe(
       "at most 0.3",
     );
-    expect(metricLimit(measure({ name: "trigger_error_s", unit: "s", threshold: 0.01, bound: "max" }))).toBe(
-      "within ±10 ms",
-    );
-    expect(metricLimit(measure({ name: "band_at_max_frequency", unit: "", threshold: 0, bound: "max" }))).toBe(
-      "not allowed",
-    );
+    expect(
+      metricLimit(measure({ name: "trigger_error_s", kind: "two_sided", unit: "s", threshold: 0.01, bound: "max" })),
+    ).toBe("within ±10 ms");
+    expect(
+      metricLimit(measure({ name: "band_at_max_frequency", kind: "boolean", unit: "", threshold: 0, bound: "max" })),
+    ).toBe("not allowed");
     expect(metricLimit(measure({ threshold: null, bound: null }))).toBe("no limit");
+  });
+});
+
+describe("an inversion's parameter", () => {
+  it("is named as the figures say it, from sigpipe's series names", () => {
+    expect(parameterLabel("shear_velocity_m_per_s_at_2.5_m")).toBe("Vs at 2.5 m [m/s]");
+    expect(parameterLabel("shear_velocity_m_per_s_of_layer_2")).toBe("Vs2 [m/s]");
+    expect(parameterLabel("thickness_m_of_layer_1", false)).toBe("H1");
+    expect(parameterLabel("layer_count")).toBe("Layers");
+    expect(parameterLabel("noise_factor")).toBe("Noise factor");
   });
 });
 
@@ -101,6 +110,7 @@ const earlier: RunEntry = {
   window_count: 3,
   window_receiver_count: null,
   to_convert: true,
+  being_computed: false,
 };
 
 describe("a run in a selector", () => {
@@ -113,8 +123,26 @@ describe("a run in a selector", () => {
       window_count: 12,
       window_receiver_count: 24,
       to_convert: false,
+      being_computed: false,
+      ended: "completed",
     });
     expect(label).toMatch(/^26 Sept? 2026, \d\d:\d\d · 12 windows of 24 receivers$/);
+  });
+
+  it("says a run being computed, its windows so far, and how a run ended short", () => {
+    const computing = { ...earlier, folder: "line/20261210-030844-d5b0", to_convert: false, being_computed: true };
+    expect(runLabel(computing)).toBe("line/20261210-030844-d5b0 · being computed, 3 windows so far");
+    const ended = { ...earlier, started_at: "2026-09-26T12:00:00Z", window_receiver_count: 24, to_convert: false };
+    expect(runLabel({ ...ended, ended: "stopped" })).toMatch(/ · 3 windows of 24 receivers · stopped$/);
+    expect(runLabel({ ...ended, ended: "failed" })).toMatch(/ · failed$/);
+  });
+
+  it("says how a run that did not complete ended, its finished windows kept", () => {
+    expect(runEnded("completed", null)).toBeNull();
+    expect(runEnded("stopped", null)).toBe("Stopped before its end: the windows that finished are kept.");
+    expect(runEnded("failed", "MemoryError: out of memory")).toBe(
+      "Failed (MemoryError: out of memory): the windows that finished are kept.",
+    );
   });
 
   it("says a run from an earlier PAC is to convert", () => {
@@ -130,6 +158,7 @@ describe("a run in a selector", () => {
       window_count: 3,
       window_receiver_count: 6,
       to_convert: false,
+      being_computed: false,
     });
     const runs = [run("line/run_1", "2026-09-26T12:00:00Z"), earlier, run("line/run_2", "2026-09-27T08:00:00Z")];
 

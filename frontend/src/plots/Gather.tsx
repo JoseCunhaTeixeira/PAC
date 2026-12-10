@@ -7,8 +7,11 @@ import { useJson, useShownUnit } from "../kit/useJson";
 import { LineGather } from "./LineGather";
 import { SpectrumCanvas } from "./SpectrumCanvas";
 import { rescaled, type Range } from "./useZoom";
-import type { SchemaProfile as Profile, SchemaRecordGather as RecordGather } from "../schema";
-import type { TraceSpectra } from "../arrays";
+import type {
+  SchemaProfile as Profile,
+  SchemaRecordGather as RecordGather,
+  SchemaTraceSpectra as TraceSpectra,
+} from "../schema";
 
 // A record's traces along the line as recorded, and its spectrum (Gather), in the normalization
 // chosen; a profile's records stepped through (RecordsOnly): both apps', Processing's

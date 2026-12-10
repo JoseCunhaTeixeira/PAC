@@ -10,5 +10,6 @@ of it).
 - origin.py: who picked a curve, automatically or by hand (curve_origin, hand_modes, pick_origin);
   each change by a person and each automatic pick recorded (mark_edited, mark_auto).
 - locks.py: the run's lock between programs (run_lock, RunBusy): PAC's pages and jobs hold it
-  shared (writing), the upgrade script alone exclusively.
+  shared (writing), sigpipe's line runner (a run being computed: RunBeingComputed) and the upgrade
+  script exclusively.
 """

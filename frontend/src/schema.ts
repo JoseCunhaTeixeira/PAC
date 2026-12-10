@@ -869,8 +869,8 @@ export interface paths {
         };
         /**
          * Get Window Spectra
-         * @description The spectra of a passive or passive-active window's stacked correlations (its first
-         *     stack's), as its job saved them.
+         * @description The spectra of a passive or passive-active window's stack of correlations `stack` (from 0,
+         *     as its gathers come), as its job saved them.
          */
         get: operations["get_window_spectra_visualization__run__dispersion__xmid_m__spectra_get"];
         put?: never;
@@ -1196,7 +1196,7 @@ export interface paths {
         };
         /**
          * Get Wavelets
-         * @description Each kind of wavelet as it begins when chosen: sigpipe's defaults (a file's is the file
+         * @description Each kind of wavelet as it begins when chosen: PAC's (NEW_WAVELETS; a file's is the file
          *     given).
          */
         get: operations["get_wavelets_modeling_wavelets_get"];
@@ -1591,7 +1591,6 @@ export interface components {
             /** Provider */
             provider?: string | null;
         };
-        AnyGround: components["schemas"]["VelocityModel"] | components["schemas"]["VelocitySection"] | components["schemas"]["VelocityGrid"] | components["schemas"]["LineGround"];
         AnyRegion: components["schemas"]["Layer"] | components["schemas"]["Body"] | components["schemas"]["Circle"] | components["schemas"]["Ellipse"] | components["schemas"]["Rectangle"];
         AnyWavelet: components["schemas"]["BandWavelet"] | components["schemas"]["Ricker"] | components["schemas"]["Ormsby"] | components["schemas"]["Klauder"] | components["schemas"]["Sinusoid"] | components["schemas"]["FileWavelet"];
         /**
@@ -1633,7 +1632,7 @@ export interface components {
          * BadTraces
          * @description The bad `traces` (each its kind and receiver index, from 0), the same in every record:
          *     their parameters drawn once from the stream (seed, BAD_TRACES), in the order given, and
-         *     applied in BAD_KINDS' order.
+         *     applied in BAD_KINDS' order (algorithms.forward.waveform.noises.bad_traces).
          */
         BadTraces: {
             /**
@@ -1684,15 +1683,9 @@ export interface components {
              * @enum {string}
              */
             kind: "band";
-            /**
-             * Min Frequency Hz
-             * @default 4
-             */
+            /** Min Frequency Hz */
             min_frequency_hz: number;
-            /**
-             * Max Frequency Hz
-             * @default 80
-             */
+            /** Max Frequency Hz */
             max_frequency_hz: number;
         };
         /**
@@ -1707,10 +1700,10 @@ export interface components {
              */
             step: "BeamformCross";
             /**
-             * Medium Velocity
+             * Medium Velocity M Per S
              * @description m/s, or a dispersion curve's velocities
              */
-            medium_velocity: number | components["schemas"]["DispersionCurve"];
+            medium_velocity_m_per_s: number | components["schemas"]["DispersionCurve"];
             /**
              * Min X M
              * @description m
@@ -1836,21 +1829,10 @@ export interface components {
         /**
          * Bursts
          * @description `burst_count` bursts in each record, `burst_sample_count` samples long and `strength`
-         *     levels strong (algorithms.forward.waveform.noises.add_bursts); spikes are bursts of one sample,
-         *     SPIKE_STRENGTH strong, keyed (Draw.SPIKES,).
+         *     levels strong; spikes are bursts of one sample, SPIKE_STRENGTH strong, keyed (Draw.SPIKES,)
+         *     (algorithms.forward.waveform.noises.bursts).
          */
         Bursts: {
-            /** Seed */
-            seed: number;
-            /**
-             * Key
-             * @default [
-             *       6
-             *     ]
-             */
-            key: number[];
-            /** Levels */
-            levels?: number[] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1858,6 +1840,8 @@ export interface components {
             step: "Bursts";
             /** Burst Count */
             burst_count: number;
+            /** Seed */
+            seed: number;
             /**
              * Strength
              * @default 3
@@ -1868,6 +1852,15 @@ export interface components {
              * @default 32
              */
             burst_sample_count: number;
+            /**
+             * Key
+             * @default [
+             *       6
+             *     ]
+             */
+            key: number[];
+            /** Levels */
+            levels?: number[] | null;
         };
         /**
          * Card
@@ -1887,6 +1880,11 @@ export interface components {
              * @default []
              */
             measures: components["schemas"]["Measure"][];
+            /**
+             * Stacks
+             * @default []
+             */
+            stacks: components["schemas"]["StackMeasures"][];
             /**
              * No Report
              * @default false
@@ -2026,32 +2024,32 @@ export interface components {
         };
         /**
          * ComparisonGrids
-         * @description The pseudo-section comparison of mode `mode` of `wave_type` waves on grids: picked,
-         *     predicted and their residual (%, of the predicted), by position and frequency, and by
-         *     position and wavelength (as a pseudo-section's).
+         * @description The pseudo-section comparison of mode `mode` of `wave_type` waves' phase velocities on
+         *     grids: observed (picked), predicted and their residual (a fraction of the predicted), by
+         *     position and frequency, and by position and wavelength (as a pseudo-section's).
          */
         ComparisonGrids: {
             wave_type: components["schemas"]["WaveType"];
             /** Mode */
             mode: number;
             /** Positions M */
-            positions_m: unknown[];
+            positions_m: number[];
             /** Frequencies Hz */
-            frequencies_hz: unknown[];
+            frequencies_hz: number[];
             /** Wavelengths M */
-            wavelengths_m: unknown[];
+            wavelengths_m: number[];
             /** Observed Phase Velocities By Frequency M Per S */
-            observed_phase_velocities_by_frequency_m_per_s: unknown[];
+            observed_phase_velocities_by_frequency_m_per_s: number[][];
             /** Predicted Phase Velocities By Frequency M Per S */
-            predicted_phase_velocities_by_frequency_m_per_s: unknown[];
+            predicted_phase_velocities_by_frequency_m_per_s: number[][];
             /** Phase Velocity Residual Fractions By Frequency */
-            phase_velocity_residual_fractions_by_frequency: unknown[];
+            phase_velocity_residual_fractions_by_frequency: number[][];
             /** Observed Phase Velocities By Wavelength M Per S */
-            observed_phase_velocities_by_wavelength_m_per_s: unknown[];
+            observed_phase_velocities_by_wavelength_m_per_s: number[][];
             /** Predicted Phase Velocities By Wavelength M Per S */
-            predicted_phase_velocities_by_wavelength_m_per_s: unknown[];
+            predicted_phase_velocities_by_wavelength_m_per_s: number[][];
             /** Phase Velocity Residual Fractions By Wavelength */
-            phase_velocity_residual_fractions_by_wavelength: unknown[];
+            phase_velocity_residual_fractions_by_wavelength: number[][];
         };
         /**
          * CompressionalVelocityPicture
@@ -2118,7 +2116,7 @@ export interface components {
         };
         /**
          * Coordinate
-         * @description A point (x, y, z); numbers of any kind read as floats.
+         * @description A point (x, y, z), each finite; numbers of any kind read as floats.
          */
         Coordinate: {
             /** X M */
@@ -2160,10 +2158,6 @@ export interface components {
              */
             part: "causal" | "acausal" | "both";
         };
-        Curve: [
-            number,
-            components["schemas"]["Term"][]
-        ];
         /**
          * DensityPicture
          * @description The grid's densities (kg/m³) pictured.
@@ -2208,21 +2202,24 @@ export interface components {
          * DispersionCurve
          * @description The velocities (m/s) of mode `mode` (0 the fundamental mode) of `wave_type` waves at its
          *     frequencies (Hz), phase velocities or group velocities as `velocity_type` says, and their
-         *     spread when known (m/s, one a frequency), under `acquisition`.
+         *     spread when known (m/s, one a frequency), under `acquisition` (None: picked under no known
+         *     receivers, or modeled), at `position`, the place it describes (its image's, its column's;
+         *     None: not known).
          */
         DispersionCurve: {
             /** Frequencies Hz */
-            frequencies_hz: unknown[];
+            frequencies_hz: number[];
             /** Velocities M Per S */
-            velocities_m_per_s: unknown[];
+            velocities_m_per_s: number[];
             /** Velocity Stds M Per S */
-            velocity_stds_m_per_s?: unknown[] | null;
+            velocity_stds_m_per_s?: number[] | null;
             wave_type: components["schemas"]["WaveType"];
             velocity_type: components["schemas"]["VelocityType"];
             /** Mode */
             mode: number;
             /** Acquisition */
-            acquisition: components["schemas"]["Acquisition"] | components["schemas"]["PlanarAcquisition"] | components["schemas"]["LinearAcquisition"];
+            acquisition: (components["schemas"]["Acquisition"] | components["schemas"]["PlanarAcquisition"] | components["schemas"]["LinearAcquisition"]) | null;
+            position: components["schemas"]["Coordinate"] | null;
         };
         /**
          * DispersionFTAN
@@ -2279,22 +2276,24 @@ export interface components {
         };
         /**
          * DispersionImage
-         * @description The energies (normalized, no unit) of `wave_type` waves recorded under `acquisition`, by
-         *     frequency (Hz) and velocity (m/s), phase velocity or group velocity as `velocity_type` says
-         *     (FTAN's by group velocity, a trace each): `energies[i, j]` at `frequencies[i]` and
-         *     `velocities[j]`. Its file is HDF5.
+         * @description The energies (normalized, no unit) of `wave_type` waves recorded under `acquisition` (None:
+         *     its source and receivers not known), by frequency (Hz) and velocity (m/s), phase velocity or
+         *     group velocity as `velocity_type` says (FTAN's by group velocity, a trace each):
+         *     `energies[i, j]` at `frequencies[i]` and `velocities[j]`; the place it describes, `position`
+         *     (its receivers' middle; None: not known). Its file is HDF5.
          */
         DispersionImage: {
             /** Energies */
-            energies: unknown[];
+            energies: number[][];
             /** Frequencies Hz */
-            frequencies_hz: unknown[];
+            frequencies_hz: number[];
             /** Velocities M Per S */
-            velocities_m_per_s: unknown[];
+            velocities_m_per_s: number[];
             wave_type: components["schemas"]["WaveType"];
             velocity_type: components["schemas"]["VelocityType"];
             /** Acquisition */
-            acquisition: components["schemas"]["Acquisition"] | components["schemas"]["PlanarAcquisition"] | components["schemas"]["LinearAcquisition"];
+            acquisition: (components["schemas"]["Acquisition"] | components["schemas"]["PlanarAcquisition"] | components["schemas"]["LinearAcquisition"]) | null;
+            position: components["schemas"]["Coordinate"] | null;
         };
         /**
          * DispersionPhaseShift
@@ -2335,12 +2334,43 @@ export interface components {
         };
         /**
          * Drawing
-         * @description A drawing as the page holds it: its `shapes` and its `line` (sigpipe's LineDescription),
-         *     and the `shot` (from 0) whose domain the section draws and whose mesh the checks and the save
-         *     make.
+         * @description A drawn section: over `span_m` (m along the line, its start and end) and `depth_m` deep,
+         *     on a grid of `cell_m` (m across and down); its `regions`, the first on top, over its
+         *     `background` (a grid's or a section's file, its path relative to the drawing's folder; None:
+         *     none); its `surface` (None: the section's top), a cell above its bottom at least, and its
+         *     `water_table` (None: none).
          */
         Drawing: {
-            shapes: components["schemas"]["Shapes"];
+            /** Span M */
+            span_m: [
+                number,
+                number
+            ];
+            /** Depth M */
+            depth_m: number;
+            /** Cell M */
+            cell_m: [
+                number,
+                number
+            ];
+            /** Background */
+            background?: (components["schemas"]["GridFile"] | components["schemas"]["SectionFile"]) | null;
+            /**
+             * Regions
+             * @default []
+             */
+            regions: components["schemas"]["AnyRegion"][];
+            surface?: components["schemas"]["SectionCurve"] | null;
+            water_table?: components["schemas"]["WaterTable"] | null;
+        };
+        /**
+         * DrawingAndLine
+         * @description A drawing and its line as the page holds them: the `drawing` (sigpipe's Drawing) and its
+         *     `line` (sigpipe's LineDescription), and the `shot` (from 0) whose domain the section draws and
+         *     whose mesh the checks and the save make.
+         */
+        DrawingAndLine: {
+            drawing: components["schemas"]["Drawing"];
             line: components["schemas"]["LineDescription"];
             /**
              * Shot
@@ -2350,7 +2380,7 @@ export interface components {
         };
         /**
          * DrawingFile
-         * @description A ground drawn by hand, its file (Shapes, saved as its JSON): `path`, relative to whatever
+         * @description A ground drawn by hand, its file (Drawing, saved as its JSON): `path`, relative to whatever
          *     names the file (a line's description) or absolute.
          */
         DrawingFile: {
@@ -2378,13 +2408,18 @@ export interface components {
         };
         /**
          * DrawnGround
-         * @description A drawing as a ground: its `shapes`, which a full-wave mesh follows (its regions, its
+         * @description A drawing as a ground: its `drawing`, which a full-wave mesh follows (its regions, its
          *     surface and its water table), and the `grid` they paint (sigpipe.algorithms.grounds.drawing's
          *     cells_grid), which a column, the span and the slowest shear velocity are read from and a mesh
          *     reads where no region holds.
          */
         DrawnGround: {
-            shapes: components["schemas"]["Shapes"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "drawn";
+            drawing: components["schemas"]["Drawing"];
             grid: components["schemas"]["VelocityGrid"];
         };
         /** @enum {string} */
@@ -2478,6 +2513,10 @@ export interface components {
         };
         /** @enum {string} */
         EventKind: "user" | "step" | "answer" | "error" | "stopped";
+        FactorCurve: [
+            number,
+            components["schemas"]["Term"][]
+        ];
         /** @enum {string} */
         FigureName: "marginals" | "density_curves" | "dispersion_image" | "chains";
         /**
@@ -2592,7 +2631,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            layering: "fixed";
+            kind: "fixed";
             /**
              * Layers
              * @description Top down, the half-space last (its thickness none).
@@ -2659,7 +2698,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            layering: "free";
+            kind: "free";
             /**
              * Min Shear Velocity M Per S
              * @description m/s, every layer's least Vs. Left out: half the slowest pick.
@@ -2691,12 +2730,13 @@ export interface components {
          * FullWaveShots
          * @description Each acquisition's shot over `ground`, its waves SPECFEM2D's by the `settings` and damped by
          *     `quality_factor` (the shear one of every layer; None: elastic, and `settings` with no bulk
-         *     quality factor; algorithms.forward.waveform.fullwave.shots.synthesize_shots), at its time in
-         *     its record (`shot_times_s`, one an acquisition), the records the ground's `quantity`, from
-         *     `wavelet`'s force, `duration_s` (s) long at `sampling_frequency_hz` (Hz). The acquisitions
-         *     share their receivers, as a line's do; its source and each receiver stand at their places'
-         *     depths below the ground's surface (algorithms.grounds.surface.depth_below_surface: ValueError
-         *     for a place above it).
+         *     quality factor), at its time in its record (`shot_times_s`, one an acquisition), the records
+         *     the ground's `quantity`, from `wavelet`'s force, `duration_s` (s) long at
+         *     `sampling_frequency_hz` (Hz) (algorithms.forward.waveform.fullwave.shots.full_wave_shots). The
+         *     acquisitions share their receivers, as a line's do; its source and each receiver stand at
+         *     their places' depths below the ground's surface (ValueError for a place above it); a receiver
+         *     at the source's point is left out of its record. Its runs take the workers, tell the progress
+         *     and hear the stop its caller set (sigpipe.running.tasks.running).
          */
         FullWaveShots: {
             /**
@@ -2844,6 +2884,11 @@ export interface components {
              */
             measures: components["schemas"]["Measure"][];
             /**
+             * Stacks
+             * @default []
+             */
+            stacks: components["schemas"]["StackMeasures"][];
+            /**
              * No Report
              * @default false
              */
@@ -2920,7 +2965,7 @@ export interface components {
              * @default {
              *       "max_shear_velocity_drop_fraction": 0.2,
              *       "compressional_to_shear_ratio": 1.77,
-             *       "layering": "free",
+             *       "kind": "free",
              *       "max_layer_count": 8
              *     }
              */
@@ -2928,7 +2973,6 @@ export interface components {
             /**
              * @default {
              *       "iteration_count": 200000,
-             *       "burn_in_count": 50000,
              *       "chain_count": 5
              *     }
              */
@@ -2965,7 +3009,7 @@ export interface components {
         /**
          * InversionSilex
          * @description Each place's soil column, predicted from its rayleigh_0 curve by the Silex model in
-         *     `model_dir` (inversion_silex; keras, which it runs on, imported when it runs).
+         *     `model_folder` (inversion_silex; keras, which it runs on, imported when it runs).
          */
         InversionSilex: {
             /**
@@ -2974,11 +3018,11 @@ export interface components {
              */
             step: "InversionSilex";
             /**
-             * Model Dir
+             * Model Folder
              * Format: path
              * @description the Silex model's folder
              */
-            model_dir: string;
+            model_folder: string;
         };
         /**
          * Job
@@ -3040,15 +3084,9 @@ export interface components {
              * @enum {string}
              */
             kind: "klauder";
-            /**
-             * Start Frequency Hz
-             * @default 4
-             */
+            /** Start Frequency Hz */
             start_frequency_hz: number;
-            /**
-             * End Frequency Hz
-             * @default 80
-             */
+            /** End Frequency Hz */
             end_frequency_hz: number;
             /**
              * Sweep Duration S
@@ -3068,11 +3106,12 @@ export interface components {
         };
         /**
          * LassoPickRequest
-         * @description A curve picked of mode `mode` inside a polygon drawn on the image.
+         * @description A curve picked of mode `mode` inside the lasso drawn on the image, its vertices
+         *     (`lasso_vertices`: frequency in Hz, velocity in m/s, as sigpipe's pick_lasso takes them).
          */
         LassoPickRequest: {
-            /** Polygon */
-            polygon: [
+            /** Lasso Vertices */
+            lasso_vertices: [
                 number,
                 number
             ][];
@@ -3197,6 +3236,11 @@ export interface components {
          *     there.
          */
         LineGround: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "line";
             change: components["schemas"]["LateralChange"];
             left: components["schemas"]["VelocityModel"];
             right: components["schemas"]["VelocityModel"];
@@ -3209,8 +3253,8 @@ export interface components {
         /**
          * LineModel
          * @description A made line's model as the Visualization page draws it, from the line's own files (its
-         *     records' folder, as sigpipe's read_line_files and described_ground read it): its drawing
-         *     (`shapes`: its regions, each its material, a soil drawing's soils among them as the Computing
+         *     records' folder, as sigpipe's read_line_files and described_ground read it): its `drawing`
+         *     (its regions, each its material, a soil drawing's soils among them as the Computing
          *     page names them, its surface and its water table); each region's soil as sigpipe names it
          *     (`soil_names`: soil_name's, in the regions' order; None for a region of no soil) and their
          *     legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
@@ -3218,20 +3262,21 @@ export interface components {
          *     `shear_velocity_picture`, `compressional_velocity_picture` and `density_picture`, None where
          *     it holds no densities); its receivers' and shots' depths (m below the surface where each
          *     stands), in the order of their positions; and the record each shot made (`shot_records`, its
-         *     file's name, in the shots' order).
+         *     file's name, in the shots' order) and the receivers it left out (sigpipe's DrawnShot's
+         *     left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots' order.
          */
         LineModel: {
             /** Curves M */
-            curves_m: unknown[][];
+            curves_m: number[][][];
             /** Surface Curve M */
-            surface_curve_m: unknown[] | null;
+            surface_curve_m: number[][] | null;
             /** Water Table Curve M */
-            water_table_curve_m: unknown[] | null;
+            water_table_curve_m: number[][] | null;
             /** Receiver Positions M */
             receiver_positions_m: number[];
             /** Shot Positions M */
             shot_positions_m: number[];
-            shapes: components["schemas"]["Shapes"];
+            drawing: components["schemas"]["Drawing"];
             /** Soil Names */
             soil_names: (string | null)[];
             /** Soil Colors */
@@ -3247,6 +3292,8 @@ export interface components {
             shot_depths_m: number[];
             /** Shot Records */
             shot_records: string[];
+            /** Shot Left Out Receiver Indices */
+            shot_left_out_receiver_indices: number[][];
         };
         /**
          * LineNoise
@@ -3337,11 +3384,11 @@ export interface components {
             /** Windows */
             windows: components["schemas"]["SectionWindow"][];
             /** Informed Elevations M */
-            informed_elevations_m: unknown[];
+            informed_elevations_m: number[];
             /** Interface Fractions */
-            interface_fractions: unknown[];
+            interface_fractions: number[][];
             /** Shear Velocity Uncertainties */
-            shear_velocity_uncertainties: unknown[];
+            shear_velocity_uncertainties: number[][];
         };
         /**
          * LineWindow
@@ -3423,13 +3470,14 @@ export interface components {
         /**
          * Measure
          * @description One measurement against its limit: the value must stay above it (min) or below it (max);
-         *     without one, reported only. `unit`: its value's ("" for none: a count, a fraction, a ratio);
-         *     `of`: the object it describes (signal, spectrum, ...); `over`: what it covers ("52 of 96
-         *     traces, within 63.35 m of the shot").
+         *     without one, reported only. `kind`: what its value is (MeasureKind); `unit`: its value's (""
+         *     for none: a count, a fraction, a ratio); `of`: the object it describes (signal, spectrum,
+         *     ...); `over`: what it covers ("52 of 96 traces, within 63.35 m of the shot").
          */
         Measure: {
             /** Name */
             name: string;
+            kind: components["schemas"]["MeasureKind"];
             /** Value */
             value: number | null;
             /** Threshold */
@@ -3440,17 +3488,13 @@ export interface components {
             passed: boolean;
             /** Unit */
             unit: string;
-            /**
-             * Of
-             * @default
-             */
-            of: string;
-            /**
-             * Over
-             * @default
-             */
-            over: string;
+            /** Of */
+            of?: string | null;
+            /** Over */
+            over?: string | null;
         };
+        /** @enum {string} */
+        MeasureKind: "number" | "fraction" | "boolean" | "two_sided" | "whole_model";
         /**
          * MeasuringRequest
          * @description Run `folder` (<profile>/<run_id>, as the inversions' bodies name a run) measured again.
@@ -3482,8 +3526,9 @@ export interface components {
         /**
          * ModeCurve
          * @description Each column's curve of mode `mode` of `wave_type` waves, phase or group velocities as
-         *     `velocity_type` says, at `frequencies_hz` where the mode exists (mode_curve). ValueError for a
-         *     column where it exists at none of them.
+         *     `velocity_type` says, at `frequencies_hz` where the mode exists (mode_curve), as the curves
+         *     a picker gives and an inversion takes, at the column's position. ValueError for a column
+         *     where it exists at none of them.
          */
         ModeCurve: {
             /**
@@ -3495,7 +3540,7 @@ export interface components {
              * Frequencies Hz
              * @description Hz
              */
-            frequencies_hz: unknown[];
+            frequencies_hz: number[];
             wave_type: components["schemas"]["WaveType"];
             velocity_type: components["schemas"]["VelocityType"];
             /** Mode */
@@ -3509,7 +3554,7 @@ export interface components {
          */
         ModelFit: {
             /** Model */
-            model: string;
+            model: components["schemas"]["ModelName"] | "petro";
             /** Normalized Rms */
             normalized_rms: number | null;
             /** Missing Point Count */
@@ -3521,21 +3566,21 @@ export interface components {
         };
         /** @enum {string} */
         ModelName: "best" | "smooth_best" | "median" | "smooth_median" | "ensemble";
-        ModeledGround: components["schemas"]["AnyGround"] | components["schemas"]["DrawnGround"];
+        ModeledGround: components["schemas"]["VelocityModel"] | components["schemas"]["VelocitySection"] | components["schemas"]["VelocityGrid"] | components["schemas"]["LineGround"] | components["schemas"]["DrawnGround"];
         /**
          * ModelingRequest
-         * @description Drawing `drawing`'s line made: the drawing as the page holds it, its SPECFEM2D runs
-         *     `workers` at once (a core each).
+         * @description The line of drawing `name` (its folder's) made: the drawing and its line as the page holds
+         *     them, its SPECFEM2D runs `workers` at once (a core each).
          */
         ModelingRequest: {
-            shapes: components["schemas"]["Shapes"];
+            drawing: components["schemas"]["Drawing"];
             line: components["schemas"]["LineDescription"];
             /**
              * Shot
              * @default 0
              */
             shot: number;
-            drawing: components["schemas"]["FolderName"];
+            name: components["schemas"]["FolderName"];
             /**
              * Workers
              * @default 1
@@ -3632,25 +3677,13 @@ export interface components {
              * @enum {string}
              */
             kind: "ormsby";
-            /**
-             * Rise Start Frequency Hz
-             * @default 4
-             */
+            /** Rise Start Frequency Hz */
             rise_start_frequency_hz: number;
-            /**
-             * Rise End Frequency Hz
-             * @default 8
-             */
+            /** Rise End Frequency Hz */
             rise_end_frequency_hz: number;
-            /**
-             * Fall Start Frequency Hz
-             * @default 60
-             */
+            /** Fall Start Frequency Hz */
             fall_start_frequency_hz: number;
-            /**
-             * Fall End Frequency Hz
-             * @default 80
-             */
+            /** Fall End Frequency Hz */
             fall_end_frequency_hz: number;
             /**
              * Pulse Duration S
@@ -3745,6 +3778,11 @@ export interface components {
              */
             measures: components["schemas"]["Measure"][];
             /**
+             * Stacks
+             * @default []
+             */
+            stacks: components["schemas"]["StackMeasures"][];
+            /**
              * No Report
              * @default false
              */
@@ -3769,21 +3807,21 @@ export interface components {
         };
         /**
          * PetroGrid
-         * @description A petrophysical section on a grid: the soils (their names, soil_name; "" outside a
+         * @description A petrophysical section on a grid: the soils (their names, soil_name; NO_SOIL outside a
          *     column's model) and coordination numbers (NaN outside) by position and elevation, and each
          *     column's water table's elevation.
          */
         PetroGrid: {
             /** Positions M */
-            positions_m: unknown[];
+            positions_m: number[];
             /** Elevations M */
-            elevations_m: unknown[];
+            elevations_m: number[];
             /** Soil Names */
-            soil_names: unknown[];
+            soil_names: string[][];
             /** Coordination Numbers */
-            coordination_numbers: unknown[];
+            coordination_numbers: number[][];
             /** Water Table Elevations M */
-            water_table_elevations_m: unknown[];
+            water_table_elevations_m: number[];
         };
         /**
          * PetroGridPlot
@@ -3865,8 +3903,8 @@ export interface components {
         };
         /**
          * PickLasso
-         * @description The curve of `mode` picked on each image inside `polygon`, its (frequency, velocity)
-         *     vertices (pick_lasso); in a pipeline, each image's curve as its DispersionCurves.
+         * @description Each image's curve of `mode` picked inside `lasso_vertices`, its (frequency, velocity)
+         *     vertices (pick_lasso), as its DispersionCurves.
          */
         PickLasso: {
             /**
@@ -3875,10 +3913,10 @@ export interface components {
              */
             step: "PickLasso";
             /**
-             * Polygon
+             * Lasso Vertices
              * @description (Hz, m/s) vertices
              */
-            polygon: [
+            lasso_vertices: [
                 number,
                 number
             ][];
@@ -4036,7 +4074,7 @@ export interface components {
             wavelength_step_m: number;
             /**
              * Guide Points
-             * @description Points (frequency in Hz, velocity in m/s) the mode 0 corridor is centred on, instead of the lowest ridge, within their band: e.g. the neighbouring windows' median curve.
+             * @description Points (frequency in Hz, velocity in m/s) the mode 0 corridor is centerd on, instead of the lowest ridge, within their band: e.g. the neighbouring windows' median curve.
              */
             guide_points?: [
                 number,
@@ -4085,7 +4123,7 @@ export interface components {
          * @description Each object's figure, `<Kind>_<i>.png`, drawn by `figure` according to its kind.
          *     `normalize`: each frequency's row of an image from its least energy to its largest, each
          *     trace of a gather to its own largest; None, each kind's own (a gather's traces, an image as it
-         *     is).
+         *     is). A kind whose figure does not normalize (a curve, a model) is drawn as it is.
          */
         Plot: {
             /**
@@ -4131,11 +4169,11 @@ export interface components {
          */
         Preview: {
             /** Curves M */
-            curves_m: unknown[][];
+            curves_m: number[][][];
             /** Surface Curve M */
-            surface_curve_m: unknown[] | null;
+            surface_curve_m: number[][] | null;
             /** Water Table Curve M */
-            water_table_curve_m: unknown[] | null;
+            water_table_curve_m: number[][] | null;
             /** Receiver Positions M */
             receiver_positions_m: number[];
             /** Shot Positions M */
@@ -4237,15 +4275,15 @@ export interface components {
             /** Mode */
             mode: number;
             /** Positions M */
-            positions_m: unknown[];
+            positions_m: number[];
             /** Frequencies Hz */
-            frequencies_hz: unknown[];
+            frequencies_hz: number[];
             /** Phase Velocities By Frequency M Per S */
-            phase_velocities_by_frequency_m_per_s: unknown[];
+            phase_velocities_by_frequency_m_per_s: number[][];
             /** Wavelengths M */
-            wavelengths_m: unknown[];
+            wavelengths_m: number[];
             /** Phase Velocities By Wavelength M Per S */
-            phase_velocities_by_wavelength_m_per_s: unknown[];
+            phase_velocities_by_wavelength_m_per_s: number[][];
         };
         /** @enum {string} */
         RangeGap: "starts_late" | "ends_early" | "too_slow" | "too_fast";
@@ -4305,6 +4343,11 @@ export interface components {
              * @default []
              */
             measures: components["schemas"]["Measure"][];
+            /**
+             * Stacks
+             * @default []
+             */
+            stacks: components["schemas"]["StackMeasures"][];
             /**
              * No Report
              * @default false
@@ -4401,10 +4444,7 @@ export interface components {
              * @enum {string}
              */
             kind: "ricker";
-            /**
-             * Peak Frequency Hz
-             * @default 30
-             */
+            /** Peak Frequency Hz */
             peak_frequency_hz: number;
         };
         /**
@@ -4491,17 +4531,20 @@ export interface components {
         };
         /**
          * RockPhysicsGrid
-         * @description A rock-physics quantity along the line, in its SI unit (Pa, m/s): one column per inverted
-         *     window, at most VIEW_ELEVATION_COUNT elevations.
+         * @description A rock-physics `quantity` along the line, in its SI unit (Pa, m/s, as its name says): one
+         *     column per inverted window, on the elevations its maker chose.
          */
         RockPhysicsGrid: {
             /** Positions M */
-            positions_m: unknown[];
+            positions_m: number[];
             /** Elevations M */
-            elevations_m: unknown[];
+            elevations_m: number[];
             /** Values */
-            values: unknown[];
+            values: number[][];
+            quantity: components["schemas"]["RockPhysicsQuantity"];
         };
+        /** @enum {string} */
+        RockPhysicsQuantity: "shear_modulus_pa" | "shear_velocity_m_per_s";
         /**
          * RunCard
          * @description What the page says of a run above its stages, and draws the profile from.
@@ -4518,6 +4561,9 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+            ended: components["schemas"]["RunEnd"];
+            /** Error */
+            error: string | null;
             record_kind: components["schemas"]["RecordKind"] | null;
             /** Settings */
             settings: components["schemas"]["Setting"][];
@@ -4541,6 +4587,8 @@ export interface components {
                 number | null
             ] | null;
         };
+        /** @enum {string} */
+        RunEnd: "completed" | "stopped" | "failed";
         /**
          * RunEntry
          * @description A run in the selector.
@@ -4562,6 +4610,12 @@ export interface components {
              * @default false
              */
             to_convert: boolean;
+            /**
+             * Being Computed
+             * @default false
+             */
+            being_computed: boolean;
+            ended?: components["schemas"]["RunEnd"] | null;
         };
         /**
          * Sampling
@@ -4578,9 +4632,8 @@ export interface components {
             /**
              * Burn In Count
              * @description First iterations of each chain, discarded. Left out: a quarter of the iterations.
-             * @default 50000
              */
-            burn_in_count: number;
+            burn_in_count?: number | null;
             /**
              * Chain Count
              * @description Chains per window, compared to judge them.
@@ -4644,19 +4697,16 @@ export interface components {
             max_depth_m: number;
             /** Informed Depth M */
             informed_depth_m: number | null;
-            /**
-             * Interface Fractions
-             * @default []
-             */
-            interface_fractions: number[];
+            /** Interface Fractions */
+            interface_fractions?: number[] | null;
             shear_velocity_spread?: components["schemas"]["ShearVelocitySpread"] | null;
         };
         /**
          * Selection
          * @description A window's f-k segment selection: each segment's f-k ratio and whether it was kept, in the
-         *     order the window met them (record after record), the threshold they were kept by, whether a
-         *     kept segment of a positive ratio was space-flipped (so that all run one way), and what that
-         *     made of them.
+         *     order the window met them (record after record), the threshold they were kept by, and whether
+         *     a kept segment of a positive ratio was space-flipped (so that all run one way); what that
+         *     made of them derives (its counts and kept fraction).
          */
         Selection: {
             /** Threshold */
@@ -4667,20 +4717,13 @@ export interface components {
             ratios: number[];
             /** Kept */
             kept: boolean[];
-            /** Segment Count */
-            segment_count: number;
-            /** Kept Count */
-            kept_count: number;
-            /** Flipped Count */
-            flipped_count: number;
-            /** Kept Fraction */
-            kept_fraction: number;
         };
         /**
          * SelectionFK
-         * @description The streams whose f-k energy runs one way enough (selection_fk). In a pipeline, ValueError
-         *     when it keeps none; in a folder, its selection is written there, each stream's ratio and
-         *     whether it was kept, with its figure.
+         * @description The streams whose f-k energy runs one way enough, every segment judged (selection_fk). In
+         *     a pipeline, ValueError when it keeps none; in a folder, its selection is saved there as Save
+         *     and Plot save an object (`Selection_0000.json`, `Selection_0000.png`): each segment's ratio
+         *     and whether it was kept.
          */
         SelectionFK: {
             /**
@@ -4792,37 +4835,6 @@ export interface components {
             origin: components["schemas"]["SetBy"] | null;
         };
         /**
-         * Shapes
-         * @description A drawn section: over `span_m` (m along the line, its start and end) and `depth_m` deep,
-         *     on a grid of `cell_m` (m across and down); its `regions`, the first on top, over its
-         *     `background` (a grid's or a section's file, its path relative to the drawing's folder; None:
-         *     none); its `surface` (None: the section's top), a cell above its bottom at least, and its
-         *     `water_table` (None: none).
-         */
-        Shapes: {
-            /** Span M */
-            span_m: [
-                number,
-                number
-            ];
-            /** Depth M */
-            depth_m: number;
-            /** Cell M */
-            cell_m: [
-                number,
-                number
-            ];
-            /** Background */
-            background?: (components["schemas"]["GridFile"] | components["schemas"]["SectionFile"]) | null;
-            /**
-             * Regions
-             * @default []
-             */
-            regions: components["schemas"]["AnyRegion"][];
-            surface?: components["schemas"]["SectionCurve"] | null;
-            water_table?: components["schemas"]["WaterTable"] | null;
-        };
-        /**
          * ShearVelocityPicture
          * @description The grid's shear velocities (m/s) pictured.
          */
@@ -4850,23 +4862,20 @@ export interface components {
          */
         ShearVelocityProfile: {
             /** Top Depths M */
-            top_depths_m: unknown[];
+            top_depths_m: number[];
             /** Shear Velocities M Per S */
-            shear_velocities_m_per_s: unknown[];
+            shear_velocities_m_per_s: number[];
             /** Spread Depths M */
-            spread_depths_m: unknown[];
+            spread_depths_m: number[];
             /** Spread Low Shear Velocities M Per S */
-            spread_low_shear_velocities_m_per_s: unknown[];
+            spread_low_shear_velocities_m_per_s: number[];
             /** Spread High Shear Velocities M Per S */
-            spread_high_shear_velocities_m_per_s: unknown[];
+            spread_high_shear_velocities_m_per_s: number[];
             /** Relative Uncertainties */
-            relative_uncertainties: unknown[];
+            relative_uncertainties: number[];
             model: components["schemas"]["ModelName"];
-            /**
-             * Interface Fractions
-             * @default []
-             */
-            interface_fractions: number[];
+            /** Interface Fractions */
+            interface_fractions: number[] | null;
             /**
              * Interface Depth Step M
              * @default 0.5
@@ -4886,13 +4895,13 @@ export interface components {
          */
         ShearVelocitySpread: {
             /** Depths M */
-            depths_m: unknown[];
+            depths_m: number[];
             /** Low Shear Velocities M Per S */
-            low_shear_velocities_m_per_s: unknown[];
+            low_shear_velocities_m_per_s: number[];
             /** Median Shear Velocities M Per S */
-            median_shear_velocities_m_per_s: unknown[];
+            median_shear_velocities_m_per_s: number[];
             /** High Shear Velocities M Per S */
-            high_shear_velocities_m_per_s: unknown[];
+            high_shear_velocities_m_per_s: number[];
         };
         /**
          * Shift
@@ -4953,7 +4962,7 @@ export interface components {
             /** Absorbing Bottom M */
             absorbing_bottom_m: number;
             /** Half Space Top M */
-            half_space_top_m: unknown[];
+            half_space_top_m: number[][];
         };
         /**
          * ShotSource
@@ -5039,10 +5048,7 @@ export interface components {
              * @enum {string}
              */
             kind: "sinusoid";
-            /**
-             * Frequency Hz
-             * @default 30
-             */
+            /** Frequency Hz */
             frequency_hz: number;
             /**
              * Cycle Count
@@ -5145,10 +5151,10 @@ export interface components {
         /**
          * SoilType
          * @description A soil's type: Carsel and Parrish's (1988) classes and a clean sand, each one's
-         *     properties in SOILS; NONE, no soil (a cell outside a column).
+         *     properties in SOILS.
          * @enum {string}
          */
-        SoilType: "" | "clay" | "silt" | "clayloam" | "loam" | "loamysand" | "cleansand" | "sand" | "sandyclay" | "sandyclayloam" | "sandyloam";
+        SoilType: "clay" | "silt" | "clayloam" | "loam" | "loamysand" | "cleansand" | "sand" | "sandyclay" | "sandyclayloam" | "sandyloam";
         /** @enum {string} */
         SourceType: "vertical" | "horizontal" | "explosion";
         /**
@@ -5284,6 +5290,17 @@ export interface components {
             step: "StackLinear";
         };
         /**
+         * StackMeasures
+         * @description A window's stack of correlations as sigpipe measured it (passive and passive-active: a
+         *     stack each geometry, its report beside it): the `virtual_source` they are taken on (None: a
+         *     report from before it was said) and its measures against their limits.
+         */
+        StackMeasures: {
+            virtual_source: components["schemas"]["Coordinate"] | null;
+            /** Measures */
+            measures: components["schemas"]["Measure"][];
+        };
+        /**
          * StackPhaseWeighted
          * @description The streams stacked into one, each sample weighted by how well its phase agrees across
          *     them (stack_phase_weighted).
@@ -5367,11 +5384,11 @@ export interface components {
          */
         TraceSpectra: {
             /** Positions M */
-            positions_m: unknown[];
+            positions_m: number[];
             /** Frequencies Hz */
-            frequencies_hz: unknown[];
+            frequencies_hz: number[];
             /** Amplitudes */
-            amplitudes: unknown[];
+            amplitudes: number[][];
             /** Min Frequency Hz */
             min_frequency_hz?: number | null;
             /** Max Frequency Hz */
@@ -5418,8 +5435,7 @@ export interface components {
          *     nearer end. A factor is exp(A·Σ w·sin(2πx/λ + φ)), its curve's terms' weights summing to 1:
          *     within e^±A of 1, and its logarithm changing by A·2π/λ a metre at most. `thickness_curves`
          *     holds a curve for each layer above the half-space, `velocity_curves` one for each layer, the
-         *     half-space last. `strength` is how strongly the deeper layers' bounds were widened (0 to 1);
-         *     `trend` the logarithm of how many times the deeper layers' thickness changes from the span's
+         *     half-space last. `trend` the logarithm of how many times the deeper layers' thickness changes from the span's
          *     start to its end, log-linearly, half of it either side of its middle (negative: they thin; 0:
          *     none).
          */
@@ -5430,14 +5446,9 @@ export interface components {
                 number
             ];
             /** Thickness Curves */
-            thickness_curves: components["schemas"]["Curve"][];
+            thickness_curves: components["schemas"]["FactorCurve"][];
             /** Velocity Curves */
-            velocity_curves: components["schemas"]["Curve"][];
-            /**
-             * Strength
-             * @default 0
-             */
-            strength: number;
+            velocity_curves: components["schemas"]["FactorCurve"][];
             /**
              * Trend
              * @default 0
@@ -5451,22 +5462,27 @@ export interface components {
          *     and floor elevations (the floor where its model ends).
          */
         VelocityGrid: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "grid";
             /** Positions M */
-            positions_m: unknown[];
+            positions_m: number[];
             /** Elevations M */
-            elevations_m: unknown[];
+            elevations_m: number[];
             /** Shear Velocities M Per S */
-            shear_velocities_m_per_s: unknown[];
+            shear_velocities_m_per_s: number[][];
             /** Ground Elevations M */
-            ground_elevations_m: unknown[];
+            ground_elevations_m: number[];
             /** Floor Elevations M */
-            floor_elevations_m: unknown[];
+            floor_elevations_m: number[];
             /** Shear Velocity Stds M Per S */
-            shear_velocity_stds_m_per_s?: unknown[] | null;
+            shear_velocity_stds_m_per_s?: number[][] | null;
             /** Compressional Velocities M Per S */
-            compressional_velocities_m_per_s?: unknown[] | null;
+            compressional_velocities_m_per_s?: number[][] | null;
             /** Densities Kg Per M3 */
-            densities_kg_per_m3?: unknown[] | null;
+            densities_kg_per_m3?: number[][] | null;
         };
         /**
          * VelocityModel
@@ -5474,20 +5490,25 @@ export interface components {
          *     first: each one's thickness (m), shear and compressional velocities (m/s) and, when known,
          *     its density (kg/m³) and its shear velocity's spread (m/s); None when not known, never made
          *     up (a dispersion curve tells the densities' ratios at most). Its last layer is the half-space:
-         *     its thickness is how deep it is drawn, 0 when it is not (as GPDC writes it); every other
+         *     its thickness is how deep it is drawn, 0 when it is not; every other
          *     layer's is above 0.
          */
         VelocityModel: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "column";
             /** Thicknesses M */
-            thicknesses_m: unknown[];
+            thicknesses_m: number[];
             /** Shear Velocities M Per S */
-            shear_velocities_m_per_s: unknown[];
+            shear_velocities_m_per_s: number[];
             /** Compressional Velocities M Per S */
-            compressional_velocities_m_per_s: unknown[];
+            compressional_velocities_m_per_s: number[];
             /** Densities Kg Per M3 */
-            densities_kg_per_m3?: unknown[] | null;
+            densities_kg_per_m3?: number[] | null;
             /** Shear Velocity Stds M Per S */
-            shear_velocity_stds_m_per_s?: unknown[] | null;
+            shear_velocity_stds_m_per_s?: number[] | null;
             position: components["schemas"]["Coordinate"];
         };
         /**
@@ -5496,6 +5517,11 @@ export interface components {
          *     once.
          */
         VelocitySection: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "section";
             /** Models */
             models: components["schemas"]["VelocityModel"][];
         };
@@ -5524,11 +5550,11 @@ export interface components {
          */
         WavefieldAxes: {
             /** Positions M */
-            positions_m: unknown[];
+            positions_m: number[];
             /** Elevations M */
-            elevations_m: unknown[];
+            elevations_m: number[];
             /** Times S */
-            times_s: unknown[];
+            times_s: number[];
             /** Frame Count */
             frame_count: number;
         };
@@ -5543,9 +5569,9 @@ export interface components {
             /** Time S */
             time_s: number;
             /** Vertical Amplitudes */
-            vertical_amplitudes: unknown[];
+            vertical_amplitudes: (number | null)[][];
             /** Horizontal Amplitudes */
-            horizontal_amplitudes: unknown[];
+            horizontal_amplitudes: (number | null)[][];
         };
         /**
          * WavefieldRequest
@@ -5566,13 +5592,13 @@ export interface components {
          */
         WaveletPlot: {
             /** Times S */
-            times_s: unknown[];
+            times_s: number[];
             /** Samples */
-            samples: unknown[];
+            samples: number[];
             /** Frequencies Hz */
-            frequencies_hz: unknown[];
+            frequencies_hz: number[];
             /** Amplitudes */
-            amplitudes: unknown[];
+            amplitudes: number[];
             /** Min Frequency Hz */
             min_frequency_hz: number;
             /** Max Frequency Hz */
@@ -5594,10 +5620,18 @@ export interface components {
         /**
          * WhiteNoise
          * @description White noise `snr_db` (dB) under each record's level, from `min_frequency_hz` to
-         *     `max_frequency_hz` (Hz; both or neither, neither: all of it)
-         *     (algorithms.forward.waveform.noises.add_white_noise).
+         *     `max_frequency_hz` (Hz; both or neither, neither: all of it), record i drawn from
+         *     generator(seed, *key, i) at `levels[i]` (None: its median trace's RMS)
+         *     (algorithms.forward.waveform.noises.white_noise).
          */
         WhiteNoise: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            step: "WhiteNoise";
+            /** Snr Db */
+            snr_db: number;
             /** Seed */
             seed: number;
             /**
@@ -5609,13 +5643,6 @@ export interface components {
             key: number[];
             /** Levels */
             levels?: number[] | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            step: "WhiteNoise";
-            /** Snr Db */
-            snr_db: number;
             /** Min Frequency Hz */
             min_frequency_hz?: number | null;
             /** Max Frequency Hz */
@@ -5850,7 +5877,6 @@ export type SchemaAcquisition = components['schemas']['Acquisition'];
 export type SchemaAgentSettings = components['schemas']['AgentSettings'];
 export type SchemaAgentSettingsRequest = components['schemas']['AgentSettingsRequest'];
 export type SchemaAgentStatus = components['schemas']['AgentStatus'];
-export type SchemaAnyGround = components['schemas']['AnyGround'];
 export type SchemaAnyRegion = components['schemas']['AnyRegion'];
 export type SchemaAnyWavelet = components['schemas']['AnyWavelet'];
 export type SchemaApodizeHanning = components['schemas']['ApodizeHanning'];
@@ -5880,7 +5906,6 @@ export type SchemaConvergence = components['schemas']['Convergence'];
 export type SchemaCoordinate = components['schemas']['Coordinate'];
 export type SchemaCorrelateActiveShot = components['schemas']['CorrelateActiveShot'];
 export type SchemaCorrelateCross = components['schemas']['CorrelateCross'];
-export type SchemaCurve = components['schemas']['Curve'];
 export type SchemaDensityPicture = components['schemas']['DensityPicture'];
 export type SchemaDetrendConstant = components['schemas']['DetrendConstant'];
 export type SchemaDetrendLinear = components['schemas']['DetrendLinear'];
@@ -5889,6 +5914,7 @@ export type SchemaDispersionFtan = components['schemas']['DispersionFTAN'];
 export type SchemaDispersionImage = components['schemas']['DispersionImage'];
 export type SchemaDispersionPhaseShift = components['schemas']['DispersionPhaseShift'];
 export type SchemaDrawing = components['schemas']['Drawing'];
+export type SchemaDrawingAndLine = components['schemas']['DrawingAndLine'];
 export type SchemaDrawingFile = components['schemas']['DrawingFile'];
 export type SchemaDrawingsAndStarts = components['schemas']['DrawingsAndStarts'];
 export type SchemaDrawnGround = components['schemas']['DrawnGround'];
@@ -5897,6 +5923,7 @@ export type SchemaElastic = components['schemas']['Elastic'];
 export type SchemaElasticColumn = components['schemas']['ElasticColumn'];
 export type SchemaEllipse = components['schemas']['Ellipse'];
 export type SchemaEventKind = components['schemas']['EventKind'];
+export type SchemaFactorCurve = components['schemas']['FactorCurve'];
 export type SchemaFigureName = components['schemas']['FigureName'];
 export type SchemaFileWavelet = components['schemas']['FileWavelet'];
 export type SchemaFilterIir = components['schemas']['FilterIIR'];
@@ -5937,6 +5964,7 @@ export type SchemaMarginal = components['schemas']['Marginal'];
 export type SchemaMark = components['schemas']['Mark'];
 export type SchemaMaterial = components['schemas']['Material'];
 export type SchemaMeasure = components['schemas']['Measure'];
+export type SchemaMeasureKind = components['schemas']['MeasureKind'];
 export type SchemaMeasuringRequest = components['schemas']['MeasuringRequest'];
 export type SchemaMessageRequest = components['schemas']['MessageRequest'];
 export type SchemaMethod = components['schemas']['Method'];
@@ -5994,7 +6022,9 @@ export type SchemaRectangle = components['schemas']['Rectangle'];
 export type SchemaRicker = components['schemas']['Ricker'];
 export type SchemaRockPhysics = components['schemas']['RockPhysics'];
 export type SchemaRockPhysicsGrid = components['schemas']['RockPhysicsGrid'];
+export type SchemaRockPhysicsQuantity = components['schemas']['RockPhysicsQuantity'];
 export type SchemaRunCard = components['schemas']['RunCard'];
+export type SchemaRunEnd = components['schemas']['RunEnd'];
 export type SchemaRunEntry = components['schemas']['RunEntry'];
 export type SchemaSampling = components['schemas']['Sampling'];
 export type SchemaSave = components['schemas']['Save'];
@@ -6008,7 +6038,6 @@ export type SchemaSessionEvents = components['schemas']['SessionEvents'];
 export type SchemaSessionInfo = components['schemas']['SessionInfo'];
 export type SchemaSetBy = components['schemas']['SetBy'];
 export type SchemaSetting = components['schemas']['Setting'];
-export type SchemaShapes = components['schemas']['Shapes'];
 export type SchemaShearVelocityPicture = components['schemas']['ShearVelocityPicture'];
 export type SchemaShearVelocityProfile = components['schemas']['ShearVelocityProfile'];
 export type SchemaShearVelocitySpread = components['schemas']['ShearVelocitySpread'];
@@ -6033,6 +6062,7 @@ export type SchemaStackImagesLinear = components['schemas']['StackImagesLinear']
 export type SchemaStackImagesRidgeEntropy = components['schemas']['StackImagesRidgeEntropy'];
 export type SchemaStackImagesRoot = components['schemas']['StackImagesRoot'];
 export type SchemaStackLinear = components['schemas']['StackLinear'];
+export type SchemaStackMeasures = components['schemas']['StackMeasures'];
 export type SchemaStackPhaseWeighted = components['schemas']['StackPhaseWeighted'];
 export type SchemaStackRoot = components['schemas']['StackRoot'];
 export type SchemaStageCount = components['schemas']['StageCount'];
@@ -7469,7 +7499,9 @@ export interface operations {
     };
     get_window_spectra_visualization__run__dispersion__xmid_m__spectra_get: {
         parameters: {
-            query?: never;
+            query?: {
+                stack?: number;
+            };
             header?: never;
             path: {
                 run: string;
@@ -7767,7 +7799,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Drawing"];
+                    "application/json": components["schemas"]["DrawingAndLine"];
                 };
             };
             /** @description Validation Error */
@@ -7798,7 +7830,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Drawing"];
+                    "application/json": components["schemas"]["DrawingAndLine"];
                 };
             };
             /** @description Validation Error */
@@ -7823,7 +7855,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Drawing"];
+                "application/json": components["schemas"]["DrawingAndLine"];
             };
         };
         responses: {
@@ -7858,7 +7890,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Drawing"];
+                "application/json": components["schemas"]["DrawingAndLine"];
             };
         };
         responses: {
@@ -7893,7 +7925,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Drawing"];
+                "application/json": components["schemas"]["DrawingAndLine"];
             };
         };
         responses: {
@@ -7928,7 +7960,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Drawing"];
+                "application/json": components["schemas"]["DrawingAndLine"];
             };
         };
         responses: {

@@ -76,7 +76,7 @@ from sigpipe.objects.forward.wavelet import (
     Ricker,
     Sinusoid,
 )
-from sigpipe.objects.grounds.drawing import DrawnGround, Layer, Shapes
+from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, Layer
 from sigpipe.objects.grounds.ground import GridFile
 from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
 from sigpipe.objects.grounds.velocity_model import Elastic
@@ -195,8 +195,8 @@ def test_the_modeling_folder_lists_its_drawings_and_what_they_begin_from(
 ) -> None:
     assert client.get("/modeling/drawings").json() == {"drawings": [], "starts": ["layers.yaml"]}
     blank, layers = _new("blank", None), _new("layered")
-    assert [region["name"] for region in blank["shapes"]["regions"]] == ["ground"]
-    names = [region["name"] for region in layers["shapes"]["regions"]]
+    assert [region["name"] for region in blank["drawing"]["regions"]] == ["ground"]
+    names = [region["name"] for region in layers["drawing"]["regions"]]
     assert names == ["layer 1", "layer 2", "half-space"]
     assert layers["line"]["receivers"]["count"] == 12 and layers["shot"] == 0
     assert layers["line"]["ground"] == {"kind": "drawing", "path": DRAWING_FILE}
@@ -263,7 +263,7 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
     grid = {"kind": "grid", "path": outside("ground.hdf5")}
     wavelet = {"kind": "file", "path": outside("pulse.txt")}
     for edited, path in (
-        (drawing | {"shapes": drawing["shapes"] | {"background": grid}}, grid["path"]),
+        (drawing | {"drawing": drawing["drawing"] | {"background": grid}}, grid["path"]),
         (drawing | {"line": drawing["line"] | {"ground": grid}}, grid["path"]),
         (drawing | {"line": drawing["line"] | {"source": {"wavelet": wavelet}}}, wavelet["path"]),
     ):
@@ -271,7 +271,7 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
             reply = client.post(f"/modeling/drawings/a/{route}", json=edited)
             assert reply.status_code == 422, (route, edited)
             assert reply.json()["detail"] == f"{path}: {OUTSIDE}"
-        reply = client.post("/jobs/modeling", json={"drawing": "a"} | edited)
+        reply = client.post("/jobs/modeling", json={"name": "a"} | edited)
         assert reply.status_code == 422 and reply.json()["detail"] == f"{path}: {OUTSIDE}"
     reply = client.post("/modeling/drawings/a/wavelet", json={"wavelet": wavelet})
     assert reply.status_code == 422 and reply.json()["detail"] == f"{wavelet['path']}: {OUTSIDE}"
@@ -281,7 +281,7 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
     shutil.copy(tmp_path / "pulse.txt", modeling_folder)
     shutil.copy(tmp_path / "ground.hdf5", modeling_folder)
     over = _new("b", "ground.hdf5")
-    assert over["shapes"]["background"] == {"kind": "grid", "path": "../ground.hdf5"}
+    assert over["drawing"]["background"] == {"kind": "grid", "path": "../ground.hdf5"}
     assert client.post("/modeling/drawings/b/preview", json=over).status_code == 200
     up = {"kind": "file", "path": "../pulse.txt"}
     assert client.post("/modeling/drawings/b/wavelet", json={"wavelet": up}).status_code == 200
@@ -314,22 +314,22 @@ def test_preview_samples_the_curves_and_gives_the_picture_of_the_grid(
     modeling_folder: Path,
 ) -> None:
     drawing = _new("a")
-    drawing["shapes"]["regions"].insert(0, CAVITY)
+    drawing["drawing"]["regions"].insert(0, CAVITY)
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 200, reply.text
     preview = reply.json()
-    shapes = Shapes.model_validate(drawing["shapes"])
+    drawn = Drawing.model_validate(drawing["drawing"])
     ring = np.array(preview["curves_m"][0])
     np.testing.assert_allclose(np.hypot(*(ring - (5.0, 1.5)).T), 1.0)
     assert len(preview["curves_m"]) == 4
-    assert preview["curves_m"][1][0] == [shapes.span_m[0], 2.0]
+    assert preview["curves_m"][1][0] == [drawn.span_m[0], 2.0]
     assert preview["receiver_positions_m"] == [float(i) for i in range(12)]
     assert preview["shot_positions_m"] == list(shot_positions_m(LINE)) and preview["empty"] is None
-    cells = painted(shapes, background_cells(shapes, modeling_folder / "a"))
+    cells = painted(drawn, background_cells(drawn, modeling_folder / "a"))
     grid = preview["grid"]
-    assert grid == drawn_grid_picture(shapes, cells).model_dump(mode="json")
-    positions_m, elevations_m = axes(shapes)
-    across_m, down_m = shapes.cell_m
+    assert grid == drawn_grid_picture(drawn, cells).model_dump(mode="json")
+    positions_m, elevations_m = axes(drawn)
+    across_m, down_m = drawn.cell_m
     assert (grid["start_m"], grid["end_m"]) == (
         positions_m[0] - across_m / 2,
         positions_m[-1] + across_m / 2,
@@ -338,13 +338,13 @@ def test_preview_samples_the_curves_and_gives_the_picture_of_the_grid(
     assert (grid["min_shear_velocity_m_per_s"], grid["max_shear_velocity_m_per_s"]) == (100, 450)
 
     assert preview["surface_curve_m"] is None and preview["water_table_curve_m"] is None
-    drawing["shapes"]["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]]}
+    drawing["drawing"]["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]]}
     preview = client.post("/modeling/drawings/a/preview", json=drawing).json()
-    assert preview["surface_curve_m"][0] == [shapes.span_m[0], 1.0]
+    assert preview["surface_curve_m"][0] == [drawn.span_m[0], 1.0]
     assert preview["surface_curve_m"][-1][1] == 0.5
 
-    del drawing["shapes"]["surface"]
-    drawing["shapes"]["regions"] = [CAVITY]
+    del drawing["drawing"]["surface"]
+    drawing["drawing"]["regions"] = [CAVITY]
     preview = client.post("/modeling/drawings/a/preview", json=drawing).json()
     assert preview["empty"].endswith("a layer down to the section's bottom fills them")
     grid = preview["grid"]
@@ -353,34 +353,36 @@ def test_preview_samples_the_curves_and_gives_the_picture_of_the_grid(
 
 def test_a_water_table_is_drawn_over_soils_only() -> None:
     drawing = _new("a")
-    drawing["shapes"]["water_table"] = {"points_m": [[0.0, 2.5]], "smooth": True}
+    drawing["drawing"]["water_table"] = {"points_m": [[0.0, 2.5]], "smooth": True}
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 422 and "the soils' only" in reply.text
 
-    drawing["shapes"]["regions"][0]["material"] = SAND
+    drawing["drawing"]["regions"][0]["material"] = SAND
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 200, reply.text
     curve = np.array(reply.json()["water_table_curve_m"])
-    assert curve[0].tolist() == [drawing["shapes"]["span_m"][0], 2.5] and (curve[:, 1] == 2.5).all()
+    assert (
+        curve[0].tolist() == [drawing["drawing"]["span_m"][0], 2.5] and (curve[:, 1] == 2.5).all()
+    )
 
 
 def test_a_refused_surface_or_water_table_says_why(modeling_folder: Path) -> None:
     drawing = _new("a")
-    shapes = drawing["shapes"]
-    shapes["surface"] = {"points_m": [[0.0, shapes["depth_m"]]], "smooth": False}
+    drawn = drawing["drawing"]
+    drawn["surface"] = {"points_m": [[0.0, drawn["depth_m"]]], "smooth": False}
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     (error,) = reply.json()["detail"]
-    assert reply.status_code == 422 and error["loc"] == ["body", "shapes"]
+    assert reply.status_code == 422 and error["loc"] == ["body", "drawing"]
     assert "The surface must lie a cell above the section's bottom" in error["msg"]
 
-    shapes["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]], "smooth": False}
-    shapes["regions"][0]["material"] = SAND
+    drawn["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]], "smooth": False}
+    drawn["regions"][0]["material"] = SAND
     before = (modeling_folder / "a" / DRAWING_FILE).read_bytes()
     for table, said in (
         ([[0.0, 3.0], [4.0, 6.0]], "A water table slopes 1 in 4 at most"),
         ([[0.0, 0.8], [11.0, 0.9]], "The water table must lie under the surface"),
     ):
-        shapes["water_table"] = {"points_m": table, "smooth": False}
+        drawn["water_table"] = {"points_m": table, "smooth": False}
         for route in ("preview", "save"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
             assert reply.status_code == 422 and said in reply.json()["detail"], (route, table)
@@ -391,30 +393,30 @@ def test_a_refused_surface_or_water_table_says_why(modeling_folder: Path) -> Non
 
 def test_a_surface_and_a_water_table_are_saved_and_opened_again(modeling_folder: Path) -> None:
     drawing = _new("a")
-    shapes = drawing["shapes"]
-    shapes["regions"][0]["material"] = SAND
-    shapes["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]], "smooth": False}
-    shapes["water_table"] = {"points_m": [[0.0, 2.5], [11.0, 3.0]], "smooth": True}
+    drawn = drawing["drawing"]
+    drawn["regions"][0]["material"] = SAND
+    drawn["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]], "smooth": False}
+    drawn["water_table"] = {"points_m": [[0.0, 2.5], [11.0, 3.0]], "smooth": True}
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
     opened = client.get("/modeling/drawings/a").json()
-    assert opened["shapes"]["surface"] == shapes["surface"]
-    assert opened["shapes"]["water_table"] == shapes["water_table"]
+    assert opened["drawing"]["surface"] == drawn["surface"]
+    assert opened["drawing"]["water_table"] == drawn["water_table"]
     # The saved line's ground is the drawing, its cells standing on the surface: each column's
     # ground is its elevation.
     ground = described_ground(read_description(modeling_folder / "a" / DESCRIPTION_FILE))
-    assert isinstance(ground, DrawnGround) and ground.shapes == Shapes.model_validate(shapes)
+    assert isinstance(ground, DrawnGround) and ground.drawing == Drawing.model_validate(drawn)
     depths_m = np.interp(ground.grid.positions_m, [0.0, 11.0], [1.0, 0.5])
     np.testing.assert_allclose(ground.grid.ground_elevations_m, -depths_m)
 
 
 def test_a_refused_drawing_says_where() -> None:
     drawing = _new("a")
-    drawing["shapes"]["regions"][1]["material"]["compressional_velocity_m_per_s"] = 300.0
+    drawing["drawing"]["regions"][1]["material"]["compressional_velocity_m_per_s"] = 300.0
     drawing["line"]["receivers"]["count"] = 1
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 422
     errors = {tuple(error["loc"]): error["msg"] for error in reply.json()["detail"]}
-    at = ("body", "shapes", "regions", 1, "layer", "material", "elastic")
+    at = ("body", "drawing", "regions", 1, "layer", "material", "elastic")
     assert "compressional_velocity_m_per_s must be above shear_velocity_m_per_s" in errors[at]
     assert "greater than or equal to 2" in errors["body", "line", "receivers", "count"]
     drawing = _new("b") | {"shot": 3}
@@ -441,7 +443,7 @@ def test_a_request_with_an_unknown_field_is_refused_at_its_place(modeling_folder
         ("POST", "/modeling/drawings/a/checks"): drawing,
         ("POST", "/modeling/drawings/a/domain"): drawing,
         ("POST", "/modeling/drawings/a/save"): drawing,
-        ("POST", "/jobs/modeling"): {"drawing": "a"} | drawing | {"workers": 1},
+        ("POST", "/jobs/modeling"): {"name": "a"} | drawing | {"workers": 1},
         ("POST", "/modeling/drawings/a/wavelet"): wavelet,
     }
     started = [job["id"] for job in client.get("/jobs").json()]
@@ -500,13 +502,26 @@ def test_the_soil_types_are_sent_with_sigpipes_names_and_their_properties() -> N
     assert [one["type"] for one in reply.json()][:2] == ["clay", "silt"] and len(reply.json()) == 10
 
 
-def test_each_kind_of_wavelet_is_sent_as_sigpipe_begins_it() -> None:
-    # The Source panel's kinds, each as it begins when chosen: sigpipe's defaults (a file's is
-    # the file given, so none is sent).
+def test_each_kind_of_wavelet_is_sent_as_pac_begins_it_its_band_given() -> None:
+    # The Source panel's kinds, each as it begins when chosen (a file's is the file given, so none
+    # is sent): sigpipe requires a wavelet's band, and PAC gives the one sigpipe's defaults were;
+    # its durations and cycles are sigpipe's.
     reply = client.get("/modeling/wavelets")
     assert reply.status_code == 200
     assert reply.json() == [
-        kind().model_dump() for kind in (BandWavelet, Ricker, Sinusoid, Ormsby, Klauder)
+        one.model_dump()
+        for one in (
+            BandWavelet(min_frequency_hz=4.0, max_frequency_hz=80.0),
+            Ricker(peak_frequency_hz=30.0),
+            Sinusoid(frequency_hz=30.0),
+            Ormsby(
+                rise_start_frequency_hz=4.0,
+                rise_end_frequency_hz=8.0,
+                fall_start_frequency_hz=60.0,
+                fall_end_frequency_hz=80.0,
+            ),
+            Klauder(start_frequency_hz=4.0, end_frequency_hz=80.0),
+        )
     ]
 
 
@@ -622,7 +637,7 @@ def test_the_chosen_shots_domain_lies_around_the_line() -> None:
     assert middle_m == pytest.approx(shot_positions_m(line)[1])
     # Its half-space's top level at the layer's base, across the outline.
     top_m = np.array(domain["half_space_top_m"])
-    np.testing.assert_allclose(top_m[:, 1], -drawing["shapes"]["depth_m"])
+    np.testing.assert_allclose(top_m[:, 1], -drawing["drawing"]["depth_m"])
     assert (top_m[0, 0], top_m[-1, 0]) == pytest.approx((domain["left_m"], domain["right_m"]))
 
     # Under Stacey's condition the outline's edges absorb: its inner edges are the outline.
@@ -632,7 +647,7 @@ def test_the_chosen_shots_domain_lies_around_the_line() -> None:
         stacey[f"{side}_m"] for side in ("left", "right", "bottom")
     ]
     # A ground that changes along the line is not spun round its shot: refused, said why.
-    drawing["shapes"]["regions"].insert(0, CAVITY)
+    drawing["drawing"]["regions"].insert(0, CAVITY)
     drawing["line"]["specfem2d"] |= {"geometry": "axisymmetric", "absorbing_boundary": "c-pml"}
     reply = client.post("/modeling/drawings/a/domain", json=drawing)
     assert reply.status_code == 422 and "the same all along" in reply.json()["detail"]
@@ -640,18 +655,18 @@ def test_the_chosen_shots_domain_lies_around_the_line() -> None:
 
 def test_save_then_open_again(modeling_folder: Path) -> None:
     drawing = _new("a")
-    drawing["shapes"]["regions"].insert(0, CAVITY | {"kind": "ellipse", "radii_m": [1.0, 0.5]})
-    del drawing["shapes"]["regions"][0]["radius_m"]
+    drawing["drawing"]["regions"].insert(0, CAVITY | {"kind": "ellipse", "radii_m": [1.0, 0.5]})
+    del drawing["drawing"]["regions"][0]["radius_m"]
     drawing["line"]["record"]["duration_s"] = 0.75
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
     opened = client.get("/modeling/drawings/a").json()
-    first = drawing["shapes"]["regions"][0]
-    assert opened["shapes"]["regions"][0] == first | {"angle_degrees": 0.0}
+    first = drawing["drawing"]["regions"][0]
+    assert opened["drawing"]["regions"][0] == first | {"angle_degrees": 0.0}
     assert opened["line"] == drawing["line"]
     meshes = [path.name for path in (modeling_folder / "a" / SHOT_MESH_FOLDER).iterdir()]
     assert meshes == ["shot1"]  # the first of three shots' mesh
 
-    shallow = drawing | {"shapes": drawing["shapes"] | {"regions": [CAVITY]}}
+    shallow = drawing | {"drawing": drawing["drawing"] | {"regions": [CAVITY]}}
     reply = client.post("/modeling/drawings/a/save", json=shallow)
     assert reply.status_code == 422 and "cells hold no region" in reply.json()["detail"]
     assert client.get("/modeling/drawings/a").json()["line"]["record"]["duration_s"] == 0.75
@@ -678,11 +693,11 @@ TOP = Layer(
 BOTTOM = TOP.replace(name="bottom", points_m=((0.0, 30.0),))
 
 
-def _checks_of(shapes: Shapes, shot: int = 0) -> list[dict[str, Any]]:
-    """The checks the route gives of `shapes` under CHECKED, its shot `shot` chosen."""
+def _checks_of(drawn: Drawing, shot: int = 0) -> list[dict[str, Any]]:
+    """The checks the route gives of `drawn` under CHECKED, its shot `shot` chosen."""
     _new("a", None)
     drawing = {
-        "shapes": shapes.model_dump(mode="json"),
+        "drawing": drawn.model_dump(mode="json"),
         "line": CHECKED.model_dump(mode="json"),
         "shot": shot,
     }
@@ -692,12 +707,12 @@ def _checks_of(shapes: Shapes, shot: int = 0) -> list[dict[str, Any]]:
 
 
 def test_a_drawings_checks_are_its_grids_and_its_shots_meshs() -> None:
-    shapes = Shapes(span_m=(-10.0, 30.0), depth_m=30.0, cell_m=(0.5, 0.5), regions=(TOP, BOTTOM))
-    checks = _checks_of(shapes, shot=1)
+    drawn = Drawing(span_m=(-10.0, 30.0), depth_m=30.0, cell_m=(0.5, 0.5), regions=(TOP, BOTTOM))
+    checks = _checks_of(drawn, shot=1)
     assert [check["name"] for check in checks] == ["grid", *MESH_CHECKS]
     assert all(check["holds"] for check in checks), checks
     mesh = shot_mesh(
-        DrawnGround(shapes=shapes, grid=cells_grid(shapes, painted(shapes, None))),
+        DrawnGround(drawing=drawn, grid=cells_grid(drawn, painted(drawn, None))),
         shot_positions_m(CHECKED),
         shot_depths_m(CHECKED),
         receiver_positions_m(CHECKED.receivers),
@@ -711,8 +726,8 @@ def test_a_drawings_checks_are_its_grids_and_its_shots_meshs() -> None:
 
 
 def test_a_drawing_with_empty_cells_is_checked_by_its_grid_alone() -> None:
-    shapes = Shapes(span_m=(-10.0, 30.0), depth_m=30.0, cell_m=(0.5, 0.5), regions=(TOP,))
-    (grid,) = _checks_of(shapes)
+    drawn = Drawing(span_m=(-10.0, 30.0), depth_m=30.0, cell_m=(0.5, 0.5), regions=(TOP,))
+    (grid,) = _checks_of(drawn)
     assert grid["name"] == "grid" and not grid["holds"] and "cells hold no region" in grid["found"]
 
 
@@ -725,7 +740,7 @@ def test_checks_find_the_grid_and_the_shots_mesh() -> None:
         "found": "every cell holds a region or the background",
         "holds": True,
     }
-    drawing["shapes"]["regions"] = [CAVITY]  # cells left empty: the grid's check alone
+    drawing["drawing"]["regions"] = [CAVITY]  # cells left empty: the grid's check alone
     (grid,) = client.post("/modeling/drawings/a/checks", json=drawing).json()
     assert grid["name"] == "grid" and grid["holds"] is False
 
@@ -736,7 +751,7 @@ def test_a_drawing_that_changes_along_the_line_is_refused_on_the_axis(
     # An axisymmetric run takes a ground the same all along (sigpipe's shot_runs): a cavity makes
     # the drawn ground change, which the checks and the save say, writing nothing.
     drawing = _new("a")
-    drawing["shapes"]["regions"].insert(0, CAVITY)
+    drawing["drawing"]["regions"].insert(0, CAVITY)
     drawing["line"]["specfem2d"]["geometry"] = "axisymmetric"
     before = sorted(path.name for path in (modeling_folder / "a").rglob("*"))
 
@@ -745,7 +760,7 @@ def test_a_drawing_that_changes_along_the_line_is_refused_on_the_axis(
         assert reply.status_code == 422 and "the same all along" in reply.json()["detail"], route
     assert sorted(path.name for path in (modeling_folder / "a").rglob("*")) == before
 
-    del drawing["shapes"]["regions"][0]  # the same all along again: the axis takes it
+    del drawing["drawing"]["regions"][0]  # the same all along again: the axis takes it
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
 
 
@@ -756,7 +771,7 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
         "sampling_frequency_hz": 1_000.0,
         "quantity": "displacement",
     }
-    reply = client.post("/jobs/modeling", json={"drawing": "a"} | drawing | {"workers": 2})
+    reply = client.post("/jobs/modeling", json={"name": "a"} | drawing | {"workers": 2})
     assert reply.status_code == 202, reply.text
     assert (reply.json()["kind"], reply.json()["target"]) == ("modeling", "a")
     job = _ended(reply.json())
@@ -793,12 +808,12 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     assert (card["profile"], card["record_kind"]) == ("a", listed["a"]) == ("a", "synthetic")
 
     (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).mkdir()  # a shot's waves saved from the records
-    drawing["shapes"]["regions"].insert(0, CAVITY)  # a ground that changes: a run a shot
-    again = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
+    drawing["drawing"]["regions"].insert(0, CAVITY)  # a ground that changes: a run a shot
+    again = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
     assert again["state"] == "succeeded" and again["completed"] == again["total"] == 3, again
     # The records made before replaced by the new ones, their waves gone, nothing else left.
     made = described_ground(read_description(profile / DESCRIPTION_FILE))
-    assert isinstance(made, DrawnGround) and made.shapes.regions[0].name == "cavity"
+    assert isinstance(made, DrawnGround) and made.drawing.regions[0].name == "cavity"
     assert client.get(f"/profiles/a/records/{records[2]}/gather").status_code == 200
     assert not (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).exists() and _scratch() == []
     shutil.rmtree(profile)  # its records gone: its run's none
@@ -810,7 +825,7 @@ def test_no_modeling_route_or_job_writes_into_the_records_folder() -> None:
     drawing = _new("a")
     assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
     assert _upload("pulse.txt", WAVELET_TEXT).status_code == 200
-    job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
+    job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
     assert job["state"] == "succeeded", job
     assert _records() == before
 
@@ -824,7 +839,7 @@ def test_a_stopped_making_leaves_the_records_made_before(monkeypatch: pytest.Mon
     made.mkdir()
     (made / DESCRIPTION_FILE).write_text("the line made before", encoding="utf-8")
     (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).mkdir()
-    job = client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json()
+    job = client.post("/jobs/modeling", json={"name": "a"} | drawing).json()
     assert began.wait(10)
     assert client.get(f"/jobs/{job['id']}").json()["state"] == "running"
 
@@ -848,11 +863,11 @@ def test_a_failed_making_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(modeling, "model_line", failing)
     drawing = _new("a")
     for body in (drawing, drawing | {"workers": 3}):
-        job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | body).json())
+        job = _ended(client.post("/jobs/modeling", json={"name": "a"} | body).json())
         assert job["state"] == "failed" and job["error"] == "SPECFEM2D's run grows at its end"
     # Its runs one at a time unless asked; none at all refused.
     assert workers == [1, 3]
-    reply = client.post("/jobs/modeling", json={"drawing": "a"} | drawing | {"workers": 0})
+    reply = client.post("/jobs/modeling", json={"name": "a"} | drawing | {"workers": 0})
     assert reply.status_code == 422
     assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
 
@@ -875,7 +890,7 @@ def test_a_field_profile_named_as_a_drawing_since_is_left_as_it_is_and_the_name_
     try:
         (RECORDS_DIR / "a" / "1.dat").write_text("the user's", encoding="utf-8")
 
-        job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
+        job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
 
         # The records made into the drawing's own folder, the field profile as it was; the name
         # both hold refused where the processing pages meet it, until one is renamed.
@@ -897,7 +912,7 @@ def test_a_line_asked_while_a_job_runs_waits_and_stops_before_it_starts(
     running = client.post("/jobs/processing", json=request).json()
     assert began.wait(10)
 
-    queued = client.post("/jobs/modeling", json={"drawing": "a"} | _new("a")).json()
+    queued = client.post("/jobs/modeling", json={"name": "a"} | _new("a")).json()
 
     # Queued behind the job that runs, as PAC queues its jobs: stopped before it starts.
     assert client.get(f"/jobs/{queued['id']}").json()["state"] == "queued"
@@ -919,7 +934,7 @@ def test_without_specfem2d_a_drawing_is_checked_and_saved_and_its_line_says_how_
     checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
     saved = client.post("/modeling/drawings/a/save", json=drawing)
     monkeypatch.setattr(shots, "simulate", runs.simulate)  # sigpipe's runs: SPECFEM2D's own
-    job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
+    job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
 
     assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
     assert (
@@ -957,7 +972,7 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
 
 def _made(drawing: dict[str, Any]) -> list[str]:
     """Drawing a's line made of `drawing` (its job ended): its records' names."""
-    job = _ended(client.post("/jobs/modeling", json={"drawing": "a"} | drawing).json())
+    job = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
     assert job["state"] == "succeeded", job
     return [record["name"] for record in client.get("/profiles/a").json()["records"]]
 
@@ -971,18 +986,18 @@ def _watched(shot: str) -> dict[str, Any]:
 
 def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
     drawing = _new("a")
-    drawing["shapes"]["regions"].insert(0, CAVITY)
+    drawing["drawing"]["regions"].insert(0, CAVITY)
     records = _made(drawing)
     # The drawing edited and saved since: the line is still the one made.
     edited = copy.deepcopy(drawing)
-    del edited["shapes"]["regions"][0]
+    del edited["drawing"]["regions"][0]
     assert client.post("/modeling/drawings/a/save", json=edited).status_code == 204
 
     reply = client.get("/modeling/lines/a/model")
 
     assert reply.status_code == 200, reply.text
     model = reply.json()
-    assert model["shapes"] == Shapes.model_validate(drawing["shapes"]).model_dump(mode="json")
+    assert model["drawing"] == Drawing.model_validate(drawing["drawing"]).model_dump(mode="json")
     # No region a soil: none named, no soil in the legend.
     assert model["soil_names"] == [None] * 4 and model["soil_colors"] == {}
     description, _ = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
@@ -1008,6 +1023,9 @@ def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
     assert model["receiver_depths_m"] == [0.0] * 12
     assert model["shot_positions_m"] == list(shot_positions_m(LINE))
     assert model["shot_depths_m"] == [0.0] * 3 and model["shot_records"] == records
+    # The shot at x = 6 stands on the receiver there: its record left that receiver out, as the
+    # line's drawn shots say; the end shots, off the receivers, none.
+    assert model["shot_left_out_receiver_indices"] == [[], [6], []]
 
 
 def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
@@ -1015,16 +1033,18 @@ def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
     # A soil drawing's line: a sand on top, a soil of its own properties under it, the water table
     # in the sand.
     own = {**SAND, "soil": SOILS[SoilType.LOAM].model_dump(mode="json")}
-    drawing["shapes"]["regions"][0]["material"] = SAND
-    drawing["shapes"]["regions"][1]["material"] = own
-    drawing["shapes"]["water_table"] = {"points_m": [[0.0, 1.0]], "smooth": True}
+    drawing["drawing"]["regions"][0]["material"] = SAND
+    drawing["drawing"]["regions"][1]["material"] = own
+    drawing["drawing"]["water_table"] = {"points_m": [[0.0, 1.0]], "smooth": True}
     _made(drawing)
 
     model = client.get("/modeling/lines/a/model").json()
 
-    assert model["shapes"]["regions"][0]["material"] == SAND
+    assert model["drawing"]["regions"][0]["material"] == SAND
     curve = np.array(model["water_table_curve_m"])
-    assert curve[0].tolist() == [drawing["shapes"]["span_m"][0], 1.0] and (curve[:, 1] == 1.0).all()
+    assert (
+        curve[0].tolist() == [drawing["drawing"]["span_m"][0], 1.0] and (curve[:, 1] == 1.0).all()
+    )
     # Its soils as sigpipe names them (None: a region of no soil), and their legend as it colours
     # them: a type's colour, then one of its own properties' in turn.
     soils = [soil_name(SoilType.SAND), soil_name(SOILS[SoilType.LOAM])]
@@ -1061,7 +1081,7 @@ def test_a_made_lines_meshes_are_listed_and_served_as_written(modeling_folder: P
     assert gmsh.headers["content-disposition"] == 'attachment; filename="all_shots.msh"'
 
     # A ground that changes: a run a shot.
-    drawing["shapes"]["regions"].insert(0, CAVITY)
+    drawing["drawing"]["regions"].insert(0, CAVITY)
     _made(drawing)
     assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
 
@@ -1086,7 +1106,7 @@ def test_a_shots_waves_are_watched_by_a_job_and_played_frame_by_frame(
     specfem_frames: list[runs.Run],
 ) -> None:
     drawing = _new("a")
-    drawing["shapes"]["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]]}  # air above it
+    drawing["drawing"]["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]]}  # air above it
     shot = _made(drawing)[1]
     assert client.get("/modeling/lines/a/wavefields").json() == []
 
@@ -1182,3 +1202,32 @@ def test_a_line_a_shot_or_waves_that_are_not_there_are_404() -> None:
     save_yaml(LINE, MODELING_DIR / "a" / RECORDS_FOLDER / DESCRIPTION_FILE)
     reply = client.get("/modeling/lines/a/model")
     assert reply.status_code == 422 and "not a drawing" in reply.json()["detail"]
+
+
+NUMBER = {"type": "number"}
+
+
+@pytest.mark.parametrize(
+    ("model", "field", "dimension_count", "item"),
+    [
+        ("LineModel", "curves_m", 3, NUMBER),
+        ("LineModel", "surface_curve_m", 2, NUMBER),
+        ("Preview", "water_table_curve_m", 2, NUMBER),
+        ("ShotDomain", "half_space_top_m", 2, NUMBER),
+        # Null above the surface, as the frame says it.
+        ("WavefieldFrame", "vertical_amplitudes", 2, {"type": ["number", "null"]}),
+        ("WavefieldFrame", "horizontal_amplitudes", 2, {"type": ["number", "null"]}),
+    ],
+)
+def test_each_array_the_page_reads_says_its_dimensions(
+    model: str, field: str, dimension_count: int, item: dict[str, Any]
+) -> None:
+    # The page's types are generated from the API's schema: an array of points (x, depth) or a
+    # frame's grid a list nested once a dimension, as sigpipe's array_schema says it.
+    schema = app.openapi()["components"]["schemas"][model]["properties"][field]
+    schema = next(one for one in schema.get("anyOf", [schema]) if one.get("type") != "null")
+    found = 0
+    while schema.get("type") == "array":
+        found += 1
+        schema = schema["items"]
+    assert (found, schema) == (dimension_count, item)

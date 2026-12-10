@@ -5,7 +5,6 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 
-from pac.io.paths import XMID_MARGIN_M
 from pac.models.inversion import InversionRunConfig
 from pac.models.jobs import Job, JobKind, JobState, WindowError
 from pac.models.petro_inversion import PetroInversionRunConfig
@@ -14,6 +13,7 @@ from pac.runners.computing import run_compute
 from pac.runners.inversion import run_inversion, run_petro_inversion
 from pac.runners.measuring import run_measuring
 from pac.runners.modeling import run_modeling, run_wavefield
+from sigpipe.applications.line.folder import XMID_MARGIN_M
 from sigpipe.applications.line.manifest import RunManifest
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.running.tasks import Stopped

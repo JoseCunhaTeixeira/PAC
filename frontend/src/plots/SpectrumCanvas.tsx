@@ -10,7 +10,7 @@ import { ZoomSelection } from "./ZoomOverlay";
 import type { Tip } from "../kit/tips";
 import { num } from "../kit/numbers";
 import { vizPalette } from "./palette";
-import type { TraceSpectra } from "../arrays";
+import type { SchemaTraceSpectra as TraceSpectra } from "../schema";
 
 /** A record's spectra on a light page: their map reversed, the strongest dark. */
 const spectraOnLight = (t: number) => COLOR_MAPS.spectral_amplitude(1 - t);

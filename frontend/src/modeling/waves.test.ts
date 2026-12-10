@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { waves } from "../plots/colormaps";
-import { frameOf, frameToFetch, paint, playedAfter } from "./waves";
+import { frameOf, frameToFetch, leftOutSaid, paint, playedAfter } from "./waves";
 
 describe("a frame of a shot's waves", () => {
   it("reads each component's rows one after the other, the cells above the surface NaN", () => {
@@ -17,6 +17,14 @@ describe("a frame of a shot's waves", () => {
     });
     expect([...frame.vertical]).toEqual([NaN, 0.5, 1, -2]);
     expect([...frame.horizontal]).toEqual([NaN, 0, 0.25, 3]);
+  });
+});
+
+describe("a shot's record", () => {
+  it("says the receivers it left out, at the shot's point, and nothing without one", () => {
+    const positionsM = [0, 1, 2, 3];
+    expect(leftOutSaid([], positionsM)).toBeNull();
+    expect(leftOutSaid([2], positionsM)).toBe("Its record leaves out the receiver at 2 m, at the shot's point: its trace zeros.");
   });
 });
 

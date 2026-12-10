@@ -149,7 +149,7 @@ def test_each_windows_changes_are_its_own_record(tmp_path: Path) -> None:
         stage="picking",
         how="lasso",
         mode=0,
-        inputs={"polygon": [[5.0, 300.0], [30.0, 300.0], [30.0, 200.0]]},
+        inputs={"lasso_vertices": [[5.0, 300.0], [30.0, 300.0], [30.0, 200.0]]},
         result={"point_count": 12, "band_hz": [5.0, 30.0]},
         aside="replaced/x_picking",
         later=("inversion",),

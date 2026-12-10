@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { answered, digits, type LoadedWindow, nextMode, pickingCell, sameWindow, xmidIndex } from "./picking";
-import type { SchemaCell as Cell } from "../schema";
-import type { DispersionImage, WindowPicks } from "../arrays";
+import type {
+  SchemaCell as Cell,
+  SchemaDispersionImage as DispersionImage,
+  SchemaWindowPicks as WindowPicks,
+} from "../schema";
 
-// Where the image's traces were recorded (sigpipe's Acquisition): a shot and two receivers.
+// Where the image's traces were recorded (sigpipe's Acquisition): a shot and two receivers; and
+// where the image is (its position, between them).
+const POSITION: DispersionImage["position"] = { x_m: 1.5, y_m: 0, z_m: 0 };
 const ACQUISITION: DispersionImage["acquisition"] = {
   kind: "any",
   source: { x_m: 0, y_m: 0, z_m: 0 },
@@ -22,6 +27,7 @@ const IMAGE: DispersionImage = {
   wave_type: "rayleigh",
   velocity_type: "phase",
   acquisition: ACQUISITION,
+  position: POSITION,
 };
 const picksOf = (modes: number[]): WindowPicks => ({
   curves: modes.map((mode) => ({
@@ -32,6 +38,7 @@ const picksOf = (modes: number[]): WindowPicks => ({
     velocities_m_per_s: [150, 140],
     velocity_stds_m_per_s: null,
     acquisition: ACQUISITION,
+    position: POSITION,
   })),
   picked_by: Object.fromEntries(modes.map((mode) => [mode, "hand"])),
   min_wavelength_m: 2,
