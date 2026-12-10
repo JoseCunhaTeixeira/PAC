@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { API, type Muting, messageOf, fetchJson } from "../api";
-import { BoxTools, PlotBox } from "./kit";
+import { API, type Muting } from "../api";
+import { BoxTools, Failed, Loading, PlotBox } from "./kit";
 import type { Range } from "./useZoom";
 import { LineGather, type MuteOverlay } from "./viz/LineGather";
+import { useJson } from "./viz/useJson";
 import type {
   SchemaProfile as Profile,
   SchemaRecordGather as RecordGather,
@@ -34,8 +35,11 @@ export function MuteGather({
   const files = useMemo(() => acquisition.records.map((record) => record.name), [acquisition]);
   const [internalFile, setInternalFile] = useState(files[0] ?? "");
   const file = fileProp ?? internalFile;
-  const [data, setData] = useState<RecordGather | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const loaded = useJson<RecordGather>(
+    file ? `${API}/profiles/${encodeURIComponent(profile)}/records/${encodeURIComponent(file)}/gather?norm=${norm}` : null,
+  );
+  // While the next record loads, the last one stays.
+  const data = loaded.shown;
   // The zoom along the line, back to the whole record with another shot.
   const [zoomed, setZoomed] = useState<{ file: string; x: Range | null }>({ file, x: null });
   const xZoom = zoomed.file === file ? zoomed.x : null;
@@ -46,15 +50,6 @@ export function MuteGather({
       Promise.resolve().then(() => setInternalFile(files[0] ?? ""));
     }
   }, [files, fileProp]);
-
-  useEffect(() => {
-    if (!file) return;
-    Promise.resolve().then(() => setError(null));
-    fetchJson<RecordGather>(`${API}/profiles/${encodeURIComponent(profile)}/records/${encodeURIComponent(file)}/gather?norm=${norm}`).then(
-      setData,
-      (err: unknown) => setError(messageOf(err)),
-    );
-  }, [file, profile, norm]);
 
   const record = acquisition.records.find((one) => one.name === file);
 
@@ -109,7 +104,8 @@ export function MuteGather({
         )}
         {data && <BoxTools />}
       </div>
-      {error && <p style={{ color: "var(--accent)" }}>Error: {error}</p>}
+      {loaded.error && <Failed title="The record could not be read">{loaded.error}</Failed>}
+      {!data && loaded.loading && <Loading what="Reading the record…" height={420} />}
       {data && (
         <LineGather key={file} data={data} extent={extent} xZoom={xZoom} onXZoom={setXZoom} height={420} mute={mute} />
       )}

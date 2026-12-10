@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { API, fetchJson, sent, messageOf } from "../api";
 import { AlertCircleIcon, CheckIcon, PlayIcon, StopIcon } from "./icons";
 import { followJob, jobUrl, live, runningJob, storedJobKey } from "./jobs";
+import { Card, Failed } from "./kit";
 import { useWrongCount } from "./numbers";
 import { readStored, writeStored } from "./stored";
 import type { SchemaJob as Job, SchemaJobKind as JobKind } from "../schema";
@@ -23,7 +24,8 @@ function formatDuration(durationS: number): string {
 
 /** The page's main action, in a bar that stays at the bottom of the screen: what will run
  * (`summary`), the button, the job's progress and its Stop, its result, and what to do next
- * (`after`). A page left while its job ran finds it again when it comes back. */
+ * (`after`). A page left while its job ran finds it again when it comes back, and is told
+ * (`onFound`). */
 export function RunPanel({
   config,
   kind,
@@ -33,6 +35,7 @@ export function RunPanel({
   label = "Compute",
   summary,
   missing = [],
+  onFound,
   onStarted,
   whole,
   uncounted,
@@ -52,6 +55,9 @@ export function RunPanel({
   summary?: ReactNode;
   /** What the run still needs: the button waits for it. */
   missing?: string[];
+  /** The job found back on the page (its kind's running, or the last one the page started):
+   * the page shows what it runs on (`job.target`). */
+  onFound?: (job: Job) => void;
   /** The job accepted: what the page sent is the server's from now on (a drawing, saved before
    * its line is made). */
   onStarted?: (job: Job) => void;
@@ -70,11 +76,13 @@ export function RunPanel({
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Read through a ref: pages pass a fresh callback on every render.
+  // Read through refs: pages pass fresh callbacks on every render.
   const onDoneRef = useRef(onDone);
+  const onFoundRef = useRef(onFound);
   useEffect(() => {
     onDoneRef.current = onDone;
-  }, [onDone]);
+    onFoundRef.current = onFound;
+  }, [onDone, onFound]);
   const request = config as { processing?: { mode?: unknown }; profile?: unknown; folder?: unknown; drawing?: unknown } | null;
   const mode = request?.processing?.mode;
   // What the page runs on: a computing page's profile, an inversion page's run, a drawing.
@@ -99,7 +107,7 @@ export function RunPanel({
 
   // Back on the page: the job of its kind not ended (a computing page's, of its mode), its own
   // first, else the last one this page started, with its result, when it ran on what the page
-  // shows.
+  // shows; the page told, so that it shows what the job runs on.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -109,7 +117,9 @@ export function RunPanel({
         const kept = await fetchJson<Job>(`${API}/jobs/${last}`).catch(() => null);
         found = kept && kept.target === target ? kept : null;
       }
-      if (!cancelled && found) setJob(found);
+      if (cancelled || !found) return;
+      setJob(found);
+      onFoundRef.current?.(found);
     })();
     return () => {
       cancelled = true;
@@ -287,10 +297,14 @@ export function RunPanel({
         </div>
       </div>
 
-      {error && <div className="callout error run-error">{error}</div>}
+      {error && (
+        <div className="run-error">
+          <Failed title={job ? "The job could not be followed or stopped" : "The job could not be started"}>{error}</Failed>
+        </div>
+      )}
 
       {failed > 0 && job && (
-        <div className="card run-errors">
+        <Card className="run-errors">
           <strong>
             {failed} {failed > 1 ? itemLabel : itemLabelSingular} failed
           </strong>
@@ -302,7 +316,7 @@ export function RunPanel({
               <pre>{e.traceback}</pre>
             </details>
           ))}
-        </div>
+        </Card>
       )}
     </>
   );

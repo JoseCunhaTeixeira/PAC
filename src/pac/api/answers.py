@@ -17,15 +17,18 @@ type PathName = Annotated[str, fastapi.Path(pattern=NAME_PATTERN)]
 
 def answered[T](do: Callable[[], T], refused_status: int = 404) -> T:
     """`do()`, what it refuses as the page reads it: a run another program writes (RunBusy) 409,
-    no curve found in a pick (NoCurveFound) 422, any other ValueError or an OSError (no such run,
-    window or record: 404; a drawing, a line or a file refused: 422) `refused_status`, each its
-    reason as the detail. A run's file from an earlier PAC (FileUnreadable) is answered app-wide
-    (pac.api.main)."""
+    no curve found in a pick (NoCurveFound) 422, any other ValueError or a file not there
+    (FileNotFoundError: no such run, window or record: 404; a drawing, a line or a file refused:
+    422) `refused_status`, and any other OSError (a permission, a full disk: the server's failure)
+    500, each its reason as the detail. A run's file from an earlier PAC (FileUnreadable) is
+    answered app-wide (pac.api.main)."""
     try:
         return do()
     except RunBusy as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except NoCurveFound as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except (ValueError, OSError) as exc:
+    except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=refused_status, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc

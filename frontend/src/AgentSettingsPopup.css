@@ -227,11 +227,6 @@
 }
 
 
-.settings-note {
-  margin: 0;
-  font-size: var(--fs-small);
-  color: var(--text-muted);
-}
 
 .settings-foot {
   display: flex;

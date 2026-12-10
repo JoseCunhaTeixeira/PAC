@@ -989,6 +989,39 @@ button:has(svg) {
   max-width: 460px;
 }
 
+/* A panel's: a sentence alone, quiet, in less room. */
+.empty:not(:has(> .empty-icon)) {
+  padding: 26px 16px;
+}
+
+.empty:not(:has(> .empty-icon)) > strong {
+  color: var(--text-muted);
+  font-size: var(--fs-body);
+  font-weight: 400;
+}
+
+/* Loading: the room a load will take, shimmering. */
+.skeleton {
+  border-radius: 12px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-hover) 25%,
+    var(--border) 37%,
+    var(--surface-hover) 63%
+  );
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.3s ease infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
 /* Badges. */
 
 .badge {
@@ -1013,6 +1046,11 @@ button:has(svg) {
 .badge.ok {
   background: var(--ok-soft);
   color: var(--ok);
+}
+
+.badge.note {
+  background: var(--note-soft);
+  color: var(--note);
 }
 
 .badge.warn {
@@ -1710,6 +1748,15 @@ button.rail-cell:active {
   background: color-mix(in srgb, var(--note) 58%, transparent);
 }
 
+.rail-legend i.fail {
+  background: color-mix(in srgb, var(--bad) 55%, transparent);
+}
+
+/* A window using the record shown (Visualization's records' stage): in the series' blue. */
+.rail-legend i.series {
+  background: color-mix(in srgb, var(--blue) 50%, transparent);
+}
+
 .rail-legend i.auto {
   background: color-mix(in srgb, var(--text-muted) 45%, transparent);
 }
@@ -2046,6 +2093,11 @@ button.pick-step:hover:not(:disabled) {
   justify-content: space-between;
   margin: 18px 0 8px;
   font-size: var(--fs-small);
+}
+
+/* First under its card's head: no room to keep from what is above it. */
+.card-head + .rail-head {
+  margin-top: 0;
 }
 
 .rail-actions {

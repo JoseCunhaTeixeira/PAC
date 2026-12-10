@@ -1,5 +1,6 @@
 import { runDate } from "./format";
 import { FolderIcon } from "../icons";
+import { Badge, Card } from "../kit";
 import { MeasureCallout } from "./Measure";
 import { OriginTag } from "./ui";
 import type { SchemaRunCard as RunCard, SchemaSetting as Setting } from "../../schema";
@@ -40,16 +41,14 @@ function lacking(count: number, unsaved: string[]): string {
 
 export function RunSummary({ card }: { card: RunCard }) {
   return (
-    <section className="viz-card">
+    <Card>
       <div className="viz-run-title">
         <span className="card-icon">
           <FolderIcon size={17} />
         </span>
         <strong>{card.profile}</strong>
-        <span className="viz-chip" data-tip={"Processing mode"}>
-          {card.mode}
-        </span>
-        {card.started_at && <span className="viz-chip">{runDate(card.started_at)}</span>}
+        <Badge title="Processing mode">{card.mode}</Badge>
+        {card.started_at && <Badge title="When the run began">{runDate(card.started_at)}</Badge>}
       </div>
       {(card.unmeasured_count > 0 || card.unsaved.length > 0) && (
         <MeasureCallout>
@@ -63,6 +62,6 @@ export function RunSummary({ card }: { card: RunCard }) {
           ))}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

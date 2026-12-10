@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API, messageOf, fetchJson } from "./api";
 import { PROCESSING_PLACE, useAddress } from "./components/address";
@@ -6,39 +6,25 @@ import { ArrowRightIcon, CpuIcon, OutcropIcon } from "./components/icons";
 import {
   Callout,
   Card,
+  Failed,
+  Loading,
   Page,
   SelectField,
 } from "./components/kit";
-import {
-  PositionRail,
-  RailLegend,
-  type RailCell,
-} from "./components/PositionRail";
-import {
-  INVERTED_TONES,
-  judged,
-  OTHER_TONES,
-  railItems,
-  useReceivers,
-  useStageStates,
-  xmidKey,
-} from "./components/railStates";
-import { num, range } from "./components/viz/format";
+import { invertedCell, useRun } from "./components/railStates";
+import { range } from "./components/viz/format";
 import { WorkersField } from "./components/computing";
 import { RunPanel } from "./components/RunPanel";
-import { runningJob } from "./components/jobs";
-import { useStoredState } from "./components/stored";
+import { useStoredByRun, useStoredState } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
 import { useJson } from "./components/viz/useJson";
 import { modeName, WAVE_TYPE } from "./components/modes";
-import type { SchemaSilexModel as SilexModel } from "./schema";
+import type { SchemaCell as Cell, SchemaSilexModel as SilexModel } from "./schema";
 import { sameXmid, xmidIndex } from "./components/picking";
+import { WindowsToInvert } from "./components/WindowsToInvert";
 
 // Petrophysical inversion: the fundamental mode's curves, a Silex model (sigpipe's, or a site's
 // own, imported), then the run. Its results are read in Visualization.
-
-// A value, or how to change the previous one.
-type Update<T> = T | ((previous: T) => T);
 
 // None yet: the same list from one render to the next.
 const NONE: never[] = [];
@@ -49,84 +35,30 @@ export default function PetroInversionPage() {
   const folder = params.get("run") ?? "";
   // The window is the run's own: another run clears it.
   const setFolder = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
-  // Back on the page while its job runs: its run, so that its run bar shows the job.
-  const chooseRunning = useEffectEvent((run: string) => {
-    if (run !== folder) setFolder(run);
-  });
-  useEffect(() => {
-    let cancelled = false;
-    runningJob("petro_inversion").then((job) => {
-      if (!cancelled && job) chooseRunning(job.target);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  // The run's windows and picks by position, each its run's own (another run's late answer is
-  // none).
-  const run = folder ? encodeURIComponent(folder) : null;
-  const xmids = useJson<number[]>(run && `${API}/dispersion/${run}/windows`);
-  const positions = useJson<{ xmid_m: number; modes: number[] }[]>(run && `${API}/dispersion/${run}/picked`);
-  const xmidsM = xmids.data ?? NONE;
-  const positionPicks = positions.data ?? NONE;
+  // The run's windows and picks by position.
+  const run = useRun(folder);
+  const { xmidsM, positionPicks } = run;
   // Each run's positions, the model and the workers, kept when the page is left.
-  const [selections, setSelections] = useStoredState<Record<string, number[]>>(
-    "pac.petro.selections",
-    {},
-  );
-  const selectedPositions: Record<number, boolean> = Object.fromEntries(
-    (selections[folder] ?? []).map((xmidM) => [xmidM, true]),
-  );
-  const setSelectedPositions = (update: Update<Record<number, boolean>>) =>
-    setSelections((all) => {
-      const previous = Object.fromEntries(
-        (all[folder] ?? []).map((xmidM) => [xmidM, true]),
-      );
-      const next = typeof update === "function" ? update(previous) : update;
-      return {
-        ...all,
-        [folder]: Object.keys(next)
-          .map(Number)
-          .filter((xmidM) => next[xmidM]),
-      };
-    });
-  const [models, setModels] = useState<SilexModel[]>([]);
-  const [modelName, setModelName] = useStoredState("pac.petro.model", "");
+  const [chosenXmidsM, chooseWindows] = useStoredByRun<number[]>("pac.petro.selections", folder, NONE);
+  // The models (sigpipe's, and the site's imported), read again once one is imported.
+  const [imports, setImports] = useState(0);
+  const modelsLoad = useJson<SilexModel[]>(`${API}/petro_inversion/models`, imports);
+  const models = modelsLoad.data ?? NONE;
+  const [kept, setModelName] = useStoredState("pac.petro.model", "");
+  // The model kept from before while it is still listed, else the only one there is.
+  const modelName = models.some((model) => model.card.name === kept)
+    ? kept
+    : models.length === 1
+      ? models[0].card.name
+      : "";
   // A site's model on its way in: its zip chosen, sent, checked; what the check refused of it.
   const modelFile = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [workerCount, setWorkerCount] = useStoredState("pac.petro.workers", 1);
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
-  const [modelsError, setModelsError] = useState<string | null>(null);
-  const error = modelsError ?? xmids.error ?? positions.error;
-  // Which positions are inverted, and their checks, as Visualization shows them; again after a run.
+  // Which positions are inverted, and their checks, read again after a run.
   const [runs, setRuns] = useState(0);
-  const { states, loading: statesLoading, legend } = useStageStates(
-    folder,
-    "petro",
-    runs,
-  );
-  // The line's receivers: a window's cell is their spacing wide, whatever the step.
-  const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
-
-  useEffect(() => {
-    fetchJson<SilexModel[]>(`${API}/petro_inversion/models`)
-      .then((data) => {
-        setModels(data);
-        // The model kept from before while it is still listed, else the only one there is.
-        setModelName((current) =>
-          data.some((model) => model.card.name === current)
-            ? current
-            : data.length === 1
-              ? data[0].card.name
-              : "",
-        );
-      })
-      .catch((err) =>
-        setModelsError(messageOf(err)),
-      );
-  }, [setModelName]);
 
   // Sends the zip of a model's folder: sigpipe checks it, PAC keeps it and lists it, and it is
   // the model chosen; or the check says what is wrong with it.
@@ -139,7 +71,7 @@ export default function PetroInversionPage() {
       body: zip,
     })
       .then((model) => {
-        setModels((current) => [...current, model]);
+        setImports((count) => count + 1);
         setModelName(model.card.name);
       })
       .catch((err) =>
@@ -152,26 +84,16 @@ export default function PetroInversionPage() {
     const picks = positionPicks.find((one) => sameXmid(one.xmid_m, xmidM));
     return !!picks && picks.modes.includes(0);
   });
-  const selectedXmidsM = eligible.filter((xmidM) => selectedPositions[xmidM]);
-  const cells: RailCell[] = xmidsM.map((xmidM) => {
-    const can = xmidIndex(eligible, xmidM) >= 0;
-    const state = states.get(xmidKey(xmidM));
-    const measured = judged(state);
-    const lines = !can
-      ? [`xmid ${num(xmidM, 4)} m`, "No fundamental mode picked"]
-      : state && measured
-        ? state.hover
-        : [
-            `xmid ${num(xmidM, 4)} m`,
-            ...(state?.hover.slice(1) ?? ["Not inverted"]),
-          ];
-    return {
+  const selectedXmidsM = eligible.filter((xmidM) => xmidIndex(chosenXmidsM, xmidM) >= 0);
+  // A window's cell: not to invert without a fundamental mode; not inverted yet, in
+  // Visualization's words.
+  const cellOf = (xmidM: number, state: Cell | undefined) =>
+    invertedCell(
       xmidM,
-      tone: !can ? "off" : (measured ?? "none"),
-      title: lines.join("\n"),
-    };
-  });
-  const tones = new Set(cells.map((cell) => cell.tone));
+      state,
+      xmidIndex(eligible, xmidM) >= 0 ? null : "No fundamental mode picked",
+      state?.hover.slice(1) ?? ["Not inverted"],
+    );
 
   const config = {
     folder,
@@ -194,135 +116,102 @@ export default function PetroInversionPage() {
         <RunSelect folder={folder} onChange={setFolder} disabled={running} />
       }
     >
-      {error && <Callout tone="error">{error}</Callout>}
-      {xmids.data && positions.data && eligible.length === 0 && (
+      {modelsLoad.error && <Failed title="The Silex models could not be listed">{modelsLoad.error}</Failed>}
+      {run.error && <Failed title="The run's windows and picks could not be read">{run.error}</Failed>}
+      {run.windows.data && run.picked.data && eligible.length === 0 && (
         <Callout tone="warn" title="No fundamental mode picked in this run">
           <Link to={`/dispersion_picking?run=${encodeURIComponent(folder)}`}>Pick {modeName(WAVE_TYPE, 0)} first.</Link>
         </Callout>
       )}
 
-      {folder && eligible.length > 0 && (
+      {folder && (
         <div className="stack">
-          <fieldset className="frozen" disabled={running}>
-            <Card
-              step={1}
-              title="Curves to invert"
-              hint={`Fundamental-mode curves (${modeName(WAVE_TYPE, 0)}) only.`}
-              aside={
-                <RailLegend
-                  groups={[
-                    { title: "Inverted", items: railItems(INVERTED_TONES, tones, legend) },
-                    { items: railItems(OTHER_TONES, tones, legend) },
-                  ].filter((group) => group.items.length > 0)}
-                />
-              }
-            >
-              <div className="rail-head" style={{ marginTop: 0 }}>
-                <span className="muted">
-                  <b>{selectedXmidsM.length}</b> of {eligible.length} windows
-                </span>
-                <span className="rail-actions">
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() =>
-                      setSelectedPositions(
-                        Object.fromEntries(
-                          eligible.map((xmidM) => [xmidM, true]),
-                        ),
-                      )
-                    }
-                  >
-                    All
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => setSelectedPositions({})}
-                  >
-                    None
-                  </button>
-                </span>
-              </div>
-              {!statesLoading && !receiversLoading && (
-                <PositionRail
-                  cells={cells}
-                  receiverPositionsM={receiverPositionsM}
-                  isActive={(xmidM) =>
-                    !!selectedPositions[xmidM] && xmidIndex(eligible, xmidM) >= 0
-                  }
-                  onPaint={(xmidM, on) =>
-                    setSelectedPositions((prev) => ({ ...prev, [xmidM]: on }))
-                  }
-                />
-              )}
-            </Card>
+          {eligible.length > 0 && (
+            <fieldset className="frozen" disabled={running}>
+              <WindowsToInvert
+                folder={folder}
+                stage="petro"
+                version={runs}
+                hint={`Fundamental-mode curves (${modeName(WAVE_TYPE, 0)}) only.`}
+                xmidsM={xmidsM}
+                eligibleXmidsM={eligible}
+                chosenXmidsM={selectedXmidsM}
+                onChoose={chooseWindows}
+                cellOf={cellOf}
+              />
 
-            <Card
-              step={2}
-              title="Silex model"
-              hint="The deep-learning model: sigpipe's, or your site's own, imported as a zip of its folder (network.keras, card.json and vocabulary.json)."
-            >
-              <div className="field-with-action">
-                {models.length === 0 ? (
-                  <Callout tone="warn">No Silex model found.</Callout>
-                ) : (
-                  <div style={{ maxWidth: 360, flex: 1 }}>
-                    <SelectField
-                      title="The site's trained model the petro inversion runs"
-                      value={modelName}
-                      onChange={setModelName}
-                      icon={<CpuIcon size={15} />}
-                      hint="Each model is trained for one site: every new site needs its own training and model."
-                    >
-                      <option value="">Choose a model…</option>
-                      {models.map(({ card }) => (
-                        <option key={card.name} value={card.name}>
-                          {card.name}
-                        </option>
-                      ))}
-                    </SelectField>
-                  </div>
+              <Card
+                step={2}
+                title="Silex model"
+                hint="The deep-learning model: sigpipe's, or your site's own, imported as a zip of its folder (network.keras, card.json and vocabulary.json)."
+              >
+                <div className="field-with-action">
+                  {modelsLoad.loading ? (
+                    <Loading what="Listing the Silex models…" height={38} style={{ flex: 1, maxWidth: 360 }} />
+                  ) : models.length === 0 ? (
+                    <Callout tone="warn">No Silex model found.</Callout>
+                  ) : (
+                    <div style={{ maxWidth: 360, flex: 1 }}>
+                      <SelectField
+                        title="The site's trained model the petro inversion runs"
+                        value={modelName}
+                        onChange={setModelName}
+                        icon={<CpuIcon size={15} />}
+                        hint="Each model is trained for one site: every new site needs its own training and model."
+                      >
+                        <option value="">Choose a model…</option>
+                        {models.map(({ card }) => (
+                          <option key={card.name} value={card.name}>
+                            {card.name}
+                          </option>
+                        ))}
+                      </SelectField>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={importing}
+                    data-tip={"A site's own Silex model\nThe zip of its folder: network.keras, card.json and vocabulary.json\nsigpipe checks it; PAC keeps it with its data, under its card's name"}
+                    onClick={() => modelFile.current?.click()}
+                  >
+                    {importing ? "Importing…" : "Import a model"}
+                  </button>
+                  <input
+                    ref={modelFile}
+                    type="file"
+                    accept=".zip,application/zip"
+                    hidden
+                    onChange={(event) => {
+                      const zip = event.target.files?.[0];
+                      // The same file chosen again is a change too.
+                      event.target.value = "";
+                      if (zip) importModel(zip);
+                    }}
+                  />
+                </div>
+                {chosenModel && (
+                  <p className="muted">
+                    Trained on {range([chosenModel.card.min_frequency_hz, chosenModel.card.max_frequency_hz], "Hz")} ·{" "}
+                    {range([chosenModel.card.min_velocity_m_per_s, chosenModel.card.max_velocity_m_per_s], "m/s")}
+                    {chosenModel.source === "imported" && " · imported"}
+                  </p>
                 )}
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={importing}
-                  data-tip={"A site's own Silex model\nThe zip of its folder: network.keras, card.json and vocabulary.json\nsigpipe checks it; PAC keeps it with its data, under its card's name"}
-                  onClick={() => modelFile.current?.click()}
-                >
-                  {importing ? "Importing…" : "Import a model"}
-                </button>
-                <input
-                  ref={modelFile}
-                  type="file"
-                  accept=".zip,application/zip"
-                  hidden
-                  onChange={(event) => {
-                    const zip = event.target.files?.[0];
-                    // The same file chosen again is a change too.
-                    event.target.value = "";
-                    if (zip) importModel(zip);
-                  }}
-                />
-              </div>
-              {chosenModel && (
-                <p className="muted">
-                  Trained on {range([chosenModel.card.min_frequency_hz, chosenModel.card.max_frequency_hz], "Hz")} ·{" "}
-                  {range([chosenModel.card.min_velocity_m_per_s, chosenModel.card.max_velocity_m_per_s], "m/s")}
-                  {chosenModel.source === "imported" && " · imported"}
-                </p>
-              )}
-              {importError && (
-                <Callout tone="error" title="This model was not imported">
-                  <span style={{ whiteSpace: "pre-line" }}>{importError}</span>
-                </Callout>
-              )}
-            </Card>
-          </fieldset>
+                {importError && (
+                  <Failed title="This model was not imported">
+                    <span style={{ whiteSpace: "pre-line" }}>{importError}</span>
+                  </Failed>
+                )}
+              </Card>
+            </fieldset>
+          )}
 
+          {/* Whenever a run is chosen: its job found back on the page, the run it inverts shown. */}
           <RunPanel
             onRunning={setRunning}
+            onFound={(job) => {
+              if (job.target !== folder) setFolder(job.target);
+            }}
             config={config}
             kind="petro_inversion"
             itemLabel="windows"

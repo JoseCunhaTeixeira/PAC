@@ -1,7 +1,7 @@
 import { API } from "../../api";
+import { Empty, Failed, Loading } from "../kit";
 import { ModeHead, PseudoSectionCanvas } from "../PseudoSectionCanvas";
 import { MeasureCallout } from "./Measure";
-import { Empty, ErrorBox, Skeleton } from "./ui";
 import { useJson } from "./useJson";
 import type { PseudoSection } from "../../arrays";
 
@@ -44,13 +44,13 @@ export function PickedSection({
       ) : section.data ? (
         <PseudoSectionCanvas section={section.data} mode={axis} height={220} marker={marker} onPick={onPick} />
       ) : section.needsMeasuring ? (
-        notSaved !== undefined ? <Empty>{notSaved}</Empty> : <MeasureCallout>{section.error}</MeasureCallout>
+        notSaved !== undefined ? <Empty title={notSaved} /> : <MeasureCallout>{section.error}</MeasureCallout>
       ) : section.missing ? (
-        <Empty>{section.error}</Empty>
+        <Empty title={section.error} />
       ) : section.error ? (
-        <ErrorBox message={`Not loaded: ${section.error}`} />
+        <Failed title="The pseudo-section could not be read">{section.error}</Failed>
       ) : (
-        <Skeleton height={220} />
+        <Loading what="Reading the pseudo-section…" height={220} />
       )}
     </div>
   );

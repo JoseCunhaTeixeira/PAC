@@ -4,7 +4,8 @@ import { written } from "../numbers";
 import { canvasPalette, useTheme } from "../../theme";
 import { COLOR_MAPS } from "../colormaps";
 import { LayersIcon, StrataIcon } from "../icons";
-import { BoxTools, Card, PlotBox, Segmented } from "../kit";
+import { bound } from "../numbers";
+import { BoxTools, Card, Empty, Failed, Loading, NumberField, PlotBox, Segmented, SelectField, Toggle } from "../kit";
 import { ModeHead } from "../PseudoSectionCanvas";
 import { PseudoSectionComparisonCanvas } from "../PseudoSectionComparisonCanvas";
 import { useZoomLink } from "../useZoom";
@@ -18,15 +19,7 @@ import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, ShearVelocityProfilePlot, type CurveAxis } from "./plots";
 import { runFigures, useRunFigures } from "./runFigures";
-import {
-  Empty,
-  ErrorBox,
-  Fold,
-  PlotHead,
-  SavedFigures,
-  Skeleton,
-  SmoothingSwitch,
-} from "./ui";
+import { Fold, PlotHead, SavedFigures, SmoothingSwitch } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson } from "./useJson";
 import type {
@@ -78,8 +71,8 @@ function ModelTable({ card }: { card: InversionCard }) {
         {card.exchange_fraction != null && <li>Exchanges between tempered copies: {num(100 * card.exchange_fraction)} %</li>}
       </ul>
       {card.convergence.length > 0 && (
-        <div className="viz-table-wrap">
-          <table className="viz-table">
+        <div className="table-wrap">
+          <table>
             <thead>
               <tr>
                 <th>Parameter</th>
@@ -149,8 +142,8 @@ function MovesTable({ card }: { card: InversionCard }) {
   const moves = Object.entries(card.move_acceptance_fractions ?? {});
   if (!moves.length) return null;
   return (
-    <div className="viz-table-wrap">
-      <table className="viz-table">
+    <div className="table-wrap">
+      <table>
         <thead>
           <tr>
             <th data-tip={"How the chains moved\nMedian of the chains"}>Move</th>
@@ -188,8 +181,8 @@ function BoundsTable({ card }: { card: InversionCard }) {
   const piled = card.bound_fractions.filter((bound) => bound.fraction > 0);
   if (!piled.length) return null;
   return (
-    <div className="viz-table-wrap">
-      <table className="viz-table">
+    <div className="table-wrap">
+      <table>
         <thead>
           <tr>
             <th data-tip={"Samples at a prior's bound\nThe data would go further"}>At a bound</th>
@@ -219,8 +212,8 @@ function FitsTable({ card }: { card: InversionCard }) {
   if (!card.fits.length) return null;
   const bands = card.fits[0].bands;
   return (
-    <div className="viz-table-wrap">
-      <table className="viz-table">
+    <div className="table-wrap">
+      <table>
         <thead>
           <tr>
             <th data-tip={"Each model's curve against the picks\nIn uncertainties"}>Fit</th>
@@ -258,25 +251,28 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
   const [parameter, setParameter] = useState<string | null>(null);
   const data = chains.shown;
   if (chains.needsMeasuring) return <MeasureCallout>{chains.error}</MeasureCallout>;
-  if (chains.error) return <Empty>{chains.error}</Empty>;
-  if (!data) return <Skeleton height={200} />;
+  if (chains.missing) return <Empty title={chains.error} />;
+  if (chains.error) return <Failed title="The window's chains could not be read">{chains.error}</Failed>;
+  if (!data) return <Loading what="Reading the window's chains…" height={200} />;
   const traces = data.traces.find((one) => one.parameter === parameter) ?? data.traces[0];
   const marginal = data.marginals.find((one) => one.parameter === traces?.parameter);
   return (
     <div className={chains.loading ? "viz-stale" : undefined}>
       <PlotBox>
         <div className="viz-toolbar boxed" style={{ marginTop: 8 }}>
-          <label className="viz-field">
-            Parameter
-            <select value={traces?.parameter ?? ""} onChange={(e) => setParameter(e.target.value)}>
-              {data.traces.map((one) => (
-                <option key={one.parameter} value={one.parameter}>
-                  {parameterLabel(one.parameter)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="viz-small viz-muted">
+          <SelectField
+            label="Parameter"
+            title="The parameter whose samples are drawn along each chain"
+            value={traces?.parameter ?? ""}
+            onChange={setParameter}
+          >
+            {data.traces.map((one) => (
+              <option key={one.parameter} value={one.parameter}>
+                {parameterLabel(one.parameter)}
+              </option>
+            ))}
+          </SelectField>
+          <span className="viz-small muted">
             <ChainLegend chainCount={traces?.values.length ?? 0} />
           </span>
           <BoxTools />
@@ -320,8 +316,9 @@ export function InversionPanel({
   // The depth each window's data inform, over the sections.
   const [informed, setInformed] = useState(true);
   const colours = canvasPalette(useTheme());
-  const [vsMin, setVsMin] = useState("");
-  const [vsMax, setVsMax] = useState("");
+  // The Vs the section's colours span, each end empty (NaN) where the section's own.
+  const [vsMinMPerS, setVsMinMPerS] = useState(Number.NaN);
+  const [vsMaxMPerS, setVsMaxMPerS] = useState(Number.NaN);
   const [curveAxis, setCurveAxis] = useState<CurveAxis>("frequency");
   const [chainsOpen, setChainsOpen] = useState(false);
   // The picked and modeled pseudo-sections' vertical axis.
@@ -355,17 +352,17 @@ export function InversionPanel({
     if (cell) onSelect(cell.key);
   };
   const range = {
-    min: vsMin === "" ? undefined : Number(vsMin),
-    max: vsMax === "" ? undefined : Number(vsMax),
+    min: bound(vsMinMPerS) ?? undefined,
+    max: bound(vsMaxMPerS) ?? undefined,
   };
 
   const inversionCard = card.shown;
   return (
     <>
       {!inverted ? (
-        <section className="viz-section viz-card">
-          <Empty>No window inverted yet: invert them in Seismic inversion.</Empty>
-        </section>
+        <Card className="viz-section">
+          <Empty title="No window inverted yet: invert them in Seismic inversion." />
+        </Card>
       ) : (
         <>
           {selected && (
@@ -402,7 +399,7 @@ export function InversionPanel({
                     {inversionCard.profile ? (
                       <ShearVelocityProfilePlot profile={inversionCard.profile} />
                     ) : (
-                      <Empty>No model saved.</Empty>
+                      <Empty title="No model saved." />
                     )}
                     {inversionCard.curve ? (
                       <div>
@@ -425,7 +422,7 @@ export function InversionPanel({
                         />
                       </div>
                     ) : (
-                      <Empty>No picked curve.</Empty>
+                      <Empty title="No picked curve." />
                     )}
                   </div>
                 )}
@@ -444,30 +441,29 @@ export function InversionPanel({
             }
             aside={
               <div className="viz-toolbar" style={{ margin: 0 }}>
-                <div
-                  className="viz-field"
-                  data-tip={DEPTH_INFORMED_TIP}
-                >
-                  Depth informed
-                  <Segmented
-                    size="sm"
-                    label="Depth informed"
-                    value={informed ? "on" : "off"}
-                    onChange={(one) => setInformed(one === "on")}
-                    options={[
-                      { value: "off", label: "Off" },
-                      { value: "on", label: "On" },
-                    ]}
-                  />
-                </div>
+                <Toggle label="Depth informed" checked={informed} onChange={setInformed} title={DEPTH_INFORMED_TIP} />
                 <SmoothingSwitch on={smoothing} onChange={setSmoothing} />
-                <div className="viz-field center">
-                  Vs range (m/s)
-                  <div className="viz-range">
-                    <input type="number" placeholder="Min" value={vsMin} onChange={(e) => setVsMin(e.target.value)} />
-                    <span className="viz-muted">–</span>
-                    <input type="number" placeholder="Max" value={vsMax} onChange={(e) => setVsMax(e.target.value)} />
-                  </div>
+                <div className="viz-range">
+                  <NumberField
+                    label="Vs from"
+                    unit="m/s"
+                    value={vsMinMPerS}
+                    optional="auto"
+                    gt={0}
+                    step={10}
+                    title={"The lowest Vs the section's colours span\nEmpty: the section's lowest"}
+                    onChange={setVsMinMPerS}
+                  />
+                  <NumberField
+                    label="Vs to"
+                    unit="m/s"
+                    value={vsMaxMPerS}
+                    optional="auto"
+                    gt={bound(vsMinMPerS) ?? 0}
+                    step={10}
+                    title={"The highest Vs the section's colours span\nEmpty: the section's highest"}
+                    onChange={setVsMaxMPerS}
+                  />
                 </div>
               </div>
             }
@@ -516,7 +512,7 @@ export function InversionPanel({
                     informed={overlay}
                   />
                 ) : (
-                  <Empty>Interfaces: invert again to see them.</Empty>
+                  <Empty title="Interfaces: invert again to see them." />
                 )}
                 {overlay?.windows.some((one) => one.informed_depth_m !== null) && (
                   <div className="viz-legend-inline">
@@ -534,11 +530,11 @@ export function InversionPanel({
             ) : section.needsMeasuring ? (
               <MeasureCallout>{section.error}</MeasureCallout>
             ) : section.missing ? (
-              <Empty>{section.error}</Empty>
+              <Empty title={section.error} />
             ) : section.error ? (
-              <ErrorBox message={`Not loaded: ${section.error}`} />
+              <Failed title="The Vs sections could not be read">{section.error}</Failed>
             ) : (
-              <Skeleton height={640} />
+              <Loading what="Reading the Vs sections…" height={640} />
             )}
             <SavedFigures
               figures={runFigures(folder, saved, ["SeismicInversion_VelocitySection", "SeismicInversion_LineSummary"])}
@@ -624,11 +620,11 @@ function ComparedSection({
       ) : comparison.needsMeasuring ? (
         <MeasureCallout>{comparison.error}</MeasureCallout>
       ) : comparison.missing ? (
-        <p className="faint">{comparison.error}</p>
+        <Empty title={comparison.error} />
       ) : comparison.error ? (
-        <ErrorBox message={`Not loaded: ${comparison.error}`} />
+        <Failed title="The picked and modeled pseudo-sections could not be read">{comparison.error}</Failed>
       ) : (
-        <Skeleton height={420} />
+        <Loading what="Reading the picked and modeled pseudo-sections…" height={420} />
       )}
     </div>
   );

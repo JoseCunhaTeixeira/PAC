@@ -23,21 +23,26 @@ export interface RailCell {
   modes?: number[];
 }
 
-/** What the rail's colours mean: groups of swatches, a titled group outlined (a window's
- * "Image" or "Curve": its states), the others standing alone. */
+/** A swatch of the windows' legend: a window's state on a rail, one failed (Visualization's line),
+ * or one using the record shown (the records' stage: in the series' blue). */
+export type LegendTone = RailTone | "fail" | "series";
+
+/** The windows' legend, the rails' and Visualization's line's: what their colours mean, in groups
+ * of swatches, a titled group outlined (a window's "Image" or "Curve": its states), the others
+ * standing alone; then the count of modes a cell writes, and the line's other marks
+ * (`children`). */
 export function RailLegend({
   groups,
   modes = false,
   children,
 }: {
-  groups: { title?: string; items: [RailTone, string][] }[];
+  groups: { title?: string; items: [LegendTone, string][] }[];
   /** The count of modes a cell writes, when some cell picked more than one. */
   modes?: boolean;
   children?: ReactNode;
 }) {
   return (
     <div className="rail-legend">
-      {children}
       {groups.map((group, i) => (
         <span key={i} className={`rail-legend-group${group.title ? " titled" : ""}`}>
           {group.title && <b>{group.title}</b>}
@@ -57,6 +62,7 @@ export function RailLegend({
           </span>
         </span>
       )}
+      {children}
     </div>
   );
 }

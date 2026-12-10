@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Failed } from "./kit";
 
 // A page that fails to draw says so, with its error, instead of leaving the screen blank; the
 // sidebar stays, and another page (or a reload) starts afresh.
@@ -26,14 +27,7 @@ export class ErrorBoundary extends Component<{ resetKey: string; children: React
     if (!this.state.error) return this.props.children;
     return (
       <div className="page">
-        <div className="callout error" role="alert">
-          <div>
-            <strong>This page failed to draw.</strong>
-            <div className="callout-body">
-              {this.state.error.message}. Reload the page.
-            </div>
-          </div>
-        </div>
+        <Failed title="This page failed to draw">{this.state.error.message}. Reload the page.</Failed>
       </div>
     );
   }

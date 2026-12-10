@@ -5,7 +5,7 @@
 import { messageOf } from "../../api";
 import { useState } from "react";
 import { CrossIcon } from "../../components/icons";
-import { Callout, FieldError, NumberField, NumberInput, SegmentedField, Toggle } from "../../components/kit";
+import { Failed, FieldError, NumberField, NumberInput, SegmentedField, Toggle } from "../../components/kit";
 import { bound } from "../../components/numbers";
 import { receiverSpacingM } from "../../components/records";
 import { refusedAt, type Refusal, within } from "../api";
@@ -356,7 +356,7 @@ function LineFileText({ line, onChange }: { line: LineFile; onChange(next: LineF
         rows={18}
         onChange={(event) => setDraft({ text: event.target.value, of: line })}
       />
-      {error && <Callout tone="error">{error}</Callout>}
+      {error && <Failed title="The line's file was not applied">{error}</Failed>}
       <button type="button" className="secondary" onClick={apply}>
         Apply the file
       </button>

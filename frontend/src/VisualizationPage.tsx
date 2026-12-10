@@ -13,10 +13,10 @@ import { RECORDS_ONLY, RunPicker } from "./components/viz/RunPicker";
 import { RunSummary } from "./components/viz/RunSummary";
 import { StageHead } from "./components/viz/panel";
 import { Steady } from "./components/viz/Steady";
-import { Empty, ErrorBox, Skeleton } from "./components/viz/ui";
 import { useJson } from "./components/viz/useJson";
 import { EyeIcon } from "./components/icons";
-import { Page, Tabs } from "./components/kit";
+import { Card, Empty, Failed, Loading, Page, Tabs } from "./components/kit";
+import { RailLegend, type LegendTone } from "./components/PositionRail";
 import { lineExtent } from "./components/viz/line";
 import { vizPalette } from "./components/viz/palette";
 import { useTheme } from "./theme";
@@ -72,38 +72,22 @@ function LineLegend({
   windows: boolean;
   /** How the selected window uses its shots; null: no window selected, or no shot. */
   uses: Set<Use> | null;
-  /** What each state means, as the cards' badges say it. */
 }) {
-  // The states' colours, then the marks of the selected window: its shots and its receivers.
+  // The states' colours, the rails' legend's (the cells' parts apart, a window's image and its
+  // curve: a titled group each), then the marks of the selected window: its shots and its
+  // receivers.
   const palette = vizPalette(useTheme());
+  const groups = !overview
+    ? []
+    : overview.parts.length
+      ? overview.parts.map((part) => ({
+          title: part.title,
+          items: PART_STATES.filter((state) => part.legend[state]).map((state): [LegendTone, string] => [state, part.legend[state]]),
+        }))
+      : [{ items: STATUSES.filter((status) => overview.legend[status]).map((status): [LegendTone, string] => [status, overview.legend[status]]) }];
   return (
     <div className="viz-line-legend">
-      {overview &&
-        (overview.parts.length
-          ? // The cells' parts apart (a window's image, its curve): a titled group each.
-            overview.parts.map((part) => (
-              <span key={part.title} className="viz-legend-group">
-                <b>{part.title}</b>
-                {PART_STATES.filter((state) => part.legend[state]).map((state) => (
-                  <span key={state}>
-                    <i className={`viz-swatch ${state}`} />
-                    {part.legend[state]}
-                  </span>
-                ))}
-              </span>
-            ))
-          : STATUSES.filter((status) => overview.legend[status]).map((status) => (
-              <span key={status}>
-                <i className={`viz-swatch ${status}`} />
-                {overview.legend[status]}
-              </span>
-            )))}
-      {windows && overview?.cells.some((cell) => cell.modes.length > 1) && (
-        <span>
-          <i className="viz-swatch count">2</i>
-          {"> 1 mode picked"}
-        </span>
-      )}
+      <RailLegend groups={groups} modes={windows && !!overview?.cells.some((cell) => cell.modes.length > 1)}>
       {windows && uses && (
         <>
           {SHOT_KEYS.filter((key) => key.uses.some((use) => uses.has(use))).map(
@@ -124,10 +108,11 @@ function LineLegend({
       )}
       {!windows && (
         <span>
-          <i className="viz-swatch series" />{" "}
+          <i className="series" />
           windows using the record
         </span>
       )}
+      </RailLegend>
     </div>
   );
 }
@@ -303,13 +288,10 @@ export default function VisualizationPage() {
           )
         }
       >
-        {runs.error && <ErrorBox message={runs.error} />}
-        {!runs.data && !runs.error && <Skeleton height={160} />}
+        {runs.error && <Failed title="The runs could not be listed">{runs.error}</Failed>}
+        {runs.loading && <Loading what="Listing the runs…" height={160} />}
         {runs.data && profiles.length === 0 && (
-          <Empty>
-            No profile and no run yet: a field profile's records in data/records, or a
-            synthetic line made in the Modeling app.
-          </Empty>
+          <Empty title="No profile and no run yet: a field profile's records in data/records, or a synthetic line made in the Modeling app." />
         )}
         {runs.data && folder === RECORDS_ONLY && profile && (
           <Steady reset={profile}>
@@ -322,10 +304,10 @@ export default function VisualizationPage() {
         )}
 
         {folder !== RECORDS_ONLY && card.error && (
-          <ErrorBox message={card.error} />
+          <Failed title="The run's card could not be read">{card.error}</Failed>
         )}
-        {folder !== RECORDS_ONLY && !run && !card.error && (
-          <Skeleton height={190} />
+        {folder !== RECORDS_ONLY && card.loading && (
+          <Loading what="Reading the run's card…" height={190} />
         )}
         {/* The run's Measure job, its button wherever what only Measure saves is missing. */}
         {run && (
@@ -333,7 +315,7 @@ export default function VisualizationPage() {
             <RunSummary card={run} />
             {/* The stages' tabs, the line, and the stage along it in a line, in one card; while
                 another stage's loads, the last one's, dimmed. */}
-            <section className={`viz-card viz-stage${overview.loading ? " viz-stale" : ""}`}>
+            <Card className={`viz-stage${overview.loading ? " viz-stale" : ""}`}>
               <Tabs
                 label="Stages"
                 className="viz-tabs"
@@ -390,7 +372,7 @@ export default function VisualizationPage() {
                 </>
               )}
               <StageHead overview={overview.shown} error={overview.error} />
-            </section>
+            </Card>
             {/* Stepping along the line, the page's end never rises (Steady). */}
             <div className="viz-section">
               <Steady reset={`${folder}|${tab}`}>{panel}</Steady>

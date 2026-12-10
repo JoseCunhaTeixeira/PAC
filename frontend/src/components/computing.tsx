@@ -1,36 +1,62 @@
-import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { API, profileLabel } from "../api";
-import { type DispersionState, type FilteringState, type MutingState, type StackingState } from "../processing";
+import {
+  bandOf,
+  formStages,
+  processingOf,
+  sentStages,
+  usePreset,
+  type DispersionState,
+  type FilteringState,
+  type MutingState,
+  type SelectionState,
+  type SlicingState,
+  type StackingState,
+  type StageState,
+  type StageStates,
+  type WhiteningState,
+} from "../processing";
 import { bound, sameTime } from "./numbers";
 import { GeometryPlot } from "./GeometryPlot";
-import { ArrowRightIcon, CpuIcon, FilterIcon, FolderIcon, InfoIcon, RulerIcon, ScissorsIcon, SpectrumIcon, StackIcon } from "./icons";
-import { BoxTools, Callout, Card, Empty, Fields, NumberField, NumberInput, Page, PlotBox, Segmented, SelectField, Stat, Stats } from "./kit";
+import {
+  ArrowRightIcon,
+  ClockIcon,
+  CpuIcon,
+  FilterIcon,
+  FolderIcon,
+  InfoIcon,
+  PulseIcon,
+  RulerIcon,
+  ScissorsIcon,
+  SlidersIcon,
+  SpectrumIcon,
+  StackIcon,
+} from "./icons";
+import { BoxTools, Callout, Card, Empty, Failed, Fields, Loading, NumberField, NumberInput, Page, PlotBox, Segmented, SelectField, Stat, Stats } from "./kit";
 import { useAddress } from "./address";
-import { runningJob } from "./jobs";
 import { boundsOf, tipOf, written } from "./numbers";
 import { dataEnd, distinct, receiverSpacingM, sampleOf, shortestRecord } from "./records";
 import { FilterSpectrum } from "./FilterSpectrum";
 import { MuteGather } from "./MuteGather";
 import type { ArtKind } from "./PageArt";
+import { RunPanel } from "./RunPanel";
+import { useStoredState } from "./stored";
 import { useJson } from "./viz/useJson";
 import type {
   SchemaJob as Job,
   SchemaListedProfile as ListedProfile,
   SchemaMachine as Machine,
+  SchemaPreset as Preset,
   SchemaProfile as Profile,
   SchemaWindowing as Windowing,
 } from "../schema";
 
-// What the three computing pages share: the page and its profile, the acquisition's summary,
-// the MASW windows with their geometry, the stages' rows, and the links once a run is done.
+// The three computing pages: the page and its profile, the acquisition's summary, and the one form
+// of every mode (the MASW windows with their geometry, the rows of the stages its preset holds, the
+// run and the links once it is done).
 
-export type FormProps = {
-  acquisition: Profile;
-  profile: string;
-  /** Whether the form's job runs: the page freezes its profile meanwhile. */
-  onRunning?: (running: boolean) => void;
-};
+type Mode = "active" | "passive" | "passive-active";
 
 export function ComputingPage({
   mode,
@@ -39,17 +65,16 @@ export function ComputingPage({
   icon,
   art,
   needsSources,
-  Form,
 }: {
-  /** The processing mode its runs use: a job of it still running reopens its profile. */
-  mode: "active" | "passive" | "passive-active";
+  /** The processing mode its runs use: its preset the form's stages, a job of it still running
+   * found back on the page with its profile. */
+  mode: Mode;
   title: string;
   subtitle: string;
   icon: ReactNode;
   art: ArtKind;
-  /** Active modes: the profile must give its shots' positions. */
+  /** Active modes: the records are shots, the profile must give their positions. */
   needsSources: boolean;
-  Form: (props: FormProps) => ReactNode;
 }) {
   // The profile: the address's (?profile=), kept for the tab, each mode its own.
   const [params, update] = useAddress(`pac.computing.${mode}`);
@@ -62,19 +87,8 @@ export function ComputingPage({
   // its name.
   const read = useJson<Profile>(selected ? `${API}/profiles/${encodeURIComponent(selected)}` : null);
   const acquisition = read.data;
-  const error = profileList.error ?? read.error;
-
-  // Back on the page while its job runs: its profile, so that its run bar shows the job.
-  const chooseRunning = useEffectEvent((profile: string) => update({ profile }));
-  useEffect(() => {
-    let cancelled = false;
-    runningJob("processing", mode).then((job) => {
-      if (!cancelled && job) chooseRunning(job.target);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode]);
+  // The mode's preset: the form's stages and their values.
+  const { preset, error: presetError } = usePreset(mode);
 
   const missingSources = needsSources && acquisition !== null && acquisition.records.every((record) => record.source === null);
 
@@ -108,15 +122,14 @@ export function ComputingPage({
           line in the <Link to="/modeling">Modeling app</Link>.
         </Callout>
       )}
-      {error && <Callout tone="error" title="The profile could not be read">{error}</Callout>}
+      {profileList.error && <Failed title="The profiles could not be listed">{profileList.error}</Failed>}
+      {read.error && <Failed title="The profile could not be read">{read.error}</Failed>}
       {!selected && profiles.length > 0 && (
         <Empty icon={<FolderIcon size={22} />} title="Choose a profile" />
       )}
-      {read.loading && <p className="muted">Reading the profile…</p>}
+      {read.loading && <Loading what="Reading the profile…" height={160} />}
       {missingSources && (
-        <Callout tone="error" title="No shot positions">
-          This mode needs source_positions.yaml in the profile's folder.
-        </Callout>
+        <Failed title="No shot positions">This mode needs source_positions.yaml in the profile's folder.</Failed>
       )}
       {acquisition && acquisition.records.length === 0 && (
         <Callout tone="warn" title="Empty profile">
@@ -126,10 +139,209 @@ export function ComputingPage({
       {acquisition && acquisition.records.length > 0 && !missingSources && (
         <div className="stack">
           <AcquisitionCard acquisition={acquisition} showSources={needsSources} />
-          <Form key={selected} acquisition={acquisition} profile={selected} onRunning={setRunning} />
+          {presetError ? (
+            <Failed title="The settings could not load">{presetError}</Failed>
+          ) : !preset ? (
+            <Loading what="Reading the settings…" height={320} />
+          ) : (
+            <ComputingForm
+              key={selected}
+              mode={mode}
+              preset={preset}
+              acquisition={acquisition}
+              profile={selected}
+              shots={needsSources}
+              onRunning={setRunning}
+              // Its job found back on the page: the profile it computes shown.
+              onFound={(profile) => {
+                if (profile !== selected) update({ profile });
+              }}
+            />
+          )}
         </div>
       )}
     </Page>
+  );
+}
+
+/** A form's settings, kept for its profile when the page is left: its windows, its stages' states
+ * (see formStages) and its workers. */
+interface FormSettings {
+  windowing: Windowing;
+  stages: Partial<StageStates>;
+  workers: number;
+}
+
+/** The mode's form on the profile's records: its MASW windows, then the stages its preset holds
+ * (see stagesOf) in their cards, the records' preprocessing, the interferometry where the shots or
+ * the segments are correlated, the dispersion image; then its run. */
+function ComputingForm({
+  mode,
+  preset,
+  acquisition,
+  profile,
+  shots,
+  onRunning,
+  onFound,
+}: {
+  mode: Mode;
+  preset: Preset;
+  acquisition: Profile;
+  profile: string;
+  /** The records are shots (the active modes), with their positions. */
+  shots: boolean;
+  /** Whether the form's job runs: the page freezes its profile meanwhile. */
+  onRunning: (running: boolean) => void;
+  /** A job of the mode found back on the page: the profile it computes. */
+  onFound: (profile: string) => void;
+}) {
+  // The settings, kept for this profile when the page is left; frozen while their job runs.
+  const [settings, setSettings] = useStoredState<FormSettings>(`pac.form.${mode}.${profile}@1`, {
+    windowing: preset.processing.windowing,
+    stages: formStages(preset, shots),
+    workers: 1,
+  });
+  const { windowing, workers } = settings;
+  // Each stage the preset offers, as kept, else as the preset opens it.
+  const stages: Partial<StageStates> = Object.fromEntries(
+    Object.entries(formStages(preset, shots)).map(([stage, state]) => [stage, settings.stages[stage as keyof StageStates] ?? state]),
+  );
+  const { shift, muting, filtering, slicing, selection, whitening, normalization, stacking, imageStacking, dispersion } = stages;
+  const setStage =
+    <Stage extends keyof StageStates>(stage: Stage) =>
+    (state: StageStates[Stage]) =>
+      setSettings((previous) => ({ ...previous, stages: { ...previous.stages, [stage]: state } }));
+  const [running, setRunning] = useState(false);
+  const [windowCount, setWindowCount] = useState(0);
+  const nyquist = (acquisition.records[0]?.sampling_frequency_hz ?? 0) / 2;
+  // The band the filter and the whitening keep, when both their cuts are numbers: the image
+  // overlaps it (sigpipe checks it).
+  const filtered = filtering && bandOf(filtering, "FilterIIR");
+  const whitened = whitening && bandOf(whitening, "WhitenOnebitApodized");
+  const keptBand: [number, number] = [
+    Math.max(filtered?.[0] ?? 0, whitened?.[0] ?? 0),
+    Math.min(filtered?.[1] ?? nyquist, whitened?.[1] ?? nyquist),
+  ];
+
+  const config = {
+    profile,
+    processing: processingOf(
+      preset,
+      // No shot: no distances to them, no velocities from them.
+      shots ? windowing : { ...windowing, min_distance_m: null, max_distance_m: null },
+      sentStages(stages),
+    ),
+    workers,
+  };
+
+  return (
+    <>
+      <fieldset className="frozen" disabled={running}>
+        <WindowsCard
+          acquisition={acquisition}
+          windowing={windowing}
+          setWindowing={(next) => setSettings((previous) => ({ ...previous, windowing: next }))}
+          onCount={setWindowCount}
+          showSources={shots}
+          unit={shots ? undefined : "records"}
+        />
+
+        <Card step={2} title="Preprocessing" hint={`Applied to each ${shots ? "shot" : "record"} first.`}>
+          <div className="rows">
+            {shift && muting && (
+              <MutingRow
+                acquisition={acquisition}
+                muting={muting}
+                setMuting={setStage("muting")}
+                trigger={{
+                  triggerTimeS: shift.trigger_time_s,
+                  setTriggerTimeS: (triggerTimeS) => setStage("shift")({ ...shift, trigger_time_s: triggerTimeS }),
+                }}
+              />
+            )}
+            {filtering && (
+              <FilteringRow filtering={filtering} setFiltering={setStage("filtering")} nyquist={nyquist} acquisition={acquisition} />
+            )}
+          </div>
+        </Card>
+
+        {stacking && (
+          <Card
+            step={3}
+            title="Interferometry"
+            hint={
+              slicing
+                ? "Short segments, cleaned, correlated, then stacked into virtual shots."
+                : "Each shot correlated with its nearest receiver, then stacked into a virtual shot."
+            }
+          >
+            <div className="rows">
+              {slicing && <SlicingRow slicing={slicing} setSlicing={setStage("slicing")} acquisition={acquisition} />}
+              {selection && <SelectionRow selection={selection} setSelection={setStage("selection")} />}
+              {whitening && (
+                <WhiteningRow
+                  whitening={whitening}
+                  setWhitening={setStage("whitening")}
+                  nyquist={nyquist}
+                  segmentS={slicing ? bound(slicing.segment_duration_s) : null}
+                />
+              )}
+              {normalization && <NormalizationRow normalization={normalization} setNormalization={setStage("normalization")} />}
+              <StackingRow
+                title="Correlation stacking"
+                hint={`How the ${slicing ? "segments'" : "shots'"} correlations add up.`}
+                stacking={stacking}
+                setStacking={setStage("stacking")}
+              />
+            </div>
+          </Card>
+        )}
+
+        <Card
+          step={stacking ? 4 : 3}
+          title="Dispersion image"
+          hint={stacking ? "The stacked virtual shot's dispersion image." : "Each shot's dispersion image, then their stack."}
+        >
+          <div className="rows">
+            {dispersion && <DispersionRows dispersion={dispersion} setDispersion={setStage("dispersion")} nyquist={nyquist} kept={keptBand} />}
+            {imageStacking && (
+              <StackingRow
+                title="Dispersion image stacking"
+                hint={"How the shots' dispersion images add up\nLinear: every shot counts\nRoot: what most shots share"}
+                stacking={imageStacking}
+                setStacking={setStage("imageStacking")}
+                images
+              />
+            )}
+          </div>
+        </Card>
+      </fieldset>
+
+      <RunPanel
+        kind="processing"
+        onRunning={(now) => {
+          setRunning(now);
+          onRunning(now);
+        }}
+        onFound={(job) => onFound(job.target)}
+        config={config}
+        missing={windowCount === 0 ? [shots ? "a window with a shot" : "a window"] : []}
+        summary={
+          <>
+            <span>
+              <b>{windowCount}</b> windows to compute
+            </span>
+            {/* A worker a window at most. */}
+            <WorkersField
+              workers={workers}
+              setWorkers={(next) => setSettings((previous) => ({ ...previous, workers: next }))}
+              most={windowCount || undefined}
+            />
+          </>
+        }
+        after={(job) => <NextSteps job={job} />}
+      />
+    </>
   );
 }
 
@@ -585,6 +797,197 @@ export function FilteringRow({
       {/* As the muting's record: shown only with a filter on. */}
       {acquisition && filtering.step !== "none" && <FilterSpectrum acquisition={acquisition} filtering={filtering} />}
     </Row>
+  );
+}
+
+/** A passive record cut into segments, each correlated apart: their length, and how far one
+ * starts after the last (empty: the segment's length, end to end); a segment within the shortest
+ * record (see records.ts). */
+function SlicingRow({
+  slicing,
+  setSlicing,
+  acquisition,
+}: {
+  slicing: SlicingState;
+  setSlicing: (slicing: SlicingState) => void;
+  acquisition: Profile;
+}) {
+  const data = shortestRecord(acquisition);
+  const segment = bound(slicing.segment_duration_s);
+  return (
+    <Row icon={<ClockIcon size={16} />} title="Slicing" hint="The segments each record is cut into.">
+      <Fields>
+        <NumberField
+          title="How long each noise segment is: each is correlated apart, then the correlations stacked"
+          label="Segment"
+          unit="s"
+          value={slicing.segment_duration_s}
+          onChange={(segmentDurationS) => setSlicing({ ...slicing, segment_duration_s: segmentDurationS })}
+          min={0.1}
+          max={data}
+          step={0.05}
+        />
+        <NumberField
+          title="How far one segment starts after the last: less than a segment, they overlap"
+          label="Step"
+          unit="s"
+          value={slicing.segment_step_s ?? Number.NaN}
+          optional={segment !== null ? written(segment) : "segment"}
+          onChange={(segmentStepS) => setSlicing({ ...slicing, segment_step_s: segmentStepS })}
+          min={0.01}
+          max={segment ?? data}
+          step={0.01}
+        />
+      </Fields>
+    </Row>
+  );
+}
+
+/** The segments kept whose f-k energy runs along the line, between two velocities (each empty,
+ * the band open on that side). */
+function SelectionRow({ selection, setSelection }: { selection: SelectionState; setSelection: (selection: SelectionState) => void }) {
+  return (
+    <Row
+      icon={<SlidersIcon size={16} />}
+      title="Segment selection"
+      hint="Keeps the segments whose energy travels along the line (FK, always on); a window with a trace left out is refused."
+    >
+      <Fields>
+        <NumberField
+          title="How much of a segment's f-k energy must run one way along the line for it to be kept: 0 keeps all, 1 only waves running one way"
+          label="Threshold"
+          value={selection.threshold}
+          onChange={(threshold) => setSelection({ ...selection, threshold })}
+          min={0}
+          max={1}
+          step={0.1}
+        />
+        {/* The band's velocities: empty, the band open on that side (0, ∞). */}
+        <NumberField
+          title="The slowest waves the f-k selection weighs"
+          label="Slowest"
+          unit="m/s"
+          value={selection.min_velocity_m_per_s ?? Number.NaN}
+          optional="0"
+          onChange={(minVelocityMPerS) => setSelection({ ...selection, min_velocity_m_per_s: minVelocityMPerS })}
+          min={0}
+        />
+        <NumberField
+          title="The fastest waves the f-k selection weighs"
+          label="Fastest"
+          unit="m/s"
+          value={selection.max_velocity_m_per_s ?? Number.NaN}
+          optional="∞"
+          onChange={(maxVelocityMPerS) => setSelection({ ...selection, max_velocity_m_per_s: maxVelocityMPerS })}
+          gt={bound(selection.min_velocity_m_per_s) ?? 0}
+        />
+      </Fields>
+    </Row>
+  );
+}
+
+/** Each segment's spectrum flattened: one-bit, or one-bit within a band tapered at its edges (two
+ * of a segment's frequency steps wide at least: `segmentS`, the segment's length). */
+function WhiteningRow({
+  whitening,
+  setWhitening,
+  nyquist,
+  segmentS,
+}: {
+  whitening: WhiteningState;
+  setWhitening: (whitening: WhiteningState) => void;
+  nyquist: number;
+  segmentS: number | null;
+}) {
+  const whitened = bandOf(whitening, "WhitenOnebitApodized");
+  return (
+    <Row
+      icon={<SpectrumIcon size={16} />}
+      title="Spectral whitening"
+      hint="Flattens each segment's spectrum."
+      control={
+        <Segmented
+          size="sm"
+          label="Whitening"
+          value={whitening.step}
+          onChange={(step) => setWhitening({ ...whitening, step })}
+          options={[
+            { value: "none", label: "Off" },
+            { value: "WhitenOnebit", label: "One-bit" },
+            { value: "WhitenOnebitApodized", label: "One-bit, tapered" },
+          ]}
+        />
+      }
+    >
+      {whitening.step === "WhitenOnebitApodized" && (
+        <Fields>
+          <NumberField
+            title="The lowest frequency whitened"
+            label="From"
+            unit="Hz"
+            value={whitening.min_frequency_hz}
+            onChange={(minFrequencyHz) => setWhitening({ ...whitening, min_frequency_hz: minFrequencyHz })}
+            min={0}
+            max={nyquist}
+            step={5}
+          />
+          {/* Two of a segment's frequency steps at least: sigpipe whitens no narrower. */}
+          <NumberField
+            title="The highest frequency whitened"
+            label="To"
+            unit="Hz"
+            value={whitening.max_frequency_hz ?? Number.NaN}
+            optional="Nyquist"
+            onChange={(maxFrequencyHz) => setWhitening({ ...whitening, max_frequency_hz: maxFrequencyHz })}
+            min={segmentS !== null ? whitening.min_frequency_hz + 2 / segmentS : undefined}
+            gt={segmentS !== null ? undefined : whitening.min_frequency_hz}
+            max={nyquist}
+            step={5}
+          />
+          {/* Narrower than the band, when there is one (its "To" says otherwise). */}
+          <NumberField
+            title="The width over which the whitened band fades at each edge"
+            label="Taper"
+            unit="Hz"
+            value={whitening.taper_bandwidth_hz}
+            onChange={(taperBandwidthHz) => setWhitening({ ...whitening, taper_bandwidth_hz: taperBandwidthHz })}
+            gt={0}
+            lt={whitened ? whitened[1] - whitened[0] : undefined}
+            max={nyquist / 4}
+            step={1}
+          />
+        </Fields>
+      )}
+    </Row>
+  );
+}
+
+/** Each segment's loud and quiet moments evened out: one-bit, or off. */
+function NormalizationRow({
+  normalization,
+  setNormalization,
+}: {
+  normalization: StageState;
+  setNormalization: (normalization: StageState) => void;
+}) {
+  return (
+    <Row
+      icon={<PulseIcon size={16} />}
+      title="Temporal normalization"
+      hint="Evens out loud and quiet moments."
+      control={
+        <Segmented
+          size="sm"
+          label="Normalization"
+          value={normalization.step}
+          onChange={(step) => setNormalization({ ...normalization, step })}
+          options={[
+            { value: "none", label: "Off" },
+            { value: "NormalizeOnebit", label: "One-bit" },
+          ]}
+        />
+      }
+    />
   );
 }
 

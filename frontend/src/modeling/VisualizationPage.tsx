@@ -9,9 +9,8 @@ import { Link } from "react-router-dom";
 import { API } from "../api";
 import { useAddress } from "../components/address";
 import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, WavesIcon } from "../components/icons";
-import { Page, SelectField, Tabs } from "../components/kit";
+import { Empty, Failed, Loading, Page, SelectField, Tabs } from "../components/kit";
 import { RecordsOnly } from "../components/viz/RecordsPanel";
-import { Empty, ErrorBox, Skeleton } from "../components/viz/ui";
 import { useJson } from "../components/viz/useJson";
 import type { Shown } from "./madeLine";
 import { MeshesPanel } from "./visualization/MeshesPanel";
@@ -70,11 +69,11 @@ export default function ModelingVisualizationPage() {
           )
         }
       >
-        {profiles.error && <ErrorBox message={profiles.error} />}
-        {!profiles.data && !profiles.error && <Skeleton height={160} />}
+        {profiles.error && <Failed title="The made lines could not be listed">{profiles.error}</Failed>}
+        {profiles.loading && <Loading what="Listing the made lines…" height={160} />}
         {profiles.data && line === null && (
-          <Empty>
-            No line made yet: draw a ground on the <Link to="/modeling">Computing page</Link>, then make its line.
+          <Empty title="No line made yet">
+            Draw a ground on the <Link to="/modeling">Computing page</Link>, then make its line.
           </Empty>
         )}
         {line !== null && (

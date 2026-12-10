@@ -2,7 +2,7 @@ import { useState } from "react";
 import { API } from "../../api";
 import { COLOR_MAPS } from "../colormaps";
 import { LayersIcon, OutcropIcon, StrataIcon } from "../icons";
-import { Card, Segmented } from "../kit";
+import { Card, Empty, Failed, Loading, Segmented } from "../kit";
 import { ModeHead } from "../PseudoSectionCanvas";
 import { PetroSectionCanvas } from "../PetroSectionCanvas";
 import { PseudoSectionComparisonCanvas } from "../PseudoSectionComparisonCanvas";
@@ -13,7 +13,7 @@ import { UnitCard } from "./panel";
 import { CurveFitPlot, SoilColumnView, type CurveAxis } from "./plots";
 import { COORDINATION_NUMBER_TIP } from "./format";
 import { runFigures, useRunFigures } from "./runFigures";
-import { Empty, ErrorBox, SavedFigures, Skeleton, SmoothingSwitch } from "./ui";
+import { SavedFigures, SmoothingSwitch } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson } from "./useJson";
 import type { SchemaOverview as Overview, SchemaPetroCard as PetroCard } from "../../schema";
@@ -105,11 +105,9 @@ export function PetroPanel({
   return (
     <>
       {!inverted ? (
-        <section className="viz-section viz-card">
-          <Empty>
-            No window of this run has a soil column yet: invert it in the Petrophysical inversion page.
-          </Empty>
-        </section>
+        <Card className="viz-section">
+          <Empty title="No window of this run has a soil column yet: invert it in the Petrophysical inversion page." />
+        </Card>
       ) : (
         <>
           {selected && (
@@ -152,7 +150,7 @@ export function PetroPanel({
                         }
                       />
                     ) : (
-                      <Empty>No picked curve.</Empty>
+                      <Empty title="No picked curve." />
                     )}
                   </div>
                 )}
@@ -175,15 +173,15 @@ export function PetroPanel({
                 onPick={pick}
               />
             ) : !line ? (
-              <Empty>Needs 2 windows with a soil column.</Empty>
+              <Empty title="Needs 2 windows with a soil column." />
             ) : section.needsMeasuring ? (
               <MeasureCallout>{section.error}</MeasureCallout>
             ) : section.missing ? (
-              <Empty>{section.error}</Empty>
+              <Empty title={section.error} />
             ) : section.error ? (
-              <ErrorBox message={`Not loaded: ${section.error}`} />
+              <Failed title="The soil section could not be read">{section.error}</Failed>
             ) : (
-              <Skeleton height={380} />
+              <Loading what="Reading the soil section…" height={380} />
             )}
             <SavedFigures figures={runFigures(folder, saved, "PetroInversion_Section")} />
           </Card>
@@ -197,8 +195,8 @@ export function PetroPanel({
               aside={<SmoothingSwitch on={rockSmoothing} onChange={setRockSmoothing} />}
             >
               {rockUnsaved && <MeasureCallout>{shearModulusLoad.error ?? shearVelocityLoad.error}</MeasureCallout>}
-              {failed(shearModulusLoad) && <ErrorBox message={`Shear modulus not loaded: ${shearModulusLoad.error}`} />}
-              {failed(shearVelocityLoad) && <ErrorBox message={`Vs not loaded: ${shearVelocityLoad.error}`} />}
+              {failed(shearModulusLoad) && <Failed title="The shear modulus section could not be read">{shearModulusLoad.error}</Failed>}
+              {failed(shearVelocityLoad) && <Failed title="The Vs section could not be read">{shearVelocityLoad.error}</Failed>}
               {shearModulusSection && (
                 <VelocitySectionCanvas
                   positionsM={shearModulusSection.positions_m}

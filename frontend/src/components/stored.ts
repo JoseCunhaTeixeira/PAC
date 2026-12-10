@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 // What a page keeps when it is left: its choices and its last job, in this tab's session storage.
 // The page opened again finds them; another tab, or a new session, starts afresh, and so does a
@@ -39,4 +39,20 @@ export function useStoredState<T>(key: string, initial: T) {
     writeStored(key, value);
   }, [key, value]);
   return [value, setValue] as const;
+}
+
+/** What a page chose in each run (its windows, its modes), kept for the tab under `key`: the run
+ * `folder`'s (`none` until one is chosen there), and how to change it (a value, or how to change
+ * the last one). */
+export function useStoredByRun<T>(key: string, folder: string, none: T) {
+  const [chosen, setChosen] = useStoredState<Record<string, T>>(key, {});
+  const choose = useCallback(
+    (update: T | ((previous: T) => T)) =>
+      setChosen((all) => {
+        const previous = Object.hasOwn(all, folder) ? all[folder] : none;
+        return { ...all, [folder]: update instanceof Function ? update(previous) : update };
+      }),
+    [folder, none, setChosen],
+  );
+  return [Object.hasOwn(chosen, folder) ? chosen[folder] : none, choose] as const;
 }

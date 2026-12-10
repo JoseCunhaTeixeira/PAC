@@ -316,7 +316,7 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
   }
   return (
     <div>
-      <div className="viz-row viz-plot-head">
+      <div className="box-head viz-plot-head">
         <p className="viz-plot-title">Soil column</p>
       </div>
       <div className="viz-column-wrap" style={{ height }}>

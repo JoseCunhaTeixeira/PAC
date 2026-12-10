@@ -3,8 +3,8 @@
    the points' tables, the line's file, the checks, the wavelet and the Par_file entries; the made
    line's records under the run bar. Visualization's (VisualizationPage.tsx): a made line's
    section in its card, its soils' legend, its meshes, and a shot's waves played beside its record.
-   The section's lines and symbols take PAC's palettes, which it sets (--axis, --viz-ink,
-   --viz-muted). */
+   The section's lines and symbols take PAC's palettes, which it sets (--axis, --section-ink,
+   --section-muted). */
 
 .modeling {
   display: grid;
@@ -241,7 +241,7 @@
 }
 
 .modeling .section .surface {
-  stroke: var(--viz-ink);
+  stroke: var(--section-ink);
   stroke-width: 1.4;
 }
 
@@ -254,7 +254,7 @@
 }
 
 .modeling .section .curve.surface-curve .ink {
-  stroke: var(--viz-ink);
+  stroke: var(--section-ink);
   stroke-width: 2;
 }
 
@@ -291,7 +291,7 @@
 }
 
 .modeling .section .domain .half-space {
-  fill: var(--viz-ink);
+  fill: var(--section-ink);
   fill-opacity: 0.14;
 }
 
@@ -301,14 +301,14 @@
 }
 
 .modeling .section .absorbing-hatch {
-  stroke: var(--viz-ink);
+  stroke: var(--section-ink);
   stroke-opacity: 0.6;
   stroke-width: 1.4;
 }
 
 .modeling .section .domain .outline {
   fill: none;
-  stroke: var(--viz-ink);
+  stroke: var(--section-ink);
   stroke-width: 1.5;
   stroke-dasharray: 9 4;
   stroke-linejoin: round;
@@ -323,7 +323,7 @@
 
 .modeling .section .domain .absorbing-edges {
   fill: none;
-  stroke: var(--viz-ink);
+  stroke: var(--section-ink);
   stroke-width: 6;
   stroke-dasharray: 1.6 3;
 }
@@ -331,11 +331,11 @@
 /* The receivers and shots, as PAC's gathers mark them: receivers muted, the shot in blue. */
 
 .modeling .section .receiver {
-  fill: var(--viz-muted);
+  fill: var(--section-muted);
 }
 
 .modeling .section .receiver.chosen {
-  fill: var(--viz-ink);
+  fill: var(--section-ink);
 }
 
 .modeling .section .shot {
@@ -343,7 +343,7 @@
 }
 
 .modeling .section .shot.chosen {
-  stroke: var(--viz-ink);
+  stroke: var(--section-ink);
   stroke-width: 1.2;
 }
 

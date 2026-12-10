@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { API } from "../../api";
 import { PulseIcon } from "../icons";
-import { PlotBox, Segmented, SelectField, Stat } from "../kit";
+import { Card, Empty, Failed, Loading, PlotBox, Segmented, SelectField, Stat } from "../kit";
 import { SpectrumCanvas } from "../SpectrumCanvas";
 import type { Range } from "../useZoom";
 import { useArrowKeys } from "./cells";
@@ -9,7 +9,7 @@ import { LineGather } from "./LineGather";
 import { MeasureCallout } from "./Measure";
 import { StepArrows, UnitCard } from "./panel";
 import { runFigures, useRunFigures } from "./runFigures";
-import { Empty, ErrorBox, PlotHead, SavedFigures, Skeleton } from "./ui";
+import { PlotHead, SavedFigures } from "./ui";
 import { useJson, useShownUnit } from "./useJson";
 import type {
   SchemaOverview as Overview,
@@ -59,9 +59,9 @@ function RunGather({
             onGain={setGain}
           />
         ) : gather.error ? (
-          <Empty>{gather.error}</Empty>
+          <Failed title="The record's traces could not be read">{gather.error}</Failed>
         ) : (
-          <Skeleton height={440} />
+          <Loading what="Reading the record's traces…" height={440} />
         )}
       </div>
     </PlotBox>
@@ -202,8 +202,8 @@ export function Gather({
     const pad = (maxPositionM - minPositionM) * 0.015 || 1;
     return [minPositionM - pad, maxPositionM + pad];
   }, [data]);
-  if (gather.error) return <Empty>{gather.error}</Empty>;
-  if (!data) return <Skeleton height={440} />;
+  if (gather.error) return <Failed title="The record's traces could not be read">{gather.error}</Failed>;
+  if (!data) return <Loading what="Reading the record's traces…" height={440} />;
   return (
     <>
       <PlotBox>
@@ -328,12 +328,12 @@ export function RecordsOnly({
     const next = step(direction);
     if (next) onFile(next.key);
   });
-  if (read.error) return <ErrorBox message={read.error} />;
-  if (!read.data) return <Skeleton height={200} />;
-  if (files.length === 0) return <Empty>The profile's folder holds no record.</Empty>;
+  if (read.error) return <Failed title="The profile's records could not be listed">{read.error}</Failed>;
+  if (!read.data) return <Loading what="Listing the profile's records…" height={200} />;
+  if (files.length === 0) return <Empty title="The profile's folder holds no record." />;
   const shown = files[index];
   return (
-    <section className="viz-card">
+    <Card>
       {/* As the computing pages count them, the record shown chosen beside, or stepped to. */}
       <div className="viz-records-head">
         <Stat label="Records" value={files.length} />
@@ -347,6 +347,6 @@ export function RecordsOnly({
         <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
       </div>
       <Gather profile={profile} file={shown} />
-    </section>
+    </Card>
   );
 }

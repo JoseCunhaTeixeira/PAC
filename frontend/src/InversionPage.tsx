@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
-import { API, messageOf, fetchJson } from "./api";
+import { API } from "./api";
 import { PROCESSING_PLACE, useAddress } from "./components/address";
 import {
   ArrowRightIcon,
@@ -11,10 +11,12 @@ import {
 import {
   Callout,
   Card,
+  Failed,
   Fields,
   NumberField,
   Page,
   Segmented,
+  Toggle,
 } from "./components/kit";
 import { WorkersField } from "./components/computing";
 import { LayerTable } from "./components/LayerTable";
@@ -22,35 +24,21 @@ import {
   added,
   type Prior,
 } from "./components/layers";
-import {
-  PositionRail,
-  RailLegend,
-  type RailCell,
-} from "./components/PositionRail";
-import {
-  INVERTED_TONES,
-  judged,
-  OTHER_TONES,
-  railItems,
-  useReceivers,
-  useStageStates,
-  xmidKey,
-} from "./components/railStates";
+import { invertedCell, useRun } from "./components/railStates";
 import { bound } from "./components/numbers";
-import { num } from "./components/viz/format";
 import { RunPanel } from "./components/RunPanel";
-import { runningJob } from "./components/jobs";
 import { modeName, WAVE_TYPE } from "./components/modes";
-import { useStoredState } from "./components/stored";
+import { useStoredByRun, useStoredState } from "./components/stored";
 import { RunSelect } from "./components/RunSelect";
 import { useJson } from "./components/viz/useJson";
 import { sameXmid, xmidIndex } from "./components/picking";
+import { WindowsToInvert } from "./components/WindowsToInvert";
 import type {
+  SchemaCell as Cell,
   SchemaFixedLayers as FixedLayers,
   SchemaFreeLayers as FreeLayers,
   SchemaInversionDefaults as InversionDefaults,
   SchemaLayerPrior as LayerPrior,
-  SchemaModeCount as ModeCount,
   SchemaSampling as Sampling,
 } from "./schema";
 
@@ -60,14 +48,13 @@ import type {
 
 type Layering = "free" | "fixed";
 
-// A value, or how to change the previous one.
-type Update<T> = T | ((previous: T) => T);
-
-// A run's modes to invert and its positions, as the page keeps them.
+// A run's modes to invert and its positions, as the page keeps them: every mode, and no window,
+// until chosen.
 interface Selection {
   modes?: number[];
   positionsM?: number[];
 }
+const NO_SELECTION: Selection = {};
 
 // The prior of each layering, the one shown, and the chains' effort, as the page keeps them: the
 // Vs drop and Vp/Vs the same in both priors, carried across the toggle.
@@ -81,12 +68,19 @@ interface InversionSettings {
 // Kept under a name of its own since the settings are sigpipe's objects: the earlier ones are
 // left unread.
 const SETTINGS_KEY = "pac.inversion.settings.4";
+
+/** sigpipe's defaults, as the page's settings: the layers found by the data. */
+function settingsOf(defaults: InversionDefaults): InversionSettings {
+  return {
+    layering: "free",
+    freeLayers: defaults.free_layers,
+    fixedLayers: defaults.fixed_layers,
+    sampling: defaults.sampling,
+  };
+}
 const DROP_TIP =
   "How much slower a layer may be than the one above\n0: Vs only increases with depth";
 const RATIO_TIP = "Vp over Vs in every layer";
-
-// None yet: the same list from one render to the next.
-const NONE: never[] = [];
 
 export default function InversionPage() {
   // The run: the address's, shared with the picking page (its window kept for it).
@@ -94,172 +88,80 @@ export default function InversionPage() {
   const folder = params.get("run") ?? "";
   // The window is the run's own: another run clears it.
   const setFolder = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
-  // Back on the page while its job runs: its run, so that its run bar shows the job.
-  const chooseRunning = useEffectEvent((run: string) => {
-    if (run !== folder) setFolder(run);
-  });
-  useEffect(() => {
-    let cancelled = false;
-    runningJob("inversion").then((job) => {
-      if (!cancelled && job) chooseRunning(job.target);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  // The run's windows, modes and picks by position, each its run's own (another run's late
-  // answer is none).
-  const run = folder ? encodeURIComponent(folder) : null;
-  const xmids = useJson<number[]>(run && `${API}/dispersion/${run}/windows`);
-  const modes = useJson<ModeCount[]>(run && `${API}/dispersion/${run}/modes`);
-  const positions = useJson<{ xmid_m: number; modes: number[] }[]>(run && `${API}/dispersion/${run}/picked`);
-  const xmidsM = xmids.data ?? NONE;
-  const modeCounts = modes.data ?? NONE;
-  const positionPicks = positions.data ?? NONE;
+  // The run's windows, modes and picks by position.
+  const run = useRun(folder);
+  const { xmidsM, modeCounts, positionPicks } = run;
   // Each run's modes and positions, kept when the page is left: every mode, to begin with.
-  const [selections, setSelections] = useStoredState<Record<string, Selection>>(
-    "pac.inversion.selections@2",
-    {},
-  );
+  const [selection, setSelection] = useStoredByRun("pac.inversion.selections@2", folder, NO_SELECTION);
   const allModes = modeCounts.map(({ mode }) => mode);
-  const selectedModes = selections[folder]?.modes ?? allModes;
-  const selectedPositions: Record<number, boolean> = Object.fromEntries(
-    (selections[folder]?.positionsM ?? []).map((xmidM) => [xmidM, true]),
-  );
-  const setSelectedModes = (update: Update<number[]>) =>
-    setSelections((all) => {
-      const previous = all[folder]?.modes ?? allModes;
-      return {
-        ...all,
-        [folder]: {
-          ...all[folder],
-          modes: typeof update === "function" ? update(previous) : update,
-        },
-      };
-    });
-  const setSelectedPositions = (update: Update<Record<number, boolean>>) =>
-    setSelections((all) => {
-      const previous = Object.fromEntries(
-        (all[folder]?.positionsM ?? []).map((xmidM) => [xmidM, true]),
-      );
-      const next = typeof update === "function" ? update(previous) : update;
-      const positionsM = Object.keys(next)
-        .map(Number)
-        .filter((xmidM) => next[xmidM]);
-      return { ...all, [folder]: { ...all[folder], positionsM } };
-    });
+  const selectedModes = selection.modes ?? allModes;
+  const chooseWindows = (change: (chosenXmidsM: number[]) => number[]) =>
+    setSelection((previous) => ({ ...previous, positionsM: change(previous.positionsM ?? []) }));
 
   // The settings, kept when the page is left (a field left empty, NaN, kept as it is shown);
-  // sigpipe's defaults when none were, once they are in.
-  const [settings, setSettings] = useStoredState<InversionSettings | null>(
-    SETTINGS_KEY,
-    null,
-  );
-  const [defaults, setDefaults] = useState<InversionDefaults | null>(null);
+  // sigpipe's defaults until one is changed, once they are in.
+  const defaultsLoad = useJson<InversionDefaults>(`${API}/inversion/defaults`);
+  const defaults = defaultsLoad.data;
+  const [kept, setKept] = useStoredState<InversionSettings | null>(SETTINGS_KEY, null);
+  const settings = kept ?? (defaults && settingsOf(defaults));
+  const setSettings = (change: (settings: InversionSettings) => InversionSettings) =>
+    setKept((previous) => {
+      const current = previous ?? (defaults && settingsOf(defaults));
+      return current && change(current);
+    });
   const [workerCount, setWorkerCount] = useStoredState("pac.inversion.workers", 1);
   const layering = settings?.layering ?? "free";
   const free = settings?.freeLayers;
   const fixed = settings?.fixedLayers;
   const sampling = settings?.sampling;
   const prior = layering === "free" ? free : fixed;
-  const setLayering = (value: Layering) =>
-    setSettings((kept) => kept && { ...kept, layering: value });
+  const setLayering = (value: Layering) => setSettings((current) => ({ ...current, layering: value }));
   const setFree = (change: Partial<FreeLayers>) =>
-    setSettings(
-      (kept) =>
-        kept && { ...kept, freeLayers: { ...kept.freeLayers, ...change } },
-    );
+    setSettings((current) => ({ ...current, freeLayers: { ...current.freeLayers, ...change } }));
   const setLayers = (layers: LayerPrior[]) =>
-    setSettings(
-      (kept) =>
-        kept && { ...kept, fixedLayers: { ...kept.fixedLayers, layers } },
-    );
+    setSettings((current) => ({ ...current, fixedLayers: { ...current.fixedLayers, layers } }));
   // The Vs drop and Vp/Vs, whichever the layering: set on both priors.
   const setRules = (change: Partial<Prior>) =>
-    setSettings(
-      (kept) =>
-        kept && {
-          ...kept,
-          freeLayers: { ...kept.freeLayers, ...change },
-          fixedLayers: { ...kept.fixedLayers, ...change },
-        },
-    );
+    setSettings((current) => ({
+      ...current,
+      freeLayers: { ...current.freeLayers, ...change },
+      fixedLayers: { ...current.fixedLayers, ...change },
+    }));
   const setSampling = (change: Partial<Sampling>) =>
-    setSettings(
-      (kept) => kept && { ...kept, sampling: { ...kept.sampling, ...change } },
-    );
+    setSettings((current) => ({ ...current, sampling: { ...current.sampling, ...change } }));
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
-
-  const [defaultsError, setDefaultsError] = useState<string | null>(null);
-  const error = defaultsError ?? xmids.error ?? modes.error ?? positions.error;
-  // Which positions are inverted, and their checks, as Visualization shows them; again after a run.
+  // Which positions are inverted, and their checks, read again after a run.
   const [runs, setRuns] = useState(0);
-  const { states, loading: statesLoading, legend } = useStageStates(
-    folder,
-    "inversion",
-    runs,
-  );
-  // The line's receivers: a window's cell is their spacing wide, whatever the step.
-  const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
-
-  useEffect(() => {
-    fetchJson<InversionDefaults>(`${API}/inversion/defaults`)
-      .then((data) => {
-        setDefaults(data);
-        // sigpipe's, unless the page's own were kept.
-        setSettings(
-          (kept) =>
-            kept ?? {
-              layering: "free",
-              freeLayers: data.free_layers,
-              fixedLayers: data.fixed_layers,
-              sampling: data.sampling,
-            },
-        );
-      })
-      .catch((err) =>
-        setDefaultsError(messageOf(err)),
-      );
-  }, [setSettings]);
 
   function toggleMode(mode: number) {
-    setSelectedModes((prev) =>
-      prev.includes(mode)
-        ? prev.filter((one) => one !== mode)
-        : [...prev, mode].sort((a, b) => a - b),
-    );
+    setSelection((previous) => {
+      const modes = previous.modes ?? allModes;
+      return {
+        ...previous,
+        modes: modes.includes(mode) ? modes.filter((one) => one !== mode) : [...modes, mode].sort((a, b) => a - b),
+      };
+    });
   }
 
   const eligible = xmidsM.filter((xmidM) => {
     const picks = positionPicks.find((one) => sameXmid(one.xmid_m, xmidM));
     return !!picks && picks.modes.some((mode) => selectedModes.includes(mode));
   });
-  const selectedXmidsM = eligible.filter((xmidM) => selectedPositions[xmidM]);
+  const selectedXmidsM = eligible.filter((xmidM) => xmidIndex(selection.positionsM ?? [], xmidM) >= 0);
   // Every window's chains share the workers, each on whichever is free (the layers given run a
   // window's chains together, as one): no more workers than chains to run.
   const chainsEach = layering === "free" ? (sampling?.chain_count ?? 0) : 1;
   const chainCount = selectedXmidsM.length * chainsEach;
-  const cells: RailCell[] = xmidsM.map((xmidM) => {
-    const picks = positionPicks.find((one) => sameXmid(one.xmid_m, xmidM));
-    const can = xmidIndex(eligible, xmidM) >= 0;
-    const state = states.get(xmidKey(xmidM));
-    const measured = judged(state);
-    const lines = !can
-      ? [`xmid ${num(xmidM, 4)} m`, "No curve of the modes chosen"]
-      : state && measured
-        ? state.hover
-        : [
-            `xmid ${num(xmidM, 4)} m`,
-            picks?.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ") ?? "",
-            "Not inverted",
-          ];
-    return {
-      xmidM,
-      tone: !can ? "off" : (measured ?? "none"),
-      title: lines.join("\n"),
-    };
-  });
-  const tones = new Set(cells.map((cell) => cell.tone));
+  // A window's cell: not to invert without a curve of the modes chosen; not inverted yet, its
+  // modes picked.
+  const cellOf = (xmidM: number, state: Cell | undefined) =>
+    invertedCell(xmidM, state, xmidIndex(eligible, xmidM) >= 0 ? null : "No curve of the modes chosen", [
+      positionPicks
+        .find((one) => sameXmid(one.xmid_m, xmidM))
+        ?.modes.map((mode) => modeName(WAVE_TYPE, mode))
+        .join(", ") ?? "",
+      "Not inverted",
+    ]);
 
   const config = {
     folder,
@@ -345,240 +247,206 @@ export default function InversionPage() {
         <RunSelect folder={folder} onChange={setFolder} disabled={running} />
       }
     >
-      {error && <Callout tone="error">{error}</Callout>}
-      {modes.data && allModes.length === 0 && (
+      {defaultsLoad.error && <Failed title="sigpipe's inversion defaults could not be read">{defaultsLoad.error}</Failed>}
+      {run.error && <Failed title="The run's windows and picks could not be read">{run.error}</Failed>}
+      {run.modes.data && allModes.length === 0 && (
         <Callout tone="warn" title="No curve picked in this run">
           <Link to={`/dispersion_picking?run=${encodeURIComponent(folder)}`}>Pick its curves first.</Link>
         </Callout>
       )}
 
-      {folder && allModes.length > 0 && (
+      {folder && (
         <div className="stack">
-          <fieldset className="frozen" disabled={running}>
-            <Card
-              step={1}
-              title="Curves to invert"
-              hint="Modes and windows to invert."
-              aside={
-                <RailLegend
-                  groups={[
-                    { title: "Inverted", items: railItems(INVERTED_TONES, tones, legend) },
-                    { items: railItems(OTHER_TONES, tones, legend) },
-                  ].filter((group) => group.items.length > 0)}
-                />
-              }
-            >
-              <div className="chips" role="group" aria-label="Modes">
-                {modeCounts.map(({ mode, window_count }) => (
-                  <label
-                    key={mode}
-                    className={`chip${selectedModes.includes(mode) ? " on" : ""}`}
-                  >
-                    <input
-                      type="checkbox"
+          {allModes.length > 0 && (
+            <fieldset className="frozen" disabled={running}>
+              <WindowsToInvert
+                folder={folder}
+                stage="inversion"
+                version={runs}
+                hint="Modes and windows to invert."
+                xmidsM={xmidsM}
+                eligibleXmidsM={eligible}
+                chosenXmidsM={selectedXmidsM}
+                onChoose={chooseWindows}
+                cellOf={cellOf}
+              >
+                <div className="chips" role="group" aria-label="Modes">
+                  {modeCounts.map(({ mode, window_count }) => (
+                    <Toggle
+                      key={mode}
+                      label={
+                        <>
+                          <CrosshairIcon size={14} />
+                          {modeName(WAVE_TYPE, mode)}
+                          <small>{window_count} windows</small>
+                        </>
+                      }
+                      title={`${modeName(WAVE_TYPE, mode)}\nIts curves inverted, in the ${window_count} windows that picked it`}
                       checked={selectedModes.includes(mode)}
                       onChange={() => toggleMode(mode)}
                     />
-                    <CrosshairIcon size={14} />
-                    {modeName(WAVE_TYPE, mode)}
-                    <small>{window_count} windows</small>
-                  </label>
-                ))}
-              </div>
-              <div className="rail-head">
-                <span className="muted">
-                  <b>{selectedXmidsM.length}</b> of {eligible.length} windows
-                </span>
-                <span className="rail-actions">
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() =>
-                      setSelectedPositions(
-                        Object.fromEntries(
-                          eligible.map((xmidM) => [xmidM, true]),
-                        ),
-                      )
-                    }
-                  >
-                    All
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => setSelectedPositions({})}
-                  >
-                    None
-                  </button>
-                </span>
-              </div>
-              {!statesLoading && !receiversLoading && (
-                <PositionRail
-                  cells={cells}
-                  receiverPositionsM={receiverPositionsM}
-                  isActive={(xmidM) =>
-                    !!selectedPositions[xmidM] && xmidIndex(eligible, xmidM) >= 0
-                  }
-                  onPaint={(xmidM, on) =>
-                    setSelectedPositions((prev) => ({ ...prev, [xmidM]: on }))
-                  }
-                />
-              )}
-            </Card>
+                  ))}
+                </div>
+              </WindowsToInvert>
 
-            <Card
-              step={2}
-              title="Layers"
-              aside={
-                <span className="layers-aside">
-                  {layering === "fixed" && fixed && (
-                    <span className="stepper">
-                      <b>{fixed.layers.length}</b> layers
-                      <button
-                        type="button"
-                        className="secondary icon"
-                        aria-label="Add a layer"
-                        data-tip={
-                          "Add a layer\nA copy of the one above the half-space"
-                        }
-                        disabled={!defaults}
-                        onClick={() =>
-                          defaults &&
-                          setLayers(added(fixed.layers, defaults.layer))
-                        }
-                      >
-                        <PlusIcon size={15} />
-                      </button>
-                    </span>
-                  )}
-                  <Segmented
-                    label="Layers"
-                    size="sm"
-                    value={layering}
-                    onChange={setLayering}
-                    options={[
-                      {
-                        value: "free",
-                        label: "By the data",
-                        title:
-                          "By the data\nThe inversion finds how many layers, their thickness and Vs",
-                      },
-                      {
-                        value: "fixed",
-                        label: "Fixed",
-                        title: "Fixed\nYou set the layers: each one's range or value",
-                      },
-                    ]}
-                  />
-                </span>
-              }
-            >
-              {layering === "free" && free ? (
-                // Its six fields on one row, as Sampling's under it.
-                <Fields min={130}>
-                  <NumberField
-                    label="Vs from"
-                    unit="m/s"
-                    value={free.min_shear_velocity_m_per_s ?? Number.NaN}
-                    optional="auto"
-                    min={1}
-                    step={10}
-                    title={
-                      "Lowest Vs of any layer\nEmpty: half the slowest pick"
-                    }
-                    onChange={(value) => setFree({ min_shear_velocity_m_per_s: value })}
-                  />
-                  <NumberField
-                    label="Vs to"
-                    unit="m/s"
-                    value={free.max_shear_velocity_m_per_s ?? Number.NaN}
-                    optional="auto"
-                    min={1}
-                    gt={free.min_shear_velocity_m_per_s ?? Number.NaN}
-                    step={10}
-                    title={
-                      "Highest Vs of any layer\nEmpty: 3 × the fastest pick"
-                    }
-                    onChange={(value) => setFree({ max_shear_velocity_m_per_s: value })}
-                  />
-                  <NumberField
-                    label="Deepest interface"
-                    unit="m"
-                    value={free.max_depth_m ?? Number.NaN}
-                    optional="auto"
-                    min={0.1}
-                    step={0.5}
-                    title={
-                      "Deepest top of the half-space\nEmpty: half the longest wavelength picked"
-                    }
-                    onChange={(value) => setFree({ max_depth_m: value })}
-                  />
-                  <NumberField
-                    label="Max layers"
-                    value={free.max_layer_count}
-                    min={1}
-                    max={20}
-                    step={1}
-                    title="Half-space included"
-                    onChange={(value) =>
-                      setFree({ max_layer_count: Math.round(value) })
-                    }
-                  />
-                  {layerRules}
-                </Fields>
-              ) : layering === "fixed" && fixed ? (
-                <>
-                  <LayerTable layers={fixed.layers} onChange={setLayers} />
-                  <div className="layers-rules">
-                    <Fields>{layerRules}</Fields>
-                  </div>
-                </>
-              ) : null}
-            </Card>
+              <Card
+                step={2}
+                title="Layers"
+                aside={
+                  <span className="layers-aside">
+                    {layering === "fixed" && fixed && (
+                      <span className="stepper">
+                        <b>{fixed.layers.length}</b> layers
+                        <button
+                          type="button"
+                          className="secondary icon"
+                          aria-label="Add a layer"
+                          data-tip={
+                            "Add a layer\nA copy of the one above the half-space"
+                          }
+                          disabled={!defaults}
+                          onClick={() =>
+                            defaults &&
+                            setLayers(added(fixed.layers, defaults.layer))
+                          }
+                        >
+                          <PlusIcon size={15} />
+                        </button>
+                      </span>
+                    )}
+                    <Segmented
+                      label="Layers"
+                      size="sm"
+                      value={layering}
+                      onChange={setLayering}
+                      options={[
+                        {
+                          value: "free",
+                          label: "By the data",
+                          title:
+                            "By the data\nThe inversion finds how many layers, their thickness and Vs",
+                        },
+                        {
+                          value: "fixed",
+                          label: "Fixed",
+                          title: "Fixed\nYou set the layers: each one's range or value",
+                        },
+                      ]}
+                    />
+                  </span>
+                }
+              >
+                {layering === "free" && free ? (
+                  // Its six fields on one row, as Sampling's under it.
+                  <Fields min={130}>
+                    <NumberField
+                      label="Vs from"
+                      unit="m/s"
+                      value={free.min_shear_velocity_m_per_s ?? Number.NaN}
+                      optional="auto"
+                      min={1}
+                      step={10}
+                      title={
+                        "Lowest Vs of any layer\nEmpty: half the slowest pick"
+                      }
+                      onChange={(value) => setFree({ min_shear_velocity_m_per_s: value })}
+                    />
+                    <NumberField
+                      label="Vs to"
+                      unit="m/s"
+                      value={free.max_shear_velocity_m_per_s ?? Number.NaN}
+                      optional="auto"
+                      min={1}
+                      gt={free.min_shear_velocity_m_per_s ?? Number.NaN}
+                      step={10}
+                      title={
+                        "Highest Vs of any layer\nEmpty: 3 × the fastest pick"
+                      }
+                      onChange={(value) => setFree({ max_shear_velocity_m_per_s: value })}
+                    />
+                    <NumberField
+                      label="Deepest interface"
+                      unit="m"
+                      value={free.max_depth_m ?? Number.NaN}
+                      optional="auto"
+                      min={0.1}
+                      step={0.5}
+                      title={
+                        "Deepest top of the half-space\nEmpty: half the longest wavelength picked"
+                      }
+                      onChange={(value) => setFree({ max_depth_m: value })}
+                    />
+                    <NumberField
+                      label="Max layers"
+                      value={free.max_layer_count}
+                      min={1}
+                      max={20}
+                      step={1}
+                      title="Half-space included"
+                      onChange={(value) =>
+                        setFree({ max_layer_count: Math.round(value) })
+                      }
+                    />
+                    {layerRules}
+                  </Fields>
+                ) : layering === "fixed" && fixed ? (
+                  <>
+                    <LayerTable layers={fixed.layers} onChange={setLayers} />
+                    <div className="layers-rules">
+                      <Fields>{layerRules}</Fields>
+                    </div>
+                  </>
+                ) : null}
+              </Card>
 
-            <Card
-              step={3}
-              title="Sampling"
-              hint="The Markov chains' length and number."
-            >
-              {sampling && (
-                <Fields min={130}>
-                  <NumberField
-                    label="Iterations"
-                    title="Per chain, burn-in included"
-                    value={sampling.iteration_count}
-                    min={1}
-                    step={100}
-                    onChange={(value) =>
-                      setSampling({ iteration_count: value })
-                    }
-                  />
-                  <NumberField
-                    label="Burn-in"
-                    title="Dropped at each chain's start"
-                    value={sampling.burn_in_count}
-                    min={1}
-                    // A model kept at least, after it.
-                    max={sampling.iteration_count - (defaults?.iterations_per_kept_model ?? 0)}
-                    step={100}
-                    onChange={(value) => setSampling({ burn_in_count: value })}
-                  />
-                  <NumberField
-                    label="Chains"
-                    value={sampling.chain_count}
-                    // Two at least: one chain's halves agree where two chains would settle apart.
-                    min={2}
-                    step={1}
-                    title="Compared to check convergence"
-                    onChange={(value) => setSampling({ chain_count: value })}
-                  />
-                </Fields>
-              )}
-            </Card>
-          </fieldset>
+              <Card
+                step={3}
+                title="Sampling"
+                hint="The Markov chains' length and number."
+              >
+                {sampling && (
+                  <Fields min={130}>
+                    <NumberField
+                      label="Iterations"
+                      title="Per chain, burn-in included"
+                      value={sampling.iteration_count}
+                      min={1}
+                      step={100}
+                      onChange={(value) =>
+                        setSampling({ iteration_count: value })
+                      }
+                    />
+                    <NumberField
+                      label="Burn-in"
+                      title="Dropped at each chain's start"
+                      value={sampling.burn_in_count}
+                      min={1}
+                      // A model kept at least, after it.
+                      max={sampling.iteration_count - (defaults?.iterations_per_kept_model ?? 0)}
+                      step={100}
+                      onChange={(value) => setSampling({ burn_in_count: value })}
+                    />
+                    <NumberField
+                      label="Chains"
+                      value={sampling.chain_count}
+                      // Two at least: one chain's halves agree where two chains would settle apart.
+                      min={2}
+                      step={1}
+                      title="Compared to check convergence"
+                      onChange={(value) => setSampling({ chain_count: value })}
+                    />
+                  </Fields>
+                )}
+              </Card>
+            </fieldset>
+          )}
 
+          {/* Whenever a run is chosen: its job found back on the page, the run it inverts shown. */}
           <RunPanel
             onRunning={setRunning}
+            onFound={(job) => {
+              if (job.target !== folder) setFolder(job.target);
+            }}
             config={config}
             kind="inversion"
             itemLabel="windows"

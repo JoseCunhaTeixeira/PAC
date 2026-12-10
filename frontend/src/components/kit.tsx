@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { DRAG_TOOLS } from "./dragTools";
 import { TooltipLines } from "./HoverTooltip";
 import { AlertCircleIcon, AlertIcon, CheckIcon, InfoIcon } from "./icons";
@@ -8,8 +8,9 @@ import { usePageTitle } from "./pageTitle";
 import { PlotBoxContext, usePlotBox, usePlotBoxState, type DragTool } from "./plotBox";
 import "./kit.css";
 
-// PAC's page kit: a page and its header, cards, fields, a segmented control, callouts and stat
-// tiles. Every page is built from them, so that they look and read alike.
+// PAC's page kit: a page and its header, cards, fields, a segmented control, callouts, stat tiles,
+// and what a page shows while a load is not in: nothing there (Empty), loading (Loading), failed
+// (Failed). Every page is built from them, so that they look and read alike.
 
 export function Page({
   icon,
@@ -46,24 +47,47 @@ export function Page({
   return (
     <WrongNumbers.Provider value={numbers}>
     <div className="page">
-      <header className="page-hero">
-        <div className="page-hero-text">
-          {icon && <div className="page-icon">{icon}</div>}
-          <div>
-            <h1>{title}</h1>
-            {subtitle && <p className="page-sub">{subtitle}</p>}
-          </div>
-        </div>
-        {art && (
-          <div className="page-hero-art">
-            <PageArt kind={art} />
-          </div>
-        )}
-      </header>
+      <PageHero icon={icon} title={title} subtitle={subtitle} art={art} />
       {actions && <div className="page-toolbar">{actions}</div>}
       {children}
     </div>
     </WrongNumbers.Provider>
+  );
+}
+
+/** A page's header: its icon, title and subtitle, its small artwork, and in it what a page of its
+ * own layout keeps there (`children`: the AI agent's status and conversations). */
+export function PageHero({
+  icon,
+  title,
+  subtitle,
+  art,
+  className = "",
+  children,
+}: {
+  icon?: ReactNode;
+  title: string;
+  subtitle?: ReactNode;
+  art?: ArtKind;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <header className={`page-hero ${className}`.trim()}>
+      <div className="page-hero-text">
+        {icon && <div className="page-icon">{icon}</div>}
+        <div>
+          <h1>{title}</h1>
+          {subtitle && <p className="page-sub">{subtitle}</p>}
+        </div>
+      </div>
+      {art && (
+        <div className="page-hero-art">
+          <PageArt kind={art} />
+        </div>
+      )}
+      {children}
+    </header>
   );
 }
 
@@ -639,6 +663,8 @@ export function Stat({ label, value, sub, icon }: { label: ReactNode; value: Rea
   );
 }
 
+/** Nothing there to show: what is missing or to do (`title`; a page's, with its `icon`, large; a
+ * panel's, a sentence alone, quiet), and what to do about it (`children`). */
 export function Empty({ icon, title, children }: { icon?: ReactNode; title: ReactNode; children?: ReactNode }) {
   return (
     <div className="empty">
@@ -649,7 +675,27 @@ export function Empty({ icon, title, children }: { icon?: ReactNode; title: Reac
   );
 }
 
-export function Badge({ tone = "neutral", children, title }: { tone?: "neutral" | "accent" | "ok" | "warn" | "bad"; children: ReactNode; title?: string }) {
+/** What loads (`what`, as a screen reader says it: "Reading the profile…"), drawn as a skeleton of
+ * the room it will take (`height`, px), so that nothing moves once it is in. */
+export function Loading({ what, height, style }: { what: string; height: number; style?: CSSProperties }) {
+  return <div className="skeleton" role="status" aria-label={what} style={{ height, ...style }} />;
+}
+
+/** What failed (`title`: what could not be read or done) and why (`children`: its reason, as the
+ * server or the browser said it); on its right, what to do with it (`action`: dismiss it). */
+export function Failed({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <Callout tone="error" title={title} action={action}>
+      {children}
+    </Callout>
+  );
+}
+
+/** A badge's tones: a state's (ok within limits, note beyond them, bad failed), the app's accent,
+ * a warning, or none. */
+export type BadgeTone = "neutral" | "accent" | "ok" | "note" | "warn" | "bad";
+
+export function Badge({ tone = "neutral", children, title }: { tone?: BadgeTone; children: ReactNode; title?: string }) {
   return (
     <span className={`badge ${tone}`} data-tip={title}>
       {children}

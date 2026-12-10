@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { CrossIcon, StrataIcon } from "../../components/icons";
 import {
-  Callout,
+  Failed,
   Card,
   Empty,
   NumberField,
@@ -244,13 +244,13 @@ function RegionFields(props: {
         <SoilFields material={region.material} soils={soils} onChoose={choose} onChange={(material) => onChange({ material })} />
       )}
       {listed.length > 0 && (
-        <Callout tone="error" title="Not valid">
+        <Failed title={`The ${KINDS[region.kind]} is refused`}>
           <ul>
             {listed.map((error) => (
               <li key={error}>{error}</li>
             ))}
           </ul>
-        </Callout>
+        </Failed>
       )}
       <Shape {...props} />
       <button type="button" className="danger" onClick={props.onRemove}>
@@ -645,13 +645,13 @@ function CurveFields(props: {
             onRemove={(point) => onEdit(removeCurvePoint(drawing, name, point))}
           />
           {refused.length > 0 && (
-            <Callout tone="error" title="Not valid">
+            <Failed title={`The ${title.toLowerCase()} is refused`}>
               <ul>
                 {refused.map((error) => (
                   <li key={error}>{error}</li>
                 ))}
               </ul>
-            </Callout>
+            </Failed>
           )}
           <button type="button" className="danger" onClick={() => onEdit(setCurve(drawing, name, null))}>
             Remove the {title.toLowerCase()}

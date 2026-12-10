@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { API, messageOf, fetchJson, sent } from "./api";
-import { Callout } from "./components/kit";
+import { Callout, Failed, Loading } from "./components/kit";
+import { useJson } from "./components/viz/useJson";
 import { CrossIcon, LockIcon } from "./components/icons";
 import { thousands } from "./components/numbers";
 import "./AgentSettingsPopup.css";
@@ -112,31 +113,19 @@ function SettingsForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [saved, setSaved] = useState<AgentSettings | null>(null);
-  const [form, setForm] = useState<Form>(EMPTY);
+  const settings = useJson<AgentSettings>(`${API}/agent/settings`);
+  const saved = settings.data;
+  // The form as the user changed it; untouched, the settings set.
+  const [changed, setChanged] = useState<Form | null>(null);
+  const form = changed ?? (saved ? formOf(saved) : EMPTY);
   // A key typed; empty: the one set kept (for the same provider), else none.
   const [key, setKey] = useState("");
+  // Why the settings were not saved.
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [leftS, setLeftS] = useState(TEST_S);
   const [tested, setTested] = useState<ConnectionTest | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchJson<AgentSettings>(`${API}/agent/settings`)
-      .then((found) => {
-        if (cancelled) return;
-        setSaved(found);
-        setForm(formOf(found));
-      })
-      .catch((err) => {
-        if (!cancelled) setError(messageOf(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   // The test's countdown, a second at a time while it runs.
   useEffect(() => {
@@ -172,7 +161,7 @@ function SettingsForm({
   const canSave = reachable && !unchanged && !answering && !saving;
 
   function change(patch: Partial<Form>) {
-    setForm((previous) => ({ ...previous, ...patch }));
+    setChanged({ ...form, ...patch });
     setTested(null);
     setError(null);
   }
@@ -231,7 +220,8 @@ function SettingsForm({
       </header>
 
       <div className="settings-body">
-        {saved === null && !error && <p className="settings-note">Loading…</p>}
+        {settings.loading && <Loading what="Reading the settings…" height={160} />}
+        {settings.error && <Failed title="The settings could not be read">{settings.error}</Failed>}
         {saved !== null && (
           <fieldset className="settings-sections" disabled={answering}>
             <section>
@@ -312,7 +302,7 @@ function SettingsForm({
             Let it finish, or stop it, to change the settings. Saving new settings clears the conversations.
           </Callout>
         )}
-        {error && <Callout tone="error">{error}</Callout>}
+        {error && <Failed title="The settings were not saved">{error}</Failed>}
       </div>
 
       <footer className="settings-foot">

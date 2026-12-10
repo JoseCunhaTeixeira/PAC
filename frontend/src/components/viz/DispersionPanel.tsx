@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { API } from "../../api";
 import { DispersionImageCanvas } from "../DispersionImageCanvas";
 import { StrataIcon } from "../icons";
-import { Card, PlotBox, Segmented } from "../kit";
+import { Card, Empty, Failed, Loading, PlotBox, Segmented } from "../kit";
 import type { Range } from "../useZoom";
 import { num, stackTitle } from "./format";
 import { LineGather } from "./LineGather";
@@ -12,7 +12,7 @@ import { UnitCard } from "./panel";
 import { Normalization, SavedSpectrum } from "./RecordsPanel";
 import { runFigures, useRunFigures } from "./runFigures";
 import { PickedSection } from "./PickedSection";
-import { Empty, PlotHead, SavedFigures, Skeleton } from "./ui";
+import { PlotHead, SavedFigures } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson, useShownUnit } from "./useJson";
 import { useTheme } from "../../theme";
@@ -240,10 +240,12 @@ export function DispersionPanel({
                 />
                 {shownImage ? (
                   <DispersionImageCanvas key={imaged} image={shownImage.image} picks={shownImage.picks} />
+                ) : image.missing ? (
+                  <Empty title="No dispersion image for this window." />
                 ) : image.error || picks.error ? (
-                  <Empty>No dispersion image for this window.</Empty>
+                  <Failed title="The window's dispersion image could not be read">{image.error ?? picks.error}</Failed>
                 ) : (
-                  <Skeleton height={300} />
+                  <Loading what="Reading the window's dispersion image…" height={300} />
                 )}
               </div>
             </PlotBox>
@@ -286,10 +288,12 @@ export function DispersionPanel({
               />
             ))}
           </div>
-        ) : counts.data || counts.error ? (
-          <Empty>No curve picked.</Empty>
+        ) : counts.error ? (
+          <Failed title="The run's picked modes could not be read">{counts.error}</Failed>
+        ) : counts.data ? (
+          <Empty title="No curve picked." />
         ) : (
-          <Skeleton height={300} />
+          <Loading what="Reading the run's picked modes…" height={300} />
         )}
         <SavedFigures figures={runFigures(folder, runSaved, "DispersionPicking_PseudoSection")} />
       </Card>

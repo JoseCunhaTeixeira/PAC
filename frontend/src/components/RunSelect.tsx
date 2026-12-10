@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { API } from "../api";
-import { Callout } from "./kit";
+import { Callout, Failed } from "./kit";
 import { RunPicker } from "./viz/RunPicker";
 import { newestRun } from "./viz/format";
 import { useJson } from "./viz/useJson";
@@ -27,7 +27,7 @@ export function RunSelect({
     if (!folder && newest) onChange(newest);
   }, [folder, newest, onChange]);
 
-  if (runs.error) return <Callout tone="error">{runs.error}</Callout>;
+  if (runs.error) return <Failed title="The runs could not be listed">{runs.error}</Failed>;
   if (runs.data && !newest) return <Callout tone="warn" title="No run yet">Compute a profile first.</Callout>;
   const profile = profiles.find((one) => one.runs.some((run) => run.folder === folder))?.profile ?? "";
   return (

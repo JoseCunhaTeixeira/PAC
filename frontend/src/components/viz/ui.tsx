@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BoxTools, Callout, Segmented } from "../kit";
+import { Badge, BoxTools, Toggle, type BadgeTone } from "../kit";
 import {
   capitalized,
   measured,
@@ -30,8 +30,12 @@ import type {
 
 const MARK_ICONS: Record<Mark, string> = { pass: "✓", warn: "!", fail: "✕", info: "i" };
 
+// A unit's state, and each of its parts', in the kit's badges' tones: within limits, beyond them,
+// failed, by hand (the app's indigo), none.
+const STATE_TONES: Record<PartState, BadgeTone> = { pass: "ok", note: "note", fail: "bad", hand: "accent", none: "neutral" };
+
 export function StatusBadge({ status }: { status: Status }) {
-  return <span className={`viz-badge ${status}`}>{STATUS_LABELS[status]}</span>;
+  return <Badge tone={STATE_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
 }
 
 // A part's state in words.
@@ -48,7 +52,7 @@ const NONE_WORDS: Record<string, string> = { image: "not made", curve: "not pick
  * (indigo by hand). */
 export function PartBadge({ part }: { part: { label: string; state: PartState } }) {
   const word = part.state === "none" ? (NONE_WORDS[part.label] ?? PART_WORDS.none) : PART_WORDS[part.state];
-  return <span className={`viz-badge ${part.state}`}>{`${part.label} ${word}`}</span>;
+  return <Badge tone={STATE_TONES[part.state]}>{`${part.label} ${word}`}</Badge>;
 }
 
 export function Sentences({ sentences }: { sentences: Sentence[] }) {
@@ -208,8 +212,8 @@ function byObject(metrics: Measure[]): [string, Measure[]][] {
 function MetricTable({ metrics, title }: { metrics: Measure[]; title?: string }) {
   // The same columns in every table, their values aligned from one to the next.
   return (
-    <div className="viz-table-wrap">
-      <table className="viz-table viz-measures">
+    <div className="table-wrap">
+      <table className="viz-measures">
         <colgroup>
           <col />
           <col className="viz-col-num" />
@@ -258,30 +262,23 @@ export function MeasureTables({ measures, stage }: { measures: Measure[]; stage?
   );
 }
 
-/** A section's lateral smoothing, off or on, named above it as a card's other switches. */
+/** A section's lateral smoothing, on or off, as a card's other switches. */
 export function SmoothingSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className="viz-field">
-      Lateral smoothing
-      <Segmented
-        size="sm"
-        label="Lateral smoothing"
-        value={on ? "on" : "off"}
-        onChange={(one) => onChange(one === "on")}
-        options={[
-          { value: "off", label: "Off" },
-          { value: "on", label: "On" },
-        ]}
-      />
-    </div>
+    <Toggle
+      label="Lateral smoothing"
+      checked={on}
+      onChange={onChange}
+      title={"Lateral smoothing\nThe section smoothed along the line: each window's values the median of its and its neighbours', then blurred"}
+    />
   );
 }
 
-/** A plot's head, in its PlotBox: its title, and on the right its switches (`children`) then
- * the box's tools. */
+/** A plot's head, in its PlotBox (the kit's box head): its title, and on the right its switches
+ * (`children`) then the box's tools. */
 export function PlotHead({ title, children }: { title?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="viz-row viz-plot-head boxed">
+    <div className="box-head viz-plot-head boxed">
       {title !== undefined && <p className="viz-plot-title">{title}</p>}
       <span className="viz-plot-tools">
         {children}
@@ -289,16 +286,4 @@ export function PlotHead({ title, children }: { title?: ReactNode; children?: Re
       </span>
     </div>
   );
-}
-
-export function Skeleton({ height, style }: { height: number; style?: React.CSSProperties }) {
-  return <div className="viz-skeleton" style={{ height, ...style }} />;
-}
-
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="viz-empty">{children}</div>;
-}
-
-export function ErrorBox({ message }: { message: string }) {
-  return <Callout tone="error">{message}</Callout>;
 }

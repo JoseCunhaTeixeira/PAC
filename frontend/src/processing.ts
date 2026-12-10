@@ -1,5 +1,5 @@
 import { API, type Dispersion, type Muting } from "./api";
-import { bound } from "./components/numbers";
+import { bound, sameTime } from "./components/numbers";
 import { useJson } from "./components/viz/useJson";
 import type {
   SchemaLineProcessing as LineProcessing,
@@ -7,10 +7,11 @@ import type {
   SchemaWindowing as Windowing,
 } from "./schema";
 
-// sigpipe's processing of a line, as the forms edit it: its mode, its windowing and two pipelines
-// of typed steps, the records' (run once on each whole record) and the windows' (run on each
-// window's records). A step is its kind (`step`) and its settings; a form's stage switches between
-// the kinds of one of them (a filter, a stacking) and keeps the values of every kind.
+// sigpipe's processing of a line, as the computing form edits it: its mode, its windowing and two
+// pipelines of typed steps, the records' (run once on each whole record) and the windows' (run on
+// each window's records). A step is its kind (`step`) and its settings; a form's stage switches
+// between the kinds of one of them (a filter, a stacking) and keeps the values of every kind. The
+// form offers the stages its mode's preset holds, and a run's own (see stagesOf).
 
 export type Step = LineProcessing["records"]["steps"][number];
 
@@ -102,6 +103,45 @@ export function stepOf(preset: Preset, state: StageState): Step | null {
   const sent = (field: string) =>
     field in empty && bound(values[field] as number | null) === null ? empty[field] : values[field];
   return Object.fromEntries([...fields].map((field) => [field, sent(field)])) as Step;
+}
+
+/** The stages a mode's form offers, in their order (STAGES'): a run's own (the muting with the
+ * trigger's shift, where the records are shots; the filter, always), and each stage its preset
+ * holds; the images stacked only where they are the shots' own (no correlation stacked the shots
+ * into one virtual shot first). */
+export function stagesOf(preset: Preset, shots: boolean): (keyof StageStates)[] {
+  const held = (stage: keyof StageStates) => heldStep(preset.processing, STAGES[stage]) !== undefined;
+  return (Object.keys(STAGES) as (keyof StageStates)[]).filter((stage) =>
+    stage === "shift" || stage === "muting"
+      ? shots
+      : stage === "filtering"
+        ? true
+        : stage === "imageStacking"
+          ? held(stage) && !held("stacking")
+          : held(stage),
+  );
+}
+
+/** A mode's form as it opens on its preset: each stage it offers (see stagesOf) on the preset's
+ * step (see stageOf), a slicing's step left empty (the segment's length) when its segments are
+ * end to end. */
+export function formStages(preset: Preset, shots: boolean): Partial<StageStates> {
+  const stages: Partial<StageStates> = Object.fromEntries(stagesOf(preset, shots).map((stage) => [stage, stageOf(preset, stage)]));
+  const { slicing } = stages;
+  if (slicing && slicing.segment_step_s !== null && sameTime(slicing.segment_step_s, slicing.segment_duration_s))
+    stages.slicing = { ...slicing, segment_step_s: null };
+  return stages;
+}
+
+/** The stages a form sends (see processingOf): the trigger's shift on and off with the muting, a
+ * slicing's empty step the segment's length. */
+export function sentStages(stages: Partial<StageStates>): Partial<StageStates> {
+  const { shift, muting, slicing } = stages;
+  return {
+    ...stages,
+    ...(shift && muting && mutingStages(shift, muting)),
+    ...(slicing && { slicing: { ...slicing, segment_step_s: bound(slicing.segment_step_s) ?? slicing.segment_duration_s } }),
+  };
 }
 
 /** The muting row's two stages, on and off together: the mute, and the trigger's shift with it. */

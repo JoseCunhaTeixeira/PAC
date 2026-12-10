@@ -68,7 +68,7 @@ test("a computing page shows the profile its address names, and its form only on
   // profile's under the new one's name.
   const release = await hold(page, (url) => url.pathname === "/profiles/noise");
   await profileField(page).selectOption("noise");
-  await expect(page.getByText("Reading the profile…")).toBeVisible();
+  await expect(page.getByRole("status", { name: "Reading the profile…" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Acquisition" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "MASW windows" })).toHaveCount(0);
   release();

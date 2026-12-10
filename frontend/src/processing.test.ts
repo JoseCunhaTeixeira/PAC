@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandOf, mutingStages, processingOf, stageOf, stepOf, windowingOf, type Step } from "./processing";
+import { bandOf, formStages, mutingStages, processingOf, sentStages, stageOf, stagesOf, stepOf, windowingOf, type Step } from "./processing";
 import type { SchemaLineProcessing as LineProcessing, SchemaPreset as Preset } from "./schema";
 
 // GET /presets/{mode}, as sigpipe answers it: the defaults of each kind of step a form may switch
@@ -61,6 +61,29 @@ const passive: Preset = {
         { step: "Save" },
         { step: "Plot", normalize: null },
         dispersion,
+        { step: "StackImagesLinear" },
+        { step: "Plot", normalize: true },
+        { step: "Save" },
+      ],
+    },
+  },
+  steps,
+};
+
+const passiveActive: Preset = {
+  processing: {
+    mode: "passive-active",
+    windowing,
+    records,
+    windows: {
+      steps: [
+        { step: "ApodizeHanning", taper_fraction: 0.1 },
+        { step: "CorrelateActiveShot" },
+        { step: "StackPhaseWeighted", coherence_power: 2 },
+        { step: "Save" },
+        { step: "Plot", normalize: null },
+        dispersion,
+        { step: "StackImagesLinear" },
         { step: "Plot", normalize: true },
         { step: "Save" },
       ],
@@ -87,6 +110,43 @@ const passiveStages = () => ({
 });
 
 const kinds = (pipeline: { steps: Step[] }) => pipeline.steps.map(({ step }) => step);
+
+describe("a mode's form", () => {
+  it("offers the run's own stages and each one its preset holds", () => {
+    // The muting with its trigger where there are shots, the filter always: a run's own.
+    expect(stagesOf(active, true)).toEqual(["shift", "muting", "filtering", "imageStacking", "dispersion"]);
+    expect(stagesOf(passiveActive, true)).toEqual(["shift", "muting", "filtering", "stacking", "dispersion"]);
+    expect(stagesOf(passive, false)).toEqual(["filtering", "slicing", "selection", "whitening", "normalization", "stacking", "dispersion"]);
+  });
+
+  it("offers no stage its preset does not hold", () => {
+    const steps = passive.processing.windows.steps.filter(({ step }) => step !== "SelectionFK");
+    const unselected = { ...passive, processing: { ...passive.processing, windows: { steps } } };
+    expect(stagesOf(unselected, false)).not.toContain("selection");
+  });
+
+  it("stacks the shots' images, and leaves the stacked correlations' images as the preset stacks them", () => {
+    expect(stagesOf(active, true)).toContain("imageStacking");
+    expect(stagesOf(passiveActive, true)).not.toContain("imageStacking");
+    expect(stagesOf(passive, false)).not.toContain("imageStacking");
+  });
+
+  it("opens on its preset, a slicing's step left empty when the segments are end to end", () => {
+    expect(formStages(active, true)).toEqual(activeStages());
+    expect(formStages(passive, false)).toEqual({ ...passiveStages(), slicing: { step: "SliceSegments", segment_duration_s: 1, segment_step_s: null } });
+  });
+
+  it("sends its preset as it opens, the slicing's empty step the segment's length", () => {
+    for (const [preset, shots] of [[active, true], [passiveActive, true], [passive, false]] as const)
+      expect(processingOf(preset, windowing, sentStages(formStages(preset, shots)))).toEqual(preset.processing);
+  });
+
+  it("sends the trigger's shift with the muting on", () => {
+    const stages = { ...formStages(active, true), muting: { ...stageOf(active, "muting"), step: "Mute" } };
+    expect(sentStages(stages).shift?.step).toBe("Shift");
+    expect(sentStages(formStages(active, true)).shift?.step).toBe("none");
+  });
+});
 
 describe("a stage's state", () => {
   it("opens on the preset's step, over the defaults of every kind", () => {

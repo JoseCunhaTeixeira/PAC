@@ -3,8 +3,7 @@
 // shots it makes.
 
 import { MeshIcon } from "../../components/icons";
-import { Card } from "../../components/kit";
-import { Empty, ErrorBox, Skeleton } from "../../components/viz/ui";
+import { Card, Empty, Failed, Loading } from "../../components/kit";
 import { useJson } from "../../components/viz/useJson";
 import { lineUrls } from "../api";
 
@@ -20,9 +19,9 @@ function runTitle(name: string): string {
 
 export function MeshesPanel({ line }: { line: string }) {
   const meshes = useJson<string[]>(lineUrls.meshes(line));
-  if (meshes.error) return <ErrorBox message={meshes.error} />;
-  if (!meshes.data) return <Skeleton height={360} />;
-  if (meshes.data.length === 0) return <Empty>The line holds no mesh.</Empty>;
+  if (meshes.error) return <Failed title="The line's meshes could not be listed">{meshes.error}</Failed>;
+  if (!meshes.data) return <Loading what="Listing the line's meshes…" height={360} />;
+  if (meshes.data.length === 0) return <Empty title="The line holds no mesh." />;
   return (
     <div className="meshes">
       {meshes.data.map((name) => (

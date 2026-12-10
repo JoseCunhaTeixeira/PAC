@@ -23,6 +23,8 @@ import {
   Callout,
   Card,
   Empty,
+  Failed,
+  Loading,
   Page,
   PlotBox,
   Segmented,
@@ -49,11 +51,9 @@ import {
   type RailTone,
 } from "./components/PositionRail";
 import { useStoredState } from "./components/stored";
-import { railItems, useReceivers, useStageStates, xmidKey } from "./components/railStates";
+import { railItems, useReceivers, useRun, useStageStates, xmidKey } from "./components/railStates";
 import { useArrowKeys } from "./components/viz/cells";
-import { useJson } from "./components/viz/useJson";
 import { modeName, WAVE_TYPE } from "./components/modes";
-import type { SchemaModeCount as ModeCount, SchemaPositionPicks as PositionPicks } from "./schema";
 import type { DispersionImage, WindowPicks } from "./arrays";
 
 // The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
@@ -72,8 +72,6 @@ const CURVE_TONES: [RailTone, string][] = [
 ];
 // How a curve was picked, its badge.
 const PICKED = { auto: "Automatic", hand: "By hand" } as const;
-// None yet: the same list from one render to the next.
-const NONE: never[] = [];
 
 
 export default function DispersionPickingPage() {
@@ -88,16 +86,11 @@ export default function DispersionPickingPage() {
   const chooseRun = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
   const chooseWindow = (next: number) => update({ xmid: String(next) });
 
-  // The run's windows, modes and picks by position, read again after every pick and deletion;
-  // each its run's own (another run's late answer is none).
+  // The run's windows, modes and picks by position, its modes and picks read again after every
+  // pick and deletion.
   const [pickCount, setPickCount] = useState(0);
-  const run = folder ? encodeURIComponent(folder) : null;
-  const xmids = useJson<number[]>(run && `${API}/dispersion/${run}/windows`);
-  const modes = useJson<ModeCount[]>(run && `${API}/dispersion/${run}/modes`, pickCount);
-  const positions = useJson<PositionPicks[]>(run && `${API}/dispersion/${run}/picked`, pickCount);
-  const xmidsM = xmids.data ?? NONE;
-  const modeCounts = modes.data ?? NONE;
-  const positionPicks = positions.data ?? NONE;
+  const run = useRun(folder, pickCount);
+  const { xmidsM, modeCounts, positionPicks } = run;
 
   // The window's image and its picks, loaded together with the window they are of. While the
   // next window's load, the last one stays, dimmed, titled by its own position, nothing done on
@@ -157,8 +150,8 @@ export default function DispersionPickingPage() {
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
 
-  const [actionError, setActionError] = useState<string | null>(null);
-  const error = actionError ?? xmids.error ?? modes.error ?? positions.error;
+  // What a pick, an automatic picking or a deletion could not do, and why.
+  const [actionError, setActionError] = useState<{ title: string; reason: string } | null>(null);
   // The window's mode 0 being picked automatically.
   const [autoPicking, setAutoPicking] = useState(false);
   // The positions ("run|xmid") where the automatic picking found no curve, until one is picked.
@@ -195,7 +188,7 @@ export default function DispersionPickingPage() {
       .catch((err: unknown) => {
         // No mode found: said beside the image, to be picked by hand.
         if (err instanceof Refused && err.status === 422) setAutoFailed((failed) => new Set(failed).add(`${here.folder}|${here.xmidM}`));
-        else setActionError(messageOf(err));
+        else setActionError({ title: "The window's curves were not picked automatically", reason: messageOf(err) });
       })
       .finally(() => setAutoPicking(false));
   }
@@ -217,7 +210,7 @@ export default function DispersionPickingPage() {
         setLasso((now) => (now !== null && sameWindow(now, here) ? null : now));
         onAnswer(here, data);
       })
-      .catch((err) => setActionError(messageOf(err)));
+      .catch((err) => setActionError({ title: "The lassoed curve was not picked", reason: messageOf(err) }));
   }
 
   function handleDelete(curveMode: number) {
@@ -231,7 +224,9 @@ export default function DispersionPickingPage() {
       },
     )
       .then((data) => onAnswer(here, data))
-      .catch((err) => setActionError(messageOf(err)));
+      .catch((err) =>
+        setActionError({ title: `${modeName(WAVE_TYPE, curveMode)}'s curve was not deleted`, reason: messageOf(err) }),
+      );
   }
 
   // ← and → step along the line, unless a field has the focus.
@@ -263,8 +258,9 @@ export default function DispersionPickingPage() {
       art="picking"
       actions={<RunSelect folder={folder} onChange={chooseRun} />}
     >
-      {error && <Callout tone="error">{error}</Callout>}
-      {xmids.data && xmidsM.length === 0 && (
+      {run.error && <Failed title="The run's windows and picks could not be read">{run.error}</Failed>}
+      {actionError && <Failed title={actionError.title}>{actionError.reason}</Failed>}
+      {run.windows.data && xmidsM.length === 0 && (
         <Callout tone="warn">This run has no window.</Callout>
       )}
 
@@ -288,7 +284,9 @@ export default function DispersionPickingPage() {
           >
             {/* Once the checks and the receivers are in, so that no cell changes colour or size
                 as they come. */}
-            {!statesLoading && !receiversLoading && (
+            {statesLoading || receiversLoading ? (
+              <Loading what="Reading the windows' states…" height={57} />
+            ) : (
               <PositionRail
                 cells={cells}
                 receiverPositionsM={receiverPositionsM}
@@ -298,13 +296,9 @@ export default function DispersionPickingPage() {
             )}
           </Card>
 
-          {loadError && <Callout tone="error">{`The window's image did not load: ${loadError}`}</Callout>}
-          {(at === null || shown === null) && !loadError && (
-            <Empty
-              icon={<CrosshairIcon size={22} />}
-              title={at === null ? "Choose a window" : "Loading the window…"}
-            />
-          )}
+          {loadError && <Failed title="The window's image and picks could not be read">{loadError}</Failed>}
+          {at === null && <Empty icon={<CrosshairIcon size={22} />} title="Choose a window" />}
+          {at !== null && shown === null && !loadError && <Loading what="Reading the window…" height={480} />}
 
           {at !== null && shown !== null && (
             <div className={`pick-grid${current ? "" : " pick-stale"}`} aria-busy={!current}>

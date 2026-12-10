@@ -7,12 +7,10 @@ import { useEffect, useRef, useState } from "react";
 import { API, messageOf, fetchJson } from "../../api";
 import { COLOR_MAPS } from "../../components/colormaps";
 import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../components/icons";
-import { runningJob } from "../../components/jobs";
-import { Card, Segmented, SelectField } from "../../components/kit";
+import { Card, Empty, Failed, Loading, Segmented, SelectField } from "../../components/kit";
 import { RunPanel } from "../../components/RunPanel";
 import { num } from "../../components/viz/format";
 import { Gather } from "../../components/viz/RecordsPanel";
-import { Empty, ErrorBox, Skeleton } from "../../components/viz/ui";
 import { useJson } from "../../components/viz/useJson";
 import { lineUrls } from "../api";
 import { standingDepthM } from "../model";
@@ -47,20 +45,13 @@ export function WavesPanel({
   const [watches, setWatches] = useState(0);
   const watched = useJson<string[]>(lineUrls.watched(line), watches);
   const machine = useJson<Machine>(`${API}/machine`);
-  // While a watch runs (RunPanel's, this page's or another's), the shot it watches: its job's
-  // target, <line>/<shot>.
+  // While a watch runs (the run bar's: this page's or another's, found or started), the shot it
+  // watches: its job's target, <line>/<shot>.
   const [running, setRunning] = useState(false);
   const [watching, setWatching] = useState<string | null>(null);
-  useEffect(() => {
-    if (!running) return;
-    let current = true;
-    void runningJob("wavefield").then((job) => current && setWatching(job?.target ?? null));
-    return () => {
-      current = false;
-    };
-  }, [running]);
-  if (model.error) return <ErrorBox message={model.error} />;
-  if (!model.data) return <Skeleton height={560} />;
+  const watch = (job: Job) => setWatching(job.target);
+  if (model.error) return <Failed title="The line's model could not be read">{model.error}</Failed>;
+  if (!model.data) return <Loading what="Reading the line's model…" height={560} />;
   const records = model.data.shot_records;
   const picked = shot !== null && records.includes(shot) ? shot : records[0];
   const index = records.indexOf(picked);
@@ -83,18 +74,17 @@ export function WavesPanel({
         className="made-line-card"
       >
         {watched.error ? (
-          <ErrorBox message={watched.error} />
+          <Failed title="The shots watched could not be listed">{watched.error}</Failed>
         ) : !watched.shown ? (
-          <Skeleton height={480} />
+          <Loading what="Listing the shots watched…" height={480} />
         ) : held.includes(picked) ? (
           <Player key={`${picked} ${watches}`} line={line} shot={picked} index={index} model={model.data} />
         ) : running && watching === `${line}/${picked}` ? (
-          <Empty>Watching {picked}: its waves play here once SPECFEM2D's run ends.</Empty>
+          <Empty title={`Watching ${picked}: its waves play here once SPECFEM2D's run ends.`} />
         ) : (
-          <Empty>
-            {picked}'s waves are not watched yet: Watch runs SPECFEM2D for this shot once, then they play from
-            their files.
-          </Empty>
+          <Empty
+            title={`${picked}'s waves are not watched yet: Watch runs SPECFEM2D for this shot once, then they play from their files.`}
+          />
         )}
       </Card>
       <RunPanel
@@ -124,6 +114,8 @@ export function WavesPanel({
           stopped: "the waves as they were before",
         }}
         onRunning={setRunning}
+        onFound={watch}
+        onStarted={watch}
         onDone={() => setWatches((count) => count + 1)}
       />
     </>
@@ -133,8 +125,8 @@ export function WavesPanel({
 /** A shot's waves watched, read (their axes), then played. */
 function Player({ line, shot, index, model }: { line: string; shot: string; index: number; model: LineModel }) {
   const axes = useJson<WavefieldAxes>(lineUrls.waves(line, shot));
-  if (axes.error) return <ErrorBox message={axes.error} />;
-  if (!axes.data) return <Skeleton height={480} />;
+  if (axes.error) return <Failed title={`${shot}'s waves could not be read`}>{axes.error}</Failed>;
+  if (!axes.data) return <Loading what={`Reading ${shot}'s waves…`} height={480} />;
   return <Playing line={line} shot={shot} index={index} model={model} axes={axes.data} />;
 }
 
@@ -329,7 +321,7 @@ function Playing({
           </div>
         </div>
         {failure ? (
-          <ErrorBox message={failure} />
+          <Failed title="A frame of the waves could not be read">{failure}</Failed>
         ) : (
           frames.size < count && (
             <p className="note">{`${frames.size} of ${count} frames fetched${shown ? "" : ": this one comes next"}`}</p>

@@ -144,7 +144,7 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   // Its records, as a profile's.
   await view(page, "Shots").click();
   await expect(page.getByRole("combobox", { name: "Record" })).toHaveValue("1.mseed");
-  await expect(page.locator(".viz-card canvas").first()).toBeVisible();
+  await expect(page.locator(".card canvas").first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("shots.png"), fullPage: true });
 
   // A shot's waves: none watched yet; Watch runs them, then they play from their frames, the

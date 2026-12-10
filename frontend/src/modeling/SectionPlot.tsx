@@ -112,7 +112,7 @@ export function SectionPlot(props: Props) {
   const markDepthM = waterTableM ? baseDepthM(waterTableM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
 
   // The plot's colours as the page's CSS reads them (modeling.css).
-  const colors = { "--axis": axisColor, "--viz-ink": ink, "--viz-muted": muted } as CSSProperties;
+  const colors = { "--axis": axisColor, "--section-ink": ink, "--section-muted": muted } as CSSProperties;
   return (
     <div className="section" style={colors}>
       <div className="section-plot" ref={frame}>

@@ -1,6 +1,5 @@
 import { ComputingPage } from "./components/computing";
 import { PassiveIcon } from "./components/icons";
-import { ConfigForm } from "./PassiveConfigForm";
 
 export default function PassiveComputingPage() {
   return (
@@ -11,7 +10,6 @@ export default function PassiveComputingPage() {
       icon={<PassiveIcon size={24} />}
       art="passive"
       needsSources={false}
-      Form={ConfigForm}
     />
   );
 }

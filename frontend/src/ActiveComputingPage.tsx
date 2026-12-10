@@ -1,4 +1,3 @@
-import { ConfigForm } from "./ActiveConfigForm";
 import { ComputingPage } from "./components/computing";
 import { ActiveIcon } from "./components/icons";
 
@@ -11,7 +10,6 @@ export default function ActiveComputingPage() {
       icon={<ActiveIcon size={24} />}
       art="active"
       needsSources
-      Form={ConfigForm}
     />
   );
 }

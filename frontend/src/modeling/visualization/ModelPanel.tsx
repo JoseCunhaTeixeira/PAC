@@ -9,8 +9,7 @@
 import { useEffect, useState } from "react";
 import { softGreys } from "../../components/colormaps";
 import { StrataIcon } from "../../components/icons";
-import { Card, Segmented } from "../../components/kit";
-import { ErrorBox, Skeleton } from "../../components/viz/ui";
+import { Card, Failed, Loading, Segmented } from "../../components/kit";
 import { useJson } from "../../components/viz/useJson";
 import { lineUrls } from "../api";
 import { colored, pictureLevel } from "../colors";
@@ -31,8 +30,8 @@ export function ModelPanel({
   onShown(shown: Shown): void;
 }) {
   const model = useJson<LineModel>(lineUrls.model(line));
-  if (model.error) return <ErrorBox message={model.error} />;
-  if (!model.data) return <Skeleton height={560} />;
+  if (model.error) return <Failed title="The line's model could not be read">{model.error}</Failed>;
+  if (!model.data) return <Loading what="Reading the line's model…" height={560} />;
   const choices = offered(model.data);
   const picked = choices.find((choice) => choice.value === shown)?.value ?? choices[0].value;
   return (

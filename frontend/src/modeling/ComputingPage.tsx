@@ -33,8 +33,7 @@ import {
   UndoIcon,
   WaterTableIcon,
 } from "../components/icons";
-import { runningJob } from "../components/jobs";
-import { Badge, Callout, Card, Page, SelectField, Tabs } from "../components/kit";
+import { Badge, Callout, Card, Failed, Loading, Page, SelectField, Tabs } from "../components/kit";
 import { RunPanel } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../components/stored";
 import { RecordsOnly } from "../components/viz/RecordsPanel";
@@ -120,24 +119,17 @@ export default function ComputingPage() {
   const [name, setName] = useStoredState(DRAWING_KEY, "");
   const [opened, setOpened] = useState<Opened | null>(null);
   const [listed, setListed] = useState<DrawingsAndStarts | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // What could not be done (the drawings listed, one opened), and why.
+  const [error, setError] = useState<{ title: string; reason: string } | null>(null);
   // The drawing frozen while its line is made.
   const [running, setRunning] = useState(false);
   const open = opened && opened.name === name ? opened : null;
 
   useEffect(() => {
-    api.drawings().then(setListed, (failure) => setError(said(failure)[0]));
+    api.drawings().then(setListed, (failure) =>
+      setError({ title: "The drawings could not be listed", reason: said(failure)[0] }),
+    );
   }, []);
-  // Back on the page while a line is made: its drawing, so that its run bar shows the job.
-  useEffect(() => {
-    let cancelled = false;
-    runningJob("modeling").then((job) => {
-      if (!cancelled && job) setName(job.target);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [setName]);
   // The drawing named, read from the server: as saved, and as the tab left it.
   useEffect(() => {
     if (!name || opened?.name === name) return;
@@ -148,7 +140,7 @@ export default function ComputingPage() {
       },
       (failure) => {
         if (cancelled) return;
-        setError(said(failure)[0]);
+        setError({ title: `${name} could not be opened`, reason: said(failure)[0] });
         setName("");
       },
     );
@@ -199,11 +191,7 @@ export default function ComputingPage() {
       }
     >
       <div className="modeling">
-        {error && (
-          <Callout tone="error" title="Not done">
-            {error}
-          </Callout>
-        )}
+        {error && <Failed title={error.title}>{error.reason}</Failed>}
         {!name ? (
           <NewDrawing listed={listed} onBegun={begun} />
         ) : open ? (
@@ -215,9 +203,12 @@ export default function ComputingPage() {
             onHistory={change}
             onSaved={(drawing) => setOpened((now) => now && { ...now, saved: drawing })}
             onRunning={setRunning}
+            onFound={(drawing) => {
+              if (drawing !== name) setName(drawing);
+            }}
           />
         ) : (
-          <p className="muted">Opening {name}…</p>
+          <Loading what={`Opening ${name}…`} height={480} />
         )}
       </div>
     </Page>
@@ -282,7 +273,7 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
         <button type="submit" disabled={busy || !name.trim()}>
           Begin the drawing
         </button>
-        {error && <Callout tone="error">{error}</Callout>}
+        {error && <Failed title="The drawing was not begun">{error}</Failed>}
       </form>
     </Card>
   );
@@ -296,9 +287,11 @@ interface EditorProps {
   onSaved(drawing: Drawing): void;
   /** Whether the drawing's line is being made. */
   onRunning(running: boolean): void;
+  /** A line being made found back on the page: its drawing's name, to show it. */
+  onFound(drawing: string): void;
 }
 
-function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorProps) {
+function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }: EditorProps) {
   const drawing = history.present;
   const [tool, setTool] = useState<Tool>("select");
   const [snap, setSnap] = useState(false);
@@ -311,7 +304,8 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
   const [refusals, setRefusals] = useState<Refusal[]>([]);
   const [domain, setDomain] = useState<ShotDomain | null>(null);
   const [domainRefusal, setDomainRefusal] = useState<string[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
+  // What could not be done (the drawing saved, checked), and why.
+  const [notice, setNotice] = useState<{ title: string; reason: string } | null>(null);
   const [machine, setMachine] = useState<Machine | null>(null);
   // Each soil type's properties, which the Ground panel shows.
   const [soils, setSoils] = useState<SoilChoice[] | null>(null);
@@ -414,7 +408,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
       onSaved(drawing);
       setNotice(null);
     } catch (failure) {
-      setNotice(said(failure, names).join(" "));
+      setNotice({ title: "The drawing was not saved", reason: said(failure, names).join(" ") });
     } finally {
       setSaving(false);
     }
@@ -425,7 +419,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
     try {
       setChecks(await api.checks(name, drawing));
     } catch (failure) {
-      setNotice(said(failure, names).join(" "));
+      setNotice({ title: "The drawing could not be checked", reason: said(failure, names).join(" ") });
     } finally {
       setChecking(false);
     }
@@ -610,17 +604,16 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
           {(problems.length > 0 || notice) && (
             <div className="problems">
               {notice && (
-                <Callout
-                  tone="error"
-                  title="Not done"
+                <Failed
+                  title={notice.title}
                   action={
                     <button type="button" className="ghost" onClick={() => setNotice(null)}>
                       Dismiss
                     </button>
                   }
                 >
-                  {notice}
-                </Callout>
+                  {notice.reason}
+                </Failed>
               )}
               {problems.map((problem) => (
                 <Callout key={problem} tone="warn">
@@ -693,6 +686,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning }: EditorP
         // What was sent is saved: the server saves the drawing before it makes its line.
         onStarted={() => onSaved(drawing)}
         onRunning={onRunning}
+        onFound={(job) => onFound(job.target)}
         onDone={(job) => {
           if (job.state === "succeeded") setMade((count) => count + 1);
         }}

@@ -7,21 +7,19 @@ import {
   OutcropIcon,
   PulseIcon,
 } from "../icons";
+import { Card, Failed, Loading } from "../kit";
 import { neighbours } from "./cells";
 import { MeasureCallout } from "./Measure";
 import {
-  Empty,
-  ErrorBox,
   Fold,
   MeasureTables,
   PartBadge,
   Sentences,
   SettingsList,
-  Skeleton,
   StatusBadge,
 } from "./ui";
 import type {
-  SchemaCard as Card,
+  SchemaCard as UnitCardData,
   SchemaCell as Cell,
   SchemaOverview as Overview,
   SchemaSentence as Sentence,
@@ -34,8 +32,8 @@ import type {
 
 /** The stage along the line in a line. */
 export function StageHead({ overview, error }: { overview: Overview | null; error: string | null }) {
-  if (error) return <ErrorBox message={error} />;
-  if (!overview) return <Skeleton height={54} />;
+  if (error) return <Failed title="The stage along the line could not be read">{error}</Failed>;
+  if (!overview) return <Loading what="Reading the stage along the line…" height={54} />;
   return (
     <div className="viz-stage-head">
       <p className="viz-summary">{overview.summary}</p>
@@ -108,7 +106,7 @@ export function UnitCard({
   details,
   stage,
 }: {
-  card: Card | null;
+  card: UnitCardData | null;
   error: string | null;
   /** The unit selected, which the arrows step from: while its card loads, the last one shown
    * stays in its place, faded (`loading`), so the page does not move. */
@@ -127,20 +125,18 @@ export function UnitCard({
   const arrows = <StepArrows before={step(before)} after={step(after)} onSelect={onSelect} />;
   if (error) {
     return (
-      <section className="viz-card">
+      <Card>
         <div className="viz-unit-head">{arrows}</div>
-        <ErrorBox message={error} />
-      </section>
+        <Failed title="Its card could not be read">{error}</Failed>
+      </Card>
     );
   }
   if (!card) {
+    // The room of a card's title and its first lines.
     return (
-      <section className="viz-card">
-        <Skeleton height={22} style={{ width: "40%", marginBottom: 14 }} />
-        <Skeleton height={16} style={{ marginBottom: 8 }} />
-        <Skeleton height={16} style={{ width: "80%", marginBottom: 8 }} />
-        <Skeleton height={16} style={{ width: "65%" }} />
-      </section>
+      <Card>
+        <Loading what="Reading its card…" height={100} />
+      </Card>
     );
   }
   // Folded under the unit, what it says: its first sentence (how it was made), what it was made
@@ -149,7 +145,7 @@ export function UnitCard({
   const [made, ...rest] = card.sentences;
   const said = [...(made ? [made] : []), ...lead, ...rest];
   return (
-    <section className={`viz-card${loading ? " viz-stale" : ""}`}>
+    <Card className={loading ? "viz-stale" : ""}>
       <div className="viz-unit-head">
         {stage && <span className="card-icon">{STAGE_ICONS[stage]}</span>}
         <strong>{card.title}</strong>
@@ -179,14 +175,6 @@ export function UnitCard({
         <MeasureTables measures={card.measures} stage={stage} />
       )}
       {details}
-    </section>
-  );
-}
-
-export function NoRun({ children }: { children: ReactNode }) {
-  return (
-    <section className="viz-card">
-      <Empty>{children}</Empty>
-    </section>
+    </Card>
   );
 }

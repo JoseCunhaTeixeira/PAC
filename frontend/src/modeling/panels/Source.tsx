@@ -3,7 +3,7 @@
 // amplitude spectrum.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Callout, FieldError, NumberField, SelectField } from "../../components/kit";
+import { Failed, FieldError, NumberField, SelectField } from "../../components/kit";
 import type { Bounds } from "../../components/numbers";
 import { vizPalette } from "../../components/viz/palette";
 import { num } from "../../components/viz/format";
@@ -258,9 +258,7 @@ function WaveletFigure({ drawing, wavelet }: { drawing: string; wavelet: Wavelet
   return (
     <figure className="wavelet" aria-label="The source's wavelet">
       {refusal.length > 0 && (
-        <Callout tone="warn" title="Nothing to draw">
-          {refusal.join(" ")}
-        </Callout>
+        <Failed title="The wavelet could not be drawn">{refusal.join(" ")}</Failed>
       )}
       {plot && shown && (
         <>

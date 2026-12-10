@@ -1,6 +1,7 @@
 """PAC's routes, the interface a page or a script reads: each thing named one way in every path,
-each router's routes under its one prefix, every job started one way, no route nothing calls, and
-no router importing another (what they share is in a module of pac.api that is no router)."""
+each router's routes under its one prefix, every job started one way, no route nothing calls, no
+router importing another (what they share is in a module of pac.api that is no router), and what a
+route cannot do answered as what it is (a file not there refused, a disk's failure the server's)."""
 
 import ast
 import re
@@ -8,11 +9,12 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from pac.api import main
+from pac.api.answers import answered
 from pac.api.main import app
 from pac.models.jobs import JobKind
 
@@ -100,3 +102,27 @@ def test_no_router_imports_another(module: Path) -> None:
     ]
 
     assert not [name for name in imported if name.startswith("pac.api.routers")]
+
+
+@pytest.mark.parametrize(
+    ("error", "refused_status", "status"),
+    [
+        (FileNotFoundError(2, "No such file or directory", "run.json"), 404, 404),
+        (FileNotFoundError(2, "No such file or directory", "drawing.json"), 422, 422),
+        (ValueError("No window at 3 m"), 404, 404),
+        (PermissionError(13, "Permission denied", "run.json"), 404, 500),
+        (OSError(28, "No space left on device"), 422, 500),
+    ],
+)
+def test_a_file_not_found_is_refused_and_any_other_disk_error_is_the_servers(
+    error: Exception, refused_status: int, status: int
+) -> None:
+    # What is not there is refused as the route refuses (no such run: 404; a drawing's file: 422);
+    # a disk that fails (a permission, a full disk) is the server's failure, said with its reason.
+    def fail() -> None:
+        raise error
+
+    with pytest.raises(HTTPException) as answer:
+        answered(fail, refused_status)
+
+    assert (answer.value.status_code, answer.value.detail) == (status, str(error))

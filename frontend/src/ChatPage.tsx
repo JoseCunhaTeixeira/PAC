@@ -20,7 +20,7 @@ import {
   StopIcon,
   TrashIcon,
 } from "./components/icons";
-import { PageArt } from "./components/PageArt";
+import { PageHero } from "./components/kit";
 import { complete, useSettingsPopup } from "./components/agentSettings";
 import { usePageTitle } from "./components/pageTitle";
 import "./ChatPage.css";
@@ -411,21 +411,13 @@ export default function ChatPage() {
   return (
     <div className="chat-page">
       <div className="chat-top">
-        <header className="page-hero chat-hero">
-          <div className="page-hero-text">
-            <div className="page-icon">
-              <SparklesIcon size={24} />
-            </div>
-            <div>
-              <h1>AI agent</h1>
-              <p className="page-sub">
-                Ask PACo about MASW and how PAC does each step
-              </p>
-            </div>
-          </div>
-          <div className="page-hero-art">
-            <PageArt kind="assistant" />
-          </div>
+        <PageHero
+          icon={<SparklesIcon size={24} />}
+          title="AI agent"
+          subtitle="Ask PACo about MASW and how PAC does each step"
+          art="assistant"
+          className="chat-hero"
+        >
           <div className="chat-header-actions">
             <StatusBadge status={status} leftS={checkLeftS} onClick={settings.open} />
             <button
@@ -447,7 +439,7 @@ export default function ChatPage() {
               <ChevronIcon size={14} />
             </button>
           </div>
-        </header>
+        </PageHero>
 
         {/* The conversations the server keeps, under their button: the header band clips. */}
         {listOpen && (

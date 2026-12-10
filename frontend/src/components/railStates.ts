@@ -1,16 +1,42 @@
 import { useMemo } from "react";
 import { API } from "../api";
+import { num } from "./viz/format";
 import { useJson } from "./viz/useJson";
-import type { RailTone } from "./PositionRail";
+import type { RailCell, RailTone } from "./PositionRail";
 import type {
   SchemaCell as Cell,
+  SchemaModeCount as ModeCount,
   SchemaOverview as Overview,
+  SchemaPositionPicks as PositionPicks,
   SchemaRunCard as RunCard,
   SchemaStageKey as StageKey,
 } from "../schema";
 
-// Each window's state at a stage, as Visualization shows it (within or beyond its limits; none:
-// no curve, or not inverted), for the position rails of the picking and inversion pages.
+// What the picking and inversion pages read of a run (its windows, modes and picks), and each
+// window's state at a stage, as Visualization shows it (within or beyond its limits; none: no
+// curve, or not inverted), for their position rails.
+
+// None yet: the same list from one render to the next.
+const NONE: never[] = [];
+
+/** A run's windows (their middles), its modes with how many windows picked each, and each
+ * window's modes picked: its windows read once, its modes and picks again at each `version` (a
+ * pick saved); each the run's own (another run's late answer is none), none while it loads. */
+export function useRun(folder: string, version: unknown = 0) {
+  const run = folder ? encodeURIComponent(folder) : null;
+  const windows = useJson<number[]>(run && `${API}/dispersion/${run}/windows`);
+  const modes = useJson<ModeCount[]>(run && `${API}/dispersion/${run}/modes`, version);
+  const picked = useJson<PositionPicks[]>(run && `${API}/dispersion/${run}/picked`, version);
+  return {
+    windows,
+    modes,
+    picked,
+    xmidsM: windows.data ?? NONE,
+    modeCounts: modes.data ?? NONE,
+    positionPicks: picked.data ?? NONE,
+    error: windows.error ?? modes.error ?? picked.error,
+  };
+}
 
 /** A position's key: its middle, to the millimetre. */
 export const xmidKey = (xmidM: number) => xmidM.toFixed(3);
@@ -69,4 +95,15 @@ export function useReceivers(folder: string) {
 /** A cell's state against its limits, or null when it has none (not picked, not inverted). */
 export function judged(cell: Cell | undefined): "pass" | "note" | null {
   return cell && (cell.status === "pass" || cell.status === "note") ? cell.status : null;
+}
+
+/** A window's cell on an inversion page's rail (`state`: its inversion's, as Visualization shows
+ * it): off where it cannot be inverted, saying why (`why`); else its inversion against its limits,
+ * in Visualization's words; else not inverted yet, in the page's lines (`notInverted`). */
+export function invertedCell(xmidM: number, state: Cell | undefined, why: string | null, notInverted: string[]): RailCell {
+  const position = `xmid ${num(xmidM, 4)} m`;
+  const measured = judged(state);
+  if (why !== null) return { xmidM, tone: "off", title: [position, why].join("\n") };
+  if (state && measured) return { xmidM, tone: measured, title: state.hover.join("\n") };
+  return { xmidM, tone: "none", title: [position, ...notInverted].join("\n") };
 }
