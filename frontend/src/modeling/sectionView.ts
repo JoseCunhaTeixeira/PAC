@@ -22,6 +22,9 @@ const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
 export const TICK_ACROSS_PX = 80, TICK_DOWN_PX = 44;
 // A view whose scales are within this fraction of the whole's shows the whole: a float's rounding.
 const WHOLE_MARGIN_FRACTION = 1e-9;
+// A view whose scale down is within this fraction of its scale across is said at true scale: its
+// exaggeration written to a tenth (1.0×) shows none.
+export const TRUE_SCALE_MARGIN_FRACTION = 0.05;
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */
@@ -68,6 +71,12 @@ export function clampedView(
     zPxPerM,
   };
 }
+
+/** How much `view` stretches the section down, its scale down over its scale across. */
+export const exaggeration = (view: View) => view.zPxPerM / view.xPxPerM;
+
+/** Whether `view` stretches the section down or across, beyond TRUE_SCALE_MARGIN_FRACTION. */
+export const exaggerated = (view: View) => Math.abs(exaggeration(view) - 1) > TRUE_SCALE_MARGIN_FRACTION;
 
 /** An axis's ticks from `from` to `to`, `count` of them about (PAC's niceTicks), each written
  * with the decimals that keep them apart (`labels`). */

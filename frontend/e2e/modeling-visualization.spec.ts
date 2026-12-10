@@ -170,7 +170,7 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
 
   // The slider moves the frame, the record's time line with it.
   const painted = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
-  const timeLine = page.locator(".viz-gather-time");
+  const timeLine = page.locator(".gather-time");
   const lineAt = () => timeLine.evaluate((element: HTMLElement) => parseFloat(element.style.top));
   await expect(timeLine).toHaveCount(1);
   let [shownFrame, lineTop] = [await painted(), await lineAt()];

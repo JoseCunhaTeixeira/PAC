@@ -84,6 +84,9 @@ PROFILE_POINT_COUNT = 400
 # The most columns (a window two at least) and elevations a line's section is drawn on.
 VIEW_POSITION_COUNT = 600
 VIEW_ELEVATION_COUNT = 200
+# A grid's values this close, a fraction of the greater, are one value, one grey: far over a
+# float's rounding (1e-16), far under a grey's step (1/255).
+PICTURE_MARGIN_FRACTION = 1e-9
 
 
 def wavelet_plot(wavelet: Wavelet) -> WaveletPlot:
@@ -201,15 +204,16 @@ def _pictured(
     shapes: Shapes, values: np.ndarray
 ) -> tuple[GridPicture, tuple[float | None, float | None]]:
     """`values` (positions, elevations: one property of the grid of the drawing `shapes`) as a
-    picture, a pixel a cell, grey from the least (black) to the greatest (white), transparent
-    where a cell holds none; and their least and greatest (None: no cell holds one)."""
+    picture, a pixel a cell, grey from the least (black) to the greatest (white), all black where
+    they are one (within PICTURE_MARGIN_FRACTION), transparent where a cell holds none; and their
+    least and greatest (None: no cell holds one)."""
     by_depth = values.T  # a row a depth, from the surface down
     held = np.isfinite(by_depth)
     grey = np.zeros(by_depth.shape, dtype=np.uint8)
     least = greatest = None
     if held.any():
         least, greatest = float(by_depth[held].min()), float(by_depth[held].max())
-        if greatest > least:
+        if not math.isclose(least, greatest, rel_tol=PICTURE_MARGIN_FRACTION):
             grey[held] = np.round(255 * (by_depth[held] - least) / (greatest - least))
     buffer = io.BytesIO()
     imsave(

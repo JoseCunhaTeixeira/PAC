@@ -27,7 +27,7 @@ from pac.io.dispersion_images import pick_box
 from pac.io.paths import PROCESSING_DIR
 from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
 from pac.io.quality.files import run_manifest, shot_distances
-from pac.io.quality.runs import processing_settings
+from pac.io.quality.runs import SETTING_MARGIN_FRACTION, processing_settings
 from pac.io.quality.settings import step_words
 from pac.io.quality.view import DASH, INFORMATION, measured_status, state_lines
 from pac.models.inversion import InversionRunConfig
@@ -1540,6 +1540,24 @@ def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
     assert (card["whitening"].value, card["whitening"].origin) == ("none", "you")
     assert (card["normalization"].value, card["normalization"].origin) == ("one-bit", "default")
     assert "filtering" not in card  # off in the preset and the run
+
+
+def test_a_setting_a_floats_noise_off_the_presets_is_the_presets(run: str) -> None:
+    manifest = run_manifest(run)
+    sent = LineProcessing.model_validate(processing("active"))
+    band = next(step for step in sent.windows.steps if isinstance(step, DispersionPhaseShift))
+
+    def origin(max_frequency_hz: float) -> str | None:
+        """Who set the dispersion image's band, its top at `max_frequency_hz`."""
+        changed = band.replace(max_frequency_hz=max_frequency_hz)
+        line = processing("active", windows={DispersionPhaseShift: changed})
+        ran = manifest.replace(processing=LineProcessing.model_validate(line))
+        return {one.key: one for one in processing_settings(ran)}["band"].origin
+
+    # Its top a float's rounding off the preset's (as 0.1 + 0.2 is off 0.3): the preset's; a
+    # margin and more off it: the user's.
+    assert origin(band.max_frequency_hz * (0.1 + 0.2) / 0.3) == "default"
+    assert origin(band.max_frequency_hz * (1 + 2 * SETTING_MARGIN_FRACTION)) == "you"
 
 
 def test_each_step_is_said_from_its_values() -> None:

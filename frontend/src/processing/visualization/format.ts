@@ -1,4 +1,4 @@
-import { num, pct } from "../../kit/numbers";
+import { num, pct, POSITION_MARGIN_M } from "../../kit/numbers";
 import type {
   SchemaMeasure as Measure,
   SchemaProfileRuns as ProfileRuns,
@@ -141,6 +141,11 @@ export const DEPTH_INFORMED_TIP =
   "From the surface down to where the models' Vs uncertainty goes over 25 %\n" +
   "The jumps at the layers' interfaces aside\n" +
   "Deeper, veiled: the data no longer constrain Vs";
+
+/** Whether the data inform a model only down to above its bottom (`bottomDepthM`, m): its depth
+ * informed (`informedDepthM`, m; null: the whole model) shallower by more than POSITION_MARGIN_M. */
+export const informedAbove = (informedDepthM: number | null, bottomDepthM: number): boolean =>
+  informedDepthM !== null && informedDepthM < bottomDepthM - POSITION_MARGIN_M;
 
 export const MODEL_LABELS: Record<string, string> = {
   ensemble: "median of the ensemble",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   capitalized,
+  informedAbove,
   metricLabel,
   metricLimit,
   metricTip,
@@ -11,6 +12,7 @@ import {
   runLabel,
   stackTitle,
 } from "./format";
+import { POSITION_MARGIN_M } from "../../kit/numbers";
 import type { SchemaMeasure as Measure, SchemaRunEntry as RunEntry } from "../../schema";
 
 const measure = (changes: Partial<Measure>): Measure => ({
@@ -152,5 +154,15 @@ describe("Visualization's words", () => {
   it("begin a sentence with a capital", () => {
     expect(capitalized("picked by hand")).toBe("Picked by hand");
     expect(capitalized("")).toBe("");
+  });
+});
+
+describe("a model's depth informed", () => {
+  it("is its bottom where it is there to a float's rounding, above it a margin and more up", () => {
+    expect(informedAbove(null, 30)).toBe(false);
+    expect(informedAbove(30, 30)).toBe(false);
+    // Its bottom summed a float's rounding past 0.3 (as 0.1 + 0.2 is): there.
+    expect(informedAbove(0.3, 0.1 + 0.2)).toBe(false);
+    expect(informedAbove(0.3 - 2 * POSITION_MARGIN_M, 0.3)).toBe(true);
   });
 });

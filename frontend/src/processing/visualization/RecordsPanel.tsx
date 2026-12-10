@@ -42,7 +42,7 @@ function RunGather({
   const shown = useShownUnit(name, gather.loading);
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={gather.loading ? "viz-stale" : undefined}>
+      <div style={{ marginTop: 16 }} className={gather.loading ? "stale" : undefined}>
         <PlotHead title={`${shown} · preprocessed, as the windows used it`}>
           <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
         </PlotHead>
@@ -105,7 +105,7 @@ export function SavedSpectrum({
   if (!spectra.shown) return null;
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={spectra.loading ? "viz-stale" : undefined}>
+      <div style={{ marginTop: 16 }} className={spectra.loading ? "stale" : undefined}>
         <PlotHead title={title} />
         <SpectrumCanvas
           key={shown}

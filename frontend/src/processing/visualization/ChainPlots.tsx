@@ -177,7 +177,7 @@ export function ChainTracesCanvas({
       <ZoomSelection box={zoom.selection} />
       {hover && mouse && (
         <div
-          className="viz-tooltip"
+          className="hover-tooltip"
           style={mouse.x > width / 2 ? { right: width - mouse.x + 12, top: mouse.y + 12 } : { left: mouse.x + 12, top: mouse.y + 12 }}
         >
           <TipLines tip={hover} />
@@ -329,7 +329,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
       <ZoomSelection box={zoom.selection} />
       {hover && mouse && (
         <div
-          className="viz-tooltip"
+          className="hover-tooltip"
           style={mouse.x > width / 2 ? { right: width - mouse.x + 12, top: mouse.y + 12 } : { left: mouse.x + 12, top: mouse.y + 12 }}
         >
           <TipLines tip={hover} />

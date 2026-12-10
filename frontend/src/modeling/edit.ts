@@ -1,7 +1,7 @@
 // The drawing's edits, each a new drawing (the one given is never changed), and their history.
 
 import { receiverSpacingM } from "../components/records";
-import { samePosition } from "../kit/numbers";
+import { POSITION_MARGIN_M, samePosition } from "../kit/numbers";
 import {
   type CurveName,
   type Kind,
@@ -105,7 +105,8 @@ export function addPoint(drawing: Drawing, index: number, pointM: Point): Drawin
 }
 
 /** Point `point` of region `index` moved to `toM`, no higher than the section's top: a layer's
- * kept between its neighbours' x; an outline's not onto either neighbour. */
+ * kept between its neighbours' x; an outline's not onto either neighbour (within
+ * POSITION_MARGIN_M). */
 export function movePoint(drawing: Drawing, index: number, point: number, toM: Point): Drawing {
   const region = drawing.shapes.regions[index];
   if (region.kind !== "layer" && region.kind !== "body") return drawing;
@@ -114,7 +115,7 @@ export function movePoint(drawing: Drawing, index: number, point: number, toM: P
   if (region.kind === "body") {
     const n = pointsM.length;
     const neighboursM = [pointsM[(point + n - 1) % n], pointsM[(point + 1) % n]];
-    if (neighboursM.some((neighbourM) => distanceM(neighbourM, atM) === 0)) return drawing;
+    if (neighboursM.some((neighbourM) => distanceM(neighbourM, atM) <= POSITION_MARGIN_M)) return drawing;
   }
   pointsM[point] = atM;
   return withRegion(drawing, index, { ...region, points_m: pointsM });
@@ -224,7 +225,7 @@ export function newCurve(pointsM: Point[], shapes: Shapes, smooth = false): Sect
 }
 
 /** `region` added to the drawing, and where: a layer above the first layer deeper than it where
- * it is drawn, any other region on top of all. */
+ * it is drawn (by more than POSITION_MARGIN_M), any other region on top of all. */
 export function addRegion(drawing: Drawing, region: Region): { drawing: Drawing; index: number } {
   const regions = drawing.shapes.regions;
   let index = 0;
@@ -232,7 +233,7 @@ export function addRegion(drawing: Drawing, region: Region): { drawing: Drawing;
     const xsM = region.points_m.map(([xM]) => xM);
     const xM = (Math.min(...xsM) + Math.max(...xsM)) / 2;
     const depthM = baseDepthM(region.points_m, xM);
-    index = regions.findIndex((given) => given.kind === "layer" && baseDepthM(given.points_m, xM) > depthM);
+    index = regions.findIndex((given) => given.kind === "layer" && baseDepthM(given.points_m, xM) > depthM + POSITION_MARGIN_M);
     if (index === -1) index = regions.length;
   }
   const added = [...regions.slice(0, index), region, ...regions.slice(index)];

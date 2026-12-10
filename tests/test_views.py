@@ -20,6 +20,7 @@ from matplotlib.image import imread
 from pac.views import (
     FADED_LEVEL,
     GATHER_SAMPLES,
+    PICTURE_MARGIN_FRACTION,
     PLOT_POINT_COUNT,
     PROFILE_POINT_COUNT,
     VIEW_CLIP_PERCENTILE,
@@ -199,6 +200,20 @@ def test_a_grid_that_holds_nothing_has_no_range() -> None:
     assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (None, None)
     _, opacity = _pixels(picture.png)
     assert not opacity.any()
+
+
+def test_a_grid_whose_velocities_differ_by_a_floats_noise_is_one_grey() -> None:
+    cells = painted(SECTION, None)
+    cells[0] = 300.0
+    # One cell a float's rounding off the others (as 0.1 + 0.2 is off 0.3): one velocity, black.
+    cells[0, 0, 0] = 300.0 * (0.1 + 0.2) / 0.3
+    grey, _ = _pixels(drawn_grid_picture(SECTION, cells).png)
+    assert not grey.any()
+
+    # A margin and more off them: the greatest, white.
+    cells[0, 0, 0] = 300.0 * (1 + 2 * PICTURE_MARGIN_FRACTION)
+    grey, _ = _pixels(drawn_grid_picture(SECTION, cells).png)
+    assert grey[0, 0] == 255 and grey.sum() == 255
 
 
 def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:

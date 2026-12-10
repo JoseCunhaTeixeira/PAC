@@ -269,7 +269,7 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
   const traces = data.traces.find((one) => one.parameter === parameter) ?? data.traces[0];
   const marginal = data.marginals.find((one) => one.parameter === traces?.parameter);
   return (
-    <div className={chains.loading ? "viz-stale" : undefined}>
+    <div className={chains.loading ? "stale" : undefined}>
       <PlotBox>
         <div className="viz-toolbar boxed" style={{ marginTop: 8 }}>
           <SelectField

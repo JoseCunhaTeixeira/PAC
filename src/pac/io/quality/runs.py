@@ -52,6 +52,9 @@ WORKFLOW = "set by the workflow"
 # Two windows' shot ranges are one where their ends are this close (m): a range computed for each
 # window carries a float's noise.
 REACH_MARGIN_M = 0.001
+# A run's setting and its preset's this close, a fraction of the larger, are one (as PACo's
+# CHOSEN_MARGIN_FRACTION): far over a float's rounding (1e-16), far under any change a user means.
+SETTING_MARGIN_FRACTION = 1e-9
 # The workflow's package, as a run it made records it among its versions (PACo's PACKAGES).
 WORKFLOW_PACKAGE = "paco"
 ALL_RECORDS = "every record, none left out"
@@ -299,9 +302,10 @@ def _same(value: object, default: object) -> bool:
 
 
 def _equal(value: object, default: object) -> bool:
-    """A value as the preset's has it: the same number, else the same value (None for None)."""
+    """A value as the preset's has it: the same number (within SETTING_MARGIN_FRACTION), else the
+    same value (None for None)."""
     if isinstance(value, int | float) and isinstance(default, int | float):
-        return math.isclose(float(value), float(default))
+        return math.isclose(float(value), float(default), rel_tol=SETTING_MARGIN_FRACTION)
     return value == default
 
 

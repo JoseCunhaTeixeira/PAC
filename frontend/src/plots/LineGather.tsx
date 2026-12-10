@@ -321,7 +321,7 @@ export function LineGather({
       <ZoomSelection box={zoom.selection} />
       {timeS !== null && timeS >= viewStartTimeS && timeS <= viewEndTimeS && (
         <div
-          className="viz-gather-time"
+          className="gather-time"
           aria-hidden="true"
           style={{
             left: MARGIN_LEFT_PX,
@@ -332,7 +332,7 @@ export function LineGather({
       )}
       {hover && mouse && (
         <div
-          className="viz-tooltip"
+          className="hover-tooltip"
           style={mouse.x > width * 0.6 ? { right: width - mouse.x + 14, top: mouse.y + 14 } : { left: mouse.x + 14, top: mouse.y + 14 }}
         >
           <TipLines tip={hover} />

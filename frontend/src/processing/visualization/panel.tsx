@@ -95,7 +95,7 @@ export function UnitCard({
   const [made, ...rest] = card.sentences;
   const said = [...(made ? [made] : []), ...lead, ...rest];
   return (
-    <Card className={loading ? "viz-stale" : ""}>
+    <Card className={loading ? "stale" : ""}>
       <div className="viz-unit-head">
         {stage && <span className="card-icon">{STAGE_ICONS[stage]}</span>}
         <strong>{card.title}</strong>

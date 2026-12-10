@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
-import { tickDecimals, useZoom, type PlotRect, type Range, TICK_MARGIN_IN_STEPS } from "./useZoom";
+import { niceTicks, tickDecimals, useZoom, type PlotRect, type Range } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { TipLines } from "../kit/HoverTooltip";
 import { withUnit, type Tip } from "../kit/tips";
@@ -164,8 +164,8 @@ export function LinePlot({
       yDown ? MARGIN_TOP_PX + ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH : MARGIN_TOP_PX + plotH - ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH;
 
     // Grid and ticks.
-    const xTicks = ticks(viewMinX, viewMaxX, Math.max(3, Math.floor(plotW / 70)));
-    const yTicks = ticks(Math.min(viewMinY, viewMaxY), Math.max(viewMinY, viewMaxY), Math.max(3, Math.floor(plotH / 45)));
+    const xTicks = niceTicks(viewMinX, viewMaxX, Math.max(3, Math.floor(plotW / 70)));
+    const yTicks = niceTicks(Math.min(viewMinY, viewMaxY), Math.max(viewMinY, viewMaxY), Math.max(3, Math.floor(plotH / 45)));
     ctx.strokeStyle = theme === "dark" ? "#2a2c31" : "#eeeef0";
     ctx.lineWidth = 1;
     for (const t of xTicks) {
@@ -297,7 +297,7 @@ export function LinePlot({
       <ZoomSelection box={zoom.selection} />
       {hover && mouse && (
         <div
-          className="viz-tooltip"
+          className="hover-tooltip"
           style={mouse.x > width / 2 ? { right: width - mouse.x + 12, top: mouse.y + 12 } : { left: mouse.x + 12, top: mouse.y + 12 }}
         >
           <TipLines tip={hover} />
@@ -305,16 +305,4 @@ export function LinePlot({
       )}
     </div>
   );
-}
-
-/** Round ticks about `count` apart over [`low`, `high`]. */
-function ticks(low: number, high: number, count: number): number[] {
-  const raw = (high - low) / count;
-  if (!(raw > 0) || !Number.isFinite(raw)) return [low];
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const mantissa = raw / power;
-  const step = (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
-  const found: number[] = [];
-  for (let t = Math.ceil(low / step) * step; t <= high + step * TICK_MARGIN_IN_STEPS; t += step) found.push(+t.toFixed(10));
-  return found;
 }

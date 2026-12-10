@@ -255,13 +255,6 @@
   font-size: var(--fs-small);
 }
 
-/* A gather's normalization, and under it, while its traces are scaled, the way back (as the
-   box's tools hold their "Reset zoom"). */
-.viz-norm {
-  position: relative;
-  display: flex;
-}
-
 /* The stages: a segmented control. */
 
 .viz-tabs {
@@ -378,19 +371,13 @@
   margin-right: 4px;
 }
 
-.viz-nav {
-  margin-left: auto;
-  display: inline-flex;
-  gap: 4px;
-}
-
 /* A card showing the last unit while the next loads (its own data, or one of its plots': a
-   unit's card, a record's), or the stage's line the last stage while the next loads: faded in its
-   place, its arrows and tabs as they are. */
-.card.viz-stale > :not(.viz-unit-head, .viz-records-head, .viz-tabs),
-.card:has(> .viz-unit-head, > .viz-records-head):has(.viz-stale) > :not(.viz-unit-head, .viz-records-head, .viz-tabs),
-.card.viz-stale > .viz-unit-head > :not(.viz-nav),
-.card:has(> .viz-unit-head):has(.viz-stale) > .viz-unit-head > :not(.viz-nav) {
+   unit's card), or the stage's line the last stage while the next loads: faded in its place, its
+   arrows and tabs as they are (a profile's records' card: plots.css). */
+.card.stale > :not(.viz-unit-head, .viz-tabs),
+.card:has(> .viz-unit-head):has(.stale) > :not(.viz-unit-head, .viz-tabs),
+.card.stale > .viz-unit-head > :not(.step-arrows),
+.card:has(> .viz-unit-head):has(.stale) > .viz-unit-head > :not(.step-arrows) {
   opacity: 0.45;
   transition: opacity 0.2s ease 0.15s;
 }
@@ -458,26 +445,6 @@
   }
 }
 
-/* A plot's title line (the kit's .box-head): its title, and at the right its switch; as tall
-   without one, so that plots side by side start level. */
-.box-head.viz-plot-head {
-  min-height: 32px;
-  margin-bottom: 4px;
-}
-
-.viz-plot-head .viz-plot-title {
-  margin: 0;
-}
-
-/* A plot's switches and its tools, on its head's right (PlotHead). */
-.viz-plot-tools {
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 /* The Vs profile and its uncertainty side by side: one depth axis. */
 .viz-profile-pair {
   display: flex;
@@ -493,21 +460,9 @@
   flex: 2.2;
 }
 
-/* Room under the tools for the reset, over the plot's blank margin. */
-.box-head.viz-plot-head.boxed {
-  margin-bottom: 8px;
-}
-
 /* A plot's switches, then its tools on the right, at the switches' foot. */
 .viz-toolbar.boxed > .box-tools {
   margin-left: auto;
-}
-
-.viz-plot-title {
-  margin: 0 0 4px;
-  font-size: var(--fs-small);
-  font-weight: 650;
-  color: var(--text-muted);
 }
 
 .viz-plot-note {
@@ -687,40 +642,7 @@
   font-weight: 650;
 }
 
-/* Canvases' overlays, and the chains' small multiples. */
-
-/* Every plot's tooltip, as the app's others (kit.css's .tip-layer). */
-/* A gather's time line: the frame of a shot's waves shown beside it. */
-.viz-gather-time {
-  position: absolute;
-  height: 0;
-  border-top: 2px solid var(--accent);
-  pointer-events: none;
-}
-
-.viz-tooltip {
-  position: absolute;
-  z-index: 10;
-  padding: 8px 11px;
-  border-radius: 9px;
-  background: #0f1728;
-  color: #e7ebf2;
-  font-size: var(--fs-small);
-  font-weight: 450;
-  line-height: 1.45;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 10px 28px rgba(15, 23, 40, 0.3);
-}
-
-[data-theme="dark"] .viz-tooltip {
-  background: #1f2937;
-  border: 1px solid #2d394a;
-}
-
-.viz-tooltip b {
-  font-weight: 650;
-}
+/* The chains' small multiples. */
 
 .viz-legend {
   display: inline-flex;
@@ -778,24 +700,6 @@
 }
 
 /* A field beside its label, in a card's head (the model shown). */
-
-/* A profile not processed yet: its records counted as the computing pages count them, the one
-   shown chosen beside. */
-.viz-records-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.viz-records-head .stat {
-  min-width: 140px;
-}
-
-.viz-records-head .field {
-  flex: 0 1 320px;
-}
 
 /* What was done: a step after another along a line, a column each, its number on the line in
    the colour of who did it, its title and its facts under it; onto the next row when the line is

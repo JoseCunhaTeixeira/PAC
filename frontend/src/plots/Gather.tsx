@@ -6,7 +6,7 @@ import { useArrowKeys } from "../kit/useArrowKeys";
 import { useJson, useShownUnit } from "../kit/useJson";
 import { LineGather } from "./LineGather";
 import { SpectrumCanvas } from "./SpectrumCanvas";
-import type { Range } from "./useZoom";
+import { rescaled, type Range } from "./useZoom";
 import type { SchemaProfile as Profile, SchemaRecordGather as RecordGather } from "../schema";
 import type { TraceSpectra } from "../arrays";
 
@@ -28,7 +28,7 @@ export function Normalization({
   onGain: (gain: number) => void;
 }) {
   return (
-    <div className="viz-norm">
+    <div className="normalization">
       <Segmented
         size="sm"
         label="Normalization"
@@ -42,7 +42,7 @@ export function Normalization({
           { value: "global", label: "Global" },
         ]}
       />
-      {gain !== 1 && (
+      {rescaled(gain) && (
         <button type="button" className="box-reset" onClick={() => onGain(1)}>
           Reset scale
         </button>
@@ -95,7 +95,7 @@ export function Gather({
   return (
     <>
       <PlotBox>
-        <div className={gather.loading ? "viz-stale" : undefined}>
+        <div className={gather.loading ? "stale" : undefined}>
           <PlotHead title={`${traced} · as recorded`}>
             <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
           </PlotHead>
@@ -113,7 +113,7 @@ export function Gather({
       </PlotBox>
       {spectra.shown && (
         <PlotBox>
-          <div style={{ marginTop: 16 }} className={spectra.loading ? "viz-stale" : undefined}>
+          <div style={{ marginTop: 16 }} className={spectra.loading ? "stale" : undefined}>
             <PlotHead title={`${spectral} · its spectrum, as recorded`} />
             <SpectrumCanvas
               key={spectral}
@@ -159,7 +159,7 @@ export function RecordsOnly({
   return (
     <Card>
       {/* As the computing pages count them, the record shown chosen beside, or stepped to. */}
-      <div className="viz-records-head">
+      <div className="records-head">
         <Stat label="Records" value={files.length} />
         <SelectField label="Record" title="The record shown, by its file" value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
           {files.map((one) => (

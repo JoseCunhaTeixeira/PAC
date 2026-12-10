@@ -2,7 +2,7 @@ import type { Tip } from "./tips";
 
 export function HoverTooltip({ x, y, tip }: { x: number; y: number; tip: Tip }) {
   return (
-    <div className="viz-tooltip" style={{ left: x + 10, top: y + 10 }}>
+    <div className="hover-tooltip" style={{ left: x + 10, top: y + 10 }}>
       <TipLines tip={tip} />
     </div>
   );

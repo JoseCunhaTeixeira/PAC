@@ -4,7 +4,7 @@ import { PlotBox, PlotHead } from "../../kit/kit";
 import { modeName, VELOCITY_AXES } from "../../plots/modes";
 import type { Range } from "../../plots/useZoom";
 import { LinePlot, type PlotArea, type PlotRef, type PlotSeries } from "../../plots/LinePlot";
-import { DEPTH_INFORMED_TIP, MODEL_LABELS } from "./format";
+import { DEPTH_INFORMED_TIP, informedAbove, MODEL_LABELS } from "./format";
 import { num } from "../../kit/numbers";
 import { vizPalette } from "../../plots/palette";
 import type { SchemaFitCurve as FitCurve, SchemaSoilColumn as SoilColumn } from "../../schema";
@@ -57,7 +57,8 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
   const refs: PlotRef[] = [];
   const veils: PlotArea[] = [];
   const informedDepthM = profile.informed_depth_m;
-  if (informedDepthM !== null && informedDepthM < bottomDepthM) {
+  const veiled = informedAbove(informedDepthM, bottomDepthM);
+  if (informedDepthM !== null && veiled) {
     // Below the depth the data inform, the kept models' Vs uncertainty over the limit.
     const veil = (low: number, high: number): PlotArea => ({
       color: palette.selected,
@@ -188,7 +189,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
                 interfaces
               </span>
             )}
-            {informedDepthM !== null && informedDepthM < bottomDepthM && (
+            {veiled && (
               <span data-tip={DEPTH_INFORMED_TIP}>
                 <i className="area" style={{ background: palette.selected, outline: `1px solid ${palette.faint}` }} />
                 not informed by the data
@@ -316,8 +317,8 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
   }
   return (
     <div>
-      <div className="box-head viz-plot-head">
-        <p className="viz-plot-title">Soil column</p>
+      <div className="box-head plot-head">
+        <p className="plot-title">Soil column</p>
       </div>
       <div className="viz-column-wrap" style={{ height }}>
         <div className="viz-column" style={{ height }}>

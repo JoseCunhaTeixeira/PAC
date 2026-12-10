@@ -1,5 +1,5 @@
 import type { SelectionBox } from "./useZoom";
-import "./zoom.css";
+import "./plots.css";
 
 // What useZoom shows over a plot: the rectangle being dragged, absolutely positioned in a
 // `position: relative` wrapper whose top-left corner is the drawing's. The plot's tools are its

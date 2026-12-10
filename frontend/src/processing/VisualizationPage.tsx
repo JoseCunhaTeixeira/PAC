@@ -317,7 +317,7 @@ export default function VisualizationPage() {
             <RunSummary card={run} />
             {/* The stages' tabs, the line, and the stage along it in a line, in one card; while
                 another stage's loads, the last one's, dimmed. */}
-            <Card className={`viz-stage${overview.loading ? " viz-stale" : ""}`}>
+            <Card className={`viz-stage${overview.loading ? " stale" : ""}`}>
               <Tabs
                 label="Stages"
                 className="viz-tabs"

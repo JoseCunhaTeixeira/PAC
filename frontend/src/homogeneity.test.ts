@@ -79,6 +79,10 @@ describe("the plots' furniture", () => {
     }
     expect(holding(SOURCES, /\bSECTION_MARGINS\s*=/, [PLOT_DRAW])).toEqual([]);
   });
+
+  it("finds an axis's round ticks one way, useZoom's", () => {
+    expect(holding(SOURCES, /\bfunction (niceTicks|niceStep|ticks)\(/, ["/src/plots/useZoom.ts"])).toEqual([]);
+  });
 });
 
 describe("what Processing's pages share", () => {
@@ -157,4 +161,54 @@ describe("the folders", () => {
     });
     expect(crossings).toEqual([]);
   });
+
+  it("style what the kit, the plots and components/ hold in their stylesheets, none in an app's alone", () => {
+    const isApp = (path: string) => path.startsWith("/src/processing/") || path.startsWith("/src/modeling/");
+    const shared = new Set(Object.entries(STYLES).flatMap(([path, css]) => (isApp(path) ? [] : [...stylesOf(css)])));
+    const appOnly = new Set(
+      Object.entries(STYLES).flatMap(([path, css]) => (isApp(path) ? [...stylesOf(css)].filter((one) => !shared.has(one)) : [])),
+    );
+    const found = Object.entries(SOURCES).flatMap(([path, text]) =>
+      /^\/src\/(kit|plots|components)\//.test(path)
+        ? [...classesOf(text)].filter((one) => appOnly.has(one)).map((one) => `${path} uses ${one}`)
+        : [],
+    );
+    expect(found).toEqual([]);
+  });
 });
+
+/** The classes a stylesheet's selectors name. */
+function stylesOf(css: string): Set<string> {
+  const selectors = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{[^{}]*\}/g, "{}");
+  return new Set([...selectors.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((match) => match[1]));
+}
+
+/** The classes a source file gives its elements: the words of every string in its className
+ * attributes and props (className="a b", className={on ? "a" : undefined},
+ * className={`a${on ? " b" : ""}`}, tabClassName: "a"). */
+function classesOf(text: string): Set<string> {
+  const found = new Set<string>();
+  const add = (words: string) => {
+    for (const word of words.split(/\s+/)) if (/^-?[_a-zA-Z][\w-]*$/.test(word)) found.add(word);
+  };
+  const addStrings = (code: string) => {
+    for (const string of code.matchAll(/`([^`]*)`|"([^"]*)"|'([^']*)'/g)) {
+      if (string[1] === undefined) add(string[2] ?? string[3]);
+      // A template's text, and the strings in its ${…}.
+      else string[1].split(/\$\{([^}]*)\}/).forEach((part, index) => (index % 2 ? addStrings(part) : add(part)));
+    }
+  };
+  for (const match of text.matchAll(/[cC]lassName\s*[=:]\s*/g)) {
+    const start = match.index + match[0].length;
+    let end = start;
+    if (text[start] === "{") {
+      for (let depth = 0; end < text.length; end++) {
+        if (text[end] === "{") depth++;
+        else if (text[end] === "}" && --depth === 0) break;
+      }
+    } else if (`"'\``.includes(text[start])) end = text.indexOf(text[start], start + 1);
+    else end = text.slice(start).search(/[,\n)}]/) + start;
+    addStrings(text.slice(start, end + 1));
+  }
+  return found;
+}

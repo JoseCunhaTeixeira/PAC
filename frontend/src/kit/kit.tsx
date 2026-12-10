@@ -707,9 +707,9 @@ export function Badge({ tone = "neutral", children, title }: { tone?: BadgeTone;
  * (`children`) then the box's tools. */
 export function PlotHead({ title, children }: { title?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="box-head viz-plot-head boxed">
-      {title !== undefined && <p className="viz-plot-title">{title}</p>}
-      <span className="viz-plot-tools">
+    <div className="box-head plot-head boxed">
+      {title !== undefined && <p className="plot-title">{title}</p>}
+      <span className="plot-tools">
         {children}
         <BoxTools />
       </span>
@@ -735,7 +735,7 @@ export function StepArrows({
   onSelect: (key: string) => void;
 }) {
   return (
-    <span className="viz-nav">
+    <span className="step-arrows">
       <button
         type="button"
         className="secondary icon"

@@ -56,7 +56,7 @@ function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
   if (!stacks) return null;
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={gathers.loading ? "viz-stale" : undefined}>
+      <div style={{ marginTop: 16 }} className={gathers.loading ? "stale" : undefined}>
         {stacks.map((stack, i) => (
           <Fragment key={`${shown}/${stack.name}`}>
             <PlotHead title={stackTitle(stack)}>
@@ -99,7 +99,7 @@ function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
   const { threshold, segment_count: segmentCount } = data;
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={selection.loading ? "viz-stale" : undefined}>
+      <div style={{ marginTop: 16 }} className={selection.loading ? "stale" : undefined}>
         <PlotHead title={`fk selection · ${num(data.kept_count)} of ${num(segmentCount)} segments kept`} />
         <LinePlot
           key={shown}
@@ -236,7 +236,7 @@ export function DispersionPanel({
             }
           >
             <PlotBox>
-              <div style={{ marginTop: 16 }} className={imageLoading ? "viz-stale" : undefined}>
+              <div style={{ marginTop: 16 }} className={imageLoading ? "stale" : undefined}>
                 <PlotHead
                   title="Dispersion image"
                 />

@@ -1,0 +1,51 @@
+/* The plots' own: the rectangle zoom (useZoom.ts, ZoomOverlay.tsx), a gather's normalization and
+   time line, and a profile's records' head (Gather.tsx). */
+
+.zoom-selection {
+  position: absolute;
+  box-sizing: border-box;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* A gather's normalization, and under it, while its traces are scaled, the way back (as the
+   box's tools hold their "Reset zoom"). */
+.normalization {
+  position: relative;
+  display: flex;
+}
+
+/* A gather's time line: the frame of a shot's waves shown beside it. */
+.gather-time {
+  position: absolute;
+  height: 0;
+  border-top: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+/* A profile's records (RecordsOnly): counted as the computing pages count them, the one shown
+   chosen beside. */
+.records-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.records-head .stat {
+  min-width: 140px;
+}
+
+.records-head .field {
+  flex: 0 1 320px;
+}
+
+/* A profile's records' card while the next record loads (one of its plots .stale): the last
+   one's faded in its place, its head as it is. */
+.card:has(> .records-head):has(.stale) > :not(.records-head) {
+  opacity: 0.45;
+  transition: opacity 0.2s ease 0.15s;
+}

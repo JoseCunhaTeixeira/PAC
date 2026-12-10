@@ -68,6 +68,13 @@ const END_MARGIN_FRACTION = 1e-9;
 // The wheel's zoom: a view scaled by exp(this x the wheel's pixels), about 20 %
 // a notch.
 export const WHEEL_RATE = 0.002;
+// A scale Ctrl and the wheel gave (onScaleWheel's factors multiplied) within this fraction of 1
+// is the plot's own: a float's rounding after the wheel's ups and downs.
+export const SCALE_MARGIN_FRACTION = 1e-9;
+
+/** Whether `gain`, a scale Ctrl and the wheel gave, is off the plot's own (1), beyond
+ * SCALE_MARGIN_FRACTION. */
+export const rescaled = (gain: number): boolean => Math.abs(gain - 1) > SCALE_MARGIN_FRACTION;
 
 /** Where a drag started: in a plot, or on one of its axis strips. */
 type Region = "plot" | "x" | "y";
@@ -490,19 +497,21 @@ export function valueRange(
   return lowest <= highest ? [lowest, highest] : null;
 }
 
-/** `count` + 1 evenly spaced ticks from `low` to `high`, both ends included. */
-/** Round ticks over [`low`, `high`], about `count` of them, each step 1, 2 or 5 times a power of ten. */
+/** Round ticks over [`low`, `high`], about `count` of them, each step 1, 2 or 5 times a power of
+ * ten, an end within TICK_MARGIN_IN_STEPS of a step on it. */
 export function niceTicks(low: number, high: number, count: number): number[] {
   const raw = (high - low) / count;
-  if (!(raw > 0)) return [low];
+  if (!(raw > 0) || !Number.isFinite(raw)) return [low];
   const power = 10 ** Math.floor(Math.log10(raw));
   const mantissa = raw / power;
   const step = (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
   const ticks: number[] = [];
-  for (let t = Math.ceil(low / step) * step; t <= high + step * TICK_MARGIN_IN_STEPS; t += step) ticks.push(+t.toFixed(9));
+  for (let t = Math.ceil(low / step - TICK_MARGIN_IN_STEPS) * step; t <= high + step * TICK_MARGIN_IN_STEPS; t += step)
+    ticks.push(+t.toFixed(9));
   return ticks;
 }
 
+/** `count` + 1 evenly spaced ticks from `low` to `high`, both ends included. */
 export function evenTicks(low: number, high: number, count: number): number[] {
   return Array.from({ length: count + 1 }, (_, i) => low + (i / count) * (high - low));
 }

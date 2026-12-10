@@ -328,7 +328,7 @@ export function GeometryPlot({
         <ZoomSelection box={zoom.selection} />
         {tooltip && mouse && (
           <div
-            className="viz-tooltip"
+            className="hover-tooltip"
             style={mouse.x > width * 0.65 ? { right: width - mouse.x + 14, top: mouse.y + 14 } : { left: mouse.x + 14, top: mouse.y + 14 }}
           >
             <TipLines tip={tooltip} />

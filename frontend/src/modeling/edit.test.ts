@@ -36,6 +36,7 @@ import {
   withGeometry,
   withQualityFactor,
 } from "./edit";
+import { POSITION_MARGIN_M } from "../kit/numbers";
 import { baseDepthM, described, drawnCurve, drawnDomain, hasSoil, soilName, standingDepthM } from "./model";
 import type { Point } from "./model";
 import type {
@@ -196,6 +197,14 @@ describe("points", () => {
     expect(moved[1][1]).toBe(0);
   });
 
+  it("an outline's point moved onto a neighbour, to a float's rounding, stays; a margin and more off it, moves", () => {
+    const outlined = addRegion(drawing, square).drawing;
+    // Onto [2, 1], its x a float's rounding past 2 (as 0.1 + 0.2 is past 0.3).
+    expect(movePoint(outlined, 0, 1, [2 * ((0.1 + 0.2) / 0.3), 1])).toBe(outlined);
+    const offM = 2 + 2 * POSITION_MARGIN_M;
+    expect((regions(movePoint(outlined, 0, 1, [offM, 1]))[0] as Body).points_m[1]).toEqual([offM, 1]);
+  });
+
   it("a layer keeps one point, an outline three", () => {
     const one = removePoint(drawing, 1, 0);
     expect(regions(one)[1]).toBe(ground);
@@ -222,6 +231,18 @@ describe("regions", () => {
     );
     expect(addRegion(placed.drawing, circle).index).toBe(0);
     expect(circle).toMatchObject({ kind: "circle", center_m: [5, 5], radius_m: 1 });
+  });
+
+  it("a new layer as deep as another, to a float's rounding, goes under it; a margin and more shallower, over it", () => {
+    const layer = newRegion("layer", [[5, 2]], drawing.shapes);
+    const at = (depthM: number) => {
+      const given: Layer = { ...top, points_m: [[0, depthM], [10, depthM]] };
+      return addRegion({ ...drawing, shapes: { ...drawing.shapes, regions: [given, ground] } }, layer).index;
+    };
+    expect(at(2)).toBe(1);
+    // The other's base a float's rounding past 2 (as 0.1 + 0.2 is past 0.3).
+    expect(at(2 * ((0.1 + 0.2) / 0.3))).toBe(1);
+    expect(at(2 + 2 * POSITION_MARGIN_M)).toBe(0);
   });
 
   it("a new region is elastic, a layer's values or an anomaly's; a soil begins as sand", () => {

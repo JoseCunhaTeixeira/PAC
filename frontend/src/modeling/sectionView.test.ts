@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampedView } from "./sectionView";
+import { clampedView, exaggerated, TRUE_SCALE_MARGIN_FRACTION } from "./sectionView";
 
 // A section 100 m along the line and 40 m deep, fitted to a plot 1 000 px across and 400 px down.
 const SPAN_M = [0, 100] as const;
@@ -16,5 +16,14 @@ describe("a section's view, as a wheel or a drag leaves it", () => {
     const zoomed = { xPxPerM: 20, zPxPerM: 20 };
     expect(clampedView({ ...zoomed, x0M: -30, z0M: 5 }, WHOLE, SPAN_M, DEPTH_M, PLOT_PX)).toEqual({ ...zoomed, x0M: 0, z0M: 5 });
     expect(clampedView({ ...zoomed, x0M: 80, z0M: 30 }, WHOLE, SPAN_M, DEPTH_M, PLOT_PX)).toEqual({ ...zoomed, x0M: 50, z0M: 20 });
+  });
+});
+
+describe("a section's scale", () => {
+  it("is true where down and across are one within a margin, exaggerated beyond it", () => {
+    // Down a float's rounding past across (as 0.1 + 0.2 is past 0.3): true.
+    expect(exaggerated({ ...WHOLE, zPxPerM: (10 * (0.1 + 0.2)) / 0.3 })).toBe(false);
+    expect(exaggerated({ ...WHOLE, zPxPerM: 10 * (1 + TRUE_SCALE_MARGIN_FRACTION / 2) })).toBe(false);
+    expect(exaggerated({ ...WHOLE, zPxPerM: 10 * (1 + 2 * TRUE_SCALE_MARGIN_FRACTION) })).toBe(true);
   });
 });

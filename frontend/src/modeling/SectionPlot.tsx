@@ -13,6 +13,8 @@ import {
   axis,
   BAR_GAP_PX,
   BAR_WIDTH_PX,
+  exaggerated,
+  exaggeration,
   MARGIN_BOTTOM_PX,
   MARGIN_LEFT_PX,
   MARGIN_RIGHT_PX,
@@ -104,8 +106,7 @@ export function SectionPlot(props: Props) {
   // The positions' ticks along the line, and the depths' (elevations under the section's top).
   const positionTicks = axis(leftM, rightM, plotWidthPx / TICK_ACROSS_PX);
   const depthTicks = axis(Math.max(topM, 0), bottomM, plotHeightPx / TICK_DOWN_PX);
-  const exaggeration = view.zPxPerM / view.xPxPerM;
-  const exaggerated = Math.abs(exaggeration - 1) > 0.05;
+  const stretched = exaggerated(view);
   // The water table's ▽ stands on it at the left of the plot: 16 px in from the plot's or the
   // section's edge.
   const markPx = Math.max(sx(startM), MARGIN_LEFT_PX) + 16;
@@ -281,8 +282,8 @@ export function SectionPlot(props: Props) {
           {props.readout}
         </div>
         <div className="scale">
-          <span>{exaggerated ? `Vertical exaggeration ${exaggeration.toFixed(1)}×` : "True scale"}</span>
-          {(exaggerated || trueScale) && (
+          <span>{stretched ? `Vertical exaggeration ${exaggeration(view).toFixed(1)}×` : "True scale"}</span>
+          {(stretched || trueScale) && (
             <button type="button" className="ghost" onClick={() => setTrueScale(!trueScale)}>
               {trueScale ? "Fill the view" : "Show at true scale"}
             </button>

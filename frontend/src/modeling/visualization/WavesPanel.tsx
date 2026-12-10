@@ -11,6 +11,7 @@ import { Card, Empty, Failed, Loading, Segmented, SelectField } from "../../kit/
 import { RunPanel } from "../../components/RunPanel";
 import { num } from "../../kit/numbers";
 import { Gather } from "../../plots/Gather";
+import { rescaled } from "../../plots/useZoom";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { standingDepthM } from "../model";
@@ -311,9 +312,9 @@ function Playing({
             onChange={(value) => setSpeed(Number(value))}
           />
           {/* The motion's scale reset under its component, as a record's under its normalization. */}
-          <div className="viz-norm">
+          <div className="normalization">
             <Segmented size="sm" label="Component" value={component} options={COMPONENTS} onChange={setComponent} />
-            {gain !== 1 && (
+            {rescaled(gain) && (
               <button type="button" className="box-reset" onClick={() => setGain(1)}>
                 Reset scale
               </button>

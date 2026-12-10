@@ -1,6 +1,6 @@
 import { CANVAS_FONT, canvasFont, tokens, withAlpha, type Theme } from "../theme";
 import { receiverSpacingM } from "../components/records";
-import { tickDecimals, TICK_MARGIN_IN_STEPS } from "./useZoom";
+import { niceTicks, tickDecimals } from "./useZoom";
 import type { SchemaPartState as PartState } from "../schema";
 
 // What every plot of a line from above shares, so that the computing pages' geometry and
@@ -160,22 +160,6 @@ export function roundedRect(
 ): void {
   ctx.beginPath();
   ctx.roundRect(x, y, widthPx, heightPx, Math.max(0, Math.min(radiusPx, widthPx / 2, heightPx / 2)));
-}
-
-/** A round step near `raw`: 1, 2 or 5 times a power of ten. */
-function niceStep(raw: number): number {
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const mantissa = raw / power;
-  return (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
-}
-
-export function niceTicks(low: number, high: number, count: number): number[] {
-  const raw = (high - low) / count;
-  if (!(raw > 0)) return [low];
-  const step = niceStep(raw);
-  const ticks: number[] = [];
-  for (let t = Math.ceil(low / step) * step; t <= high + step * TICK_MARGIN_IN_STEPS; t += step) ticks.push(+t.toFixed(9));
-  return ticks;
 }
 
 /** Symbols sized to their spacing on screen, so that a line of many keeps them apart. */
