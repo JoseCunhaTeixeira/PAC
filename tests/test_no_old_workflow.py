@@ -57,7 +57,7 @@ def test_pac_imports_only_the_chat_from_paco() -> None:
 
 def test_pac_computes_only_what_its_pages_draw_in_its_views() -> None:
     # sigpipe reads the records and computes; what only PAC's pages draw is PAC's, in VIEWS alone
-    # (the user, 2026-12-09: the Modeling page's helpers in PAC, in one module, a test keeping
+    # (the user, 2026-12-09: the Modeling app's helpers in PAC, in one module, a test keeping
     # numpy out of the rest of PAC): no other module imports what computes.
     computing = sorted(
         (name, str(path.relative_to(SOURCE)))

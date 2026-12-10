@@ -4,10 +4,6 @@ windows are inverted by a job (POST /jobs/inversion)."""
 
 from fastapi import APIRouter
 from pydantic import NonNegativeInt
-
-from pac.api.answers import answered
-from pac.io import inversion as io
-from pac.models.inversion import InversionDefaults
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.sections import LineSection
 from sigpipe.objects.inversion.inversion import (
@@ -18,6 +14,10 @@ from sigpipe.objects.inversion.inversion import (
     LayerPrior,
     Sampling,
 )
+
+from pac.api.answers import answered
+from pac.io import inversion as io
+from pac.models.inversion import InversionDefaults
 
 router = APIRouter(tags=["inversion"])
 

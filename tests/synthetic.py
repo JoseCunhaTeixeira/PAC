@@ -13,18 +13,18 @@ import numpy as np
 import yaml
 from obspy import Stream as ObspyStream
 from obspy import Trace, UTCDateTime
-
-from pac.presets import preset
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     BUNDLED_FROM_SILEX,
     CARD_FILE,
     MODEL_FILES,
     bundled_silex_model_folder,
 )
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.files import Save
 from sigpipe.pipelines.steps.records import Shift
+
+from pac.presets import preset
 
 SAMPLING_FREQUENCY_HZ = 1_000.0
 RECEIVER_COUNT = 12
@@ -50,7 +50,7 @@ def _write(path: Path, amplitudes: np.ndarray) -> None:
         )
         for i, row in enumerate(amplitudes)
     ]
-    ObspyStream(traces).write(str(path), format="MSEED")  # pyright: ignore[reportUnknownMemberType]
+    ObspyStream(traces).write(str(path), format="MSEED")
 
 
 def _shot(source_x_m: float, rng: np.random.Generator) -> np.ndarray:

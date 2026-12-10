@@ -11,38 +11,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-from pac.bookkeeping.history import read_changes
-from pac.bookkeeping.origin import PICKED, Origin, curve_origin, pick_origin
-from pac.io.paths import run_path, window_path
-from pac.io.quality.files import run_windows
-from pac.io.quality.records import gather_of
-from pac.io.quality.view import (
-    NO_REPORT,
-    WORDS,
-    States,
-    informed,
-    measured_status,
-    number,
-    plural,
-    span,
-    warnings,
-    worst,
-)
-from pac.models.visualization import (
-    Card,
-    Cell,
-    Mark,
-    Overview,
-    Part,
-    PartLegend,
-    PartState,
-    RecordGather,
-    Sentence,
-    StackMeasures,
-    Status,
-    Track,
-    WindowReports,
-)
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     load_selection,
@@ -63,6 +31,40 @@ from sigpipe.objects.measures.report import (
 from sigpipe.objects.records.selection import Selection
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
+
+from pac.bookkeeping.history import read_changes
+from pac.bookkeeping.origin import PICKED, Origin, curve_origin, pick_origin
+from pac.io.paths import run_path, window_path
+from pac.io.quality.files import run_windows
+from pac.io.quality.records import gather_of
+from pac.io.quality.view import (
+    NO_REPORT,
+    WORDS,
+    States,
+    informed,
+    measured_status,
+    number,
+    plural,
+    span,
+    warnings,
+    worst,
+    xmid_text,
+)
+from pac.models.visualization import (
+    Card,
+    Cell,
+    Mark,
+    Overview,
+    Part,
+    PartLegend,
+    PartState,
+    RecordGather,
+    Sentence,
+    StackMeasures,
+    Status,
+    Track,
+    WindowReports,
+)
 
 # A mode's label the images leave open: the next best labelling of the line costs less than this
 # more (about one point's disagreement with a neighbour).
@@ -106,7 +108,7 @@ def dispersion_overview(folder: str) -> Overview:
         if picked_by is not None:
             pickers[picked_by] += 1
         reports = _window_reports(window, mode_0 is not None)
-        hover = [f"xmid {number(xmid_of(unit), 4)} m"]
+        hover = [xmid_text(xmid_of(unit))]
         parts: tuple[PartState, ...] = ()
         if reports.no_report:
             status = windows.add_no_report()
@@ -227,7 +229,7 @@ def dispersion_card(folder: str, xmid_m: float) -> Card:
     picked_by = pick_origin(window, curves)
     origins: dict[int, Origin] = {curve.mode: curve_origin(window, curve) for curve in curves}
     reports = _window_reports(window, mode_0 is not None)
-    title = f"xmid {number(xmid_m, 4)} m"
+    title = xmid_text(xmid_m)
     # What its files hold, shown; what only its reports hold, none without them.
     said = [] if reports.no_report else _image_sentences(reports.image)
     said += _picks(curves, picked_by, None if reports.no_report else reports.mode_0, origins)

@@ -1,5 +1,5 @@
 """What PAC's pages draw that sigpipe does not give, computed for them: PAC's one module that
-computes, sigpipe computing the rest. The Modeling page's:
+computes, sigpipe computing the rest. The Modeling app's:
 
 - A source's wavelet as a display plots it (wavelet_plot): in time and its amplitude spectrum.
 - A shot's waves as a display plays them (wavefield_view): thinned, scaled to a percentile.
@@ -37,18 +37,8 @@ import math
 from collections.abc import Sequence
 
 import numpy as np
-from matplotlib.image import imsave  # pyright: ignore[reportUnknownVariableType]
-from scipy.signal import resample_poly  # pyright: ignore[reportUnknownVariableType]
-
-from pac.models.modeling import (
-    CompressionalVelocityPicture,
-    DensityPicture,
-    GridPicture,
-    ShearVelocityPicture,
-    ShotDomain,
-    WaveletPlot,
-)
-from pac.models.visualization import ThinnedProfile
+from matplotlib.image import imsave
+from scipy.signal import resample_poly
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_layout, shot_runs
 from sigpipe.algorithms.grounds.drawing import drawn_curve
 from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M
@@ -62,6 +52,16 @@ from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.model import Array
 from sigpipe.objects.records.stream import Stream
+
+from pac.models.modeling import (
+    CompressionalVelocityPicture,
+    DensityPicture,
+    GridPicture,
+    ShearVelocityPicture,
+    ShotDomain,
+    WaveletPlot,
+)
+from pac.models.visualization import ThinnedProfile
 
 # A plot's points in time and in frequency.
 PLOT_POINT_COUNT = 600

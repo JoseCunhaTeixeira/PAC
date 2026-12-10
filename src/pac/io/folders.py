@@ -4,9 +4,10 @@ converted, read by nothing), and a run's windows that finished by their middle."
 
 import logging
 
+from sigpipe.applications.line.folder import held_windows, list_runs, xmid_of
+
 from pac.io.paths import PROCESSING_DIR
 from pac.io.quality.files import run_windows
-from sigpipe.applications.line.folder import list_runs, window_folders, xmid_of
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def older_folders() -> list[str]:
     return sorted(
         folder.name
         for folder in PROCESSING_DIR.iterdir()
-        if folder.is_dir() and window_folders(folder)
+        if folder.is_dir() and held_windows(folder)
     )
 
 

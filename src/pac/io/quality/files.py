@@ -5,14 +5,15 @@ of the profile lies), and the line's products as sigpipe saved them."""
 
 from pathlib import Path
 
-from pac.io.paths import FileUnreadable, run_path
-from pac.models.visualization import LineGeometry
-from sigpipe.applications.line.folder import MANIFEST_FILE, WINDOW_FILE, LineProduct
-from sigpipe.applications.line.manifest import RunManifest, WindowOutcome
+from sigpipe.applications.line.folder import WINDOW_FILE, LineProduct
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import load_curves
 from sigpipe.applications.line.products import load_product
 from sigpipe.objects.acquisition.window import Window, Windowing
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
+
+from pac.io.paths import FileUnreadable, run_path
+from pac.models.visualization import LineGeometry
 
 NOT_SAVED = "Not saved: the run's Measure saves it."
 

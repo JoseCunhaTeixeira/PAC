@@ -17,7 +17,7 @@ import {
   type StageStates,
   type WhiteningState,
 } from "./processing";
-import { bound, sameTime } from "../kit/numbers";
+import { bound, plural, sameTime } from "../kit/numbers";
 import { GeometryPlot } from "./GeometryPlot";
 import {
   ArrowRightIcon,
@@ -160,7 +160,7 @@ export function ComputingPage({
           )}
         </div>
       )}
-      {!selected && <RunPanel kind="processing" mode={mode} config={null} missing={["a profile"]} onFound={showFound} />}
+      {!selected && <RunPanel kind="processing" mode={mode} config={null} target={null} missing={["a profile"]} onFound={showFound} />}
     </Page>
   );
 }
@@ -321,6 +321,7 @@ function ComputingForm({
       <RunPanel
         kind="processing"
         mode={mode}
+        target={profile}
         onRunning={(now) => {
           setRunning(now);
           onRunning(now);
@@ -331,7 +332,7 @@ function ComputingForm({
         summary={
           <>
             <span>
-              <b>{windowCount}</b> windows to compute
+              <b>{plural(windowCount, "window")}</b> to compute
             </span>
             {/* A worker a window at most. */}
             <WorkersField
@@ -1095,7 +1096,7 @@ export function NextSteps({ job }: { job: Job }) {
   const run = encodeURIComponent(job.run);
   return (
     <span className="run-next">
-      <Link to={`/dispersion_picking?run=${run}`}>
+      <Link to={`/dispersion-picking?run=${run}`}>
         Pick the curves <ArrowRightIcon size={13} />
       </Link>
       <Link to={`/visualization?run=${run}`}>

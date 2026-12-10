@@ -12,37 +12,10 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from pydantic import ValidationError
-
-from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import NeedsMeasuring, run_windows
-from pac.io.quality.view import (
-    NO_REPORT,
-    States,
-    grouped,
-    measured_status,
-    number,
-    plural,
-    span,
-    state_lines,
-    warnings,
-)
-from pac.models.visualization import (
-    Cell,
-    Convergence,
-    FigureName,
-    FitCurve,
-    InversionCard,
-    Overview,
-    Sentence,
-    Setting,
-    ShearVelocityProfile,
-    Track,
-)
-from pac.views import thinned_profile
 from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
 from sigpipe.algorithms.inversion.dispersion.seismic.chains import series_order, series_priors
 from sigpipe.algorithms.inversion.dispersion.seismic.posterior import predicted_curve
-from sigpipe.algorithms.measures.model import informed_depth, model_depth
+from sigpipe.algorithms.measures.model import informed_depth_or_bottom, model_depth
 from sigpipe.applications.line.folder import xmid_of
 from sigpipe.applications.line.inversion import (
     CHAINS_FIGURE,
@@ -73,6 +46,34 @@ from sigpipe.objects.measures.report import (
     report_path,
     reported,
 )
+
+from pac.io.paths import FileUnreadable, run_path, window_path
+from pac.io.quality.files import NeedsMeasuring, run_windows
+from pac.io.quality.view import (
+    NO_REPORT,
+    States,
+    grouped,
+    measured_status,
+    number,
+    plural,
+    span,
+    state_lines,
+    warnings,
+    xmid_text,
+)
+from pac.models.visualization import (
+    Cell,
+    Convergence,
+    FigureName,
+    FitCurve,
+    InversionCard,
+    Overview,
+    Sentence,
+    Setting,
+    ShearVelocityProfile,
+    Track,
+)
+from pac.views import thinned_profile
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +132,7 @@ def inversion_overview(folder: str) -> Overview:
                     key=unit,
                     x_m=xmid_m,
                     status="none",
-                    hover=(f"xmid {number(xmid_m, 4)} m", said),
+                    hover=(xmid_text(xmid_m), said),
                     modes=(),
                 )
             )
@@ -139,14 +140,14 @@ def inversion_overview(folder: str) -> Overview:
         measures, metrics = report.inversion, report.measures
         status = states.add(measured_status(metrics))
         bottom_depth_m = measures.max_depth_m
-        informed_depth_m = informed_depth(measures)
-        hover = [f"xmid {number(xmid_m, 4)} m", *state_lines(status, metrics)]
+        informed_depth_m = informed_depth_or_bottom(measures)
+        hover = [xmid_text(xmid_m), *state_lines(status, metrics)]
         layers = _layers(len(measures.layered_shear_velocities_m_per_s))
         hover.append(f"{layers[:1].upper()}{layers[1:]}, modeled to {number(bottom_depth_m)} m")
         informed_depths_m.append(informed_depth_m)
         hover.append(
             f"Informed to {number(informed_depth_m)} m"
-            + (", its bottom" if measures.useful_depth_m is None else "")
+            + (", its bottom" if measures.informed_depth_m is None else "")
         )
         normalized_rms_by_band = [
             band.normalized_rms
@@ -264,7 +265,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     window = window_path(folder, xmid_m)
     unit = window.name
     result = window_result(window)
-    title = f"xmid {number(xmid_m, 4)} m"
+    title = xmid_text(xmid_m)
     if result is None:
         return _not_inverted(unit, title)
     report = window_report(window)
@@ -346,13 +347,13 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
 def _depth_sentences(report: ModelReport) -> list[Sentence]:
     """How much of the model the data inform: down to where the kept models' relative
     uncertainty of Vs, U(z) = (P90 - P10) / (2 P50), gets above a limit, but at an interface they
-    place at depths a little apart (sigpipe's useful_depth_m), enough or not as the report judged
-    it (its depth_informed_m: no limit when the data chose the layers); its definition, on the
+    place at depths a little apart (sigpipe's informed_depth_m), enough or not as the report judged
+    it (its measure of that name: no limit when the data chose the layers); its definition, on the
     measure's hover."""
     bottom_depth_m = report.inversion.max_depth_m
-    informed_depth_m = report.inversion.useful_depth_m
+    informed_depth_m = report.inversion.informed_depth_m
     enough = next(
-        (one.passed for one in report.measures if one.name == "depth_informed_m"), report.informed
+        (one.passed for one in report.measures if one.name == "informed_depth_m"), report.informed
     )
     if informed_depth_m is None:
         return [
@@ -472,7 +473,7 @@ def _profile(
         model=model,
         interface_fractions=measures.interface_fractions if measures is not None else None,
         max_depth_m=measures.max_depth_m if measures is not None else prior.bottom_depth_m,
-        informed_depth_m=measures.useful_depth_m if measures is not None else None,
+        informed_depth_m=measures.informed_depth_m if measures is not None else None,
         max_half_space_depth_m=model_depth(prior),
     )
 

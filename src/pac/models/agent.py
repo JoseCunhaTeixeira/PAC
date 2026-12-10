@@ -7,9 +7,9 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
+from sigpipe.objects.model import Model
 
 from pac.models.request import Request
-from sigpipe.objects.model import Model
 
 type EventKind = Literal["user", "step", "answer", "error", "stopped"]
 

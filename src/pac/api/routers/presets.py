@@ -6,10 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter
 from pydantic_core import to_jsonable_python
-
-from pac.models.processing import Preset
-from pac.presets import preset
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import StackImagesLinear, StackImagesRoot
 from sigpipe.pipelines.steps.records import (
@@ -24,6 +21,9 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebit,
     WhitenOnebitApodized,
 )
+
+from pac.models.processing import Preset
+from pac.presets import preset
 
 router = APIRouter(tags=["presets"])
 

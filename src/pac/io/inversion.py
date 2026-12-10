@@ -1,10 +1,11 @@
 """The inversions of a run (a folder of the processing folder), as PAC's pages read them: the line's section and
 comparisons as sigpipe saved them (sigpipe.applications.line.inversion)."""
 
-from pac.io.quality.files import line_product
 from sigpipe.applications.line.inversion import InversionComparisons, InversionSection
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.sections import LineSection
+
+from pac.io.quality.files import line_product
 
 
 def get_velocity_section(folder: str, lateral_smoothing: bool = False) -> LineSection:

@@ -17,17 +17,17 @@ import shutil
 import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, ValidationError
-
-from pac.bookkeeping.locks import RunBusy, writing
-from pac.io.paths import FileUnreadable
 from sigpipe.applications.line.folder import STAGE_FILES, LineProduct, Stage, replaced_folder
 from sigpipe.applications.line.inversion import load_result
 from sigpipe.applications.line.products import save_line, save_line_figures
 from sigpipe.objects.model import Model
 from sigpipe.running.locking import lock_file, unlock_file
+
+from pac.bookkeeping.locks import RunBusy, writing
+from pac.io.paths import FileUnreadable
 
 logger = logging.getLogger(__name__)
 
@@ -36,19 +36,23 @@ ATTEMPTS_FOLDER = "attempts"
 CHANGES_FILE = "history.jsonl"
 
 
-class Change(Model):
-    """One change of a unit's results: when, by whom (any name), at which stage and how (its
-    method: a curve's "lasso", "box", "auto" or "delete"; a model's "inversion"; a soil
-    column's "petro"), a curve's mode (its number), what the method took (`inputs`), what
-    it made (`result`, its summary), where the results it replaced were set aside (`aside`, in
-    the unit's folder; None when it replaced none), and the later stages whose results, made of
-    the older ones, were set aside with them (`later`)."""
+# How a change was made: a curve picked with the lasso, a box or automatically (the line's labels:
+# Auto-pick), or deleted; a model inverted; a soil column inverted from it. "tracker", an older
+# agent's automatic picks, is read in runs from before, never written.
+type Method = Literal["lasso", "box", "auto", "delete", "inversion", "petro", "tracker"]
 
-    version: int = 1
+
+class Change(Model):
+    """One change of a unit's results: when, at which stage and how (its Method), a curve's mode
+    (its number), what the method took (`inputs`), what it made (`result`, its summary), where the
+    results it replaced were set aside (`aside`, in the unit's folder; None when it replaced none),
+    and the later stages whose results, made of the older ones, were set aside with them
+    (`later`). Whose a curve is, its origin says (pac.bookkeeping.origin)."""
+
+    version: int = 2
     at: datetime
-    actor: str = "user"
     stage: Stage
-    how: str
+    how: Method
     mode: int | None = Field(default=None, ge=0)
     inputs: dict[str, Any] = Field(default_factory=dict[str, Any])
     result: dict[str, Any] = Field(default_factory=dict[str, Any])

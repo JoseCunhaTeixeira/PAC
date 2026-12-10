@@ -148,7 +148,7 @@ test("a run computed on the Active page, its next links carrying it", async ({ p
   expect(run.startsWith(`${PROFILE}/`)).toBe(true);
   await expect(page.getByRole("link", { name: "Pick the curves" })).toHaveAttribute(
     "href",
-    `/dispersion_picking?run=${encodeURIComponent(run)}`,
+    `/dispersion-picking?run=${encodeURIComponent(run)}`,
   );
   await page.getByRole("link", { name: "Pick the curves" }).click();
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
@@ -159,11 +159,22 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   request,
 }) => {
   const run = await computed(request);
-  await page.goto(`/dispersion_picking?run=${encodeURIComponent(run)}`);
+  await page.goto(`/dispersion-picking?run=${encodeURIComponent(run)}`);
   const rail = page.getByRole("listbox", { name: "Windows along the line" }).getByRole("option");
   await expect(rail).toHaveCount(3);
   await rail.first().click();
-  await expect(windowTitle(page)).toHaveText("xmid 2.50 m");
+  await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
+
+  // The automatic picking finding no mode (its answer stood in for): said under its button, the
+  // window to be picked by hand.
+  const noMode = (url: URL) => url.pathname.endsWith("/picks/auto");
+  await page.route(noMode, (route) =>
+    route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "No mode." }) }),
+  );
+  await page.getByRole("button", { name: "Auto-pick modes" }).click();
+  const failed = page.locator(".callout", { hasText: "Auto-pick found no mode in this window" });
+  await expect(failed).toContainText("Lasso the mode on the image to pick its curve by hand.");
+  await page.unroute(noMode);
 
   // A curve lassoed on the first window.
   await lasso(page);
@@ -179,10 +190,10 @@ test("curves lassoed window after window, each on the window shown; inverted, th
     (url) => url.pathname.startsWith("/dispersion/") && url.pathname.endsWith("/windows/5.5/image"),
   );
   await page.keyboard.press("ArrowRight");
-  await expect(windowTitle(page)).toHaveText("xmid 2.50 m");
+  await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
   await expect(pickButton(page)).toBeDisabled();
   releaseImage();
-  await expect(windowTitle(page)).toHaveText("xmid 5.50 m");
+  await expect(windowTitle(page)).toHaveText("xmid 5.5 m");
   await expect(pickedCurves(page).getByText("None yet.")).toBeVisible();
   await expect(pickButton(page)).toBeDisabled();
 
@@ -192,7 +203,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   const releasePick = await hold(page, (url) => url.pathname.endsWith("/picks/lasso"));
   await pickButton(page).click();
   await page.keyboard.press("ArrowRight");
-  await expect(windowTitle(page)).toHaveText("xmid 8.50 m");
+  await expect(windowTitle(page)).toHaveText("xmid 8.5 m");
   releasePick();
   await expect(page.getByText("2/3 picked")).toBeVisible();
   await expect(pickedCurves(page).getByText("None yet.")).toBeVisible();
@@ -205,24 +216,44 @@ test("curves lassoed window after window, each on the window shown; inverted, th
     [5.5, [0]],
     [8.5, []],
   ]);
+  // Stepped back by the step arrows, which name the window they lead to; then by the key.
+  const previous = page.getByRole("button", { name: "Previous", exact: true });
+  await previous.hover();
+  await expect(page.getByRole("tooltip")).toContainText("xmid 5.5 m");
+  await previous.click();
+  await expect(windowTitle(page)).toHaveText("xmid 5.5 m");
+  // Alt+← is the browser's (back): it steps no window, the next → steps from where it was.
+  await page.evaluate(() =>
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true })),
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(windowTitle(page)).toHaveText("xmid 8.5 m");
   await page.keyboard.press("ArrowLeft");
-  await expect(windowTitle(page)).toHaveText("xmid 5.50 m");
+  await expect(windowTitle(page)).toHaveText("xmid 5.5 m");
   await expect(pickedCurves(page).getByText("rayleigh_0")).toBeVisible();
   // The window in the address, with the run.
   await expect(page).toHaveURL(/[?&]xmid=5\.5(&|$)/);
 
   // The inversion page, from the menu: the run worked on.
   await page.getByRole("complementary").getByRole("link", { name: "Seismic inversion" }).click();
-  await expect(page).toHaveURL(new RegExp(`/seismic_inversion\\?run=${encodeURIComponent(run)}`));
+  await expect(page).toHaveURL(new RegExp(`/seismic-inversion\\?run=${encodeURIComponent(run)}`));
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
   await page.getByRole("group", { name: "Layers" }).getByRole("button", { name: "Fixed" }).click();
+  // A count is a whole number: a fraction refused in its field, as the server would refuse it.
+  for (const count of ["Iterations", "Burn-in", "Chains"]) {
+    const field = page.getByLabel(count, { exact: true });
+    await field.fill("2.5");
+    await field.press("Tab"); // an issue shows once the field is left
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+  }
+  await expect(page.getByText("A whole number")).toHaveCount(3);
   await page.getByLabel("Iterations", { exact: true }).fill("1000");
   await page.getByLabel("Burn-in", { exact: true }).fill("100");
   await page.getByLabel("Chains", { exact: true }).fill("2");
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.getByText("2 windows to invert")).toBeVisible();
   await page.getByRole("button", { name: "Invert" }).click();
-  await expect(page.getByText(/2\/2 windows computed/)).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/2\/2 windows inverted/)).toBeVisible({ timeout: 120_000 });
 
   // Reviewed in Visualization: its inversion's windows.
   await page.getByRole("link", { name: "See the models" }).click();
@@ -234,7 +265,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
 
   // Back on the picking page from the menu: the run, and the window last shown.
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();
-  await expect(windowTitle(page)).toHaveText("xmid 5.50 m");
+  await expect(windowTitle(page)).toHaveText("xmid 5.5 m");
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
 });
 

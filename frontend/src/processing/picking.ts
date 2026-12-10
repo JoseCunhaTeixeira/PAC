@@ -1,7 +1,7 @@
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import type { RailCell, RailTone } from "./PositionRail";
 import { judged } from "./railStates";
-import { num } from "../kit/numbers";
+import { xmidText } from "../kit/numbers";
 import type {
   SchemaCell as Cell,
   SchemaDispersionImage as DispersionImage,
@@ -87,7 +87,7 @@ export function pickingCell(position: PositionPicks, cell: Cell | undefined): Ra
   const lines = current
     ? cell.hover
     : [
-        `xmid ${num(position.xmid_m, 4)} m`,
+        xmidText(position.xmid_m),
         !picked ? "Curve: not picked" : hand ? "Curve: picked by hand" : "Curve: picked automatically",
         ...(picked ? [`Picked: ${position.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ")}`] : []),
       ];

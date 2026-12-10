@@ -4,11 +4,12 @@ import { live } from "./jobs";
 import type { SchemaJob as Job } from "../schema";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
-// mode, a line's making on the Computing page, a shot's waves watched on Modeling's Visualization)
-// and the assistant's conversations still answering, with the answers each has given.
+// mode, a run measured on Processing's Visualization, a line's making on the Computing page, a
+// shot's waves watched on Modeling's Visualization)
+// and the agent's conversations still answering, with the answers each has given.
 // Asked every few seconds.
 
-/** A conversation of the assistant, and its answers so far. */
+/** A conversation of the agent, and its answers so far. */
 export interface Conversation {
   id: string;
   busy: boolean;
@@ -19,9 +20,10 @@ export interface Running {
   processing: ReadonlySet<string>; // the modes a processing job runs in
   inversion: boolean;
   petro: boolean;
+  measuring: boolean;
   modeling: boolean;
   wavefield: boolean;
-  assistant: boolean;
+  agent: boolean;
   conversations: readonly Conversation[] | null; // null until first heard of
 }
 
@@ -29,9 +31,10 @@ const NOTHING: Running = {
   processing: new Set(),
   inversion: false,
   petro: false,
+  measuring: false,
   modeling: false,
   wavefield: false,
-  assistant: false,
+  agent: false,
   conversations: null,
 };
 const EVERY_MS = 3_000;
@@ -39,16 +42,17 @@ const EVERY_MS = 3_000;
 /** What runs now: the jobs not ended (queued or running) by kind, and the agent's conversations. */
 export async function running(): Promise<Running> {
   const jobs = await fetchJson<Job[]>(`${API}/jobs`).catch(() => [] as Job[]);
-  // Not heard of when the assistant's conversations do not answer.
+  // Not heard of when the agent's conversations do not answer.
   const sessions = await fetchJson<Conversation[]>(`${API}/agent/sessions`).catch(() => null);
   const unended = jobs.filter(live);
   return {
     processing: new Set(unended.filter((job) => job.kind === "processing").map((job) => job.mode ?? "")),
     inversion: unended.some((job) => job.kind === "inversion"),
     petro: unended.some((job) => job.kind === "petro_inversion"),
+    measuring: unended.some((job) => job.kind === "measuring"),
     modeling: unended.some((job) => job.kind === "modeling"),
     wavefield: unended.some((job) => job.kind === "wavefield"),
-    assistant: sessions?.some((one) => one.busy) ?? false,
+    agent: sessions?.some((one) => one.busy) ?? false,
     conversations: sessions,
   };
 }
@@ -81,16 +85,18 @@ export function runsAt(to: string, now: Running): boolean {
       return now.processing.has("passive");
     case "/passive-active":
       return now.processing.has("passive-active");
-    case "/seismic_inversion":
+    case "/seismic-inversion":
       return now.inversion;
-    case "/petro_inversion":
+    case "/petro-inversion":
       return now.petro;
+    case "/visualization":
+      return now.measuring;
     case "/modeling":
       return now.modeling;
     case "/modeling/visualization":
       return now.wavefield;
-    case "/assistant":
-      return now.assistant;
+    case "/agent":
+      return now.agent;
     default:
       return false;
   }

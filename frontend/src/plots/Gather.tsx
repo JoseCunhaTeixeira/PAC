@@ -131,15 +131,23 @@ export function Gather({
   );
 }
 
+// What the records are called: a profile's records, or a made line's shots (Modeling's).
+const RECORD_WORDS = {
+  record: { many: "Records", one: "Record", title: "The record shown, by its file", none: "The profile's folder holds no record." },
+  shot: { many: "Shots", one: "Shot", title: "The shot shown, by its record", none: "The line holds no shot." },
+};
+
 /** A profile's records, one shown as recorded with its spectrum (Gather), chosen or stepped to (←
  * and →, as Visualization steps its units): Visualization's profile no run has processed yet,
- * the Computing page's made line. */
+ * Modeling's made line (`kind` "shot": its records called its shots). */
 export function RecordsOnly({
   profile,
   file,
   onFile,
+  kind = "record",
 }: {
   profile: string;
+  kind?: keyof typeof RECORD_WORDS;
   /** The record shown, the profile's first when none or another's. */
   file: string | null;
   onFile: (file: string) => void;
@@ -157,14 +165,15 @@ export function RecordsOnly({
   });
   if (read.error) return <Failed title="The profile's records could not be listed">{read.error}</Failed>;
   if (!read.data) return <Loading what="Listing the profile's records…" height={200} />;
-  if (files.length === 0) return <Empty title="The profile's folder holds no record." />;
+  const words = RECORD_WORDS[kind];
+  if (files.length === 0) return <Empty title={words.none} />;
   const shown = files[index];
   return (
     <Card>
       {/* As the computing pages count them, the record shown chosen beside, or stepped to. */}
       <div className="records-head">
-        <Stat label="Records" value={files.length} />
-        <SelectField label="Record" title="The record shown, by its file" value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
+        <Stat label={words.many} value={files.length} />
+        <SelectField label={words.one} title={words.title} value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
           {files.map((one) => (
             <option key={one} value={one}>
               {one}

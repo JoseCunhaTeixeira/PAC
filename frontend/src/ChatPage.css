@@ -1,4 +1,4 @@
-/* The Assistant page: a header, the conversation scrolling in the middle, the text box pinned at
+/* The agent's page: a header, the conversation scrolling in the middle, the text box pinned at
    the bottom. Colours come from index.css's variables, so dark mode follows. */
 
 .chat-page {
@@ -10,7 +10,7 @@
   padding: 34px 40px 0;
 }
 
-/* The header: the pages' band, the assistant's state and a new conversation on its right. */
+/* The header: the pages' band, the agent's state and a new conversation on its right. */
 .chat-hero {
   flex: none;
   min-height: 100px;
@@ -89,7 +89,7 @@
   padding-top: 8px;
 }
 
-/* The assistant's state, a button: a click opens its settings. */
+/* The agent's state, a button: a click opens its settings. */
 .chat-status {
   display: inline-flex;
   align-items: center;
@@ -669,7 +669,7 @@
   font-size: var(--fs-small);
 }
 
-/* The way to the assistant's settings popup, beside its status. */
+/* The way to the agent's settings popup, beside its status. */
 .chat-unavailable-actions {
   display: inline-flex;
   flex-wrap: wrap;

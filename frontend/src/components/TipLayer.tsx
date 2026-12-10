@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { TooltipLines } from "../kit/HoverTooltip";
 
 // Every element with a `data-tip` says it on hover, and on a keyboard's focus (the field reached by
@@ -6,6 +6,7 @@ import { TooltipLines } from "../kit/HoverTooltip";
 // in bold, then one bullet a line (the lines split on "\n"). One layer for the whole app, so that
 // every hover looks alike; the innermost element's tip wins. `data-tip-align="right"` opens it
 // leftward (an element at a card's right edge), `data-tip-place="above"` over the element,
+// `data-tip-place="right"` beside it (a tool rail's, off what it draws on),
 // `data-tip-tone="danger"` says what is wrong (a number field's issue) in red. A tip that would
 // leave the window's bottom opens over its element.
 
@@ -14,8 +15,9 @@ interface Shown {
   x: number;
   top: number; // the element's edges
   bottom: number;
+  right: number;
   align: "center" | "right";
-  above: boolean;
+  place: "below" | "above" | "right";
   danger: boolean;
 }
 
@@ -41,14 +43,15 @@ export function TipLayer() {
       }
       const box = element.getBoundingClientRect();
       const right = element.dataset.tipAlign === "right";
-      const above = element.dataset.tipPlace === "above";
+      const asked = element.dataset.tipPlace;
       setShown({
         lines: text.split("\n").filter((line) => line.trim()),
         x: right ? box.right : box.left + box.width / 2,
         top: box.top,
         bottom: box.bottom,
+        right: box.right,
         align: right ? "right" : "center",
-        above,
+        place: asked === "above" || asked === "right" ? asked : "below",
         danger: element.dataset.tipTone === "danger",
       });
     }
@@ -87,29 +90,30 @@ export function TipLayer() {
   // the window's bottom and fits over it.
   useLayoutEffect(() => {
     const height = tip.current?.offsetHeight;
-    if (!shown || shown.above || height === undefined) return;
+    if (!shown || shown.place !== "below" || height === undefined) return;
     if (shown.bottom + GAP + height > window.innerHeight - EDGE && shown.top - GAP - height >= EDGE) {
-      setShown({ ...shown, above: true });
+      setShown({ ...shown, place: "above" });
     }
   }, [shown]);
 
   if (!shown) return null;
-  // Kept on screen: centred under (or over) the element, clamped to the window's edges.
+  // Kept on screen: beside the element, its middle at the element's; else centred under (or
+  // over) it, clamped to the window's edges.
   const half = 150;
   const left = shown.align === "right" ? undefined : Math.min(Math.max(shown.x, half + 8), window.innerWidth - half - 8);
+  const above = shown.place === "above";
+  const style: CSSProperties =
+    shown.place === "right"
+      ? { left: shown.right + GAP, top: (shown.top + shown.bottom) / 2, transform: "translateY(-50%)" }
+      : {
+          left,
+          right: shown.align === "right" ? Math.max(8, window.innerWidth - shown.x) : undefined,
+          top: above ? undefined : shown.bottom + GAP,
+          bottom: above ? window.innerHeight - (shown.top - GAP) : undefined,
+          transform: shown.align === "right" ? undefined : "translateX(-50%)",
+        };
   return (
-    <div
-      ref={tip}
-      className={shown.danger ? "tip-layer danger" : "tip-layer"}
-      role="tooltip"
-      style={{
-        left,
-        right: shown.align === "right" ? Math.max(8, window.innerWidth - shown.x) : undefined,
-        top: shown.above ? undefined : shown.bottom + GAP,
-        bottom: shown.above ? window.innerHeight - (shown.top - GAP) : undefined,
-        transform: shown.align === "right" ? undefined : "translateX(-50%)",
-      }}
-    >
+    <div ref={tip} className={shown.danger ? "tip-layer danger" : "tip-layer"} role="tooltip" style={style}>
       <TooltipLines lines={shown.lines} />
     </div>
   );

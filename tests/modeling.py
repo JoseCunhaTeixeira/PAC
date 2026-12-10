@@ -1,4 +1,4 @@
-"""The Modeling page's tests' helpers: a column of elastic layers written as tuples at a position
+"""The Modeling app's tests' helpers: a column of elastic layers written as tuples at a position
 along a line (layered), and a column's layers back as tuples (layers_of); a stand-in for
 SPECFEM2D's seismograms (stub_seismograms, which conftest's specfem_runs puts in its place) and
 for a shot's run dumping its waves (stub_frames, conftest's specfem_frames'); stand-ins for
@@ -13,7 +13,6 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
-
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.grounds.velocity_model import VelocityModel

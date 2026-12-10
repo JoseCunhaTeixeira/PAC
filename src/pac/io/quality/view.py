@@ -7,8 +7,9 @@ them; the page draws them all alike."""
 from collections.abc import Iterable
 from typing import Literal
 
-from pac.models.visualization import PartState, Sentence, Status
 from sigpipe.objects.measures.report import Measure
+
+from pac.models.visualization import PartState, Sentence, Status
 
 DASH = "\u2013"  # an en dash, between a range's ends
 RANK: dict[Status, int] = {"none": 0, "pass": 1, "note": 2, "fail": 3}
@@ -145,6 +146,14 @@ def number(value: float, digits: int = 3) -> str:
         return grouped(round(value))
     text = f"{value:.{digits}g}"
     return text if "e" not in text else f"{value:.2f}"
+
+
+def xmid_text(xmid_m: float) -> str:
+    """A window's place as every page says it: "xmid 103.25 m", to the millimetre (windows half a
+    receiver spacing apart, float sums rounded), without trailing zeros, its thousands as SI writes
+    them (the front end's xmidText)."""
+    text = f"{xmid_m:,.3f}".rstrip("0").rstrip(".")
+    return f"xmid {text.replace(',', THOUSANDS if abs(xmid_m) >= 10_000 else '')} m"
 
 
 def span(low: float, high: float, unit: str, digits: int = 3) -> str:

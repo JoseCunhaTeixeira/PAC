@@ -9,8 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from pac.bookkeeping.history import Change, record_change
-from sigpipe.algorithms.measures.model import informed_depth
+from sigpipe.algorithms.measures.model import informed_depth_or_bottom
 from sigpipe.applications.line.folder import Stage
 from sigpipe.applications.line.inversion import RESULT_FILE
 from sigpipe.applications.line.petro import MODEL_FILE, load_petro_model
@@ -18,6 +17,8 @@ from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import soil_name
 from sigpipe.objects.inversion.inversion import AnyPrior, Sampling
 from sigpipe.objects.measures.report import ModelReport, SoilReport, report_path, reported
+
+from pac.bookkeeping.history import Change, Method, record_change
 
 
 def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
@@ -34,7 +35,7 @@ def curve_result(curve: DispersionCurve | None) -> dict[str, Any]:
 
 def record_pick(
     window: Path,
-    how: str,
+    how: Method,
     mode: int,
     inputs: Mapping[str, Any],
     curve: DispersionCurve | None,
@@ -88,7 +89,7 @@ def model_result(window: Path) -> dict[str, Any]:
     if report is None:
         return {}
     measures = report.inversion
-    informed_depth_m = informed_depth(measures)
+    informed_depth_m = informed_depth_or_bottom(measures)
     normalized_rms_by_band = [
         band.normalized_rms for band in measures.fits[0].bands if band.normalized_rms is not None
     ]

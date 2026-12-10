@@ -1,6 +1,6 @@
 """Where PAC keeps its data, a folder each: the records of the user's field profiles
 (data/records, which PAC only reads), the runs its processing makes (data/processing), the Silex
-models a site imports (data/silex_models), the Modeling page's drawings, each with the records
+models a site imports (data/silex_models), the Modeling app's drawings, each with the records
 made from it (data/modeling), and the agent's settings (data/settings); or the folders
 PAC_RECORDS_DIR, PAC_PROCESSING_DIR, PAC_SILEX_MODELS_DIR, PAC_MODELING_DIR and PAC_SETTINGS_DIR
 name. A folder's variable under its name of before (RENAMED_VARIABLES) stops PAC at its start."""
@@ -8,14 +8,16 @@ name. A folder's variable under its name of before (RENAMED_VARIABLES) stops PAC
 import os
 from pathlib import Path
 
-from pac.bookkeeping.locks import RunBeingComputed
 from sigpipe.applications.line.folder import (
-    MANIFEST_FILE,
     XMID_MARGIN_M,
     being_computed,
+    held_windows,
     window_folders,
     xmid_of,
 )
+from sigpipe.applications.line.manifest import MANIFEST_FILE
+
+from pac.bookkeeping.locks import RunBeingComputed
 
 # The folders' variables PAC read before it was named PAC alone (2026-12-09), each by its name
 # since: one still set (an older docker compose file's) would leave PAC on folders it was not
@@ -46,17 +48,17 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 # The user's field profiles, a folder each: PAC never writes there.
 RECORDS_DIR = Path(os.environ.get("PAC_RECORDS_DIR", PROJECT_ROOT / "data/records"))
 
-# The runs of PAC's processing, by profile (<profile>/<run_id>), and the agent's logs.
+# The runs of PAC's processing, by profile (<profile>/<run_id>).
 PROCESSING_DIR = Path(os.environ.get("PAC_PROCESSING_DIR", PROJECT_ROOT / "data/processing"))
 
-# The agent's settings (pac.agent_settings), its owner's alone.
+# The agent's settings (pac.agent_settings) and its conversations (pac.agent), its owner's alone.
 SETTINGS_DIR = Path(os.environ.get("PAC_SETTINGS_DIR", PROJECT_ROOT / "data/settings"))
 
 # A folder a model each, named by its card: those the petro page imports, beside the models
 # sigpipe bundles.
 SILEX_MODELS_DIR = Path(os.environ.get("PAC_SILEX_MODELS_DIR", PROJECT_ROOT / "data/silex_models"))
 
-# The Modeling page's drawings, a folder each holding the records made from it
+# The Modeling app's drawings, a folder each holding the records made from it
 # (pac.io.drawings), beside the files a drawing begins from.
 MODELING_DIR = Path(os.environ.get("PAC_MODELING_DIR", PROJECT_ROOT / "data/modeling"))
 
@@ -90,7 +92,7 @@ def run_path(folder: str) -> Path:
     if not (path / MANIFEST_FILE).is_file():
         if being_computed(path):
             raise RunBeingComputed(path)
-        if window_folders(path):
+        if held_windows(path):
             raise FileUnreadable(f"The run's {MANIFEST_FILE}")
         raise ValueError(f"Not a run: {folder}")
     return path

@@ -3,11 +3,11 @@ lasso (LassoPickRequest; with a box, sigpipe's Box), and the modes picked along 
 (ModeCount, PositionPicks)."""
 
 from pydantic import NonNegativeInt
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
+from sigpipe.objects.model import Model
 
 from pac.bookkeeping.origin import Origin
 from pac.models.request import Request
-from sigpipe.objects.dispersion.dispersion import DispersionCurve
-from sigpipe.objects.model import Model
 
 
 class WindowPicks(Model):

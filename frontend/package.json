@@ -13,10 +13,8 @@
     "api-types": "uv run --no-sync python -c \"import json; from pac.api.main import app; print(json.dumps(app.openapi()))\" | openapi-typescript --root-types -o src/schema.ts"
   },
   "dependencies": {
-    "plotly.js": "^3.6.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "react-plotly.js": "^3.0.0",
     "react-router-dom": "^7.17.0"
   },
   "devDependencies": {
@@ -25,7 +23,6 @@
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "@types/react-plotly.js": "^2.6.4",
     "@vitejs/plugin-react": "^6.0.1",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",

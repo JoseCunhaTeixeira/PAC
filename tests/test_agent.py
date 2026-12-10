@@ -24,6 +24,7 @@ from paco.llm.settings import Provider
 
 from pac import agent
 from pac.api.main import app
+from pac.io.paths import PROCESSING_DIR, SETTINGS_DIR
 from pac.io.private import is_private, write_private
 
 client = TestClient(app)
@@ -76,8 +77,11 @@ def _events(session: str, after: int = 0) -> dict[str, Any]:
 
 
 def _transcripts() -> list[dict[str, Any]]:
-    """The conversations saved as they ended."""
-    return [json.loads(path.read_text(encoding="utf-8")) for path in agent.LOG_DIR.glob("*.json")]
+    """The conversations saved as they ended, beside the chat's settings (its owner's alone), none
+    among the runs."""
+    assert not (PROCESSING_DIR / "agent_logs").exists()
+    folder = SETTINGS_DIR / "conversations"
+    return [json.loads(path.read_text(encoding="utf-8")) for path in folder.glob("*.json")]
 
 
 def test_without_a_model_the_page_says_what_to_set(monkeypatch: pytest.MonkeyPatch) -> None:

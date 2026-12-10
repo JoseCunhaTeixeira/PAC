@@ -69,6 +69,7 @@ import type {
   SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
+import { plural } from "../kit/numbers";
 
 const TOOLS: { tool: Tool; label: string; key: string; icon: ReactNode }[] = [
   { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
@@ -100,8 +101,6 @@ const WORKERS_KEY = "pac.modeling.workers";
 // A drawing's name, a folder's own (as the server's): no separator, not starting with a dot.
 const NAME_PATTERN = String.raw`[^\/\\.][^\/\\]*`;
 // The run bar's words, a drawing open or not.
-const MAKING = { label: "Make the line", itemLabel: "SPECFEM2D runs", itemLabelSingular: "SPECFEM2D run" } as const;
-
 /** A drawing open: its name, its history (its present the drawing as edited) and the drawing as
  * saved. */
 interface Opened {
@@ -152,11 +151,14 @@ export default function ComputingPage() {
   }, [name, opened?.name, setName]);
 
   const dirty = open !== null && open.history.present !== open.saved;
-  const choose = (next: string) => {
-    if (dirty && !confirm("Leave this drawing without saving?")) return;
+  // The drawing asked for while the one open has changes not saved: asked on the page first.
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const go = (next: string) => {
+    setLeaving(null);
     setError(null);
     setName(next);
   };
+  const choose = (next: string) => (dirty ? setLeaving(next) : go(next));
   const begun = (drawing: string, made: DrawingAndLine) => {
     setOpened({ name: drawing, history: begin(made), saved: made });
     setListed((now) => now && { ...now, drawings: [...now.drawings, drawing].sort() });
@@ -174,9 +176,9 @@ export default function ComputingPage() {
 
   return (
     <Page
-      icon={<StrataIcon />}
+      icon={<StrataIcon size={24} />}
       title="Computing"
-      subtitle="Draw a ground, place its receivers and shots, and make its line with SPECFEM2D."
+      subtitle="Draw a ground, place its receivers and shots, and make its line with SPECFEM2D"
       art="modeling"
       actions={
         <SelectField
@@ -197,6 +199,24 @@ export default function ComputingPage() {
       }
     >
       <div className="modeling">
+        {leaving !== null && open && (
+          <Callout
+            tone="warn"
+            title={`${open.name} has changes not saved`}
+            action={
+              <>
+                <button type="button" className="secondary" onClick={() => setLeaving(null)}>
+                  Keep editing
+                </button>
+                <button type="button" className="danger" onClick={() => go(leaving)}>
+                  Leave without saving
+                </button>
+              </>
+            }
+          >
+            Leaving drops them; Save keeps them.
+          </Callout>
+        )}
         {error && <Failed title={error.title}>{error.reason}</Failed>}
         {!name ? (
           <NewDrawing listed={listed} onBegun={begun} />
@@ -216,7 +236,7 @@ export default function ComputingPage() {
         )}
         {/* No drawing open (none chosen, or one opening): the run bar alone, so that a line being
             made is found, its drawing opened. */}
-        {!open && <RunPanel kind="modeling" config={null} {...MAKING} missing={["a drawing"]} onFound={(job) => showFound(job.target)} />}
+        {!open && <RunPanel kind="modeling" config={null} target={null} missing={["a drawing"]} onFound={(job) => showFound(job.target)} />}
       </div>
     </Page>
   );
@@ -367,7 +387,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
         asked.current = null;
         try {
           const found = await api.preview(name, next);
-          const painted = await colored(found.grid.png, COLOR_MAPS.shear_velocity);
+          const painted = await colored(found.shear_velocity_picture.png, COLOR_MAPS.shear_velocity);
           setPreview(found);
           setPicture(painted);
           setRefusals([]);
@@ -682,7 +702,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
       <RunPanel
         config={{ name, ...drawing, workers }}
         kind="modeling"
-        {...MAKING}
+        target={name}
         missing={machine && machine.specfem2d === null ? ["SPECFEM2D"] : []}
         whole={{
           stop: "The line made before stays as it was, its records and wave fields; only what this making made is dropped",
@@ -699,7 +719,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
           <>
             {shotCount !== undefined && (
               <span>
-                <b>{shotCount}</b> {shotCount === 1 ? "shot" : "shots"} to make
+                <b>{plural(shotCount, "shot")}</b> to make
               </span>
             )}
             <WorkersField workers={workers} setWorkers={setWorkers} tip="SPECFEM2D runs at once, a core each" />
@@ -720,7 +740,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
       {madeLine.data && (
         <section className="made-line" aria-label="The made line's records">
           <h2>The made line</h2>
-          <RecordsOnly key={made} profile={name} file={recordShown} onFile={setRecordShown} />
+          <RecordsOnly key={made} profile={name} file={recordShown} onFile={setRecordShown} kind="shot" />
         </section>
       )}
     </>

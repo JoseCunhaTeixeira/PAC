@@ -4,7 +4,7 @@
 from enum import StrEnum
 from typing import Literal
 
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.model import Model
 
 type JobKind = Literal[

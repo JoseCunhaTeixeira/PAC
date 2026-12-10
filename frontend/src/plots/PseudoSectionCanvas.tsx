@@ -11,6 +11,7 @@ import { useZoom, valueRange, visibleCells, visibleColumns } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { modeName, WAVE_TYPE } from "./modes";
 import type { SchemaPseudoSection as PseudoSection } from "../schema";
+import { xmidText } from "../kit/numbers";
 
 const BASE_W = 820; // the drawing's width until its card is measured
 
@@ -115,7 +116,7 @@ export function PseudoSectionCanvas({
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positionsM[positionIndex].toFixed(2)} m`,
+        title: xmidText(positionsM[positionIndex]),
         values: `${axisValues[axisIndex].toFixed(2)} ${yUnit}; ${value === null ? "—" : value.toFixed(1)} m/s`,
       },
     };

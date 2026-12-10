@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from sigpipe.applications.line.folder import REPLACED_FOLDER
 
 from pac.bookkeeping.history import (
     ATTEMPTS_FOLDER,
@@ -18,7 +19,6 @@ from pac.bookkeeping.history import (
     record_change,
     redone,
 )
-from sigpipe.applications.line.folder import REPLACED_FOLDER
 
 
 def _run(tmp_path: Path) -> Path:
@@ -164,7 +164,17 @@ def test_each_windows_changes_are_its_own_record(tmp_path: Path) -> None:
 
     assert read_changes(window) == (lasso, inverted)
     assert read_changes(run / "xmid_6.50") == ()
-    assert read_changes(window)[0].actor == "user"
+
+
+def test_a_change_says_how_by_its_method_who_by_its_curves_origin() -> None:
+    # Its method one of those PAC records (an older agent's tracker read in runs from before); no
+    # name of who made it, which every change would say "user": a curve's origin says whose it is.
+    at = datetime(2026, 10, 24, 12, 4, tzinfo=UTC)
+    for how in ("lasso", "box", "auto", "delete", "inversion", "petro", "tracker"):
+        Change(at=at, stage="picking", how=how)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(ValidationError, match="Input should be 'lasso'"):
+        Change(at=at, stage="picking", how="lassoo")  # pyright: ignore[reportArgumentType]
+    assert "actor" not in Change.model_fields
 
 
 def test_a_changes_mode_is_a_number() -> None:

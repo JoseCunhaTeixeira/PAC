@@ -1,5 +1,5 @@
 """PAC's tests read and write their own folders: two field profiles (tests/synthetic.py's) in a
-temporary records folder, runs in a temporary processing folder, the Modeling page's drawings in
+temporary records folder, runs in a temporary processing folder, the Modeling app's drawings in
 a temporary modeling folder. Set before any pac module reads them. SPECFEM2D is stood in for
 where a test asks (specfem_runs: the stub's seismograms; specfem_frames: the stub's dumps of a
 shot's waves), and found nowhere where a test asks (nowhere)."""
@@ -15,7 +15,6 @@ from pathlib import Path
 import matplotlib
 import numpy as np
 import pytest
-
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots, wavefields
 from sigpipe.running.tasks import ProgressCallback, threaded
 
@@ -28,7 +27,7 @@ os.environ["PAC_PROCESSING_DIR"] = str(_ROOT / "processing")
 os.environ["PAC_SETTINGS_DIR"] = str(_ROOT / "settings")
 # The Silex models the petro page imports go there, never in PAC's own data folder.
 os.environ["PAC_SILEX_MODELS_DIR"] = str(_ROOT / "silex_models")
-# The Modeling page's drawings go there, never in PAC's own data folder.
+# The Modeling app's drawings go there, never in PAC's own data folder.
 os.environ["PAC_MODELING_DIR"] = str(_ROOT / "modeling")
 (_ROOT / "records").mkdir()
 (_ROOT / "processing").mkdir()
@@ -66,7 +65,7 @@ def imported_models() -> Iterator[Path]:
 
 @pytest.fixture
 def modeling_folder() -> Iterator[Path]:
-    """The modeling folder, the Modeling page's drawings (a scratch one, set above, made by its
+    """The modeling folder, the Modeling app's drawings (a scratch one, set above, made by its
     first drawing), gone again after the test with the records its drawings made, as are their
     runs."""
     from pac.io.paths import MODELING_DIR, PROCESSING_DIR

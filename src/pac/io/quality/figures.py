@@ -7,10 +7,11 @@ its petrophysical inversion's; in a record's, its preprocessed traces."""
 
 from pathlib import Path
 
+from sigpipe.applications.line.folder import RUN_FIGURE_PREFIXES, WINDOW_FIGURE_PREFIXES
+
 from pac.io.paths import run_path, window_path
 from pac.io.quality.files import run_manifest
 from pac.io.quality.inversion import FIGURES
-from sigpipe.applications.line.folder import RUN_FIGURE_PREFIXES, WINDOW_FIGURE_PREFIXES
 
 
 def unit_folder(folder: str, xmid_m: float | None = None, record: str | None = None) -> Path:

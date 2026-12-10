@@ -8,18 +8,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
-from pac.io.drawings import (
-    DRAWING_FILE,
-    SHOT_MESH_FOLDER,
-    begin,
-    blank,
-    from_drawing,
-    from_layers,
-    over_ground,
-    save,
-)
-from pac.presets import new_line
 from sigpipe.algorithms.forward.waveform.fullwave import runs
 from sigpipe.algorithms.forward.waveform.fullwave.mesh import gll_points
 from sigpipe.algorithms.grounds.drawing import (
@@ -52,6 +40,18 @@ from sigpipe.objects.grounds.drawing import Body, DrawingFile, DrawnGround
 from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
 from sigpipe.objects.model import save_yaml
+
+from pac.io.drawings import (
+    DRAWING_FILE,
+    SHOT_MESH_FOLDER,
+    begin,
+    blank,
+    from_drawing,
+    from_layers,
+    over_ground,
+    save,
+)
+from pac.presets import new_line
 
 from .modeling import WAVELET_TEXT, layered, layers_of
 
@@ -107,6 +107,25 @@ def test_a_saved_folder_opens_as_it_was(tmp_path: Path) -> None:
     assert {name.split("/")[1] for name in _files(folder) if name.startswith(SHOT_MESH_FOLDER)} == {
         "shot1"
     }
+
+
+def test_a_save_failing_midway_leaves_the_drawing_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The line's file failing to be written, after the drawing's and before the mesh's: the
+    # drawing, its line and its shot's mesh stay those saved before, none of them half written.
+    folder = tmp_path / "drawing"
+    layers = from_layers(LAYERS, *AROUND, shot_positions_m(LINE))
+    save(folder, layers, LINE, 1)
+    before = {name: (folder / name).read_bytes() for name in _files(folder)}
+
+    def failing(*_: object) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("pac.io.drawings.save_yaml", failing)
+    with pytest.raises(OSError, match="No space left"):
+        save(folder, layers.replace(regions=(LENS, *layers.regions)), LINE, 0)
+    assert {name: (folder / name).read_bytes() for name in _files(folder)} == before
 
 
 def test_a_drawings_depths_and_wavelets_file_are_saved_and_opened_again(tmp_path: Path) -> None:

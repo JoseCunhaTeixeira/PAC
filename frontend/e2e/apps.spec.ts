@@ -8,13 +8,13 @@ import { expect, type Page, test } from "@playwright/test";
 const PAGES = {
   Processing: [
     ["Home", "/"],
-    ["AI agent", "/assistant"],
+    ["AI agent", "/agent"],
     ["Active", "/active"],
     ["Passive", "/passive"],
     ["Passive-active", "/passive-active"],
-    ["Dispersion picking", "/dispersion_picking"],
-    ["Seismic inversion", "/seismic_inversion"],
-    ["Petrophysical inversion", "/petro_inversion"],
+    ["Dispersion picking", "/dispersion-picking"],
+    ["Seismic inversion", "/seismic-inversion"],
+    ["Petrophysical inversion", "/petro-inversion"],
     ["Visualization", "/visualization"],
   ],
   Modeling: [
@@ -76,4 +76,23 @@ test("a page opened by its address shows its app", async ({ page }) => {
   await segment(page, "Processing").click();
   await expect(page).toHaveURL(/\/$/);
   await shows(page, "Processing");
+});
+
+test("the theme chosen comes back on a new visit", async ({ page }) => {
+  await page.goto("/");
+  const html = page.locator("html");
+  await page.getByRole("button", { name: "Dark mode" }).click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Light mode" }).click();
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "light");
+});
+
+test("an unknown address says so, and leads home", async ({ page }) => {
+  await page.goto("/no-such-page");
+  await expect(page.getByText("No page at this address.")).toBeVisible();
+  await page.getByRole("link", { name: "Open the home page" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });

@@ -10,8 +10,6 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
-from pac.io.paths import SILEX_MODELS_DIR
-from pac.models.petro_inversion import SilexModel, SilexModelSource
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     CARD_FILE,
     MODEL_FILES,
@@ -19,6 +17,9 @@ from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     check_silex_model,
     list_bundled_silex_models,
 )
+
+from pac.io.paths import SILEX_MODELS_DIR
+from pac.models.petro_inversion import SilexModel, SilexModelSource
 
 logger = logging.getLogger(__name__)
 

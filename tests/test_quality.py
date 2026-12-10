@@ -17,24 +17,6 @@ import h5py
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-
-from pac.api.main import app
-from pac.bookkeeping import history
-from pac.bookkeeping.changes import record_pick
-from pac.bookkeeping.history import read_changes
-from pac.bookkeeping.origin import mark_auto, mark_edited
-from pac.io.dispersion_images import pick_box
-from pac.io.paths import PROCESSING_DIR
-from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
-from pac.io.quality.files import run_manifest, shot_distances
-from pac.io.quality.runs import SETTING_MARGIN_FRACTION, processing_settings
-from pac.io.quality.settings import step_words
-from pac.io.quality.view import DASH, INFORMATION, measured_status, state_lines
-from pac.models.inversion import InversionRunConfig
-from pac.models.petro_inversion import PetroInversionRunConfig
-from pac.models.visualization import ThinnedProfile
-from pac.runners.inversion import run_inversion, run_petro_inversion
-from pac.views import thinned_profile
 from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
@@ -51,7 +33,6 @@ from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.algorithms.records.spectra import stream_spectra
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
-    MANIFEST_FILE,
     SPECTRA_FILE,
     STREAM_FILE,
     computing,
@@ -65,7 +46,12 @@ from sigpipe.applications.line.inversion import (
     inversion_section,
     load_result,
 )
-from sigpipe.applications.line.manifest import InversionOutcome, PetroOutcome, RunManifest
+from sigpipe.applications.line.manifest import (
+    MANIFEST_FILE,
+    InversionOutcome,
+    PetroOutcome,
+    RunManifest,
+)
 from sigpipe.applications.line.petro import (
     PetroComparison,
     petro_comparison,
@@ -82,7 +68,7 @@ from sigpipe.applications.line.picking import (
 )
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
-from sigpipe.figures.style import soil_colors
+from sigpipe.figures.style import coordination_number_colors, soil_colors
 from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
 from sigpipe.objects.dispersion.picking import Box
@@ -118,6 +104,24 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebitApodized,
 )
 from sigpipe.running.tasks import Stopped
+
+from pac.api.main import app
+from pac.bookkeeping import history
+from pac.bookkeeping.changes import record_pick
+from pac.bookkeeping.history import read_changes
+from pac.bookkeeping.origin import mark_auto, mark_edited
+from pac.io.dispersion_images import pick_box
+from pac.io.paths import PROCESSING_DIR
+from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
+from pac.io.quality.files import run_manifest, shot_distances
+from pac.io.quality.runs import SETTING_MARGIN_FRACTION, processing_settings
+from pac.io.quality.settings import step_words
+from pac.io.quality.view import DASH, INFORMATION, measured_status, state_lines, xmid_text
+from pac.models.inversion import InversionRunConfig
+from pac.models.petro_inversion import PetroInversionRunConfig
+from pac.models.visualization import ThinnedProfile
+from pac.runners.inversion import run_inversion, run_petro_inversion
+from pac.views import thinned_profile
 
 from .growing import computed_so_far, finish_window
 from .synthetic import BUNDLED_MODEL, ZIP, processing, silex_model_zip
@@ -465,7 +469,7 @@ def test_a_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(run: 
     folder = _copy(run, "own-range")
     target = PROCESSING_DIR / folder
     manifest = json.loads((target / "run.json").read_text(encoding="utf-8"))
-    manifest["versions"] = {"sigpipe": manifest["versions"]["sigpipe"], "paco": "0.1.0"}
+    manifest["versions"] = {"sigpipe": manifest["versions"]["sigpipe"], "PACo": "0.1.0"}
     manifest["windows"][0] |= {"min_distance_m": None, "max_distance_m": 6.0}
     (target / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
     path = target / "xmid_2.50" / "window.json"
@@ -650,7 +654,7 @@ def test_a_records_card_shows_its_measures_against_their_limits(run: str) -> Non
     assert card["windows"] == ["xmid_2.50", "xmid_5.50", "xmid_8.50"]
     # Its measures in their tables, by object; its sentences, what they do not say.
     assert {one["of"] for one in card["measures"]} == {"signal", "spectrum"}
-    assert _texts(card) == ["Used by the 3 windows centred from 2.5 to 8.5 m."]
+    assert _texts(card) == ["Used by the 3 windows from xmid 2.5 m to xmid 8.5 m."]
     assert client.get(f"/visualization/{run}/records/nope.mseed/card").status_code == 404
     # Its spectra, preprocessed, as the job saved them: each trace's, its usable band drawn.
     spectra = client.get(f"/visualization/{run}/records/1.mseed/spectra").json()
@@ -1031,7 +1035,7 @@ def test_the_cards_say_what_their_reports_judged_at_their_own_limits(run: str) -
             return one.replace(threshold=0.01, passed=one.value is None or one.value <= 0.01)
         if one.name == "sample_count_per_chain":
             return one.replace(threshold=1_000_000, passed=False)
-        if one.name == "depth_informed_m":
+        if one.name == "informed_depth_m":
             return one.replace(threshold=None, bound=None, passed=True)
         if one.name == "snr_db":
             return one.replace(threshold=50.0, passed=False)
@@ -1041,7 +1045,7 @@ def test_the_cards_say_what_their_reports_judged_at_their_own_limits(run: str) -
     model = ModelReport.load(path)
     model.replace(
         measures=tuple(map(judged, model.measures)),
-        inversion=model.inversion.replace(useful_depth_m=0.5),
+        inversion=model.inversion.replace(informed_depth_m=0.5),
         chains_agree=False,
         converged=False,
     ).save(path)
@@ -1252,12 +1256,16 @@ def test_the_soil_sections_answer_with_sigpipes_grids(run: str) -> None:
 
     grid = get_petro_section(run)
     assert PetroGrid.model_validate(section["grid"]) == grid
-    assert set(section) == {"grid", "soil_colors"} and set(section["grid"]) == set(
-        PetroGrid.model_fields
-    )
-    # Its soils' legend, sigpipe's: each soil's colour, in the legend's order.
+    assert set(section) == {"grid", "soil_colors", "coordination_number_colors"} and set(
+        section["grid"]
+    ) == set(PetroGrid.model_fields)
+    # Its soils' legend and its N's, sigpipe's: each soil's or N's colour, in the legend's order.
     legend = soil_colors(grid.soil_names.ravel().tolist())
     assert legend and list(section["soil_colors"].items()) == list(legend.items())
+    numbers = coordination_number_colors(grid.coordination_numbers.ravel())
+    assert numbers and section["coordination_number_colors"] == {
+        str(number): color for number, color in numbers.items()
+    }
     assert shear_velocities.status_code == 200
     assert RockPhysicsGrid.model_validate(shear_velocities.json()) == get_rock_physics_section(
         run, "shear_velocity_m_per_s"
@@ -1853,6 +1861,18 @@ def test_each_step_is_said_from_its_values() -> None:
     assert step_words("trigger", said_active) is None
     shifted = Pipeline(steps=(Shift(trigger_time_s=0.0026),))
     assert step_words("trigger", (shifted,)) == ("Trigger", ("delay 2.6 ms",))
+
+
+def test_a_windows_place_is_said_one_way_to_the_millimetre() -> None:
+    # As the front end's xmidText: windows half a receiver spacing apart, float sums rounded.
+    assert [xmid_text(xmid_m) for xmid_m in (2.5, 103.25, 0.125, 100.0, 12_345.5, 0.1 + 0.2)] == [
+        "xmid 2.5 m",
+        "xmid 103.25 m",
+        "xmid 0.125 m",
+        "xmid 100 m",
+        "xmid 12\u202f345.5 m",
+        "xmid 0.3 m",
+    ]
 
 
 def test_every_view_reads_what_was_saved_and_computes_nothing(

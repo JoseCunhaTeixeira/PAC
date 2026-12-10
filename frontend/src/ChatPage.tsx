@@ -23,6 +23,7 @@ import {
 import { PageHero } from "./kit/kit";
 import { complete, useSettingsPopup } from "./components/agentSettings";
 import { usePageTitle } from "./kit/pageTitle";
+import { readStored, writeStored } from "./kit/stored";
 import "./ChatPage.css";
 import type {
   SchemaAgentSettings as AgentSettings,
@@ -33,6 +34,7 @@ import type {
   SchemaSessionInfo as SessionInfo,
   SchemaTokens as Tokens,
 } from "./schema";
+import { plural } from "./kit/numbers";
 
 // How long the check of the agent may take, in seconds, as the backend's (CHECK_S): the badge
 // counts it down.
@@ -42,23 +44,14 @@ const CLEARED =
   "The agent's settings changed: the conversations were cleared. Your next message starts a new one.";
 
 // The conversation this tab shows, to find it again when the page comes back.
-const SESSION_KEY = "pac.assistant.session";
+const SESSION_KEY = "pac.agent.session";
 
 function remembered(): string | null {
-  try {
-    return sessionStorage.getItem(SESSION_KEY);
-  } catch {
-    return null;
-  }
+  return readStored<string>(SESSION_KEY) ?? null;
 }
 
 function remember(id: string | null) {
-  try {
-    if (id) sessionStorage.setItem(SESSION_KEY, id);
-    else sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    // storage refused (a private window): the page just starts afresh
-  }
+  writeStored(SESSION_KEY, id);
 }
 
 /** "14:32", or "26 Sept" for another day. */
@@ -159,7 +152,7 @@ export default function ChatPage() {
   }, [status]);
 
   // The settings popup. New settings clear the conversations: the page shows a new one, and the
-  // assistant's state read again.
+  // agent's state read again.
   const settings = useSettingsPopup();
   const takeSaved = useEffectEvent(() => {
     recheck();
@@ -247,7 +240,7 @@ export default function ChatPage() {
           return !body.busy;
         },
         (refused) => {
-          // Cleared: the assistant's settings changed, in another tab or browser.
+          // Cleared: the agent's settings changed, in another tab or browser.
           if (refused.status === 404) {
             remember(null);
             setSession(null);
@@ -305,7 +298,7 @@ export default function ChatPage() {
     };
   }, [checkStatus, refreshList, open]);
 
-  // A new conversation, shown empty: its id, or none when the assistant cannot run.
+  // A new conversation, shown empty: its id, or none when the agent cannot run.
   async function begin(): Promise<string | null> {
     const created = await fetchJson<NewSession>(`${API}/agent/sessions`, { method: "POST" }).catch((err: unknown) => {
       setError(messageOf(err));
@@ -415,7 +408,7 @@ export default function ChatPage() {
           icon={<SparklesIcon size={24} />}
           title="AI agent"
           subtitle="Ask PACo about MASW and how PAC does each step"
-          art="assistant"
+          art="agent"
           className="chat-hero"
         >
           <div className="chat-header-actions">
@@ -597,7 +590,7 @@ export default function ChatPage() {
                 onClick={() => void send()}
                 disabled={!text.trim()}
                 aria-label="Send"
-                title="Send"
+                data-tip="Send"
               >
                 <SendIcon size={18} />
               </button>
@@ -612,7 +605,7 @@ export default function ChatPage() {
   );
 }
 
-// The assistant's state and its model: a click opens its settings.
+// The agent's state and its model: a click opens its settings.
 function StatusBadge({
   status,
   leftS,
@@ -700,7 +693,7 @@ function TurnView({
               onClick={onToggle}
             >
               <ChevronIcon size={14} />
-              {count} {count === 1 ? "step" : "steps"}
+              {plural(count, "step")}
             </button>
           )}
           {(live || unfolded) && (

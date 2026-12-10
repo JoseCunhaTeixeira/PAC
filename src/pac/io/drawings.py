@@ -2,7 +2,7 @@
 JSON), its line's description (sigpipe's DESCRIPTION_FILE: the line on that drawing), the
 source's wavelet file where one is given (sigpipe's WAVELET_FILE and its file's suffix:
 keep_wavelet), the chosen shot's mesh (SHOT_MESH_FOLDER: a folder for the shot holding its SPECFEM2D
-mesh and model files), the records the Modeling page's job makes of its line (RECORDS_FOLDER:
+mesh and model files), the records the Modeling app's job makes of its line (RECORDS_FOLDER:
 sigpipe's write_line's folder, a synthetic profile, pac.runners.modeling) and the shots' waves
 watched from them (WAVEFIELDS_FOLDER: a folder a shot, named by its record's stem, holding its
 view as VIEW_FILE: view_file). A drawing begins blank, or from a line's, a grid's or a
@@ -10,17 +10,16 @@ section's file (STARTS), named relative to its folder (the drawings a line begin
 from_layers, over_ground, from_drawing); it is opened and saved, the files its line names named
 relative to the folder."""
 
-import shutil
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from pac.presets import new_line
 from sigpipe.algorithms.forward.waveform.fullwave.checks import shot_mesh
 from sigpipe.algorithms.forward.waveform.fullwave.runs import mesh_files
 from sigpipe.algorithms.grounds.drawing import drawn_ground
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
+    GROUND_FILES,
     WAVELET_FILE,
     ChangingGround,
     ColumnGround,
@@ -35,14 +34,19 @@ from sigpipe.applications.line.modeling import (
     shot_depths_m,
     shot_positions_m,
 )
+from sigpipe.objects.forward.mesh import Mesh
 from sigpipe.objects.forward.wavelet import FileWavelet
-from sigpipe.objects.grounds.drawing import Drawing, DrawingFile, Layer
+from sigpipe.objects.grounds.drawing import Drawing, DrawingFile, Layer, ModeledGround
 from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocityModel
 from sigpipe.objects.model import replacing, save_yaml
 
-DRAWING_FILE = "drawing.json"
-SHOT_MESH_FOLDER = "mesh"
+from pac.presets import new_line
+
+DRAWING_FILE = GROUND_FILES["drawing"]
+# The chosen shot's mesh, checked before the line is made (the line's records keep each run's own
+# mesh in sigpipe's MESH_FOLDER).
+SHOT_MESH_FOLDER = "shot_mesh"
 # The records made of the drawing's line, a synthetic profile; the shots' waves watched from them,
 # a folder a shot holding their view (views' wavefield_view).
 RECORDS_FOLDER = "records"
@@ -112,30 +116,47 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
 def save(folder: Path, drawing: Drawing, line: LineDescription, shot: int) -> None:
     """Write the drawing into `folder` (made where missing), each file in place of its own:
     DRAWING_FILE, DESCRIPTION_FILE (`line`, the files it names relative to `folder`, on that
-    drawing) and SHOT_MESH_FOLDER: the mesh of its shot `shot` (from 0), a folder shot<n> holding
-    its SPECFEM2D mesh and model files (sigpipe's
+    drawing) and SHOT_MESH_FOLDER: the mesh of its shot `shot` (from 0: shot_mesh_of), a folder
+    shot<n> holding its SPECFEM2D mesh and model files (sigpipe's
     algorithms.forward.waveform.fullwave.runs.mesh_files). The mesh follows what is drawn
     (sigpipe's drawn_ground) and is made first: where it is refused (an empty cell, a wavelet's
-    file it cannot read), nothing is written."""
-    mesh = shot_mesh(
-        drawn_ground(drawing, folder),
+    file it cannot read), nothing is written. The files are written aside, then renamed over the
+    old ones: a failure while writing them leaves the drawing as it was."""
+    mesh = shot_mesh_of(drawn_ground(drawing, folder), located_in(line, folder), shot)
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder, prefix=".saving-") as scratch:
+        aside = Path(scratch)
+        drawing.save(aside / DRAWING_FILE)
+        save_yaml(_on_drawing(line), aside / DESCRIPTION_FILE)
+        named = aside / SHOT_MESH_FOLDER / f"shot{shot + 1:0{len(str(shot_count(line)))}d}"
+        for name, data in mesh_files(mesh).items():
+            (named / name).parent.mkdir(parents=True, exist_ok=True)
+            (named / name).write_bytes(data)
+        if (folder / SHOT_MESH_FOLDER).exists():
+            (folder / SHOT_MESH_FOLDER).rename(aside / "replaced")
+        for name in (SHOT_MESH_FOLDER, DESCRIPTION_FILE, DRAWING_FILE):
+            (aside / name).replace(folder / name)
+
+
+def shot_mesh_of(ground: ModeledGround, line: LineDescription, shot: int) -> Mesh:
+    """The mesh of the run that makes `line`'s shot `shot` (from 0) over `ground`, the files the
+    line names located (located_in), as its records' runs mesh it (sigpipe's shot_mesh)."""
+    return shot_mesh(ground, *line_places(line), line.source.wavelet, line.specfem2d, shot)
+
+
+def line_places(
+    line: LineDescription,
+) -> tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...], tuple[float, ...]]:
+    """Where `line`'s shots and receivers stand, as SPECFEM2D's runs take them: the shots'
+    positions (m along the line) and depths (m below the ground's surface where each stands), then
+    the receivers'."""
+    receivers = line.receivers
+    return (
         shot_positions_m(line),
         shot_depths_m(line),
-        receiver_positions_m(line.receivers),
-        receiver_depths_m(line.receivers),
-        located_in(line, folder).source.wavelet,
-        line.specfem2d,
-        shot,
+        receiver_positions_m(receivers),
+        receiver_depths_m(receivers),
     )
-    folder.mkdir(parents=True, exist_ok=True)
-    drawing.save(folder / DRAWING_FILE)
-    save_yaml(_on_drawing(line), folder / DESCRIPTION_FILE)
-    if (folder / SHOT_MESH_FOLDER).exists():
-        shutil.rmtree(folder / SHOT_MESH_FOLDER)
-    named = folder / SHOT_MESH_FOLDER / f"shot{shot + 1:0{len(str(shot_count(line)))}d}"
-    for name, data in mesh_files(mesh).items():
-        (named / name).parent.mkdir(parents=True, exist_ok=True)
-        (named / name).write_bytes(data)
 
 
 def keep_wavelet(folder: Path, name: str, data: bytes) -> FileWavelet:
@@ -158,6 +179,13 @@ def keep_wavelet(folder: Path, name: str, data: bytes) -> FileWavelet:
         if earlier.is_file() and earlier.stem == WAVELET_FILE and earlier != kept:
             earlier.unlink()
     return FileWavelet(path=Path(kept.name))
+
+
+def line_made(folder: Path) -> bool:
+    """Whether the drawing in `folder` has made its line: its RECORDS_FOLDER holds the line's file
+    (DESCRIPTION_FILE, written with its records by sigpipe's write_line, the folder renamed in
+    once made: pac.runners.modeling)."""
+    return (folder / RECORDS_FOLDER / DESCRIPTION_FILE).is_file()
 
 
 def shot_index(drawn: DrawnLine, shot: str) -> int:

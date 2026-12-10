@@ -15,12 +15,13 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 
-from pac.bookkeeping.history import read_changes
-from sigpipe.applications.line.folder import IMAGE_FILE, MANIFEST_FILE, load_image, window_folders
+from sigpipe.applications.line.folder import IMAGE_FILE, held_windows, load_image
 from sigpipe.applications.line.inversion import load_result
-from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.petro import load_modeled_curve, load_petro_model, load_rock_physics
 from sigpipe.applications.line.picking import load_curves
+
+from pac.bookkeeping.history import read_changes
 
 
 def _window_loaders(folder: Path) -> list[Callable[[], object]]:
@@ -55,7 +56,9 @@ def load_failures(roots: Sequence[Path]) -> dict[str, str]:
     for root in roots:
         for run in sorted(manifest.parent for manifest in root.rglob(MANIFEST_FILE)):
             attempt(run, partial(RunManifest.load, run / MANIFEST_FILE))
-            for name in attempt(run, partial(window_folders, run)) or []:
+            # Every window on disk, whatever the manifest says (it may not load, or not list
+            # a window a killed run left unfinished).
+            for name in held_windows(run):
                 for load in _window_loaders(run / name):
                     attempt(run / name, load)
     return {folder: "; ".join(found) for folder, found in sorted(failures.items())}

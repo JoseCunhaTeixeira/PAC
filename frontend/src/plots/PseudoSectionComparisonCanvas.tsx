@@ -10,6 +10,7 @@ import { useZoom, valueRange, visibleCells, visibleColumns, type PlotRect } from
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaComparisonGrids as ComparisonGrids } from "../schema";
+import { xmidText } from "../kit/numbers";
 
 /** The comparison along `mode`'s axis: its values, and the three grids on them. */
 function along(comparison: ComparisonGrids, mode: "frequency" | "wavelength") {
@@ -134,7 +135,7 @@ export function PseudoSectionComparisonCanvas({
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positionsM[positionIndex].toFixed(2)} m`,
+        title: xmidText(positionsM[positionIndex]),
         values: `${ys[axisIndex].toFixed(2)} ${invertY ? "m" : "Hz"}; ${
           value === null ? "—" : withUnit(label, (writtenPerValue * value).toFixed(1))
         }`,

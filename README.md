@@ -14,7 +14,7 @@ PAC runs entirely **on your own computer**. You start it once, then use it throu
 - **Seismic inversion:** turns dispersion curves into shear-wave velocity profiles by Bayesian inversion (sigpipe). The number of layers is chosen by the data, or set by you; each model's dispersion curve is computed by sigpipe's compiled core (surf96, in Rust).
 - **Petrophysical inversion:** computes soil profiles from dispersion data using the AI inversion model from [silex](https://github.com/JoseCunhaTeixeira/silex): the model bundled with sigpipe, or your site's own, imported on the page as a zip of its folder.
 - **User-friendly interface:** streamlined workflow with visualization capabilities.
-- **Agent:** PACo, an AI assistant you ask in plain words about MASW and PAC. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
+- **Agent:** PACo, an AI agent you ask in plain words about MASW and PAC. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
 
 ## Overview
 <img width="1643" height="1738" alt="pac-home" src="https://github.com/user-attachments/assets/c060f45f-52aa-4c34-a6b5-7689c2f9b046" />
@@ -42,7 +42,7 @@ Both options give you the exact same app at http://localhost:5173.
 ### Option 1: Run the published docker images (recommended, no clone needed)
 A backend image and a frontend image are built and published to GitHub Container Registry on every push to `main` ([`ghcr.io/josecunhateixeira/pac-backend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-backend), [`ghcr.io/josecunhateixeira/pac-frontend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-frontend)). Docker downloads and runs them for you — no source code needed. (Every commit is also tagged `sha-<short-sha>`, to pin a version.)
 
-**Step 1 — Create a folder for PAC.** Pick any location you like (home folder, Documents, …). Inside it, PAC needs five data subfolders: `data/records` (where you'll put your seismic records), `data/processing` (where PAC writes its results), `data/modeling` (where the Modeling page keeps its drawings and the records it makes of them), `data/settings` (where the agent keeps its settings) and `data/silex_models` (where PAC keeps the Silex models you import).
+**Step 1 — Create a folder for PAC.** Pick any location you like (home folder, Documents, …). Inside it, PAC needs five data subfolders: `data/records` (where you'll put your seismic records), `data/processing` (where PAC writes its results), `data/modeling` (where the Modeling app keeps its drawings and the records it makes of them), `data/settings` (where the agent keeps its settings) and `data/silex_models` (where PAC keeps the Silex models you import).
 
 On macOS or Linux:
 ```sh
@@ -79,7 +79,7 @@ What this does: `-f docker-compose.prod.yml` points Docker at the file you just 
 
 **Step 4 — Open the app.** Go to http://localhost:5173 in your browser. Two test profiles, `test_active_profile` and `test_passive_profile`, are already there so you can try PAC immediately (see [Adding your own data](#adding-your-own-data)). If the page doesn't load right away, wait a moment and refresh — or see [Troubleshooting](#troubleshooting).
 
-The Modeling page makes its lines with SPECFEM2D, which the published backend image holds, built for the CPU; for NVIDIA's GPUs, build the images from the source code ([SPECFEM2D in the image](#specfem2d-in-the-image)).
+The Modeling app makes its lines with SPECFEM2D, which the published backend image holds, built for the CPU; for NVIDIA's GPUs, build the images from the source code ([SPECFEM2D in the image](#specfem2d-in-the-image)).
 
 #### Everyday commands (optional)
 None of these are needed just to use PAC — it keeps running by itself. Use them when you want to inspect, update, or stop the app. Always run them from inside your `pac` folder.
@@ -131,7 +131,7 @@ docker compose up --build -d
 Then open http://localhost:5173 in a browser. `data/records/`, `data/processing/` and `data/modeling/` are shared directly with your computer (bind-mounted from the host), so dropping a new profile folder into `data/records/` works exactly as in a native install, and the results in `data/processing/` and the drawings in `data/modeling/` persist across container restarts.
 
 #### SPECFEM2D in the image
-The backend's image builds SPECFEM2D, which the Modeling page makes its lines with, by sigpipe's command: by default, as the published image, the release sigpipe is tested on (v8.1.0) for the CPU. To build it otherwise, before `docker compose up --build -d`:
+The backend's image builds SPECFEM2D, which the Modeling app makes its lines with, by sigpipe's command: by default, as the published image, the release sigpipe is tested on (v8.1.0) for the CPU. To build it otherwise, before `docker compose up --build -d`:
 
 - **Another release:** set `SPECFEM2D_VERSION` (a tag or a branch of SPECFEM2D's repository) and `SPECFEM2D_COMMIT` (the commit it is at, which the build checks) in `.env`. sigpipe warns that it is untested.
 - **NVIDIA's GPUs:** with [NVIDIA's Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) installed, set `SPECFEM2D_CUDA` in `.env` to the GPU's generation, by its compute capability (`nvidia-smi --query-gpu=compute_cap --format=csv,noheader` prints it): `cuda12` from 9.0, `cuda11` from 8.0, `cuda10` from 7.5, `cuda9` from 7.0, `cuda8` from 6.0, `cuda7` from 5.2. Then add the CUDA override to each command, `docker compose -f docker-compose.yml -f docker-compose.cuda.yml up --build -d`: SPECFEM2D is built for that generation on NVIDIA's CUDA images. What a GPU runs: [SPECFEM2D](#specfem2d).
@@ -212,7 +212,7 @@ PAC looks for your recordings in `data/records/` and writes its results to `data
         - `active_profile_1/`
             - `20260926-101557-75d0/`: a run, with one `xmid_<position>` folder per window
         - `passive_profile_2/`
-    - `modeling/`: the Modeling page's drawings, the records each makes a profile too (see [Modeling](#modeling))
+    - `modeling/`: the Modeling app's drawings, the records each makes a profile too (see [Modeling](#modeling))
 
 The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualization pages list the runs, the most recent first, and open on it. Results computed by earlier versions of PAC (straight in `processing/<profile>/`, or a run whose `run.json` this PAC does not read) are listed to be converted: nothing reads them until they are.
 
@@ -225,7 +225,7 @@ To process your own data, simply drop a profile folder like the above into `data
 **About your results:** they are written to `data/processing` on your computer, so stopping or removing the containers keeps them.
 
 ### Moving to PAC's new folder names (once)
-PAC keeps your records in `data/records` (`data/input` before), its results in `data/processing` (`data/output` before) and the Modeling page's drawings in `data/modeling`, and reads no other folder: a PAC folder from before moves once, from inside it (`pac` with Option 1, `PAC` with Option 2 or without Docker). Until then, the backend's image does not start where an older Compose file mounts the old folders.
+PAC keeps your records in `data/records` (`data/input` before), its results in `data/processing` (`data/output` before) and the Modeling app's drawings in `data/modeling`, and reads no other folder: a PAC folder from before moves once, from inside it (`pac` with Option 1, `PAC` with Option 2 or without Docker). Until then, the backend's image does not start where an older Compose file mounts the old folders.
 
 1. Stop PAC: `docker compose -f docker-compose.prod.yml down` (Option 1), `docker compose down` (Option 2), or the backend you started (without Docker).
 2. Get the new PAC: download `docker-compose.prod.yml` again (Option 1's Step 2), or `git pull` (Option 2 and without Docker), before the move: git moves the test profiles into `data/records` itself.
@@ -265,7 +265,7 @@ The drawings are kept in `data/modeling/`, a folder each, beside the files a dra
         - `drawing.json`: the drawing: its section, its background, its regions, its surface and its water table
         - `line.yaml`: its line's file (below), the drawing its ground
         - `wavelet.txt`: the source's wavelet, where it is a file of your own (its suffix yours)
-        - `mesh/shot<n>/`: the chosen shot's mesh and model files, as SPECFEM2D reads them
+        - `shot_mesh/shot<n>/`: the chosen shot's mesh and model files, as SPECFEM2D reads them, written by **Save** to check it before the line is made
         - `records/`: the records made of its line (below), a synthetic profile named as the drawing
         - `wavefields/<shot>/view.hdf5`: a shot's waves watched ([Visualization](#visualization)), `<shot>` its record's name without its suffix
     - `my_line.yaml`: a line's file a drawing can begin from; a grid (`.hdf5`) or a section of columns (`.json`) too
@@ -284,7 +284,7 @@ A new drawing begins blank, one layer down to the section's bottom (Vs 400 m/s, 
 - **The source**, the line's wavelet, plotted with its band: a band, a Ricker, an Ormsby, a Klauder, a sinusoid, or a file of your own (two columns, time in s and amplitude, a sample a line, its time zero at t = 0), kept in the drawing's folder once sigpipe reads it.
 - **The checks**: every cell holds a region or the background; the chosen shot's mesh, as its SPECFEM2D runs mesh it, holds 5 points per wavelength at least at the wavelet's top frequency, no folded or degenerate element and absorbing layers 4 elements thick at least, and its run's cost is said. The section draws where the chosen shot's runs are meshed: their outline, their absorbing layers and their half-space.
 
-A refusal says why, in red. **Save** writes the drawing, its line's file and the chosen shot's mesh into its folder, and writes nothing while a cell holds no region.
+A refusal says why, in red. **Save** writes the drawing, its line's file and the chosen shot's mesh into its folder, each file whole in place of its own, and writes nothing while a cell holds no region.
 
 ### Making the line
 
@@ -332,7 +332,7 @@ On the **AI agent** page, a click on the agent's state (its model, beside **Conv
 
 The model is in one of two places: *a provider's API* (Claude, OpenAI, Gemini or Mistral: the model's name and your key), or *your server*, any server speaking OpenAI's chat API (vLLM, Ollama, LM Studio, OpenRouter, a company's gateway: its address, the model's name, its context). **Test the connection** makes one short call to the model, and counts down the minute it may take. Each time the **AI agent** page opens, PAC checks the model without calling it, at no token's cost: that your server answers, or that the provider still takes your key and knows the model's name. A key revoked since you saved it shows the agent unavailable, with the provider's reason.
 
-The popup keeps its settings in `data/settings/assistant.env`, the API key with them, readable by you alone (never share or commit it), and applies them over `.env`'s. The settings cannot change while an answer runs: let it finish, or stop it. Saving new settings clears the conversations (their transcripts stay in `data/processing/agent_logs`), and your next message starts a new one with them. Unchanged settings cannot be saved: the button then reads *Current settings*.
+The popup keeps its settings in `data/settings/assistant.env`, the API key with them, readable by you alone (never share or commit it), and applies them over `.env`'s. The settings cannot change while an answer runs: let it finish, or stop it. Saving new settings clears the conversations (their transcripts stay in `data/settings/conversations`), and your next message starts a new one with them. Unchanged settings cannot be saved: the button then reads *Current settings*.
 
 ### What the model's provider receives
 
@@ -358,7 +358,7 @@ and the web app with `npm install && npm run dev` in `frontend/`. A clone that k
 
 sigpipe's git holds no copy of the Silex model it bundles: its command copies it from a silex checkout (`git clone https://github.com/JoseCunhaTeixeira/silex.git`) into the environment, once, and again when `uv sync` updates sigpipe. Without it the Petrophysical inversion page lists the models you import, and the tests stop at once, saying how to get it.
 
-The Modeling page makes its lines with SPECFEM2D, which sigpipe's command builds, by default its tested release (v8.1.0; the command's options in sigpipe's README):
+The Modeling app makes its lines with SPECFEM2D, which sigpipe's command builds, by default its tested release (v8.1.0; the command's options in sigpipe's README):
 ```sh
 uv run python -m sigpipe.specfem2d install   # built on this system; --cuda: for NVIDIA's GPU
 uv run python -m sigpipe.specfem2d check     # where it is found, its release, CPU or GPU

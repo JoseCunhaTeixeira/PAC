@@ -5,7 +5,7 @@ import { TipLines } from "../../kit/HoverTooltip";
 import type { Tip } from "../../kit/tips";
 import { evenTicks, tickDecimals, useZoom, type PlotRect } from "../../plots/useZoom";
 import { ZoomSelection } from "../../plots/ZoomOverlay";
-import { num, written } from "../../kit/numbers";
+import { num, pct, written } from "../../kit/numbers";
 import { parameterLabel } from "./format";
 import { vizPalette } from "../../plots/palette";
 import type { SchemaChainTraces as ChainTraces, SchemaMarginal as Marginal } from "../../schema";
@@ -241,7 +241,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     const binStart = marginal.min_value + b * binW;
     const tip: Tip = {
       title: parameterLabel(marginal.parameter, false),
-      values: `${num(binStart)}–${num(binStart + binW)}; ${total ? ((100 * pooled[b]) / total).toFixed(1) : 0} %`,
+      values: `${num(binStart)}–${num(binStart + binW)}; ${pct(total ? pooled[b] / total : 0)}`,
       notes: [
         `${pooled[b]} of ${total} samples`,
         marginal.counts.map((chain, i) => `c${i + 1} ${chain[b]}`).join(" · "),
@@ -314,7 +314,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     ctx.textAlign = "right";
     ctx.fillText(num(viewMaxValue), SMALL_MARGIN_LEFT_PX + plotW, SMALL_MARGIN_TOP_PX + plotH + 3);
     ctx.textBaseline = "middle";
-    ctx.fillText(total ? `${((100 * viewMaxCount) / total).toFixed(0)}%` : "", SMALL_MARGIN_LEFT_PX - 3, SMALL_MARGIN_TOP_PX + 4);
+    ctx.fillText(total ? pct(viewMaxCount / total, 2) : "", SMALL_MARGIN_LEFT_PX - 3, SMALL_MARGIN_TOP_PX + 4);
     ctx.fillText("0", SMALL_MARGIN_LEFT_PX - 3, SMALL_MARGIN_TOP_PX + plotH);
   }, [marginal, pooled, total, bins, binW, chainCount, width, height, plotW, plotH, viewMinValue, viewMaxValue, viewMinCount, viewMaxCount, palette, axes]);
 

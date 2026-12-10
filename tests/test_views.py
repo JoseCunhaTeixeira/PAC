@@ -16,6 +16,22 @@ from pathlib import Path
 import numpy as np
 import pytest
 from matplotlib.image import imread
+from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
+from sigpipe.algorithms.grounds.drawing import axes, drawn_ground, painted
+from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M, boundaries
+from sigpipe.algorithms.grounds.sections.velocity import ground_grid
+from sigpipe.objects.acquisition.acquisition import LinearAcquisition
+from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.forward.mesh import Mesh
+from sigpipe.objects.forward.modeling import Specfem2D
+from sigpipe.objects.forward.wavefield import Wavefield
+from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
+from sigpipe.objects.grounds.boundaries import Boundaries, BoundaryCurve
+from sigpipe.objects.grounds.drawing import Circle, Drawing, DrawnGround, Layer, SectionCurve
+from sigpipe.objects.grounds.ground import LateralChange, LineGround
+from sigpipe.objects.grounds.velocity_model import Elastic, VelocityModel, VelocitySection
+from sigpipe.objects.inversion.inversion import ShearVelocitySpread
+from sigpipe.objects.records.stream import Stream
 
 from pac.views import (
     FADED_LEVEL,
@@ -35,22 +51,6 @@ from pac.views import (
     wavefield_view,
     wavelet_plot,
 )
-from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
-from sigpipe.algorithms.grounds.drawing import axes, drawn_ground, painted
-from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M, boundaries
-from sigpipe.algorithms.grounds.sections.velocity import ground_grid
-from sigpipe.objects.acquisition.acquisition import LinearAcquisition
-from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.forward.mesh import Mesh
-from sigpipe.objects.forward.modeling import Specfem2D
-from sigpipe.objects.forward.wavefield import Wavefield
-from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
-from sigpipe.objects.grounds.boundaries import Boundaries, BoundaryCurve
-from sigpipe.objects.grounds.drawing import Circle, Drawing, DrawnGround, Layer, SectionCurve
-from sigpipe.objects.grounds.ground import LateralChange, LineGround
-from sigpipe.objects.grounds.velocity_model import Elastic, VelocityModel, VelocitySection
-from sigpipe.objects.inversion.inversion import ShearVelocitySpread
-from sigpipe.objects.records.stream import Stream
 
 from .modeling import layered
 

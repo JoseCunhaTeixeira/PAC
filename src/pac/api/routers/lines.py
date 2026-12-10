@@ -34,13 +34,6 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
-
-from pac.api.answers import PathName, answered
-from pac.api.checks import made_line, made_line_folder, shot_of
-from pac.io.drawings import view_file
-from pac.io.paths import MODELING_DIR
-from pac.models.modeling import LineModel, WavefieldAxes, WavefieldFrame
-from pac.views import drawn_curves, ground_pictures
 from sigpipe.applications.line.modeling import (
     MESH_FOLDER,
     DrawnLine,
@@ -54,6 +47,13 @@ from sigpipe.figures.style import soil_colors
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.grounds.drawing import DrawnGround
 from sigpipe.objects.grounds.petro_model import Soil, soil_name
+
+from pac.api.answers import PathName, answered
+from pac.api.checks import made_line, made_line_folder, shot_of
+from pac.io.drawings import view_file
+from pac.io.paths import MODELING_DIR
+from pac.models.modeling import LineModel, WavefieldAxes, WavefieldFrame
+from pac.views import drawn_curves, ground_pictures
 
 router = APIRouter(tags=["modeling"])
 

@@ -11,8 +11,6 @@ import re
 from pathlib import Path
 
 import yaml
-
-import pac
 from sigpipe.algorithms.forward.waveform.fullwave.installing import (
     CUDA_BUILD_BASE,
     CUDA_RUN_BASE,
@@ -20,12 +18,14 @@ from sigpipe.algorithms.forward.waveform.fullwave.installing import (
 from sigpipe.applications.line import folder
 from sigpipe.applications.line.folder import (
     ERROR_LOG_FILE,
-    MANIFEST_FILE,
     RUN_FIGURE_PREFIXES,
     STAGE_FILES,
     WINDOW_FIGURE_PREFIXES,
     WINDOW_FILE,
 )
+from sigpipe.applications.line.manifest import MANIFEST_FILE
+
+import pac
 
 SOURCE = Path(pac.__file__).parent
 # The compose file that builds PAC's image for NVIDIA's GPUs: sigpipe's CUDA images, copied.

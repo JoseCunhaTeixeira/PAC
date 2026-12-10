@@ -9,7 +9,7 @@ import { useZoom, valueRange, visibleCells, visibleColumns, type ZoomLink } from
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaSectionWindow as SectionWindow } from "../schema";
-import { POSITION_MARGIN_M } from "../kit/numbers";
+import { POSITION_MARGIN_M, xmidText } from "../kit/numbers";
 
 const BASE_W = 820; // the drawing's width until its card is measured
 
@@ -182,7 +182,7 @@ export function VelocitySectionCanvas({
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positionsM[positionIndex].toFixed(2)} m`,
+        title: xmidText(positionsM[positionIndex]),
         values: `${elevationsM[elevationIndex].toFixed(2)} m; ${value === null ? "—" : withUnit(colorLabel, formatValue(value))}`,
         notes: said ? [said] : [],
       },

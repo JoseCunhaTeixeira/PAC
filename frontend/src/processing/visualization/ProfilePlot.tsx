@@ -17,7 +17,7 @@ import { TipLines } from "../../kit/HoverTooltip";
 import type { Tip } from "../../kit/tips";
 import { lineExtent } from "../../plots/line";
 import { vizPalette } from "../../plots/palette";
-import { num, POSITION_MARGIN_M } from "../../kit/numbers";
+import { num, POSITION_MARGIN_M, xmidText } from "../../kit/numbers";
 import type {
   SchemaCell as Cell,
   SchemaRunCard as RunCard,
@@ -179,7 +179,7 @@ export function ProfilePlot({
     const window = card.windows[hit.index];
     if (mode === "records") {
       return {
-        title: `xmid ${num(window.xmid_m, 4)} m`,
+        title: xmidText(window.xmid_m),
         notes: [
           stacked.has(window.key) ? "stacks the selected record" : "does not stack it",
           ...(onWindow ? ["click to open its dispersion"] : []),
@@ -187,7 +187,7 @@ export function ProfilePlot({
       };
     }
     const cell = windowCells.find((one) => one.key === window.key);
-    if (!cell) return { title: `xmid ${num(window.xmid_m, 4)} m` };
+    if (!cell) return { title: xmidText(window.xmid_m) };
     return cellTip(cell.hover);
   }, [hit, shots, mode, recordCells, shotUse, selectedWindow, card, stacked, windowCells, onShot, onWindow]);
 

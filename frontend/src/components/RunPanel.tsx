@@ -3,7 +3,7 @@ import { API, fetchJson, sent, messageOf } from "../api";
 import { AlertCircleIcon, CheckIcon, CpuIcon, PlayIcon, StopIcon } from "../kit/icons";
 import { followJob, jobUrl, live, runningJob, storedJobKey } from "./jobs";
 import { Card, Failed, NumberInput } from "../kit/kit";
-import { boundsOf, tipOf, useWrongCount } from "../kit/numbers";
+import { boundsOf, plural, tipOf, useWrongCount } from "../kit/numbers";
 import { readStored, writeStored } from "../kit/stored";
 import { useJson } from "../kit/useJson";
 import type {
@@ -28,19 +28,32 @@ function formatDuration(durationS: number): string {
   return `${hours} h ${minutes} min`;
 }
 
+/** Each kind of job in words: its button's (`label`), while it runs (`running`), what it counts
+ * (`items`, one `item`) and what is done of them (`done`). */
+const JOB_WORDS: Record<JobKind, { label: string; running: string; items: string; item: string; done: string }> = {
+  processing: { label: "Compute", running: "Computing", items: "windows", item: "window", done: "computed" },
+  inversion: { label: "Invert", running: "Inverting", items: "windows", item: "window", done: "inverted" },
+  petro_inversion: { label: "Invert", running: "Inverting", items: "windows", item: "window", done: "inverted" },
+  measuring: { label: "Measure", running: "Measuring", items: "windows", item: "window", done: "measured" },
+  modeling: { label: "Make the line", running: "Making", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
+  wavefield: { label: "Watch", running: "Watching", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
+};
+
+/** A page's job: its kind, a computing page's of its processing mode (its jobs alone are its
+ * own). */
+type PageJob = { kind: "processing"; mode: ProcessingMode } | { kind: Exclude<JobKind, "processing">; mode?: undefined };
+
 /** The page's main action, in a bar that stays at the bottom of the screen: what will run
  * (`summary`), the button, the job's progress and its Stop, its result, and what to do next
- * (`after`). A page left while its job ran finds it again when it comes back, and is told
- * (`onFound`): a page with nothing chosen yet (no profile, no drawing) shows its bar too, so that
- * the job of its kind running is found and the page shows what it runs on. */
+ * (`after`), each in its kind's words (JOB_WORDS). A page left while its job ran finds it again
+ * when it comes back, and is told (`onFound`): a page with nothing chosen yet (no profile, no
+ * drawing) shows its bar too, so that the job of its kind running is found and the page shows
+ * what it runs on. */
 export function RunPanel({
   config,
   kind,
   mode,
-  target: givenTarget,
-  itemLabel = "windows",
-  itemLabelSingular = "window",
-  label = "Compute",
+  target,
   summary,
   missing = [],
   onFound,
@@ -50,19 +63,14 @@ export function RunPanel({
   onDone,
   onRunning,
   after,
-}: {
+}: PageJob & {
   /** The job's request, started at its kind's route (POST /jobs/{kind}); null while the page has
    * nothing chosen. */
   config: unknown;
-  kind: JobKind;
-  /** A computing page's processing mode: its jobs alone are its own. */
-  mode?: ProcessingMode;
-  /** What the job runs on, where its request does not say it (a shot's waves: its line and
-   * record); else the request's profile, run folder or drawing. */
-  target?: string;
-  itemLabel?: string;
-  itemLabelSingular?: string;
-  label?: string;
+  /** What the job runs on, as the server names it (`job.target`): a computing page's profile, an
+   * inversion page's run folder, a drawing, a shot's waves' line and record; null while the page
+   * has nothing chosen. */
+  target: string | null;
   summary?: ReactNode;
   /** What the run still needs: the button waits for it. */
   missing?: string[];
@@ -94,9 +102,7 @@ export function RunPanel({
     onDoneRef.current = onDone;
     onFoundRef.current = onFound;
   }, [onDone, onFound]);
-  const request = config as { profile?: unknown; folder?: unknown; name?: unknown } | null;
-  // What the page runs on: a computing page's profile, an inversion page's run, a drawing (by name).
-  const target = givenTarget ?? request?.profile ?? request?.folder ?? request?.name;
+  const { label, running: runningWord, items, item, done } = JOB_WORDS[kind];
   // The last job this page started, kept for this tab: found again with its result.
   const jobKey = storedJobKey(kind, mode);
   // The job followed, by its id: followed while it has not ended.
@@ -205,7 +211,7 @@ export function RunPanel({
                 <b>
                   {job.completed} / {job.total}
                 </b>{" "}
-                {itemLabel}
+                {items}
               </span>
             </>
           ) : (
@@ -226,7 +232,7 @@ export function RunPanel({
                       <b>
                         {job.total - failed}/{job.total}
                       </b>{" "}
-                      {itemLabel} computed{job.elapsed_s != null && ` in ${formatDuration(job.elapsed_s)}`}
+                      {items} {done}{job.elapsed_s != null && ` in ${formatDuration(job.elapsed_s)}`}
                       {failed > 0 && `, ${failed} failed`}
                     </span>
                   ) : job.state === "stopped" ? (
@@ -234,7 +240,7 @@ export function RunPanel({
                       <StopIcon size={13} />
                       {kept ? (
                         <>
-                          Stopped: <b>{job.completed}/{job.total}</b> {itemLabel} kept
+                          Stopped: <b>{job.completed}/{job.total}</b> {items} kept
                         </>
                       ) : (
                         `Stopped: ${whole?.stopped ?? "nothing kept"}`
@@ -267,7 +273,7 @@ export function RunPanel({
               data-tip="Go to the first"
             >
               <AlertCircleIcon size={14} />
-              {wrong} {wrong === 1 ? "value" : "values"} to fix
+              {plural(wrong, "value")} to fix
             </button>
           )}
           {running && (
@@ -296,7 +302,7 @@ export function RunPanel({
               </>
             ) : running ? (
               <>
-                <span className="spinner" /> Computing…
+                <span className="spinner" /> {runningWord}…
               </>
             ) : (
               <>
@@ -316,7 +322,7 @@ export function RunPanel({
       {failed > 0 && job && (
         <Card className="run-errors">
           <strong>
-            {failed} {failed > 1 ? itemLabel : itemLabelSingular} failed
+            {failed} {failed > 1 ? items : item} failed
           </strong>
           {job.errors.map((e, i) => (
             <details key={i} className="fold">

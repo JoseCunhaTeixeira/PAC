@@ -6,6 +6,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
+from sigpipe.applications.line.picking import CURVES_FILE, load_curves
+from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
 
 from pac.bookkeeping.origin import (
     AUTO_FILE,
@@ -19,8 +21,6 @@ from pac.bookkeeping.origin import (
     mark_edited,
     pick_origin,
 )
-from sigpipe.applications.line.picking import CURVES_FILE, load_curves
-from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
 
 
 def _curve(mode: int) -> DispersionCurve:

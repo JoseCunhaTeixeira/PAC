@@ -33,7 +33,6 @@ function sidesOf({ min, max, gt, lt }: Bounds) {
   return { low, high };
 }
 
-/** A field's value as sent: a field left empty (NaN, or null) is none. */
 // Two positions this near (m) are one place: a float's rounding, far under any receiver spacing.
 export const POSITION_MARGIN_M = 1e-6;
 
@@ -46,6 +45,27 @@ export const TIME_MARGIN_S = 1e-9;
 /** Whether `oneS` and `otherS` (s) are one time, within TIME_MARGIN_S. */
 export const sameTime = (oneS: number, otherS: number): boolean => Math.abs(oneS - otherS) <= TIME_MARGIN_S;
 
+/** A window's place as every page says it: "xmid 103.25 m", to the millimetre (windows half a
+ * receiver spacing apart, float sums rounded), without trailing zeros, its thousands as SI writes
+ * them (the backend's xmid_text). */
+export const xmidText = (xmidM: number) => `xmid ${thousands(String(+xmidM.toFixed(3)))} m`;
+
+/** "1 window", "3 windows": `word` for one, `many` (`word` and an s) for any other count, the
+ * count's thousands as SI writes them (the backend's plural). */
+export const plural = (count: number, word: string, many = `${word}s`) =>
+  `${thousands(String(count))} ${count === 1 ? word : many}`;
+
+/** `value`'s nearest whole number, a half to the even one, as numpy rounds: as sigpipe classes a
+ * soil's N for its colour (coordination_number_classes). The half is numpy's own, exact. */
+export function roundHalfToEven(value: number): number {
+  const below = Math.floor(value);
+  const fraction = value - below;
+  if (fraction < 0.5) return below;
+  if (fraction > 0.5) return below + 1;
+  return below % 2 === 0 ? below : below + 1;
+}
+
+/** A field's value as sent: a field left empty (NaN, or null) is none. */
 export const bound = (value: number | null | undefined) =>
   value !== null && value !== undefined && Number.isFinite(value) ? value : null;
 
@@ -117,9 +137,10 @@ export function num(value: number | null | undefined, digits = 3): string {
   return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
 }
 
-/** A fraction in percents. */
-export function pct(value: number | null | undefined, digits = 0): string {
-  return value == null ? "—" : `${(100 * value).toFixed(digits)} %`;
+/** A fraction in percents, to `digits` significant digits as `num` writes every number (0.234 is
+ * "23.4 %", 0.0004 "0.04 %"): the one way a fraction is written. */
+export function pct(value: number | null | undefined, digits = 3): string {
+  return value == null || !Number.isFinite(value) ? "—" : `${num(100 * value, digits)} %`;
 }
 
 /** A range with its unit. */

@@ -141,9 +141,10 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   expect(file.suggestedFilename()).toBe("shot1.msh");
   await page.screenshot({ path: test.info().outputPath("meshes.png"), fullPage: true });
 
-  // Its records, as a profile's.
+  // Its shots, as a profile's records, named as the Waves tab names them.
   await view(page, "Shots").click();
-  await expect(page.getByRole("combobox", { name: "Record" })).toHaveValue("1.mseed");
+  await expect(page.getByRole("combobox", { name: "Shot" })).toHaveValue("1.mseed");
+  await expect(page.getByText("Shots", { exact: true }).last()).toBeVisible();
   await expect(page.locator(".card canvas").first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("shots.png"), fullPage: true });
 

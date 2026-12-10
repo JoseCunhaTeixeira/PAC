@@ -6,7 +6,6 @@ import {
 } from "../plots/DispersionImageCanvas";
 import { PICK_TOOLS } from "../kit/dragTools";
 import {
-  ArrowLeftIcon,
   ArrowRightIcon,
   CheckIcon,
   CrosshairIcon,
@@ -17,7 +16,7 @@ import {
   StrataIcon,
   TrashIcon,
 } from "../kit/icons";
-import { Badge, BoxTools, Callout, Card, Empty, Failed, Loading, Page, PlotBox, Segmented } from "../kit/kit";
+import { Badge, BoxTools, Callout, Card, Empty, Failed, Loading, Page, PlotBox, Segmented, StepArrows } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import type { DragTool } from "../kit/plotBox";
 import { RunSelect } from "./RunSelect";
@@ -44,6 +43,7 @@ import { useStoredState } from "../kit/stored";
 import { railItems, useReceivers, useRun, useStageStates, xmidKey } from "./railStates";
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as WindowPicks } from "../schema";
+import { plural, xmidText } from "../kit/numbers";
 
 // The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
 // its measures against their limits, or by hand).
@@ -160,7 +160,7 @@ export default function DispersionPickingPage() {
     setPickCount((previousCount) => previousCount + 1);
   }
 
-  // The window's modes picked automatically, as the assistant picks them: the run's windows
+  // The window's modes picked automatically, as the agent picks them: the run's windows
   // labelled together, its mode 0 replaced, its other modes picked by hand kept.
   function handleAutoPick() {
     if (!current) return;
@@ -238,6 +238,11 @@ export default function DispersionPickingPage() {
     { title: "Curve", items: railItems(CURVE_TONES, curveTones, words("Curve")) },
   ];
   const index = xmidM === null ? -1 : xmidIndex(xmidsM, xmidM);
+  // The window `offset` away from the one shown, for the step arrows: its index, and its place.
+  const stepTo = (offset: number) => {
+    const at = index + offset;
+    return index >= 0 && at >= 0 && at < xmidsM.length ? { key: String(at), name: xmidText(xmidsM[at]) } : null;
+  };
 
   return (
     <Page
@@ -294,7 +299,7 @@ export default function DispersionPickingPage() {
               <PlotBox tool={dragMode} onTool={setDragMode}>
               <Card
                 icon={<ImageIcon size={17} />}
-                title={`xmid ${shown.xmidM.toFixed(2)} m`}
+                title={xmidText(shown.xmidM)}
                 hint={
                   dragMode === "lasso"
                     ? "Lasso a mode: the picker follows its ridge."
@@ -305,24 +310,7 @@ export default function DispersionPickingPage() {
                 aside={
                   <>
                     <BoxTools options={PICK_TOOLS} />
-                    <button
-                      type="button"
-                      className="secondary icon"
-                      data-tip="Previous window (←)"
-                      disabled={index <= 0}
-                      onClick={() => chooseWindow(xmidsM[index - 1])}
-                    >
-                      <ArrowLeftIcon size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary icon"
-                      data-tip="Next window (→)"
-                      disabled={index < 0 || index >= xmidsM.length - 1}
-                      onClick={() => chooseWindow(xmidsM[index + 1])}
-                    >
-                      <ArrowRightIcon size={16} />
-                    </button>
+                    <StepArrows before={stepTo(-1)} after={stepTo(1)} onSelect={(key) => chooseWindow(xmidsM[Number(key)])} />
                   </>
                 }
               >
@@ -399,8 +387,8 @@ export default function DispersionPickingPage() {
                 </div>
                 {/* Under the button that failed: nothing above it moves. */}
                 {failedHere && (
-                  <Callout tone="warn" title="Automatic picking failed for this position.">
-                    Please review the dispersion image and pick the dispersion curve manually.
+                  <Callout tone="warn" title="Auto-pick found no mode in this window">
+                    Lasso the mode on the image to pick its curve by hand.
                   </Callout>
                 )}
               </Card>
@@ -416,7 +404,7 @@ export default function DispersionPickingPage() {
                         <span className="curve-dot" />
                         <strong>{modeName(curve.wave_type, curve.mode)}</strong>
                         <span className="faint">
-                          {curve.frequencies_hz.length} point{curve.frequencies_hz.length === 1 ? "" : "s"}
+                          {plural(curve.frequencies_hz.length, "point")}
                         </span>
                         <span className="curve-made">
                           <span className={`viz-origin ${shown.picks.picked_by[curve.mode] === "hand" ? "you" : "default"}`}>

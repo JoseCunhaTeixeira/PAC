@@ -40,8 +40,8 @@ const APPS: Way[] = [
 // The workflow, Processing's; its first and third steps come in several kinds, listed under it.
 const STEPS: Way[] = [
   { to: "/active", icon: <ActiveIcon />, title: "Compute", text: "Records to dispersion images" },
-  { to: "/dispersion_picking", icon: <CrosshairIcon />, title: "Pick", text: "Dispersion images to curves" },
-  { to: "/seismic_inversion", icon: <DepthIcon />, title: "Invert", text: "Curves to ground models" },
+  { to: "/dispersion-picking", icon: <CrosshairIcon />, title: "Pick", text: "Dispersion images to curves" },
+  { to: "/seismic-inversion", icon: <DepthIcon />, title: "Invert", text: "Curves to ground models" },
   { to: "/visualization", icon: <EyeIcon />, title: "Review", text: "Every window, check and model" },
 ];
 
@@ -52,8 +52,8 @@ const COMPUTE: Way[] = [
 ];
 
 const INVERT: Way[] = [
-  { to: "/seismic_inversion", icon: <DepthIcon size={20} />, title: "Seismic", text: "Vs profiles by MCMC" },
-  { to: "/petro_inversion", icon: <OutcropIcon size={20} />, title: "Petrophysical", text: "Soil types and coordination numbers" },
+  { to: "/seismic-inversion", icon: <DepthIcon size={20} />, title: "Seismic", text: "Vs profiles by MCMC" },
+  { to: "/petro-inversion", icon: <OutcropIcon size={20} />, title: "Petrophysical", text: "Soil types and coordination numbers" },
 ];
 
 const TOOLS = [
@@ -102,7 +102,7 @@ export default function HomePage() {
             <Link to="/visualization" className="button hero-secondary">
               <EyeIcon size={16} /> Explore results
             </Link>
-            <Link to="/assistant" className="button hero-secondary">
+            <Link to="/agent" className="button hero-secondary">
               <SparklesIcon size={16} /> Ask the AI agent
             </Link>
           </div>

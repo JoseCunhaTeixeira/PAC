@@ -1,3 +1,5 @@
+"""PAC's log lines: the time, the process, the logger, the level and the message."""
+
 import logging
 
 

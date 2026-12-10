@@ -7,11 +7,6 @@ from collections.abc import Callable
 
 from fastapi import APIRouter
 from pydantic import NonNegativeInt
-
-from pac.api.answers import answered
-from pac.io import dispersion_images as io
-from pac.io.folders import window_positions_m
-from pac.models.picking import LassoPickRequest, ModeCount, PositionPicks, WindowPicks
 from sigpipe.algorithms.dispersion.resolution import (
     longest_reached_wavelength,
     min_resolvable_wavelength,
@@ -19,6 +14,11 @@ from sigpipe.algorithms.dispersion.resolution import (
 from sigpipe.objects.dispersion.dispersion import DispersionImage
 from sigpipe.objects.dispersion.picking import Box
 from sigpipe.objects.dispersion.sections import PseudoSection
+
+from pac.api.answers import answered
+from pac.io import dispersion_images as io
+from pac.io.folders import window_positions_m
+from pac.models.picking import LassoPickRequest, ModeCount, PositionPicks, WindowPicks
 
 router = APIRouter(tags=["dispersion"])
 

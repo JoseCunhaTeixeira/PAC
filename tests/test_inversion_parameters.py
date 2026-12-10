@@ -3,10 +3,10 @@
 from typing import Any
 
 from fastapi.testclient import TestClient
+from sigpipe.objects.inversion.inversion import FixedLayers, Sampling
 
 from pac.api.main import app
 from pac.models.inversion import InversionRunConfig
-from sigpipe.objects.inversion.inversion import FixedLayers, Sampling
 
 client = TestClient(app)
 

@@ -9,6 +9,11 @@ import math
 from functools import lru_cache
 from pathlib import Path
 
+from sigpipe.applications.line.folder import WINDOW_FILE, window_folders
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.objects.acquisition.window import Window
+from sigpipe.objects.coordinate import POSITION_MARGIN_M
+
 from pac.io.paths import window_path
 from pac.io.quality.files import (
     line_geometry,
@@ -19,10 +24,6 @@ from pac.io.quality.files import (
 )
 from pac.io.quality.view import number, plural, span
 from pac.models.visualization import LineGeometry, Sentence, Shot, WindowSources
-from sigpipe.applications.line.folder import WINDOW_FILE, window_folders
-from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.objects.acquisition.window import Window
-from sigpipe.objects.coordinate import POSITION_MARGIN_M
 
 
 def window_sources(folder: str, xmid_m: float) -> WindowSources:

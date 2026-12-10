@@ -214,6 +214,13 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   const legend = page.getByLabel("Regions, the top one first");
   await expect(legend.getByRole("listitem")).toHaveCount(1);
 
+  // A tool's tip opens beside the tool rail, off the drawing.
+  const layerTool = page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Layer" });
+  await layerTool.hover();
+  const tipBox = await page.getByRole("tooltip").boundingBox();
+  const toolBox = await layerTool.boundingBox();
+  expect(tipBox && toolBox && tipBox.x >= toolBox.x + toolBox.width).toBe(true);
+
   // A smooth layer across, its base dipping, ended with Enter.
   await tool(page, "Layer");
   await click(page, 0.02, 0.3);
@@ -303,7 +310,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   // the made line's records.
   await page.getByRole("button", { name: "Make the line" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await expect(page.getByText(/2\/2 SPECFEM2D runs computed/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/2\/2 SPECFEM2D runs made/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("link", { name: "Open in Visualization" })).toHaveAttribute(
     "href",
     "/modeling/visualization?line=e2e",
@@ -331,7 +338,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await records.getByRole("button", { name: "Global", exact: true }).click();
   await expect.poll(drawn).not.toBe(shown);
   shown = await drawn();
-  const record = records.getByRole("combobox", { name: "Record", exact: true });
+  const record = records.getByRole("combobox", { name: "Shot", exact: true });
   await expect(record).toHaveValue("1.mseed");
   await records.getByRole("button", { name: "Next", exact: true }).click();
   await expect(record).toHaveValue("2.mseed");
@@ -554,6 +561,34 @@ test("a region's material: elastic, or a soil that needs the water table", async
   await vp.press("Enter");
   await expect(refusal).toHaveCount(0);
   await expect(page.locator(".problems")).toHaveCount(0);
+});
+
+test("a drawing left with changes not saved: asked on the page, kept or left", async ({ page }) => {
+  await beginDrawing(page, "unsaved");
+  const legend = page.getByLabel("Regions, the top one first");
+  // A region's order changed by icons, as every button.
+  await expect(legend.getByRole("button", { name: "Move ground up" }).locator("svg")).toBeVisible();
+  await expect(legend.getByRole("button", { name: "Move ground down" }).locator("svg")).toBeVisible();
+
+  await legend.getByRole("button", { name: /^ground/ }).click();
+  const vs = page.getByRole("spinbutton", { name: "Vs", exact: true });
+  await vs.fill("450");
+  await vs.press("Enter");
+  const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
+  const asked = page.locator(".callout", { hasText: "unsaved has changes not saved" });
+  // Kept: the drawing and its change stay.
+  await drawing.selectOption("");
+  await expect(asked).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("unsaved.png") });
+  await asked.getByRole("button", { name: "Keep editing" }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(drawing).toHaveValue("unsaved");
+  await expect(vs).toHaveValue("450");
+  // Left: the drawing asked for opens.
+  await drawing.selectOption("");
+  await asked.getByRole("button", { name: "Leave without saving" }).click();
+  await expect(drawing).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
 });
 
 test("a surface drawn empties the cells above it and lifts the receivers and the shots onto it", async ({ page }) => {
@@ -1024,5 +1059,5 @@ test("a line being made, found by a tab opened afresh with no drawing chosen: it
   await tab.goto("/modeling");
   await expect(tab.getByRole("combobox", { name: "Drawing", exact: true })).toHaveValue("found");
   await expect(tab.locator(".run-bar")).toContainText("1 / 2 SPECFEM2D runs");
-  await expect(tab.getByRole("button", { name: "Computing…" })).toBeDisabled();
+  await expect(tab.getByRole("button", { name: "Making…" })).toBeDisabled();
 });

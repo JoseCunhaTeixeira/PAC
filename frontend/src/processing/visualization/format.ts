@@ -1,4 +1,4 @@
-import { num, pct, POSITION_MARGIN_M } from "../../kit/numbers";
+import { num, pct, plural, POSITION_MARGIN_M } from "../../kit/numbers";
 import type {
   SchemaMeasure as Measure,
   SchemaProfileRuns as ProfileRuns,
@@ -127,7 +127,7 @@ const METRICS: Record<string, [string, string]> = {
     "Samples at a bound",
     "The share of a parameter's samples at the edge of its allowed range, the most over the parameters",
   ],
-  depth_informed_m: ["Depth informed", ""],
+  informed_depth_m: ["Depth informed", ""],
   contrast: [
     "Least contrast between layers",
     "The smallest Vs difference between adjacent layers of the layered median, over their mean",
@@ -144,7 +144,7 @@ const METRICS: Record<string, [string, string]> = {
   ],
 };
 // The inversion's models, as the figures name them.
-/** What the depth informed is, as its hovers say it (sigpipe's useful_depth). */
+/** What the depth informed is, as its hovers say it (sigpipe's informed_depth_m). */
 export const DEPTH_INFORMED_TIP =
   "From the surface down to where the models' Vs uncertainty goes over 25 %\n" +
   "The jumps at the layers' interfaces aside\n" +
@@ -202,7 +202,7 @@ export function metricLabel(name: string): string {
 
 /** What a measure is, on its name's hover, a line a fact: its name is said beside it. */
 export function metricTip(name: string): string {
-  if (name === "depth_informed_m") return DEPTH_INFORMED_TIP;
+  if (name === "informed_depth_m") return DEPTH_INFORMED_TIP;
   return metricWords(name)[1];
 }
 
@@ -217,9 +217,9 @@ export function measured(metric: Measure): boolean {
 export function metricValue(metric: Measure, value: number | null = metric.value): string {
   if (value == null) return metric.kind === "whole_model" ? "the whole model" : "not measured";
   if (metric.kind === "boolean") return value ? "yes" : "no";
-  // A fraction in whole percents; a small one to two significant digits, never 0 when some are
-  // (the fk selection's 1 segment of 2736: 0.04 %).
-  if (metric.kind === "fraction") return value > 0 && value < 0.1 ? `${num(100 * value, 2)} %` : pct(value);
+  // A fraction to two significant digits: whole percents from 10 %, a small one never 0 when some
+  // are (the fk selection's 1 segment of 2736: 0.04 %).
+  if (metric.kind === "fraction") return pct(value, 2);
   if (metric.unit === "s") return `${num(value * 1_000)} ms`;
   return metric.unit ? `${num(value)} ${metric.unit}` : num(value);
 }
@@ -310,7 +310,7 @@ export function runState(beingComputed: boolean, ended: RunEnd | null | undefine
 export function runLabel(run: RunEntry): string {
   if (run.being_computed && run.started_at === null) return `${run.folder} · being computed`;
   if (run.to_convert || run.started_at === null) return `${run.folder} · from an earlier PAC, to convert`;
-  const windows = `${run.window_count} ${run.window_count === 1 ? "window" : "windows"} of ${run.window_receiver_count} receivers${run.being_computed ? " so far" : ""}`;
+  const windows = `${plural(run.window_count, "window")} of ${run.window_receiver_count} receivers${run.being_computed ? " so far" : ""}`;
   const state = runState(run.being_computed, run.ended);
   return `${runDate(run.started_at)} · ${windows}${state ? ` · ${state}` : ""}`;
 }

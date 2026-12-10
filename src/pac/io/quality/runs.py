@@ -9,6 +9,20 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+from sigpipe.applications.line.folder import LineProduct, being_computed, held_windows
+from sigpipe.applications.line.inversion import (
+    InversionComparisons,
+    InversionSection,
+    is_inverted,
+)
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.measuring import unmeasured
+from sigpipe.applications.line.petro import MODEL_FILE, PetroComparison, PetroSections
+from sigpipe.applications.line.picking import CURVES_FILE, PseudoSections, load_curves
+from sigpipe.applications.line.products import unsaved
+from sigpipe.objects.dispersion.dispersion import WaveType, mode_name
+from sigpipe.pipelines.step import Step
+
 from pac.bookkeeping.locks import RunBeingComputed
 from pac.bookkeeping.origin import PICKED, Origin, pick_origin
 from pac.io.folders import older_folders, run_folders
@@ -33,19 +47,6 @@ from pac.models.visualization import (
     StageCount,
 )
 from pac.presets import preset
-from sigpipe.applications.line.folder import LineProduct, being_computed, window_folders
-from sigpipe.applications.line.inversion import (
-    InversionComparisons,
-    InversionSection,
-    is_inverted,
-)
-from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.applications.line.measuring import unmeasured
-from sigpipe.applications.line.petro import MODEL_FILE, PetroComparison, PetroSections
-from sigpipe.applications.line.picking import CURVES_FILE, PseudoSections, load_curves
-from sigpipe.applications.line.products import unsaved
-from sigpipe.objects.dispersion.dispersion import WaveType, mode_name
-from sigpipe.pipelines.step import Step
 
 DEFAULT = "the preset's default"
 USER = "set by the user"
@@ -56,8 +57,8 @@ REACH_MARGIN_M = 0.001
 # A run's setting and its preset's this close, a fraction of the larger, are one (as PACo's
 # CHOSEN_MARGIN_FRACTION): far over a float's rounding (1e-16), far under any change a user means.
 SETTING_MARGIN_FRACTION = 1e-9
-# The workflow's package, as a run it made records it among its versions (PACo's PACKAGES).
-WORKFLOW_PACKAGE = "paco"
+# The workflow's distribution, as a run it made records it among its versions (PACo's PACKAGES).
+WORKFLOW_PACKAGE = "PACo"
 ALL_RECORDS = "every record, none left out"
 
 
@@ -401,7 +402,7 @@ def _to_convert(folder: str, run_id: str | None) -> RunEntry:
         run_id=run_id,
         started_at=None,
         mode=None,
-        window_count=len(window_folders(path)),
+        window_count=len(held_windows(path)),
         to_convert=True,
     )
 

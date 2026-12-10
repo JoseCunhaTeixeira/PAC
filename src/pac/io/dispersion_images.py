@@ -1,23 +1,13 @@
+"""A run's dispersion images and picks for the Dispersion picking page: a window's image, its
+curves picked with the lasso, a box or automatically (as PACo picks) and deleted, who picked
+each mode, the modes along the run and their pseudo-sections; each change recorded."""
+
 import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
-
-from pac.bookkeeping.changes import record_pick
-from pac.bookkeeping.history import curve_changed, line_changed
-from pac.bookkeeping.locks import writing
-from pac.bookkeeping.origin import (
-    Origin,
-    curve_origin,
-    hand_modes,
-    mark_auto,
-    mark_edited,
-    pick_origin,
-)
-from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import line_product, run_windows
 from sigpipe.algorithms.dispersion.picking.box import pick_box as box
 from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
 from sigpipe.algorithms.dispersion.picking.line import labels_said, mode_curves
@@ -39,6 +29,21 @@ from sigpipe.applications.line.picking import (
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage, WaveType
 from sigpipe.objects.dispersion.picking import Box, LineRules, Picking
 from sigpipe.objects.dispersion.sections import PseudoSection
+
+from pac.bookkeeping.changes import record_pick
+from pac.bookkeeping.history import Method, curve_changed, line_changed
+from pac.bookkeeping.locks import writing
+from pac.bookkeeping.origin import (
+    Origin,
+    curve_origin,
+    hand_modes,
+    mark_auto,
+    mark_edited,
+    pick_origin,
+)
+from pac.io.paths import FileUnreadable, run_path, window_path
+from pac.io.quality.files import line_product, run_windows
+from pac.io.quality.view import xmid_text
 
 
 def load_dispersion_image(folder: str, xmid_m: float) -> DispersionImage:
@@ -120,7 +125,7 @@ def _edited(
     window: Path,
     wave_type: WaveType,
     mode: int,
-    how: str,
+    how: Method,
     inputs: Mapping[str, Any],
     curve: DispersionCurve | None,
     aside: str | None,
@@ -186,7 +191,7 @@ def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
     marked picked automatically, and what each replaced curve led to forgotten (as a hand edit
     does). The curves saved; raises NoCurveFound when the labels give the window no curve: its
     curves stay as they are."""
-    image = load_dispersion_image(folder, xmid_m)  # the window's image, readable
+    image = load_dispersion_image(folder, xmid_m)
     window = window_path(folder, xmid_m)
     run_folder = window.parent
     folders = [
@@ -199,9 +204,9 @@ def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
     # The window's own mode 0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
     labels = label_run(folders, LineRules(), anchors)
-    curves = mode_curves(load_image(window), labels[window.name], Picking().wavelength_step_m)
+    curves = mode_curves(image, labels[window.name], Picking().wavelength_step_m)
     if not curves:
-        raise NoCurveFound(f"The automatic picking found no mode at xmid {xmid_m:g} m.")
+        raise NoCurveFound(f"The automatic picking found no mode at {xmid_text(xmid_m)}.")
     if any(curve.mode == 0 for curve in curves):
         hand.discard(0)
     with writing(run_folder):

@@ -3,7 +3,7 @@
 // surface and its water table (where a region is a soil), its quality factor.
 
 import { useState } from "react";
-import { CrossIcon, StrataIcon } from "../../kit/icons";
+import { ArrowDownIcon, ArrowUpIcon, CrossIcon, StrataIcon } from "../../kit/icons";
 import {
   Failed,
   Card,
@@ -82,8 +82,8 @@ interface Props {
 export function GroundPanel({ drawing, preview, selection, refusals, soils, onSelect, onEdit, onTool }: Props) {
   const regions = drawing.drawing.regions;
   const [lowMPerS, highMPerS] = [
-    preview?.grid.min_shear_velocity_m_per_s ?? null,
-    preview?.grid.max_shear_velocity_m_per_s ?? null,
+    preview?.shear_velocity_picture.min_shear_velocity_m_per_s ?? null,
+    preview?.shear_velocity_picture.max_shear_velocity_m_per_s ?? null,
   ];
   const chosen = selection?.kind === "region" ? selection.index : -1;
   return (
@@ -121,7 +121,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                     disabled={i === 0}
                     onClick={() => move(i, i - 1)}
                   >
-                    ↑
+                    <ArrowUpIcon size={14} />
                   </button>
                   <button
                     type="button"
@@ -130,7 +130,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                     disabled={i === regions.length - 1}
                     onClick={() => move(i, i + 1)}
                   >
-                    ↓
+                    <ArrowDownIcon size={14} />
                   </button>
                 </span>
               </li>

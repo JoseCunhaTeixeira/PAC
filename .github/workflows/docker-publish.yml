@@ -16,7 +16,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -31,7 +31,7 @@ jobs:
             type=sha,prefix=sha-,format=short
       # The Silex model sigpipe bundles, its one home silex's models/: silex read with
       # SILEX_READ_TOKEN, as CI reads it, given to the build as its named context silex.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: JoseCunhaTeixeira/silex
           token: ${{ secrets.SILEX_READ_TOKEN }}
@@ -56,7 +56,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}

@@ -10,11 +10,8 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
-
-from pac.models.processing import RecordKind
-from pac.models.request import Request
 from sigpipe.applications.line.manifest import RunEnd
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.dispersion.dispersion import VelocityType, WaveType
 from sigpipe.objects.inversion.inversion import AnyPrior, ModelName, Sampling
@@ -29,6 +26,9 @@ from sigpipe.objects.measures.report import (
     SignalReport,
 )
 from sigpipe.objects.model import Float64Array, Model
+
+from pac.models.processing import RecordKind
+from pac.models.request import Request
 
 # A unit's state, read from its measures against their limits (sigpipe's): within them (pass),
 # beyond one (note), failed or left out (fail), without a result (none).

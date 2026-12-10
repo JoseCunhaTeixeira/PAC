@@ -7,13 +7,14 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from sigpipe.applications.line.folder import ERROR_LOG_FILE
+from sigpipe.applications.line.manifest import WindowOutcome
+from sigpipe.applications.line.runner import run_line
+
 from pac.io.paths import PACKAGES, PROCESSING_DIR
 from pac.io.profiles import load_profile
 from pac.models.jobs import WindowError
 from pac.models.processing import ProcessingRequest
-from sigpipe.applications.line.folder import ERROR_LOG_FILE
-from sigpipe.applications.line.manifest import WindowOutcome
-from sigpipe.applications.line.runner import run_line
 
 logger = logging.getLogger(__name__)
 

@@ -27,21 +27,6 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 from httpx2 import Response
-
-from pac.api import jobs
-from pac.api.main import app
-from pac.io.drawings import (
-    DRAWING_FILE,
-    RECORDS_FOLDER,
-    SHOT_MESH_FOLDER,
-    VIEW_FILE,
-    WAVEFIELDS_FOLDER,
-    view_file,
-)
-from pac.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
-from pac.presets import new_line
-from pac.runners import modeling
-from pac.views import GATHER_SAMPLES, VIEW_FRAME_COUNT, drawn_grid_picture, ground_pictures
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots, wavefields
 from sigpipe.algorithms.forward.waveform.fullwave.checks import mesh_checks, shot_mesh
 from sigpipe.algorithms.grounds.drawing import axes, background_cells, cells_grid, painted
@@ -82,6 +67,21 @@ from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
 from sigpipe.objects.grounds.velocity_model import Elastic
 from sigpipe.objects.model import save_yaml
 from sigpipe.running.tasks import check
+
+from pac.api import jobs
+from pac.api.main import app
+from pac.io.drawings import (
+    DRAWING_FILE,
+    RECORDS_FOLDER,
+    SHOT_MESH_FOLDER,
+    VIEW_FILE,
+    WAVEFIELDS_FOLDER,
+    view_file,
+)
+from pac.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
+from pac.presets import new_line
+from pac.runners import modeling
+from pac.views import GATHER_SAMPLES, VIEW_FRAME_COUNT, drawn_grid_picture, ground_pictures
 
 from .modeling import TESTED, WAVELET_TEXT, fake_programs, layered
 from .synthetic import processing
@@ -326,7 +326,7 @@ def test_preview_samples_the_curves_and_gives_the_picture_of_the_grid(
     assert preview["receiver_positions_m"] == [float(i) for i in range(12)]
     assert preview["shot_positions_m"] == list(shot_positions_m(LINE)) and preview["empty"] is None
     cells = painted(drawn, background_cells(drawn, modeling_folder / "a"))
-    grid = preview["grid"]
+    grid = preview["shear_velocity_picture"]
     assert grid == drawn_grid_picture(drawn, cells).model_dump(mode="json")
     positions_m, elevations_m = axes(drawn)
     across_m, down_m = drawn.cell_m
@@ -347,7 +347,7 @@ def test_preview_samples_the_curves_and_gives_the_picture_of_the_grid(
     drawing["drawing"]["regions"] = [CAVITY]
     preview = client.post("/modeling/drawings/a/preview", json=drawing).json()
     assert preview["empty"].endswith("a layer down to the section's bottom fills them")
-    grid = preview["grid"]
+    grid = preview["shear_velocity_picture"]
     assert (grid["min_shear_velocity_m_per_s"], grid["max_shear_velocity_m_per_s"]) == (100, 100)
 
 

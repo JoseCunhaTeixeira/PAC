@@ -5,10 +5,10 @@
 from typing import Any, Literal
 
 from pydantic import Field
-
-from pac.models.request import Request
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.model import Model
+
+from pac.models.request import Request
 
 # Whose records a profile's are: a field profile's (the records folder's) or a synthetic one's (a
 # drawing's).

@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { bound, boundsOf, issueOf, num, pct, range, thousands, tipOf, within, written } from "./numbers";
+import {
+  bound,
+  boundsOf,
+  issueOf,
+  num,
+  pct,
+  plural,
+  range,
+  roundHalfToEven,
+  thousands,
+  tipOf,
+  within,
+  written,
+  xmidText,
+} from "./numbers";
 
 describe("a field's value as sent", () => {
   it("is none when the field is left empty", () => {
@@ -115,7 +129,44 @@ describe("a value as the pages write it", () => {
   it("writes fractions in percents and ranges with their unit", () => {
     expect(pct(0.25)).toBe("25 %");
     expect(pct(null)).toBe("—");
+    // To its significant digits, as every number: the one way a fraction is written.
+    expect(pct(0.234)).toBe("23.4 %");
+    expect(pct(0.234, 2)).toBe("23 %");
+    expect(pct(0.000_4, 2)).toBe("0.04 %");
+    expect(pct(0)).toBe("0 %");
+    expect(pct(Number.NaN)).toBe("—");
     expect(range([5, 40], "Hz")).toBe("5–40 Hz");
     expect(range(null, "Hz")).toBe("—");
+  });
+});
+
+describe("a number rounded as numpy rounds", () => {
+  it("goes to the nearest whole number, a half to the even one", () => {
+    expect([8.5, 7.5, 9.4, 9.6, 3, -2.5].map(roundHalfToEven)).toEqual([8, 8, 9, 10, 3, -2]);
+  });
+});
+
+describe("a window's place", () => {
+  it("is said to the millimetre, without trailing zeros, its thousands as SI writes them", () => {
+    expect([2.5, 103.25, 0.125, 100, 12_345.5, 0.1 + 0.2].map(xmidText)).toEqual([
+      "xmid 2.5 m",
+      "xmid 103.25 m",
+      "xmid 0.125 m",
+      "xmid 100 m",
+      "xmid 12\u202f345.5 m",
+      "xmid 0.3 m",
+    ]);
+  });
+});
+
+describe("a count of things", () => {
+  it("says the word for one, its plural for any other count", () => {
+    expect([plural(1, "window"), plural(3, "window"), plural(0, "window"), plural(12_500, "sample")]).toEqual([
+      "1 window",
+      "3 windows",
+      "0 windows",
+      "12\u202f500 samples",
+    ]);
+    expect(plural(2, "child", "children")).toBe("2 children");
   });
 });

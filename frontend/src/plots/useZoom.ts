@@ -4,7 +4,7 @@ import { usePlotBox, type Tool } from "../kit/plotBox";
 // Zoom, shared by every plot. The wheel zooms in and out around the cursor
 // (along one axis over its tick labels). A drag on the plot does what its
 // box's tools say (kit's BoxTools, on its head): with the hand, the default,
-// it moves the view; with the zoom, it draws a rectangle, as Plotly does, and
+// it moves the view; with the zoom, it draws a rectangle, and
 // releasing it zooms both axes to it, or one axis for a drag that is nearly
 // horizontal or vertical. Along an axis's tick labels, a drag zooms that axis,
 // whatever the tool. Shift+drag always moves. Ctrl and the wheel change the plot's own scale,

@@ -60,5 +60,3 @@ export function vizPalette(theme: Theme) {
     ],
   };
 }
-
-export type VizPalette = ReturnType<typeof vizPalette>;

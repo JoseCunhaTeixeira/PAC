@@ -8,7 +8,7 @@ describe("the app a route belongs to", () => {
   });
 
   it("is Processing's on every other page", () => {
-    for (const path of ["/", "/active", "/passive-active", "/visualization", "/assistant", "/modelingx", "/modeling-old"])
+    for (const path of ["/", "/active", "/passive-active", "/visualization", "/agent", "/modelingx", "/modeling-old"])
       expect(appOf(path)).toBe("processing");
   });
 });

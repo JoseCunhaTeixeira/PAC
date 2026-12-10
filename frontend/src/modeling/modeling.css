@@ -597,7 +597,8 @@
 }
 
 .modeling .legend .order button {
-  padding: 2px 6px;
+  display: flex;
+  padding: 4px;
   border: 0;
   background: none;
   box-shadow: none;

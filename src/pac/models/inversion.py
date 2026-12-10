@@ -2,8 +2,6 @@
 run's windows inverted (InversionRunConfig)."""
 
 from pydantic import Field, NonNegativeInt
-
-from pac.models.request import Request
 from sigpipe.objects.inversion.inversion import (
     AnyPrior,
     FixedLayers,
@@ -12,6 +10,8 @@ from sigpipe.objects.inversion.inversion import (
     Sampling,
 )
 from sigpipe.objects.model import Model
+
+from pac.models.request import Request
 
 
 class InversionRunConfig(Request):

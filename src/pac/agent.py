@@ -26,7 +26,7 @@ import anyio.to_thread
 from pydantic import ValidationError
 
 from pac import agent_settings
-from pac.io.paths import PROCESSING_DIR
+from pac.io.paths import SETTINGS_DIR
 from pac.models.agent import (
     AgentSettings,
     AgentSettingsRequest,
@@ -44,8 +44,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Where the conversations are saved, one JSON file each, when they end.
-LOG_DIR = PROCESSING_DIR / "agent_logs"
+# Where the conversations are saved, one JSON file each, when they end: beside the chat's
+# settings, its owner's alone.
+CONVERSATIONS_DIR = SETTINGS_DIR / "conversations"
 # Why the settings cannot change now.
 ANSWERING = "An answer is running: let it finish, or stop it, then change the settings."
 # Conversations kept at once: a new one past this closes the oldest idle one.
@@ -320,7 +321,7 @@ class Session:
                 self.closed = True
             if agent is not None and agent.steps:
                 try:
-                    save_transcript(agent.transcript(name), LOG_DIR)
+                    save_transcript(agent.transcript(name), CONVERSATIONS_DIR)
                 except Exception:
                     logger.exception("Could not save the conversation of session %s", self.id)
 

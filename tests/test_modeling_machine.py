@@ -5,9 +5,9 @@ import os
 from pathlib import Path
 
 import pytest
+from sigpipe.algorithms.forward.waveform.fullwave import programs
 
 from pac.runners.modeling import machine
-from sigpipe.algorithms.forward.waveform.fullwave import programs
 
 from .modeling import TESTED, executable, fake_programs
 

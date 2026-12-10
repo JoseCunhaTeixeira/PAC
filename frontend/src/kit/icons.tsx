@@ -146,14 +146,6 @@ export function MoonIcon({ size = 18 }: IconProps) {
   );
 }
 
-export function ChatIcon({ size = 18 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
-      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-    </svg>
-  );
-}
-
 export function SendIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
@@ -313,11 +305,18 @@ export function ArrowLeftIcon({ size = 18 }: IconProps) {
   );
 }
 
-export function ExternalIcon({ size = 18 }: IconProps) {
+export function ArrowUpIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
-      <path d="M14 4h6v6M20 4l-9 9" />
-      <path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" />
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}
+
+export function ArrowDownIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
+      <path d="M12 5v14M18 13l-6 6-6-6" />
     </svg>
   );
 }
@@ -503,14 +502,6 @@ export function LockIcon({ size = 18 }: IconProps) {
     <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
       <rect x="5" y="11" width="14" height="10" rx="2" />
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-    </svg>
-  );
-}
-
-export function MinusIcon({ size = 18 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
-      <path d="M5 12h14" />
     </svg>
   );
 }

@@ -24,7 +24,7 @@ import {
   type Prior,
 } from "./layers";
 import { invertedCell, useRun } from "./railStates";
-import { bound } from "../kit/numbers";
+import { bound, plural } from "../kit/numbers";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import { useStoredByRun, useStoredState } from "../kit/stored";
@@ -66,7 +66,7 @@ interface InversionSettings {
 
 // Kept under a name of its own since the settings are sigpipe's objects (its priors' kind, a
 // burn-in left out): the earlier ones are left unread.
-const SETTINGS_KEY = "pac.inversion.settings.5";
+const SETTINGS_KEY = "pac.inversion.settings@5";
 
 /** sigpipe's defaults, as the page's settings: the layers found by the data. */
 function settingsOf(defaults: InversionDefaults): InversionSettings {
@@ -250,7 +250,7 @@ export default function InversionPage() {
       {run.error && <Failed title="The run's windows and picks could not be read">{run.error}</Failed>}
       {run.modes.data && allModes.length === 0 && (
         <Callout tone="warn" title="No curve picked in this run">
-          <Link to={`/dispersion_picking?run=${encodeURIComponent(folder)}`}>Pick its curves first.</Link>
+          <Link to={`/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick its curves first.</Link>
         </Callout>
       )}
 
@@ -381,10 +381,9 @@ export default function InversionPage() {
                       min={1}
                       max={20}
                       step={1}
+                      whole
                       title="Half-space included"
-                      onChange={(value) =>
-                        setFree({ max_layer_count: Math.round(value) })
-                      }
+                      onChange={(value) => setFree({ max_layer_count: value })}
                     />
                     {layerRules}
                   </Fields>
@@ -411,6 +410,7 @@ export default function InversionPage() {
                       value={sampling.iteration_count}
                       min={1}
                       step={100}
+                      whole
                       onChange={(value) =>
                         setSampling({ iteration_count: value })
                       }
@@ -424,6 +424,7 @@ export default function InversionPage() {
                       // A model kept at least, after it.
                       max={sampling.iteration_count - (defaults?.iterations_per_kept_model ?? 0)}
                       step={100}
+                      whole
                       onChange={(value) => setSampling({ burn_in_count: bound(value) })}
                     />
                     <NumberField
@@ -432,6 +433,7 @@ export default function InversionPage() {
                       // Two at least: one chain's halves agree where two chains would settle apart.
                       min={2}
                       step={1}
+                      whole
                       title="Compared to check convergence"
                       onChange={(value) => setSampling({ chain_count: value })}
                     />
@@ -449,16 +451,13 @@ export default function InversionPage() {
             }}
             config={config}
             kind="inversion"
-            itemLabel="windows"
-            itemLabelSingular="window"
-            label="Invert"
+            target={folder}
             missing={missing}
             onDone={() => setRuns((previousCount) => previousCount + 1)}
             summary={
               <>
                 <span>
-                  <b>{selectedXmidsM.length}</b>{" "}
-                  {selectedXmidsM.length === 1 ? "window" : "windows"} to invert
+                  <b>{plural(selectedXmidsM.length, "window")}</b> to invert
                 </span>
                 <WorkersField
                   workers={workerCount}

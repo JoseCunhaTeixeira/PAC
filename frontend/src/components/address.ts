@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { readStored, writeStored } from "../kit/stored";
 
 // What a page shows, held in its address's query: a reload or a link (a run's "next" links, the
-// assistant's answers) shows it again. The query is kept for the tab under the page's key; the
+// agent's answers) shows it again. The query is kept for the tab under the page's key; the
 // page opened without one (from the menu) shows the last one kept again. Pages that share a key
 // share what they show: Processing's picking and inversion pages, the run and the window.
 

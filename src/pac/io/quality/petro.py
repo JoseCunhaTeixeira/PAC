@@ -10,30 +10,6 @@ from collections import Counter
 from pathlib import Path
 
 from pydantic import ValidationError
-
-from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import fundamental, run_windows
-from pac.io.quality.inversion import fit_curve, fit_sentence
-from pac.io.quality.view import (
-    NO_REPORT,
-    States,
-    measured_status,
-    number,
-    plural,
-    span,
-    state_lines,
-    warnings,
-)
-from pac.models.visualization import (
-    Cell,
-    FitCurve,
-    Overview,
-    PetroCard,
-    Sentence,
-    Setting,
-    SoilColumn,
-    Track,
-)
 from sigpipe.applications.line.folder import xmid_of
 from sigpipe.applications.line.petro import (
     MODEL_FILE,
@@ -47,6 +23,31 @@ from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.grounds.petro_model import soil_name
 from sigpipe.objects.inversion.silex import RangeGap, SilexCard
 from sigpipe.objects.measures.report import SoilReport, report_path, reported
+
+from pac.io.paths import FileUnreadable, run_path, window_path
+from pac.io.quality.files import fundamental, run_windows
+from pac.io.quality.inversion import fit_curve, fit_sentence
+from pac.io.quality.view import (
+    NO_REPORT,
+    States,
+    measured_status,
+    number,
+    plural,
+    span,
+    state_lines,
+    warnings,
+    xmid_text,
+)
+from pac.models.visualization import (
+    Cell,
+    FitCurve,
+    Overview,
+    PetroCard,
+    Sentence,
+    Setting,
+    SoilColumn,
+    Track,
+)
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 # How a curve falls outside a model's range, in words.
@@ -72,7 +73,7 @@ def petro_overview(folder: str) -> Overview:
         column = _column(window)
         model_file = window / MODEL_FILE
         report = SoilReport.load(report_path(model_file)) if reported(model_file) else None
-        hover = [f"xmid {number(xmid_m, 4)} m"]
+        hover = [xmid_text(xmid_m)]
         if column is None:
             states.add("none")
             cells.append(
@@ -152,7 +153,7 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
         key=unit,
         settings=_model_setting(comparison) if column is not None else (),
         status=measured_status(metrics) if report is not None else "none",
-        title=f"xmid {number(xmid_m, 4)} m",
+        title=xmid_text(xmid_m),
         sentences=tuple(said),
         measures=metrics,
         no_report=column is not None and report is None,

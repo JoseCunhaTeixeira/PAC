@@ -1,4 +1,4 @@
-"""The Modeling page: grounds drawn over a line in MODELING_DIR, a folder a drawing
+"""The Modeling app: grounds drawn over a line in MODELING_DIR, a folder a drawing
 (pac.io.drawings), each begun blank or from one of its files. The page holds a drawing and its
 edits; PAC has sigpipe sample every curve and paint the grid (so that the drawing is the ground),
 pictures the grid (pac.views), checks (the grid's checks and the chosen shot's mesh's) and saves
@@ -44,10 +44,42 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException, Query
+from sigpipe.algorithms.forward.waveform.fullwave.checks import grid_check, mesh_checks
+from sigpipe.algorithms.grounds.drawing import (
+    background_cells,
+    cells_grid,
+    drawn_ground,
+    empty_cells,
+    painted,
+)
+from sigpipe.applications.line.modeling import (
+    located_in,
+    receiver_positions_m,
+    shot_positions_m,
+)
+from sigpipe.objects.forward.checks import Check
+from sigpipe.objects.forward.wavelet import (
+    BandWavelet,
+    FileWavelet,
+    Klauder,
+    Ormsby,
+    Ricker,
+    Sinusoid,
+)
+from sigpipe.objects.grounds.drawing import DrawnGround
+from sigpipe.objects.grounds.petro_model import SOILS, soil_name
 
 from pac.api.answers import PathName, answered
 from pac.api.checks import drawing_folder, edited_folder, inside, within_modeling_folder
-from pac.io.drawings import DRAWING_FILE, STARTS, begin, keep_wavelet, save
+from pac.io.drawings import (
+    DRAWING_FILE,
+    STARTS,
+    begin,
+    keep_wavelet,
+    line_places,
+    save,
+    shot_mesh_of,
+)
 from pac.io.paths import MODELING_DIR
 from pac.io.profiles import record_kinds
 from pac.models.modeling import (
@@ -63,32 +95,6 @@ from pac.models.modeling import (
 )
 from pac.presets import NEW_WAVELETS
 from pac.views import drawn_curves, drawn_grid_picture, shot_domains, wavelet_plot
-from sigpipe.algorithms.forward.waveform.fullwave.checks import grid_check, mesh_checks, shot_mesh
-from sigpipe.algorithms.grounds.drawing import (
-    background_cells,
-    cells_grid,
-    drawn_ground,
-    empty_cells,
-    painted,
-)
-from sigpipe.applications.line.modeling import (
-    located_in,
-    receiver_depths_m,
-    receiver_positions_m,
-    shot_depths_m,
-    shot_positions_m,
-)
-from sigpipe.objects.forward.checks import Check
-from sigpipe.objects.forward.wavelet import (
-    BandWavelet,
-    FileWavelet,
-    Klauder,
-    Ormsby,
-    Ricker,
-    Sinusoid,
-)
-from sigpipe.objects.grounds.drawing import DrawnGround
-from sigpipe.objects.grounds.petro_model import SOILS, soil_name
 
 router = APIRouter(tags=["modeling"])
 
@@ -206,7 +212,7 @@ def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
     cells = painted(drawing, background_cells(drawing, folder))
     curves_m, surface_curve_m, water_table_curve_m = drawn_curves(drawing)
     return Preview(
-        grid=drawn_grid_picture(drawing, cells),
+        shear_velocity_picture=drawn_grid_picture(drawing, cells),
         curves_m=curves_m,
         surface_curve_m=surface_curve_m,
         water_table_curve_m=water_table_curve_m,
@@ -226,17 +232,9 @@ def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
     grid = grid_check(drawing, cells)
     if not grid.holds:
         return [grid]
+    ground = DrawnGround(drawing=drawing, grid=cells_grid(drawing, cells))
+    mesh = shot_mesh_of(ground, line, edited.shot)
     wavelet, settings, record = line.source.wavelet, line.specfem2d, line.record
-    mesh = shot_mesh(
-        DrawnGround(drawing=drawing, grid=cells_grid(drawing, cells)),
-        shot_positions_m(line),
-        shot_depths_m(line),
-        receiver_positions_m(line.receivers),
-        receiver_depths_m(line.receivers),
-        wavelet,
-        settings,
-        edited.shot,
-    )
     return [
         grid,
         *mesh_checks(mesh, wavelet, settings, record.sampling_frequency_hz, record.duration_s),
@@ -247,10 +245,7 @@ def _domain(edited: DrawingAndLine, folder: Path) -> ShotDomain:
     line = located_in(edited.line, folder)
     return shot_domains(
         drawn_ground(edited.drawing, folder),
-        shot_positions_m(line),
-        shot_depths_m(line),
-        receiver_positions_m(line.receivers),
-        receiver_depths_m(line.receivers),
+        *line_places(line),
         line.source.wavelet,
         line.specfem2d,
     )[edited.shot]

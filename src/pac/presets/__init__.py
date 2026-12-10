@@ -1,13 +1,12 @@
 """PAC's presets, its own choices, a file each beside this module: the processing its forms start a
 line from in each mode (active.yaml, passive.yaml, passive-active.yaml), and the line a new drawing
-of the Modeling page begins with (new_line.yaml, as sigpipe writes a description); and the wavelet
-each kind begins with when the Modeling page's Source panel picks it (NEW_WAVELETS)."""
+of the Modeling app begins with (new_line.yaml, as sigpipe writes a description); and the wavelet
+each kind begins with when Modeling's Computing page's Source panel picks it (NEW_WAVELETS)."""
 
 from pathlib import Path
 
 from sigpipe.applications.line.modeling import LineDescription
-from sigpipe.applications.line.processing import LineProcessing
-from sigpipe.objects.acquisition.profile import ProcessingMode
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.objects.forward.wavelet import BandWavelet, Klauder, Ormsby, Ricker, Sinusoid
 from sigpipe.objects.model import load_yaml
 

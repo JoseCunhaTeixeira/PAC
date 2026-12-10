@@ -53,7 +53,7 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]  # a licence as an SPDX expression (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.package-dir]
@@ -89,6 +89,10 @@ exclude = [
 ]
 
 reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownArgumentType = false
+reportUnknownVariableType = false
+reportUnnecessaryIsInstance = false
 
 
 # -------------------------
@@ -127,7 +131,7 @@ ignore = [
 "__init__.py" = ["F401"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["sigpipe"]
+known-first-party = ["pac"]
 
 [tool.ruff.format]
 quote-style = "double"

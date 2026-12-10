@@ -20,20 +20,6 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from httpx2 import Response
-
-from pac.api import jobs
-from pac.api.checks import check_processing
-from pac.api.main import app
-from pac.bookkeeping import locks
-from pac.bookkeeping.history import read_changes
-from pac.bookkeeping.locks import run_lock
-from pac.bookkeeping.origin import hand_modes
-from pac.io.paths import PROCESSING_DIR, RECORDS_DIR
-from pac.io.profiles import load_profile
-from pac.models.jobs import WindowError
-from pac.models.processing import ProcessingRequest
-from pac.presets import preset
-from pac.views import GATHER_SAMPLES, gather_view
 from sigpipe.algorithms.dispersion.picking.line import mode_curves
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, load_image
@@ -44,9 +30,9 @@ from sigpipe.applications.line.picking import (
     label_run,
     load_curves,
 )
-from sigpipe.applications.line.processing import LineProcessing, read_record
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode, read_record
 from sigpipe.figures.style import soil_colors
-from sigpipe.objects.acquisition.profile import ProcessingMode, Profile
+from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
 from sigpipe.objects.dispersion.picking import LineRules, Picking
 from sigpipe.objects.dispersion.sections import ComparisonGrids, PseudoSection
@@ -74,6 +60,20 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebit,
     WhitenOnebitApodized,
 )
+
+from pac.api import jobs
+from pac.api.checks import check_processing
+from pac.api.main import app
+from pac.bookkeeping import locks
+from pac.bookkeeping.history import read_changes
+from pac.bookkeeping.locks import run_lock
+from pac.bookkeeping.origin import hand_modes
+from pac.io.paths import PROCESSING_DIR, RECORDS_DIR
+from pac.io.profiles import load_profile
+from pac.models.jobs import WindowError
+from pac.models.processing import ProcessingRequest
+from pac.presets import preset
+from pac.views import GATHER_SAMPLES, gather_view
 
 from .synthetic import (
     BUNDLED_MODEL,
@@ -387,7 +387,7 @@ def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
     }
     processed = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     settings = {"provider": "server", "model": "a-model", "base_url": "http://localhost:1"}
-    # Every request body of the API, valid (the Modeling page's: test_modeling_api's).
+    # Every request body of the API, valid (the Modeling app's: test_modeling_api's).
     requests: dict[tuple[str, str], dict[str, Any]] = {
         ("POST", "/jobs/processing"): processed | {"workers": 1},
         ("POST", "/profiles/shots/windows"): {"receiver_count": 6, "receiver_step": 3},
@@ -631,7 +631,7 @@ def test_an_image_from_an_earlier_sigpipe_is_named_not_a_server_error(run: str) 
     }
     with h5py.File(PROCESSING_DIR / folder / "xmid_2.50" / IMAGE_FILE, "w") as file:
         for name, data in before.items():
-            file.create_dataset(name, data=data)  # pyright: ignore[reportUnknownMemberType]
+            file.create_dataset(name, data=data)
 
     answer = client.get(f"/dispersion/{folder}/windows/2.5/image")
 

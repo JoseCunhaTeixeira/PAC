@@ -12,7 +12,7 @@ import {
   SelectField,
 } from "../kit/kit";
 import { invertedCell, useRun } from "./railStates";
-import { range } from "../kit/numbers";
+import { plural, range } from "../kit/numbers";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { useStoredByRun, useStoredState } from "../kit/stored";
 import { RunSelect } from "./RunSelect";
@@ -119,7 +119,7 @@ export default function PetroInversionPage() {
       {run.error && <Failed title="The run's windows and picks could not be read">{run.error}</Failed>}
       {run.windows.data && run.picked.data && eligible.length === 0 && (
         <Callout tone="warn" title="No fundamental mode picked in this run">
-          <Link to={`/dispersion_picking?run=${encodeURIComponent(folder)}`}>Pick {modeName(WAVE_TYPE, 0)} first.</Link>
+          <Link to={`/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick {modeName(WAVE_TYPE, 0)} first.</Link>
         </Callout>
       )}
 
@@ -213,17 +213,13 @@ export default function PetroInversionPage() {
             }}
             config={config}
             kind="petro_inversion"
-            itemLabel="windows"
-            itemLabelSingular="window"
-            label="Invert"
+            target={folder}
             missing={missing}
             onDone={() => setRuns((previousCount) => previousCount + 1)}
             summary={
               <>
                 <span>
-                  <b>{selectedXmidsM.length}</b>{" "}
-                  {selectedXmidsM.length === 1 ? "window" : "windows"} to
-                  invert
+                  <b>{plural(selectedXmidsM.length, "window")}</b> to invert
                 </span>
                 {/* A worker a window at most. */}
                 <WorkersField

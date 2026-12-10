@@ -11,7 +11,7 @@ export type ArtKind =
   | "inversion"
   | "petro"
   | "visualization"
-  | "assistant"
+  | "agent"
   | "modeling";
 
 const GROUND = 74;
@@ -364,7 +364,7 @@ export function PageArt({ kind }: { kind: ArtKind }) {
           <Shot x={110} />
         </>
       )}
-      {kind === "assistant" && (
+      {kind === "agent" && (
         <>
           {[
             [300, 50, 16],

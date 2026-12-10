@@ -7,14 +7,14 @@ from pathlib import Path
 from typing import Annotated, Self
 
 from pydantic import Field, StringConstraints, model_validator
-
-from pac.models.request import Request
 from sigpipe.applications.line.modeling import LineDescription, shot_count
 from sigpipe.objects.forward.modeling import Programs
 from sigpipe.objects.forward.wavelet import AnyWavelet
 from sigpipe.objects.grounds.drawing import Drawing
 from sigpipe.objects.grounds.petro_model import SoilProperties, SoilType
 from sigpipe.objects.model import Array, Float32Array, Float64Array, Model, array_schema
+
+from pac.models.request import Request
 
 # A drawing's name, or a file's: a name of its folder's own (no separator; not hidden, nor `..`).
 NAME_PATTERN = r"^[^/\\.][^/\\]*$"
@@ -169,10 +169,10 @@ class DrawnSection(Model):
 
 
 class Preview(DrawnSection):
-    """A drawing as the Computing page draws it: its painted `grid` (views' drawn_grid_picture) and
-    what it leaves `empty` (drawing.empty_cells')."""
+    """A drawing as the Computing page draws it: the grid it paints, its shear velocities pictured
+    (views' drawn_grid_picture, as LineModel's), and what it leaves `empty` (drawing.empty_cells')."""
 
-    grid: ShearVelocityPicture
+    shear_velocity_picture: ShearVelocityPicture
     empty: str | None
 
 

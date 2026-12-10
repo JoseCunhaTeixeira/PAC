@@ -173,6 +173,7 @@ export function PetroPanel({
               <PetroSectionCanvas
                 section={soils.grid}
                 soilColors={soils.soil_colors}
+                coordinationNumberColors={soils.coordination_number_colors}
                 marker={xmidM ?? undefined}
                 onPick={pick}
               />

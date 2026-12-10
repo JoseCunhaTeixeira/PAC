@@ -13,6 +13,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal
 
+from sigpipe.applications.line.inversion import invert_line
+from sigpipe.applications.line.manifest import InversionOutcome, PetroOutcome
+from sigpipe.applications.line.petro import invert_line_petro
+from sigpipe.applications.line.products import save_line, save_line_figures
+
 from pac.bookkeeping.changes import record_inversion, record_soils
 from pac.bookkeeping.history import redone
 from pac.bookkeeping.locks import writing
@@ -23,10 +28,6 @@ from pac.models.inversion import InversionRunConfig
 from pac.models.jobs import WindowError
 from pac.models.petro_inversion import PetroInversionRunConfig
 from pac.runners.computing import ProgressCallback
-from sigpipe.applications.line.inversion import invert_line
-from sigpipe.applications.line.manifest import InversionOutcome, PetroOutcome
-from sigpipe.applications.line.petro import invert_line_petro
-from sigpipe.applications.line.products import save_line, save_line_figures
 
 logger = logging.getLogger(__name__)
 

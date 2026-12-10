@@ -493,7 +493,7 @@ export function Section(props: Props) {
 
   const under = cursorM ? regionAt(cursorM) : -1;
   const material = under >= 0 ? regions[under].material : null;
-  const grid = preview?.grid;
+  const grid = preview?.shear_velocity_picture;
   const shapeDraft = drag?.kind === "shape" ? drag : null;
   const cursorStyle =
     drag?.kind === "pan" ? "grabbing" : tool === "select" ? "default" : tool === "point" ? "copy" : "crosshair";

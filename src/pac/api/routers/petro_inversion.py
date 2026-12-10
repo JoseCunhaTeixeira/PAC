@@ -6,14 +6,14 @@ its pseudo-section comparison, as the page draws them. A run's windows are inver
 from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException
+from sigpipe.figures.style import coordination_number_colors, soil_colors
+from sigpipe.objects.dispersion.sections import ComparisonGrids
+from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
 
 from pac.api.answers import answered
 from pac.io import petro_inversion as io
 from pac.io import silex_models
 from pac.models.petro_inversion import PetroGridPlot, SilexModel
-from sigpipe.figures.style import soil_colors
-from sigpipe.objects.dispersion.sections import ComparisonGrids
-from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
 
 router = APIRouter(tags=["petro_inversion"])
 
@@ -42,10 +42,14 @@ def import_silex_model(
 
 @router.get("/petro_inversion/{run:path}/soil_section")
 def get_soil_section(run: str, lateral_smoothing: bool = False) -> PetroGridPlot:
-    """The run's soils along the line (io.get_petro_section) and their legend, as sigpipe colours
-    it."""
+    """The run's soils along the line (io.get_petro_section) and their legends, as sigpipe colours
+    them."""
     grid = answered(lambda: io.get_petro_section(run, lateral_smoothing))
-    return PetroGridPlot(grid=grid, soil_colors=soil_colors(grid.soil_names.ravel().tolist()))
+    return PetroGridPlot(
+        grid=grid,
+        soil_colors=soil_colors(grid.soil_names.ravel().tolist()),
+        coordination_number_colors=coordination_number_colors(grid.coordination_numbers.ravel()),
+    )
 
 
 @router.get("/petro_inversion/{run:path}/shear_modulus_section")

@@ -171,7 +171,6 @@ export function BoxTools({ options = DRAG_TOOLS }: { options?: SegmentOption<Dra
   );
 }
 
-/** Fields side by side, as many as fit. */
 /** Fields in columns at least `min` wide; `fit`: the columns stretched over the line (no empty
  * one after the last field), for a line of fields to read as one. */
 export function Fields({ children, min = 170, fit = false }: { children: ReactNode; min?: number; fit?: boolean }) {

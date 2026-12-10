@@ -443,7 +443,7 @@ th {
   animation: spin 0.8s linear infinite;
 }
 
-/* The assistant's news while its page is not open, a new answer: its row tinted, a dot in the
+/* The agent's news while its page is not open, a new answer: its row tinted, a dot in the
    accent at the row's end. */
 .sidebar-link.news {
   color: var(--accent-fg);
@@ -510,7 +510,7 @@ th {
 }
 
 /* The apps' switch: the sidebar's width, its two apps side by side, named; the other app's work
-   running (or the assistant's new answer) marked at its segment's corner. */
+   running (or the agent's new answer) marked at its segment's corner. */
 .app-switch {
   display: grid;
   grid-template-columns: 1fr 1fr;

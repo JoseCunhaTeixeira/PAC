@@ -7,6 +7,13 @@ the selected record's card."""
 
 from pathlib import Path
 
+from sigpipe.applications.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.objects.acquisition.acquisition import known_acquisition
+from sigpipe.objects.measures.report import SignalReport, report_path, reported
+from sigpipe.objects.records.spectra import TraceSpectra
+from sigpipe.objects.records.stream import Stream
+
 from pac.io.paths import run_path
 from pac.io.quality.files import NeedsMeasuring, line_geometry, run_manifest
 from pac.io.quality.sources import stacking_windows
@@ -19,6 +26,7 @@ from pac.io.quality.view import (
     span,
     state_lines,
     warnings,
+    xmid_text,
 )
 from pac.models.visualization import (
     Cell,
@@ -30,12 +38,6 @@ from pac.models.visualization import (
     Track,
 )
 from pac.views import GATHER_SAMPLES, gather_view
-from sigpipe.applications.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
-from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.objects.acquisition.acquisition import known_acquisition
-from sigpipe.objects.measures.report import SignalReport, report_path, reported
-from sigpipe.objects.records.spectra import TraceSpectra
-from sigpipe.objects.records.stream import Stream
 
 
 def records_overview(folder: str) -> Overview:
@@ -201,10 +203,10 @@ def record_card(folder: str, name: str) -> RecordCard:
         said.append(
             Sentence(
                 mark="info",
-                text=f"Used by the {plural(len(windows), 'window')} centred from "
-                f"{number(min(xmids_m), 4)} to {number(max(xmids_m), 4)} m."
+                text=f"Used by the {plural(len(windows), 'window')} from "
+                f"{xmid_text(min(xmids_m))} to {xmid_text(max(xmids_m))}."
                 if len(windows) > 1
-                else f"Used by the window centred at {number(xmids_m[0], 4)} m.",
+                else f"Used by the window at {xmid_text(xmids_m[0])}.",
             )
         )
     elif record.status == "succeeded" and not left_out:

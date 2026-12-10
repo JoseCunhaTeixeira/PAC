@@ -7,29 +7,27 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from fastapi import HTTPException
+from sigpipe.applications.line.folder import XMID_MARGIN_M
+from sigpipe.applications.line.modeling import (
+    DrawnLine,
+    LineDescription,
+    read_line_files,
+)
+from sigpipe.applications.line.processing import check_line
+from sigpipe.objects.forward.wavelet import FileWavelet
+from sigpipe.objects.grounds.drawing import DrawingFile
+from sigpipe.objects.grounds.ground import GridFile, SectionFile
+from sigpipe.objects.model import Model
 
 from pac.api.answers import answered
 from pac.bookkeeping.locks import check_not_computed
-from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, shot_index
+from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, line_made, shot_index
 from pac.io.paths import MODELING_DIR, PROCESSING_DIR
 from pac.io.profiles import load_profile
 from pac.io.quality.files import run_manifest
 from pac.io.silex_models import model_folder
 from pac.models.modeling import DrawingAndLine
 from pac.models.processing import ProcessingRequest
-from sigpipe.applications.line.folder import XMID_MARGIN_M
-from sigpipe.applications.line.modeling import (
-    DESCRIPTION_FILE,
-    DrawnLine,
-    LineDescription,
-    read_line_files,
-)
-from sigpipe.applications.line.processing import LineError, check_line
-from sigpipe.io.profile_folder import ProfileError
-from sigpipe.objects.forward.wavelet import FileWavelet
-from sigpipe.objects.grounds.drawing import DrawingFile
-from sigpipe.objects.grounds.ground import GridFile, SectionFile
-from sigpipe.objects.model import Model
 
 
 def check_processing(request: ProcessingRequest) -> None:
@@ -37,7 +35,7 @@ def check_processing(request: ProcessingRequest) -> None:
     line, before any work."""
     try:
         check_line(request.processing, load_profile(request.profile)[1])
-    except (ProfileError, LineError) as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
@@ -101,11 +99,10 @@ def within_modeling_folder(path: Path) -> bool:
 
 def made_line_folder(drawing: str) -> Path:
     """The records' folder of the line made in drawing `drawing`'s folder; 404 where the drawing
-    made none (its RECORDS_FOLDER holds no DESCRIPTION_FILE: write_line writes one)."""
-    folder = MODELING_DIR / drawing / RECORDS_FOLDER
-    if not (folder / DESCRIPTION_FILE).is_file():
+    made none (line_made)."""
+    if not line_made(MODELING_DIR / drawing):
         raise HTTPException(status_code=404, detail=f"No line made of drawing {drawing!r}")
-    return folder
+    return MODELING_DIR / drawing / RECORDS_FOLDER
 
 
 def made_line(drawing: str) -> tuple[LineDescription, DrawnLine]:

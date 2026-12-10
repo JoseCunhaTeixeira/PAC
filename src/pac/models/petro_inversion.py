@@ -5,11 +5,11 @@ run's windows inverted (PetroInversionRunConfig), and their soils along the line
 from typing import Literal
 
 from pydantic import Field
-
-from pac.models.request import Request
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.inversion.silex import SilexCard
 from sigpipe.objects.model import Model
+
+from pac.models.request import Request
 
 type SilexModelSource = Literal["bundled", "imported"]
 
@@ -23,11 +23,14 @@ class PetroInversionRunConfig(Request):
 
 class PetroGridPlot(Model):
     """A run's soils along the line as the Visualization page plots them: sigpipe's PetroGrid
-    (`grid`) and its soils' legend (`soil_colors`: sigpipe's soil_colors of the grid's soil_names,
-    each soil's colour, in the legend's order)."""
+    (`grid`), its soils' legend (`soil_colors`: sigpipe's soil_colors of the grid's soil_names,
+    each soil's colour, in the legend's order) and its N's (`coordination_number_colors`:
+    sigpipe's coordination_number_colors of the grid's coordination_numbers, each class's colour,
+    a cell's class sigpipe's coordination_number_classes)."""
 
     grid: PetroGrid
     soil_colors: dict[str, str]
+    coordination_number_colors: dict[int, str]
 
 
 class SilexModel(Model):

@@ -10,6 +10,11 @@ from typing import Literal
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import NonNegativeInt
+from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
+from sigpipe.objects.inversion.chains import Chains
+from sigpipe.objects.inversion.inversion import ModelName
+from sigpipe.objects.records.selection import Selection
+from sigpipe.objects.records.spectra import TraceSpectra
 
 from pac.api.answers import answered
 from pac.io.quality import dispersion, figures, inversion, petro, records, sources
@@ -22,11 +27,6 @@ from pac.models.visualization import (
     RecordGather,
     WindowSources,
 )
-from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
-from sigpipe.objects.inversion.chains import Chains
-from sigpipe.objects.inversion.inversion import ModelName
-from sigpipe.objects.records.selection import Selection
-from sigpipe.objects.records.spectra import TraceSpectra
 
 router = APIRouter(tags=["visualization"])
 

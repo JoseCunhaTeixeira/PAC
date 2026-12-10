@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { API } from "../../api";
-import { num, written } from "../../kit/numbers";
+import { bound, num, pct, written } from "../../kit/numbers";
 import { canvasPalette, useTheme } from "../../theme";
 import { COLOR_MAPS } from "../../plots/colormaps";
 import { LayersIcon, StrataIcon } from "../../kit/icons";
-import { bound } from "../../kit/numbers";
 import {
   BoxTools,
   Card,
@@ -55,7 +54,7 @@ const at = (folder: string) => encodeURIComponent(folder);
 // their square root, so that those show too (the colour bar keeps the shares).
 const interfaceColours = (t: number) => COLOR_MAPS.interface_fraction(Math.sqrt(t));
 // A fraction in the percents the colour bars and hovers of shares and uncertainties write.
-const formatPercents = (fraction: number) => (100 * fraction).toFixed(0);
+const formatPercents = (fraction: number) => num(100 * fraction, 2);
 
 // The model shown, the only one: at each depth, the kept models' median Vs. The inversion saves
 // the others too (sigpipe's measures read the layered median).
@@ -80,9 +79,9 @@ function ModelTable({ card }: { card: InversionCard }) {
           {card.chain_sample_count > 0 && `, ${written(card.chain_sample_count)} samples each kept`}
         </li>
         {card.acceptance_fractions.length > 0 && (
-          <li>Moves accepted by each chain: {card.acceptance_fractions.map((acceptanceFraction) => `${num(100 * acceptanceFraction)} %`).join(" · ")}</li>
+          <li>Moves accepted by each chain: {card.acceptance_fractions.map((acceptanceFraction) => pct(acceptanceFraction)).join(" · ")}</li>
         )}
-        {card.exchange_fraction != null && <li>Exchanges between tempered copies: {num(100 * card.exchange_fraction)} %</li>}
+        {card.exchange_fraction != null && <li>Exchanges between tempered copies: {pct(card.exchange_fraction)}</li>}
       </ul>
       {card.convergence.length > 0 && (
         <div className="table-wrap">
@@ -125,7 +124,7 @@ function ModelTable({ card }: { card: InversionCard }) {
                   <td className="num">{num(row.ess)}</td>
                   <td className="num">{num(row.autocorrelation)}</td>
                   <td className="num">
-                    {row.step_relative && row.step != null ? `${num(100 * row.step)} %` : num(row.step)}
+                    {row.step_relative && row.step != null ? pct(row.step) : num(row.step)}
                   </td>
                 </tr>
               ))}
@@ -160,8 +159,8 @@ function MovesTable({ card }: { card: InversionCard }) {
             return (
               <tr key={move}>
                 <td data-tip={tip || undefined}>{label}</td>
-                <td className="num">{num(100 * acceptanceFraction)} %</td>
-                <td className="num">{stepFraction != null ? `${num(100 * stepFraction)} %` : "—"}</td>
+                <td className="num">{pct(acceptanceFraction)}</td>
+                <td className="num">{pct(stepFraction)}</td>
               </tr>
             );
           })}
@@ -199,7 +198,7 @@ function BoundsTable({ card }: { card: InversionCard }) {
               <td className="num">
                 {bound.bound} {num(bound.value)}
               </td>
-              <td className="num">{num(100 * bound.fraction)} %</td>
+              <td className="num">{pct(bound.fraction)}</td>
             </tr>
           ))}
         </tbody>

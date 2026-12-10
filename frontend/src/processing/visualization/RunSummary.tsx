@@ -4,6 +4,7 @@ import { Badge, Callout, Card } from "../../kit/kit";
 import { MeasureCallout } from "./Measure";
 import { OriginTag } from "./ui";
 import type { SchemaRunCard as RunCard, SchemaSetting as Setting } from "../../schema";
+import { plural } from "../../kit/numbers";
 
 // A run at a glance, for someone who does not know how it was made: being computed (its windows
 // shown as they finish), or how it ended where it did not complete (its finished windows kept);
@@ -35,7 +36,7 @@ function listed(names: string[]): string {
  * the line's products not saved (`unsaved`). */
 function lacking(count: number, unsaved: string[]): string {
   const said = [
-    ...(count > 0 ? [`${count} ${count === 1 ? "unit" : "units"} without a report`] : []),
+    ...(count > 0 ? [`${plural(count, "unit")} without a report`] : []),
     ...(unsaved.length > 0 ? [`the line's ${listed(unsaved)} not saved`] : []),
   ].join(", ");
   return said.charAt(0).toUpperCase() + said.slice(1);

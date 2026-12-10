@@ -6,12 +6,6 @@ previews, before any run has processed it), and the windows a windowing makes of
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-
-from pac.api.answers import answered
-from pac.io.profiles import listed_profiles, load_profile
-from pac.io.quality.records import gather_of
-from pac.models.processing import ListedProfile, WindowSummary
-from pac.models.visualization import RecordGather
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.records.spectra import stream_spectra
 from sigpipe.applications.line.processing import read_record
@@ -19,6 +13,12 @@ from sigpipe.objects.acquisition.profile import Profile, Record
 from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
+
+from pac.api.answers import answered
+from pac.io.profiles import listed_profiles, load_profile
+from pac.io.quality.records import gather_of
+from pac.models.processing import ListedProfile, WindowSummary
+from pac.models.visualization import RecordGather
 
 router = APIRouter(tags=["profiles"])
 

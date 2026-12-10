@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API, messageOf, fetchJson, sent } from "../api";
-import { bound, samePosition } from "../kit/numbers";
+import { bound, samePosition, xmidText } from "../kit/numbers";
 import { windowingOf } from "./processing";
 import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "../plots/useContainerWidth";
@@ -211,7 +211,7 @@ export function GeometryPlot({
     // its receivers.
     const windowSlopeDegrees = sloped ? slopeDegrees(receiverPoints.slice(w.start_index, w.end_index + 1)) : null;
     return {
-      title: `xmid ${w.xmid_m.toFixed(2)} m`,
+      title: xmidText(w.xmid_m),
       ...(relief && sloped ? { values: `elevation ${groundAt(relief, w.xmid_m).toFixed(2)} m` } : {}),
       notes: [
         `receivers ${w.start_index + 1}–${w.end_index + 1}, ${((w.end_index - w.start_index) * spacingM).toFixed(2)} m`,

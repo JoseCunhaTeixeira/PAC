@@ -107,7 +107,7 @@ export function SavedFigures({ figures }: { figures: SavedFigure[] }) {
     <Fold title="Saved figures">
       <div className="viz-figures">
         {figures.map(({ name, url }) => (
-          <a key={name} href={url} target="_blank" rel="noreferrer" title={name}>
+          <a key={name} href={url} target="_blank" rel="noreferrer" data-tip={name}>
             <img src={url} alt={name} loading="lazy" />
           </a>
         ))}

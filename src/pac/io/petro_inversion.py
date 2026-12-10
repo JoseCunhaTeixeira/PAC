@@ -1,11 +1,12 @@
 """The petrophysical inversions of a run (a folder of the processing folder), as PAC's pages read them: the line's
 sections and comparison as sigpipe saved them (sigpipe.applications.line.petro)."""
 
-from pac.io.quality.files import line_product
 from sigpipe.applications.line.petro import PetroComparison, PetroSections
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
+
+from pac.io.quality.files import line_product
 
 # What a section says with fewer than two windows holding a soil column.
 TOO_FEW = "Needs 2 windows with a soil column."

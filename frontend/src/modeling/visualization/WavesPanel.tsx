@@ -108,7 +108,6 @@ export function WavesPanel({
         config={{ drawing: line, record: picked }}
         kind="wavefield"
         target={`${line}/${picked}`}
-        label="Watch"
         missing={machine.data && machine.data.specfem2d === null ? ["SPECFEM2D"] : []}
         summary={
           <span>

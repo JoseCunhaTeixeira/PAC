@@ -36,6 +36,7 @@ import {
   StrataIcon,
   SunIcon,
 } from "./kit/icons";
+import { Empty, Page } from "./kit/kit";
 // PAC's version in the sidebar: the frontend's own, kept in step with pyproject.toml.
 import packageJson from "../package.json";
 import logoDeepWaveLight from "./assets/logo_DeepWave_lightmode.png";
@@ -52,7 +53,7 @@ interface NavGroup {
   items: NavItem[];
 }
 
-// Each app's sidebar (components/apps.ts). Processing's: home, the AI assistant who can do it all
+// Each app's sidebar (components/apps.ts). Processing's: home, the AI agent who can do it all
 // (its settings in a popup, from its page), then the workflow's order: records to images, images
 // to curves and models, what came out. Modeling's: a synthetic line drawn and made, then what was
 // made.
@@ -61,7 +62,7 @@ const NAV: Record<AppName, NavGroup[]> = {
     { label: null, items: [{ to: "/", label: "Home", icon: <HomeIcon /> }] },
     {
       label: "Automate",
-      items: [{ to: "/assistant", label: "AI agent", icon: <SparklesIcon /> }],
+      items: [{ to: "/agent", label: "AI agent", icon: <SparklesIcon /> }],
     },
     {
       label: "Compute",
@@ -74,9 +75,9 @@ const NAV: Record<AppName, NavGroup[]> = {
     {
       label: "Analyse",
       items: [
-        { to: "/dispersion_picking", label: "Dispersion picking", icon: <CrosshairIcon /> },
-        { to: "/seismic_inversion", label: "Seismic inversion", icon: <DepthIcon /> },
-        { to: "/petro_inversion", label: "Petrophysical inversion", icon: <OutcropIcon /> },
+        { to: "/dispersion-picking", label: "Dispersion picking", icon: <CrosshairIcon /> },
+        { to: "/seismic-inversion", label: "Seismic inversion", icon: <DepthIcon /> },
+        { to: "/petro-inversion", label: "Petrophysical inversion", icon: <OutcropIcon /> },
       ],
     },
     {
@@ -114,7 +115,18 @@ const APPS: { app: AppName; label: string; tip: string; icon: ReactNode }[] = [
 // Each app's last page, which the switch opens.
 const LAST_PAGES_KEY = "pac.apps.last_pages";
 
-// The assistant's news on its menu row: a new answer.
+// The agent's news on its menu row: a new answer.
+// An address no page answers: said, and the way home.
+function NoPage() {
+  return (
+    <Page title="No page">
+      <Empty title="No page at this address.">
+        <Link to="/">Open the home page</Link>
+      </Empty>
+    </Page>
+  );
+}
+
 function NewsMark() {
   return <i className="sidebar-news" aria-label="New answer" data-tip="New answer" />;
 }
@@ -130,18 +142,18 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
   // What runs, beside each page in the menu.
   const running = useRunning();
-  const onAgentPage = location.pathname === "/assistant";
-  // Whether the assistant answered while its page was not open: its menu row says so.
+  const onAgentPage = location.pathname === "/agent";
+  // Whether the agent answered while its page was not open: its menu row says so.
   const news = useAgentNews(running.conversations, onAgentPage);
-  // The assistant's settings popup, on its page only (opened there, or by itself while the
+  // The agent's settings popup, on its page only (opened there, or by itself while the
   // settings are incomplete), and its saves, for the chat to read them again.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saves, setSaves] = useState(0);
   const popup = useMemo(() => ({ open: () => setSettingsOpen(true), saved: saves }), [saves]);
-  // What a page's menu row says beside it: work running there, or the assistant's new answer.
+  // What a page's menu row says beside it: work running there, or the agent's new answer.
   function marksOf(to: string) {
     const runs = runsAt(to, running);
-    return { runs, told: to === "/assistant" && !runs && news };
+    return { runs, told: to === "/agent" && !runs && news };
   }
 
   useEffect(() => {
@@ -201,8 +213,7 @@ export default function App() {
                       <NavLink
                         key={item.to}
                         to={item.to}
-                        end={item.to === "/" || item.to === "/assistant" || item.to === "/modeling"}
-                        title={item.label}
+                        end={item.to === "/" || item.to === "/agent" || item.to === "/modeling"}
                         className={({ isActive }) =>
                           "sidebar-link" + (isActive ? " active" : "") + (told ? " news" : "")
                         }
@@ -213,7 +224,7 @@ export default function App() {
                           <i
                             className="sidebar-running"
                             aria-label="Running"
-                            data-tip={item.to === "/assistant" ? "Answering" : "Running"}
+                            data-tip={item.to === "/agent" ? "Answering" : "Running"}
                           />
                         )}
                         {told && <NewsMark />}
@@ -230,7 +241,8 @@ export default function App() {
             <div className="theme-switch" role="group" aria-label="Theme">
               <button
                 type="button"
-                title="Light mode"
+                aria-label="Light mode"
+                data-tip="Light mode"
                 aria-pressed={theme === "light"}
                 className={theme === "light" ? "active" : ""}
                 onClick={() => setTheme("light")}
@@ -239,7 +251,8 @@ export default function App() {
               </button>
               <button
                 type="button"
-                title="Dark mode"
+                aria-label="Dark mode"
+                data-tip="Dark mode"
                 aria-pressed={theme === "dark"}
                 className={theme === "dark" ? "active" : ""}
                 onClick={() => setTheme("dark")}
@@ -258,19 +271,20 @@ export default function App() {
             <Route path="/active" element={<ActiveComputingPage />} />
             <Route path="/passive" element={<PassiveComputingPage />} />
             <Route path="/passive-active" element={<PassiveActiveComputingPage />} />
-            <Route path="/dispersion_picking" element={<DispersionPickingPage />} />
-            <Route path="/seismic_inversion" element={<InversionPage />} />
-            <Route path="/petro_inversion" element={<PetroInversionPage />} />
+            <Route path="/dispersion-picking" element={<DispersionPickingPage />} />
+            <Route path="/seismic-inversion" element={<InversionPage />} />
+            <Route path="/petro-inversion" element={<PetroInversionPage />} />
             <Route path="/visualization" element={<VisualizationPage />} />
-            <Route path="/assistant" element={<ChatPage />} />
+            <Route path="/agent" element={<ChatPage />} />
             <Route path="/modeling" element={<ModelingComputingPage />} />
             <Route path="/modeling/visualization" element={<ModelingVisualizationPage />} />
+            <Route path="*" element={<NoPage />} />
           </Routes>
           </ErrorBoundary>
         </main>
         <AgentSettingsPopup
           open={settingsOpen && onAgentPage}
-          answering={running.assistant}
+          answering={running.agent}
           onClose={() => setSettingsOpen(false)}
           onSaved={() => setSaves((count) => count + 1)}
         />

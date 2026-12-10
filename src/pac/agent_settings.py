@@ -9,10 +9,11 @@ import os
 import threading
 from pathlib import Path
 
+from sigpipe.io.text import read_hand_written
+
 from pac.io.paths import SETTINGS_DIR
 from pac.io.private import is_private, make_private, write_private
 from pac.models.agent import AgentSettings, AgentSettingsRequest
-from sigpipe.io.text import read_hand_written
 
 logger = logging.getLogger(__name__)
 

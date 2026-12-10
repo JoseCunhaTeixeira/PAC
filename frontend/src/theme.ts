@@ -1,16 +1,20 @@
 import { createContext, useContext } from "react";
+import { readStored, writeStored } from "./kit/stored";
 
 export type Theme = "light" | "dark";
 
+// The theme chosen, kept for every visit.
+const THEME_KEY = "pac.theme";
+
 export function getInitialTheme(): Theme {
-  const stored = localStorage.getItem("theme");
+  const stored = readStored<unknown>(THEME_KEY, "local");
   if (stored === "light" || stored === "dark") return stored;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 export function applyTheme(theme: Theme) {
   document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem("theme", theme);
+  writeStored(THEME_KEY, theme, "local");
 }
 
 export const ThemeContext = createContext<Theme>("light");

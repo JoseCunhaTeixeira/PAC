@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { API } from "../api";
-import { num } from "../kit/numbers";
+import { xmidText } from "../kit/numbers";
 import { useJson } from "../kit/useJson";
 import type { RailCell, RailTone } from "./PositionRail";
 import type {
@@ -101,7 +101,7 @@ export function judged(cell: Cell | undefined): "pass" | "note" | null {
  * it): off where it cannot be inverted, saying why (`why`); else its inversion against its limits,
  * in Visualization's words; else not inverted yet, in the page's lines (`notInverted`). */
 export function invertedCell(xmidM: number, state: Cell | undefined, why: string | null, notInverted: string[]): RailCell {
-  const position = `xmid ${num(xmidM, 4)} m`;
+  const position = xmidText(xmidM);
   const measured = judged(state);
   if (why !== null) return { xmidM, tone: "off", title: [position, why].join("\n") };
   if (state && measured) return { xmidM, tone: measured, title: state.hover.join("\n") };

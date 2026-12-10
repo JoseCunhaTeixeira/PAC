@@ -626,8 +626,8 @@ export interface paths {
         };
         /**
          * Get Soil Section
-         * @description The run's soils along the line (io.get_petro_section) and their legend, as sigpipe colours
-         *     it.
+         * @description The run's soils along the line (io.get_petro_section) and their legends, as sigpipe colours
+         *     them.
          */
         get: operations["get_soil_section_petro_inversion__run__soil_section_get"];
         put?: never;
@@ -2679,7 +2679,7 @@ export interface components {
         /**
          * FreeLayers
          * @description The layers the data choose: their number, and each one's Vs and interface, within these
-         *     bounds; each bound left out is found from the curves (resolved).
+         *     bounds; each bound left out is found from the curves (resolve_free_layers).
          */
         FreeLayers: {
             /**
@@ -2701,22 +2701,22 @@ export interface components {
             kind: "free";
             /**
              * Min Shear Velocity M Per S
-             * @description m/s, every layer's least Vs. Left out: half the slowest pick.
+             * @description m/s, every layer's least Vs. Left out: 0.5 times the slowest pick.
              */
             min_shear_velocity_m_per_s?: number | null;
             /**
              * Max Shear Velocity M Per S
-             * @description m/s, every layer's greatest Vs. Left out: three times the fastest pick.
+             * @description m/s, every layer's greatest Vs. Left out: 3 times the fastest pick.
              */
             max_shear_velocity_m_per_s?: number | null;
             /**
              * Min Depth M
-             * @description m, the shallowest interface. Left out: a third of the shortest picked wavelength (thinner is not resolved).
+             * @description m, the shallowest interface. Left out: the shortest picked wavelength over 3 (thinner is not resolved).
              */
             min_depth_m?: number | null;
             /**
              * Max Depth M
-             * @description m, the deepest interface. Left out: half the longest picked wavelength.
+             * @description m, the deepest interface. Left out: the longest picked wavelength over 2.
              */
             max_depth_m?: number | null;
             /**
@@ -3378,7 +3378,12 @@ export interface components {
             records: components["schemas"]["Pipeline"];
             windows: components["schemas"]["Pipeline"];
         };
-        /** LineSection */
+        /**
+         * LineSection
+         * @description A line's shear velocities on a grid (`grid`, smoothed along the line), its `windows`' columns,
+         *     and what the data inform on it: down to where in each column, the fraction of the kept models
+         *     with an interface, their relative uncertainty.
+         */
         LineSection: {
             grid: components["schemas"]["VelocityGrid"];
             /** Windows */
@@ -3826,13 +3831,19 @@ export interface components {
         /**
          * PetroGridPlot
          * @description A run's soils along the line as the Visualization page plots them: sigpipe's PetroGrid
-         *     (`grid`) and its soils' legend (`soil_colors`: sigpipe's soil_colors of the grid's soil_names,
-         *     each soil's colour, in the legend's order).
+         *     (`grid`), its soils' legend (`soil_colors`: sigpipe's soil_colors of the grid's soil_names,
+         *     each soil's colour, in the legend's order) and its N's (`coordination_number_colors`:
+         *     sigpipe's coordination_number_colors of the grid's coordination_numbers, each class's colour,
+         *     a cell's class sigpipe's coordination_number_classes).
          */
         PetroGridPlot: {
             grid: components["schemas"]["PetroGrid"];
             /** Soil Colors */
             soil_colors: {
+                [key: string]: string;
+            };
+            /** Coordination Number Colors */
+            coordination_number_colors: {
                 [key: string]: string;
             };
         };
@@ -4120,10 +4131,11 @@ export interface components {
         };
         /**
          * Plot
-         * @description Each object's figure, `<Kind>_<i>.png`, drawn by `figure` according to its kind.
-         *     `normalize`: each frequency's row of an image from its least energy to its largest, each
-         *     trace of a gather to its own largest; None, each kind's own (a gather's traces, an image as it
-         *     is). A kind whose figure does not normalize (a curve, a model) is drawn as it is.
+         * @description Each object's figure, `<Kind>_<i>.png` (as Save names its file), drawn by `figure` according
+         *     to its kind. `normalize`: each frequency's row of an image from its least energy to its
+         *     largest, each trace of a gather to its own largest; None, each kind's own (a gather's traces,
+         *     an image as it is). A kind whose figure does not normalize (a curve, a model) is drawn as it
+         *     is.
          */
         Plot: {
             /**
@@ -4164,8 +4176,8 @@ export interface components {
         };
         /**
          * Preview
-         * @description A drawing as the Computing page draws it: its painted `grid` (views' drawn_grid_picture) and
-         *     what it leaves `empty` (drawing.empty_cells').
+         * @description A drawing as the Computing page draws it: the grid it paints, its shear velocities pictured
+         *     (views' drawn_grid_picture, as LineModel's), and what it leaves `empty` (drawing.empty_cells').
          */
         Preview: {
             /** Curves M */
@@ -4178,7 +4190,7 @@ export interface components {
             receiver_positions_m: number[];
             /** Shot Positions M */
             shot_positions_m: number[];
-            grid: components["schemas"]["ShearVelocityPicture"];
+            shear_velocity_picture: components["schemas"]["ShearVelocityPicture"];
             /** Empty */
             empty: string | null;
         };
@@ -4311,7 +4323,6 @@ export interface components {
          *     frequency (Hz) and its `duration_s` (s, from its first sample to its last); where its shot was
          *     (`source`; None: a passive record) and the shot's time after its first sample
          *     (`trigger_time_s`, s, from its file's header, SEG-2's DELAY; None: the file does not say).
-         *     A line's Shift moves each record's time origin by its trigger time, unless it is given one.
          */
         Record: {
             /** Name */
@@ -4645,8 +4656,8 @@ export interface components {
         };
         /**
          * Save
-         * @description Each object as its own file: `<Kind>_<i>.hdf5` for an object of large arrays, `.json` for
-         *     any other.
+         * @description Each object as its own file: `<Kind>_<i>.hdf5` (i of four digits: `Stream_0000.hdf5`) for an
+         *     object of large arrays, `.json` for any other.
          */
         Save: {
             /**

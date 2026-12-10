@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import type { Conversation } from "./running";
 import { readStored, writeStored } from "../kit/stored";
 
-// Whether the assistant answered while its page was not open, for the side menu. Opening the
+// Whether the agent answered while its page was not open, for the side menu. Opening the
 // page sees the answers. What was seen is kept in this tab's session storage: a reload keeps
 // it, and a new tab takes what is there as seen.
 
-const KEY = "assistant.seen";
+const KEY = "pac.agent.seen";
 
 /** The answers seen, by conversation. */
 type Seen = Record<string, number>;
@@ -15,7 +15,7 @@ function counted(conversations: readonly Conversation[]): Seen {
   return Object.fromEntries(conversations.map((one) => [one.id, one.answer_count]));
 }
 
-/** Whether the assistant answered since its page was last open (never while it is open, or
+/** Whether the agent answered since its page was last open (never while it is open, or
  * before the conversations are first heard of). */
 export function useAgentNews(conversations: readonly Conversation[] | null, onPage: boolean): boolean {
   const [seen, setSeen] = useState<Seen | undefined>(() => readStored<Seen>(KEY));

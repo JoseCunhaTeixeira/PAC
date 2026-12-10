@@ -5,7 +5,6 @@ them: its name, and its step's values, its value first ("Mute": "102.5-1391 m/s"
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from pac.io.quality.view import number, span
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import (
@@ -26,6 +25,8 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebit,
     WhitenOnebitApodized,
 )
+
+from pac.io.quality.view import number, span
 
 
 def stage_step(pipelines: tuple[Pipeline, ...], key: str) -> Step | None:

@@ -6,8 +6,8 @@ tests read such a run, its end-to-end tests watch one grow (e2e/growing.py)."""
 import shutil
 from pathlib import Path
 
-from sigpipe.applications.line.folder import MANIFEST_FILE, WINDOW_FILE
-from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.folder import WINDOW_FILE
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.running.stopping import STAGING, commit
 
 

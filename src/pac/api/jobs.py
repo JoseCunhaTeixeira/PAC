@@ -1,9 +1,18 @@
+"""The jobs PAC runs in the background, one at a time, the others queued behind it: a computing, a
+measuring, an inversion, a petrophysical inversion, a line's modeling or a shot's waves, each
+started, followed and stopped by the pages (JobManager), the ended ones kept a while."""
+
 import logging
 import threading
 import time
 import uuid
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+
+from sigpipe.applications.line.folder import XMID_MARGIN_M
+from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.running.tasks import Stopped
 
 from pac.models.inversion import InversionRunConfig
 from pac.models.jobs import Job, JobKind, JobState, WindowError
@@ -13,10 +22,6 @@ from pac.runners.computing import run_compute
 from pac.runners.inversion import run_inversion, run_petro_inversion
 from pac.runners.measuring import run_measuring
 from pac.runners.modeling import run_modeling, run_wavefield
-from sigpipe.applications.line.folder import XMID_MARGIN_M
-from sigpipe.applications.line.manifest import RunManifest
-from sigpipe.objects.acquisition.profile import ProcessingMode
-from sigpipe.running.tasks import Stopped
 
 logger = logging.getLogger(__name__)
 

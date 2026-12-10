@@ -4,6 +4,7 @@ columns by the Silex model PAC's page inverted them with (bundled or imported: a
 model is gone fails, saying which models there are)."""
 
 from pydantic import ValidationError
+from sigpipe.applications.line.measuring import measure_run
 
 from pac.bookkeeping.locks import writing
 from pac.io.paths import FileUnreadable, run_path
@@ -12,7 +13,6 @@ from pac.io.quality.files import run_manifest
 from pac.io.quality.petro import model_of
 from pac.io.silex_models import model_folder
 from pac.models.jobs import WindowError
-from sigpipe.applications.line.measuring import measure_run
 
 
 def run_measuring(folder: str) -> list[WindowError]:

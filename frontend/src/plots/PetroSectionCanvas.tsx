@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { HoverTooltip } from "../kit/HoverTooltip";
+import { roundHalfToEven, xmidText } from "../kit/numbers";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
 import { drawAxisTitles, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
@@ -9,20 +10,6 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaPetroGrid as PetroGrid } from "../schema";
 
-// matplotlib's tab10/tab20 categorical palettes, as in sigpipe's
-// dataio.plot_config.n_value_colors (tab10 for <=10 distinct values, else
-// tab20), so N-value colors match sigpipe's own plots too.
-const TAB10 = [
-  "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
-  "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
-];
-const TAB20 = [
-  "#1f77b4", "#aec7e8", "#ff7f0e", "#ffbb78", "#2ca02c", "#98df8a",
-  "#d62728", "#ff9896", "#9467bd", "#c5b0d5", "#8c564b", "#c49c94",
-  "#e377c2", "#f7b6d2", "#7f7f7f", "#c7c7c7", "#bcbd22", "#dbdb8d",
-  "#17becf", "#9edae5",
-];
-
 /** What a soil's N is, as both apps' hovers say it (sigpipe's coordination_number). */
 export const COORDINATION_NUMBER_TIP = "Its grains' coordination number: the contacts each grain has with its neighbours";
 
@@ -31,16 +18,6 @@ export const COORDINATION_NUMBER_TIP = "Its grains' coordination number: the con
 function coordinationNumberText(coordinationNumber: number | null): string {
   if (coordinationNumber === null) return "—";
   return Number.isInteger(coordinationNumber) ? String(coordinationNumber) : coordinationNumber.toFixed(1);
-}
-
-function coordinationNumberColors(values: number[]): Record<number, string> {
-  const sorted = Array.from(new Set(values.map((value) => Math.round(value)))).sort((a, b) => a - b);
-  const palette = sorted.length <= 10 ? TAB10 : TAB20;
-  const out: Record<number, string> = {};
-  sorted.forEach((classValue, i) => {
-    out[classValue] = palette[i % palette.length];
-  });
-  return out;
 }
 
 const PANEL_GAP = 40, LEGEND_ITEM_H = 18;
@@ -58,12 +35,16 @@ const TOTAL_H = sectionHeight(panels(0));
 export function PetroSectionCanvas({
   section,
   soilColors,
+  coordinationNumberColors,
   marker,
   onPick,
 }: {
   section: PetroGrid;
   /** Each soil's colour, sigpipe's (PetroGridPlot's soil_colors): the soils' legend, in order. */
   soilColors: Record<string, string>;
+  /** Each N's colour, sigpipe's (PetroGridPlot's coordination_number_colors), by its class: its
+   * nearest whole number, a half to the even one, as sigpipe classes it. */
+  coordinationNumberColors: Record<string, string>;
   // A position to mark down both panels (the selected window), and what a click on a column
   // (not a zoom's drag) selects: its position.
   marker?: number;
@@ -97,10 +78,6 @@ export function PetroSectionCanvas({
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewMinElevationM, viewMaxElevationM] = zoom.view.y;
 
-  const colorsByCoordinationNumber = useMemo(() => {
-    const values = section.coordination_numbers.flatMap((row) => row.filter((value): value is number => value !== null));
-    return coordinationNumberColors(values);
-  }, [section.coordination_numbers]);
   // A cell outside a column has no soil: its name "", none drawn.
   const soilNames = useMemo(
     () => section.soil_names.map((row) => row.map((name) => name || null)),
@@ -142,7 +119,7 @@ export function PetroSectionCanvas({
       px: hoverPos.x * scale,
       py: hoverPos.y * scale,
       tip: {
-        title: `xmid ${positionsM[positionIndex].toFixed(2)} m`,
+        title: xmidText(positionsM[positionIndex]),
         values: `${elevationsM[elevationIndex].toFixed(2)} m; ${value}`,
       },
     };
@@ -291,7 +268,7 @@ export function PetroSectionCanvas({
       drawCategoricalPanel(
         panel2,
         section.coordination_numbers,
-        (coordinationNumber) => colorsByCoordinationNumber[Math.round(coordinationNumber)] ?? "#999999",
+        (coordinationNumber) => coordinationNumberColors[roundHalfToEven(coordinationNumber)] ?? "#999999",
         true,
       ),
     );
@@ -322,15 +299,15 @@ export function PetroSectionCanvas({
     drawWaterTableLegend(top1, soilItems.length);
 
     // Object.entries on numeric-like keys always iterates ascending
-    // regardless of insertion order, so colorsByCoordinationNumber's entries come out lowest N
+    // regardless of insertion order, so coordinationNumberColors' entries come out lowest N
     // first -- reversed here so the legend reads highest-N-at-top,
     // lowest-N-at-bottom (drawLegend draws top-to-bottom in array order).
-    const coordinationNumberItems = Object.entries(colorsByCoordinationNumber)
+    const coordinationNumberItems = Object.entries(coordinationNumberColors)
       .map(([coordinationNumber, color]) => ({ color, label: `N = ${coordinationNumber}` }))
       .reverse();
     drawLegend(top2, coordinationNumberItems);
     drawWaterTableLegend(top2, coordinationNumberItems.length);
-  }, [section, soilNames, soilColors, palette, scale, TOTAL_W, PLOT_W, colorsByCoordinationNumber, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
+  }, [section, soilNames, soilColors, palette, scale, TOTAL_W, PLOT_W, coordinationNumberColors, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
 
   const click = useClick(
     TOTAL_W,

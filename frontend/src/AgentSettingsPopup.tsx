@@ -7,7 +7,7 @@ import { thousands } from "./kit/numbers";
 import "./AgentSettingsPopup.css";
 import type { SchemaAgentSettings as AgentSettings, SchemaConnectionTest as ConnectionTest } from "./schema";
 
-// The assistant's settings, in a popup over any page (GET/PUT /agent/settings): its model. Nothing
+// The agent's settings, in a popup over any page (GET/PUT /agent/settings): its model. Nothing
 // is chosen for the user: the popup starts from what is set (saved here, or in .env), and saves
 // once a model is chosen.
 

@@ -14,12 +14,6 @@ import tempfile
 import threading
 from pathlib import Path
 
-from pac.io.drawings import RECORDS_FOLDER, WAVEFIELDS_FOLDER, shot_index, view_file
-from pac.io.paths import MODELING_DIR
-from pac.models.jobs import WindowError
-from pac.models.modeling import Machine
-from pac.runners.computing import ProgressCallback
-from pac.views import VIEW_FRAME_COUNT, wavefield_view
 from sigpipe.algorithms.forward.waveform.fullwave.programs import describe, find_programs
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
@@ -29,6 +23,13 @@ from sigpipe.applications.line.modeling import (
     shot_wavefield,
     write_line,
 )
+
+from pac.io.drawings import RECORDS_FOLDER, WAVEFIELDS_FOLDER, shot_index, view_file
+from pac.io.paths import MODELING_DIR
+from pac.models.jobs import WindowError
+from pac.models.modeling import Machine
+from pac.runners.computing import ProgressCallback
+from pac.views import VIEW_FRAME_COUNT, wavefield_view
 
 logger = logging.getLogger(__name__)
 

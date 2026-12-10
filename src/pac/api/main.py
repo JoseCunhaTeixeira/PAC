@@ -1,3 +1,7 @@
+"""PAC's API: the app its pages call (FastAPI), its routers by page; a run's file of another
+version said one way (409), a run not measured yet another (404); the chat's conversations ended
+as PAC stops; matplotlib on its Agg backend."""
+
 import logging
 import os
 from collections.abc import AsyncGenerator
@@ -20,6 +24,7 @@ import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sigpipe.running.workers import one_thread_each
 
 from pac import agent_settings
 from pac.agent import sessions
@@ -41,7 +46,6 @@ from pac.io.quality.files import NeedsMeasuring
 from pac.logging_config import setup_logging
 from pac.models.modeling import Machine
 from pac.runners.modeling import machine
-from sigpipe.running.workers import one_thread_each
 
 logger = logging.getLogger(__name__)
 # How long PAC waits at shutdown for its conversations to end (their transcripts saved), in all.

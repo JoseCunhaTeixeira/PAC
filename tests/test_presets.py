@@ -10,13 +10,13 @@ from typing import Any
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from sigpipe.applications.line.folder import IMAGE_FILE, STREAM_FILE, load_image
+from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.pipelines.steps.dispersion import StackImagesLinear
 
 from pac.api.main import app
 from pac.io.paths import PROCESSING_DIR, RECORDS_DIR
 from pac.presets import preset
-from sigpipe.applications.line.folder import IMAGE_FILE, STREAM_FILE, load_image
-from sigpipe.objects.acquisition.profile import ProcessingMode
-from sigpipe.pipelines.steps.dispersion import StackImagesLinear
 
 client = TestClient(app)
 
