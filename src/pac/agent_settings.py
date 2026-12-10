@@ -2,13 +2,14 @@
 name and the key) or on a server speaking OpenAI's chat API, the user's or any other (its address,
 its name, its key, its context). Kept in PAC's settings folder (SETTINGS_FILE, its owner's alone
 on every system: it holds the API key) and applied over the environment's (compose's .env), where
-PACo reads them as PACO_LLM_*. Pydantic and sigpipe's text reading only: PACo may be missing."""
+PACo reads them as PACO_LLM_*."""
 
 import logging
 import os
 import threading
 from pathlib import Path
 
+from paco.llm.settings import NO_KEY
 from sigpipe.io.text import read_hand_written
 
 from pac.io.paths import SETTINGS_DIR
@@ -33,8 +34,6 @@ NAMES = {
     "context_token_count": "PACO_LLM_CONTEXT",
 }
 KEY = "PACO_LLM_API_KEY"
-# The key of a server started without one, which takes any: PACo's "no key".
-NO_KEY = "EMPTY"
 
 
 def load() -> None:

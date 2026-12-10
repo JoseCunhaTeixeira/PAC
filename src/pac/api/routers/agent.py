@@ -138,7 +138,7 @@ async def test_settings(given: AgentSettingsRequest) -> ConnectionTest:
 def _model_settings(given: AgentSettingsRequest) -> ModelSettings:
     """PACo's settings of the model `given` names (the key set when the popup sent none); 422,
     saying what is missing or wrong, when PACo refuses them."""
-    from paco.llm.settings import ModelSettings
+    from paco.llm.settings import NO_KEY, ModelSettings
 
     values = agent_settings.values_of(given)
     try:
@@ -147,7 +147,7 @@ def _model_settings(given: AgentSettingsRequest) -> ModelSettings:
             llm_provider=values[agent_settings.NAMES["provider"]],  # pyright: ignore[reportArgumentType]
             llm_model=values[agent_settings.NAMES["model"]],
             llm_base_url=values[agent_settings.NAMES["base_url"]] or None,
-            llm_api_key=values[agent_settings.KEY] or agent_settings.NO_KEY,  # pyright: ignore[reportArgumentType]
+            llm_api_key=values[agent_settings.KEY] or NO_KEY,  # pyright: ignore[reportArgumentType]
             llm_context=given.context_token_count,
         )
     except ValidationError as exc:

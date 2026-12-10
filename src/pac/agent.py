@@ -38,7 +38,8 @@ from pac.models.agent import (
 )
 
 if TYPE_CHECKING:
-    from paco.agent import Agent, ChatModel
+    from paco.agent.loop import Agent
+    from paco.llm.protocol import ChatModel
     from paco.llm.settings import ModelSettings
     from paco.stopping import Signal
 
@@ -260,7 +261,8 @@ class Session:
 
     async def _converse(self) -> None:
         from mcp import Client
-        from paco.agent import Agent, Limits, save_transcript
+        from paco.agent.loop import Agent, Limits
+        from paco.agent.record import save_transcript
         from paco.llm.chat import chat_model
         from paco.server import server
         from paco.stopping import SIGNAL, Signal

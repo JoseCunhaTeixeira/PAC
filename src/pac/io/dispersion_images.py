@@ -10,7 +10,7 @@ from typing import Any
 from pydantic import ValidationError
 from sigpipe.algorithms.dispersion.picking.box import pick_box as box
 from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
-from sigpipe.algorithms.dispersion.picking.line import labels_said, mode_curves
+from sigpipe.algorithms.dispersion.picking.line import labels_said
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     load_image,
@@ -20,14 +20,14 @@ from sigpipe.applications.line.folder import (
 from sigpipe.applications.line.picking import (
     PseudoSections,
     anchor_curves,
-    label_run,
+    automatic_picks,
     load_curves,
     remove_pick,
     save_modes,
     save_pick,
 )
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage, WaveType
-from sigpipe.objects.dispersion.picking import Box, LineRules, Picking
+from sigpipe.objects.dispersion.picking import Box, LineRules
 from sigpipe.objects.dispersion.sections import PseudoSection
 
 from pac.bookkeeping.changes import record_pick
@@ -183,10 +183,10 @@ class NoCurveFound(ValueError):
 
 
 def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
-    """The window's modes picked automatically, as PACo's workflow picks its mode 0: the run's
-    windows labelled together (sigpipe.applications.line.picking: mode 0, mode 1, mode 2 where the
-    images hold them, read from the neighbouring images too), the curves a person picked in the
-    others the labels' anchors. The window's mode 0 is replaced when the labels give it one (the
+    """The window's modes picked automatically, by sigpipe's automatic_picks as PACo's workflow
+    picks its mode 0: the run's windows labelled together (mode 0, mode 1, mode 2 where the images
+    hold them, read from the neighbouring images too), the curves a person picked in the others the
+    labels' anchors. The window's mode 0 is replaced when the labels give it one (the
     user asked it); its other curves a person picked stay as they are; each automatic curve's mode
     marked picked automatically, and what each replaced curve led to forgotten (as a hand edit
     does). The curves saved; raises NoCurveFound when the labels give the window no curve: its
@@ -203,8 +203,7 @@ def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
     hand = set(anchors[window.name])
     # The window's own mode 0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
-    labels = label_run(folders, LineRules(), anchors)
-    curves = mode_curves(image, labels[window.name], Picking().wavelength_step_m)
+    labels, curves = automatic_picks(folders, anchors, {window.name})[window.name]
     if not curves:
         raise NoCurveFound(f"The automatic picking found no mode at {xmid_text(xmid_m)}.")
     if any(curve.mode == 0 for curve in curves):
@@ -216,9 +215,7 @@ def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
             mark_auto(window, wave_type=image.wave_type, modes=saved)
         rules = {
             "modes": LineRules().model_dump(mode="json"),
-            "labels": labels_said(labels[window.name], wave_type=image.wave_type).model_dump(
-                mode="json"
-            ),
+            "labels": labels_said(labels, wave_type=image.wave_type).model_dump(mode="json"),
         }
         for mode in saved:
             later = curve_changed(window, mode)

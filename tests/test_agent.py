@@ -18,8 +18,8 @@ from openai.types.chat import (
     ChatCompletionFunctionToolParam,
     ChatCompletionMessageParam,
 )
-from paco.agent import Reply
 from paco.agent.loop import STOPPED as NOTED
+from paco.llm.protocol import Reply
 from paco.llm.settings import Provider
 
 from pac import agent
@@ -35,6 +35,8 @@ class Says:
 
     def __init__(self, text: str = "hello") -> None:
         self.text = text
+        self.name: str | None = None  # a model with no name, its context not said
+        self.context: int | None = None
         self.seen: list[list[ChatCompletionMessageParam]] = []
         self.tools: list[ChatCompletionFunctionToolParam] | None = None
 
@@ -42,6 +44,8 @@ class Says:
         self,
         messages: list[ChatCompletionMessageParam],
         tools: list[ChatCompletionFunctionToolParam],
+        *,
+        thinking: bool | None = None,  # noqa: ARG002
     ) -> Reply:
         self.seen.append(list(messages))
         self.tools = tools
@@ -60,6 +64,8 @@ class Thinking(Says):
         self,
         messages: list[ChatCompletionMessageParam],
         tools: list[ChatCompletionFunctionToolParam],
+        *,
+        thinking: bool | None = None,  # noqa: ARG002
     ) -> Reply:
         self.thinking.set()
         while not self.done.is_set():
@@ -264,6 +270,8 @@ class CountsTokens(Says):
         self,
         messages: list[ChatCompletionMessageParam],
         tools: list[ChatCompletionFunctionToolParam],
+        *,
+        thinking: bool | None = None,  # noqa: ARG002
     ) -> Reply:
         self.calls += 1
         await super().__call__(messages, tools)
@@ -408,6 +416,17 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(fresh_settings: 
         "/agent/settings", json={**sent, "api_key": None, "model": "claude-sonnet-5-5"}
     )
     assert again.json()["key_set"] is True and os.environ["PACO_LLM_API_KEY"] == "sk-ant-secret"
+
+
+def test_a_key_paco_reads_as_none_is_shown_not_set(
+    fresh_settings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from paco.llm.settings import NO_KEY
+
+    del fresh_settings  # nothing saved, nothing in force
+    monkeypatch.setenv("PACO_LLM_API_KEY", NO_KEY)
+
+    assert client.get("/agent/settings").json()["key_set"] is False
 
 
 def test_an_old_settings_file_holding_the_mode_still_reads(fresh_settings: Path) -> None:
