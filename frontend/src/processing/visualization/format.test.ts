@@ -6,6 +6,7 @@ import {
   metricLimit,
   metricTip,
   metricValue,
+  moveWords,
   newestRun,
   objectTitle,
   ORIGIN_LABELS,
@@ -91,6 +92,19 @@ describe("a measure", () => {
   });
 });
 
+describe("a soil column's measures", () => {
+  it("say how far its pick was extended to the Silex model's band at each end, in Hz", () => {
+    const extension = (name: string, value: number | null) =>
+      measure({ name, kind: "number", value, threshold: null, bound: null, unit: "Hz", of: "soil" });
+
+    expect(metricLabel("low_frequency_extension_hz")).toBe("Pick extended at low frequencies");
+    expect(metricLabel("high_frequency_extension_hz")).toBe("Pick extended at high frequencies");
+    expect(metricTip("low_frequency_extension_hz")).toMatch(/^How far the pick was extended .* lowest frequency/);
+    expect(metricValue(extension("high_frequency_extension_hz", 3))).toBe("3 Hz");
+    expect(metricValue(extension("low_frequency_extension_hz", null))).toBe("not measured");
+  });
+});
+
 describe("an inversion's parameter", () => {
   it("is named as the figures say it, from sigpipe's series names", () => {
     expect(parameterLabel("shear_velocity_m_per_s_at_2.5_m")).toBe("Vs at 2.5 m [m/s]");
@@ -98,6 +112,13 @@ describe("an inversion's parameter", () => {
     expect(parameterLabel("thickness_m_of_layer_1", false)).toBe("H1");
     expect(parameterLabel("layer_count")).toBe("Layers");
     expect(parameterLabel("noise_factor")).toBe("Noise factor");
+  });
+
+  it("names the chains' moves as the sampler names them, a move it does not know by its name", () => {
+    expect(moveWords("shear_velocity")).toEqual(["Vs", "A layer's own Vs"]);
+    expect(moveWords("noise_factor")).toEqual(["Noise factor", "The factor on the picks' uncertainties"]);
+    expect(moveWords("birth")[0]).toBe("Birth");
+    expect(moveWords("leap")).toEqual(["leap", ""]);
   });
 });
 
@@ -130,11 +151,17 @@ describe("a run in a selector", () => {
   });
 
   it("says a run being computed, its windows so far, and how a run ended short", () => {
-    const computing = { ...earlier, folder: "line/20261210-030844-d5b0", to_convert: false, being_computed: true };
-    expect(runLabel(computing)).toBe("line/20261210-030844-d5b0 · being computed, 3 windows so far");
-    const ended = { ...earlier, started_at: "2026-09-26T12:00:00Z", window_receiver_count: 24, to_convert: false };
-    expect(runLabel({ ...ended, ended: "stopped" })).toMatch(/ · 3 windows of 24 receivers · stopped$/);
-    expect(runLabel({ ...ended, ended: "failed" })).toMatch(/ · failed$/);
+    // Being computed, its run.json not yet written: its folder alone; then as it grows.
+    const starting = { ...earlier, folder: "line/20261210-030844-d5b0", window_count: 0, to_convert: false, being_computed: true };
+    expect(runLabel(starting)).toBe("line/20261210-030844-d5b0 · being computed");
+    const run = { ...earlier, started_at: "2026-09-26T12:00:00Z", window_receiver_count: 24, to_convert: false };
+    expect(runLabel({ ...run, window_count: 1, being_computed: true, ended: null })).toMatch(
+      /^26 Sept? 2026, \d\d:\d\d · 1 window of 24 receivers so far · being computed$/,
+    );
+    expect(runLabel({ ...run, ended: "stopped" })).toMatch(/ · 3 windows of 24 receivers · stopped$/);
+    expect(runLabel({ ...run, ended: "failed" })).toMatch(/ · failed$/);
+    // Its end never written, nothing computing it: its process killed.
+    expect(runLabel({ ...run, ended: null })).toMatch(/ · 3 windows of 24 receivers · ended without a word$/);
   });
 
   it("says how a run that did not complete ended, its finished windows kept", () => {
@@ -142,6 +169,9 @@ describe("a run in a selector", () => {
     expect(runEnded("stopped", null)).toBe("Stopped before its end: the windows that finished are kept.");
     expect(runEnded("failed", "MemoryError: out of memory")).toBe(
       "Failed (MemoryError: out of memory): the windows that finished are kept.",
+    );
+    expect(runEnded(null, null)).toBe(
+      "Ended without a word, its process killed before it said how: the windows that finished are kept.",
     );
   });
 

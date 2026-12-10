@@ -33,7 +33,7 @@ from pac.models.visualization import (
     StageCount,
 )
 from pac.presets import preset
-from sigpipe.applications.line.folder import LineProduct, window_folders
+from sigpipe.applications.line.folder import LineProduct, being_computed, window_folders
 from sigpipe.applications.line.inversion import (
     InversionComparisons,
     InversionSection,
@@ -74,12 +74,16 @@ PRODUCT_NAMES: dict[type[LineProduct], str] = {
 def list_runs() -> tuple[ProfileRuns, ...]:
     """Every profile with its runs, newest first: the processing folder's runs, and the profiles
     without a run (field and synthetic ones: their records alone); a run being computed (its lock
-    held, whatever its manifest says) under the profile its folder names, marked so; an earlier
-    PAC's run (its manifest does not read) under that profile too and a folder of its layout under
-    its own name, both to be converted."""
+    held, whatever its manifest says) marked so, with its windows finished so far, under the
+    profile its folder names until its run.json is written; an earlier PAC's run (its manifest
+    does not read) under that profile too and a folder of its layout under its own name, both to
+    be converted."""
     found: dict[str, list[RunEntry]] = {}
     for folder in run_folders():
         profile, _, run_id = folder.partition("/")
+        # Its lock before its run.json: a run ending meanwhile is read as computed, never as one
+        # whose process was killed (its end None, its lock free).
+        computed = being_computed(PROCESSING_DIR / folder)
         try:
             manifest = run_manifest(folder)
         except RunBeingComputed:
@@ -98,7 +102,8 @@ def list_runs() -> tuple[ProfileRuns, ...]:
                 mode=manifest.processing.mode,
                 window_count=len(manifest.windows),
                 window_receiver_count=manifest.processing.windowing.receiver_count,
-                ended=manifest.ended,
+                being_computed=computed,
+                ended=None if computed else manifest.ended,
             )
         )
     for folder in older_folders():
@@ -111,13 +116,16 @@ def list_runs() -> tuple[ProfileRuns, ...]:
 
 
 def run_card(folder: str) -> RunCard:
+    """Run `folder`'s card; one being computed, as it is so far: its windows that finished, its
+    end not said (being_computed read before its run.json, as list_runs reads them)."""
     run_folder = run_path(folder)
+    computed = being_computed(run_folder)
     manifest = run_manifest(folder)
     line = line_geometry(manifest)
     stages = _stages(run_folder, manifest)
     settings = (
-        *processing_settings(manifest),
-        _curves(run_folder, stages, _higher_modes(run_folder, manifest)),
+        *processing_settings(manifest, computed),
+        _curves(run_folder, manifest, stages, _higher_modes(run_folder, manifest)),
         _profiles(stages),
     )
     return RunCard(
@@ -126,8 +134,9 @@ def run_card(folder: str) -> RunCard:
         run_id=manifest.run_id,
         mode=manifest.processing.mode,
         started_at=manifest.started_at,
-        finished_at=manifest.finished_at,
-        ended=manifest.ended,
+        finished_at=None if computed else manifest.finished_at,
+        being_computed=computed,
+        ended=None if computed else manifest.ended,
         error=manifest.error,
         record_kind=record_kinds().get(manifest.profile.name),
         settings=settings,
@@ -141,11 +150,11 @@ def run_card(folder: str) -> RunCard:
     )
 
 
-def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
+def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting, ...]:
     """The run's settings in plain words, in the order its records went through them, each with
-    where it comes from: its windows, the records used, the shots the windows stack, then each
-    stage of its steps in its order (PAC's pages'); a stage its mode's preset leaves out and the
-    run too is not said."""
+    where it comes from: its windows (some to come where it is `computed`), the records used, the
+    shots the windows stack, then each stage of its steps in its order (PAC's pages'); a stage its
+    mode's preset leaves out and the run too is not said."""
     processing = manifest.processing
     default = preset(processing.mode)
     ran = (processing.records, processing.windows)
@@ -179,7 +188,7 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
             f"one every {receivers(receiver_step, receiver_spacing_m, length=False)}: {stepped[1]}"
         )
     if missing > 0:
-        reasons.append(f"{plural(missing, 'position')} without a shot to stack")
+        reasons.append(f"{plural(missing, 'position')} {_unlisted(manifest, computed)}")
     settings = [
         Setting(
             key="windows",
@@ -212,6 +221,15 @@ def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:
             )
         )
     return tuple(settings)
+
+
+def _unlisted(manifest: RunManifest, computed: bool) -> str:
+    """What the positions the run's windows leave out are: to come while it is `computed`, without
+    a shot to stack once it completed, not computed where it ended before (stopped, failed, or its
+    process killed: its end None)."""
+    if computed:
+        return "to come"
+    return "without a shot to stack" if manifest.ended == "completed" else "not computed"
 
 
 def _same_step(step: Step | None, preset_step: Step | None) -> bool:
@@ -336,7 +354,7 @@ def _stages(run_folder: Path, manifest: RunManifest) -> tuple[StageCount, ...]:
     used = sum(
         record.status == "succeeded" and record.name not in excluded for record in manifest.records
     )
-    windows = [run_folder / unit for unit in window_folders(run_folder)]
+    windows = [run_folder / window.folder for window in manifest.windows]
     return (
         StageCount(key="records", done=used, total=len(manifest.records)),
         *_counts(windows),
@@ -362,15 +380,14 @@ def _windows(
 
 
 def _being_computed(folder: str, run_id: str) -> RunEntry:
-    """Run `folder` (`run_id`, its folder's name), being computed: marked so, its windows so
-    far; its start, its mode and how it ends read once its lock is free (a manifest written
-    before, as PACo's run_line writes it ahead of the line's products, may yet change)."""
+    """Run `folder` (`run_id`, its folder's name), being computed, its run.json not yet written:
+    marked so, no window finished; its start and its mode read once its run.json is."""
     return RunEntry(
         folder=folder,
         run_id=run_id,
         started_at=None,
         mode=None,
-        window_count=len(window_folders(PROCESSING_DIR / folder)),
+        window_count=0,
         being_computed=True,
     )
 
@@ -405,16 +422,19 @@ def _higher_modes(run_folder: Path, manifest: RunManifest) -> tuple[str, ...]:
 
 
 def _curves(
-    run_folder: Path, stages: Iterable[StageCount], higher: tuple[str, ...] = ()
+    run_folder: Path,
+    manifest: RunManifest,
+    stages: Iterable[StageCount],
+    higher: tuple[str, ...] = (),
 ) -> Setting:
     """The curves tile: the windows picked, how (automatically or by hand: their mode 0's), the
     windows holding higher modes (`higher`)."""
     picked = next(count for count in stages if count.key == "dispersion")
+    windows = [run_folder / window.folder for window in manifest.windows]
     pickers: Counter[Origin] = Counter(
         origin
-        for unit in window_folders(run_folder)
-        if (origin := pick_origin(run_folder / unit, load_curves(run_folder / unit) or ()))
-        is not None
+        for window in windows
+        if (origin := pick_origin(window, load_curves(window) or ())) is not None
     )
     how = ", ".join(f"{count} {PICKED[origin]}" for origin, count in pickers.most_common())
     return Setting(

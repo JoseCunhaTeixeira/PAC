@@ -2039,17 +2039,17 @@ export interface components {
             /** Wavelengths M */
             wavelengths_m: number[];
             /** Observed Phase Velocities By Frequency M Per S */
-            observed_phase_velocities_by_frequency_m_per_s: number[][];
+            observed_phase_velocities_by_frequency_m_per_s: (number | null)[][];
             /** Predicted Phase Velocities By Frequency M Per S */
-            predicted_phase_velocities_by_frequency_m_per_s: number[][];
+            predicted_phase_velocities_by_frequency_m_per_s: (number | null)[][];
             /** Phase Velocity Residual Fractions By Frequency */
-            phase_velocity_residual_fractions_by_frequency: number[][];
+            phase_velocity_residual_fractions_by_frequency: (number | null)[][];
             /** Observed Phase Velocities By Wavelength M Per S */
-            observed_phase_velocities_by_wavelength_m_per_s: number[][];
+            observed_phase_velocities_by_wavelength_m_per_s: (number | null)[][];
             /** Predicted Phase Velocities By Wavelength M Per S */
-            predicted_phase_velocities_by_wavelength_m_per_s: number[][];
+            predicted_phase_velocities_by_wavelength_m_per_s: (number | null)[][];
             /** Phase Velocity Residual Fractions By Wavelength */
-            phase_velocity_residual_fractions_by_wavelength: number[][];
+            phase_velocity_residual_fractions_by_wavelength: (number | null)[][];
         };
         /**
          * CompressionalVelocityPicture
@@ -3384,11 +3384,11 @@ export interface components {
             /** Windows */
             windows: components["schemas"]["SectionWindow"][];
             /** Informed Elevations M */
-            informed_elevations_m: number[];
+            informed_elevations_m: (number | null)[];
             /** Interface Fractions */
-            interface_fractions: number[][];
+            interface_fractions: (number | null)[][];
             /** Shear Velocity Uncertainties */
-            shear_velocity_uncertainties: number[][];
+            shear_velocity_uncertainties: (number | null)[][];
         };
         /**
          * LineWindow
@@ -3819,7 +3819,7 @@ export interface components {
             /** Soil Names */
             soil_names: string[][];
             /** Coordination Numbers */
-            coordination_numbers: number[][];
+            coordination_numbers: (number | null)[][];
             /** Water Table Elevations M */
             water_table_elevations_m: number[];
         };
@@ -4279,11 +4279,11 @@ export interface components {
             /** Frequencies Hz */
             frequencies_hz: number[];
             /** Phase Velocities By Frequency M Per S */
-            phase_velocities_by_frequency_m_per_s: number[][];
+            phase_velocities_by_frequency_m_per_s: (number | null)[][];
             /** Wavelengths M */
             wavelengths_m: number[];
             /** Phase Velocities By Wavelength M Per S */
-            phase_velocities_by_wavelength_m_per_s: number[][];
+            phase_velocities_by_wavelength_m_per_s: (number | null)[][];
         };
         /** @enum {string} */
         RangeGap: "starts_late" | "ends_early" | "too_slow" | "too_fast";
@@ -4540,7 +4540,7 @@ export interface components {
             /** Elevations M */
             elevations_m: number[];
             /** Values */
-            values: number[][];
+            values: (number | null)[][];
             quantity: components["schemas"]["RockPhysicsQuantity"];
         };
         /** @enum {string} */
@@ -4561,7 +4561,9 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
-            ended: components["schemas"]["RunEnd"];
+            /** Being Computed */
+            being_computed: boolean;
+            ended: components["schemas"]["RunEnd"] | null;
             /** Error */
             error: string | null;
             record_kind: components["schemas"]["RecordKind"] | null;
@@ -5472,17 +5474,17 @@ export interface components {
             /** Elevations M */
             elevations_m: number[];
             /** Shear Velocities M Per S */
-            shear_velocities_m_per_s: number[][];
+            shear_velocities_m_per_s: (number | null)[][];
             /** Ground Elevations M */
             ground_elevations_m: number[];
             /** Floor Elevations M */
             floor_elevations_m: number[];
             /** Shear Velocity Stds M Per S */
-            shear_velocity_stds_m_per_s?: number[][] | null;
+            shear_velocity_stds_m_per_s?: (number | null)[][] | null;
             /** Compressional Velocities M Per S */
-            compressional_velocities_m_per_s?: number[][] | null;
+            compressional_velocities_m_per_s?: (number | null)[][] | null;
             /** Densities Kg Per M3 */
-            densities_kg_per_m3?: number[][] | null;
+            densities_kg_per_m3?: (number | null)[][] | null;
         };
         /**
          * VelocityModel

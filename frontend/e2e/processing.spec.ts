@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
-import { API_URL } from "../playwright.config";
+import { API_URL, DATA, PAC } from "../playwright.config";
 
 // Processing's pages on the backend's small stored profiles (e2e/backend.py: "shots", 12
 // receivers and a shot at each end; "noise", passive): a profile opened by its address, a run
@@ -55,6 +57,28 @@ async function computed(request: APIRequestContext): Promise<string> {
     .not.toMatch(/^(queued|running)$/);
   expect(job.state).toBe("succeeded");
   return job.run;
+}
+
+/** A run of the backend's processing folder made of run `run`, as sigpipe's line runner leaves it
+ * while it computes it and held by it (e2e/growing.py): its first window finished. `next` has it
+ * finish its next window ("finish"), or the others and the run ("end"), and waits until it has. */
+async function growing(run: string) {
+  const helper = spawn(
+    "uv",
+    ["run", "--no-sync", "--project", PAC, "python", new URL("growing.py", import.meta.url).pathname, `${DATA}/processing`, run],
+    { stdio: ["pipe", "pipe", "inherit"] },
+  );
+  const said = createInterface({ input: helper.stdout })[Symbol.asyncIterator]();
+  const line = async () => String((await said.next()).value);
+  const folder = await line();
+  return {
+    folder,
+    next: async (word: "finish" | "end") => {
+      helper.stdin.write(`${word}\n`);
+      await line();
+    },
+    stop: () => helper.kill(),
+  };
 }
 
 test("a computing page shows the profile its address names, and its form only on that profile's records", async ({
@@ -212,4 +236,29 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();
   await expect(windowTitle(page)).toHaveText("xmid 5.50 m");
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
+});
+
+test("a run being computed opens as it grows, each window shown as it finishes, without a reload", async ({
+  page,
+  request,
+}) => {
+  const run = await growing(await computed(request));
+  try {
+    await page.goto(`/visualization?run=${encodeURIComponent(run.folder)}`);
+    const state = page.locator(".viz-run-title").getByText("being computed", { exact: true });
+    const dispersion = page.getByRole("tablist", { name: "Stages" }).getByRole("tab", { name: /Dispersion/ });
+    await expect(state).toBeVisible();
+    await expect(dispersion).toContainText("0/1");
+    await page.screenshot({ path: test.info().outputPath("visualization-growing.png") });
+
+    // Its next window finished: shown as the page reads the run again; then its end.
+    await run.next("finish");
+    await expect(dispersion).toContainText("0/2", { timeout: 15_000 });
+    await run.next("end");
+    await expect(dispersion).toContainText("0/3", { timeout: 15_000 });
+    await expect(state).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("visualization-grown.png") });
+  } finally {
+    run.stop();
+  }
 });

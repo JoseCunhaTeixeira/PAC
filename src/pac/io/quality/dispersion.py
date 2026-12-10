@@ -14,6 +14,7 @@ from typing import Any, cast
 from pac.bookkeeping.history import read_changes
 from pac.bookkeeping.origin import PICKED, Origin, curve_origin, pick_origin
 from pac.io.paths import run_path, window_path
+from pac.io.quality.files import run_windows
 from pac.io.quality.records import gather_of
 from pac.io.quality.view import (
     NO_REPORT,
@@ -46,7 +47,6 @@ from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     load_selection,
     spectra_files,
-    window_folders,
     window_stacks,
     xmid_of,
 )
@@ -97,7 +97,7 @@ def dispersion_overview(folder: str) -> Overview:
     curves = States(none="not picked")
     windows = States(none="not picked")
     pickers: Counter[Origin] = Counter()
-    for unit in window_folders(run_folder):
+    for unit in run_windows(folder):
         window = run_folder / unit
         found = load_curves(window)
         mode_0 = next((one for one in found if one.mode == 0), None)

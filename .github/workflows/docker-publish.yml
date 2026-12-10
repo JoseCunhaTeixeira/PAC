@@ -29,12 +29,22 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha,prefix=sha-,format=short
+      # The Silex model sigpipe bundles, its one home silex's models/: silex read with
+      # SILEX_READ_TOKEN, as CI reads it, given to the build as its named context silex.
+      - uses: actions/checkout@v4
+        with:
+          repository: JoseCunhaTeixeira/silex
+          token: ${{ secrets.SILEX_READ_TOKEN }}
+          path: silex
+          sparse-checkout: models
       # The backend as the Dockerfile's defaults build it: SPECFEM2D's release sigpipe is tested
-      # on, for the CPU. No CUDA image is published: a clone builds one (docker-compose.cuda.yml).
+      # on, for the CPU, and the Silex model. No CUDA image is published: a clone builds one
+      # (docker-compose.cuda.yml).
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
+          build-contexts: silex=silex
           push: true
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}

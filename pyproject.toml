@@ -41,8 +41,9 @@ dev = [
 ]
 
 [tool.uv.sources]
-# torch on the CPU, on Linux, where PyPI's is the CUDA build: sigpipe's petrophysical model runs
-# on the CPU (its default, KERAS_TORCH_DEVICE=cpu), and CUDA's 4 GB of libraries go unused.
+# torch on the CPU, on Linux, where PyPI's is the CUDA build: PAC runs sigpipe's petrophysical
+# model on the CPU (its choice, KERAS_TORCH_DEVICE=cpu: pac/__init__.py), and CUDA's 4 GB of
+# libraries would go unused.
 # Elsewhere PyPI's torch is the CPU build already.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 

@@ -5,6 +5,8 @@
 # SPECFEM2D_COMMIT), NVIDIA's GPUs (docker-compose.cuda.yml: NVIDIA's CUDA images and SPECFEM2D's
 # CUDA generation, SPECFEM2D_CUDA), or a build of one's own in place of the specfem2d stage
 # (docker build --build-context specfem2d=<its folder>), which must run on RUN_BASE's system.
+# The Silex model sigpipe bundles, from a silex checkout given in place of the silex stage
+# (docker build --build-context silex=<its folder>), as published; without one, none bundled.
 ARG BUILD_BASE=debian:stable-slim
 ARG RUN_BASE=debian:stable-slim
 
@@ -40,6 +42,10 @@ RUN .venv/bin/python -m sigpipe.specfem2d install --folder /opt/specfem2d \
 FROM scratch AS specfem2d
 COPY --from=specfem2d-build /opt/specfem2d /
 
+# The Silex models sigpipe bundles, whose one home is silex's models/ (a git install of sigpipe
+# holds none): empty, the stage a named context silex, a silex checkout, takes the place of.
+FROM scratch AS silex
+
 FROM dependencies AS builder
 COPY src ./src
 # The test profiles, field records baked in once: the entrypoint seeds an empty data/records with
@@ -48,6 +54,10 @@ COPY src ./src
 COPY data/records ./data_demo_records
 RUN mkdir -p data/records data/processing data/modeling data/settings data/silex_models
 RUN uv sync --locked --no-dev
+# Copied into sigpipe by its command where a silex checkout is given; without one, PAC lists the
+# models a site imports alone.
+RUN --mount=type=bind,from=silex,target=/silex \
+    if [ -d /silex/models ]; then .venv/bin/python -m sigpipe.silex bundle /silex; fi
 
 FROM ${RUN_BASE} AS runtime
 # What SPECFEM2D's programs (gfortran's runtime) and Gmsh's library (OpenGL and its GLU, X's

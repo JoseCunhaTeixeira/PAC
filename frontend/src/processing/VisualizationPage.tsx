@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { API } from "../api";
 import { useAddress } from "../components/address";
 import { DispersionPanel } from "./visualization/DispersionPanel";
@@ -54,6 +54,9 @@ const PART_STATES: PartState[] = ["pass", "note", "fail", "hand", "none"];
 const at = (folder: string) => encodeURIComponent(folder);
 // Where the page was: its address's query, for this tab.
 const VIEW_KEY = "pac.visualization.view";
+// How often a run being computed is read again (its card, the tab's overview, the runs): each
+// window shown as it finishes, by PAC's job or another program.
+const COMPUTED_EVERY_MS = 3_000;
 
 // The selected window's shots in the legend, by how it uses them: only the uses it has, and
 // not those it leaves out by the geometry (inside it, out of its reach: grey, said on hover).
@@ -122,7 +125,9 @@ function LineLegend({
 export default function VisualizationPage() {
   // Opened from the menu (no address of its own): where it was, for this tab; kept as it goes.
   const [params, update] = useAddress(VIEW_KEY);
-  const runs = useJson<ProfileRuns[]>(`${API}/runs`);
+  // Grows while the run shown is being computed: what reads it reads it again.
+  const [reads, setReads] = useState(0);
+  const runs = useJson<ProfileRuns[]>(`${API}/runs`, reads);
   const profiles = runs.data ?? [];
   const newest = newestRun(profiles);
   const folder = params.get("run") ?? newest?.folder ?? RECORDS_ONLY;
@@ -138,12 +143,24 @@ export default function VisualizationPage() {
   // answer replaces it.
   const [measured, setMeasured] = useState(0);
   const onMeasured = useCallback(() => setMeasured((count) => count + 1), []);
-  // A run sigpipe's line runner still computes: read-only, its cards read once it ends.
-  const computing = profiles.some((one) => one.runs.some((run) => run.folder === folder && run.being_computed));
+  // A run sigpipe's line runner computes (as its card says, the runs' list until it is read): read
+  // as it grows, its windows as they finish, every COMPUTED_EVERY_MS and once more as it ends; a
+  // pick, a measure or an inversion on it waits for its end. Nothing to read before its run.json.
+  const entry = profiles.flatMap((one) => one.runs).find((run) => run.folder === folder);
+  const starting = entry?.being_computed === true && entry.started_at === null;
   const card = useJson<RunCard>(
-    folder && !computing ? `${API}/runs/${at(folder)}` : null,
-    measured,
+    folder && !starting ? `${API}/runs/${at(folder)}` : null,
+    `${measured}:${reads}`,
   );
+  const computing = card.data?.being_computed ?? entry?.being_computed ?? false;
+  useEffect(() => {
+    if (!computing) return;
+    const timer = window.setInterval(() => setReads((count) => count + 1), COMPUTED_EVERY_MS);
+    return () => {
+      window.clearInterval(timer);
+      setReads((count) => count + 1);
+    };
+  }, [computing]);
   const run = card.data;
   const stages = run?.stages ?? [];
   const furthest =
@@ -158,7 +175,7 @@ export default function VisualizationPage() {
       : furthest;
   const overview = useJson<Overview>(
     run ? `${API}/visualization/${at(folder)}/${tab}/overview` : null,
-    measured,
+    `${measured}:${reads}`,
   );
   const cells = useMemo(() => overview.data?.cells ?? [], [overview.data]);
   const records = tab === "records";
@@ -307,9 +324,7 @@ export default function VisualizationPage() {
           </Steady>
         )}
 
-        {computing && (
-          <Empty title={`Run ${folder} is being computed: its cards open here once it ends.`} />
-        )}
+        {starting && <Empty title={`Run ${folder} is starting: its windows show here as they finish.`} />}
         {folder !== RECORDS_ONLY && card.error && (
           <Failed title="The run's card could not be read">{card.error}</Failed>
         )}

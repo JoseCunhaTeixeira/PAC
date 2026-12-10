@@ -147,17 +147,20 @@ class RunEntry(Model):
 
     folder: str
     run_id: str | None  # None: a folder of an earlier PAC's layout
-    started_at: datetime | None  # None: a run to convert, or one being computed
+    # None: a run to convert, or one being computed whose run.json is not yet written
+    started_at: datetime | None
     mode: ProcessingMode | None
-    window_count: int  # a run being computed's: the windows it holds so far
+    window_count: int  # a run being computed's: its windows finished so far
     window_receiver_count: int | None = None  # receivers per window; None: a run to convert
     # A run from an earlier PAC (its manifest does not read, or its folder has none): what reads
     # it says so until it is converted.
     to_convert: bool = False
-    # A run sigpipe's line runner computes (being_computed): read-only, read once it ends.
+    # A run sigpipe's line runner computes (being_computed): read as it grows, its windows as they
+    # finish; a pick, a measure or an inversion on it waits for its end.
     being_computed: bool = False
-    # How it ended, as its manifest says (completed, stopped, failed); None: being computed, or a
-    # run to convert.
+    # How it ended, as its manifest says (completed, stopped, failed); None: being computed, a run
+    # to convert, or one that ended without a word (its process killed before it said: its
+    # windows that finished kept).
     ended: RunEnd | None = None
 
 
@@ -194,10 +197,14 @@ class RunCard(Model):
     run_id: str | None
     mode: ProcessingMode | None
     started_at: datetime | None
-    finished_at: datetime | None
-    # How it ended (completed, stopped, failed: its windows that finished kept), and a failed
-    # run's error ("<type>: <message>"; None otherwise), as its manifest says.
-    ended: RunEnd
+    finished_at: datetime | None  # None: being computed, or ended without a word
+    # Computed by sigpipe's line runner (being_computed): its windows that finished so far, its end
+    # not said.
+    being_computed: bool
+    # How it ended (completed, stopped, failed: its windows that finished kept; None: being
+    # computed, or ended without a word, its process killed before it said), and a failed run's
+    # error ("<type>: <message>"; None otherwise), as its manifest says.
+    ended: RunEnd | None
     error: str | None
     record_kind: RecordKind | None  # the profile's records', shown; None: gone
     settings: tuple[Setting, ...]

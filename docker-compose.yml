@@ -6,7 +6,9 @@
 # PAC on a server, opened from other computers: set PAC_API_URL (e.g. http://server:8000) and
 # PAC_WEB_URL (http://server:5173) in .env, the addresses the browsers use. SPECFEM2D, which the
 # backend's image builds for the Modeling page: the README's "SPECFEM2D in the image" (NVIDIA's
-# GPUs: docker-compose.cuda.yml).
+# GPUs: docker-compose.cuda.yml). The Silex model sigpipe bundles, in the image where its build
+# is given a silex checkout (additional_contexts' silex, in an override file of one's own): the
+# README's "The Silex model in the image".
 
 services:
   backend:

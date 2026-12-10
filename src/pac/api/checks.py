@@ -9,8 +9,9 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from pac.api.answers import answered
+from pac.bookkeeping.locks import check_not_computed
 from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, shot_index
-from pac.io.paths import MODELING_DIR
+from pac.io.paths import MODELING_DIR, PROCESSING_DIR
 from pac.io.profiles import load_profile
 from pac.io.quality.files import run_manifest
 from pac.io.silex_models import model_folder
@@ -44,10 +45,11 @@ def check_run(
     folder: str, positions_m: Sequence[float] = (), model_name: str | None = None
 ) -> None:
     """Run `folder` (a 404 when it is none, a 409 when it is an earlier PAC's: FileUnreadable,
-    pac.api.main), with a window at each of `positions_m` (a 422 naming those it has not) and,
-    where one is named, the Silex model `model_name` among PAC's (a 422 naming those there
-    are)."""
+    pac.api.main, or while it is computed: check_not_computed), with a window at each of
+    `positions_m` (a 422 naming those it has not) and, where one is named, the Silex model
+    `model_name` among PAC's (a 422 naming those there are)."""
     manifest = answered(lambda: run_manifest(folder))
+    answered(lambda: check_not_computed(PROCESSING_DIR / folder))
     if missing := [
         xmid_m
         for xmid_m in positions_m

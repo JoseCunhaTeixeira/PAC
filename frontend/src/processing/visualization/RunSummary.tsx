@@ -1,14 +1,15 @@
-import { runDate, runEnded } from "./format";
+import { runDate, runEnded, runState } from "./format";
 import { FolderIcon } from "../../kit/icons";
 import { Badge, Callout, Card } from "../../kit/kit";
 import { MeasureCallout } from "./Measure";
 import { OriginTag } from "./ui";
 import type { SchemaRunCard as RunCard, SchemaSetting as Setting } from "../../schema";
 
-// A run at a glance, for someone who does not know how it was made: how it ended where it did not
-// complete (its finished windows kept); its settings in a strip, in the order its records went
-// through them, each with who set it; its units saved without their report and the line's
-// products not saved, and the job that measures and saves them.
+// A run at a glance, for someone who does not know how it was made: being computed (its windows
+// shown as they finish), or how it ended where it did not complete (its finished windows kept);
+// its settings in a strip, in the order its records went through them, each with who set it; its
+// units saved without their report and the line's products not saved, and the job that measures
+// and saves them (once it ends).
 
 function Tile({ setting }: { setting: Setting }) {
   return (
@@ -41,7 +42,8 @@ function lacking(count: number, unsaved: string[]): string {
 }
 
 export function RunSummary({ card }: { card: RunCard }) {
-  const ended = runEnded(card.ended, card.error);
+  const state = runState(card.being_computed, card.ended);
+  const ended = card.being_computed ? null : runEnded(card.ended, card.error);
   return (
     <Card>
       <div className="viz-run-title">
@@ -51,14 +53,23 @@ export function RunSummary({ card }: { card: RunCard }) {
         <strong>{card.profile}</strong>
         <Badge title="Processing mode">{card.mode}</Badge>
         {card.started_at && <Badge title="When the run began">{runDate(card.started_at)}</Badge>}
-        {card.ended !== "completed" && (
-          <Badge tone={card.ended === "failed" ? "bad" : "warn"} title="How the run ended">
-            {card.ended}
+        {state && (
+          <Badge
+            tone={card.being_computed ? "accent" : card.ended === "failed" ? "bad" : "warn"}
+            title={card.being_computed ? "Computed now, by PAC or another program" : "How the run ended"}
+          >
+            {state}
           </Badge>
         )}
       </div>
+      {card.being_computed && (
+        <Callout>
+          Being computed: its windows show here as they finish. A pick, a measure or an inversion on it waits for
+          its end.
+        </Callout>
+      )}
       {ended && <Callout tone={card.ended === "failed" ? "error" : "warn"}>{ended}</Callout>}
-      {(card.unmeasured_count > 0 || card.unsaved.length > 0) && (
+      {!card.being_computed && (card.unmeasured_count > 0 || card.unsaved.length > 0) && (
         <MeasureCallout>
           <strong>{lacking(card.unmeasured_count, card.unsaved)}.</strong>
         </MeasureCallout>

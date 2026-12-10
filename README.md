@@ -147,6 +147,17 @@ The backend's image builds SPECFEM2D, which the Modeling page makes its lines wi
 
 SPECFEM2D is free software under the GNU General Public License, version 3 or later: the backend's images, published or built, hold its programs, built from its source at [github.com/SPECFEM/specfem2d](https://github.com/SPECFEM/specfem2d), at the commit the image's `/opt/specfem2d/sigpipe-specfem2d.json` names (`docker run --rm --entrypoint cat ghcr.io/josecunhateixeira/pac-backend /opt/specfem2d/sigpipe-specfem2d.json` prints it); the image's labels `specfem2d.license` and `specfem2d.source` give its license and its repository.
 
+#### The Silex model in the image
+The Petrophysical inversion page inverts with the Silex model sigpipe bundles, whose one home is [silex](https://github.com/JoseCunhaTeixeira/silex)'s `models/` (sigpipe's git holds no copy): the published image holds it. An image you build holds it when its build is given a silex checkout (`git clone https://github.com/JoseCunhaTeixeira/silex.git`), which sigpipe's command copies it from. Name the checkout in an override file of your own, `docker-compose.silex.yml`:
+```yaml
+services:
+  backend:
+    build:
+      additional_contexts:
+        silex: /path/to/your/silex
+```
+and start PAC with `docker compose -f docker-compose.yml -f docker-compose.silex.yml up --build -d` (beside the CUDA override, a `-f` each; with Docker alone, `docker build --build-context silex=/path/to/your/silex .`). Without it the image is built with no bundled model: the page lists the models you import.
+
 #### Everyday commands (optional)
 Run these from inside the `PAC` folder. Since it contains the default `docker-compose.yml`, no `-f` flag is needed here.
 
@@ -299,90 +310,7 @@ The backend's image holds it ([SPECFEM2D in the image](#specfem2d-in-the-image))
 
 ### The line's file
 
-A line's file is sigpipe's `LineDescription`: every key but `noise` and `seed` is needed. This one is a new drawing's line (`src/pac/presets/new_line.yaml`) on a column of three layers:
-
-```yaml
-ground:                       # one of five kinds, by its kind
-  kind: column                # one column under every position
-  column:                     # sigpipe's VelocityModel, the top layer first (the half-space's
-                              # thickness is ignored), m, m/s and kg/m3
-    thicknesses_m: [2.0, 3.5, 1000.0]
-    shear_velocities_m_per_s: [150.0, 250.0, 450.0]
-    compressional_velocities_m_per_s: [300.0, 500.0, 900.0]
-    densities_kg_per_m3: [1800.0, 1900.0, 2000.0]
-    position: {x_m: 0.0, y_m: 0.0, z_m: 0.0}
-  # kind: changing, a ground that changes along the line: `ground`, sigpipe's LineGround (two
-  #   columns, the change between them: none, varying, fault or channel, and its variation)
-  # kind: grid or section, its file: path, a ground.hdf5 or sigpipe's velocity models (relative
-  #   to this file)
-  # kind: drawing, its file: path, a drawing.json (sigpipe's Shapes: regions, surface and water
-  #   table, meshed as drawn; relative to this file)
-quality_factor: 30.0          # the ground's, the shear one of every layer (SPECFEM2D's standard
-                              # linear solids make it at 10 Hz); null: an elastic line
-receivers:
-  positions_m: null           # each receiver's x (m), increasing; null: count of them, spacing
-                              # apart from x = 0
-  count: 24                   # placed: theirs
-  spacing_m: 2.0              # (m) placed: their gaps' median unless given (the end shots' unit)
-  depths_m: null              # each receiver's depth below the surface where it stands (m); null:
-                              # each on it
-shots:
-  every: null                 # a shot each `every` receivers inside the line too; the two end
-                              # shots (1 to 10 spacings out) always
-  between: false              # every shot between receivers, half-way through their gap
-  positions_m: null           # or each shot's x (m), in order
-  times_s: null               # each shot's time in its record (s); null: drawn (noise)
-  depths_m: null              # each shot's depth below the surface where it stands (m), with
-                              # positions_m (a rule's shots are drawn on it); null: each on it
-record:
-  duration_s: 1.5             # (s)
-  sampling_frequency_hz: 1000.0 # (Hz)
-  quantity: displacement      # the ground's displacement, velocity or acceleration
-source:
-  wavelet: {kind: band, min_frequency_hz: 4.0, max_frequency_hz: 80.0} # a blow's band (Hz), its
-  # arrivals at its onset; or zero phase, its arrivals at its peak: a Ricker peaking at
-  # peak_frequency_hz (Hz),
-  # wavelet: {kind: ricker, peak_frequency_hz: 30.0}
-  # an Ormsby, its spectrum a trapezoid (Hz), pulse_duration_s long (s),
-  # wavelet: {kind: ormsby, rise_start_frequency_hz: 4.0, rise_end_frequency_hz: 8.0,
-  #   fall_start_frequency_hz: 60.0, fall_end_frequency_hz: 80.0, pulse_duration_s: 0.4}
-  # a Klauder, a sweep's correlation (Hz, s)
-  # wavelet: {kind: klauder, start_frequency_hz: 4.0, end_frequency_hz: 80.0,
-  #   sweep_duration_s: 8.0, taper_duration_s: 0.25, pulse_duration_s: 0.4}
-  # a sinusoid, cycle_count periods at frequency_hz (Hz) under a Hann window, its middle its peak
-  # wavelet: {kind: sinusoid, frequency_hz: 30.0, cycle_count: 3.0}
-  # or one's own, a file of two columns, time (s) and amplitude, its time zero t = 0 (relative to
-  # this file)
-  # wavelet: {kind: file, path: wavelet.txt}
-noise:
-  snr_db: 20.0                # white noise this far under the waves (dB); null: none
-  min_frequency_hz: null      # or within this band (Hz): both ends, or neither; a band needs snr_db
-  max_frequency_hz: null
-  burst_count: 0              # in each record
-  spike_count: 0
-  bad_traces: []              # [kind, receiver] each: ringing, reversed, clipped or dead
-  min_trigger_error_s: 0.0    # the range each shot's time is drawn in (s)
-  max_trigger_error_s: 0.0
-  clean: false                # true: none of these (the line's clean twin)
-  draw: 0                     # another number draws the noise anew, the rest as it is
-specfem2d:                    # SPECFEM2D's settings (sigpipe's Specfem2D)
-  geometry: plane_strain      # required: each shot's section meshed whole, a line source across
-                              # it (its records a line source's); or axisymmetric (a ground the
-                              # same all along, spun round the shot: a point source, exact for
-                              # flat layers)
-  absorbing_boundary: c-pml   # or stacey (plane strain only: the only one a GPU runs)
-  bulk_quality_factor: null   # Qκ; null: the line's Q (an elastic line takes none)
-  standard_linear_solid_count: 3 # the solids of the attenuation (1 to 5)
-  source_type: vertical       # required: vertical, horizontal (plane strain only) or explosion
-  points_per_wavelength: 5.0  # the element size: GLL points per S wavelength at the top frequency
-  time_step_s: null           # (s) null: the mesh's stable one
-  pml_element_count: 4        # the absorbing layers, in the coarsest elements (plain ones
-                              # under Stacey)
-  max_pml_stretching: 5.0     # the layers' stretch at their outer edge
-  pml_damping: null           # null: vpmax/vs_min times less than SPECFEM2D's, 2 at least
-  par_file_entries: []        # any other Par_file entry: [name, value] each
-seed: 0                       # every random part draws from it
-```
+A line's file is sigpipe's `LineDescription`, each key and what it does said in sigpipe's [SPECFEM2D guide](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md#a-line-from-its-file), which a test holds to the code. A new drawing's line is `src/pac/presets/new_line.yaml`: its ground the drawing (`drawing.json` beside it), Q 30, 24 receivers 2 m apart, the two end shots, 1.5 s at 1 kHz, a blow's band from 4 to 80 Hz, white noise 20 dB under the waves, plane strain with C-PML edges.
 
 ## The agent
 
@@ -423,9 +351,12 @@ You need [Git](https://git-scm.com/downloads), Python 3.14, [uv](https://docs.as
 git clone https://github.com/JoseCunhaTeixeira/PAC.git
 cd PAC
 uv sync                                              # PAC, its dev tools, its agent (PACo) and sigpipe, both from GitHub
+uv run python -m sigpipe.silex bundle /path/to/your/silex   # the Silex model sigpipe bundles, from a silex checkout
 uv run uvicorn pac.api.main:app --host 127.0.0.1 --port 8000
 ```
-and the web app with `npm install && npm run dev` in `frontend/`. A clone that kept your data in `data/input` and `data/output` moves it once: [Moving to PAC's new folder names (once)](#moving-to-pacs-new-folder-names-once). On Linux, `uv sync` takes torch from PyTorch's CPU index (`[tool.uv.sources]` in `pyproject.toml`): sigpipe's Silex model runs on the CPU, and PyPI's CUDA build would add 4 GB of libraries nobody uses.
+and the web app with `npm install && npm run dev` in `frontend/`. A clone that kept your data in `data/input` and `data/output` moves it once: [Moving to PAC's new folder names (once)](#moving-to-pacs-new-folder-names-once). On Linux, `uv sync` takes torch from PyTorch's CPU index (`[tool.uv.sources]` in `pyproject.toml`): PAC runs sigpipe's Silex model on the CPU (it sets `KERAS_TORCH_DEVICE=cpu` where it is not set), and PyPI's CUDA build would add 4 GB of libraries nobody uses.
+
+sigpipe's git holds no copy of the Silex model it bundles: its command copies it from a silex checkout (`git clone https://github.com/JoseCunhaTeixeira/silex.git`) into the environment, once, and again when `uv sync` updates sigpipe. Without it the Petrophysical inversion page lists the models you import, and the tests stop at once, saying how to get it.
 
 The Modeling page makes its lines with SPECFEM2D, which sigpipe's command builds, by default its tested release (v8.1.0; the command's options in sigpipe's README):
 ```sh

@@ -14,7 +14,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import NeedsMeasuring
+from pac.io.quality.files import NeedsMeasuring, run_windows
 from pac.io.quality.view import (
     NO_REPORT,
     States,
@@ -43,7 +43,7 @@ from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
 from sigpipe.algorithms.inversion.dispersion.seismic.chains import series_order, series_priors
 from sigpipe.algorithms.inversion.dispersion.seismic.posterior import predicted_curve
 from sigpipe.algorithms.measures.model import informed_depth, model_depth
-from sigpipe.applications.line.folder import window_folders, xmid_of
+from sigpipe.applications.line.folder import xmid_of
 from sigpipe.applications.line.inversion import (
     CHAINS_FIGURE,
     IMAGE_FIGURE,
@@ -115,7 +115,7 @@ def inversion_overview(folder: str) -> Overview:
     cells: list[Cell] = []
     informed_depths_m: list[float] = []
     states = States(none="not inverted")
-    for unit in window_folders(run_folder):
+    for unit in run_windows(folder):
         xmid_m = xmid_of(unit)
         inverted = is_inverted(run_folder / unit)
         report = window_report(run_folder / unit) if inverted else None
@@ -555,7 +555,11 @@ def _step(name: str, prior: AnyPrior, steps: dict[str, float]) -> tuple[float | 
     if not isinstance(prior, FreeLayers):
         return steps.get(name), False
     move = (
-        "vs" if name.startswith(DEPTH_SERIES_PREFIX) else "noise" if name == NOISE_FACTOR else None
+        "shear_velocity"
+        if name.startswith(DEPTH_SERIES_PREFIX)
+        else "noise_factor"
+        if name == NOISE_FACTOR
+        else None
     )
     step = steps.get(move) if move is not None else None
     return (round(step, 4), True) if step is not None else (None, False)

@@ -65,7 +65,7 @@ from sigpipe.applications.line.inversion import (
     inversion_section,
     load_result,
 )
-from sigpipe.applications.line.manifest import InversionOutcome, PetroOutcome
+from sigpipe.applications.line.manifest import InversionOutcome, PetroOutcome, RunManifest
 from sigpipe.applications.line.petro import (
     PetroComparison,
     petro_comparison,
@@ -119,6 +119,7 @@ from sigpipe.pipelines.steps.records import (
 )
 from sigpipe.running.tasks import Stopped
 
+from .growing import computed_so_far, finish_window
 from .synthetic import BUNDLED_MODEL, ZIP, processing, silex_model_zip
 
 client = TestClient(app)
@@ -1362,17 +1363,32 @@ def test_a_run_whose_manifest_is_from_before_is_listed_and_said_to_be_converted(
         assert answer.json()["detail"] == f"The run's run.json {EARLIER}"
 
 
-@pytest.mark.parametrize("written", [False, True])
-def test_a_run_its_runner_computes_is_listed_marked_and_a_pick_measure_or_inversion_waits(
-    run: str, written: bool
+def _computed_so_far(run: str, run_id: str, finished: int) -> tuple[str, RunManifest]:
+    """A copy of run `run`, run `run_id` of its profile, as sigpipe's line runner leaves it while
+    it computes it, its first `finished` windows done (tests/growing.py): its folder, and `run`'s
+    manifest, whose windows finish_window finishes."""
+    folder = f"shots/{run_id}"
+    return folder, computed_so_far(PROCESSING_DIR / run, PROCESSING_DIR / folder, finished)
+
+
+@pytest.mark.parametrize("written", [None, "growing", "completed"])
+def test_a_run_being_computed_is_listed_its_finished_windows_read_a_pick_measure_or_inversion_waits(
+    run: str, written: str | None
 ) -> None:
-    # A copy of the run as sigpipe's line runner holds it while it computes it: its lock held,
-    # naming the runner; no run.json yet (sigpipe writes it as the run ends), or one already
-    # written (PACo's run_line writes it before its picks and the line's products, the lock still
-    # held): being computed either way, whatever its run.json says.
-    folder = f"shots/20200101-000000-{'c0de' if written else 'c0d0'}"
-    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
-    if not written:
+    # A copy of the run as sigpipe's line runner holds it while it computes it (its lock held,
+    # naming the runner): as it starts, no run.json yet; its first window finished, its run.json
+    # growing with it, its end None; or one saying it completed (PACo's run_line writes it so
+    # before its picks and the line's products, the lock still held). Being computed whatever its
+    # run.json says.
+    run_id = {None: "20200101-000000-c0d0", "growing": "20200101-000000-c0d1"}.get(
+        written, "20200101-000000-c0de"
+    )
+    folder = f"shots/{run_id}"
+    if written == "growing":
+        folder, _ = _computed_so_far(run, run_id, 1)
+    else:
+        shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    if written is None:
         (PROCESSING_DIR / folder / MANIFEST_FILE).unlink()
     inversion = {
         "folder": folder,
@@ -1386,7 +1402,12 @@ def test_a_run_its_runner_computes_is_listed_marked_and_a_pick_measure_or_invers
     try:
         with computing(PROCESSING_DIR / folder):
             profiles = {one["profile"]: one for one in client.get("/runs").json()}
-            answers = [
+            reads = [
+                client.get(f"/runs/{folder}"),
+                client.get(f"/visualization/{folder}/dispersion/overview"),
+                client.get(f"/visualization/{folder}/dispersion/2.5/card"),
+            ]
+            takers = [
                 client.post(f"/dispersion/{folder}/windows/2.5/picks/box", json=BOX),
                 client.post("/jobs/measuring", json={"folder": folder}),
                 client.post("/jobs/inversion", json=inversion),
@@ -1395,18 +1416,85 @@ def test_a_run_its_runner_computes_is_listed_marked_and_a_pick_measure_or_invers
     finally:
         shutil.rmtree(PROCESSING_DIR / folder)
 
-    # Listed under its profile, marked being computed, how it ends not said until its lock is free;
-    # a pick, a measure or an inversion on it refused, a 409 saying it waits for the run's end.
+    # Listed under its profile, marked being computed, its end not said while its lock is held; a
+    # pick, a measure or an inversion on it refused, a 409 saying it waits for the run's end.
     (entry,) = (one for one in profiles["shots"]["runs"] if one["folder"] == folder)
-    assert (entry["being_computed"], entry["ended"], entry["started_at"]) == (True, None, None)
+    assert (entry["being_computed"], entry["ended"]) == (True, None)
     listed = next(one for one in profiles["shots"]["runs"] if one["folder"] == run)
     assert (listed["being_computed"], listed["ended"]) == (False, "completed")
-    for answer in answers:
+    waits = (
+        f"Run {folder} is being computed: a pick, a measure or an inversion on it waits for the "
+        "run's end."
+    )
+    for answer in takers:
         assert answer.status_code == 409, answer.url
-        assert answer.json()["detail"] == (
-            f"Run {folder} is being computed: a pick, a measure or an inversion on it waits for "
-            "the run's end."
-        )
+        assert answer.json()["detail"] == waits
+    if written is None:
+        # Nothing to read yet: its windows open once its run.json lists them.
+        assert (entry["started_at"], entry["mode"], entry["window_count"]) == (None, None, 0)
+        assert all(answer.status_code == 409 for answer in reads)
+        return
+    # Its start and its mode from its run.json; its windows that finished read, the others not
+    # shown until they finish.
+    windows = ["xmid_2.50"] if written == "growing" else ["xmid_2.50", "xmid_5.50", "xmid_8.50"]
+    assert entry["started_at"] is not None and entry["mode"] == "active"
+    assert entry["window_count"] == len(windows)
+    assert all(answer.status_code == 200 for answer in reads), [one.url for one in reads]
+    card, overview, _ = (answer.json() for answer in reads)
+    assert (card["being_computed"], card["ended"], card["finished_at"]) == (True, None, None)
+    assert [one["key"] for one in card["windows"]] == windows
+    assert [cell["key"] for cell in overview["cells"]] == windows
+    if written == "growing":
+        tile = next(one for one in card["settings"] if one["key"] == "windows")
+        assert "2 positions to come" in tile["why"]
+
+
+def test_a_window_finishing_while_its_run_is_computed_is_read_once_it_finished(run: str) -> None:
+    folder, manifest = _computed_so_far(run, "20200101-000000-c0d2", 1)
+    try:
+        with computing(PROCESSING_DIR / folder):
+            before = client.get(f"/visualization/{folder}/dispersion/overview").json()
+            finish_window(PROCESSING_DIR / folder, manifest, 2)
+            after = client.get(f"/visualization/{folder}/dispersion/overview").json()
+            card = client.get(f"/runs/{folder}").json()
+            profiles = {one["profile"]: one for one in client.get("/runs").json()}
+    finally:
+        shutil.rmtree(PROCESSING_DIR / folder)
+
+    assert [cell["key"] for cell in before["cells"]] == ["xmid_2.50"]
+    assert [cell["key"] for cell in after["cells"]] == ["xmid_2.50", "xmid_5.50"]
+    assert [one["key"] for one in card["windows"]] == ["xmid_2.50", "xmid_5.50"]
+    (entry,) = (one for one in profiles["shots"]["runs"] if one["folder"] == folder)
+    assert (entry["being_computed"], entry["window_count"]) == (True, 2)
+
+
+def test_a_run_whose_process_was_killed_is_listed_ended_without_a_word_its_windows_open(
+    run: str,
+) -> None:
+    # A copy of the run as its line runner leaves it when its process is killed after its first
+    # window: run.json listing that window, its end None, no runner holding its lock; the others'
+    # outputs staged, never committed.
+    folder, _ = _computed_so_far(run, "20200101-000000-dead", 1)
+    try:
+        profiles = {one["profile"]: one for one in client.get("/runs").json()}
+        card = client.get(f"/runs/{folder}")
+        overview = client.get(f"/visualization/{folder}/dispersion/overview")
+        window = client.get(f"/visualization/{folder}/dispersion/2.5/card")
+        picked = client.post(f"/dispersion/{folder}/windows/2.5/picks/box", json=BOX)
+    finally:
+        shutil.rmtree(PROCESSING_DIR / folder)
+
+    # Listed with its start, its end None while it is not being computed: it ended without a
+    # word; the window that finished opens, and is picked.
+    (entry,) = (one for one in profiles["shots"]["runs"] if one["folder"] == folder)
+    assert (entry["being_computed"], entry["ended"], entry["window_count"]) == (False, None, 1)
+    assert entry["started_at"] is not None
+    assert card.status_code == 200
+    assert (card.json()["being_computed"], card.json()["ended"]) == (False, None)
+    tile = next(one for one in card.json()["settings"] if one["key"] == "windows")
+    assert "2 positions not computed" in tile["why"]
+    assert [cell["key"] for cell in overview.json()["cells"]] == ["xmid_2.50"]
+    assert window.status_code == 200 and picked.status_code == 200
 
 
 @pytest.mark.parametrize("ended", ["failed", "stopped"])
@@ -1523,6 +1611,12 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     assert card["curve"]["mode"] == 0 and len(card["curve"]["predicted_frequencies_hz"]) > 0
     # Its fit and its water table against sigpipe's soil limits.
     assert card["measures"] and card["status"] in ("pass", "note")
+    # How far its pick was extended to the model's band at each end, in Hz, reported.
+    extensions = {
+        one["name"]: one for one in card["measures"] if one["name"].endswith("_extension_hz")
+    }
+    assert set(extensions) == {"low_frequency_extension_hz", "high_frequency_extension_hz"}
+    assert all(one["unit"] == "Hz" and one["value"] >= 0 for one in extensions.values())
     sentence = next(text for text in _texts(card) if text.startswith("Soil column, top down: "))
     # Each layer's N as a number is written: a whole one without decimals.
     assert all(f"(N {n:g})" in sentence for n in column["coordination_numbers"])
@@ -1626,8 +1720,16 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
 
     card = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
 
-    assert {"birth", "death", "vs", "noise"} <= set(card["move_acceptance_fractions"])
-    assert set(card["move_step_fractions"]) == {"interface", "vs", "noise", "shift", "stretch"}
+    assert {"birth", "death", "shear_velocity", "noise_factor"} <= set(
+        card["move_acceptance_fractions"]
+    )
+    assert set(card["move_step_fractions"]) == {
+        "interface",
+        "shear_velocity",
+        "noise_factor",
+        "shift",
+        "stretch",
+    }
     assert card["exchange_fraction"] is not None
     rows = {row["parameter"]: row for row in card["convergence"]}
     watched = [row for name, row in rows.items() if name.startswith(DEPTH_SERIES_PREFIX)]
@@ -1645,7 +1747,7 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     sent = processing("active", Shift(), muting, filtering, receiver_count=6, receiver_step=3)
     filtered = manifest.replace(processing=LineProcessing.model_validate(sent))
 
-    card = {one.key: one for one in processing_settings(filtered)}
+    card = {one.key: one for one in processing_settings(filtered, computed=False)}
 
     # The active line's order: the mute, then the filter, then the dispersion image and its stack.
     assert list(card) == [
@@ -1673,7 +1775,7 @@ def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
         processing=sent.replace(windows=sent.windows.without(WhitenOnebit))
     )
 
-    card = {one.key: one for one in processing_settings(unwhitened)}
+    card = {one.key: one for one in processing_settings(unwhitened, computed=False)}
 
     assert (card["whitening"].value, card["whitening"].origin) == ("none", "you")
     assert (card["normalization"].value, card["normalization"].origin) == ("one-bit", "default")
@@ -1690,7 +1792,7 @@ def test_a_setting_a_floats_noise_off_the_presets_is_the_presets(run: str) -> No
         changed = band.replace(max_frequency_hz=max_frequency_hz)
         line = processing("active", windows={DispersionPhaseShift: changed})
         ran = manifest.replace(processing=LineProcessing.model_validate(line))
-        return {one.key: one for one in processing_settings(ran)}["band"].origin
+        return {one.key: one for one in processing_settings(ran, computed=False)}["band"].origin
 
     # Its top a float's rounding off the preset's (as 0.1 + 0.2 is off 0.3): the preset's; a
     # margin and more off it: the user's.

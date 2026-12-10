@@ -11,8 +11,10 @@ const PAGE_PORT = 4173;
 /** Where the tests' backend answers: a test that makes what the page then shows asks it. */
 export const API_URL = `http://127.0.0.1:${API_PORT}`;
 const PAGE_URL = `http://127.0.0.1:${PAGE_PORT}`;
-const PAC = new URL("..", import.meta.url).pathname;
-const DATA = new URL(".e2e/data", import.meta.url).pathname;
+/** PAC's folder, and the backend's data (its folders, FOLDERS): a test's helper of its own reads
+ * them. */
+export const PAC = new URL("..", import.meta.url).pathname;
+export const DATA = new URL(".e2e/data", import.meta.url).pathname;
 const FOLDERS = ["records", "modeling", "processing", "silex_models", "settings"];
 
 export default defineConfig({

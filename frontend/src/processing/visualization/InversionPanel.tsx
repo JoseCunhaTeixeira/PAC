@@ -26,7 +26,7 @@ import {
   type InformedOverlay,
 } from "../../plots/VelocitySectionCanvas";
 import { ChainLegend, ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
-import { DEPTH_INFORMED_TIP, halfSpaceSeries, MODEL_LABELS, parameterLabel } from "./format";
+import { DEPTH_INFORMED_TIP, halfSpaceSeries, MODEL_LABELS, moveWords, parameterLabel } from "./format";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { CurveFitPlot, ShearVelocityProfilePlot, type CurveAxis } from "./plots";
@@ -140,18 +140,6 @@ function ModelTable({ card }: { card: InversionCard }) {
   );
 }
 
-// The moves of the chains when the data chose the layers, as the sampler names them.
-const MOVES: Record<string, [string, string]> = {
-  birth: ["Birth", "A layer added"],
-  death: ["Death", "A layer removed"],
-  interface: ["Interface", "An interface's own move"],
-  relocate: ["Relocate", "An interface drawn anew between its neighbours"],
-  vs: ["Vs", "A layer's own Vs"],
-  noise: ["Noise factor", "The factor on the picks' uncertainties"],
-  shift: ["Shift", "Every Vs together"],
-  stretch: ["Stretch", "Every depth together"],
-};
-
 function MovesTable({ card }: { card: InversionCard }) {
   const moves = Object.entries(card.move_acceptance_fractions ?? {});
   if (!moves.length) return null;
@@ -167,7 +155,7 @@ function MovesTable({ card }: { card: InversionCard }) {
         </thead>
         <tbody>
           {moves.map(([move, acceptanceFraction]) => {
-            const [label, tip] = MOVES[move] ?? [move, ""];
+            const [label, tip] = moveWords(move);
             const stepFraction = card.move_step_fractions?.[move];
             return (
               <tr key={move}>

@@ -110,14 +110,15 @@ def test_a_saved_folder_opens_as_it_was(tmp_path: Path) -> None:
 
 
 def test_a_drawings_depths_and_wavelets_file_are_saved_and_opened_again(tmp_path: Path) -> None:
-    # Half the receivers 1.5 m down, three shots placed, the second 2 m down between two of them;
-    # the wavelet a file beside the drawing, which its line names by its name.
+    # Half the receivers 1.5 m down, three shots placed, the second 2 m down, straight under a
+    # receiver (meshed and recorded: only one at the shot's point is left out); the wavelet a file
+    # beside the drawing, which its line names by its name.
     folder = tmp_path / "drawing"
     folder.mkdir()
     (folder / "wavelet.txt").write_text(WAVELET_TEXT, encoding="utf-8")
     line = LINE.replace(
         receivers=LINE.receivers.replace(depths_m=(0.0,) * 6 + (1.5,) * 6),
-        shots=Shots(positions_m=(-1.0, 6.5, 12.5), depths_m=(0.0, 2.0, 0.0)),
+        shots=Shots(positions_m=(-1.0, 6.0, 12.5), depths_m=(0.0, 2.0, 0.0)),
         source=ShotSource(wavelet=FileWavelet(path=Path("wavelet.txt"))),
     )
     drawn = from_layers(LAYERS, *AROUND, shot_positions_m(line))

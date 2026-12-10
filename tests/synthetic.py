@@ -16,10 +16,10 @@ from obspy import Trace, UTCDateTime
 
 from pac.presets import preset
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
+    BUNDLED_FROM_SILEX,
     CARD_FILE,
     MODEL_FILES,
     bundled_silex_model_folder,
-    list_bundled_silex_models,
 )
 from sigpipe.objects.acquisition.profile import ProcessingMode
 from sigpipe.pipelines.step import Step
@@ -33,7 +33,9 @@ VELOCITY_M_PER_S = 200.0  # the surface wave of the shots
 FREQUENCY_HZ = 20.0  # the wavelet's centre
 SOURCE_POSITIONS_M = {"1.mseed": -2.0, "2.mseed": 13.0}  # before the line and past it
 ZIP = {"Content-Type": "application/zip"}  # a model's zip as the petro page sends it
-BUNDLED_MODEL = list_bundled_silex_models()[0]  # the Silex model the tests invert with
+# The Silex model the tests invert with, sigpipe's bundled one: where it is not copied in, the
+# tests stop at once, saying how to get it (bundled_silex_model_folder).
+BUNDLED_MODEL = bundled_silex_model_folder(next(iter(BUNDLED_FROM_SILEX))).name
 
 
 def _write(path: Path, amplitudes: np.ndarray) -> None:

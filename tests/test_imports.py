@@ -1,10 +1,13 @@
 """PAC's imports: its key modules import cleanly (a sigpipe path renamed shows at collection, not
-at the API), and what PAC and its tests import is what pyproject.toml declares."""
+at the API), what PAC and its tests import is what pyproject.toml declares, and PAC chooses the
+device keras runs sigpipe's Silex model on before keras is first imported."""
 
 import ast
 import importlib
 import importlib.metadata
+import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -70,3 +73,39 @@ def test_pac_declares_what_it_imports_and_its_tests_what_they_import_beside() ->
 
     assert imported(SOURCE) == runtime - BUILD_ONLY
     assert imported(ROOT / "tests") - runtime - PACOS <= dev
+
+
+@pytest.mark.parametrize(
+    "way_in",
+    ["import pac.api.main", f"runpy.run_path({str(ROOT / 'scripts' / 'load_runs.py')!r})"],
+    ids=["its API and its jobs", "a script"],
+)
+def test_pac_runs_silex_on_the_cpu_though_torch_finds_a_gpu(way_in: str) -> None:
+    # A fresh interpreter, as keras reads its device once, at its first import: PAC's way in, torch
+    # finding a GPU, then sigpipe's Silex (keras) imported as a petrophysical inversion imports it;
+    # and a process started as PAC's jobs start their workers, told the same device.
+    code = "\n".join(
+        [
+            "import os",
+            "import runpy",
+            "from concurrent.futures import ProcessPoolExecutor",
+            "import torch",
+            "torch.cuda.is_available = lambda: True",
+            way_in,
+            "import sigpipe.algorithms.inversion.dispersion.petro.silex",
+            "from keras.src.backend.torch.core import get_device",
+            "with ProcessPoolExecutor(1) as workers:",
+            "    worker = workers.submit(os.getenv, 'KERAS_TORCH_DEVICE').result()",
+            "print(get_device(), worker)",
+        ]
+    )
+    environment = {
+        name: value for name, value in os.environ.items() if name != "KERAS_TORCH_DEVICE"
+    }
+
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=ROOT, env=environment, capture_output=True, text=True
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split()[-2:] == ["cpu", "cpu"]

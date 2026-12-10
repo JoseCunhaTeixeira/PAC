@@ -1,10 +1,11 @@
 """The processing folder's runs (<profile>/<run_id>, newest first), its folders of an earlier
 PAC's layout (a profile's windows straight in <profile>/, without run.json: listed to be
-converted, read by nothing), and a run's windows by their middle."""
+converted, read by nothing), and a run's windows that finished by their middle."""
 
 import logging
 
-from pac.io.paths import PROCESSING_DIR, run_path
+from pac.io.paths import PROCESSING_DIR
+from pac.io.quality.files import run_windows
 from sigpipe.applications.line.folder import list_runs, window_folders, xmid_of
 
 logger = logging.getLogger(__name__)
@@ -31,5 +32,6 @@ def older_folders() -> list[str]:
 
 
 def window_positions_m(folder: str) -> list[float]:
-    """The middles of run `folder`'s windows, in order (run_path's errors when it is none)."""
-    return [xmid_of(name) for name in window_folders(run_path(folder))]
+    """The middles of run `folder`'s windows that finished (run_windows), in order (run_path's
+    errors when it is none)."""
+    return [xmid_of(name) for name in run_windows(folder)]

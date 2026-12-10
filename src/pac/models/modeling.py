@@ -6,7 +6,7 @@ page's: a made line's model, and a shot's waves watched, without their frames an
 from pathlib import Path
 from typing import Annotated, Self
 
-from pydantic import Field, StringConstraints, WithJsonSchema, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from pac.models.request import Request
 from sigpipe.applications.line.modeling import LineDescription, shot_count
@@ -24,12 +24,7 @@ type FolderName = Annotated[str, StringConstraints(pattern=NAME_PATTERN)]
 Points = Annotated[Array, array_schema(2)]
 # A frame's grid (rows, columns) as the page reads it: null where it holds no value (NaN, above
 # the surface).
-FrameGrid = Annotated[
-    Float32Array,
-    WithJsonSchema(
-        {"type": "array", "items": {"type": "array", "items": {"type": ["number", "null"]}}}
-    ),
-]
+FrameGrid = Annotated[Float32Array, array_schema(2, nullable=True)]
 
 
 class New(Request):

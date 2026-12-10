@@ -17,7 +17,7 @@ from pac.bookkeeping.origin import (
     pick_origin,
 )
 from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import line_product
+from pac.io.quality.files import line_product, run_windows
 from sigpipe.algorithms.dispersion.picking.box import pick_box as box
 from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
 from sigpipe.algorithms.dispersion.picking.line import labels_said, mode_curves
@@ -25,7 +25,6 @@ from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     load_image,
     set_aside,
-    window_folders,
     xmid_of,
 )
 from sigpipe.applications.line.picking import (
@@ -147,7 +146,7 @@ def mode_counts(folder: str) -> dict[int, int]:
     """The windows holding a curve of each mode picked on the line, by mode, in order."""
     run_folder = run_path(folder)
     counts: dict[int, int] = {}
-    for unit in window_folders(run_folder):
+    for unit in run_windows(folder):
         for curve in load_curves(run_folder / unit):
             counts[curve.mode] = counts.get(curve.mode, 0) + 1
     return dict(sorted(counts.items()))
@@ -157,7 +156,7 @@ def modes_by_position(folder: str) -> list[tuple[float, list[int], Origin | None
     """Each window's picked modes, in order, and who picked them: automatically, or by hand."""
     run_folder = run_path(folder)
     found: list[tuple[float, list[int], Origin | None]] = []
-    for unit in window_folders(run_folder):
+    for unit in run_windows(folder):
         window = run_folder / unit
         curves = load_curves(window)
         found.append((xmid_of(unit), [curve.mode for curve in curves], pick_origin(window, curves)))
@@ -192,7 +191,7 @@ def auto_pick(folder: str, xmid_m: float) -> tuple[DispersionCurve, ...]:
     run_folder = window.parent
     folders = [
         run_folder / unit
-        for unit in window_folders(run_folder)
+        for unit in run_windows(folder)
         if (run_folder / unit / IMAGE_FILE).exists()
     ]
     anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}

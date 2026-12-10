@@ -134,6 +134,14 @@ const METRICS: Record<string, [string, string]> = {
   ],
   // A soil column
   water_table_depth_m: ["Water table", "The depth to water in the soil column"],
+  low_frequency_extension_hz: [
+    "Pick extended at low frequencies",
+    "How far the pick was extended by a straight line down to the Silex model's lowest frequency\nThe model takes a curve over its whole band",
+  ],
+  high_frequency_extension_hz: [
+    "Pick extended at high frequencies",
+    "How far the pick was extended by a straight line up to the Silex model's highest frequency\nThe model takes a curve over its whole band",
+  ],
 };
 // The inversion's models, as the figures name them.
 /** What the depth informed is, as its hovers say it (sigpipe's useful_depth). */
@@ -246,6 +254,24 @@ export function parameterLabel(name: string, unit = true): string {
   return name;
 }
 
+// The chains' moves when the data chose the layers, as the sampler names them (sigpipe's core),
+// then what each is, a line.
+const MOVES: Record<string, [string, string]> = {
+  birth: ["Birth", "A layer added"],
+  death: ["Death", "A layer removed"],
+  interface: ["Interface", "An interface's own move"],
+  relocate: ["Relocate", "An interface drawn anew between its neighbours"],
+  shear_velocity: ["Vs", "A layer's own Vs"],
+  noise_factor: ["Noise factor", "The factor on the picks' uncertainties"],
+  shift: ["Shift", "Every Vs together"],
+  stretch: ["Stretch", "Every depth together"],
+};
+
+/** A move of the chains in words, then what it is; one the sampler names otherwise, its name. */
+export function moveWords(move: string): [string, string] {
+  return MOVES[move] ?? [move, ""];
+}
+
 /** The half-space's own series among the layers given (`layerCount` of them, the half-space
  * the last): its Vs. */
 export const halfSpaceSeries = (layerCount: number) => `${LAYER_SHEAR_VELOCITY_PREFIX}${layerCount}`;
@@ -272,20 +298,34 @@ export function runDate(iso: string): string {
   });
 }
 
-/** A run in a selector: when, how many windows, how it ended where it did not complete; a run
- * being computed (read-only until it ends) said so, with its windows so far. */
-export function runLabel(run: RunEntry): string {
-  if (run.being_computed) return `${run.folder} · being computed, ${run.window_count} windows so far`;
-  if (run.to_convert || run.started_at === null) return `${run.folder} · from an earlier PAC, to convert`;
-  const short = run.ended === "stopped" || run.ended === "failed" ? ` · ${run.ended}` : "";
-  return `${runDate(run.started_at)} · ${run.window_count} windows of ${run.window_receiver_count} receivers${short}`;
+/** A run's state in words where it is not one that completed: being computed, stopped, failed,
+ * or ended without a word (its end never written, nothing computing it: its process killed). */
+export function runState(beingComputed: boolean, ended: RunEnd | null | undefined): string | null {
+  if (beingComputed) return "being computed";
+  return ended === "completed" ? null : (ended ?? "ended without a word");
 }
 
-/** How a run that did not complete ended (`ended`, its manifest's; `error`, a failed run's), its
- * finished windows kept; null for one that completed. */
-export function runEnded(ended: RunEnd, error: string | null | undefined): string | null {
+/** A run in a selector: when, how many windows, its state where it did not complete (runState);
+ * a run being computed, its windows so far (its folder alone until its run.json is written). */
+export function runLabel(run: RunEntry): string {
+  if (run.being_computed && run.started_at === null) return `${run.folder} · being computed`;
+  if (run.to_convert || run.started_at === null) return `${run.folder} · from an earlier PAC, to convert`;
+  const windows = `${run.window_count} ${run.window_count === 1 ? "window" : "windows"} of ${run.window_receiver_count} receivers${run.being_computed ? " so far" : ""}`;
+  const state = runState(run.being_computed, run.ended);
+  return `${runDate(run.started_at)} · ${windows}${state ? ` · ${state}` : ""}`;
+}
+
+/** How a run that did not complete ended (`ended`, its manifest's: null, its end never written;
+ * `error`, a failed run's), its finished windows kept; null for one that completed. Not for a
+ * run being computed, whose end is not yet. */
+export function runEnded(ended: RunEnd | null, error: string | null | undefined): string | null {
   if (ended === "completed") return null;
-  const how = ended === "failed" ? `Failed${error ? ` (${error})` : ""}` : "Stopped before its end";
+  const how =
+    ended === "failed"
+      ? `Failed${error ? ` (${error})` : ""}`
+      : ended === "stopped"
+        ? "Stopped before its end"
+        : "Ended without a word, its process killed before it said how";
   return `${how}: the windows that finished are kept.`;
 }
 

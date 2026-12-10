@@ -78,17 +78,18 @@ class FileUnreadable(Exception):
 
 
 def run_path(folder: str) -> Path:
-    """Run `folder` (<profile>/<run_id>) of the processing folder. Raises ValueError when it is
+    """Run `folder` (<profile>/<run_id>) of the processing folder, one being computed too (read as
+    it grows: its windows that finished, as its run.json lists them). Raises ValueError when it is
     none (no such folder, a path leading out of the processing folder, a folder holding no run),
-    RunBeingComputed while sigpipe's line runner computes it (being_computed: read once it ends),
-    FileUnreadable for a folder of an earlier PAC's layout (a profile's windows without run.json),
-    which must be converted."""
+    RunBeingComputed while sigpipe's line runner starts it (being_computed: its run.json not yet
+    written), FileUnreadable for a folder of an earlier PAC's layout (a profile's windows without
+    run.json), which must be converted."""
     path = PROCESSING_DIR / folder
     if not path.resolve().is_relative_to(PROCESSING_DIR.resolve()) or not path.is_dir():
         raise ValueError(f"Processing folder not found: {folder}")
-    if being_computed(path):
-        raise RunBeingComputed(folder)
     if not (path / MANIFEST_FILE).is_file():
+        if being_computed(path):
+            raise RunBeingComputed(path)
         if window_folders(path):
             raise FileUnreadable(f"The run's {MANIFEST_FILE}")
         raise ValueError(f"Not a run: {folder}")

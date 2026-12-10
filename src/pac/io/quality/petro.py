@@ -12,7 +12,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import fundamental
+from pac.io.quality.files import fundamental, run_windows
 from pac.io.quality.inversion import fit_curve, fit_sentence
 from pac.io.quality.view import (
     NO_REPORT,
@@ -34,7 +34,7 @@ from pac.models.visualization import (
     SoilColumn,
     Track,
 )
-from sigpipe.applications.line.folder import window_folders, xmid_of
+from sigpipe.applications.line.folder import xmid_of
 from sigpipe.applications.line.petro import (
     MODEL_FILE,
     PetroComparison,
@@ -65,7 +65,7 @@ def petro_overview(folder: str) -> Overview:
     card = comparison.card
     cells: list[Cell] = []
     states = States(none="not inverted")
-    for unit in window_folders(run_folder):
+    for unit in run_windows(folder):
         window = run_folder / unit
         xmid_m = xmid_of(unit)
         gaps = comparison.coverage.get(unit, ())

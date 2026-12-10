@@ -20,6 +20,18 @@ jobs:
         run: uv run ruff format --check
       - name: Types
         run: uv run pyright
+      # The Silex model sigpipe bundles, which the tests invert with: its one home is silex's
+      # models/ (sigpipe's git holds no copy), silex, a private repository, read with
+      # SILEX_READ_TOKEN (a fine-grained token, read-only on silex's contents, in this
+      # repository's secrets), then copied in.
+      - uses: actions/checkout@v7
+        with:
+          repository: JoseCunhaTeixeira/silex
+          token: ${{ secrets.SILEX_READ_TOKEN }}
+          path: silex
+          sparse-checkout: models
+      - name: Bundle the Silex model
+        run: uv run --no-sync python -m sigpipe.silex bundle silex
       - name: Tests
         run: uv run pytest
 
@@ -58,19 +70,37 @@ jobs:
         run: npm test
       - name: Install the browser
         run: npx playwright install --with-deps --only-shell chromium
+      # The Silex model sigpipe bundles, which the backend's tests' profiles need: silex read as
+      # the checks job reads it, then copied in.
+      - uses: actions/checkout@v7
+        with:
+          repository: JoseCunhaTeixeira/silex
+          token: ${{ secrets.SILEX_READ_TOKEN }}
+          path: silex
+          sparse-checkout: models
+      - name: Bundle the Silex model
+        working-directory: .
+        run: uv run --no-sync python -m sigpipe.silex bundle silex
       - name: End-to-end tests
         run: npm run e2e
 
-  # The backend's image, built as its publish builds it (Dockerfile's defaults: SPECFEM2D within)
-  # and not pushed, its container then asked whether it answers: an image that does not build or
-  # start is seen before it reaches main.
+  # The backend's image, built as its publish builds it (Dockerfile's defaults: SPECFEM2D within;
+  # the Silex model from silex's checkout) and not pushed, its container then asked whether it
+  # answers: an image that does not build or start is seen before it reaches main.
   image:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # The Silex model sigpipe bundles, in the image: silex read as the checks job reads it.
+      - uses: actions/checkout@v7
+        with:
+          repository: JoseCunhaTeixeira/silex
+          token: ${{ secrets.SILEX_READ_TOKEN }}
+          path: silex
+          sparse-checkout: models
       - name: Build
-        run: docker build -t pac-backend:check .
+        run: docker build --build-context silex=silex -t pac-backend:check .
       - name: Health
         run: |
           docker run -d --name pac -p 8000:8000 pac-backend:check

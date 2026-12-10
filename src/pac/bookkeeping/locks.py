@@ -4,11 +4,11 @@ PAC's pages and jobs writing a run hold it shared (`writing`): beside each other
 while the run is inverted), keeping an exclusive holder out. sigpipe's line runner holds it
 exclusively while it computes the run (PAC's processing job, PACo's workflow: sigpipe's
 computing), and the upgrade script while it converts one; each keeps them out meanwhile. A run
-being computed (sigpipe's being_computed) is read-only until it ends: a pick, a measure or an
-inversion on it is refused at once (RunBeingComputed). A writer that finds the run held otherwise
-waits up to `wait_s`, then is refused with the exclusive holder's name. A thread holding the run
-takes it again freely, in the hold it has (a job's history written while the job holds the
-run)."""
+being computed (sigpipe's being_computed) is read as it grows, its windows as they finish, and
+written by nothing until it ends: a pick, a measure or an inversion on it is refused at once
+(check_not_computed). A writer that finds the run held otherwise waits up to `wait_s`, then is
+refused with the exclusive holder's name. A thread holding the run takes it again freely, in the
+hold it has (a job's history written while the job holds the run)."""
 
 import threading
 import time
@@ -17,7 +17,7 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import TextIO
 
-from sigpipe.applications.line.folder import RUN_LOCK, RunError
+from sigpipe.applications.line.folder import RUN_LOCK, RunError, being_computed
 from sigpipe.running.locking import lock_file, unlock_file
 
 # How often a writer waiting for the run tries again.
@@ -32,14 +32,22 @@ class RunBusy(RunError):
 
 
 class RunBeingComputed(RunBusy):
-    """Run `folder` being computed by sigpipe's line runner (being_computed): what reads or
-    changes it waits for the run's end."""
+    """Run `run_folder` (<profile>/<run_id>) being computed by sigpipe's line runner
+    (being_computed): what changes it waits for the run's end, and what reads it for its run.json
+    (none yet as it starts)."""
 
-    def __init__(self, folder: str) -> None:
+    def __init__(self, run_folder: Path) -> None:
         super().__init__(
-            f"Run {folder} is being computed: a pick, a measure or an inversion on it waits for "
-            "the run's end."
+            f"Run {run_folder.parent.name}/{run_folder.name} is being computed: a pick, a measure "
+            "or an inversion on it waits for the run's end."
         )
+
+
+def check_not_computed(run_folder: Path) -> None:
+    """Raises RunBeingComputed while sigpipe's line runner computes run `run_folder`
+    (being_computed)."""
+    if being_computed(run_folder):
+        raise RunBeingComputed(run_folder)
 
 
 _held = threading.local()
@@ -100,6 +108,8 @@ def _say(lock: TextIO, owner: str) -> None:
 
 def writing(run_folder: Path) -> AbstractContextManager[None]:
     """`run_folder` held while PAC writes it: shared with PAC's other pages and jobs, the upgrade
-    script kept out meanwhile (run_lock). Raises RunBusy, naming it, while it converts the run
-    past WAIT_S."""
+    script kept out meanwhile (run_lock). Raises RunBeingComputed at once while sigpipe's line
+    runner computes the run (check_not_computed), RunBusy, naming it, while the upgrade script
+    converts it past WAIT_S."""
+    check_not_computed(run_folder)
     return run_lock(run_folder, "PAC", shared=True, wait_s=WAIT_S)

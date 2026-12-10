@@ -1,7 +1,7 @@
-"""A run's files as the Quality views read them: its manifest (run.json), the shots its windows
-stack, each window's picked fundamental mode and window.json (the records it stacks, its
-receivers), the line's geometry (where every receiver and every shot of the profile lies), and
-the line's products as sigpipe saved them."""
+"""A run's files as the Quality views read them: its manifest (run.json) and the windows it lists
+as finished, the shots its windows stack, each window's picked fundamental mode and window.json
+(the records it stacks, its receivers), the line's geometry (where every receiver and every shot
+of the profile lies), and the line's products as sigpipe saved them."""
 
 from pathlib import Path
 
@@ -44,6 +44,13 @@ def run_manifest(folder: str) -> RunManifest:
         return RunManifest.load(path)
     except ValueError as exc:
         raise FileUnreadable(f"The run's {MANIFEST_FILE}") from exc
+
+
+def run_windows(folder: str) -> list[str]:
+    """Run `folder`'s windows that finished, by their middle (run_manifest's errors): those its
+    run.json lists, sigpipe's line runner listing each as it finishes (one it computes, or one a
+    run whose process was killed left unfinished, is not read)."""
+    return [window.folder for window in run_manifest(folder).windows]
 
 
 def shot_distances(
