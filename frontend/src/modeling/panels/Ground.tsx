@@ -3,7 +3,7 @@
 // surface and its water table (where a region is a soil), its quality factor.
 
 import { useState } from "react";
-import { CrossIcon, StrataIcon } from "../../components/icons";
+import { CrossIcon, StrataIcon } from "../../kit/icons";
 import {
   Failed,
   Card,
@@ -14,9 +14,9 @@ import {
   SelectField,
   TextField,
   Toggle,
-} from "../../components/kit";
-import { bound, type Bounds } from "../../components/numbers";
-import { COORDINATION_NUMBER_TIP } from "../../components/viz/format";
+} from "../../kit/kit";
+import { bound, type Bounds } from "../../kit/numbers";
+import { COORDINATION_NUMBER_TIP } from "../../plots/PetroSectionCanvas";
 import { refusedAt, type Refusal, within } from "../api";
 import { shearVelocityColor } from "../colors";
 import {

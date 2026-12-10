@@ -3,11 +3,11 @@
 // amplitude spectrum.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Failed, FieldError, NumberField, SelectField } from "../../components/kit";
-import type { Bounds } from "../../components/numbers";
-import { vizPalette } from "../../components/viz/palette";
-import { num } from "../../components/viz/format";
-import { LinePlot } from "../../components/viz/LinePlot";
+import { Failed, FieldError, NumberField, SelectField } from "../../kit/kit";
+import type { Bounds } from "../../kit/numbers";
+import { vizPalette } from "../../plots/palette";
+import { num } from "../../kit/numbers";
+import { LinePlot } from "../../plots/LinePlot";
 import { useTheme } from "../../theme";
 import { api, refusalsOf, refusedAt, type Refusal, said } from "../api";
 import type { WaveletKind } from "../model";

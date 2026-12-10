@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Failed } from "./kit";
+import { Failed } from "../kit/kit";
 
 // A page that fails to draw says so, with its error, instead of leaving the screen blank; the
 // sidebar stays, and another page (or a reload) starts afresh.

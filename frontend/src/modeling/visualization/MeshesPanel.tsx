@@ -2,9 +2,9 @@
 // (its picture) and wrote it (Gmsh's file, downloaded: `gmsh <file>` opens it), named for the
 // shots it makes.
 
-import { MeshIcon } from "../../components/icons";
-import { Card, Empty, Failed, Loading } from "../../components/kit";
-import { useJson } from "../../components/viz/useJson";
+import { MeshIcon } from "../../kit/icons";
+import { Card, Empty, Failed, Loading } from "../../kit/kit";
+import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 
 /** A run's name (write_line's) said: the shot it makes, every shot (a ground the same all along),

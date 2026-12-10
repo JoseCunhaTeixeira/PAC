@@ -4,9 +4,9 @@
 // a point of the world is on the plot.
 
 import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, useEffect, useRef, useState } from "react";
-import { useContainerWidth } from "../components/useContainerWidth";
-import { niceTicks, tickDecimals, WHEEL_RATE } from "../components/useZoom";
-import { num } from "../components/viz/format";
+import { useContainerWidth } from "../plots/useContainerWidth";
+import { niceTicks, tickDecimals, WHEEL_RATE } from "../plots/useZoom";
+import { num } from "../kit/numbers";
 import { baseDepthM, type Point } from "./model";
 
 // The plot's margins, as PAC's sections: the elevations on the left, the positions under, the

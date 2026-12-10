@@ -15,7 +15,7 @@ import type {
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
 import type { ShotDomain } from "../arrays";
-import { samePosition } from "../components/numbers";
+import { samePosition } from "../kit/numbers";
 
 export type Point = [number, number];
 

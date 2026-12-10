@@ -19,10 +19,10 @@ import {
   SparklesIcon,
   StopIcon,
   TrashIcon,
-} from "./components/icons";
-import { PageHero } from "./components/kit";
+} from "./kit/icons";
+import { PageHero } from "./kit/kit";
 import { complete, useSettingsPopup } from "./components/agentSettings";
-import { usePageTitle } from "./components/pageTitle";
+import { usePageTitle } from "./kit/pageTitle";
 import "./ChatPage.css";
 import type {
   SchemaAgentSettings as AgentSettings,

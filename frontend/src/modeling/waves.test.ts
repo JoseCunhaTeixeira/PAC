@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { waves } from "../components/colormaps";
+import { waves } from "../plots/colormaps";
 import { frameOf, frameToFetch, paint, playedAfter } from "./waves";
 
 describe("a frame of a shot's waves", () => {

@@ -4,9 +4,9 @@
 
 import { messageOf } from "../../api";
 import { useState } from "react";
-import { CrossIcon } from "../../components/icons";
-import { Failed, FieldError, NumberField, NumberInput, SegmentedField, Toggle } from "../../components/kit";
-import { bound } from "../../components/numbers";
+import { CrossIcon } from "../../kit/icons";
+import { Failed, FieldError, NumberField, NumberInput, SegmentedField, Toggle } from "../../kit/kit";
+import { bound } from "../../kit/numbers";
 import { receiverSpacingM } from "../../components/records";
 import { refusedAt, type Refusal, within } from "../api";
 import { editLine, moveReceiver, moveShot, placeRow, removeReceiver, removeShot } from "../edit";

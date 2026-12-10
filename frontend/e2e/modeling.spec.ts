@@ -996,3 +996,33 @@ test("the chosen shot's domain: its absorbing bands past the receivers, its half
   await expect(page.locator(".problems")).toHaveCount(0);
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain-stacey.png") });
 });
+
+test("a line being made, found by a tab opened afresh with no drawing chosen: its drawing opened, the job followed", async ({
+  page,
+  context,
+}) => {
+  await beginDrawing(page, "found");
+  // Its line being made, as PAC lists and follows the job, answered here: running until the test
+  // ends.
+  const job = {
+    id: "e2e-make",
+    kind: "modeling",
+    mode: null,
+    target: "found",
+    state: "running",
+    stopping: false,
+    completed: 1,
+    total: 2,
+    elapsed_s: null,
+    error: null,
+    errors: [],
+    run: null,
+  };
+  const tab = await context.newPage();
+  await tab.route("**/jobs", (route) => route.fulfill({ json: [job] }));
+  await tab.route("**/jobs/e2e-make", (route) => route.fulfill({ json: job }));
+  await tab.goto("/modeling");
+  await expect(tab.getByRole("combobox", { name: "Drawing", exact: true })).toHaveValue("found");
+  await expect(tab.locator(".run-bar")).toContainText("1 / 2 SPECFEM2D runs");
+  await expect(tab.getByRole("button", { name: "Computing…" })).toBeDisabled();
+});

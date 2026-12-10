@@ -1,7 +1,7 @@
 // The drawing's edits, each a new drawing (the one given is never changed), and their history.
 
 import { receiverSpacingM } from "../components/records";
-import { samePosition } from "../components/numbers";
+import { samePosition } from "../kit/numbers";
 import {
   type CurveName,
   type Kind,

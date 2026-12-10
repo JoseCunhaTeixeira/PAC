@@ -5,7 +5,7 @@
 // wheel, panned by a drag on empty ground, drawn on with the tools.
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from "react";
-import { COLOR_MAPS } from "../components/colormaps";
+import { COLOR_MAPS } from "../plots/colormaps";
 import {
   addCurvePoint,
   addPoint,
@@ -45,7 +45,7 @@ import { SectionPlot } from "./SectionPlot";
 import { holds, placeText, plotted, RECEIVER_ROW_PX, useSectionView, type View } from "./sectionView";
 import type { SchemaAnyRegion as Region, SchemaDrawing as Drawing, SchemaSoilChoice as SoilChoice } from "../schema";
 import type { Preview, ShotDomain } from "../arrays";
-import { samePosition } from "../components/numbers";
+import { samePosition } from "../kit/numbers";
 
 export type Tool =
   "select" | "point" | "layer" | "body" | "circle" | "ellipse" | "rectangle" | CurveName | "receivers" | "shots";

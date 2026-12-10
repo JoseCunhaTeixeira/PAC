@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { readStored, writeStored } from "./stored";
+import { readStored, writeStored } from "../kit/stored";
 
 // What a page shows, held in its address's query: a reload or a link (a run's "next" links, the
 // assistant's answers) shows it again. The query is kept for the tab under the page's key; the

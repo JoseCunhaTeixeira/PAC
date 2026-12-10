@@ -5,8 +5,8 @@
 // positions under, a colour bar on the right; under it a read-out and the scale's switch.
 
 import { type CSSProperties, type ReactNode, type SVGProps, useId, useMemo } from "react";
-import { num } from "../components/viz/format";
-import { vizPalette } from "../components/viz/palette";
+import { num } from "../kit/numbers";
+import { vizPalette } from "../plots/palette";
 import { canvasPalette, useTheme } from "../theme";
 import { baseDepthM, type Point } from "./model";
 import {

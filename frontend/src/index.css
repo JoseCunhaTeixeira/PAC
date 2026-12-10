@@ -1,7 +1,10 @@
 /* PAC's design tokens and base elements. Colours: ink navy (the DeepWave logo) for the brand,
    one indigo accent for what acts, and the Visualization's green, amber and red for states. */
 
-:root {
+/* The light theme's tokens: the page's, and any element's of that theme (theme.ts reads a
+   theme's on such an element, whatever the page's). */
+:root,
+[data-theme="light"] {
   color-scheme: light;
 
   --bg: #f4f6f9;
@@ -45,8 +48,8 @@
   --page-w: 1280px;
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
 
-  /* The states' colours, on every page (the canvases' too, palette.ts): within limits, beyond
-     limits, failed, not made; a warning alone, kept as information. */
+  /* The states' colours, on every page (the canvases' too, theme.ts's tokens): within limits,
+     beyond limits, failed, not made; a warning alone, kept as information. */
   --ok: #1a9e4b;
   --ok-soft: rgba(26, 158, 75, 0.12);
   --warn: #d4660a;

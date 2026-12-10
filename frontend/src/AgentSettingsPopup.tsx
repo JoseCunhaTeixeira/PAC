@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { API, messageOf, fetchJson, sent } from "./api";
-import { Callout, Failed, Loading } from "./components/kit";
-import { useJson } from "./components/viz/useJson";
-import { CrossIcon, LockIcon } from "./components/icons";
-import { thousands } from "./components/numbers";
+import { Callout, Failed, Loading } from "./kit/kit";
+import { useJson } from "./kit/useJson";
+import { CrossIcon, LockIcon } from "./kit/icons";
+import { thousands } from "./kit/numbers";
 import "./AgentSettingsPopup.css";
 import type { SchemaAgentSettings as AgentSettings, SchemaConnectionTest as ConnectionTest } from "./schema";
 

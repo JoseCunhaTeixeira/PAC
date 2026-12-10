@@ -5,13 +5,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { API, messageOf, fetchJson } from "../../api";
-import { COLOR_MAPS } from "../../components/colormaps";
-import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../components/icons";
-import { Card, Empty, Failed, Loading, Segmented, SelectField } from "../../components/kit";
+import { COLOR_MAPS } from "../../plots/colormaps";
+import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../kit/icons";
+import { Card, Empty, Failed, Loading, Segmented, SelectField } from "../../kit/kit";
 import { RunPanel } from "../../components/RunPanel";
-import { num } from "../../components/viz/format";
-import { Gather } from "../../components/viz/RecordsPanel";
-import { useJson } from "../../components/viz/useJson";
+import { num } from "../../kit/numbers";
+import { Gather } from "../../plots/Gather";
+import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";

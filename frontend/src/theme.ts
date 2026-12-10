@@ -19,27 +19,76 @@ export function useTheme(): Theme {
   return useContext(ThemeContext);
 }
 
-// Canvas drawing uses raw pixel colors that can't follow CSS variables, so
-// plotting components look these up explicitly via useTheme(): the page's own
-// text colours (index.css), ticks and labels muted, titles in the main text's.
-// A section's depths the data do not inform: veiled in the card's surface
-// (--surface), below a line in Visualization's warn amber.
+/** The page's colours a canvas draws with: index.css's tokens. */
+export interface Tokens {
+  text: string;
+  textMuted: string;
+  surface: string;
+  surfaceHover: string;
+  borderStrong: string;
+  accent: string;
+  ok: string;
+  note: string;
+  warn: string;
+  bad: string;
+  none: string;
+  blue: string;
+}
+
+const TOKEN_NAMES: Record<keyof Tokens, string> = {
+  text: "--text",
+  textMuted: "--text-muted",
+  surface: "--surface",
+  surfaceHover: "--surface-hover",
+  borderStrong: "--border-strong",
+  accent: "--accent",
+  ok: "--ok",
+  note: "--note",
+  warn: "--warn",
+  bad: "--bad",
+  none: "--none",
+  blue: "--blue",
+};
+const TOKENS_READ: Partial<Record<Theme, Tokens>> = {};
+
+/** `theme`'s tokens, as the page computes them (a canvas cannot take a CSS variable), read once:
+ * a token changed in the CSS changes every plot, a badge and the plot beside it one colour. Read
+ * on an element of that theme, whatever the page's: a canvas may draw before the page switches. */
+export function tokens(theme: Theme): Tokens {
+  const known = TOKENS_READ[theme];
+  if (known) return known;
+  const probe = document.createElement("div");
+  probe.dataset.theme = theme;
+  probe.hidden = true;
+  document.body.append(probe);
+  const style = getComputedStyle(probe);
+  const read = Object.fromEntries(
+    Object.entries(TOKEN_NAMES).map(([key, name]) => [key, style.getPropertyValue(name).trim()]),
+  ) as Record<keyof Tokens, string>;
+  probe.remove();
+  // Kept once the page's CSS gives them all: read before it loads, read again.
+  if (Object.values(read).every(Boolean)) TOKENS_READ[theme] = read;
+  return read;
+}
+
+/** A hex colour ("#5a5a60") at opacity `alpha`. */
+export function withAlpha(hex: string, alpha: number): string {
+  const colorValue = parseInt(hex.slice(1), 16);
+  return `rgba(${(colorValue >> 16) & 255}, ${(colorValue >> 8) & 255}, ${colorValue & 255}, ${alpha})`;
+}
+
+// A plot's furniture: its axes' lines its own (the CSS has none), its ticks and labels in the
+// page's muted text, its titles in its text. A section's depths the data do not inform: veiled
+// in the card's surface, below a line in the page's warn.
 export function canvasPalette(theme: Theme) {
-  return theme === "dark"
-    ? {
-        axis: "#5c6778",
-        tick: "#a1abbc",
-        title: "#e7ebf2",
-        veil: "rgba(17, 23, 31, 0.62)",
-        informed: "#f0b429",
-      }
-    : {
-        axis: "#a3abb8",
-        tick: "#525d70",
-        title: "#0f1728",
-        veil: "rgba(255, 255, 255, 0.62)",
-        informed: "#d98a04",
-      };
+  const page = tokens(theme);
+  return {
+    axis: theme === "dark" ? "#5c6778" : "#a3abb8",
+    tick: page.textMuted,
+    title: page.text,
+    veil: withAlpha(page.surface, 0.62),
+    informed: page.warn,
+  };
 }
 
 // The page's font (index.css), so that a plot's text reads as the page's.

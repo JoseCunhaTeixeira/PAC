@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { API, fetchJson, sent, messageOf } from "../api";
-import { AlertCircleIcon, CheckIcon, PlayIcon, StopIcon } from "./icons";
+import { AlertCircleIcon, CheckIcon, CpuIcon, PlayIcon, StopIcon } from "../kit/icons";
 import { followJob, jobUrl, live, runningJob, storedJobKey } from "./jobs";
-import { Card, Failed } from "./kit";
-import { useWrongCount } from "./numbers";
-import { readStored, writeStored } from "./stored";
-import type { SchemaJob as Job, SchemaJobKind as JobKind } from "../schema";
+import { Card, Failed, NumberInput } from "../kit/kit";
+import { boundsOf, tipOf, useWrongCount } from "../kit/numbers";
+import { readStored, writeStored } from "../kit/stored";
+import { useJson } from "../kit/useJson";
+import type {
+  SchemaJob as Job,
+  SchemaJobKind as JobKind,
+  SchemaMachine as Machine,
+  SchemaProcessingMode as ProcessingMode,
+} from "../schema";
 
 // How often a job running is asked how far it went.
 const FOLLOW_EVERY_MS = 1_000;
@@ -25,10 +31,12 @@ function formatDuration(durationS: number): string {
 /** The page's main action, in a bar that stays at the bottom of the screen: what will run
  * (`summary`), the button, the job's progress and its Stop, its result, and what to do next
  * (`after`). A page left while its job ran finds it again when it comes back, and is told
- * (`onFound`). */
+ * (`onFound`): a page with nothing chosen yet (no profile, no drawing) shows its bar too, so that
+ * the job of its kind running is found and the page shows what it runs on. */
 export function RunPanel({
   config,
   kind,
+  mode,
   target: givenTarget,
   itemLabel = "windows",
   itemLabelSingular = "window",
@@ -43,9 +51,12 @@ export function RunPanel({
   onRunning,
   after,
 }: {
-  /** The job's request, started at its kind's route (POST /jobs/{kind}). */
+  /** The job's request, started at its kind's route (POST /jobs/{kind}); null while the page has
+   * nothing chosen. */
   config: unknown;
   kind: JobKind;
+  /** A computing page's processing mode: its jobs alone are its own. */
+  mode?: ProcessingMode;
   /** What the job runs on, where its request does not say it (a shot's waves: its line and
    * record); else the request's profile, run folder or drawing. */
   target?: string;
@@ -83,8 +94,7 @@ export function RunPanel({
     onDoneRef.current = onDone;
     onFoundRef.current = onFound;
   }, [onDone, onFound]);
-  const request = config as { processing?: { mode?: unknown }; profile?: unknown; folder?: unknown; drawing?: unknown } | null;
-  const mode = request?.processing?.mode;
+  const request = config as { profile?: unknown; folder?: unknown; drawing?: unknown } | null;
   // What the page runs on: a computing page's profile, an inversion page's run, a drawing.
   const target = givenTarget ?? request?.profile ?? request?.folder ?? request?.drawing;
   // The last job this page started, kept for this tab: found again with its result.
@@ -342,4 +352,34 @@ function unfilled(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(unfilled);
   if (value && typeof value === "object") return Object.values(value).some(unfilled);
   return false;
+}
+
+/** The workers of a run bar, alike on every page: its icon, its number, its bounds on hover. At
+ * most the cores of the machine the jobs run on (the server's), and the job's own most (`most`:
+ * a worker a window, a chain); more than that, as many, for good (more windows later do not raise
+ * them). */
+export function WorkersField({
+  workers,
+  setWorkers,
+  most,
+  tip = "Windows computed in parallel",
+}: {
+  workers: number;
+  setWorkers: (workerCount: number) => void;
+  most?: number;
+  tip?: string;
+}) {
+  const cores = useJson<Machine>(`${API}/machine`).data?.core_count;
+  const maxWorkers = cores === undefined ? most : Math.min(cores, most ?? cores);
+  useEffect(() => {
+    if (maxWorkers !== undefined && workers > maxWorkers) setWorkers(maxWorkers);
+  }, [workers, maxWorkers, setWorkers]);
+  // Its icon and its word say it as its number does: what it is, then its bounds.
+  return (
+    <label className="workers" data-tip={tipOf(tip, boundsOf({ min: 1, max: maxWorkers }))}>
+      <CpuIcon size={15} />
+      <NumberInput min={1} max={maxWorkers} value={workers} onChange={setWorkers} title={tip} whole />
+      <span>workers</span>
+    </label>
+  );
 }

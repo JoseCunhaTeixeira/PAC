@@ -2,7 +2,7 @@
 // line's own files (data/modeling/<drawing>/records/, never the drawing as edited since), and a
 // shot's waves watched, a frame at a time; what the page shows of them.
 
-import { COLOR_MAPS } from "../components/colormaps";
+import { COLOR_MAPS } from "../plots/colormaps";
 import type { Bar } from "./SectionPlot";
 import type {
   SchemaCompressionalVelocityPicture as CompressionalVelocityPicture,

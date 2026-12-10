@@ -1,9 +1,9 @@
 // Making the line: SPECFEM2D (what sigpipe finds, its settings) and the checks of the grid and of
 // a shot's meshes. The line is made by PAC's job, from the page's run bar.
 
-import { AlertIcon, CheckIcon, CpuIcon } from "../../components/icons";
-import { Card, Fields, SelectField } from "../../components/kit";
-import { num } from "../../components/viz/format";
+import { AlertIcon, CheckIcon, CpuIcon } from "../../kit/icons";
+import { Card, Fields, SelectField } from "../../kit/kit";
+import { num } from "../../kit/numbers";
 import { editLine } from "../edit";
 import type { Refusal } from "../api";
 import { SpecfemSettings } from "./Specfem";

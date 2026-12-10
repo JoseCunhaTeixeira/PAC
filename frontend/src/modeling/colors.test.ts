@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { terrain } from "../components/colormaps";
+import { terrain } from "../plots/colormaps";
 import { pictureLevel, shearVelocityColor } from "./colors";
 
 describe("a value on a grid's picture, as views' _pictured greys its cells", () => {

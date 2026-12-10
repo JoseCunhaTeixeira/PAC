@@ -1,6 +1,6 @@
 import { API, fetchJson, Refused } from "../api";
 import type { SchemaJob as Job, SchemaJobKind as JobKind } from "../schema";
-import { readStored } from "./stored";
+import { readStored } from "../kit/stored";
 
 // PAC's jobs as the pages start and follow them: a job of a kind started at its route, followed
 // to its end, and found again by a page left while it ran.

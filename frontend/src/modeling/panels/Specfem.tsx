@@ -4,9 +4,9 @@
 // on hover carry a warning where the settings send the runs to the CPU.
 
 import { useState } from "react";
-import { CrossIcon } from "../../components/icons";
-import { FieldError, NumberField, SegmentedField, TextField } from "../../components/kit";
-import { bound } from "../../components/numbers";
+import { CrossIcon } from "../../kit/icons";
+import { FieldError, NumberField, SegmentedField, TextField } from "../../kit/kit";
+import { bound } from "../../kit/numbers";
 import { refusedAt, type Refusal } from "../api";
 import { cpuWarnings, parText, parValue, withGeometry } from "../edit";
 import { Group } from "./Group";

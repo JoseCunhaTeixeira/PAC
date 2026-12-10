@@ -7,10 +7,10 @@
 // the wheel zooms. The soils' names and colours are sigpipe's, as the line's model gives them.
 
 import { useEffect, useState } from "react";
-import { softGreys } from "../../components/colormaps";
-import { StrataIcon } from "../../components/icons";
-import { Card, Failed, Loading, Segmented } from "../../components/kit";
-import { useJson } from "../../components/viz/useJson";
+import { softGreys } from "../../plots/colormaps";
+import { StrataIcon } from "../../kit/icons";
+import { Card, Failed, Loading, Segmented } from "../../kit/kit";
+import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { colored, pictureLevel } from "../colors";
 import { offered, pictured, type Shown } from "../madeLine";

@@ -15,12 +15,12 @@ import {
   PulseIcon,
   SparklesIcon,
   StrataIcon,
-} from "./components/icons";
+} from "./kit/icons";
 import fieldIllustration from "./assets/logo.png";
 import partners from "./assets/logo2.png";
 import logoDeepWaveLight from "./assets/logo_DeepWave_lightmode.png";
 import logoDeepWaveDark from "./assets/logo_DeepWave_darkmode.png";
-import { usePageTitle } from "./components/pageTitle";
+import { usePageTitle } from "./kit/pageTitle";
 import { useTheme } from "./theme";
 import "./home.css";
 

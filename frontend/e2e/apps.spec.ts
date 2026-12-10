@@ -27,6 +27,12 @@ const sidebar = (page: Page) => page.getByRole("complementary");
 const segment = (page: Page, name: "Processing" | "Modeling") =>
   page.getByRole("group", { name: "App" }).getByRole("button", { name, exact: true });
 
+// No job running here: a page with nothing chosen would show the one of its kind that another
+// spec runs meanwhile.
+test.beforeEach(async ({ page }) => {
+  await page.route("**/jobs", (route) => route.fulfill({ json: [] }));
+});
+
 async function shows(page: Page, app: "Processing" | "Modeling") {
   await expect(segment(page, app)).toHaveAttribute("aria-pressed", "true");
   const links = sidebar(page).locator("a.sidebar-link");

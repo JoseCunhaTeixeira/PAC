@@ -2,7 +2,7 @@
 // fetch next (the one shown first, then the rest in order, none twice), the one played next (once
 // fetched), and a frame's component painted on the waves' map.
 
-import { COLOR_MAPS } from "../components/colormaps";
+import { COLOR_MAPS } from "../plots/colormaps";
 import type { WavefieldFrame } from "../arrays";
 
 /** A frame of the waves: each component's motion, its rows one after the other (NaN above the

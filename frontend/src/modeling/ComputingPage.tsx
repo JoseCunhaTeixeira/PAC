@@ -8,8 +8,7 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API } from "../api";
-import { COLOR_MAPS } from "../components/colormaps";
-import { WorkersField } from "../components/computing";
+import { COLOR_MAPS } from "../plots/colormaps";
 import {
   AddPointIcon,
   ArrowRightIcon,
@@ -32,12 +31,12 @@ import {
   SurfaceIcon,
   UndoIcon,
   WaterTableIcon,
-} from "../components/icons";
-import { Badge, Callout, Card, Failed, Loading, Page, SelectField, Tabs } from "../components/kit";
-import { RunPanel } from "../components/RunPanel";
-import { readStored, useStoredState, writeStored } from "../components/stored";
-import { RecordsOnly } from "../components/viz/RecordsPanel";
-import { useJson } from "../components/viz/useJson";
+} from "../kit/icons";
+import { Badge, Callout, Card, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
+import { RunPanel, WorkersField } from "../components/RunPanel";
+import { readStored, useStoredState, writeStored } from "../kit/stored";
+import { RecordsOnly } from "../plots/Gather";
+import { useJson } from "../kit/useJson";
 import { api, type Refusal, refusalsOf, said, worded } from "./api";
 import { colored } from "./colors";
 import {
@@ -99,6 +98,8 @@ const EDIT_KEY = "pac.modeling.edit";
 const WORKERS_KEY = "pac.modeling.workers";
 // A drawing's name, a folder's own (as the server's): no separator, not starting with a dot.
 const NAME_PATTERN = String.raw`[^\/\\.][^\/\\]*`;
+// The run bar's words, a drawing open or not.
+const MAKING = { label: "Make the line", itemLabel: "SPECFEM2D runs", itemLabelSingular: "SPECFEM2D run" } as const;
 
 /** A drawing open: its name, its history (its present the drawing as edited) and the drawing as
  * saved. */
@@ -165,6 +166,10 @@ export default function ComputingPage() {
       setOpened((now) => now && { ...now, history: update(now.history) }),
     [],
   );
+  // A line being made found back by the run bar, a drawing open or not: its drawing shown.
+  const showFound = (drawing: string) => {
+    if (drawing !== name) setName(drawing);
+  };
 
   return (
     <Page
@@ -203,13 +208,14 @@ export default function ComputingPage() {
             onHistory={change}
             onSaved={(drawing) => setOpened((now) => now && { ...now, saved: drawing })}
             onRunning={setRunning}
-            onFound={(drawing) => {
-              if (drawing !== name) setName(drawing);
-            }}
+            onFound={showFound}
           />
         ) : (
           <Loading what={`Opening ${name}…`} height={480} />
         )}
+        {/* No drawing open (none chosen, or one opening): the run bar alone, so that a line being
+            made is found, its drawing opened. */}
+        {!open && <RunPanel kind="modeling" config={null} {...MAKING} missing={["a drawing"]} onFound={(job) => showFound(job.target)} />}
       </div>
     </Page>
   );
@@ -675,9 +681,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
       <RunPanel
         config={{ drawing: name, ...drawing, workers }}
         kind="modeling"
-        itemLabel="SPECFEM2D runs"
-        itemLabelSingular="SPECFEM2D run"
-        label="Make the line"
+        {...MAKING}
         missing={machine && machine.specfem2d === null ? ["SPECFEM2D"] : []}
         whole={{
           stop: "The line made before stays as it was, its records and wave fields; only what this making made is dropped",

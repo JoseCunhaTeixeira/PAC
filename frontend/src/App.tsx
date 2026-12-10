@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Routes, Route, NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import HomePage from "./HomePage";
-import ActiveComputingPage from "./ActiveComputingPage";
-import PassiveComputingPage from "./PassiveComputingPage";
-import PassiveActiveComputingPage from "./PassiveActiveComputingPage";
-import DispersionPickingPage from "./DispersionPickingPage";
-import InversionPage from "./InversionPage";
-import PetroInversionPage from "./PetroInversionPage";
-import VisualizationPage from "./VisualizationPage";
+import ActiveComputingPage from "./processing/ActiveComputingPage";
+import PassiveComputingPage from "./processing/PassiveComputingPage";
+import PassiveActiveComputingPage from "./processing/PassiveActiveComputingPage";
+import DispersionPickingPage from "./processing/DispersionPickingPage";
+import InversionPage from "./processing/InversionPage";
+import PetroInversionPage from "./processing/PetroInversionPage";
+import VisualizationPage from "./processing/VisualizationPage";
 import ChatPage from "./ChatPage";
 import ModelingComputingPage from "./modeling/ComputingPage";
 import ModelingVisualizationPage from "./modeling/VisualizationPage";
@@ -15,7 +15,7 @@ import AgentSettingsPopup from "./AgentSettingsPopup";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { appOf, type AppName, pageToOpen } from "./components/apps";
 import { useStayPut } from "./components/stayPut";
-import { useStoredState } from "./components/stored";
+import { useStoredState } from "./kit/stored";
 import { TipLayer } from "./components/TipLayer";
 import { runsAt, useRunning } from "./components/running";
 import { useAgentNews } from "./components/agentNews";
@@ -35,7 +35,7 @@ import {
   SparklesIcon,
   StrataIcon,
   SunIcon,
-} from "./components/icons";
+} from "./kit/icons";
 // PAC's version in the sidebar: the frontend's own, kept in step with pyproject.toml.
 import packageJson from "../package.json";
 import logoDeepWaveLight from "./assets/logo_DeepWave_lightmode.png";

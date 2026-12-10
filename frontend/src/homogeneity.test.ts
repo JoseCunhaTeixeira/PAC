@@ -14,7 +14,7 @@ const SOURCES = import.meta.glob(["/src/**/*.{ts,tsx}", "!/src/**/*.test.ts", "!
   eager: true,
 }) as Record<string, string>;
 const STYLES = import.meta.glob("/src/**/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-const KIT = "/src/components/kit.tsx";
+const KIT = "/src/kit/kit.tsx";
 
 /** The files of `files` whose text `pattern` matches, but `allowed`. */
 function holding(files: Record<string, string>, pattern: RegExp, allowed: string[] = []): string[] {
@@ -55,7 +55,29 @@ describe("the kit", () => {
   it("draws the windows' states in one legend, the rails' and Visualization's line's", () => {
     expect(holding(SOURCES, /\bviz-(swatch|legend-group)\b/)).toEqual([]);
     expect(holding(STYLES, /\bviz-(swatch|legend-group)\b/)).toEqual([]);
-    expect(SOURCES["/src/VisualizationPage.tsx"]).toMatch(/<RailLegend\b/);
+    expect(SOURCES["/src/processing/VisualizationPage.tsx"]).toMatch(/<RailLegend\b/);
+  });
+});
+
+describe("the plots' furniture", () => {
+  const PLOT_DRAW = "/src/plots/plotDraw.ts";
+  const SECTIONS = ["PseudoSectionCanvas", "PseudoSectionComparisonCanvas", "VelocitySectionCanvas", "PetroSectionCanvas"];
+
+  it("draws every colour bar one way, plotDraw's", () => {
+    expect(holding(SOURCES, /\blegend(Canvas|Context|RowCount|ImageData)\b|\bLEGEND_[WH]\b/)).toEqual([]);
+    for (const canvas of ["PseudoSectionCanvas", "PseudoSectionComparisonCanvas", "VelocitySectionCanvas", "DispersionImageCanvas", "SpectrumCanvas"])
+      expect(SOURCES[`/src/plots/${canvas}.tsx`]).toMatch(/\bdrawColourBar\(/);
+  });
+
+  it("lays every section out in one set of margins and its panels one way, and writes their axes' titles one way", () => {
+    expect(holding(SOURCES, /\bfunction (panels|verticalLabel)\(/)).toEqual([]);
+    for (const canvas of SECTIONS) {
+      const text = SOURCES[`/src/plots/${canvas}.tsx`];
+      expect(text).toMatch(/\bsectionPanels\(/);
+      expect(text).toMatch(/\bdrawAxisTitles\(/);
+      expect(text).not.toMatch(/\bMARGIN_(LEFT|RIGHT|TOP|BOTTOM)_PX\b/);
+    }
+    expect(holding(SOURCES, /\bSECTION_MARGINS\s*=/, [PLOT_DRAW])).toEqual([]);
   });
 });
 
@@ -63,11 +85,11 @@ describe("what Processing's pages share", () => {
   it("is one computing form, its wrapper in the computing page", () => {
     expect(holding(SOURCES, /ConfigForm\b/)).toEqual([]);
     for (const page of ["Active", "PassiveActive", "Passive"])
-      expect(SOURCES[`/src/${page}ComputingPage.tsx`]).not.toMatch(/\bForm=/);
+      expect(SOURCES[`/src/processing/${page}ComputingPage.tsx`]).not.toMatch(/\bForm=/);
   });
 
   it("reads a run's windows, modes and picks through useRun on the picking and inversion pages", () => {
-    const pages = ["/src/DispersionPickingPage.tsx", "/src/InversionPage.tsx", "/src/PetroInversionPage.tsx"];
+    const pages = ["/src/processing/DispersionPickingPage.tsx", "/src/processing/InversionPage.tsx", "/src/processing/PetroInversionPage.tsx"];
     for (const page of pages) {
       expect(SOURCES[page]).toMatch(/\buseRun\(/);
       expect(SOURCES[page]).not.toMatch(/\/(windows|modes|picked)`/);
@@ -75,7 +97,7 @@ describe("what Processing's pages share", () => {
   });
 
   it("is one card of the windows to invert for the two inversions", () => {
-    for (const page of ["/src/InversionPage.tsx", "/src/PetroInversionPage.tsx"]) {
+    for (const page of ["/src/processing/InversionPage.tsx", "/src/processing/PetroInversionPage.tsx"]) {
       expect(SOURCES[page]).toMatch(/<WindowsToInvert\b/);
       expect(SOURCES[page]).not.toMatch(/<PositionRail\b|rail-head/);
     }
@@ -83,7 +105,56 @@ describe("what Processing's pages share", () => {
 
   it("finds the job a page left running in its run bar alone, which tells its page", () => {
     // The run's Measure job, no run bar's, is found by its own button's holder.
-    const finders = ["/src/components/RunPanel.tsx", "/src/components/jobs.ts", "/src/components/viz/Measure.tsx"];
+    const finders = ["/src/components/RunPanel.tsx", "/src/components/jobs.ts", "/src/processing/visualization/Measure.tsx"];
     expect(holding(SOURCES, /\brunningJob\(/, finders)).toEqual([]);
+  });
+});
+
+// The folders say who may import whom: the kit (kit/) every page's, importing no other folder;
+// the plots (plots/) and what both apps share besides (components/) neither app; an app
+// (processing/, modeling/) not the other.
+const MAY_NOT_IMPORT: Record<string, string[]> = {
+  "/src/kit/": ["/src/plots/", "/src/components/", "/src/processing/", "/src/modeling/"],
+  "/src/plots/": ["/src/processing/", "/src/modeling/"],
+  "/src/components/": ["/src/processing/", "/src/modeling/"],
+  "/src/processing/": ["/src/modeling/"],
+  "/src/modeling/": ["/src/processing/"],
+};
+
+/** What the file at `path` imports, by the paths its relative imports resolve to. */
+function importsOf(path: string, text: string): string[] {
+  return [...text.matchAll(/\bfrom\s+["'](\.[^"']*)["']|\bimport\s*\(?\s*["'](\.[^"']*)["']/g)].map(
+    (match) => new URL(match[1] ?? match[2], `file://${path}`).pathname,
+  );
+}
+
+describe("the folders", () => {
+  it("hold the kit, the plots, and each app's pages, parts and Visualization", () => {
+    const paths = Object.keys(SOURCES);
+    for (const path of [
+      "/src/kit/kit.tsx",
+      "/src/kit/numbers.ts",
+      "/src/kit/stored.ts",
+      "/src/kit/useJson.ts",
+      "/src/plots/useZoom.ts",
+      "/src/plots/colormaps.ts",
+      "/src/plots/lineDraw.ts",
+      "/src/processing/VisualizationPage.tsx",
+      "/src/processing/computing.tsx",
+      "/src/processing/visualization/panel.tsx",
+    ])
+      expect(paths).toContain(path);
+    expect(paths.filter((path) => path.endsWith("Canvas.tsx") && !path.startsWith("/src/plots/"))).toEqual([]);
+  });
+
+  it("let the kit and the plots import neither app, and neither app the other", () => {
+    const crossings = Object.entries(SOURCES).flatMap(([path, text]) => {
+      const folder = Object.keys(MAY_NOT_IMPORT).find((one) => path.startsWith(one));
+      if (!folder) return [];
+      return importsOf(path, text)
+        .filter((imported) => MAY_NOT_IMPORT[folder].some((forbidden) => imported.startsWith(forbidden)))
+        .map((imported) => `${path} imports ${imported}`);
+    });
+    expect(crossings).toEqual([]);
   });
 });

@@ -82,6 +82,34 @@ test("a computing page shows the profile its address names, and its form only on
   await expect(page.getByRole("heading", { name: "MASW windows" })).toBeVisible();
 });
 
+test("a job running, found by a tab opened afresh on its computing page with no profile chosen: its profile shown, the job followed", async ({
+  page,
+}) => {
+  // The Active page's job running on the stored profile, as PAC lists and follows it, answered
+  // here: running until the test ends.
+  const job = {
+    id: "e2e-compute",
+    kind: "processing",
+    mode: "active",
+    target: PROFILE,
+    state: "running",
+    stopping: false,
+    completed: 1,
+    total: 3,
+    elapsed_s: null,
+    error: null,
+    errors: [],
+    run: null,
+  };
+  await page.route("**/jobs", (route) => route.fulfill({ json: [job] }));
+  await page.route("**/jobs/e2e-compute", (route) => route.fulfill({ json: job }));
+  await page.goto("/active");
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  await expect(page).toHaveURL(new RegExp(`/active\\?profile=${PROFILE}$`));
+  await expect(page.locator(".run-bar")).toContainText("1 / 3 windows");
+  await expect(page.getByRole("button", { name: "Computing…" })).toBeDisabled();
+});
+
 test("a run computed on the Active page, its next links carrying it", async ({ page }) => {
   await page.goto(`/active?profile=${PROFILE}`);
   await expect(profileField(page)).toHaveValue(PROFILE);

@@ -2,7 +2,7 @@
 // Vs), from the least to the most, for the painted grid and the regions' swatches alike; a picture
 // of the grid in any colour map.
 
-import { COLOR_MAPS } from "../components/colormaps";
+import { COLOR_MAPS } from "../plots/colormaps";
 
 /** Where `value` lies on a grid's picture of the values from `least` to `greatest`, as views'
  * _pictured greys its cells: a grey level, 0 the least, 1 the greatest; 0 where the grid holds

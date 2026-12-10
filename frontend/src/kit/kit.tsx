@@ -1,0 +1,761 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
+import { DRAG_TOOLS } from "./dragTools";
+import { TooltipLines } from "./HoverTooltip";
+import { AlertCircleIcon, AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, InfoIcon } from "./icons";
+import { boundsOf, tipOf, useNumberDraft, WrongNumbers } from "./numbers";
+import { PageArt, type ArtKind } from "./PageArt";
+import { usePageTitle } from "./pageTitle";
+import { PlotBoxContext, usePlotBox, usePlotBoxState, type DragTool } from "./plotBox";
+import "./kit.css";
+
+// PAC's page kit: a page and its header, cards, fields, a segmented control, callouts, stat tiles,
+// and what a page shows while a load is not in: nothing there (Empty), loading (Loading), failed
+// (Failed). Every page is built from them, so that they look and read alike.
+
+export function Page({
+  icon,
+  title,
+  subtitle,
+  actions,
+  art,
+  children,
+}: {
+  icon?: ReactNode;
+  title: string;
+  subtitle?: ReactNode;
+  /** Under the header: what the page shows (a profile, a run). */
+  actions?: ReactNode;
+  /** The header's small artwork. */
+  art?: ArtKind;
+  children?: ReactNode;
+}) {
+  usePageTitle(title);
+  // The page's wrong number fields: its run bar waits until none is left.
+  const [wrong, setWrong] = useState<ReadonlySet<string>>(new Set());
+  const mark = useCallback(
+    (id: string, is: boolean) =>
+      setWrong((ids) => {
+        if (ids.has(id) === is) return ids;
+        const next = new Set(ids);
+        if (is) next.add(id);
+        else next.delete(id);
+        return next;
+      }),
+    [],
+  );
+  const numbers = useMemo(() => ({ count: wrong.size, mark }), [wrong, mark]);
+  return (
+    <WrongNumbers.Provider value={numbers}>
+    <div className="page">
+      <PageHero icon={icon} title={title} subtitle={subtitle} art={art} />
+      {actions && <div className="page-toolbar">{actions}</div>}
+      {children}
+    </div>
+    </WrongNumbers.Provider>
+  );
+}
+
+/** A page's header: its icon, title and subtitle, its small artwork, and in it what a page of its
+ * own layout keeps there (`children`: the AI agent's status and conversations). */
+export function PageHero({
+  icon,
+  title,
+  subtitle,
+  art,
+  className = "",
+  children,
+}: {
+  icon?: ReactNode;
+  title: string;
+  subtitle?: ReactNode;
+  art?: ArtKind;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <header className={`page-hero ${className}`.trim()}>
+      <div className="page-hero-text">
+        {icon && <div className="page-icon">{icon}</div>}
+        <div>
+          <h1>{title}</h1>
+          {subtitle && <p className="page-sub">{subtitle}</p>}
+        </div>
+      </div>
+      {art && (
+        <div className="page-hero-art">
+          <PageArt kind={art} />
+        </div>
+      )}
+      {children}
+    </header>
+  );
+}
+
+export function Card({
+  title,
+  icon,
+  hint,
+  aside,
+  plots = false,
+  step,
+  className = "",
+  children,
+}: {
+  title?: ReactNode;
+  icon?: ReactNode;
+  /** A line under the title: what the card sets or shows. */
+  hint?: ReactNode;
+  /** On the head's right: a control, a count. */
+  aside?: ReactNode;
+  /** It holds plots: their tools on its head's right, after `aside`, for all of them. */
+  plots?: boolean;
+  /** The card's number in a workflow. */
+  step?: number;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const card = (
+    <section className={`card ${className}`.trim()}>
+      {(title || aside || plots) && (
+        <div className="card-head">
+          <div className="card-title" data-tip={typeof hint === "string" ? hint : undefined}>
+            {step !== undefined ? <span className="card-step">{step}</span> : icon && <span className="card-icon">{icon}</span>}
+            <div>
+              {title && <h2>{title}</h2>}
+              {hint && typeof hint !== "string" && <p className="card-hint">{hint}</p>}
+            </div>
+          </div>
+          {(aside || plots) && (
+            <div className="card-aside">
+              {aside}
+              {plots && <BoxTools />}
+            </div>
+          )}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+  return plots ? <PlotBox>{card}</PlotBox> : card;
+}
+
+/** Plots sharing their tools (BoxTools, in the box): what a drag does, the hand at first, or
+ * the page's (`tool`, changed by `onTool`). */
+export function PlotBox({
+  tool,
+  onTool,
+  children,
+}: {
+  tool?: DragTool;
+  onTool?: (tool: DragTool) => void;
+  children?: ReactNode;
+}) {
+  const box = usePlotBoxState(tool, onTool);
+  return <PlotBoxContext.Provider value={box}>{children}</PlotBoxContext.Provider>;
+}
+
+/** The tools of the box it is in: what a drag does in all its plots and, under them while one
+ * is zoomed, the way back to their full views. */
+export function BoxTools({ options = DRAG_TOOLS }: { options?: SegmentOption<DragTool>[] }) {
+  const box = usePlotBox();
+  if (!box) return null;
+  return (
+    <div className="box-tools">
+      <Segmented size="sm" label="What a drag does" value={box.tool} onChange={box.setTool} options={options} />
+      {box.zoomed && (
+        <button type="button" className="box-reset" onClick={box.reset}>
+          Reset zoom
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Fields side by side, as many as fit. */
+/** Fields in columns at least `min` wide; `fit`: the columns stretched over the line (no empty
+ * one after the last field), for a line of fields to read as one. */
+export function Fields({ children, min = 170, fit = false }: { children: ReactNode; min?: number; fit?: boolean }) {
+  return (
+    <div className="fields" style={{ gridTemplateColumns: `repeat(${fit ? "auto-fit" : "auto-fill"}, minmax(${min}px, 1fr))` }}>
+      {children}
+    </div>
+  );
+}
+
+/** A number typed freely, in a table or a line (NumberField in a card): a field wrong (left
+ * empty, beyond its bounds) turns red and says why on hover; the run bar waits for it (see
+ * numbers.ts). */
+export function NumberInput({
+  value,
+  onChange,
+  min,
+  max,
+  gt,
+  lt,
+  optional,
+  unit,
+  whole,
+  takenOnLeave,
+  title,
+  onFocus,
+  onBlur,
+  onKeyDown,
+  ...rest
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  /** What the number means, on hover and focus (its bounds follow it). */
+  title: string;
+  /** Its bounds: inclusive, or strict (most often a pair's other value, which moves). */
+  min?: number;
+  max?: number;
+  gt?: number;
+  lt?: number;
+  /** May be left empty (NaN): the word shown then, such as "auto". */
+  optional?: string;
+  /** The value's unit, for its hover's bounds and its issues. */
+  unit?: string;
+  /** A count: a fraction is wrong. */
+  whole?: boolean;
+  /** Taken once the field is left or Enter pressed, not as it is typed (see useNumberDraft). */
+  takenOnLeave?: boolean;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "min" | "max" | "type" | "title">) {
+  const { input, issue } = useNumberDraft({ value, onChange, min, max, gt, lt, optional, unit, whole, takenOnLeave });
+  // What it means, then its bounds.
+  const tip = tipOf(title, boundsOf({ min, max, gt, lt }, unit));
+  return (
+    <input
+      {...rest}
+      {...input}
+      className={[rest.className, input.className].filter(Boolean).join(" ") || undefined}
+      placeholder={optional ?? rest.placeholder}
+      data-tip={issue ?? tip}
+      data-tip-tone={issue ? "danger" : undefined}
+      onFocus={(e) => {
+        input.onFocus();
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        input.onBlur();
+        onBlur?.(e);
+      }}
+      onKeyDown={(e) => {
+        input.onKeyDown(e);
+        onKeyDown?.(e);
+      }}
+    />
+  );
+}
+
+export function NumberField({
+  label,
+  unit,
+  value,
+  onChange,
+  min,
+  max,
+  gt,
+  lt,
+  step = 1,
+  hint,
+  title,
+  disabled = false,
+  optional,
+  whole,
+  warning,
+  takenOnLeave,
+  error,
+}: {
+  label: ReactNode;
+  unit?: string;
+  value: number;
+  onChange: (value: number) => void;
+  /** Its bounds: inclusive, or strict (most often a pair's other value, which moves). */
+  min?: number;
+  max?: number;
+  gt?: number;
+  lt?: number;
+  step?: number;
+  /** A short read-out under the field (the length in metres). */
+  hint?: ReactNode;
+  /** What the field means, on hover and focus (its bounds follow it). */
+  title: string;
+  disabled?: boolean;
+  /** May be left empty (NaN): the word shown then, such as "auto". */
+  optional?: string;
+  /** A count (samples, steps, an order): a fraction is wrong. */
+  whole?: boolean;
+  /** A caution the value calls for (a high Vp/Vs), written as a hover's tip (its first line the
+   * title): a sign in the box, its text on a click. */
+  warning?: string;
+  /** Taken once the field is left or Enter pressed, not as it is typed (see useNumberDraft). */
+  takenOnLeave?: boolean;
+  /** Why the server refused the value, under the field while it has no issue of its own. */
+  error?: string | null;
+}) {
+  // Wrong (left empty, beyond its bounds): red, and why under it, in place of its hint.
+  const { input, issue } = useNumberDraft({ value, onChange, min, max, gt, lt, optional, unit, whole, takenOnLeave });
+  // What the field means, then its bounds, a side a line ("≥ 0 s", "≤ 2.999 s"); right by what
+  // is hovered: over its name, under its box.
+  const tip = tipOf(title, boundsOf({ min, max, gt, lt }, unit));
+  const { field, sign, text } = useWarning<HTMLLabelElement>(warning);
+  // The input named by its label alone, not by the sign or the texts the label also holds.
+  const named = useId();
+  const refused = issue ?? error ?? null;
+  return (
+    <label className="field" ref={field}>
+      <span className="field-label" id={named} data-tip={tip} data-tip-place="above">
+        {label}
+      </span>
+      <span className="field-control" data-tip={tip}>
+        <input
+          {...input}
+          step={step}
+          disabled={disabled}
+          aria-labelledby={named}
+          className={refused ? "invalid" : undefined}
+          aria-invalid={refused ? true : undefined}
+        />
+        {unit && <span className="field-unit">{unit}</span>}
+        {sign}
+      </span>
+      {text}
+      {refused && <FieldError>{refused}</FieldError>}
+      {hint && !refused && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+/** A caution a field's value calls for (`warning`, written as a hover's tip: its first line the
+ * title), one way for every field: a sign in the field's box (`sign`), its text under the field
+ * (`text`) from a click on the sign until a click elsewhere or Escape, gone with the caution;
+ * `field` the field's element, a click inside it leaving the text open. */
+function useWarning<E extends HTMLElement>(warning: string | undefined) {
+  const [warned, setWarned] = useState(false);
+  if (warned && !warning) setWarned(false);
+  const field = useRef<E>(null);
+  useEffect(() => {
+    if (!warned) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      const away =
+        event instanceof KeyboardEvent
+          ? event.key === "Escape"
+          : !(event.target instanceof Node && field.current?.contains(event.target));
+      if (away) setWarned(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [warned]);
+  const sign = warning && (
+    <button
+      type="button"
+      className="field-warning"
+      aria-label="Warning"
+      aria-expanded={warned}
+      data-tip="Click for the warning"
+      onClick={() => setWarned(!warned)}
+    >
+      <AlertIcon size={15} />
+    </button>
+  );
+  const text = warning && warned && (
+    <span className="field-warning-text" role="note">
+      <TooltipLines lines={warning.split("\n")} />
+    </span>
+  );
+  return { field, sign, text };
+}
+
+/** Why a field's value is wrong, or was refused, under it. */
+export function FieldError({ children }: { children: ReactNode }) {
+  return (
+    <span className="field-error" role="alert">
+      <AlertCircleIcon size={13} />
+      {children}
+    </span>
+  );
+}
+
+/** A text typed freely, taken once the field is left or Enter pressed, its spaces trimmed (left
+ * empty, or Escape pressed, the text put back); `error`: why the server refused it, under it. */
+export function TextField({
+  label,
+  value,
+  onChange,
+  title,
+  placeholder,
+  error,
+}: {
+  label: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  /** What the field means, on hover and focus. */
+  title: string;
+  placeholder?: string;
+  error?: string | null;
+}) {
+  // The text typed and the value it goes with: set aside once the value changes elsewhere.
+  const [draft, setDraft] = useState<{ text: string; value: string } | null>(null);
+  const text = draft !== null && draft.value === value ? draft.text : value;
+  const named = useId();
+  const take = () => {
+    const taken = text.trim();
+    if (taken && taken !== value) onChange(taken);
+    setDraft(null);
+  };
+  return (
+    <label className="field">
+      <span className="field-label" id={named} data-tip={title} data-tip-place="above">
+        {label}
+      </span>
+      <span className="field-control">
+        <input
+          value={text}
+          placeholder={placeholder}
+          spellCheck={false}
+          aria-labelledby={named}
+          aria-invalid={error ? true : undefined}
+          onChange={(event) => setDraft({ text: event.target.value, value })}
+          onBlur={take}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") take();
+            else if (event.key === "Escape") setDraft(null);
+          }}
+        />
+      </span>
+      {error && <FieldError>{error}</FieldError>}
+    </label>
+  );
+}
+
+/** A setting on or off, as a chip: on in the accent; `title` what it means, on hover. */
+export function Toggle({
+  label,
+  checked,
+  onChange,
+  title,
+  disabled = false,
+}: {
+  label: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  /** What the setting means, on hover and focus. */
+  title: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className={`chip${checked ? " on" : ""}`} data-tip={title}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      {label}
+    </label>
+  );
+}
+
+export function SelectField({
+  label,
+  value,
+  onChange,
+  children,
+  title,
+  hint,
+  icon,
+  disabled = false,
+}: {
+  label?: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+  /** What the choice means, on hover and focus. */
+  title: string;
+  hint?: ReactNode;
+  icon?: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="field">
+      {label && (
+        <span className="field-label" data-tip={title} data-tip-place="above">
+          {label}
+        </span>
+      )}
+      <span className={"field-control select" + (icon ? " with-icon" : "")} data-tip={title}>
+        {icon && <span className="field-icon">{icon}</span>}
+        <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+          {children}
+        </select>
+      </span>
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+export interface SegmentOption<T extends string> {
+  value: T;
+  label: ReactNode;
+  title?: string;
+  /** Not offered with the other settings (an axisymmetric run's Stacey). */
+  disabled?: boolean;
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  size = "md",
+  after,
+}: {
+  value: T;
+  options: SegmentOption<T>[];
+  onChange: (value: T) => void;
+  label?: string;
+  size?: "sm" | "md";
+  /** Inside the box, after the options: what explains them (an info). */
+  after?: ReactNode;
+}) {
+  return (
+    <div className={`segmented ${size}${after ? " with-after" : ""}`} role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          data-tip={option.title}
+          aria-pressed={value === option.value}
+          disabled={option.disabled}
+          className={value === option.value ? "active" : ""}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+      {after && <span className="segmented-after">{after}</span>}
+    </div>
+  );
+}
+
+/** A tab of `Tabs`: its value, what it shows (`label`: words, an icon, a count) and its hover. */
+export interface Tab<T extends string> {
+  value: T;
+  label: ReactNode;
+  title?: string;
+}
+
+/** Views to choose one of, as tabs: one markup and one meaning for a screen reader (a tablist
+ * named `label`, each a tab, the chosen one selected), the bar's look its `className` and each
+ * tab's `tabClassName` (the chosen one "active" too). */
+export function Tabs<T extends string>({
+  label,
+  value,
+  tabs,
+  onChange,
+  className,
+  tabClassName = "",
+}: {
+  label: string;
+  value: T;
+  tabs: Tab<T>[];
+  onChange: (value: T) => void;
+  className: string;
+  tabClassName?: string;
+}) {
+  return (
+    <div className={className} role="tablist" aria-label={label}>
+      {tabs.map((tab) => (
+        <button
+          key={tab.value}
+          type="button"
+          role="tab"
+          aria-selected={tab.value === value}
+          className={[tabClassName, tab.value === value ? "active" : ""].filter(Boolean).join(" ") || undefined}
+          data-tip={tab.title}
+          onClick={() => onChange(tab.value)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A choice of a few under its name, as a field: `title` what it means, on hover; `warning` a
+ * caution the value calls for, a sign after the options and its text on a click (as
+ * NumberField's). */
+export function SegmentedField<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  title,
+  warning,
+}: {
+  label: string;
+  value: T;
+  options: SegmentOption<T>[];
+  onChange: (value: T) => void;
+  /** What the choice means, on hover and focus. */
+  title: string;
+  warning?: string;
+}) {
+  const { field, sign, text } = useWarning<HTMLDivElement>(warning);
+  return (
+    <div className="field" ref={field}>
+      <span className="field-label" data-tip={title} data-tip-place="above">
+        {label}
+      </span>
+      <Segmented label={label} value={value} options={options} onChange={onChange} after={sign} />
+      {text}
+    </div>
+  );
+}
+
+type Tone = "info" | "warn" | "error" | "success";
+
+const TONE_ICONS: Record<Tone, ReactNode> = {
+  info: <InfoIcon size={17} />,
+  warn: <AlertIcon size={17} />,
+  error: <AlertIcon size={17} />,
+  success: <CheckIcon size={17} />,
+};
+
+/** A message of `tone`: its `title` on a line of its own, its body (`children`) under it, and
+ * an `action` (a button) on its right, the row centred on it. */
+export function Callout({
+  tone = "info",
+  title,
+  action,
+  children,
+}: {
+  tone?: Tone;
+  title?: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={`callout ${tone}`} role={tone === "error" ? "alert" : undefined}>
+      <span className="callout-icon">{TONE_ICONS[tone]}</span>
+      <div className="callout-text">
+        {title && <strong className="callout-title">{title}</strong>}
+        {children && <div className="callout-body">{children}</div>}
+      </div>
+      {action && <div className="callout-action">{action}</div>}
+    </div>
+  );
+}
+
+export function Stats({ children }: { children: ReactNode }) {
+  return <div className="stats">{children}</div>;
+}
+
+export function Stat({ label, value, sub, icon }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon?: ReactNode }) {
+  return (
+    <div className="stat">
+      <div className="stat-label">
+        {icon}
+        {label}
+      </div>
+      <div className="stat-value">{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
+    </div>
+  );
+}
+
+/** Nothing there to show: what is missing or to do (`title`; a page's, with its `icon`, large; a
+ * panel's, a sentence alone, quiet), and what to do about it (`children`). */
+export function Empty({ icon, title, children }: { icon?: ReactNode; title: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      {icon && <div className="empty-icon">{icon}</div>}
+      <strong>{title}</strong>
+      {children && <div className="empty-body">{children}</div>}
+    </div>
+  );
+}
+
+/** What loads (`what`, as a screen reader says it: "Reading the profile…"), drawn as a skeleton of
+ * the room it will take (`height`, px), so that nothing moves once it is in. */
+export function Loading({ what, height, style }: { what: string; height: number; style?: CSSProperties }) {
+  return <div className="skeleton" role="status" aria-label={what} style={{ height, ...style }} />;
+}
+
+/** What failed (`title`: what could not be read or done) and why (`children`: its reason, as the
+ * server or the browser said it); on its right, what to do with it (`action`: dismiss it). */
+export function Failed({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <Callout tone="error" title={title} action={action}>
+      {children}
+    </Callout>
+  );
+}
+
+/** A badge's tones: a state's (ok within limits, note beyond them, bad failed), the app's accent,
+ * a warning, or none. */
+export type BadgeTone = "neutral" | "accent" | "ok" | "note" | "warn" | "bad";
+
+export function Badge({ tone = "neutral", children, title }: { tone?: BadgeTone; children: ReactNode; title?: string }) {
+  return (
+    <span className={`badge ${tone}`} data-tip={title}>
+      {children}
+    </span>
+  );
+}
+
+/** A plot's head, in its PlotBox (the kit's box head): its title, and on the right its switches
+ * (`children`) then the box's tools. */
+export function PlotHead({ title, children }: { title?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="box-head viz-plot-head boxed">
+      {title !== undefined && <p className="viz-plot-title">{title}</p>}
+      <span className="viz-plot-tools">
+        {children}
+        <BoxTools />
+      </span>
+    </div>
+  );
+}
+
+/** A unit before and after the one shown, a click away: its key, and its name on the arrow's
+ * hover. */
+export interface Step {
+  key: string;
+  name: string;
+}
+
+/** The arrows to the units before and after (← and → too, as the page steps them). */
+export function StepArrows({
+  before,
+  after,
+  onSelect,
+}: {
+  before: Step | null;
+  after: Step | null;
+  onSelect: (key: string) => void;
+}) {
+  return (
+    <span className="viz-nav">
+      <button
+        type="button"
+        className="secondary icon"
+        aria-label="Previous"
+        disabled={!before}
+        data-tip={before ? `Previous (←)\n${before.name}` : undefined}
+        onClick={() => before && onSelect(before.key)}
+      >
+        <ArrowLeftIcon size={16} />
+      </button>
+      <button
+        type="button"
+        className="secondary icon"
+        aria-label="Next"
+        disabled={!after}
+        data-tip={after ? `Next (→)\n${after.name}` : undefined}
+        onClick={() => after && onSelect(after.key)}
+      >
+        <ArrowRightIcon size={16} />
+      </button>
+    </span>
+  );
+}

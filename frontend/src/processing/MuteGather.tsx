@@ -1,0 +1,114 @@
+import { useEffect, useMemo, useState } from "react";
+import { API, type Muting } from "../api";
+import { BoxTools, Failed, Loading, PlotBox } from "../kit/kit";
+import type { Range } from "../plots/useZoom";
+import { LineGather, type MuteOverlay } from "../plots/LineGather";
+import { useJson } from "../kit/useJson";
+import type {
+  SchemaProfile as Profile,
+  SchemaRecordGather as RecordGather,
+} from "../schema";
+
+// The muting's preview on a computing page: a record drawn as Visualization draws one (each
+// trace at its receiver along the line, the shot a star above it), what the muting and the
+// trigger's shift remove veiled. The wheel zooms; a drag does what the preview's tools say.
+
+export function MuteGather({
+  acquisition,
+  muting,
+  trigger = 0,
+  file: fileProp,
+  norm = "trace",
+}: {
+  acquisition: Profile;
+  muting?: Muting;
+  /** The trigger's shift, s: what it drops veiled, the muting measured after it; null (or
+   * empty) for the previewed file's own. */
+  trigger?: number | null;
+  // Controlled file selection: when omitted, the component owns its own
+  // selector (the config forms' preview, one file at a time).
+  file?: string;
+  norm?: "trace" | "global";
+}) {
+  const profile = acquisition.name;
+
+  const files = useMemo(() => acquisition.records.map((record) => record.name), [acquisition]);
+  const [internalFile, setInternalFile] = useState(files[0] ?? "");
+  const file = fileProp ?? internalFile;
+  const loaded = useJson<RecordGather>(
+    file ? `${API}/profiles/${encodeURIComponent(profile)}/records/${encodeURIComponent(file)}/gather?norm=${norm}` : null,
+  );
+  // While the next record loads, the last one stays.
+  const data = loaded.shown;
+  // The zoom along the line, back to the whole record with another shot.
+  const [zoomed, setZoomed] = useState<{ file: string; x: Range | null }>({ file, x: null });
+  const xZoom = zoomed.file === file ? zoomed.x : null;
+  const setXZoom = (x: Range | null) => setZoomed({ file, x });
+
+  useEffect(() => {
+    if (fileProp === undefined) {
+      Promise.resolve().then(() => setInternalFile(files[0] ?? ""));
+    }
+  }, [files, fileProp]);
+
+  const record = acquisition.records.find((one) => one.name === file);
+
+  // Each trace's offset along the ground (x, z), as sigpipe measures it: on a slope, longer than
+  // the horizontal distance.
+  // The shift keeps the record's length: what a late trigger pads at the end is veiled too. A
+  // bound left empty is none.
+  const shift = trigger !== null && Number.isFinite(trigger) ? trigger : (record?.trigger_time_s ?? 0);
+  const mute = useMemo((): MuteOverlay | undefined => {
+    if ((!muting && shift === 0) || !data || !record) return undefined;
+    const source = record.source ?? { x_m: 0, y_m: 0, z_m: 0 };
+    // The record's own: its duration, and its sample (the muting's pulse and taper, in samples).
+    const durationS = record.duration_s;
+    const sampleS = 1 / record.sampling_frequency_hz;
+    const given = (value: number | null | undefined, none: number) =>
+      value !== null && value !== undefined && Number.isFinite(value) ? value : none;
+    return {
+      offsetsM: acquisition.receivers.map((receiver) => Math.hypot(receiver.x_m - source.x_m, receiver.z_m - source.z_m)),
+      minTimeS: given(muting?.min_time_s, 0),
+      maxTimeS: Math.min(given(muting?.max_time_s, durationS), durationS - Math.max(0, shift)),
+      minVelocityMPerS: given(muting?.min_velocity_m_per_s, 0),
+      maxVelocityMPerS: given(muting?.max_velocity_m_per_s, 0),
+      pulseDurationS: given(muting?.pulse_duration_s, sampleS),
+      taperDurationS: given(muting?.taper_sample_count, 0) * sampleS,
+      shift,
+    };
+  }, [muting, shift, data, acquisition, record]);
+
+  const extent = useMemo((): Range => {
+    const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m != null ? [data.source_position_m] : [])];
+    if (extentPositionsM.length === 0) return [0, 1];
+    const minPositionM = Math.min(...extentPositionsM);
+    const maxPositionM = Math.max(...extentPositionsM);
+    const pad = (maxPositionM - minPositionM) * 0.015 || 1;
+    return [minPositionM - pad, maxPositionM + pad];
+  }, [data]);
+
+  return (
+    <PlotBox>
+      <div className="box-head">
+        {fileProp === undefined && (
+          <label className="inline-field">
+            Preview on
+            <select value={file} onChange={(e) => setInternalFile(e.target.value)}>
+              {files.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {data && <BoxTools />}
+      </div>
+      {loaded.error && <Failed title="The record could not be read">{loaded.error}</Failed>}
+      {!data && loaded.loading && <Loading what="Reading the record…" height={420} />}
+      {data && (
+        <LineGather key={file} data={data} extent={extent} xZoom={xZoom} onXZoom={setXZoom} height={420} mute={mute} />
+      )}
+    </PlotBox>
+  );
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Conversation } from "./running";
-import { readStored, writeStored } from "./stored";
+import { readStored, writeStored } from "../kit/stored";
 
 // Whether the assistant answered while its page was not open, for the side menu. Opening the
 // page sees the answers. What was seen is kept in this tab's session storage: a reload keeps

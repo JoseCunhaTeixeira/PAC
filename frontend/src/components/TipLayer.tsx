@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TooltipLines } from "./HoverTooltip";
+import { TooltipLines } from "../kit/HoverTooltip";
 
 // Every element with a `data-tip` says it on hover, and on a keyboard's focus (the field reached by
 // Tab says what a hover would), as the plots' own tooltips do: its first line

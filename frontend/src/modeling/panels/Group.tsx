@@ -2,7 +2,7 @@
 // under the title), its fields in columns; `plots` where it draws (the wavelet's).
 
 import type { ReactNode } from "react";
-import { Card, Fields } from "../../components/kit";
+import { Card, Fields } from "../../kit/kit";
 
 export function Group({
   title,
