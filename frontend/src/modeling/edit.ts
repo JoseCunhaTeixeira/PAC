@@ -15,6 +15,7 @@ import type {
   SchemaSectionCurve as SectionCurve,
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaLineDescription as LineFile,
+  SchemaCheck as Check,
   SchemaMachine as Machine,
   SchemaMaterial as Material,
   SchemaParFileEntry as ParFileEntry,
@@ -314,11 +315,11 @@ export function withQualityFactor(drawing: DrawingAndLine, qualityFactor: number
   });
 }
 
-/** SPECFEM2D's settings meshed in `geometry`: an axisymmetric run's source a vertical force and
- * its boundaries C-PML, the only ones it takes. */
+/** SPECFEM2D's settings meshed in `geometry`: an axisymmetric run's source a vertical force, its
+ * boundaries C-PML and its mesh free-form, the only ones it takes. */
 export function withGeometry(settings: Specfem2D, geometry: Specfem2D["geometry"]): Specfem2D {
   return geometry === "axisymmetric"
-    ? { ...settings, geometry, source_type: "vertical", absorbing_boundary: "c-pml" }
+    ? { ...settings, geometry, source_type: "vertical", absorbing_boundary: "c-pml", meshing: "free" }
     : { ...settings, geometry };
 }
 
@@ -339,6 +340,14 @@ export function cpuWarnings(
     ...(settings.geometry === "axisymmetric" && { geometry: ON_THE_CPU }),
     ...(settings.absorbing_boundary === "c-pml" && { absorbing_boundary: ON_THE_CPU }),
   };
+}
+
+/** The caution a line long to run calls for, at its meshing: the found text of sigpipe's check of
+ * its cost (named "line cost", told meshed either way) where it fails; none where it holds, or
+ * the drawing is not checked as it is. */
+export function lineCostWarning(checks: Check[] | null): string | undefined {
+  const cost = checks?.find((check) => check.name === "line cost");
+  return cost && !cost.holds ? `Long to run\n${cost.found}` : undefined;
 }
 
 /** A Par_file value as typed: true or false (as Fortran's too), a number, else the words given. */

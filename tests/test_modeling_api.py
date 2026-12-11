@@ -15,6 +15,7 @@ dumps are the stub's (specfem_runs, specfem_frames)."""
 
 import copy
 import os
+import re
 import shutil
 import threading
 import time
@@ -28,7 +29,11 @@ import yaml
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots, wavefields
-from sigpipe.algorithms.forward.waveform.fullwave.checks import mesh_checks, shot_mesh
+from sigpipe.algorithms.forward.waveform.fullwave.checks import (
+    line_cost_check,
+    mesh_checks,
+    shot_mesh,
+)
 from sigpipe.algorithms.grounds.drawing import axes, background_cells, cells_grid, painted
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
 from sigpipe.applications.line.modeling import (
@@ -680,7 +685,13 @@ CHECKED = LINE.replace(
     record=Recording(duration_s=0.5, sampling_frequency_hz=1_000.0, quantity="displacement"),
     source=ShotSource(wavelet=WAVELET),
 )
-MESH_CHECKS = ["points per wavelength", "element shapes", "run cost", "absorbing layers"]
+MESH_CHECKS = [
+    "points per wavelength",
+    "element shapes",
+    "run cost",
+    "absorbing layers",
+    "line cost",
+]
 TOP = Layer(
     name="top",
     points_m=((0.0, 2.0),),
@@ -711,18 +722,58 @@ def test_a_drawings_checks_are_its_grids_and_its_shots_meshs() -> None:
     checks = _checks_of(drawn, shot=1)
     assert [check["name"] for check in checks] == ["grid", *MESH_CHECKS]
     assert all(check["holds"] for check in checks), checks
-    mesh = shot_mesh(
-        DrawnGround(drawing=drawn, grid=cells_grid(drawn, painted(drawn, None))),
+    ground = DrawnGround(drawing=drawn, grid=cells_grid(drawn, painted(drawn, None)))
+    places = (
         shot_positions_m(CHECKED),
         shot_depths_m(CHECKED),
         receiver_positions_m(CHECKED.receivers),
         receiver_depths_m(CHECKED.receivers),
-        WAVELET,
-        CHECKED.specfem2d,
-        1,
     )
+    mesh = shot_mesh(ground, *places, WAVELET, CHECKED.specfem2d, 1)
     meshes = mesh_checks(mesh, WAVELET, CHECKED.specfem2d, 1_000.0, 0.5)
-    assert checks[1:] == [check.model_dump(mode="json") for check in meshes]
+    line = line_cost_check(mesh, ground, *places, WAVELET, CHECKED.specfem2d, 1_000.0, 0.5, 1)
+    assert checks[1:] == [check.model_dump(mode="json") for check in (*meshes, line)]
+
+
+def test_a_line_meshed_in_rows_is_checked_so_beside_its_free_form_cost() -> None:
+    # The line's cost as its settings mesh it, in rows, then as the free-form mesh would.
+    drawing = _new("a")
+    drawing["line"]["specfem2d"]["meshing"] = "rows"
+    checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
+    assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
+    assert re.search(r", in rows; free-form about [\d.]+ (s|min|h)$", checks[-1]["found"]), checks
+
+
+def test_an_axisymmetric_line_is_checked_free_form_alone_and_refused_in_rows() -> None:
+    # Spun round the shot, a line is meshed free-form: its cost told so alone, rows refused.
+    drawing = _new("a")
+    drawing["line"]["specfem2d"]["geometry"] = "axisymmetric"
+    checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
+    assert re.search(r"as long as this shot's, free-form$", checks[-1]["found"]), checks
+    drawing["line"]["specfem2d"]["meshing"] = "rows"
+    reply = client.post("/modeling/drawings/a/checks", json=drawing)
+    assert reply.status_code == 422
+    assert "an axisymmetric run is meshed free-form" in reply.text, reply.text
+
+
+def test_a_closed_body_meshed_in_rows_is_refused_and_named_the_free_form_mesh(
+    modeling_folder: Path,
+) -> None:
+    # Rows follow boundaries that run across the ground: a cavity's circle is refused by the
+    # checks and the save, which write nothing; free-form, it is meshed.
+    drawing = _new("a")
+    drawing["drawing"]["regions"].insert(0, CAVITY)
+    drawing["line"]["specfem2d"]["meshing"] = "rows"
+    before = sorted(path.name for path in (modeling_folder / "a").rglob("*"))
+    for route in ("checks", "save"):
+        reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
+        assert reply.status_code == 422, route
+        assert "closed boundary" in reply.json()["detail"], reply.json()
+        assert 'free-form mesh (meshing "free")' in reply.json()["detail"], reply.json()
+    assert sorted(path.name for path in (modeling_folder / "a").rglob("*")) == before
+
+    drawing["line"]["specfem2d"]["meshing"] = "free"
+    assert client.post("/modeling/drawings/a/save", json=drawing).status_code == 204
 
 
 def test_a_drawing_with_empty_cells_is_checked_by_its_grid_alone() -> None:

@@ -3515,6 +3515,8 @@ export interface components {
             /** Folder */
             folder: string;
         };
+        /** @enum {string} */
+        Meshing: "free" | "rows";
         /**
          * MessageRequest
          * @description A message to the agent.
@@ -5195,6 +5197,10 @@ export interface components {
          *       every layer, is the line's (a line without one is elastic, and takes no bulk one);
          *     - points_per_wavelength: the element size, these GLL points for each S wavelength at the
          *       wavelet's top frequency;
+         *     - meshing: how the mesh follows the ground's boundaries: free-form (Gmsh's quadrilaterals, any
+         *       boundary: a drawn body, a circle), or, in plane strain only, in rows (straight columns, rows
+         *       along the boundaries, which must each run across the ground: layers, faults, channels, a
+         *       section's columns), most often several times cheaper to run;
          *     - time_step_s (s): the mesh's stable one (None), or this, cut to a whole fraction of the
          *       record's sample interval; refused above the mesh's stable one;
          *     - pml_element_count, max_pml_stretching, pml_damping: the absorbing layers, this many of the
@@ -5234,6 +5240,8 @@ export interface components {
              * @default 5
              */
             points_per_wavelength: number;
+            /** @default free */
+            meshing: components["schemas"]["Meshing"];
             /** Time Step S */
             time_step_s?: number | null;
             /**
@@ -5986,6 +5994,7 @@ export type SchemaMaterial = components['schemas']['Material'];
 export type SchemaMeasure = components['schemas']['Measure'];
 export type SchemaMeasureKind = components['schemas']['MeasureKind'];
 export type SchemaMeasuringRequest = components['schemas']['MeasuringRequest'];
+export type SchemaMeshing = components['schemas']['Meshing'];
 export type SchemaMessageRequest = components['schemas']['MessageRequest'];
 export type SchemaMethod = components['schemas']['Method'];
 export type SchemaModeCount = components['schemas']['ModeCount'];

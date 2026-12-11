@@ -1,7 +1,8 @@
 // SPECFEM2D's settings, a group each: the mesh, the absorbing boundaries, the attenuation, the
 // source's mechanism, and any other Par_file entry (a refused one said by its name). A CUDA
 // build's GPU runs only plane-strain runs with Stacey's boundaries: the two choices that say so
-// on hover carry a warning where the settings send the runs to the CPU.
+// on hover carry a warning where the settings send the runs to the CPU. The meshing carries one
+// where the line checked runs long, its time told meshed either way.
 
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
@@ -20,6 +21,7 @@ export function SpecfemSettings({
   settings,
   qualityFactor,
   machine,
+  costWarning,
   refusals,
   onChange,
 }: {
@@ -27,6 +29,8 @@ export function SpecfemSettings({
   /** The line's, the ground's: null, an elastic line. */
   qualityFactor: number | null;
   machine: Machine | null;
+  /** The caution of a line long to run (lineCostWarning). */
+  costWarning?: string;
   refusals: Refusal[];
   onChange(next: Specfem2D): void;
 }) {
@@ -51,6 +55,22 @@ export function SpecfemSettings({
           ]}
           onChange={(geometry) => onChange(withGeometry(settings, geometry))}
         />
+        <SegmentedField<Specfem2D["meshing"]>
+          label="Its elements"
+          title={
+            "Free-form follows any boundary: a drawn body, a circle\nIn rows (plane strain only: straight columns, rows along the boundaries), each boundary must run across the ground, one under the other; most often several times cheaper to run\nChecking the meshes tells the line's time either way."
+          }
+          warning={costWarning}
+          value={settings.meshing}
+          options={[
+            { value: "free", label: "Free-form" },
+            { value: "rows", label: "In rows", disabled: axisymmetric },
+          ]}
+          onChange={(meshing) => set({ meshing })}
+        />
+        {axisymmetric && (
+          <p className="note">An axisymmetric run is meshed free-form: in rows, its C-PML grows beside the axis.</p>
+        )}
         <NumberField
           label="Points a wavelength"
           gt={0}

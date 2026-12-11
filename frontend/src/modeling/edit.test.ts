@@ -10,6 +10,7 @@ import {
   cpuWarnings,
   draggedDepthM,
   editCurve,
+  lineCostWarning,
   moveBy,
   moveCurvePoint,
   movePoint,
@@ -43,6 +44,7 @@ import type {
   SchemaBody as Body,
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaLayer as Layer,
+  SchemaCheck as Check,
   SchemaMachine as Machine,
   SchemaShotDomain as ShotDomain,
   SchemaSpecfem2D as Specfem2D,
@@ -116,6 +118,7 @@ const drawing: DrawingAndLine = {
       standard_linear_solid_count: 3,
       source_type: "vertical",
       points_per_wavelength: 5,
+      meshing: "free",
       time_step_s: null,
       pml_element_count: 3,
       max_pml_stretching: 5,
@@ -583,17 +586,19 @@ describe("history", () => {
 });
 
 describe("the source and SPECFEM2D's settings", () => {
-  it("gives an axisymmetric run a vertical force and C-PML, and leaves plane strain's as they are", () => {
+  it("gives an axisymmetric run a vertical force, C-PML and a free-form mesh, and leaves plane strain's as they are", () => {
     const settings: Specfem2D = {
       ...drawing.line.specfem2d,
       geometry: "plane_strain",
       source_type: "explosion",
       absorbing_boundary: "stacey",
+      meshing: "rows",
     };
     expect(withGeometry(settings, "axisymmetric")).toMatchObject({
       geometry: "axisymmetric",
       source_type: "vertical",
       absorbing_boundary: "c-pml",
+      meshing: "free",
     });
     expect(withGeometry(settings, "plane_strain")).toEqual(settings);
   });
@@ -644,6 +649,17 @@ describe("the source and SPECFEM2D's settings", () => {
     expect(ON_THE_CPU).toBe(
       "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs with Stacey's boundaries.",
     );
+  });
+
+  it("warns of a line long to run where its cost's check fails, whichever its meshing", () => {
+    const found = "about 5.8 h on one core, 1 run as long as this shot's, free-form; in rows about 1.9 h";
+    const grid: Check = { name: "grid", found: "every cell holds a region or the background", holds: true };
+    const cost = (holds: boolean): Check => ({ name: "line cost", found, holds });
+    expect(lineCostWarning([grid, cost(false)])).toBe(`Long to run\n${found}`);
+    expect(lineCostWarning([grid, cost(true)])).toBeUndefined();
+    // The grid refused (no mesh checked), or the drawing not checked since its last edit.
+    expect(lineCostWarning([{ ...grid, holds: false }])).toBeUndefined();
+    expect(lineCostWarning(null)).toBeUndefined();
   });
 
   it("reads a Par_file value as true or false, a number, or the words given", () => {

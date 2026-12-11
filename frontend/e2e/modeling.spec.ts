@@ -297,14 +297,32 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.keyboard.press("f");
   await page.screenshot({ path: test.info().outputPath("drawn.png") });
 
-  // Its grid and its meshes checked, nothing failing.
+  // Its grid and its meshes checked. The circle's small elements make the line run past an hour
+  // on one core, told free-form (the circle not meshed in rows): the one check failing, and a sign
+  // at the meshing.
   await tab(page, "SPECFEM2D");
-  await page.getByRole("button", { name: "Check the grid and the meshes" }).click();
+  const checkButton = page.getByRole("button", { name: "Check the grid and the meshes" });
+  await checkButton.click();
   const checks = page.locator(".checks li");
   await expect(checks.first()).toBeVisible();
-  await expect(page.locator(".checks li.fails")).toHaveCount(0);
+  const lineCost = checks.filter({ hasText: "line cost" });
+  await expect(page.locator(".checks li.fails")).toHaveCount(1);
+  await expect(lineCost).toHaveClass(/fails/);
+  await expect(lineCost).toContainText("free-form; not in rows: The ground has a closed boundary");
+  const meshing = page.locator(".field").filter({ hasText: "Its elements" });
+  await meshing.getByRole("button", { name: "Warning" }).click();
+  await expect(meshing.getByRole("note")).toContainText("Long to run");
+  await expect(meshing.getByRole("note")).toContainText("on one core, 2 runs as long as this shot's, free-form");
   await checks.last().scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("checks.png") });
+  // In rows, the checks refuse the circle and name the free-form mesh; free-form again for the line.
+  await page.getByRole("button", { name: "In rows" }).click();
+  await expect(checks).toHaveCount(0);
+  await checkButton.click();
+  await expect(page.getByText("The drawing could not be checked")).toBeVisible();
+  await expect(page.locator(".problems")).toContainText("the free-form mesh");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await page.getByRole("button", { name: "Free-form" }).click();
 
   // The line made by a PAC job, the drawing saved with it: the job followed in the run bar, then
   // the made line's records.
@@ -424,17 +442,22 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await meshed.scrollIntoViewIfNeeded();
   await meshed.hover();
   await expect(page.getByRole("tooltip")).toContainText("A GPU runs only plane strain, with Stacey's boundaries.");
-  await page.locator(".field-label").filter({ hasText: /^By$/ }).hover();
+  const by = page.locator(".field-label").filter({ hasText: /^By$/ });
+  await by.scrollIntoViewIfNeeded();
+  await by.hover();
   await expect(page.getByRole("tooltip")).toContainText("A GPU runs only Stacey's.");
   await page.screenshot({ path: test.info().outputPath("specfem2d-settings.png") });
   // Stacey's condition: C-PML's fields gone.
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   await expect(page.getByLabel("Stretch")).toHaveCount(0);
   await expect(page.getByLabel("Damping")).toHaveCount(0);
-  // An axisymmetric mesh takes a vertical force only: the others disabled, said why.
+  // An axisymmetric mesh takes a vertical force only and is meshed free-form: the others
+  // disabled, said why.
   await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
   await expect(page.getByRole("button", { name: "Horizontal force" })).toBeDisabled();
   await expect(page.getByText("An axisymmetric run takes a vertical force")).toBeVisible();
+  await expect(page.getByRole("button", { name: "In rows" })).toBeDisabled();
+  await expect(page.getByText("An axisymmetric run is meshed free-form")).toBeVisible();
   await page.getByRole("button", { name: "As a section (plane strain)" }).click();
   // An entry the runs write, refused by its name, under the entries.
   const draft = page.locator(".par-draft");

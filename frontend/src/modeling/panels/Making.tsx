@@ -4,7 +4,7 @@
 import { AlertIcon, CheckIcon, CpuIcon } from "../../kit/icons";
 import { Card, Fields, SelectField } from "../../kit/kit";
 import { num } from "../../kit/numbers";
-import { editLine } from "../edit";
+import { editLine, lineCostWarning } from "../edit";
 import type { Refusal } from "../api";
 import { SpecfemSettings } from "./Specfem";
 import type {
@@ -38,6 +38,7 @@ export function MakingPanel({ drawing, preview, machine, checks, checking, refus
         settings={line.specfem2d}
         qualityFactor={line.quality_factor}
         machine={machine}
+        costWarning={lineCostWarning(checks)}
         refusals={refusals}
         onChange={(specfem2d) => onEdit(editLine(drawing, { specfem2d }))}
       />

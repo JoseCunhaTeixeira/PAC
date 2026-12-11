@@ -40,6 +40,7 @@ specfem2d:
   bulk_quality_factor: null
   standard_linear_solid_count: 3
   points_per_wavelength: 5.0
+  meshing: free
   time_step_s: null
   pml_element_count: 4
   max_pml_stretching: 5.0

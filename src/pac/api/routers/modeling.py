@@ -48,7 +48,11 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Body, HTTPException, Query
-from sigpipe.algorithms.forward.waveform.fullwave.checks import grid_check, mesh_checks
+from sigpipe.algorithms.forward.waveform.fullwave.checks import (
+    grid_check,
+    line_cost_check,
+    mesh_checks,
+)
 from sigpipe.algorithms.grounds.drawing import (
     background_cells,
     cells_grid,
@@ -252,8 +256,10 @@ def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
 def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
     """The drawing's checks as the ground of its line (its files read in `folder` where their
     path is relative): its grid's (sigpipe's grid_check) and, where it holds, those of its chosen
-    shot's mesh, run by the line's settings for its records (shot_mesh, mesh_checks). ValueError
-    where its cells cannot be painted (painted, background_cells)."""
+    shot's mesh, run by the line's settings for its records (shot_mesh, mesh_checks), then what
+    the line costs, in plane strain meshed either way (line_cost_check). ValueError where its
+    cells cannot be painted (painted, background_cells) or the settings' meshing does not mesh the
+    ground."""
     drawing, line = edited.drawing, located_in(edited.line, folder)
     cells = painted(drawing, background_cells(drawing, folder))
     grid = grid_check(drawing, cells)
@@ -262,9 +268,20 @@ def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
     ground = DrawnGround(drawing=drawing, grid=cells_grid(drawing, cells))
     mesh = shot_mesh_of(ground, line, edited.shot)
     wavelet, settings, record = line.source.wavelet, line.specfem2d, line.record
+    sampling_frequency_hz, duration_s = record.sampling_frequency_hz, record.duration_s
     return [
         grid,
-        *mesh_checks(mesh, wavelet, settings, record.sampling_frequency_hz, record.duration_s),
+        *mesh_checks(mesh, wavelet, settings, sampling_frequency_hz, duration_s),
+        line_cost_check(
+            mesh,
+            ground,
+            *line_places(line),
+            wavelet,
+            settings,
+            sampling_frequency_hz,
+            duration_s,
+            edited.shot,
+        ),
     ]
 
 
