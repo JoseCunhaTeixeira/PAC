@@ -279,7 +279,8 @@ export interface paths {
         put?: never;
         /**
          * Start Modeling
-         * @description The drawing saved as the page holds it, and its line's records made into its folder.
+         * @description The drawing saved as the page holds it, and its line's records made into its folder; none
+         *     while it places no receiver or no shot (check_placed: nothing saved).
          */
         post: operations["start_modeling_jobs_modeling_post"];
         delete?: never;
@@ -1119,6 +1120,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/modeling/drawings/{drawing}/mesh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Shot Mesh Lines
+         * @description The mesh of the drawing's chosen shot, as the section draws it.
+         */
+        post: operations["shot_mesh_lines_modeling_drawings__drawing__mesh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modeling/drawings/{drawing}/save": {
         parameters: {
             query?: never;
@@ -1598,7 +1619,7 @@ export interface components {
             /** Provider */
             provider?: string | null;
         };
-        AnyRegion: components["schemas"]["Layer"] | components["schemas"]["Body"] | components["schemas"]["Circle"] | components["schemas"]["Ellipse"] | components["schemas"]["Rectangle"];
+        AnyShape: components["schemas"]["Outline"] | components["schemas"]["Circle"] | components["schemas"]["Ellipse"] | components["schemas"]["Rectangle"];
         AnyWavelet: components["schemas"]["BandWavelet"] | components["schemas"]["Ricker"] | components["schemas"]["Ormsby"] | components["schemas"]["Klauder"] | components["schemas"]["Sinusoid"] | components["schemas"]["FileWavelet"];
         /**
          * ApodizeHanning
@@ -1746,27 +1767,6 @@ export interface components {
              * @description Hz; None: the stream's highest
              */
             max_frequency_hz: number | null;
-        };
-        /**
-         * Body
-         * @description A body inside the outline through its `points_m` (x, depth; three at least, each other
-         *     than the one before it), straight or `smooth`.
-         */
-        Body: {
-            /** Name */
-            name: string;
-            material: components["schemas"]["Material"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "body";
-            points_m: components["schemas"]["Points"];
-            /**
-             * Smooth
-             * @default false
-             */
-            smooth: boolean;
         };
         /**
          * BoundFraction
@@ -2341,11 +2341,14 @@ export interface components {
         };
         /**
          * Drawing
-         * @description A drawn section: over `span_m` (m along the line, its start and end) and `depth_m` deep,
-         *     on a grid of `cell_m` (m across and down); its `regions`, the first on top, over its
-         *     `background` (a grid's or a section's file, its path relative to the drawing's folder; None:
-         *     none); its `surface` (None: the section's top), a cell above its bottom at least, and its
-         *     `water_table` (None: none).
+         * @description A drawn section: the model over `span_m` (m along the line, its start and end) and
+         *     `depth_m` deep, its picture on cells of `cell_m` (m across and down); its `surface` (None: the
+         *     model's top), a cell above its bottom at least; its `interfaces`, top first, each in the model
+         *     (over its span, a cell above its bottom at least), and its `layers`, one more than its
+         *     interfaces, the last the half-space; or, in place of interfaces and layers, a `background` (a
+         *     grid's or a section's file, its path relative to the drawing's folder); its `shapes` over
+         *     them, the first on top; and its `water_table` (None: none). Each layer and shape has a name of
+         *     its own.
          */
         Drawing: {
             /** Span M */
@@ -2360,21 +2363,31 @@ export interface components {
                 number,
                 number
             ];
-            /** Background */
-            background?: (components["schemas"]["GridFile"] | components["schemas"]["SectionFile"]) | null;
+            surface?: components["schemas"]["SectionCurve"] | null;
             /**
-             * Regions
+             * Interfaces
              * @default []
              */
-            regions: components["schemas"]["AnyRegion"][];
-            surface?: components["schemas"]["SectionCurve"] | null;
+            interfaces: components["schemas"]["SectionCurve"][];
+            /**
+             * Layers
+             * @default []
+             */
+            layers: components["schemas"]["Layer"][];
+            /**
+             * Shapes
+             * @default []
+             */
+            shapes: components["schemas"]["AnyShape"][];
             water_table?: components["schemas"]["WaterTable"] | null;
+            /** Background */
+            background?: (components["schemas"]["GridFile"] | components["schemas"]["SectionFile"]) | null;
         };
         /**
          * DrawingAndLine
          * @description A drawing and its line as the page holds them: the `drawing` (sigpipe's Drawing) and its
-         *     `line` (sigpipe's LineDescription), and the `shot` (from 0) whose domain the section draws and
-         *     whose mesh the checks and the save make.
+         *     `line` (sigpipe's LineDescription), and the `shot` (from 0; 0 while the line has none) whose
+         *     domain and mesh the section draws and whose mesh the checks and the save make.
          */
         DrawingAndLine: {
             drawing: components["schemas"]["Drawing"];
@@ -2415,10 +2428,11 @@ export interface components {
         };
         /**
          * DrawnGround
-         * @description A drawing as a ground: its `drawing`, which a full-wave mesh follows (its regions, its
-         *     surface and its water table), and the `grid` they paint (sigpipe.algorithms.grounds.drawing's
-         *     cells_grid), which a column, the span and the slowest shear velocity are read from and a mesh
-         *     reads where no region holds.
+         * @description A drawing as a ground: its `drawing`, which a full-wave mesh follows (its interfaces and
+         *     shapes as one sees them, its surface and its water table); its `columns`, each exact at its
+         *     position (sigpipe.algorithms.grounds.drawing's: the interfaces' and the shapes' depths there,
+         *     a soil cut finely), which a column is read from; and the `grid` its cells paint, its picture,
+         *     which a mesh reads where its background holds.
          */
         DrawnGround: {
             /**
@@ -2428,6 +2442,7 @@ export interface components {
             kind: "drawn";
             drawing: components["schemas"]["Drawing"];
             grid: components["schemas"]["VelocityGrid"];
+            columns: components["schemas"]["VelocitySection"];
         };
         /** @enum {string} */
         EffectivePressure: "constant" | "overburden" | "suction";
@@ -3133,24 +3148,13 @@ export interface components {
         LateralChange: "none" | "varying" | "fault" | "channel";
         /**
          * Layer
-         * @description A layer down to its base through its `points_m` (x, depth; one at least, x increasing),
-         *     straight or `smooth`.
+         * @description A layer of the drawing, between two of its interfaces (the first under the surface, the
+         *     last the half-space): its `name` and its `material`.
          */
         Layer: {
             /** Name */
             name: string;
             material: components["schemas"]["Material"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "layer";
-            points_m: components["schemas"]["Points"];
-            /**
-             * Smooth
-             * @default false
-             */
-            smooth: boolean;
         };
         /**
          * LayerPrior
@@ -3200,7 +3204,8 @@ export interface components {
          *     ground, a grid file, a section file or a drawing file, tagged by its `kind`) and its
          *     `quality_factor` (the shear one of every layer, which SPECFEM2D's standard linear solids make
          *     at the runs' Q_REFERENCE_FREQUENCY_HZ: a medium's property, not a source's; None: an elastic
-         *     line, no attenuation), the `receivers`, `shots`, `record` and `source`, what is added to the
+         *     line, no attenuation), the `receivers` (None: none placed yet), `shots`, `record` and
+         *     `source`, what is added to the
          *     records (`noise`: nothing unless it says), SPECFEM2D's settings (`specfem2d`: an axisymmetric
          *     run takes only a ground the same all along, a ground that changes runs in plane strain; a
          *     bulk quality factor is refused on an elastic line), and the `seed` every random part draws
@@ -3211,7 +3216,7 @@ export interface components {
             ground: components["schemas"]["ColumnGround"] | components["schemas"]["ChangingGround"] | components["schemas"]["GridFile"] | components["schemas"]["SectionFile"] | components["schemas"]["DrawingFile"];
             /** Quality Factor */
             quality_factor: number | null;
-            receivers: components["schemas"]["Receivers"];
+            receivers: components["schemas"]["Receivers"] | null;
             shots: components["schemas"]["Shots"];
             record: components["schemas"]["Recording"];
             source: components["schemas"]["ShotSource"];
@@ -3261,20 +3266,26 @@ export interface components {
          * LineModel
          * @description A made line's model as the Visualization page draws it, from the line's own files (its
          *     records' folder, as sigpipe's read_line_files and described_ground read it): its `drawing`
-         *     (its regions, each its material, a soil drawing's soils among them as the Computing
-         *     page names them, its surface and its water table); each region's soil as sigpipe names it
-         *     (`soil_names`: soil_name's, in the regions' order; None for a region of no soil) and their
-         *     legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
-         *     legend's order); the grid it paints, a picture a property (views' ground_pictures:
-         *     `shear_velocity_picture`, `compressional_velocity_picture` and `density_picture`, None where
-         *     it holds no densities); its receivers' and shots' depths (m below the surface where each
+         *     (its interfaces, layers and shapes, each layer and shape its material, a soil drawing's soils
+         *     among them as the Computing page names them, its surface and its water table); the soil of
+         *     each layer and shape that is one, by its name, as sigpipe names it (`soil_names`:
+         *     soil_name's) and their legend (`soil_colors`: sigpipe's soil_colors of those names, each
+         *     soil's colour, in the legend's order); the grid it paints, a picture a property (views'
+         *     ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
+         *     `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below the surface where each
          *     stands), in the order of their positions; and the record each shot made (`shot_records`, its
          *     file's name, in the shots' order) and the receivers it left out (sigpipe's DrawnShot's
          *     left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots' order.
          */
         LineModel: {
-            /** Curves M */
-            curves_m: number[][][];
+            /** Interface Curves M */
+            interface_curves_m: number[][][];
+            /** Shape Curves M */
+            shape_curves_m: number[][][];
+            /** Interface Pieces M */
+            interface_pieces_m: number[][][][];
+            /** Shape Pieces M */
+            shape_pieces_m: number[][][][];
             /** Surface Curve M */
             surface_curve_m: number[][] | null;
             /** Water Table Curve M */
@@ -3285,7 +3296,9 @@ export interface components {
             shot_positions_m: number[];
             drawing: components["schemas"]["Drawing"];
             /** Soil Names */
-            soil_names: (string | null)[];
+            soil_names: {
+                [key: string]: string;
+            };
             /** Soil Colors */
             soil_colors: {
                 [key: string]: string;
@@ -3515,6 +3528,21 @@ export interface components {
             /** Folder */
             folder: string;
         };
+        /**
+         * MeshLines
+         * @description A shot's mesh as the page draws it, along the line: its nodes' `positions_m` (n, 2: x along
+         *     the line and depth, m, to the millimetre) and its elements' edges, each once, as the nodes
+         *     they join (e, 2: indices into positions_m): `absorbing_edges`, those only C-PML elements hold,
+         *     and `plain_edges`, the others.
+         */
+        MeshLines: {
+            /** Positions M */
+            positions_m: number[][];
+            /** Plain Edges */
+            plain_edges: number[][];
+            /** Absorbing Edges */
+            absorbing_edges: number[][];
+        };
         /** @enum {string} */
         Meshing: "free" | "rows";
         /**
@@ -3704,6 +3732,27 @@ export interface components {
              * @default 0.4
              */
             pulse_duration_s: number;
+        };
+        /**
+         * Outline
+         * @description A shape inside the outline through its `points_m` (x, depth; three at least, each other
+         *     than the one before it), straight or `smooth`.
+         */
+        Outline: {
+            /** Name */
+            name: string;
+            material: components["schemas"]["Material"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "outline";
+            points_m: components["schemas"]["Points"];
+            /**
+             * Smooth
+             * @default false
+             */
+            smooth: boolean;
         };
         /**
          * Overview
@@ -4189,8 +4238,14 @@ export interface components {
          *     (views' drawn_grid_picture, as LineModel's), and what it leaves `empty` (drawing.empty_cells').
          */
         Preview: {
-            /** Curves M */
-            curves_m: number[][][];
+            /** Interface Curves M */
+            interface_curves_m: number[][][];
+            /** Shape Curves M */
+            shape_curves_m: number[][][];
+            /** Interface Pieces M */
+            interface_pieces_m: number[][][][];
+            /** Shape Pieces M */
+            shape_pieces_m: number[][][][];
             /** Surface Curve M */
             surface_curve_m: number[][] | null;
             /** Water Table Curve M */
@@ -4678,7 +4733,7 @@ export interface components {
         /**
          * SectionCurve
          * @description A curve across the section through its `points_m` (x, depth; one at least, x increasing),
-         *     straight or `smooth`: its surface.
+         *     straight or `smooth`: an interface, or the surface.
          */
         SectionCurve: {
             points_m: components["schemas"]["Points"];
@@ -4997,11 +5052,12 @@ export interface components {
         };
         /**
          * Shots
-         * @description Where a line's shots stand: one past each end, 1 to 10 spacings out (drawn for each end),
-         *     and the interior shots at each receiver `every`, 2·`every`, ... inside the line (None: none);
-         *     or, `between`, every shot between receivers (the end shots k - 1/2 spacings out, the interior
-         *     ones half-way through the gap before each such receiver); or at the `positions_m` given (m
-         *     along the line, in order). Each shot at its time in its record, `times_s` (s, one a shot;
+         * @description Where a line's shots stand: one past each end, `end_spacing_count` spacings out (None: 1 to
+         *     10, drawn for each end), and the interior shots at each receiver `every`, 2·`every`, ...
+         *     inside the line (None: none); or, `between`, every shot between receivers (the end shots half
+         *     a spacing less out, the interior ones half-way through the gap before each such receiver); or
+         *     at the `positions_m` given (m along the line, in order; none yet: an empty tuple). Each shot
+         *     at its time in its record, `times_s` (s, one a shot;
          *     None: its trigger error, drawn from noise.min_trigger_error_s to
          *     noise.max_trigger_error_s). Each at its depth below the ground's surface where it stands,
          *     `depths_m` (m, one a shot; None: each on the surface): given with the shots' positions_m, since
@@ -5015,6 +5071,8 @@ export interface components {
              * @default false
              */
             between: boolean;
+            /** End Spacing Count */
+            end_spacing_count?: number | null;
             /** Positions M */
             positions_m?: number[] | null;
             /** Times S */
@@ -5189,8 +5247,9 @@ export interface components {
          *       layers; a ground that changes along the line is refused, it is run in plane strain);
          *     - source_type, required: a vertical force at the shot, or in plane strain a horizontal one or
          *       an explosion;
-         *     - absorbing_boundary: the sides and bottom by C-PML, or in plane strain by Stacey's condition
-         *       (the PML's elements plain ones);
+         *     - absorbing_boundary: the sides and bottom absorbing by C-PML, or in plane strain by Stacey's
+         *       condition (the PML's elements plain ones), or free ("none": Stacey's mesh without its
+         *       condition, the waves reflecting off the domain's sides and bottom);
          *     - bulk_quality_factor, standard_linear_solid_count: how the line's attenuation is made, by
          *       standard_linear_solid_count standard linear solids (1 to 5), the bulk quality factor
          *       bulk_quality_factor (None: the line's too). The line's quality factor, the shear one of
@@ -5198,7 +5257,7 @@ export interface components {
          *     - points_per_wavelength: the element size, these GLL points for each S wavelength at the
          *       wavelet's top frequency;
          *     - meshing: how the mesh follows the ground's boundaries: free-form (Gmsh's quadrilaterals, any
-         *       boundary: a drawn body, a circle), or, in plane strain only, in rows (straight columns, rows
+         *       boundary: a drawn shape, a circle), or, in plane strain only, in rows (straight columns, rows
          *       along the boundaries, which must each run across the ground: layers, faults, channels, a
          *       section's columns), most often several times cheaper to run;
          *     - time_step_s (s): the mesh's stable one (None), or this, cut to a whole fraction of the
@@ -5211,9 +5270,9 @@ export interface components {
          *       through as given; one given twice is refused here, one the runs write themselves where a run
          *       is prepared (algorithms.forward.waveform.fullwave.runs.check_par_file_entries).
          *
-         *     A CUDA build of SPECFEM2D runs only the plane-strain runs with Stacey's condition on its GPU
-         *     (absorbing_boundary "stacey"): SPECFEM2D runs no axisymmetric run and no C-PML on a GPU, so
-         *     these, the default C-PML's too, run on the CPU (the runs warn of them).
+         *     A CUDA build of SPECFEM2D runs only the plane-strain runs without C-PML on its GPU
+         *     (absorbing_boundary "stacey" or "none"): SPECFEM2D runs no axisymmetric run and no C-PML on a
+         *     GPU, so these, the default C-PML's too, run on the CPU (the runs warn of them).
          */
         Specfem2D: {
             /**
@@ -5227,7 +5286,7 @@ export interface components {
              * @default c-pml
              * @enum {string}
              */
-            absorbing_boundary: "c-pml" | "stacey";
+            absorbing_boundary: "c-pml" | "stacey" | "none";
             /** Bulk Quality Factor */
             bulk_quality_factor?: number | null;
             /**
@@ -5905,7 +5964,7 @@ export type SchemaAcquisition = components['schemas']['Acquisition'];
 export type SchemaAgentSettings = components['schemas']['AgentSettings'];
 export type SchemaAgentSettingsRequest = components['schemas']['AgentSettingsRequest'];
 export type SchemaAgentStatus = components['schemas']['AgentStatus'];
-export type SchemaAnyRegion = components['schemas']['AnyRegion'];
+export type SchemaAnyShape = components['schemas']['AnyShape'];
 export type SchemaAnyWavelet = components['schemas']['AnyWavelet'];
 export type SchemaApodizeHanning = components['schemas']['ApodizeHanning'];
 export type SchemaArrivalResidualPhase = components['schemas']['ArrivalResidualPhase'];
@@ -5914,7 +5973,6 @@ export type SchemaBadTraces = components['schemas']['BadTraces'];
 export type SchemaBandFit = components['schemas']['BandFit'];
 export type SchemaBandWavelet = components['schemas']['BandWavelet'];
 export type SchemaBeamformCross = components['schemas']['BeamformCross'];
-export type SchemaBody = components['schemas']['Body'];
 export type SchemaBoundFraction = components['schemas']['BoundFraction'];
 export type SchemaBox = components['schemas']['Box'];
 export type SchemaBursts = components['schemas']['Bursts'];
@@ -5994,6 +6052,7 @@ export type SchemaMaterial = components['schemas']['Material'];
 export type SchemaMeasure = components['schemas']['Measure'];
 export type SchemaMeasureKind = components['schemas']['MeasureKind'];
 export type SchemaMeasuringRequest = components['schemas']['MeasuringRequest'];
+export type SchemaMeshLines = components['schemas']['MeshLines'];
 export type SchemaMeshing = components['schemas']['Meshing'];
 export type SchemaMessageRequest = components['schemas']['MessageRequest'];
 export type SchemaMethod = components['schemas']['Method'];
@@ -6010,6 +6069,7 @@ export type SchemaNewSession = components['schemas']['NewSession'];
 export type SchemaNormalizeOnebit = components['schemas']['NormalizeOnebit'];
 export type SchemaOrigin = components['schemas']['Origin'];
 export type SchemaOrmsby = components['schemas']['Ormsby'];
+export type SchemaOutline = components['schemas']['Outline'];
 export type SchemaOverview = components['schemas']['Overview'];
 export type SchemaPad = components['schemas']['Pad'];
 export type SchemaParFileEntry = components['schemas']['ParFileEntry'];
@@ -8023,6 +8083,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShotDomain"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shot_mesh_lines_modeling_drawings__drawing__mesh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingAndLine"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeshLines"];
                 };
             };
             /** @description Validation Error */

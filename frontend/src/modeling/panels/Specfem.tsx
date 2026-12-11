@@ -1,8 +1,8 @@
-// SPECFEM2D's settings, a group each: the mesh, the absorbing boundaries, the attenuation, the
-// source's mechanism, and any other Par_file entry (a refused one said by its name). A CUDA
-// build's GPU runs only plane-strain runs with Stacey's boundaries: the two choices that say so
-// on hover carry a warning where the settings send the runs to the CPU. The meshing carries one
-// where the line checked runs long, its time told meshed either way.
+// SPECFEM2D's settings, a group each: the mesh, the domain's edges, the attenuation, the source's
+// mechanism, and any other Par_file entry (a refused one said by its name). A CUDA build's GPU
+// runs only plane-strain runs without C-PML: the two choices that say so on hover carry a warning
+// where the settings send the runs to the CPU. Free edges carry one of their own (the waves come
+// back), and the meshing one where the line checked runs long, its time told meshed either way.
 
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
@@ -16,6 +16,9 @@ import type {
   SchemaParFileEntry as ParFileEntry,
   SchemaSpecfem2D as Specfem2D,
 } from "../../schema";
+
+// What free edges are warned with.
+const FREE_EDGES = "The waves reflect off the domain's sides and bottom and come back into the records.";
 
 export function SpecfemSettings({
   settings,
@@ -45,7 +48,7 @@ export function SpecfemSettings({
         <SegmentedField<Specfem2D["geometry"]>
           label="Each shot meshed"
           title={
-            "The shot's section run whole (a line source), or the ground spun round the shot (a point source, for a ground the same all along)\nA GPU runs only plane strain, with Stacey's boundaries."
+            "The shot's section run whole (a line source), or the ground spun round the shot (a point source, for a ground the same all along)\nA GPU runs only plane strain, without C-PML."
           }
           warning={warnings.geometry}
           value={settings.geometry}
@@ -94,15 +97,18 @@ export function SpecfemSettings({
         />
       </Group>
 
-      <Group title="Absorbing boundaries" note="The sides and the bottom.">
+      <Group title="The domain's edges" note="Its sides and its bottom; its top is the free surface.">
         <SegmentedField<Specfem2D["absorbing_boundary"]>
-          label="By"
-          title={"C-PML layers, or Stacey's condition (plane strain only)\nA GPU runs only Stacey's."}
-          warning={warnings.absorbing_boundary}
+          label="Absorbed by"
+          title={
+            "C-PML layers, Stacey's condition (plane strain only), or nothing: free edges, off which the waves reflect\nA GPU runs only Stacey's edges or free ones."
+          }
+          warning={settings.absorbing_boundary === "none" ? FREE_EDGES : warnings.absorbing_boundary}
           value={settings.absorbing_boundary}
           options={[
             { value: "c-pml", label: "C-PML" },
             { value: "stacey", label: "Stacey", disabled: axisymmetric },
+            { value: "none", label: "Free" },
           ]}
           onChange={(absorbing_boundary) => set({ absorbing_boundary })}
         />

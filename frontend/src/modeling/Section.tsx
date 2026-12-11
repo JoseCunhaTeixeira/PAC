@@ -1,27 +1,30 @@
-// The section: the painted grid, each region's curve as the server samples it, the surface (the
-// cells above it empty) and the water table, the selected region's or curve's handles, the
-// receivers and shots where they stand (on the surface or under it), and the chosen shot's domain
-// (where SPECFEM2D meshes it: its outline, its absorbing layers, its half-space); zoomed with the
-// wheel, panned by a drag on empty ground, drawn on with the tools.
+// The section: the painted grid in the model's frame (nothing painted outside it), the interfaces
+// and the shapes in the pieces one sees of them (sigpipe's), the surface and the water table, the
+// selected curve's or shape's handles, the receivers and shots where they stand (on the surface or
+// under it), and the chosen shot's domain (its outline, its C-PML's inner edge) and mesh as lines;
+// zoomed with the wheel or a box, panned with the hand or a drag on the ground, drawn on with the
+// tools.
 
-import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { COLOR_MAPS } from "../plots/colormaps";
 import {
   addCurvePoint,
-  addPoint,
+  addInterface,
+  addOutlinePoint,
   addReceiver,
-  addRegion,
+  addShape,
   addShot,
   draggedDepthM,
-  moveBy,
+  moveCurveBy,
   moveCurvePoint,
-  movePoint,
+  moveOutlinePoint,
   moveReceiver,
+  moveShapeBy,
   moveShot,
   newCurve,
-  newRegion,
+  newShape,
   removeCurvePoint,
-  removePoint,
+  removeOutlinePoint,
   removeReceiver,
   removeShot,
   reshape,
@@ -29,34 +32,50 @@ import {
   snapped,
 } from "./edit";
 import {
+  type CurveAt,
   type CurveName,
   described,
   drawnCurve,
   drawnDomain,
+  layerAt,
   type Point,
   receiverDepthsM,
   receiverPositionsM,
+  shapeAt,
+  type ShapeKind,
   shotDepthsM,
   soilName,
   standingDepthM,
-  surfaceDepthM,
 } from "./model";
 import { SectionPlot } from "./SectionPlot";
-import { holds, placeText, plotted, RECEIVER_ROW_PX, useSectionView, type View } from "./sectionView";
+import {
+  MARGIN_BOTTOM_PX,
+  MARGIN_LEFT_PX,
+  MARGIN_RIGHT_PX,
+  MARGIN_TOP_PX,
+  placeText,
+  plotted,
+  RECEIVER_ROW_PX,
+  takenSpanM,
+  useSectionView,
+  type View,
+} from "./sectionView";
 import type {
-  SchemaAnyRegion as Region,
+  SchemaAnyShape as Shape,
   SchemaDrawingAndLine as DrawingAndLine,
+  SchemaMeshLines as MeshLines,
   SchemaPreview as Preview,
   SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
 import { samePosition } from "../kit/numbers";
 
-export type Tool =
-  "select" | "point" | "layer" | "body" | "circle" | "ellipse" | "rectangle" | CurveName | "receivers" | "shots";
+export type Tool = "pan" | "zoom" | "select" | "point" | "interface" | ShapeKind | CurveName | "receivers" | "shots";
 
 export type Selection =
-  | { kind: "region"; index: number; point?: number }
+  | { kind: "layer"; index: number }
+  | { kind: "interface"; index: number; point?: number }
+  | { kind: "shape"; index: number; point?: number }
   | { kind: "surface"; point?: number }
   | { kind: "water_table"; point?: number }
   | { kind: "receiver"; index: number }
@@ -71,6 +90,10 @@ interface Props {
   picture: string | null;
   /** The chosen shot's domain (null: none known). */
   domain: ShotDomain | null;
+  /** The chosen shot's mesh, where shown and answered. */
+  mesh: MeshLines | null;
+  /** Over the section, at its top: how its mesh is coming (being made, refused and why). */
+  meshStatus?: ReactNode;
   tool: Tool;
   snap: boolean;
   smooth: boolean;
@@ -87,16 +110,18 @@ const NEAR_PX = 8;
 // A drag begins past this.
 const DRAG_PX = 3;
 // The tools that draw by clicking points, ended with Enter (a double click too).
-const BY_POINTS: Tool[] = ["layer", "body", "surface", "water_table"];
+const BY_POINTS: Tool[] = ["interface", "outline", "surface", "water_table"];
 
 type Drag =
   | { kind: "pan"; fromPx: Point; view: View }
-  | { kind: "point"; index: number; point: number; fromM: Point; moved: boolean }
-  | { kind: "curvePoint"; name: CurveName; point: number; fromM: Point; moved: boolean }
-  | { kind: "region"; index: number; fromM: Point; start: DrawingAndLine; moved: boolean }
+  | { kind: "box"; fromPx: Point; toPx: Point }
+  | { kind: "curvePoint"; at: CurveAt; point: number; fromM: Point; moved: boolean }
+  | { kind: "curve"; at: CurveAt; fromM: Point; start: DrawingAndLine; moved: boolean }
+  | { kind: "outlinePoint"; index: number; point: number; fromM: Point; moved: boolean }
+  | { kind: "shape"; index: number; fromM: Point; start: DrawingAndLine; moved: boolean }
   | { kind: "reshape"; index: number; fromM: Point; moved: boolean }
   | { kind: "receiver" | "shot"; index: number; fromM: Point; placeM: Point; moved: boolean }
-  | { kind: "shape"; tool: "circle" | "ellipse" | "rectangle"; fromM: Point; toM: Point };
+  | { kind: "drawn"; tool: "circle" | "ellipse" | "rectangle"; fromM: Point; toM: Point };
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
@@ -108,50 +133,49 @@ interface Handle {
 
 const pointHandles = (pointsM: Point[]): Handle[] => pointsM.map((atM, point) => ({ atM, role: "point", point }));
 
-function handles(region: Region): Handle[] {
-  switch (region.kind) {
-    case "layer":
-    case "body":
-      return pointHandles(region.points_m);
+function shapeHandles(shape: Shape): Handle[] {
+  switch (shape.kind) {
+    case "outline":
+      return pointHandles(shape.points_m);
     case "circle":
       return [
-        { atM: region.center_m, role: "center" },
-        { atM: [region.center_m[0] + region.radius_m, region.center_m[1]], role: "shape" },
+        { atM: shape.center_m, role: "center" },
+        { atM: [shape.center_m[0] + shape.radius_m, shape.center_m[1]], role: "shape" },
       ];
     case "ellipse":
     case "rectangle": {
-      const [aM, bM] = region.kind === "ellipse" ? region.radii_m : [region.size_m[0] / 2, region.size_m[1] / 2];
-      const turnRadians = (region.angle_degrees * Math.PI) / 180;
-      const [centerXM, centerDepthM] = region.center_m;
+      const [aM, bM] = shape.kind === "ellipse" ? shape.radii_m : [shape.size_m[0] / 2, shape.size_m[1] / 2];
+      const turnRadians = (shape.angle_degrees * Math.PI) / 180;
+      const [centerXM, centerDepthM] = shape.center_m;
       const cornerM: Point = [
         centerXM + aM * Math.cos(turnRadians) - bM * Math.sin(turnRadians),
         centerDepthM + aM * Math.sin(turnRadians) + bM * Math.cos(turnRadians),
       ];
       return [
-        { atM: region.center_m, role: "center" },
+        { atM: shape.center_m, role: "center" },
         { atM: cornerM, role: "shape" },
       ];
     }
   }
 }
 
-export function Section(props: Props) {
-  const { drawing, preview, picture, domain, tool, snap, selection } = props;
-  const plot = useSectionView(drawing.drawing.span_m, drawing.drawing.depth_m, { fitted: props.fitted });
-  const { svg, view, setView, sx, sz, worldM } = plot;
-  const [drag, setDrag] = useState<Drag | null>(null);
-  // The points drawn so far with the tool in hand: dropped with it.
-  const [draft, setDraft] = useState<{ tool: Tool; pointsM: Point[] }>({ tool, pointsM: [] });
-  const draftM = draft.tool === tool ? draft.pointsM : [];
-  const setDraftM = (pointsM: Point[]) => setDraft({ tool, pointsM });
-  const [cursorM, setCursorM] = useState<Point | null>(null);
-  const [startM, endM] = drawing.drawing.span_m;
+/** The curve `selection` names (the surface, the water table, an interface), its points edited. */
+function curveSelected(selection: Selection): CurveAt | null {
+  if (selection?.kind === "interface") return { kind: "interface", index: selection.index };
+  if (selection?.kind === "surface" || selection?.kind === "water_table") return { kind: selection.kind };
+  return null;
+}
 
-  const regions = drawing.drawing.regions;
-  const curvesM = preview && preview.curves_m.length === regions.length ? preview.curves_m : null;
-  // The surface and the water table as drawn (null: none; the surface is then the section's top).
-  const surfaceM = drawnCurve(drawing.drawing.surface, preview?.surface_curve_m ?? null);
-  const waterTableM = drawnCurve(drawing.drawing.water_table, preview?.water_table_curve_m ?? null);
+/** `edges` (each two indices into `positionsM`: x and depth, m) as an SVG path's lines, in m. */
+function edgesPath(positionsM: number[][], edges: number[][]): string {
+  const parts: string[] = [];
+  for (const [a, b] of edges) parts.push(`M${positionsM[a][0]} ${positionsM[a][1]}L${positionsM[b][0]} ${positionsM[b][1]}`);
+  return parts.join("");
+}
+
+export function Section(props: Props) {
+  const { drawing, preview, picture, domain, mesh, tool, snap, selection } = props;
+  const drawn = drawing.drawing;
   // The receivers and the shots, each its depth below the surface (its z here), and where each
   // stands: its depth below the section's top.
   const { receivers, shots } = drawing.line;
@@ -159,6 +183,25 @@ export function Section(props: Props) {
   const receiverZsM = useMemo(() => receiverDepthsM(receivers), [receivers]);
   const shotXsM = useMemo(() => shots.positions_m ?? preview?.shot_positions_m ?? [], [shots, preview]);
   const shotZsM = useMemo(() => shotDepthsM(shots, shotXsM), [shots, shotXsM]);
+  // The first view takes in every receiver and shot.
+  const takenM = takenSpanM(drawn.span_m, [...receiverXsM, ...shotXsM]);
+  const plot = useSectionView(drawn.span_m, drawn.depth_m, { fitted: props.fitted, takenM });
+  const { svg, view, setView, sx, sz, worldM, width, height, trueScale } = plot;
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // The points drawn so far with the tool in hand: dropped with it.
+  const [draft, setDraft] = useState<{ tool: Tool; pointsM: Point[] }>({ tool, pointsM: [] });
+  const draftM = draft.tool === tool ? draft.pointsM : [];
+  const setDraftM = (pointsM: Point[]) => setDraft({ tool, pointsM });
+  const [cursorM, setCursorM] = useState<Point | null>(null);
+  const [startM, endM] = drawn.span_m;
+
+  // The curves as the server answers them for this drawing (null until it does).
+  const answered = preview && preview.interface_curves_m.length === drawn.interfaces.length && preview.shape_curves_m.length === drawn.shapes.length;
+  const interfaceCurvesM = answered ? preview.interface_curves_m : null;
+  const shapeCurvesM = answered ? preview.shape_curves_m : null;
+  // The surface and the water table as drawn (null: none; the surface is then the section's top).
+  const surfaceM = drawnCurve(drawn.surface, preview?.surface_curve_m ?? null);
+  const waterTableM = drawnCurve(drawn.water_table, preview?.water_table_curve_m ?? null);
   const receiverStandingDepthsM = useMemo(
     () => receiverXsM.map((xM, i) => standingDepthM(surfaceM, xM, receiverZsM[i])),
     [receiverXsM, receiverZsM, surfaceM],
@@ -167,18 +210,23 @@ export function Section(props: Props) {
     () => shotXsM.map((xM, i) => standingDepthM(surfaceM, xM, shotZsM[i])),
     [shotXsM, shotZsM, surfaceM],
   );
-  const selected = selection?.kind === "region" ? regions[selection.index] : undefined;
-  const chosenCurve = selection?.kind === "surface" || selection?.kind === "water_table" ? selection.kind : null;
-  const chosenShape = chosenCurve === null ? null : drawing.drawing[chosenCurve];
-  // The point of the region or curve selected that is in hand.
+  const selectedShape = selection?.kind === "shape" ? drawn.shapes[selection.index] : undefined;
+  const chosenCurveAt = curveSelected(selection);
+  const chosenCurve =
+    chosenCurveAt === null
+      ? null
+      : chosenCurveAt.kind === "interface"
+        ? (drawn.interfaces[chosenCurveAt.index] ?? null)
+        : (drawn[chosenCurveAt.kind] ?? null);
+  // The point of the shape or curve selected that is in hand.
   const chosenPoint = selection && "point" in selection ? selection.point : undefined;
-  const shownHandles = selected ? handles(selected) : chosenShape ? pointHandles(chosenShape.points_m) : [];
+  const shownHandles = selectedShape ? shapeHandles(selectedShape) : chosenCurve ? pointHandles(chosenCurve.points_m) : [];
 
-  // Nothing is held above the surface.
-  const regionAt = (pointM: Point) =>
-    curvesM && pointM[1] >= surfaceDepthM(surfaceM, pointM[0])
-      ? regions.findIndex((region, i) => holds(region.kind === "layer", curvesM[i], pointM))
-      : -1;
+  // What holds a point: the first shape holding it, else its layer (-1: above the surface, or the
+  // server not answered yet).
+  const shapeUnder = (pointM: Point) => (shapeCurvesM ? shapeAt(shapeCurvesM, pointM) : -1);
+  const layerUnder = (pointM: Point) =>
+    interfaceCurvesM && drawn.background == null ? layerAt(interfaceCurvesM, surfaceM, pointM) : -1;
   // The receiver or the shot (`kind`) whose mark is the nearest (px, py) within reach (-1: none),
   // and how far (px): a ▽ above its tip, a ★ about its middle.
   const markerAt = (kind: "receiver" | "shot", px: number, py: number) => {
@@ -208,35 +256,51 @@ export function Section(props: Props) {
     }
     return leastPx;
   };
-  // The curve within reach of (px, py), the nearer of the two.
-  const curveAt = (px: number, py: number): CurveName | null => {
-    const [waterTablePx, surfacePx] = [
-      waterTableM ? distanceToCurve(waterTableM, px, py) : Infinity,
-      surfaceM ? distanceToCurve(surfaceM, px, py) : Infinity,
+  // The curve within reach of (px, py), the nearest: the water table, the surface, an interface
+  // where one sees it.
+  const curveAt = (px: number, py: number): CurveAt | null => {
+    const near: [CurveAt, number][] = [
+      ...(waterTableM ? [[{ kind: "water_table" }, distanceToCurve(waterTableM, px, py)] as [CurveAt, number]] : []),
+      ...(surfaceM ? [[{ kind: "surface" }, distanceToCurve(surfaceM, px, py)] as [CurveAt, number]] : []),
+      ...(answered ? preview.interface_pieces_m : []).map(
+        (piecesM, index): [CurveAt, number] => [
+          { kind: "interface", index },
+          Math.min(...piecesM.map((pieceM) => distanceToCurve(pieceM, px, py))),
+        ],
+      ),
     ];
-    return Math.min(waterTablePx, surfacePx) > NEAR_PX ? null : waterTablePx < surfacePx ? "water_table" : "surface";
+    const [found, farPx] = near.reduce((nearest, one) => (one[1] < nearest[1] ? one : nearest), [null as CurveAt | null, Infinity]);
+    return farPx <= NEAR_PX ? found : null;
   };
+  const selectionOf = (at: CurveAt): Selection => (at.kind === "interface" ? { kind: "interface", index: at.index } : { kind: at.kind });
+  const sameCurve = (a: CurveAt | null, b: CurveAt) =>
+    a !== null && a.kind === b.kind && (a.kind !== "interface" || (b.kind === "interface" && a.index === b.index));
 
   const edit = (next: DrawingAndLine, step: "new" | "same") => props.onEdit(next, step);
-  const place = (pointM: Point) => snapped(pointM, drawing.drawing, snap);
+  const place = (pointM: Point) => snapped(pointM, drawn, snap);
+  // A shot clicked: the chosen one, its domain and its mesh drawn.
+  const choose = (shot: number) => {
+    if (shot !== drawing.shot) edit({ ...drawing, shot }, "new");
+  };
 
   const finish = (pointsM: Point[]) => {
     const keptM = pointsM.filter(
       (pointM, i) => i === 0 || !samePosition(pointM[0], pointsM[i - 1][0]) || !samePosition(pointM[1], pointsM[i - 1][1]),
     );
     setDraftM([]);
-    if (keptM.length < (tool === "body" ? 3 : 1)) return;
+    if (keptM.length < (tool === "outline" ? 3 : 1)) return;
     if (tool === "surface" || tool === "water_table") {
       // A curve drawn takes the place of the one drawn before.
-      edit(setCurve(drawing, tool, newCurve(keptM, drawing.drawing, props.smooth)), "new");
+      edit(setCurve(drawing, tool, newCurve(keptM, drawn, props.smooth)), "new");
       props.onSelect({ kind: tool });
-    } else {
-      const made = addRegion(
-        drawing,
-        newRegion(tool === "layer" ? "layer" : "body", keptM, drawing.drawing, props.smooth),
-      );
+    } else if (tool === "interface") {
+      const made = addInterface(drawing, newCurve(keptM, drawn, props.smooth));
       edit(made.drawing, "new");
-      props.onSelect({ kind: "region", index: made.index });
+      props.onSelect({ kind: "interface", index: made.index });
+    } else {
+      const made = addShape(drawing, newShape("outline", keptM, drawn, props.smooth));
+      edit(made.drawing, "new");
+      props.onSelect({ kind: "shape", index: made.index });
     }
     props.onTool("select");
   };
@@ -255,9 +319,12 @@ export function Section(props: Props) {
     return () => window.removeEventListener("keydown", key, true);
   });
 
+  const pan = (event: ReactPointerEvent<SVGSVGElement>) =>
+    begin(event, { kind: "pan", fromPx: [event.clientX, event.clientY], view });
+
   const down = (event: ReactPointerEvent<SVGSVGElement>) => {
-    if (event.button === 1 || (event.button === 0 && event.shiftKey && !BY_POINTS.includes(tool))) {
-      begin(event, { kind: "pan", fromPx: [event.clientX, event.clientY], view });
+    if (event.button === 1 || (event.button === 0 && (tool === "pan" || (event.shiftKey && !BY_POINTS.includes(tool))))) {
+      pan(event);
       return;
     }
     if (event.button !== 0 && event.button !== 2) return;
@@ -266,10 +333,14 @@ export function Section(props: Props) {
     const atM = worldM(px, py);
     const removing = event.button === 2 || event.altKey;
 
+    if (tool === "zoom") {
+      if (event.button === 0) begin(event, { kind: "box", fromPx: [px, py], toPx: [px, py] });
+      return;
+    }
     if (BY_POINTS.includes(tool)) {
       if (event.button !== 0) return;
       const placedM = place(atM);
-      if (tool === "body" && draftM.length >= 3 && Math.hypot(sx(draftM[0][0]) - px, sz(draftM[0][1]) - py) <= NEAR_PX)
+      if (tool === "outline" && draftM.length >= 3 && Math.hypot(sx(draftM[0][0]) - px, sz(draftM[0][1]) - py) <= NEAR_PX)
         finish(draftM);
       else if (event.detail >= 2) finish([...draftM, placedM]);
       else setDraftM([...draftM, placedM]);
@@ -277,7 +348,7 @@ export function Section(props: Props) {
     }
     if (tool === "circle" || tool === "ellipse" || tool === "rectangle") {
       const placedM = place(atM);
-      begin(event, { kind: "shape", tool, fromM: placedM, toM: placedM });
+      begin(event, { kind: "drawn", tool, fromM: placedM, toM: placedM });
       return;
     }
     if (tool === "receivers" || tool === "shots") {
@@ -291,6 +362,7 @@ export function Section(props: Props) {
         props.onSelect(null);
       } else if (index >= 0) {
         props.onSelect({ kind, index });
+        if (kind === "shot") choose(index);
         begin(event, { kind, index, fromM: atM, placeM: placeOf(kind, index), moved: false });
       } else if (!removing) {
         const xM = place(atM)[0];
@@ -302,60 +374,65 @@ export function Section(props: Props) {
       }
       return;
     }
-    // select and point: a handle of the selected region or curve, a marker, a curve, a region, or
-    // the ground.
+    // select and point: a handle of the selected shape or curve, a marker, a curve, a shape, a
+    // layer, or the ground.
     const handle = handleAt(px, py);
-    if (handle && selection?.kind === "region") {
+    if (handle && selection?.kind === "shape") {
       const index = selection.index;
       if (handle.role === "point" && removing) {
-        edit(removePoint(drawing, index, handle.point!), "new");
-        props.onSelect({ kind: "region", index });
+        edit(removeOutlinePoint(drawing, index, handle.point!), "new");
+        props.onSelect({ kind: "shape", index });
       } else if (handle.role === "point") {
-        props.onSelect({ kind: "region", index, point: handle.point });
-        begin(event, { kind: "point", index, point: handle.point!, fromM: atM, moved: false });
+        props.onSelect({ kind: "shape", index, point: handle.point });
+        begin(event, { kind: "outlinePoint", index, point: handle.point!, fromM: atM, moved: false });
       } else if (handle.role === "shape") {
         begin(event, { kind: "reshape", index, fromM: atM, moved: false });
       } else {
-        begin(event, { kind: "region", index, fromM: atM, start: drawing, moved: false });
+        begin(event, { kind: "shape", index, fromM: atM, start: drawing, moved: false });
       }
       return;
     }
-    if (handle && chosenCurve) {
+    if (handle && chosenCurveAt) {
       if (removing) {
-        edit(removeCurvePoint(drawing, chosenCurve, handle.point!), "new");
-        props.onSelect({ kind: chosenCurve });
+        edit(removeCurvePoint(drawing, chosenCurveAt, handle.point!), "new");
+        props.onSelect(selectionOf(chosenCurveAt));
       } else {
-        props.onSelect({ kind: chosenCurve, point: handle.point });
-        begin(event, { kind: "curvePoint", name: chosenCurve, point: handle.point!, fromM: atM, moved: false });
+        props.onSelect({ ...selectionOf(chosenCurveAt), point: handle.point } as Selection);
+        begin(event, { kind: "curvePoint", at: chosenCurveAt, point: handle.point!, fromM: atM, moved: false });
       }
       return;
     }
-    if (tool === "point" && chosenCurve && chosenShape && !removing) {
+    if (tool === "point" && chosenCurveAt && chosenCurve && !removing) {
       const placedM = place(atM);
-      const next = addCurvePoint(drawing, chosenCurve, placedM);
+      const next = addCurvePoint(drawing, chosenCurveAt, placedM);
       edit(next, "new");
-      const placed = next.drawing[chosenCurve]!.points_m.findIndex(([xM]) => samePosition(xM, placedM[0]));
-      props.onSelect({ kind: chosenCurve, point: placed });
-      begin(event, { kind: "curvePoint", name: chosenCurve, point: placed, fromM: atM, moved: true });
+      const nextCurve =
+        chosenCurveAt.kind === "interface" ? next.drawing.interfaces[chosenCurveAt.index] : next.drawing[chosenCurveAt.kind];
+      const placed = nextCurve?.points_m.findIndex(([xM]) => samePosition(xM, placedM[0])) ?? -1;
+      if (placed >= 0) {
+        props.onSelect({ ...selectionOf(chosenCurveAt), point: placed } as Selection);
+        begin(event, { kind: "curvePoint", at: chosenCurveAt, point: placed, fromM: atM, moved: true });
+      }
       return;
     }
-    if (tool === "point" && selected && (selected.kind === "layer" || selected.kind === "body") && !removing) {
-      const index = selection!.kind === "region" ? selection!.index : 0;
-      const next = addPoint(drawing, index, place(atM));
+    if (tool === "point" && selectedShape?.kind === "outline" && !removing) {
+      const index = selection!.kind === "shape" ? selection!.index : 0;
+      const next = addOutlinePoint(drawing, index, place(atM));
       edit(next, "new");
-      const added = next.drawing.regions[index] as typeof selected;
-      const point = added.points_m.findIndex((pointM, i) => pointM !== selected.points_m[i]);
+      const added = next.drawing.shapes[index] as typeof selectedShape;
+      const point = added.points_m.findIndex((pointM, i) => pointM !== selectedShape.points_m[i]);
       const placed = point === -1 ? added.points_m.length - 1 : point;
-      props.onSelect({ kind: "region", index, point: placed });
-      begin(event, { kind: "point", index, point: placed, fromM: atM, moved: true });
+      props.onSelect({ kind: "shape", index, point: placed });
+      begin(event, { kind: "outlinePoint", index, point: placed, fromM: atM, moved: true });
       return;
     }
-    // A receiver or a shot, the nearer where both are in reach.
+    // A receiver or a shot, the nearer where both are in reach: a shot clicked chosen too.
     const [receiver, shot] = [markerAt("receiver", px, py), markerAt("shot", px, py)];
     const [marked, marker] =
       shot.farPx <= receiver.farPx ? (["shot", shot] as const) : (["receiver", receiver] as const);
     if (marker.index >= 0) {
       props.onSelect({ kind: marked, index: marker.index });
+      if (marked === "shot") choose(marker.index);
       begin(event, {
         kind: marked,
         index: marker.index,
@@ -365,23 +442,25 @@ export function Section(props: Props) {
       });
       return;
     }
-    // A curve: selected (a drag pans, as on a region not selected).
+    // A curve: the selected one is moved whole by a drag, another selected (the drag panning).
     const curve = curveAt(px, py);
     if (curve) {
-      props.onSelect({ kind: curve });
-      begin(event, { kind: "pan", fromPx: [event.clientX, event.clientY], view });
+      props.onSelect(selectionOf(curve));
+      if (sameCurve(chosenCurveAt, curve)) begin(event, { kind: "curve", at: curve, fromM: atM, start: drawing, moved: false });
+      else pan(event);
       return;
     }
-    // A region: the selected one is moved by a drag, another selected (the drag panning, as on
-    // empty ground: the deepest layer covers the whole section).
-    const index = regionAt(atM);
-    if (index >= 0 && selection?.kind === "region" && selection.index === index) {
-      props.onSelect({ kind: "region", index });
-      begin(event, { kind: "region", index, fromM: atM, start: drawing, moved: false });
+    // A shape: the selected one is moved by a drag, another selected (the drag panning); else a
+    // layer marked, its row shown, the drag panning, as on empty ground.
+    const shapeIndex = shapeUnder(atM);
+    if (shapeIndex >= 0 && selection?.kind === "shape" && selection.index === shapeIndex) {
+      props.onSelect({ kind: "shape", index: shapeIndex });
+      begin(event, { kind: "shape", index: shapeIndex, fromM: atM, start: drawing, moved: false });
       return;
     }
-    props.onSelect(index >= 0 ? { kind: "region", index } : null);
-    begin(event, { kind: "pan", fromPx: [event.clientX, event.clientY], view });
+    const layer = shapeIndex >= 0 ? -1 : layerUnder(atM);
+    props.onSelect(shapeIndex >= 0 ? { kind: "shape", index: shapeIndex } : layer >= 0 ? { kind: "layer", index: layer } : null);
+    pan(event);
   };
 
   const begin = (event: ReactPointerEvent<SVGSVGElement>, started: Drag) => {
@@ -404,26 +483,32 @@ export function Section(props: Props) {
       });
       return;
     }
-    if (drag.kind === "shape") {
+    if (drag.kind === "box") {
+      setDrag({ ...drag, toPx: [px, py] });
+      return;
+    }
+    if (drag.kind === "drawn") {
       setDrag({ ...drag, toM: place(atM) });
       return;
     }
     const far = Math.hypot((atM[0] - drag.fromM[0]) * view.xPxPerM, (atM[1] - drag.fromM[1]) * view.zPxPerM) > DRAG_PX;
     if (!drag.moved && !far) return;
     const now = drawing;
+    const byM = place([atM[0] - drag.fromM[0], atM[1] - drag.fromM[1]]);
     let next: DrawingAndLine;
     switch (drag.kind) {
-      case "point":
-        next = movePoint(now, drag.index, drag.point, place(atM));
-        break;
       case "curvePoint":
-        next = moveCurvePoint(now, drag.name, drag.point, place(atM));
+        next = moveCurvePoint(now, drag.at, drag.point, place(atM));
         break;
-      case "region": {
-        const [dxM, dzM] = [atM[0] - drag.fromM[0], atM[1] - drag.fromM[1]];
-        next = moveBy(drag.start, drag.index, place([dxM, dzM]));
+      case "curve":
+        next = moveCurveBy(drag.start, drag.at, byM);
         break;
-      }
+      case "outlinePoint":
+        next = moveOutlinePoint(now, drag.index, drag.point, place(atM));
+        break;
+      case "shape":
+        next = moveShapeBy(drag.start, drag.index, byM);
+        break;
       case "reshape":
         next = reshape(now, drag.index, place(atM));
         break;
@@ -448,7 +533,7 @@ export function Section(props: Props) {
   };
 
   const up = () => {
-    if (drag?.kind === "shape") {
+    if (drag?.kind === "drawn") {
       const [fromM, toM] = [drag.fromM, drag.toM];
       const tiny = Math.hypot((toM[0] - fromM[0]) * view.xPxPerM, (toM[1] - fromM[1]) * view.zPxPerM) <= DRAG_PX;
       const reachM = (endM - startM) / 20;
@@ -460,67 +545,104 @@ export function Section(props: Props) {
               [fromM[0] + reachM, fromM[1] + reachM / 2],
             ]
         : [fromM, toM];
-      const made = addRegion(drawing, newRegion(drag.tool, pointsM, drawing.drawing));
+      const made = addShape(drawing, newShape(drag.tool, pointsM, drawn));
       edit(made.drawing, "new");
-      props.onSelect({ kind: "region", index: made.index });
+      props.onSelect({ kind: "shape", index: made.index });
       props.onTool("select");
     }
+    if (drag?.kind === "box") zoomTo(drag.fromPx, drag.toPx);
     setDrag(null);
   };
 
-  // The domain as the view draws it, kept while the view and the server's answers stay.
+  // The zoom's box (px, either corner first) filling the plot; at true scale, its middle at the
+  // plot's, as much across as down. A box too small to see is no zoom.
+  const zoomTo = (fromPx: Point, toPx: Point) => {
+    const [leftPx, rightPx] = [Math.min(fromPx[0], toPx[0]), Math.max(fromPx[0], toPx[0])];
+    const [topPx, bottomPx] = [Math.min(fromPx[1], toPx[1]), Math.max(fromPx[1], toPx[1])];
+    if (rightPx - leftPx <= DRAG_PX || bottomPx - topPx <= DRAG_PX) return;
+    const [plotWidthPx, plotHeightPx] = [width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX];
+    const [[leftM, topM], [rightM, bottomM]] = [worldM(leftPx, topPx), worldM(rightPx, bottomPx)];
+    let [xPxPerM, zPxPerM] = [plotWidthPx / (rightM - leftM), plotHeightPx / (bottomM - topM)];
+    if (trueScale) xPxPerM = zPxPerM = Math.min(xPxPerM, zPxPerM);
+    const [middleXM, middleZM] = [(leftM + rightM) / 2, (topM + bottomM) / 2];
+    setView({ xPxPerM, zPxPerM, x0M: middleXM - plotWidthPx / 2 / xPxPerM, z0M: middleZM - plotHeightPx / 2 / zPxPerM });
+  };
+
+  // The domain as lines, as the view draws them, kept while the view and the server's answers stay.
+  const edges = drawing.line.specfem2d.absorbing_boundary;
   const drawnShotDomain = useMemo(() => {
-    const shotDomain = domain && drawnDomain(domain, surfaceM);
+    const shotDomain = domain && drawnDomain(domain, surfaceM, edges);
     return (
       shotDomain && {
         outline: plotted(shotDomain.outlineM, view),
-        bands: shotDomain.bandsM && plotted(shotDomain.bandsM, view),
-        edges: shotDomain.edgesM && plotted(shotDomain.edgesM, view),
-        halfSpace: plotted(shotDomain.halfSpaceM, view),
+        inner: shotDomain.innerM && plotted(shotDomain.innerM, view),
+        absorbing: shotDomain.absorbingM && plotted(shotDomain.absorbingM, view),
       }
     );
-  }, [domain, surfaceM, view]);
-  // The regions' curves as drawn, the selected one chosen.
-  const drawnRegions = useMemo(
+  }, [domain, surfaceM, edges, view]);
+  // The mesh's lines in metres, once an answer: the view moves them whole.
+  const meshPaths = useMemo(
+    () => mesh && { plain: edgesPath(mesh.positions_m, mesh.plain_edges), absorbing: edgesPath(mesh.positions_m, mesh.absorbing_edges) },
+    [mesh],
+  );
+  // The pieces one sees of the interfaces and the shapes, the selected one chosen.
+  const pieces = useMemo(
     () =>
-      curvesM?.map((curveM, i) => ({
-        curveM,
-        closed: regions[i].kind !== "layer",
-        chosen: selection?.kind === "region" && selection.index === i,
-      })) ?? [],
-    [curvesM, regions, selection],
+      answered
+        ? [
+            ...preview.interface_pieces_m.flatMap((piecesM, i) =>
+              piecesM.map((pointsM) => ({ pointsM, chosen: selection?.kind === "interface" && selection.index === i })),
+            ),
+            ...preview.shape_pieces_m.flatMap((piecesM, i) =>
+              piecesM.map((pointsM) => ({ pointsM, chosen: selection?.kind === "shape" && selection.index === i })),
+            ),
+          ]
+        : [],
+    [answered, preview, selection],
   );
 
-  const under = cursorM ? regionAt(cursorM) : -1;
-  const material = under >= 0 ? regions[under].material : null;
+  const shapeHere = cursorM ? shapeUnder(cursorM) : -1;
+  const layerHere = cursorM && shapeHere < 0 ? layerUnder(cursorM) : -1;
+  const partHere = shapeHere >= 0 ? drawn.shapes[shapeHere] : layerHere >= 0 ? drawn.layers[layerHere] : null;
   const grid = preview?.shear_velocity_picture;
-  const shapeDraft = drag?.kind === "shape" ? drag : null;
+  const drawnDraft = drag?.kind === "drawn" ? drag : null;
   const cursorStyle =
-    drag?.kind === "pan" ? "grabbing" : tool === "select" ? "default" : tool === "point" ? "copy" : "crosshair";
+    drag?.kind === "pan"
+      ? "grabbing"
+      : tool === "pan"
+        ? "grab"
+        : tool === "zoom"
+          ? "zoom-in"
+          : tool === "select"
+            ? "default"
+            : tool === "point"
+              ? "copy"
+              : "crosshair";
   const surfacePoints = surfaceM && plotted(surfaceM, view);
 
   return (
     <SectionPlot
       plot={plot}
-      spanM={drawing.drawing.span_m}
-      depthM={drawing.drawing.depth_m}
+      spanM={drawn.span_m}
+      depthM={drawn.depth_m}
       label="The section: draw on it with the tools"
       cursor={cursorStyle}
+      overlay={props.meshStatus}
       under={
         grid && (
           <>
             {preview.empty !== null &&
               (surfacePoints ? (
                 <polygon
-                  points={`${surfacePoints} ${sx(endM)},${sz(grid.depth_m)} ${sx(startM)},${sz(grid.depth_m)}`}
+                  points={`${surfacePoints} ${sx(endM)},${sz(drawn.depth_m)} ${sx(startM)},${sz(drawn.depth_m)}`}
                   fill="url(#modeling-empty)"
                 />
               ) : (
                 <rect
-                  x={sx(grid.start_m)}
+                  x={sx(startM)}
                   y={sz(0)}
-                  width={(grid.end_m - grid.start_m) * view.xPxPerM}
-                  height={grid.depth_m * view.zPxPerM}
+                  width={(endM - startM) * view.xPxPerM}
+                  height={drawn.depth_m * view.zPxPerM}
                   fill="url(#modeling-empty)"
                 />
               ))}
@@ -539,17 +661,27 @@ export function Section(props: Props) {
         )
       }
       beneath={
-        drawnShotDomain && (
-          <g className="domain" role="img" aria-label={`Shot ${drawing.shot + 1}'s domain, as SPECFEM2D meshes it`}>
-            <polygon points={drawnShotDomain.halfSpace} className="half-space" />
-            {drawnShotDomain.bands && (
-              <polygon points={drawnShotDomain.bands} className="absorbing" fill="url(#modeling-absorbing)" />
-            )}
-            <polygon points={drawnShotDomain.outline} className="outline halo" />
-            <polygon points={drawnShotDomain.outline} className="outline" />
-            {drawnShotDomain.edges && <polyline points={drawnShotDomain.edges} className="absorbing-edges" />}
-          </g>
-        )
+        <>
+          {meshPaths && (
+            <g
+              className="mesh-lines"
+              role="img"
+              aria-label={`Shot ${drawing.shot + 1}'s mesh`}
+              transform={`matrix(${view.xPxPerM} 0 0 ${view.zPxPerM} ${sx(0)} ${sz(0)})`}
+            >
+              <path d={meshPaths.absorbing} className="absorbing" />
+              <path d={meshPaths.plain} className="plain" />
+            </g>
+          )}
+          {drawnShotDomain && (
+            <g className="domain" role="img" aria-label={`Shot ${drawing.shot + 1}'s domain, as SPECFEM2D meshes it`}>
+              <polygon points={drawnShotDomain.outline} className="outline halo" />
+              <polygon points={drawnShotDomain.outline} className="outline" />
+              {drawnShotDomain.inner && <polyline points={drawnShotDomain.inner} className="inner" />}
+              {drawnShotDomain.absorbing && <polyline points={drawnShotDomain.absorbing} className="absorbing-edges" />}
+            </g>
+          )}
+        </>
       }
       above={
         <>
@@ -581,13 +713,22 @@ export function Section(props: Props) {
               ))}
             </g>
           )}
-          {shapeDraft && <ShapeDraft drag={shapeDraft} sx={sx} sz={sz} />}
+          {drawnDraft && <ShapeDraft drag={drawnDraft} sx={sx} sz={sz} />}
+          {drag?.kind === "box" && (
+            <rect
+              x={Math.min(drag.fromPx[0], drag.toPx[0])}
+              y={Math.min(drag.fromPx[1], drag.toPx[1])}
+              width={Math.abs(drag.toPx[0] - drag.fromPx[0])}
+              height={Math.abs(drag.toPx[1] - drag.fromPx[1])}
+              className="zoom-box"
+            />
+          )}
         </>
       }
-      regions={drawnRegions}
+      pieces={pieces}
       surfaceM={surfaceM}
       waterTableM={waterTableM}
-      chosenCurve={chosenCurve}
+      chosenCurve={selection?.kind === "surface" || selection?.kind === "water_table" ? selection.kind : null}
       receivers={receiverXsM.map((xM, i) => ({
         xM,
         depthM: receiverStandingDepthsM[i],
@@ -596,7 +737,7 @@ export function Section(props: Props) {
       shots={shotXsM.map((xM, i) => ({
         xM,
         depthM: shotStandingDepthsM[i],
-        chosen: selection?.kind === "shot" && selection.index === i,
+        chosen: (selection?.kind === "shot" && selection.index === i) || i === drawing.shot,
       }))}
       bar={
         grid && grid.min_shear_velocity_m_per_s !== null && grid.max_shear_velocity_m_per_s !== null
@@ -607,9 +748,10 @@ export function Section(props: Props) {
         cursorM ? (
           <>
             <span>{placeText(cursorM)}</span>
-            {under >= 0 && (
+            {partHere && (
               <span>
-                {regions[under].name}, {material && described(material, material.kind === "soil" ? soilName(material, props.soils) : null)}
+                {partHere.name},{" "}
+                {described(partHere.material, partHere.material.kind === "soil" ? soilName(partHere.material, props.soils) : null)}
               </span>
             )}
           </>
@@ -630,35 +772,29 @@ export function Section(props: Props) {
 
 function hint(tool: Tool, drafted: number): string {
   switch (tool) {
+    case "pan":
+      return "Drag to move the view; the wheel zooms.";
+    case "zoom":
+      return "Drag a box to zoom into it; the wheel zooms too.";
     case "select":
-      return "Click a region to select it, then drag it to move it. Drag elsewhere to pan, scroll to zoom.";
+      return "Click a part to select it, drag it to move it.";
     case "point":
-      return "Click near the selected layer, outline or curve to add a point. Right-click a point to remove it.";
-    case "layer":
-      return drafted
-        ? "Click to add points; Enter or double-click ends the layer, Esc drops it."
-        : "Click along the interface, left to right.";
-    case "body":
-      return drafted
-        ? "Click to add points; click the first one or press Enter to close the outline."
-        : "Click around the body's outline.";
+      return "Click by the selected curve to add a point.";
+    case "interface":
     case "surface":
-      return drafted
-        ? "Click to add points; Enter or double-click ends the surface, Esc drops it."
-        : "Click along the ground's top, left to right. The surface drawn is replaced.";
     case "water_table":
-      return drafted
-        ? "Click to add points; Enter or double-click ends the water table, Esc drops it."
-        : "Click along the water table, left to right. The one drawn is replaced.";
+      return drafted ? "Click to add points; Enter ends it, Esc drops it." : "Click along it, left to right.";
+    case "outline":
+      return drafted ? "Click to add points; Enter or the first point closes it." : "Click around the shape's outline.";
     case "circle":
       return "Drag from the centre to the edge.";
     case "ellipse":
     case "rectangle":
       return "Drag across the shape, corner to corner.";
     case "receivers":
-      return "Click on the line to place a receiver, drag one to move it (down: underground), right-click to remove it.";
+      return "Click on the line to place a receiver, drag one to move it.";
     case "shots":
-      return "Click on the line to place a shot, drag one to move it (down: underground), right-click to remove it.";
+      return "Click on the line to place a shot, drag one to move it.";
   }
 }
 
@@ -667,7 +803,7 @@ function ShapeDraft({
   sx,
   sz,
 }: {
-  drag: Extract<Drag, { kind: "shape" }>;
+  drag: Extract<Drag, { kind: "drawn" }>;
   sx: (xM: number) => number;
   sz: (depthM: number) => number;
 }) {

@@ -7,7 +7,7 @@ import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, use
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { niceTicks, tickDecimals, WHEEL_RATE } from "../plots/useZoom";
 import { num } from "../kit/numbers";
-import { baseDepthM, type Point } from "./model";
+import type { Point } from "./model";
 
 // The plot's margins, as PAC's sections: the elevations on the left, the positions under, the
 // receivers and shots on top, the colour bar on the right.
@@ -25,6 +25,8 @@ const WHOLE_MARGIN_FRACTION = 1e-9;
 // A view whose scale down is within this fraction of its scale across is said at true scale: its
 // exaggeration written to a tenth (1.0×) shows none.
 export const TRUE_SCALE_MARGIN_FRACTION = 0.05;
+// The first view reaches this fraction of the model's span past a receiver or a shot beyond it.
+const TAKEN_PAD_FRACTION = 0.02;
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */
@@ -33,6 +35,13 @@ export interface View {
   z0M: number;
   xPxPerM: number;
   zPxPerM: number;
+}
+
+/** What the first view takes in along the line (m): the model's span (`spanM`), widened to hold
+ * every receiver and shot (`xsM`, m) with a fiftieth of the span to spare. */
+export function takenSpanM(spanM: readonly [number, number], xsM: readonly number[]): [number, number] {
+  const padM = TAKEN_PAD_FRACTION * (spanM[1] - spanM[0]);
+  return [Math.min(spanM[0], ...xsM.map((xM) => xM - padM)), Math.max(spanM[1], ...xsM.map((xM) => xM + padM))];
 }
 
 /** The view filling the plot with the section (`spanM` along the line, `depthM` down), or at
@@ -86,46 +95,37 @@ export function axis(from: number, to: number, count: number) {
   return { values, label: (value: number) => (value === 0 ? 0 : value).toFixed(decimals) };
 }
 
-/** Whether a region drawn as `curveM` holds the point `pointM` (as the server paints: a `layer`
- * down to its base, an outline even-odd). */
-export function holds(layer: boolean, curveM: number[][], pointM: Point): boolean {
-  if (layer) return pointM[1] >= 0 && pointM[1] < baseDepthM(curveM, pointM[0]);
-  let inside = false;
-  for (let i = 0, j = curveM.length - 1; i < curveM.length; j = i++) {
-    const [xiM, ziM] = curveM[i];
-    const [xjM, zjM] = curveM[j];
-    if (ziM > pointM[1] !== zjM > pointM[1] && pointM[0] < xiM + ((pointM[1] - ziM) * (xjM - xiM)) / (zjM - ziM))
-      inside = !inside;
-  }
-  return inside;
-}
-
 /** A section's plot: its frame (measured), its view of the section `spanM` along the line and
- * `depthM` deep, fitted at first, when the frame or the scale changes and when `fitted` (a
- * count of the asks) changes; the wheel zooming about the cursor, or with Ctrl calling
- * `onScaleWheel` (its factor: above 1 turned up) where given. `sx` and `sz` place a point of
- * the world on the plot, `worldM` a point of the plot in the world. */
+ * `depthM` deep (along the line, `takenM` where given: takenSpanM's), fitted at first, when the
+ * frame, the section or the scale changes and when `fitted` (a count of the asks) changes; the
+ * wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor: above 1
+ * turned up) where given. `sx` and `sz` place a point of the world on the plot, `worldM` a point
+ * of the plot in the world. */
 export function useSectionView(
   spanM: readonly [number, number],
   depthM: number,
-  { fitted = 0, onScaleWheel }: { fitted?: number; onScaleWheel?: (factor: number) => void } = {},
+  {
+    fitted = 0,
+    onScaleWheel,
+    takenM = spanM,
+  }: { fitted?: number; onScaleWheel?: (factor: number) => void; takenM?: readonly [number, number] } = {},
 ) {
   const svg = useRef<SVGSVGElement>(null);
   const [frame, measuredWidth, measuredHeight] = useContainerWidth<HTMLDivElement>();
   const width = measuredWidth || BASE_WIDTH_PX;
   const height = measuredHeight || BASE_HEIGHT_PX;
   const [trueScale, setTrueScale] = useState(false);
-  const [view, setShownView] = useState<View>(() => fit(spanM, depthM, width, height, false));
+  const [view, setShownView] = useState<View>(() => fit(takenM, depthM, width, height, false));
   const fitting = [spanM[0], spanM[1], depthM, width, height, trueScale, fitted].join(" ");
   const [fittedAs, setFittedAs] = useState(fitting);
   if (fittedAs !== fitting) {
     setFittedAs(fitting);
-    setShownView(fit(spanM, depthM, width, height, trueScale));
+    setShownView(fit(takenM, depthM, width, height, trueScale));
   }
   // Every view a wheel or a drag asks for, held to the section (clampedView); `reset` the whole.
-  const whole = fit(spanM, depthM, width, height, trueScale);
+  const whole = fit(takenM, depthM, width, height, trueScale);
   const plotPx = [width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX] as const;
-  const held = (next: View) => clampedView(next, whole, spanM, depthM, plotPx);
+  const held = (next: View) => clampedView(next, whole, takenM, depthM, plotPx);
   // The latest frame's limits, for the wheel's listener and a drag (setView stays one function).
   const holding = useRef(held);
   useEffect(() => {

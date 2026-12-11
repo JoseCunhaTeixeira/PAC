@@ -1,11 +1,12 @@
 // The Modeling app's Computing page: a synthetic line drawn, then made. The modeling folder's
-// drawings, one open (or a new one begun, or one erased once asked on the page): its tools, its section, its panels (the ground, the
-// line, SPECFEM2D and the checks), the run bar making its line (a PAC job) and the made line's
-// records, a synthetic profile's. The browser holds the drawing and its history, its edit kept for the tab as PAC's
-// pages keep their settings; the server samples its curves and paints its grid after each edit,
-// and lays out its chosen shot's domain a moment after the last.
+// drawings, one open (or a new one begun, or one erased once asked on the page; saved from the
+// page's head): its tools, its section, the model's frame and its panels (the ground, the line,
+// SPECFEM2D and the checks), the run bar making its line (a PAC job) and the made line's records,
+// a synthetic profile's. The browser holds the drawing and its history, its edit kept for the tab
+// as PAC's pages keep their settings; the server samples its curves and paints its grid after each
+// edit, and lays out its chosen shot's domain, and its mesh while shown, a moment after the last.
 
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API } from "../api";
 import { COLOR_MAPS } from "../plots/colormaps";
@@ -14,9 +15,10 @@ import {
   ArrowRightIcon,
   CircleIcon,
   EllipseIcon,
-  FitIcon,
   FolderIcon,
+  HandIcon,
   InterfaceIcon,
+  MeshIcon,
   OutlineIcon,
   PlusIcon,
   ReceiversIcon,
@@ -32,13 +34,14 @@ import {
   TrashIcon,
   UndoIcon,
   WaterTableIcon,
+  ZoomIcon,
 } from "../kit/icons";
 import { Badge, Callout, Card, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
-import { api, type Refusal, refusalsOf, said, worded } from "./api";
+import { api, type Named, type Refusal, refusalsOf, said, worded } from "./api";
 import { colored } from "./colors";
 import {
   amend,
@@ -47,17 +50,19 @@ import {
   record,
   redo,
   removeCurvePoint,
-  removePoint,
+  removeInterface,
+  removeOutlinePoint,
   removeReceiver,
-  removeRegion,
+  removeShape,
   removeShot,
   setCurve,
   undo,
 } from "./edit";
-import { hasSoil, shotDepthsM } from "./model";
+import { hasSoil, MODEL_FIELDS, receiverPositionsM, shotDepthsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
 import { LinePanel } from "./panels/Line";
 import { MakingPanel } from "./panels/Making";
+import { ModelFields } from "./panels/Model";
 import { Section, type Selection, type Tool } from "./Section";
 import "./modeling.css";
 import type {
@@ -65,6 +70,7 @@ import type {
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
+  SchemaMeshLines as MeshLines,
   SchemaPreview as Preview,
   SchemaProfile as Profile,
   SchemaShotDomain as ShotDomain,
@@ -72,18 +78,32 @@ import type {
 } from "../schema";
 import { plural } from "../kit/numbers";
 
-const TOOLS: { tool: Tool; label: string; key: string; icon: ReactNode }[] = [
-  { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
-  { tool: "point", label: "Add points", key: "p", icon: <AddPointIcon /> },
-  { tool: "layer", label: "Layer", key: "l", icon: <InterfaceIcon /> },
-  { tool: "body", label: "Outline", key: "o", icon: <OutlineIcon /> },
-  { tool: "circle", label: "Circle", key: "c", icon: <CircleIcon /> },
-  { tool: "ellipse", label: "Ellipse", key: "e", icon: <EllipseIcon /> },
-  { tool: "rectangle", label: "Rectangle", key: "r", icon: <RectangleIcon /> },
-  { tool: "surface", label: "Surface", key: "u", icon: <SurfaceIcon /> },
-  { tool: "water_table", label: "Water table", key: "w", icon: <WaterTableIcon /> },
-  { tool: "receivers", label: "Receivers", key: "g", icon: <ReceiversIcon /> },
-  { tool: "shots", label: "Shots", key: "s", icon: <ShotsIcon /> },
+// The tools down the rail, in their groups: each its name, what it does (on hover, after its key)
+// where its name does not say it, its key and its icon.
+const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: ReactNode }[][] = [
+  [
+    { tool: "pan", label: "Hand", tip: "Drag to move the view; the wheel zooms", key: "h", icon: <HandIcon /> },
+    { tool: "zoom", label: "Zoom", tip: "Drag a box to zoom in; the wheel zooms too", key: "z", icon: <ZoomIcon /> },
+  ],
+  [
+    { tool: "select", label: "Select and move", tip: "Click a part to select it, drag it to move it; click a shot to choose it", key: "v", icon: <SelectIcon /> },
+    { tool: "point", label: "Add points", tip: "To the selected interface, outline or curve; right-click a point to remove it", key: "p", icon: <AddPointIcon /> },
+  ],
+  [
+    { tool: "interface", label: "Interface", tip: "Draw it by its points, left to right: it splits the layer it crosses", key: "i", icon: <InterfaceIcon /> },
+    { tool: "outline", label: "Outline", tip: "Draw a shape by its points: Enter or its first point closes it", key: "o", icon: <OutlineIcon /> },
+    { tool: "circle", label: "Circle", key: "c", icon: <CircleIcon /> },
+    { tool: "ellipse", label: "Ellipse", key: "e", icon: <EllipseIcon /> },
+    { tool: "rectangle", label: "Rectangle", key: "r", icon: <RectangleIcon /> },
+  ],
+  [
+    { tool: "surface", label: "Surface", tip: "The ground's top, by its points left to right: it replaces the one drawn", key: "u", icon: <SurfaceIcon /> },
+    { tool: "water_table", label: "Water table", tip: "By its points left to right: it replaces the one drawn", key: "w", icon: <WaterTableIcon /> },
+  ],
+  [
+    { tool: "receivers", label: "Receivers", tip: "Click on the line to place one, drag one to move it (down: underground), right-click to remove it", key: "g", icon: <ReceiversIcon /> },
+    { tool: "shots", label: "Shots", tip: "Click on the line to place one, drag one to move it (down: underground), right-click to remove it", key: "s", icon: <ShotsIcon /> },
+  ],
 ];
 
 type Tab = "ground" | "line" | "making";
@@ -93,15 +113,20 @@ const TABS: [Tab, string][] = [
   ["making", "SPECFEM2D"],
 ];
 
-// The chosen shot's domain is asked this long after the drawing's last edit.
+// The chosen shot's domain is asked this long after the drawing's last edit, its mesh (while
+// shown) this long.
 const DOMAIN_WAIT_S = 0.25;
+const MESH_WAIT_S = 0.5;
 // What the page keeps for the tab: the drawing open, the edit made to it, the workers.
 const DRAWING_KEY = "pac.modeling.drawing";
 const EDIT_KEY = "pac.modeling.edit";
 const WORKERS_KEY = "pac.modeling.workers";
 // A drawing's name, a folder's own (as the server's): no separator, not starting with a dot.
 const NAME_PATTERN = String.raw`[^\/\\.][^\/\\]*`;
-// The run bar's words, a drawing open or not.
+
+/** A drawing's layers and shapes, by which a refusal names them. */
+const namedIn = (drawing: DrawingAndLine): Named => ({ layers: drawing.drawing.layers, shapes: drawing.drawing.shapes });
+
 /** A drawing open: its name, its history (its present the drawing as edited) and the drawing as
  * saved. */
 interface Opened {
@@ -152,6 +177,22 @@ export default function ComputingPage() {
   }, [name, opened?.name, setName]);
 
   const dirty = open !== null && open.history.present !== open.saved;
+  // The drawing open saved as edited, from the page's head.
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!open || !dirty || saving) return;
+    const [saved, drawing] = [open.name, open.history.present];
+    setSaving(true);
+    try {
+      await api.save(saved, drawing);
+      setOpened((now) => (now && now.name === saved ? { ...now, saved: drawing } : now));
+      setError(null);
+    } catch (failure) {
+      setError({ title: "The drawing was not saved", reason: said(failure, namedIn(drawing)).join(" ") });
+    } finally {
+      setSaving(false);
+    }
+  };
   // The drawing open asked to be erased: asked on the page first. Once erased, its edit kept for
   // the tab goes with it (a drawing begun later under its name starts afresh), none open after.
   const [erasing, setErasing] = useState(false);
@@ -215,6 +256,17 @@ export default function ComputingPage() {
               </option>
             ))}
           </SelectField>
+          {open && (
+            <button
+              type="button"
+              className="secondary"
+              data-tip="Save (Ctrl+S)"
+              disabled={!dirty || saving || running}
+              onClick={() => void save()}
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+          )}
           {name && (
             <button
               type="button"
@@ -280,7 +332,9 @@ export default function ComputingPage() {
             name={open.name}
             history={open.history}
             saved={open.saved}
+            saving={saving}
             onHistory={change}
+            onSave={() => void save()}
             onSaved={(drawing) => setOpened((now) => now && { ...now, saved: drawing })}
             onRunning={setRunning}
             onFound={showFound}
@@ -364,7 +418,12 @@ interface EditorProps {
   name: string;
   history: History<DrawingAndLine>;
   saved: DrawingAndLine;
+  /** Whether the drawing is being saved (from the page's head). */
+  saving: boolean;
   onHistory(update: (history: History<DrawingAndLine>) => History<DrawingAndLine>): void;
+  /** The drawing saved as edited (Ctrl+S). */
+  onSave(): void;
+  /** What was sent saved (a line's making saves its drawing first). */
   onSaved(drawing: DrawingAndLine): void;
   /** Whether the drawing's line is being made. */
   onRunning(running: boolean): void;
@@ -372,7 +431,7 @@ interface EditorProps {
   onFound(drawing: string): void;
 }
 
-function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }: EditorProps) {
+function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRunning, onFound }: EditorProps) {
   const drawing = history.present;
   const [tool, setTool] = useState<Tool>("select");
   const [snap, setSnap] = useState(false);
@@ -384,7 +443,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
   const [picture, setPicture] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<Refusal[]>([]);
   const [domain, setDomain] = useState<ShotDomain | null>(null);
-  const [domainRefusal, setDomainRefusal] = useState<string[]>([]);
+  const [domainRefusals, setDomainRefusals] = useState<Refusal[]>([]);
   // What could not be done (the drawing saved, checked), and why.
   const [notice, setNotice] = useState<{ title: string; reason: string } | null>(null);
   const [machine, setMachine] = useState<Machine | null>(null);
@@ -392,7 +451,12 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
   const [soils, setSoils] = useState<SoilChoice[] | null>(null);
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [checking, setChecking] = useState(false);
-  const [saving, setSaving] = useState(false);
+  // The chosen shot's mesh, while shown: SPECFEM2D's, the server's answer for the drawing it was
+  // asked for (its lines, or why none).
+  const [meshShown, setMeshShown] = useState(false);
+  const [meshAnswer, setMeshAnswer] = useState<{ of: DrawingAndLine; mesh: MeshLines | null; refusal: string | null } | null>(
+    null,
+  );
   // SPECFEM2D's runs at once, a core each (WorkersField: the machine's cores at most).
   const [workers, setWorkers] = useStoredState(WORKERS_KEY, 1);
   // The line made again: its records read afresh.
@@ -400,10 +464,14 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
   const madeLine = useJson<Profile>(`${API}/profiles/${encodeURIComponent(name)}`, made);
   const [recordShown, setRecordShown] = useState<string | null>(null);
   const dirty = drawing !== saved;
-  const names = drawing.drawing.regions.map((region) => region.name);
-  // Only soils read the water table: its tool is offered where a region is one.
+  const named = namedIn(drawing);
+  // Only soils read the water table: its tool is offered where a layer or a shape is one. Over a
+  // background, its ground stands in for the layers: no interface is drawn.
   const soilDrawn = hasSoil(drawing.drawing);
-  const offered = (id: Tool) => id !== "water_table" || soilDrawn;
+  const background = drawing.drawing.background != null;
+  const offered = (id: Tool) => (id !== "water_table" || soilDrawn) && (id !== "interface" || !background);
+  const notOffered = (id: Tool) =>
+    id === "water_table" ? "The soils' only: make a layer or a shape a soil first" : "Not over a background: its ground stands in for the layers";
   if (!offered(tool)) setTool("select");
 
   // The drawing as edited, kept for the tab: the page left and come back to finds it.
@@ -462,17 +530,12 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
         (found) => {
           if (!current) return;
           setDomain(found);
-          setDomainRefusal([]);
+          setDomainRefusals([]);
         },
         (failure) => {
           if (!current) return;
           setDomain(null);
-          setDomainRefusal(
-            said(
-              failure,
-              drawing.drawing.regions.map((region) => region.name),
-            ),
-          );
+          setDomainRefusals(refusalsOf(failure));
         },
       );
     }, DOMAIN_WAIT_S * 1_000);
@@ -482,25 +545,38 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
     };
   }, [name, drawing]);
 
-  const save = useCallback(async () => {
-    setSaving(true);
-    try {
-      await api.save(name, drawing);
-      onSaved(drawing);
-      setNotice(null);
-    } catch (failure) {
-      setNotice({ title: "The drawing was not saved", reason: said(failure, names).join(" ") });
-    } finally {
-      setSaving(false);
-    }
-  }, [name, drawing, names, onSaved]);
+  // The chosen shot's mesh, while shown, asked a moment after the last edit (an answer for an
+  // earlier drawing dropped); the one before shown until it answers.
+  useEffect(() => {
+    if (!meshShown || meshAnswer?.of === drawing) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      api.mesh(name, drawing).then(
+        (found) => current && setMeshAnswer({ of: drawing, mesh: found, refusal: null }),
+        (failure) => current && setMeshAnswer({ of: drawing, mesh: null, refusal: said(failure, namedIn(drawing)).join(" ") }),
+      );
+    }, MESH_WAIT_S * 1_000);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [meshShown, meshAnswer, name, drawing]);
+  const meshStatus = !meshShown ? null : meshAnswer?.of !== drawing ? (
+    <span className="mesh-status" role="status">
+      Meshing…
+    </span>
+  ) : meshAnswer.refusal ? (
+    <span className="mesh-status refused" role="status">
+      Not meshed: {meshAnswer.refusal}
+    </span>
+  ) : null;
 
   const check = async () => {
     setChecking(true);
     try {
       setChecks(await api.checks(name, drawing));
     } catch (failure) {
-      setNotice({ title: "The drawing could not be checked", reason: said(failure, names).join(" ") });
+      setNotice({ title: "The drawing could not be checked", reason: said(failure, named).join(" ") });
     } finally {
       setChecking(false);
     }
@@ -508,14 +584,21 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
 
   const shotXsM = drawing.line.shots.positions_m ?? preview?.shot_positions_m ?? [];
   const shotZsM = shotDepthsM(drawing.line.shots, shotXsM);
+  // What is selected removed: a point of its, or the whole (a layer goes with its interface).
   const remove = () => {
-    if (selection === null) return;
-    if (selection.kind === "region") {
-      if (selection.point !== undefined) edit(removePoint(drawing, selection.index, selection.point));
-      else edit(removeRegion(drawing, selection.index));
+    if (selection === null || selection.kind === "layer") return;
+    if (selection.kind === "interface") {
+      const at = { kind: "interface", index: selection.index } as const;
+      edit(selection.point !== undefined ? removeCurvePoint(drawing, at, selection.point) : removeInterface(drawing, selection.index));
+    } else if (selection.kind === "shape") {
+      edit(
+        selection.point !== undefined
+          ? removeOutlinePoint(drawing, selection.index, selection.point)
+          : removeShape(drawing, selection.index),
+      );
     } else if (selection.kind === "surface" || selection.kind === "water_table") {
-      if (selection.point !== undefined) edit(removeCurvePoint(drawing, selection.kind, selection.point));
-      else edit(setCurve(drawing, selection.kind, null));
+      const at = { kind: selection.kind };
+      edit(selection.point !== undefined ? removeCurvePoint(drawing, at, selection.point) : setCurve(drawing, selection.kind, null));
     } else if (selection.kind === "receiver") {
       edit(removeReceiver(drawing, selection.index));
     } else {
@@ -533,14 +616,15 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
       const letter = event.key.toLowerCase();
       if (command && letter === "z") travel(event.shiftKey ? redo(history) : undo(history));
       else if (command && letter === "y") travel(redo(history));
-      else if (command && letter === "s") void save();
+      else if (command && letter === "s") onSave();
       else if (command || event.altKey) return;
       else if (event.key === "Delete" || event.key === "Backspace") remove();
       else if (event.key === "Escape") setSelection(null);
       else if (letter === "f") setFitted((count) => count + 1);
       else if (letter === "n") setSnap((on) => !on);
+      else if (letter === "m") setMeshShown((on) => !on);
       else {
-        const found = TOOLS.find((one) => one.key === letter);
+        const found = TOOLS.flat().find((one) => one.key === letter);
         if (!found || !offered(found.tool)) return;
         setTool(found.tool);
       }
@@ -558,85 +642,64 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
     return () => window.removeEventListener("beforeunload", leave);
   }, [dirty]);
 
-  // Each said once: the domain's route refuses what the preview's does.
+  // Each said once: the domain's route refuses what the preview's does; the model's own fields'
+  // under them.
+  const ofTheModel = ({ place }: Refusal) =>
+    place[0] === "drawing" && (MODEL_FIELDS as readonly unknown[]).includes(place[1]);
   const problems = [
     ...new Set([
-      ...refusals.map((refusal) => worded(refusal, names)),
+      ...[...refusals, ...domainRefusals].filter((refusal) => !ofTheModel(refusal)).map((refusal) => worded(refusal, named)),
       ...(preview?.empty ? [preview.empty] : []),
-      ...domainRefusal,
     ]),
   ];
   const status = saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved";
   const shotCount = preview?.shot_positions_m.length;
+  // What the line waits for before it is made: SPECFEM2D, two receivers, a shot.
+  const missing = [
+    ...(machine && machine.specfem2d === null ? ["SPECFEM2D"] : []),
+    ...(receiverPositionsM(drawing.line.receivers).length < 2 ? ["two receivers"] : []),
+    ...(shotCount === 0 ? ["a shot"] : []),
+  ];
 
   return (
     <>
       <div className="modeling-editor">
         <nav className="tool-rail" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-          {TOOLS.map((one) => (
-            <button
-              key={one.tool}
-              type="button"
-              aria-pressed={tool === one.tool}
-              aria-label={one.label}
-              data-tip={`${one.label} (${one.key.toUpperCase()})${offered(one.tool) ? "" : "\nThe soils' only: make a region a soil first"}`}
-              data-tip-place="right"
-              disabled={!offered(one.tool)}
-              onClick={() => setTool(one.tool)}
-            >
-              {one.icon}
-            </button>
+          {TOOLS.map((group, i) => (
+            <Fragment key={i}>
+              {i > 0 && <hr />}
+              {group.map((one) => (
+                <button
+                  key={one.tool}
+                  type="button"
+                  aria-pressed={tool === one.tool}
+                  aria-label={one.label}
+                  data-tip={[
+                    `${one.label} (${one.key.toUpperCase()})`,
+                    one.tip,
+                    offered(one.tool) ? undefined : notOffered(one.tool),
+                  ]
+                    .filter(Boolean)
+                    .join("\n")}
+                  data-tip-place="right"
+                  disabled={!offered(one.tool)}
+                  onClick={() => setTool(one.tool)}
+                >
+                  {one.icon}
+                </button>
+              ))}
+            </Fragment>
           ))}
           <hr />
           <button
             type="button"
-            aria-pressed={smooth}
-            aria-label="Draw smooth"
-            data-tip="Draw layers, outlines, the surface and the water table smooth"
+            aria-pressed={meshShown}
+            aria-label="Show the mesh"
+            data-tip="Show the mesh (M)\nThe chosen shot's, as SPECFEM2D runs it: made a moment after each edit"
             data-tip-place="right"
-            onClick={() => setSmooth(!smooth)}
+            onClick={() => setMeshShown(!meshShown)}
           >
-            {smooth ? <SmoothIcon /> : <StraightIcon />}
-          </button>
-          <button
-            type="button"
-            aria-pressed={snap}
-            aria-label="Snap to cells"
-            data-tip="Snap to the grid's cells (N)"
-            data-tip-place="right"
-            onClick={() => setSnap(!snap)}
-          >
-            <SnapIcon />
-          </button>
-          <hr />
-          <button
-            type="button"
-            aria-label="Undo"
-            data-tip="Undo (Ctrl+Z)"
-            data-tip-place="right"
-            disabled={!history.past.length}
-            onClick={() => travel(undo(history))}
-          >
-            <UndoIcon />
-          </button>
-          <button
-            type="button"
-            aria-label="Redo"
-            data-tip="Redo (Ctrl+Shift+Z)"
-            data-tip-place="right"
-            disabled={!history.future.length}
-            onClick={() => travel(redo(history))}
-          >
-            <RedoIcon />
-          </button>
-          <button
-            type="button"
-            aria-label="Fit the section"
-            data-tip="Fit the section (F)"
-            data-tip-place="right"
-            onClick={() => setFitted((count) => count + 1)}
-          >
-            <FitIcon />
+            <MeshIcon />
           </button>
         </nav>
 
@@ -652,12 +715,44 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
                 </span>
                 <button
                   type="button"
-                  className="secondary"
-                  onClick={() => void save()}
-                  disabled={!dirty || saving}
-                  data-tip="Save (Ctrl+S)"
+                  className="icon ghost"
+                  aria-pressed={smooth}
+                  aria-label="Draw smooth"
+                  data-tip="Draw interfaces, outlines, the surface and the water table smooth"
+                  onClick={() => setSmooth(!smooth)}
                 >
-                  Save
+                  {smooth ? <SmoothIcon size={16} /> : <StraightIcon size={16} />}
+                </button>
+                <button
+                  type="button"
+                  className="icon ghost"
+                  aria-pressed={snap}
+                  aria-label="Snap to cells"
+                  data-tip="Snap to the grid's cells (N)"
+                  onClick={() => setSnap(!snap)}
+                >
+                  <SnapIcon size={16} />
+                </button>
+                <span className="head-gap" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="icon ghost"
+                  aria-label="Undo"
+                  data-tip="Undo (Ctrl+Z)"
+                  disabled={!history.past.length}
+                  onClick={() => travel(undo(history))}
+                >
+                  <UndoIcon size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="icon ghost"
+                  aria-label="Redo"
+                  data-tip="Redo (Ctrl+Shift+Z)"
+                  disabled={!history.future.length}
+                  onClick={() => travel(redo(history))}
+                >
+                  <RedoIcon size={16} />
                 </button>
               </>
             }
@@ -668,6 +763,8 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
               preview={preview}
               picture={picture}
               domain={domain}
+              mesh={meshShown ? (meshAnswer?.mesh ?? null) : null}
+              meshStatus={meshStatus}
               tool={tool}
               snap={snap}
               smooth={smooth}
@@ -706,6 +803,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
         </div>
 
         <aside className="side-panel" aria-label="The drawing's settings">
+          <ModelFields drawing={drawing} refusals={refusals} onEdit={edit} />
           <Tabs
             label="Settings"
             className="side-tabs segmented"
@@ -713,7 +811,8 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
             tabs={TABS.map(([id, label]) => ({ value: id, label }))}
             onChange={setTab}
           />
-          <div className="side-body" role="tabpanel">
+          {/* A tab's own panel, from its top. */}
+          <div className="side-body" role="tabpanel" key={tab}>
             {tab === "ground" && (
               <GroundPanel
                 drawing={drawing}
@@ -757,7 +856,7 @@ function Editor({ name, history, saved, onHistory, onSaved, onRunning, onFound }
         config={{ name, ...drawing, workers }}
         kind="modeling"
         target={name}
-        missing={machine && machine.specfem2d === null ? ["SPECFEM2D"] : []}
+        missing={missing}
         whole={{
           stop: "The line made before stays as it was, its records and wave fields; only what this making made is dropped",
           stopped: "the line as it was before",

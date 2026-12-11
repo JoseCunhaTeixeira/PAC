@@ -1,14 +1,15 @@
 // A section's plot, as the Computing page edits it and Modeling's Visualization shows a made line,
-// in its view (sectionView): in the ground's frame what the page paints (the grid's picture, a
-// shot's waves), the regions' curves, the surface and the water table; the receivers ▽ and the
-// shots ★ where they stand (on the surface or under it); the elevations on the left, the
-// positions under, a colour bar on the right; under it a read-out and the scale's switch.
+// in its view (sectionView): in the model's frame (a solid line, nothing painted outside it) what
+// the page paints (the grid's picture, a shot's waves), the interfaces' and shapes' pieces one
+// sees, the surface and the water table; the receivers ▽ and the shots ★ where they stand (on the
+// surface or under it); the elevations on the left, the positions under, a colour bar on the
+// right; under it a read-out and the scale's switch.
 
 import { type CSSProperties, type ReactNode, type SVGProps, useId, useMemo } from "react";
 import { num } from "../kit/numbers";
 import { vizPalette } from "../plots/palette";
 import { canvasPalette, useTheme } from "../theme";
-import { baseDepthM } from "./model";
+import { curveDepthM } from "./model";
 import {
   axis,
   BAR_GAP_PX,
@@ -26,10 +27,10 @@ import {
   TICK_DOWN_PX,
 } from "./sectionView";
 
-/** A region's curve as drawn: a layer's base (open), or an outline (closed). */
-export interface DrawnRegion {
-  curveM: number[][];
-  closed: boolean;
+/** A piece one sees of an interface or a shape's outline (x, depth; m), as sigpipe cuts them: a
+ * whole outline ends at its first point. */
+export interface DrawnPiece {
+  pointsM: number[][];
   chosen?: boolean;
 }
 
@@ -58,13 +59,18 @@ interface Props {
   /** The svg's name, said to assistive technologies, and how the pointer looks over it. */
   label: string;
   cursor: string;
-  /** What the page paints under the ground's frame (the grid's picture, a shot's waves). */
+  /** What the page paints under the curves: in the model's frame alone (`underIn` "model": the
+   * grid's picture), or wherever the view shows (`underIn` "view": a shot's waves, over its whole
+   * domain). */
   under?: ReactNode;
-  /** Drawn over the frame, under the regions' curves (a shot's domain). */
+  underIn?: "model" | "view";
+  /** Drawn over the frame, under the curves (a shot's domain and mesh). */
   beneath?: ReactNode;
   /** Drawn over the curves (the editor's handles and drafts). */
   above?: ReactNode;
-  regions: DrawnRegion[];
+  /** Over the plot, at its top left: a word on what is drawn (a mesh being made). */
+  overlay?: ReactNode;
+  pieces: DrawnPiece[];
   /** The surface and the water table as drawn (null: none; the surface is then the section's
    * top), and which of them is chosen. */
   surfaceM: number[][] | null;
@@ -80,22 +86,24 @@ interface Props {
 }
 
 export function SectionPlot(props: Props) {
-  const { plot, spanM, depthM, regions, surfaceM, waterTableM, chosenCurve = null, receivers, shots, bar } = props;
+  const { plot, spanM, depthM, pieces, surfaceM, waterTableM, chosenCurve = null, receivers, shots, bar } = props;
   const { svg, frame, width, height, view, reset, isWhole, trueScale, setTrueScale, sx, sz } = plot;
   // The plot's colours, PAC's: its axes', and the symbols' ink and muted grey.
   const theme = useTheme();
   const { axis: axisColor } = canvasPalette(theme);
   const { ink, muted } = vizPalette(theme);
   const [startM, endM] = spanM;
+  // The model's frame, its own clip's id (an SVG reference takes letters and digits).
+  const modelClip = `modeling-model-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
 
   // The curves as the view draws them, kept while the view and the curves stay.
   const drawn = useMemo(
     () => ({
-      regions: regions.map((region) => plotted(region.curveM, view)),
+      pieces: pieces.map((piece) => plotted(piece.pointsM, view)),
       surface: surfaceM && plotted(surfaceM, view),
       waterTable: waterTableM && plotted(waterTableM, view),
     }),
-    [regions, surfaceM, waterTableM, view],
+    [pieces, surfaceM, waterTableM, view],
   );
 
   const plotWidthPx = Math.max(width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, 0);
@@ -111,13 +119,14 @@ export function SectionPlot(props: Props) {
   // The water table's ▽ stands on it at the left of the plot: 16 px in from the plot's or the
   // section's edge.
   const markPx = Math.max(sx(startM), MARGIN_LEFT_PX) + 16;
-  const markDepthM = waterTableM ? baseDepthM(waterTableM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
+  const markDepthM = waterTableM ? curveDepthM(waterTableM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
 
   // The plot's colours as the page's CSS reads them (modeling.css).
   const colors = { "--axis": axisColor, "--section-ink": ink, "--section-muted": muted } as CSSProperties;
   return (
     <div className="section" style={colors}>
       <div className="section-plot" ref={frame}>
+        {props.overlay && <div className="section-overlay">{props.overlay}</div>}
         <svg
           ref={svg}
           width={width}
@@ -133,10 +142,6 @@ export function SectionPlot(props: Props) {
               <rect width="8" height="8" className="empty-ground" />
               <line x1="0" y1="0" x2="0" y2="8" className="empty-hatch" />
             </pattern>
-            <pattern id="modeling-absorbing" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-              <rect width="7" height="7" className="absorbing-ground" />
-              <line x1="0" y1="0" x2="0" y2="7" className="absorbing-hatch" />
-            </pattern>
             <clipPath id="modeling-plot">
               <rect x={MARGIN_LEFT_PX} y={0} width={plotWidthPx} height={height - MARGIN_BOTTOM_PX} />
             </clipPath>
@@ -146,10 +151,13 @@ export function SectionPlot(props: Props) {
             <clipPath id="modeling-ground">
               <rect x={MARGIN_LEFT_PX} y={MARGIN_TOP_PX} width={plotWidthPx} height={plotHeightPx} />
             </clipPath>
+            <clipPath id={modelClip}>
+              <rect x={sx(startM)} y={sz(0)} width={(endM - startM) * view.xPxPerM} height={depthM * view.zPxPerM} />
+            </clipPath>
           </defs>
 
           <g clipPath="url(#modeling-ground)">
-            {props.under}
+            {props.underIn === "view" ? props.under : <g clipPath={`url(#${modelClip})`}>{props.under}</g>}
             {positionTicks.values.map((xM) => (
               <line
                 key={`gx${xM}`}
@@ -178,15 +186,12 @@ export function SectionPlot(props: Props) {
               className="frame"
             />
             {props.beneath}
-            {drawn.regions.map((points, i) => {
-              const Shape = regions[i].closed ? "polygon" : "polyline";
-              return (
-                <g key={i} className={regions[i].chosen ? "curve chosen" : "curve"}>
-                  <Shape points={points} className="halo" />
-                  <Shape points={points} className="ink" />
-                </g>
-              );
-            })}
+            {drawn.pieces.map((points, i) => (
+              <g key={i} className={pieces[i].chosen ? "curve chosen" : "curve"}>
+                <polyline points={points} className="halo" />
+                <polyline points={points} className="ink" />
+              </g>
+            ))}
             {drawn.waterTable && (
               <g className={chosenCurve === "water_table" ? "curve water-table chosen" : "curve water-table"}>
                 <polyline points={drawn.waterTable} className="halo" />

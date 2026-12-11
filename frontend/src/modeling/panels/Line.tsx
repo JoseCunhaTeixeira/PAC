@@ -9,7 +9,17 @@ import { Failed, FieldError, NumberField, NumberInput, SegmentedField, Toggle } 
 import { bound } from "../../kit/numbers";
 import { receiverSpacingM } from "../../components/records";
 import { refusedAt, type Refusal, within } from "../api";
-import { editLine, moveReceiver, moveShot, placeRow, removeReceiver, removeShot } from "../edit";
+import {
+  editLine,
+  editShotRule,
+  moveReceiver,
+  moveShot,
+  placeRow,
+  removeReceiver,
+  removeShot,
+  shotsByHand,
+  shotsByRule,
+} from "../edit";
 import { receiverDepthsM, receiverPositionsM, shotDepthsM } from "../model";
 import type { Selection } from "../Section";
 import { Group } from "./Group";
@@ -40,12 +50,13 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
   const receiverZsM = receiverDepthsM(line.receivers);
   const shotXsM = line.shots.positions_m ?? preview?.shot_positions_m ?? [];
   const shotZsM = shotDepthsM(line.shots, shotXsM);
+  const byHand = line.shots.positions_m != null;
   // The row's fields, set apart from the receivers until placed; they follow the receivers as
-  // placed (placed one at a time, their count and their usual spacing).
+  // placed (placed one at a time, their count and their usual spacing), empty while none is.
   const placed = {
-    firstM: receiverXsM[0] ?? 0,
-    spacingM: line.receivers.spacing_m ?? receiverSpacingM(receiverXsM) ?? Number.NaN,
-    count: line.receivers.count ?? receiverXsM.length,
+    firstM: receiverXsM[0] ?? drawing.drawing.span_m[0],
+    spacingM: line.receivers?.spacing_m ?? receiverSpacingM(receiverXsM) ?? Number.NaN,
+    count: receiverXsM.length || Number.NaN,
   };
   const [row, setRow] = useState(placed);
   const [rowOf, setRowOf] = useState(line.receivers);
@@ -53,6 +64,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
     setRowOf(line.receivers);
     setRow(placed);
   }
+  const rowGiven = Number.isFinite(row.firstM) && row.spacingM > 0 && Number.isInteger(row.count) && row.count >= 2;
 
   return (
     <div className="inspector">
@@ -60,6 +72,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         title={`Receivers, ${receiverXsM.length}`}
         note="Place a row here, or one at a time with the receiver tool: dragged down, it stands underground."
       >
+        {receiverXsM.length === 0 && <p className="note">No receivers: place a row, or click with the receiver tool.</p>}
         <NumberField
           title="Where the first receiver is along the line"
           label="First at x"
@@ -73,87 +86,114 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           unit="m"
           gt={0}
           step={0.5}
+          optional="—"
           value={row.spacingM}
           onChange={(spacingM) => setRow({ ...row, spacingM })}
         />
-        <NumberField title="How many receivers the line holds" label="Count" whole min={2} value={row.count} onChange={(count) => setRow({ ...row, count })} />
+        <NumberField
+          title="How many receivers the row holds"
+          label="Count"
+          whole
+          min={2}
+          optional="—"
+          value={row.count}
+          onChange={(count) => setRow({ ...row, count })}
+        />
         <button
           type="button"
           className="secondary"
+          disabled={!rowGiven}
+          data-tip={rowGiven ? undefined : "Give the row's first x, its spacing and its count (two at least)"}
           onClick={() => onEdit(placeRow(drawing, row.firstM, row.spacingM, row.count))}
         >
           Place the row
         </button>
-        <Places
-          what="Receiver"
-          xsM={receiverXsM}
-          depthsM={receiverZsM}
-          chosen={selection?.kind === "receiver" ? selection.index : -1}
-          least={2}
-          refusals={within(refusals, ["line", "receivers", "depths_m"])}
-          onSelect={(index) => onSelect({ kind: "receiver", index })}
-          onMove={(index, xM, depthM) => onEdit(moveReceiver(drawing, index, xM, depthM))}
-          onRemove={(index) => onEdit(removeReceiver(drawing, index))}
-        />
+        {receiverXsM.length > 0 && (
+          <Places
+            what="Receiver"
+            xsM={receiverXsM}
+            depthsM={receiverZsM}
+            chosen={selection?.kind === "receiver" ? selection.index : -1}
+            refusals={within(refusals, ["line", "receivers", "depths_m"])}
+            onSelect={(index) => onSelect({ kind: "receiver", index })}
+            onMove={(index, xM, depthM) => onEdit(moveReceiver(drawing, index, xM, depthM))}
+            onRemove={(index) => {
+              onSelect(null);
+              onEdit(removeReceiver(drawing, index));
+            }}
+          />
+        )}
       </Group>
 
-      <Group title={`Shots, ${shotXsM.length}`} note="Place them with the shot tool, or let the line place them.">
-        <Toggle
-          label="Placed by hand"
+      <Group title={`Shots, ${shotXsM.length}`} note="By hand, each where the shot tool places it; by rule, the line places them from its receivers.">
+        <SegmentedField<"hand" | "rule">
           title="Each shot where it is placed, or placed by the line's rule"
-          checked={line.shots.positions_m !== null}
-          onChange={(byHand) =>
-            set({
-              shots: {
-                ...line.shots,
-                every: null,
-                positions_m: byHand ? [...shotXsM] : null,
-                times_s: null,
-                depths_m: null,
-              },
-            })
-          }
+          label="Placed"
+          value={byHand ? "hand" : "rule"}
+          options={[
+            { value: "hand", label: "By hand" },
+            { value: "rule", label: "By rule" },
+          ]}
+          onChange={(how) => {
+            onSelect(null);
+            onEdit(how === "hand" ? shotsByHand(drawing, shotXsM, shotZsM) : shotsByRule(drawing));
+          }}
         />
-        {line.shots.positions_m === null ? (
+        {byHand ? (
+          <>
+            {shotXsM.length === 0 && <p className="note">No shots: click with the shot tool to place one.</p>}
+            {shotZsM.some((depthM) => depthM > 0) && (
+              <p className="note">Placed by hand to stand underground: a rule's shots stand on the surface.</p>
+            )}
+            {shotXsM.length > 0 && (
+              <Places
+                what="Shot"
+                xsM={shotXsM}
+                depthsM={shotZsM}
+                chosen={selection?.kind === "shot" ? selection.index : -1}
+                refusals={within(refusals, ["line", "shots", "depths_m"])}
+                onSelect={(index) => onSelect({ kind: "shot", index })}
+                onMove={(index, xM, depthM) => onEdit(moveShot(drawing, index, xM, depthM, shotXsM, shotZsM))}
+                onRemove={(index) => {
+                  onSelect(null);
+                  onEdit(removeShot(drawing, index, shotXsM, shotZsM));
+                }}
+              />
+            )}
+          </>
+        ) : (
           <>
             <NumberField
-              title="A shot at every so many receivers, from the line's first: empty, sigpipe's own choice"
+              title="A shot at every so many receivers inside the line, from its first. Empty: only the two end shots."
               label="A shot every"
               unit="receivers"
               whole
               min={1}
-              optional="auto"
+              optional="none"
               takenOnLeave
               value={line.shots.every ?? Number.NaN}
-              onChange={(every) => set({ shots: { ...line.shots, every: bound(every) } })}
+              error={refusedAt(refusals, ["line", "shots", "every"])[0]}
+              onChange={(every) => onEdit(editShotRule(drawing, { every: bound(every) }))}
+            />
+            <NumberField
+              title="How far past each end of the line its end shots stand, in receiver spacings (between receivers, half a spacing less). Empty: drawn 1 to 10 for each end from the seed."
+              label="End shots"
+              unit="spacings out"
+              whole
+              min={1}
+              optional="1 to 10"
+              takenOnLeave
+              value={line.shots.end_spacing_count ?? Number.NaN}
+              error={refusedAt(refusals, ["line", "shots", "end_spacing_count"])[0]}
+              onChange={(count) => onEdit(editShotRule(drawing, { end_spacing_count: bound(count) }))}
             />
             <Toggle
               label="Between receivers"
               title="Each shot half-way between two receivers, or at one"
               checked={line.shots.between}
-              onChange={(between) => set({ shots: { ...line.shots, between } })}
+              onChange={(between) => onEdit(editShotRule(drawing, { between }))}
             />
-            <p className="note">
-              One past each end too, drawn 1 to 10 spacings out from the seed. A rule's shots stand on the surface: one
-              dragged down places them all by hand.
-            </p>
-          </>
-        ) : (
-          <>
-            {shotZsM.some((depthM) => depthM > 0) && (
-              <p className="note">Placed by hand to stand underground: a rule's shots (every, between) stand on the surface.</p>
-            )}
-            <Places
-              what="Shot"
-              xsM={shotXsM}
-              depthsM={shotZsM}
-              chosen={selection?.kind === "shot" ? selection.index : -1}
-              least={1}
-              refusals={within(refusals, ["line", "shots", "depths_m"])}
-              onSelect={(index) => onSelect({ kind: "shot", index })}
-              onMove={(index, xM, depthM) => onEdit(moveShot(drawing, index, xM, depthM, shotXsM, shotZsM))}
-              onRemove={(index) => onEdit(removeShot(drawing, index, shotXsM, shotZsM))}
-            />
+            <p className="note">A rule's shots stand on the surface: one dragged down places them all by hand.</p>
           </>
         )}
       </Group>
@@ -253,13 +293,12 @@ function Places(props: {
   xsM: number[];
   depthsM: number[];
   chosen: number;
-  least: number;
   refusals: Refusal[];
   onSelect(index: number): void;
   onMove(index: number, xM: number, depthM: number): void;
   onRemove(index: number): void;
 }) {
-  const { what, xsM, depthsM, chosen, least, refusals } = props;
+  const { what, xsM, depthsM, chosen, refusals } = props;
   return (
     <details className="fold positions" open={chosen >= 0}>
       <summary>Where each one stands</summary>
@@ -303,7 +342,6 @@ function Places(props: {
                     type="button"
                     className="ghost icon"
                     aria-label={`Remove ${what.toLowerCase()} ${i + 1}`}
-                    disabled={xsM.length <= least}
                     onClick={() => props.onRemove(i)}
                   >
                     <CrossIcon size={14} />

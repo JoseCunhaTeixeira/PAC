@@ -13,6 +13,15 @@ describe("each quantity's colour map, one in both apps", () => {
   });
 });
 
+describe("terrain, the ground's colour map", () => {
+  it("TERRAIN ends in brown: matplotlib's terrain from its blue to its brown (0 to 0.75), as sigpipe's figures draw", () => {
+    expect(terrain(0)).toEqual([51, 51, 153]);
+    expect(terrain(1)).toEqual([129, 94, 86]);
+    const [red, green, blue] = terrain(1);
+    expect(red > green && green > blue).toBe(true); // brown, not white
+  });
+});
+
 describe("cividis, the colour map of a phase velocity", () => {
   it("runs from its table's first colour to its last", () => {
     expect(cividis(0)).toEqual([0, 34, 78]);

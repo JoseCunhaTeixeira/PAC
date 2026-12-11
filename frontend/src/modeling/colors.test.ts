@@ -21,7 +21,7 @@ describe("the ground's colours", () => {
     expect(shearVelocityColor(500, 100, 500)).toBe(`rgb(${terrain(1).join(" ")})`);
   });
 
-  it("give a region's swatch its cells' colour where the grid holds one Vs", () => {
+  it("give a part's swatch its cells' colour where the grid holds one Vs", () => {
     const [r, g, b] = terrain(0);
     expect(shearVelocityColor(200, 200, 200)).toBe(`rgb(${r} ${g} ${b})`);
   });

@@ -10,6 +10,7 @@ import type {
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
+  SchemaMeshLines as MeshLines,
   SchemaPreview as Preview,
   SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
@@ -43,6 +44,9 @@ export const api = {
   preview: (drawing: string, edited: DrawingAndLine) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
   checks: (drawing: string, edited: DrawingAndLine) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
   domain: (drawing: string, edited: DrawingAndLine) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
+  /** The chosen shot's mesh as SPECFEM2D runs it: its corners, and its edges as lines, each once,
+   * its absorbing layers' apart. */
+  mesh: (drawing: string, edited: DrawingAndLine) => fetchJson<MeshLines>(`${at(drawing)}/mesh`, sent(edited)),
   save: (drawing: string, edited: DrawingAndLine) => fetchJson<void>(`${at(drawing)}/save`, sent(edited)),
   machine: () => fetchJson<Machine>(`${API}/machine`),
   soils: () => fetchJson<SoilChoice[]>(`${API}/modeling/soils`),
@@ -58,9 +62,9 @@ export const api = {
     ),
 };
 
-/** Where a refusal's reason holds: the request's path to it, past "body"; within a region, past
- * its kind and its material's (the material's own, a bound between its fields, at "material");
- * none for a refusal of no field. */
+/** Where a refusal's reason holds: the request's path to it, past "body"; within a layer, past
+ * its material's kind, within a shape past its kind too (a material's own reason, a bound between
+ * its fields, at "material"); none for a refusal of no field. */
 export type Place = (string | number)[];
 
 /** One of the reasons the server refused a drawing for, at its place. */
@@ -69,32 +73,59 @@ export interface Refusal {
   reason: string;
 }
 
-/** What a failure says: a refusal's reasons, each at its place (a region's by its index); any
- * other failure, its message at no place. */
+/** The names a refusal's place reads: a drawing's layers' and shapes', each by its index. */
+export interface Named {
+  layers: readonly { name: string }[];
+  shapes: readonly { name: string }[];
+}
+
+/** `path` within a layer or a shape from `at` on (its fields, past its kind): a material's
+ * reasons past its kind, at the field or, its own, at "material". */
+function withinPart(path: Place, at: number): Place {
+  if (path[at] !== "material") return path.slice(at);
+  return path.length > at + 2 ? path.slice(at + 2) : ["material"];
+}
+
+/** What a failure says: a refusal's reasons, each at its place (a layer's, a shape's, an
+ * interface's by its index); any other failure, its message at no place. */
 export function refusalsOf(error: unknown): Refusal[] {
   if (!(error instanceof Refused)) return [{ place: [], reason: error instanceof Error ? error.message : String(error) }];
   if (typeof error.detail === "string") return [{ place: [], reason: error.detail }];
   return error.detail.map(({ loc, msg }) => {
     const path = loc.slice(1); // past "body"
-    const within = path[4] !== "material" ? path.slice(4) : path.length > 6 ? path.slice(6) : ["material"];
-    const place = path[0] === "drawing" && path[1] === "regions" && typeof path[2] === "number" ? [...path.slice(0, 3), ...within] : path;
+    const [whole, part, index] = path;
+    const held = whole === "drawing" && typeof index === "number";
+    const place =
+      held && part === "layers"
+        ? [...path.slice(0, 3), ...withinPart(path, 3)]
+        : held && part === "shapes"
+          ? [...path.slice(0, 3), ...withinPart(path, 4)]
+          : path;
     return { place, reason: msg.replace(/^Value error, /, "") };
   });
 }
 
-/** A reason in words, after where it is: a region at its name (`regionNames`, by index); the
- * drawing's own, and a reason at no place, bare. */
-export function worded({ place, reason }: Refusal, regionNames: string[] = []): string {
+/** A reason in words, after where it is: a layer or a shape at its name (`named`'s, by index), an
+ * interface by its number; the drawing's own, and a reason at no place, bare. */
+export function worded({ place, reason }: Refusal, named: Named = { layers: [], shapes: [] }): string {
+  const [whole, part, index] = place;
+  const nameOf = (parts: readonly { name: string }[], what: string, i: number) => parts[i]?.name ?? `${what} ${i + 1}`;
   const where =
-    place[0] === "drawing" && place[1] === "regions" && typeof place[2] === "number"
-      ? [regionNames[place[2]] ?? `region ${place[2] + 1}`, ...place.slice(3)]
+    whole === "drawing" && typeof index === "number"
+      ? part === "layers"
+        ? [nameOf(named.layers, "layer", index), ...place.slice(3)]
+        : part === "shapes"
+          ? [nameOf(named.shapes, "shape", index), ...place.slice(3)]
+          : part === "interfaces"
+            ? [`interface ${index + 1}`, ...place.slice(3)]
+            : place
       : place;
   return where.length === 0 || (where.length === 1 && where[0] === "drawing") ? reason : `${where.join(", ")}: ${reason}`;
 }
 
 /** What a failure says, in words (see refusalsOf, worded). */
-export function said(error: unknown, regionNames: string[] = []): string[] {
-  return refusalsOf(error).map((refusal) => worded(refusal, regionNames));
+export function said(error: unknown, named?: Named): string[] {
+  return refusalsOf(error).map((refusal) => worded(refusal, named));
 }
 
 /** The reasons at `place` or within it, their places from it on. */

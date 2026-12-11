@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampedView, exaggerated, TRUE_SCALE_MARGIN_FRACTION } from "./sectionView";
+import { clampedView, exaggerated, takenSpanM, TRUE_SCALE_MARGIN_FRACTION } from "./sectionView";
 
 // A section 100 m along the line and 40 m deep, fitted to a plot 1 000 px across and 400 px down.
 const SPAN_M = [0, 100] as const;
@@ -25,5 +25,16 @@ describe("a section's scale", () => {
     expect(exaggerated({ ...WHOLE, zPxPerM: (10 * (0.1 + 0.2)) / 0.3 })).toBe(false);
     expect(exaggerated({ ...WHOLE, zPxPerM: 10 * (1 + TRUE_SCALE_MARGIN_FRACTION / 2) })).toBe(false);
     expect(exaggerated({ ...WHOLE, zPxPerM: 10 * (1 + 2 * TRUE_SCALE_MARGIN_FRACTION) })).toBe(true);
+  });
+});
+
+describe("the first view", () => {
+  it("takes in every receiver and shot: the model's span, widened past any of them a fiftieth of it", () => {
+    // The model 0 to 100 m: the end shots half a spacing past a line from 0 to 46 m.
+    expect(takenSpanM([0, 100], [-0.5, 0, 46, 46.5])).toEqual([-2.5, 100]);
+    expect(takenSpanM([0, 100], [-30, 150])).toEqual([-32, 152]);
+    // All well inside it, or none placed: the model's span.
+    expect(takenSpanM([0, 100], [10, 50])).toEqual([0, 100]);
+    expect(takenSpanM([0, 100], [])).toEqual([0, 100]);
   });
 });

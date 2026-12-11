@@ -379,8 +379,44 @@ export function FieldError({ children }: { children: ReactNode }) {
   );
 }
 
-/** A text typed freely, taken once the field is left or Enter pressed, its spaces trimmed (left
- * empty, or Escape pressed, the text put back); `error`: why the server refused it, under it. */
+/** A text typed freely, in a table or a line (TextField in a card): taken once the field is left
+ * or Enter pressed, its spaces trimmed (left empty, or Escape pressed, the text put back). */
+export function TextInput({
+  value,
+  onChange,
+  title,
+  ...rest
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** What the text means, on hover and focus. */
+  title: string;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "title" | "onBlur" | "onKeyDown">) {
+  // The text typed and the value it goes with: set aside once the value changes elsewhere.
+  const [draft, setDraft] = useState<{ text: string; value: string } | null>(null);
+  const text = draft !== null && draft.value === value ? draft.text : value;
+  const take = () => {
+    const taken = text.trim();
+    if (taken && taken !== value) onChange(taken);
+    setDraft(null);
+  };
+  return (
+    <input
+      {...rest}
+      value={text}
+      spellCheck={false}
+      data-tip={title}
+      onChange={(event) => setDraft({ text: event.target.value, value })}
+      onBlur={take}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") take();
+        else if (event.key === "Escape") setDraft(null);
+      }}
+    />
+  );
+}
+
+/** A text typed freely in a card (see TextInput); `error`: why the server refused it, under it. */
 export function TextField({
   label,
   value,
@@ -397,33 +433,20 @@ export function TextField({
   placeholder?: string;
   error?: string | null;
 }) {
-  // The text typed and the value it goes with: set aside once the value changes elsewhere.
-  const [draft, setDraft] = useState<{ text: string; value: string } | null>(null);
-  const text = draft !== null && draft.value === value ? draft.text : value;
   const named = useId();
-  const take = () => {
-    const taken = text.trim();
-    if (taken && taken !== value) onChange(taken);
-    setDraft(null);
-  };
   return (
     <label className="field">
       <span className="field-label" id={named} data-tip={title} data-tip-place="above">
         {label}
       </span>
       <span className="field-control">
-        <input
-          value={text}
+        <TextInput
+          value={value}
+          onChange={onChange}
+          title={title}
           placeholder={placeholder}
-          spellCheck={false}
           aria-labelledby={named}
           aria-invalid={error ? true : undefined}
-          onChange={(event) => setDraft({ text: event.target.value, value })}
-          onBlur={take}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") take();
-            else if (event.key === "Escape") setDraft(null);
-          }}
         />
       </span>
       {error && <FieldError>{error}</FieldError>}

@@ -1,10 +1,10 @@
 /* The Modeling app's pages, what PAC's kit does not give, on its theme. The Computing page's
-   (ComputingPage.tsx): the editor's tool rail, section, panel and problems, the regions' legend,
-   the points' tables, the line's file, the checks, the wavelet and the Par_file entries; the made
-   line's records under the run bar. Visualization's (VisualizationPage.tsx): a made line's
-   section in its card, its soils' legend, its meshes, and a shot's waves played beside its record.
-   The section's lines and symbols take PAC's palettes, which it sets (--axis, --section-ink,
-   --section-muted). */
+   (ComputingPage.tsx): the editor's tool rail, section, model row, panel and problems, the layers'
+   and shapes' rows, the points' tables, the line's file, the checks, the wavelet and the Par_file
+   entries; the made line's records under the run bar. Visualization's (VisualizationPage.tsx): a
+   made line's section in its card, its soils' legend, its meshes, and a shot's waves played beside
+   its record. The section's lines and symbols take PAC's palettes, which it sets (--axis,
+   --section-ink, --section-muted). */
 
 .modeling {
   display: grid;
@@ -40,18 +40,21 @@
 
 .modeling-editor {
   display: grid;
-  grid-template-columns: 50px minmax(0, 1fr) 380px;
+  grid-template-columns: 50px minmax(0, 1fr) 400px;
   gap: 14px;
   height: max(520px, calc(100vh - 380px));
 }
 
+/* The tools in a column, scrolled down where the screen is short, never sideways: a thin bar
+   leaves the buttons their width. */
 .modeling .tool-rail {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   padding: 8px 0;
-  overflow-y: auto;
+  overflow: hidden auto;
+  scrollbar-width: thin;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -63,7 +66,7 @@
   display: grid;
   place-items: center;
   width: 38px;
-  height: 36px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -88,7 +91,8 @@
 
 .modeling .tool-rail hr {
   width: 24px;
-  margin: 6px 0;
+  flex-shrink: 0;
+  margin: 4px 0;
   border: 0;
   border-top: 1px solid var(--border);
 }
@@ -113,6 +117,27 @@
 
 .modeling .section-card .card-head {
   margin-bottom: 6px;
+}
+
+/* The head's drawing switches (smooth, snap), apart from undo and redo. */
+.modeling .section-card .card-aside {
+  gap: 4px;
+}
+
+.modeling .section-card .card-aside [role="status"] {
+  margin-right: 8px;
+}
+
+.modeling .section-card .card-aside .head-gap {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+.modeling .section-card .card-aside button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
 }
 
 .modeling .section {
@@ -156,10 +181,12 @@
   stroke-width: 1;
 }
 
+/* The model's frame: a solid line, nothing painted outside it. */
+
 .modeling .section .frame {
   fill: none;
-  stroke: var(--text-faint);
-  stroke-dasharray: 3 4;
+  stroke: var(--section-ink);
+  stroke-width: 1.4;
 }
 
 .modeling .section .plot-frame {
@@ -282,28 +309,14 @@
   fill: var(--accent);
 }
 
-/* The chosen shot's domain, where SPECFEM2D meshes it: its outline dashed in ink, its absorbing
-   bands hatched (C-PML's) or, under Stacey's condition, its absorbing edges marked on the outline,
-   its half-space shaded below its top. It takes no click. */
+/* The chosen shot's domain, where SPECFEM2D meshes it, as lines: its outline dashed in ink, its
+   C-PML's inner edge dotted, or under Stacey's condition its absorbing sides and bottom marked on
+   the outline. Its mesh in thin lines, its C-PML's elements lighter, drawn at a stroke's width
+   whatever the zoom. Neither takes a click. */
 
-.modeling .section .domain {
+.modeling .section .domain,
+.modeling .section .mesh-lines {
   pointer-events: none;
-}
-
-.modeling .section .domain .half-space {
-  fill: var(--section-ink);
-  fill-opacity: 0.14;
-}
-
-.modeling .section .absorbing-ground {
-  fill: var(--surface);
-  fill-opacity: 0.3;
-}
-
-.modeling .section .absorbing-hatch {
-  stroke: var(--section-ink);
-  stroke-opacity: 0.6;
-  stroke-width: 1.4;
 }
 
 .modeling .section .domain .outline {
@@ -321,11 +334,69 @@
   stroke-dasharray: none;
 }
 
+.modeling .section .domain .inner {
+  fill: none;
+  stroke: var(--section-ink);
+  stroke-width: 1.4;
+  stroke-dasharray: 2 4;
+}
+
 .modeling .section .domain .absorbing-edges {
   fill: none;
   stroke: var(--section-ink);
   stroke-width: 6;
   stroke-dasharray: 1.6 3;
+}
+
+.modeling .section .mesh-lines path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 0.6;
+}
+
+.modeling .section .mesh-lines .plain {
+  stroke: var(--section-ink);
+  stroke-opacity: 0.55;
+}
+
+.modeling .section .mesh-lines .absorbing {
+  stroke: var(--section-ink);
+  stroke-opacity: 0.22;
+}
+
+.modeling .section .zoom-box {
+  fill: var(--accent-soft);
+  fill-opacity: 0.35;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+
+/* What the mesh is doing, over the section's top left. */
+
+.modeling .section-overlay {
+  position: absolute;
+  top: 46px;
+  left: 70px;
+  z-index: 1;
+  max-width: calc(100% - 190px);
+  pointer-events: none;
+}
+
+.modeling .mesh-status {
+  display: block;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.modeling .mesh-status.refused {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--text);
 }
 
 /* The receivers and shots, as PAC's gathers mark them: receivers muted, the shot in blue. */
@@ -370,8 +441,13 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   pointer-events: none;
+}
+
+.modeling .section .readout > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .modeling .section .scale {
@@ -497,9 +573,11 @@
   padding-left: 18px;
 }
 
-/* The regions, a stratigraphic column: their colours down the left, the top one first. */
+/* The layers and the shapes, a stratigraphic column, the top one first: each row its colour down
+   its left, its name, what it is and its actions, its values under them; between two layers, their
+   interface's row, thin. */
 
-.modeling .legend ol {
+.modeling .strata ol {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -508,23 +586,25 @@
   overflow: hidden;
 }
 
-.modeling .legend li {
+.modeling .strata li {
   position: relative;
-  display: flex;
-  align-items: stretch;
-  border-top: 1px solid var(--border);
   background: var(--surface);
 }
 
-.modeling .legend li:first-child {
-  border-top: 0;
+.modeling .strata li + li {
+  border-top: 1px solid var(--border);
 }
 
-.modeling .legend li.chosen {
+.modeling .strata li.part {
+  display: flex;
+  align-items: stretch;
+}
+
+.modeling .strata li.chosen {
   background: var(--accent-soft);
 }
 
-.modeling .legend li.chosen::before {
+.modeling .strata li.chosen::before {
   content: "";
   position: absolute;
   left: 0;
@@ -535,68 +615,63 @@
   background: var(--accent);
 }
 
-.modeling .legend .region-row {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto minmax(46px, auto);
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding: 0 4px 0 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--text);
-  font-weight: 500;
-  text-align: left;
-}
-
-.modeling .legend .region-row:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-
-.modeling .legend li.chosen .region-row:hover {
-  background: transparent;
-}
-
-.modeling .legend .swatch {
-  align-self: stretch;
+.modeling .strata .swatch {
+  flex: 0 0 14px;
   border-right: 1px solid var(--border-strong);
 }
 
 /* A soil's swatch: hatched, its Vs varying with depth. */
-.modeling .legend .swatch.soil {
+.modeling .strata .swatch.soil {
   background: repeating-linear-gradient(135deg, var(--border-strong) 0 2px, transparent 2px 6px);
 }
 
-.modeling .legend .name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: 600;
+.modeling .strata .part-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 6px 8px 8px 10px;
 }
 
-.modeling .legend .kind {
-  font-size: var(--fs-caption);
-  color: var(--text-muted);
-}
-
-.modeling .legend .vs {
-  text-align: right;
-  white-space: nowrap;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.modeling .legend .order {
+.modeling .strata .part-head {
   display: flex;
   align-items: center;
-  padding-right: 4px;
+  gap: 8px;
+  min-width: 0;
 }
 
-.modeling .legend .order button {
+/* A part's name, typed in place: a field only when hovered or typed in. */
+.modeling .strata input.part-name {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  margin-left: -6px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.modeling .strata input.part-name:hover,
+.modeling .strata input.part-name:focus {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.modeling .strata .part-kind {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.modeling .row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.modeling .row-actions button {
   display: flex;
   padding: 4px;
   border: 0;
@@ -605,21 +680,181 @@
   color: var(--text-muted);
 }
 
-.modeling .legend .order button:hover:not(:disabled) {
+.modeling .row-actions button:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text);
 }
 
-.modeling .legend .order button:disabled {
+.modeling .row-actions button:disabled {
   background: none;
   opacity: 0.35;
 }
 
-.modeling .legend .empty {
-  padding: 24px 16px;
+.modeling .row-actions .chip {
+  padding: 2px 9px;
+  font-size: var(--fs-caption);
 }
 
-/* A region's points, the line's receivers and shots: rows of numbers. */
+/* A part's values on its row, and the model's: each its short label before its number. */
+
+.modeling .part-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.modeling .value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.modeling .value input[type="number"] {
+  width: 66px;
+  padding: 4px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.modeling .strata .part-head select,
+.modeling .part-values select {
+  padding: 4px 26px 4px 8px;
+  font-size: var(--fs-small);
+}
+
+.modeling .part-values > details {
+  flex-basis: 100%;
+}
+
+.modeling .part-values > details .fields,
+.modeling .part-geometry > .fields,
+.modeling .part-geometry > .part-fields {
+  margin-top: 8px;
+}
+
+.modeling .part-geometry > .part-fields {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+/* A fold within a row (a soil's grains and pores, a shape's geometry): its summary small. */
+.modeling .strata details > summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.modeling .strata details > summary:hover {
+  color: var(--text);
+}
+
+/* An interface's row, between the two layers it parts: a line before its name. */
+
+.modeling .strata li.interface-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 8px;
+  padding: 4px 8px 4px 24px;
+  background: var(--surface-2);
+}
+
+.modeling .strata li.interface-row.chosen {
+  background: var(--accent-soft);
+}
+
+.modeling .strata .interface-row > details > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  font-size: var(--fs-small);
+}
+
+.modeling .strata .interface-row > details > summary::before {
+  content: "";
+  width: 18px;
+  border-top: 2px solid var(--text-faint);
+}
+
+.modeling .strata .interface-row.chosen > details > summary::before {
+  border-color: var(--accent);
+}
+
+.modeling .strata .interface-row .interface-name {
+  color: var(--text);
+}
+
+.modeling .strata .interface-row table.points {
+  margin-top: 4px;
+}
+
+.modeling .part-refusals {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--danger-text);
+}
+
+/* The model, above the panel's tabs: its span and depth on one line, its cells on the next. */
+
+.modeling .model-row {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.modeling .model-row h3 {
+  align-self: start;
+  margin: 6px 0 0;
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.modeling .model-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+/* A group of the model's fields with its unit: wrapped whole. */
+.modeling .model-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.modeling .model-values .value input[type="number"] {
+  width: 58px;
+}
+
+.modeling .model-values .unit {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.modeling .model-row .part-refusals {
+  grid-column: 2;
+}
+
+/* A curve's points, the line's receivers and shots: rows of numbers. */
 
 .modeling table.points {
   width: 100%;

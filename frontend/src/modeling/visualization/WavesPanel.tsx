@@ -261,6 +261,7 @@ function Playing({
             depthM={drawing.depth_m}
             label={`${shot}'s waves`}
             cursor={cursor}
+            underIn="view"
             under={
               <foreignObject
                 x={sx(leftM)}
@@ -271,7 +272,7 @@ function Playing({
                 <canvas ref={canvas} width={columns} height={rows} className="waves-frame" />
               </foreignObject>
             }
-            regions={model.curves_m.map((curveM, i) => ({ curveM, closed: drawing.regions[i].kind !== "layer" }))}
+            pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
             surfaceM={surfaceM}
             waterTableM={model.water_table_curve_m}
             receivers={model.receiver_positions_m.map((xM, i) => ({

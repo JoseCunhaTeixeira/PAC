@@ -23,7 +23,7 @@ type ColorMap = (fraction: number) => [number, number, number];
 export type Shown = "shear_velocity" | "compressional_velocity" | "density" | "soils";
 
 /** What the model's view offers, each with its name: its velocities, its densities where the
- * grid holds them, its soils where a region is one. */
+ * grid holds them, its soils where a layer or a shape is one. */
 export function offered(model: LineModel): { value: Shown; label: string }[] {
   return [
     { value: "shear_velocity" as const, label: "Vs" },

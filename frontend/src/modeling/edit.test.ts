@@ -1,24 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
   addCurvePoint,
-  addPoint,
+  addInterface,
+  addOutlinePoint,
   addReceiver,
-  addRegion,
+  addShape,
   addShot,
   amend,
   begin,
   cpuWarnings,
   draggedDepthM,
   editCurve,
+  editLayer,
+  editShape,
+  editShotRule,
   lineCostWarning,
-  moveBy,
+  moveCurveBy,
   moveCurvePoint,
-  movePoint,
+  moveOutlinePoint,
   moveReceiver,
+  moveShape,
+  moveShapeBy,
   moveShot,
   newCurve,
   newMaterial,
-  newRegion,
+  newShape,
   ON_THE_CPU,
   parText,
   parValue,
@@ -26,51 +32,65 @@ import {
   record,
   redo,
   removeCurvePoint,
-  removePoint,
+  removeInterface,
+  removeOutlinePoint,
   removeReceiver,
+  removeShape,
   removeShot,
-  reorder,
   reshape,
   setCurve,
+  shotsByHand,
+  shotsByRule,
   snapped,
+  splitLayer,
   undo,
+  uniqueName,
   withGeometry,
   withQualityFactor,
 } from "./edit";
 import { POSITION_MARGIN_M } from "../kit/numbers";
-import { baseDepthM, described, drawnCurve, drawnDomain, hasSoil, soilName, standingDepthM } from "./model";
+import {
+  curveDepthM,
+  described,
+  drawnCurve,
+  drawnDomain,
+  hasSoil,
+  layerAt,
+  layerTopsM,
+  receiverDepthsM,
+  receiverPositionsM,
+  shapeAt,
+  soilName,
+  standingDepthM,
+} from "./model";
 import type { Point } from "./model";
 import type {
-  SchemaBody as Body,
-  SchemaDrawingAndLine as DrawingAndLine,
-  SchemaLayer as Layer,
   SchemaCheck as Check,
+  SchemaDrawingAndLine as DrawingAndLine,
   SchemaMachine as Machine,
+  SchemaMaterial as Material,
+  SchemaOutline as Outline,
+  SchemaSectionCurve as SectionCurve,
   SchemaShotDomain as ShotDomain,
   SchemaSpecfem2D as Specfem2D,
 } from "../schema";
 
-const values = {
-  material: {
-    kind: "elastic",
-    shear_velocity_m_per_s: 200,
-    compressional_velocity_m_per_s: 400,
-    density_kg_per_m3: 1_800,
-  },
-} as const;
-const top: Layer = {
-  kind: "layer",
-  name: "top",
+const elastic = (shearVelocityMPerS: number): Material => ({
+  kind: "elastic",
+  shear_velocity_m_per_s: shearVelocityMPerS,
+  compressional_velocity_m_per_s: 2 * shearVelocityMPerS,
+  density_kg_per_m3: 1_800,
+});
+// An interface flat across the section, `depthM` down.
+const flat = (depthM: number): SectionCurve => ({
   points_m: [
-    [0, 2],
-    [10, 2],
+    [-5, depthM],
+    [25, depthM],
   ],
   smooth: false,
-  ...values,
-};
-const ground: Layer = { kind: "layer", name: "ground", points_m: [[0, 20]], smooth: false, ...values };
-const square: Body = {
-  kind: "body",
+});
+const square: Outline = {
+  kind: "outline",
   name: "lens",
   points_m: [
     [2, 1],
@@ -79,24 +99,31 @@ const square: Body = {
     [2, 3],
   ],
   smooth: true,
-  ...values,
+  material: elastic(120),
 };
 
+// A topsoil 2 m thick over a clay down to 8 m, the half-space under them; no shape.
 const drawing: DrawingAndLine = {
   drawing: {
     span_m: [-5, 25],
     depth_m: 20,
     cell_m: [0.5, 0.25],
     background: null,
-    regions: [top, ground],
     surface: null,
+    interfaces: [flat(2), flat(8)],
+    layers: [
+      { name: "topsoil", material: elastic(200) },
+      { name: "clay", material: elastic(350) },
+      { name: "half-space", material: elastic(500) },
+    ],
+    shapes: [],
     water_table: null,
   },
   line: {
     ground: { kind: "drawing", path: "drawing.json" },
     quality_factor: 30,
     receivers: { positions_m: null, count: 4, spacing_m: 2, depths_m: null },
-    shots: { every: null, between: false, positions_m: null, times_s: null, depths_m: null },
+    shots: { every: null, between: false, end_spacing_count: null, positions_m: null, times_s: null, depths_m: null },
     record: { duration_s: 1, sampling_frequency_hz: 1_000, quantity: "displacement" },
     source: { wavelet: { kind: "band", min_frequency_hz: 4, max_frequency_hz: 80 } },
     noise: {
@@ -130,7 +157,13 @@ const drawing: DrawingAndLine = {
   shot: 0,
 };
 
-const regions = (edited: DrawingAndLine) => edited.drawing.regions;
+const layerNames = (edited: DrawingAndLine) => edited.drawing.layers.map((layer) => layer.name);
+const withInterfaces = (interfaces: SectionCurve[]): DrawingAndLine => ({
+  ...drawing,
+  drawing: { ...drawing.drawing, interfaces },
+});
+const outlined = addShape(drawing, square).drawing;
+const FIRST_INTERFACE = { kind: "interface", index: 0 } as const;
 
 describe("placing", () => {
   it("a point placed freely is kept to a hundredth of a cell, a snapped one on the cells' grid", () => {
@@ -140,7 +173,7 @@ describe("placing", () => {
   });
 
   it("shapes drawn, moved and reshaped stay on a hundredth of a cell", () => {
-    const circle = newRegion(
+    const circle = newShape(
       "circle",
       [
         [0.1, 1],
@@ -149,10 +182,10 @@ describe("placing", () => {
       drawing.drawing,
     );
     expect(circle).toMatchObject({ center_m: [0.1, 1], radius_m: 0.5 });
-    const placed = addRegion(drawing, circle).drawing;
-    expect(regions(moveBy(placed, 0, [0.2, 0.1]))[0]).toMatchObject({ center_m: [0.3, 1.1] });
-    expect(regions(reshape(placed, 0, [1.3, 1]))[0]).toMatchObject({ radius_m: 1.2 });
-    const ellipse = newRegion(
+    const placed = addShape(drawing, circle).drawing;
+    expect(moveShapeBy(placed, 0, [0.2, 0.1]).drawing.shapes[0]).toMatchObject({ center_m: [0.3, 1.1] });
+    expect(reshape(placed, 0, [1.3, 1]).drawing.shapes[0]).toMatchObject({ radius_m: 1.2 });
+    const ellipse = newShape(
       "ellipse",
       [
         [0.1, 0.2],
@@ -164,26 +197,140 @@ describe("placing", () => {
   });
 });
 
+describe("interfaces make the layers", () => {
+  it("addInterface splits the layer it crosses: among the others where its middle lies, both halves its values, the lower named uniquely", () => {
+    // Its middle at x 10, 5 m down: in the clay.
+    const sloping = newCurve(
+      [
+        [0, 1],
+        [20, 9],
+      ],
+      drawing.drawing,
+    );
+    const added = addInterface(drawing, sloping);
+    expect(added.index).toBe(1);
+    expect(added.drawing.drawing.interfaces).toEqual([flat(2), sloping, flat(8)]);
+    expect(layerNames(added.drawing)).toEqual(["topsoil", "clay", "clay 2", "half-space"]);
+    expect(added.drawing.drawing.layers[2].material).toBe(drawing.drawing.layers[1].material);
+    // Under the deepest: the half-space split, kept last, the new layer over it.
+    const deep = addInterface(drawing, newCurve([[0, 12]], drawing.drawing));
+    expect(deep.index).toBe(2);
+    expect(layerNames(deep.drawing)).toEqual(["topsoil", "clay", "layer", "half-space"]);
+    expect(deep.drawing.drawing.layers[2].material).toBe(drawing.drawing.layers[2].material);
+    expect(drawing.drawing.interfaces).toHaveLength(2); // the drawing given is not changed
+  });
+
+  it("a new interface as deep as another, to a float's rounding, goes under it; a margin and more shallower, over it", () => {
+    const at = (depthM: number) =>
+      addInterface(
+        { ...drawing, drawing: { ...drawing.drawing, interfaces: [flat(depthM)], layers: drawing.drawing.layers.slice(1) } },
+        flat(2),
+      ).index;
+    expect(at(2)).toBe(1);
+    // The other a float's rounding past 2 (as 0.1 + 0.2 is past 0.3).
+    expect(at(2 * ((0.1 + 0.2) / 0.3))).toBe(1);
+    expect(at(2 + 2 * POSITION_MARGIN_M)).toBe(0);
+  });
+
+  it("removeInterface keeps the upper layer: the one under it merged into it, whose values stay", () => {
+    const removed = removeInterface(drawing, 0);
+    expect(removed.drawing.interfaces).toEqual([flat(8)]);
+    expect(removed.drawing.layers).toEqual([drawing.drawing.layers[0], drawing.drawing.layers[2]]);
+    // The deepest: the layer over it the half-space now.
+    expect(layerNames(removeInterface(drawing, 1))).toEqual(["topsoil", "clay"]);
+  });
+
+  it("the half-space is never removed: whatever is removed, a last layer stays", () => {
+    const bare = removeInterface(removeInterface(drawing, 1), 0);
+    expect(bare.drawing.interfaces).toEqual([]);
+    expect(bare.drawing.layers).toEqual([drawing.drawing.layers[0]]);
+    expect(removeInterface(bare, 0)).toBe(bare);
+    expect(removeInterface(drawing, 2)).toBe(drawing);
+  });
+
+  it("splitLayer cuts where the layer is thickest: a flat interface at its middle depth, both halves its values", () => {
+    // The clay from 2 m down to a base sloping from 6 m (x -5) to 12 m (x 25): thickest at x 25,
+    // 10 m; cut flat at 7 m, on its base where the base lies above that (x -5 to 0).
+    const sloping = withInterfaces([
+      flat(2),
+      {
+        points_m: [
+          [-5, 6],
+          [25, 12],
+        ],
+        smooth: false,
+      },
+    ]);
+    const split = splitLayer(sloping, 1);
+    expect(split.drawing.interfaces[1]).toEqual({
+      points_m: [
+        [-5, 6],
+        [0, 7],
+        [25, 7],
+      ],
+      smooth: false,
+    });
+    expect(split.drawing.interfaces[2]).toBe(sloping.drawing.interfaces[1]);
+    expect(layerNames(split)).toEqual(["topsoil", "clay", "clay 2", "half-space"]);
+    expect(split.drawing.layers[2].material).toBe(drawing.drawing.layers[1].material);
+    // The half-space down to the model's bottom: from 8 to 20 m, cut at 14 m, kept last.
+    const deep = splitLayer(drawing, 2);
+    expect(deep.drawing.interfaces[2]).toEqual(flat(14));
+    expect(layerNames(deep)).toEqual(["topsoil", "clay", "layer", "half-space"]);
+  });
+
+  it("a layer pinched out all along is not split", () => {
+    const pinched = withInterfaces([flat(2), flat(2)]);
+    expect(splitLayer(pinched, 1)).toBe(pinched);
+  });
+
+  it("names stay unique across the layers and the shapes", () => {
+    expect(uniqueName("clay", drawing.drawing)).toBe("clay 2");
+    expect(uniqueName("sand", drawing.drawing)).toBe("sand");
+    expect(layerNames(splitLayer(splitLayer(drawing, 1), 1))).toEqual(["topsoil", "clay", "clay 3", "clay 2", "half-space"]);
+    const circle = newShape(
+      "circle",
+      [
+        [5, 5],
+        [6, 5],
+      ],
+      drawing.drawing,
+    );
+    expect(circle.name).toBe("circle");
+    const circled = addShape(drawing, circle).drawing;
+    expect(newShape("circle", circle.kind === "circle" ? [circle.center_m, [6, 5]] : [], circled.drawing).name).toBe("circle 2");
+    expect(uniqueName("lens", outlined.drawing)).toBe("lens 2");
+  });
+
+  it("a layer's name and values are edited on its row", () => {
+    expect(editLayer(drawing, 1, { name: "silt", material: elastic(300) }).drawing.layers[1]).toEqual({
+      name: "silt",
+      material: elastic(300),
+    });
+  });
+});
+
 describe("points", () => {
-  it("a point added to a layer lands in x order, in place of one at its x", () => {
-    const added = addPoint(drawing, 0, [4, 3]);
-    expect((regions(added)[0] as Layer).points_m).toEqual([
-      [0, 2],
+  const interfacePoints = (edited: DrawingAndLine) => edited.drawing.interfaces[0].points_m;
+  const outlinePoints = (edited: DrawingAndLine) => (edited.drawing.shapes[0] as Outline).points_m;
+
+  it("a point added to an interface lands in x order, in place of one at its x", () => {
+    const added = addCurvePoint(drawing, FIRST_INTERFACE, [4, 3]);
+    expect(interfacePoints(added)).toEqual([
+      [-5, 2],
       [4, 3],
-      [10, 2],
+      [25, 2],
     ]);
-    const replaced = addPoint(added, 0, [4, 5]);
-    expect((regions(replaced)[0] as Layer).points_m).toEqual([
-      [0, 2],
+    expect(interfacePoints(addCurvePoint(added, FIRST_INTERFACE, [4, 5]))).toEqual([
+      [-5, 2],
       [4, 5],
-      [10, 2],
+      [25, 2],
     ]);
-    expect(regions(drawing)[0]).toBe(top); // the drawing given is not changed
+    expect(drawing.drawing.interfaces[0]).toEqual(flat(2)); // the drawing given is not changed
   });
 
   it("a point added to an outline goes in the edge it lengthens least", () => {
-    const outlined = addRegion(drawing, square).drawing;
-    expect((regions(addPoint(outlined, 0, [4, 0.5]))[0] as Body).points_m).toEqual([
+    expect(outlinePoints(addOutlinePoint(outlined, 0, [4, 0.5]))).toEqual([
       [2, 1],
       [4, 0.5],
       [6, 1],
@@ -192,92 +339,103 @@ describe("points", () => {
     ]);
   });
 
-  it("a layer's point moved stays between its neighbours' x, and no higher than the section's top", () => {
-    const three = addPoint(drawing, 0, [4, 3]);
-    const moved = (regions(movePoint(three, 0, 1, [12, -1]))[0] as Layer).points_m;
-    expect(moved[1][0]).toBeLessThan(10);
-    expect(moved[1][0]).toBeGreaterThan(9.9);
-    expect(moved[1][1]).toBe(0);
+  it("an interface's point moved stays between its neighbours' x, and no higher than the section's top", () => {
+    const three = addCurvePoint(drawing, FIRST_INTERFACE, [4, 3]);
+    const moved = interfacePoints(moveCurvePoint(three, FIRST_INTERFACE, 1, [30, -1]))[1];
+    expect(moved[0]).toBeLessThan(25);
+    expect(moved[0]).toBeGreaterThan(24.99);
+    expect(moved[1]).toBe(0);
   });
 
   it("an outline's point moved onto a neighbour, to a float's rounding, stays; a margin and more off it, moves", () => {
-    const outlined = addRegion(drawing, square).drawing;
     // Onto [2, 1], its x a float's rounding past 2 (as 0.1 + 0.2 is past 0.3).
-    expect(movePoint(outlined, 0, 1, [2 * ((0.1 + 0.2) / 0.3), 1])).toBe(outlined);
+    expect(moveOutlinePoint(outlined, 0, 1, [2 * ((0.1 + 0.2) / 0.3), 1])).toBe(outlined);
     const offM = 2 + 2 * POSITION_MARGIN_M;
-    expect((regions(movePoint(outlined, 0, 1, [offM, 1]))[0] as Body).points_m[1]).toEqual([offM, 1]);
+    expect(outlinePoints(moveOutlinePoint(outlined, 0, 1, [offM, 1]))[1]).toEqual([offM, 1]);
   });
 
-  it("a layer keeps one point, an outline three", () => {
-    const one = removePoint(drawing, 1, 0);
-    expect(regions(one)[1]).toBe(ground);
-    const outlined = addRegion(drawing, square).drawing;
-    const three = removePoint(outlined, 0, 0);
-    expect((regions(three)[0] as Body).points_m).toHaveLength(3);
-    expect(regions(removePoint(three, 0, 0))[0]).toBe(regions(three)[0]);
+  it("an interface keeps one point, an outline three", () => {
+    const one = removeCurvePoint(drawing, FIRST_INTERFACE, 0);
+    expect(interfacePoints(one)).toEqual([[25, 2]]);
+    expect(removeCurvePoint(one, FIRST_INTERFACE, 0)).toBe(one);
+    const three = removeOutlinePoint(outlined, 0, 0);
+    expect(outlinePoints(three)).toHaveLength(3);
+    expect(removeOutlinePoint(three, 0, 0)).toBe(three);
+  });
+
+  it("a curve drawn, a point added or dragged, stays in the model: over its span, a cell above its bottom at least", () => {
+    // The model from x -5 to 25, 20 m deep, its cells 0.25 m down: 19.75 m deep at most.
+    expect(
+      newCurve(
+        [
+          [-9, 3],
+          [30, 25],
+        ],
+        drawing.drawing,
+      ).points_m,
+    ).toEqual([
+      [-5, 3],
+      [25, 19.75],
+    ]);
+    expect(interfacePoints(moveCurvePoint(drawing, FIRST_INTERFACE, 1, [40, 30]))[1]).toEqual([25, 19.75]);
+    expect(interfacePoints(addCurvePoint(drawing, FIRST_INTERFACE, [-9, 30]))[0]).toEqual([-5, 19.75]);
+  });
+
+  it("an interface moved moves all its points as far as they stay in the model", () => {
+    expect(interfacePoints(moveCurveBy(drawing, FIRST_INTERFACE, [1, -3]))).toEqual([
+      [-5, 0],
+      [25, 0],
+    ]);
+    expect(interfacePoints(moveCurveBy(drawing, FIRST_INTERFACE, [0, 30]))).toEqual([
+      [-5, 19.75],
+      [25, 19.75],
+    ]);
   });
 });
 
-describe("regions", () => {
-  it("a new layer goes in order of depth, a new body on top", () => {
-    const layer = newRegion("layer", [[5, 8]], drawing.drawing);
-    const placed = addRegion(drawing, layer);
-    expect(placed.index).toBe(1);
-    expect(regions(placed.drawing).map((region) => region.name)).toEqual(["top", "layer", "ground"]);
-    const circle = newRegion(
+describe("shapes", () => {
+  it("a new shape goes on top of the others, over every layer", () => {
+    const circle = newShape(
       "circle",
       [
         [5, 5],
         [6, 5],
       ],
-      drawing.drawing,
+      outlined.drawing,
     );
-    expect(addRegion(placed.drawing, circle).index).toBe(0);
     expect(circle).toMatchObject({ kind: "circle", center_m: [5, 5], radius_m: 1 });
+    const placed = addShape(outlined, circle);
+    expect(placed.index).toBe(0);
+    expect(placed.drawing.drawing.shapes.map((shape) => shape.name)).toEqual(["circle", "lens"]);
+    expect(placed.drawing.drawing.layers).toBe(drawing.drawing.layers);
   });
 
-  it("a new layer as deep as another, to a float's rounding, goes under it; a margin and more shallower, over it", () => {
-    const layer = newRegion("layer", [[5, 2]], drawing.drawing);
-    const at = (depthM: number) => {
-      const given: Layer = { ...top, points_m: [[0, depthM], [10, depthM]] };
-      return addRegion({ ...drawing, drawing: { ...drawing.drawing, regions: [given, ground] } }, layer).index;
-    };
-    expect(at(2)).toBe(1);
-    // The other's base a float's rounding past 2 (as 0.1 + 0.2 is past 0.3).
-    expect(at(2 * ((0.1 + 0.2) / 0.3))).toBe(1);
-    expect(at(2 + 2 * POSITION_MARGIN_M)).toBe(0);
-  });
-
-  it("a new region is elastic, a layer's values or an anomaly's; a soil begins as sand", () => {
-    const layer = newRegion("layer", [[5, 8]], drawing.drawing);
-    const body = newRegion("body", square.points_m, drawing.drawing);
-    expect(layer.material).toEqual({
-      kind: "elastic",
-      shear_velocity_m_per_s: 300,
-      compressional_velocity_m_per_s: 600,
-      density_kg_per_m3: 1_900,
-    });
-    expect(body.material).toEqual({
+  it("a shape begins elastic, an anomaly's values; a layer turned elastic a layer's; a soil begins as sand", () => {
+    expect(newShape("outline", square.points_m, drawing.drawing).material).toEqual({
       kind: "elastic",
       shear_velocity_m_per_s: 120,
       compressional_velocity_m_per_s: 300,
       density_kg_per_m3: 1_700,
     });
-    expect(newMaterial("soil", "layer")).toEqual({
+    expect(newMaterial("elastic", "layer")).toEqual({
+      kind: "elastic",
+      shear_velocity_m_per_s: 300,
+      compressional_velocity_m_per_s: 600,
+      density_kg_per_m3: 1_900,
+    });
+    expect(newMaterial("soil", "shape")).toEqual({
       kind: "soil",
       soil: "sand",
       coordination_number: 9,
       non_slipping_fraction: 0.3,
     });
-    expect(newMaterial("elastic", "circle")).toEqual(body.material);
   });
 
-  it("a region moved moves all its points", () => {
-    const outlined = addRegion(drawing, square).drawing;
-    expect((regions(moveBy(outlined, 0, [1, 0.5]))[0] as Body).points_m[0]).toEqual([3, 1.5]);
-    const circle = addRegion(
+  it("a shape moved moves all its points", () => {
+    expect((moveShapeBy(outlined, 0, [1, 0.5]).drawing.shapes[0] as Outline).points_m[0]).toEqual([3, 1.5]);
+    const circled = addShape(
       drawing,
-      newRegion(
+      newShape(
         "circle",
         [
           [5, 5],
@@ -286,16 +444,118 @@ describe("regions", () => {
         drawing.drawing,
       ),
     ).drawing;
-    expect(regions(moveBy(circle, 0, [-1, 1]))[0]).toMatchObject({ center_m: [4, 6] });
+    expect(moveShapeBy(circled, 0, [-1, 1]).drawing.shapes[0]).toMatchObject({ center_m: [4, 6] });
   });
 
-  it("regions are reordered", () => {
-    expect(regions(reorder(drawing, 1, 0)).map((region) => region.name)).toEqual(["ground", "top"]);
+  it("shapes are reordered among themselves, edited and removed", () => {
+    const two = addShape(
+      outlined,
+      newShape(
+        "rectangle",
+        [
+          [0, 0],
+          [2, 1],
+        ],
+        outlined.drawing,
+      ),
+    ).drawing;
+    expect(moveShape(two, 1, 0).drawing.shapes.map((shape) => shape.name)).toEqual(["lens", "rectangle"]);
+    expect(moveShape(two, 1, 5).drawing.shapes.map((shape) => shape.name)).toEqual(["rectangle", "lens"]);
+    expect(removeShape(two, 0).drawing.shapes).toEqual([square]);
+    expect(editShape(two, 1, { name: "lens 1" }).drawing.shapes[1].name).toBe("lens 1");
+  });
+});
+
+describe("where a point lies", () => {
+  const interfacesM = [
+    [
+      [-5, 2],
+      [25, 2],
+    ],
+    [
+      [-5, 8],
+      [25, 8],
+    ],
+  ];
+
+  it("in the layer under as many interfaces as lie at or above it, as sigpipe reads the drawing", () => {
+    expect([1, 2, 5, 9].map((depthM) => layerAt(interfacesM, null, [0, depthM]))).toEqual([0, 1, 1, 2]);
+  });
+
+  it("an interface drawn above the surface or the one over it lies on it: the layer between pinched out", () => {
+    // The surface 3 m down: the topsoil gone under it, nothing above it.
+    const surfaceM = [
+      [-5, 3],
+      [25, 3],
+    ];
+    expect(layerAt(interfacesM, surfaceM, [0, 1])).toBe(-1);
+    expect(layerAt(interfacesM, surfaceM, [0, 3.5])).toBe(1);
+    // The second drawn at 1 m, over the first: the clay pinched out.
+    expect(layerAt([interfacesM[0], [[0, 1]]], null, [0, 5])).toBe(2);
+  });
+
+  it("each layer's top, as it is painted: the surface, then each interface no higher than the one over it", () => {
+    // The second interface drawn from 5 m down at x = 0 to 15 m at x = 100, the first flat at 10 m:
+    // it lies on the first until they cross at x = 50.
+    const tops = layerTopsM(
+      [
+        [
+          [0, 10],
+          [100, 10],
+        ],
+        [
+          [0, 5],
+          [100, 15],
+        ],
+      ],
+      null,
+      [0, 100],
+    );
+    expect(tops).toEqual([
+      [
+        [0, 0],
+        [100, 0],
+      ],
+      [
+        [0, 10],
+        [100, 10],
+      ],
+      [
+        [0, 10],
+        [50, 10],
+        [100, 15],
+      ],
+    ]);
+    // A point's layer: the last whose top lies at or above it, as layerAt reads it.
+    for (const pointM of [[25, 7], [25, 12], [75, 11], [75, 14]] as Point[]) {
+      const layer = tops.findLastIndex((topM) => curveDepthM(topM, pointM[0]) <= pointM[1]);
+      expect(layer).toBe(layerAt([tops[1], [[0, 5], [100, 15]]], null, pointM));
+    }
+  });
+
+  it("in the first shape holding it, the top one first", () => {
+    const shapesM = [
+      [
+        [0, 0],
+        [4, 0],
+        [4, 4],
+        [0, 4],
+      ],
+      [
+        [2, 2],
+        [8, 2],
+        [8, 8],
+        [2, 8],
+      ],
+    ];
+    expect([[1, 1], [3, 3], [6, 6], [9, 9]].map((pointM) => shapeAt(shapesM, pointM as Point))).toEqual([0, 0, 1, -1]);
   });
 });
 
 describe("the surface and the water table", () => {
   const water = (edited: DrawingAndLine) => edited.drawing.water_table?.points_m;
+  const WATER_TABLE = { kind: "water_table" } as const;
+  const SURFACE = { kind: "surface" } as const;
 
   it("a curve drawn keeps its points in order of x, one to an x, none above the section's top", () => {
     const curve = newCurve(
@@ -348,28 +608,29 @@ describe("the surface and the water table", () => {
         drawing.drawing,
       ),
     );
-    const added = addCurvePoint(base, "water_table", [4, 5]);
+    const added = addCurvePoint(base, WATER_TABLE, [4, 5]);
     expect(water(added)).toEqual([
       [0, 4],
       [4, 5],
       [10, 6],
     ]);
-    expect(water(addCurvePoint(added, "water_table", [4, 7]))?.[1]).toEqual([4, 7]); // in place of one at its x
-    const moved = water(moveCurvePoint(added, "water_table", 1, [12, -3]))![1];
+    expect(water(addCurvePoint(added, WATER_TABLE, [4, 7]))?.[1]).toEqual([4, 7]); // in place of one at its x
+    const moved = water(moveCurvePoint(added, WATER_TABLE, 1, [12, -3]))![1];
     expect(moved[0]).toBeLessThan(10);
     expect(moved[0]).toBeGreaterThan(9.99);
     expect(moved[1]).toBe(0);
-    const one = removeCurvePoint(removeCurvePoint(added, "water_table", 0), "water_table", 0);
+    const one = removeCurvePoint(removeCurvePoint(added, WATER_TABLE, 0), WATER_TABLE, 0);
     expect(water(one)).toEqual([[10, 6]]);
-    expect(removeCurvePoint(one, "water_table", 0)).toBe(one);
-    expect(addCurvePoint(drawing, "water_table", [1, 1])).toBe(drawing); // none drawn: nothing to add to
+    expect(removeCurvePoint(one, WATER_TABLE, 0)).toBe(one);
+    expect(addCurvePoint(drawing, WATER_TABLE, [1, 1])).toBe(drawing); // none drawn: nothing to add to
     expect(drawing.drawing.water_table).toBeNull();
   });
 
   it("a curve's smoothness is edited, its points kept", () => {
     const base = setCurve(drawing, "surface", newCurve([[3, 5]], drawing.drawing));
-    expect(editCurve(base, "surface", { smooth: true }).drawing.surface).toEqual({ points_m: [[3, 5]], smooth: true });
-    expect(editCurve(drawing, "surface", { smooth: true })).toBe(drawing);
+    expect(editCurve(base, SURFACE, { smooth: true }).drawing.surface).toEqual({ points_m: [[3, 5]], smooth: true });
+    expect(editCurve(drawing, SURFACE, { smooth: true })).toBe(drawing);
+    expect(editCurve(drawing, FIRST_INTERFACE, { smooth: true }).drawing.interfaces[0]).toEqual({ ...flat(2), smooth: true });
   });
 
   it("is drawn as the server sampled it, as the drawing has it until it answers, and not at all where none is", () => {
@@ -390,7 +651,7 @@ describe("the surface and the water table", () => {
       [15, 8],
       [25, 8],
     ];
-    expect([-9, 0, 10, 20, 30].map((xM) => baseDepthM(sampledM, xM))).toEqual([4, 4, 6, 8, 8]);
+    expect([-9, 0, 10, 20, 30].map((xM) => curveDepthM(sampledM, xM))).toEqual([4, 4, 6, 8, 8]);
   });
 
   it("stands a receiver or a shot its depth below it: the surface's elevation minus its depth", () => {
@@ -406,15 +667,26 @@ describe("the surface and the water table", () => {
     expect(standingDepthM(null, 10, 1.5)).toBe(1.5); // none drawn: the section's top
   });
 
-  it("is read by the soils only: the water table is offered where a region is a soil", () => {
+  it("is read by the soils only: the water table is offered where a layer or a shape is a soil", () => {
     expect(hasSoil(drawing.drawing)).toBe(false);
-    const soil: Layer = { ...ground, material: newMaterial("soil", "layer") };
-    expect(hasSoil({ ...drawing.drawing, regions: [top, soil] })).toBe(true);
-    expect(hasSoil({ ...drawing.drawing, regions: [] })).toBe(false);
+    const soil = newMaterial("soil", "layer");
+    expect(hasSoil(editLayer(drawing, 2, { material: soil }).drawing)).toBe(true);
+    expect(hasSoil(editShape(outlined, 0, { material: soil }).drawing)).toBe(true);
   });
 });
 
 describe("receivers and shots", () => {
+  const none: DrawingAndLine = { ...drawing, line: { ...drawing.line, receivers: null } };
+
+  it("a line begins without receivers: a row placed, or one clicked after another", () => {
+    expect(receiverPositionsM(null)).toEqual([]);
+    expect(receiverDepthsM(null)).toEqual([]);
+    const first = addReceiver(none, 3);
+    expect(first.line.receivers).toEqual({ positions_m: [3], count: 1, spacing_m: null, depths_m: null });
+    expect(addReceiver(first, 1).line.receivers).toEqual({ positions_m: [1, 3], count: 2, spacing_m: 2, depths_m: null });
+    expect(placeRow(none, 0, 2, 3).line.receivers).toEqual({ positions_m: null, count: 3, spacing_m: 2, depths_m: null });
+  });
+
   it("receivers placed in a row from 0 at a spacing are the line's own row, on the surface", () => {
     const row = placeRow(drawing, 0, 1.5, 6);
     expect(row.line.receivers).toEqual({ positions_m: null, count: 6, spacing_m: 1.5, depths_m: null });
@@ -426,9 +698,14 @@ describe("receivers and shots", () => {
     const added = addReceiver(drawing, 5);
     expect(added.line.receivers).toEqual({ positions_m: [0, 2, 4, 5, 6], count: 5, spacing_m: 1.5, depths_m: null });
     const moved = moveReceiver(added, 3, 9, 0);
-    expect(moved.line.receivers.positions_m?.[3]).toBeLessThan(6);
-    expect(moved.line.receivers.positions_m?.[3]).toBeGreaterThan(5.99);
-    expect(removeReceiver(removeReceiver(placeRow(drawing, 0, 1, 2), 0), 0).line.receivers.count).toBe(2);
+    expect(moved.line.receivers?.positions_m?.[3]).toBeLessThan(6);
+    expect(moved.line.receivers?.positions_m?.[3]).toBeGreaterThan(5.99);
+  });
+
+  it("a receiver removed leaves the others, the last one none: the line without receivers", () => {
+    const two = placeRow(drawing, 0, 1, 2);
+    expect(removeReceiver(two, 0).line.receivers).toEqual({ positions_m: [1], count: 1, spacing_m: null, depths_m: null });
+    expect(removeReceiver(removeReceiver(two, 0), 0).line.receivers).toBeNull();
   });
 
   it("a receiver moved down takes its depth, the row kept where it stays; the others keep theirs", () => {
@@ -441,32 +718,84 @@ describe("receivers and shots", () => {
       spacing_m: 2,
       depths_m: [0, 1.5, 3, 0],
     });
-    expect(addReceiver(moved, 1).line.receivers.depths_m).toEqual([0, 0, 1.5, 3, 0]);
-    expect(removeReceiver(moved, 1).line.receivers.depths_m).toEqual([0, 3, 0]);
+    expect(addReceiver(moved, 1).line.receivers?.depths_m).toEqual([0, 0, 1.5, 3, 0]);
+    expect(removeReceiver(moved, 1).line.receivers?.depths_m).toEqual([0, 3, 0]);
     // All on the surface again: none given.
-    expect(moveReceiver(moveReceiver(moved, 1, 2, 0), 2, 5, 0).line.receivers.depths_m).toBeNull();
+    expect(moveReceiver(moveReceiver(moved, 1, 2, 0), 2, 5, 0).line.receivers?.depths_m).toBeNull();
   });
 
-  it("a shot placed joins those the line has, in order, on the surface", () => {
+  it("a shot placed joins those the line has, in order, on the surface: the shots given, no rule", () => {
     const placed = addShot(drawing, 3, [-2, 8], [0, 0]);
     expect(placed.line.shots).toEqual({
       every: null,
       between: false,
+      end_spacing_count: null,
       positions_m: [-2, 3, 8],
       times_s: null,
       depths_m: null,
     });
     expect(addShot(placed, 5, [-2, 3, 8], [0, 1, 0]).line.shots.depths_m).toEqual([0, 1, 0, 0]);
     expect(removeShot(placed, 0, [-2, 3, 8], [2, 1, 0]).line.shots.depths_m).toEqual([1, 0]);
+    // The shot chosen stays the same shot; the first placed is chosen.
+    expect(addShot({ ...placed, shot: 1 }, -5, [-2, 3, 8], [0, 0, 0]).shot).toBe(2);
+    expect(addShot({ ...placed, shot: 1 }, 9, [-2, 3, 8], [0, 0, 0]).shot).toBe(1);
+    expect(addShot(drawing, 4, [], []).shot).toBe(0);
+  });
+
+  it("shots by hand begin with none, and the last one is removed too", () => {
+    const byHand = shotsByHand(
+      { ...drawing, line: { ...drawing.line, shots: { ...drawing.line.shots, end_spacing_count: 3 } } },
+      [],
+      [],
+    );
+    expect(byHand.line.shots).toEqual({
+      every: null,
+      between: false,
+      end_spacing_count: null,
+      positions_m: [],
+      times_s: null,
+      depths_m: null,
+    });
+    expect(removeShot(addShot(byHand, 4, [], []), 0, [4], [0]).line.shots.positions_m).toEqual([]);
+  });
+
+  it("shots switched to the rule start as every empty, at receivers, end spacings 1, the first shot chosen", () => {
+    const placed = { ...addShot(drawing, 3, [-2, 8], [0, 0]), shot: 2 };
+    const ruled = shotsByRule(placed);
+    expect(ruled.line.shots).toEqual({
+      every: null,
+      between: false,
+      end_spacing_count: 1,
+      positions_m: null,
+      times_s: null,
+      depths_m: null,
+    });
+    expect(ruled.shot).toBe(0);
+    // The rule changed: its shots others, the first chosen.
+    const every = editShotRule({ ...ruled, shot: 3 }, { every: 2 });
+    expect(every.line.shots).toMatchObject({ every: 2, end_spacing_count: 1 });
+    expect(every.shot).toBe(0);
+  });
+
+  it("a shot removed leaves the shot chosen as it was, or the one in its place", () => {
+    const three = { ...addShot(drawing, 3, [1, 2], [0, 0]), shot: 2 };
+    const at = [1, 2, 3];
+    expect(removeShot(three, 0, at, [0, 0, 0]).shot).toBe(1); // the same shot, one place up
+    expect(removeShot(three, 2, at, [0, 0, 0]).shot).toBe(1); // the chosen gone: the one before it, the last
+    expect(removeShot({ ...three, shot: 0 }, 0, at, [0, 0, 0]).shot).toBe(0); // the next in its place
   });
 
   it("a rule's shot moved down turns the rule's shots into their places, each at its depth", () => {
-    const rule: DrawingAndLine = { ...drawing, line: { ...drawing.line, shots: { ...drawing.line.shots, every: 2 } } };
+    const rule: DrawingAndLine = {
+      ...drawing,
+      line: { ...drawing.line, shots: { ...drawing.line.shots, every: 2, end_spacing_count: 1 } },
+    };
     // As the server places them: an end shot each side and one at each second receiver.
     const buried = moveShot(rule, 1, 2, 2.5, [-3, 2, 9], [0, 0, 0]);
     expect(buried.line.shots).toEqual({
       every: null,
       between: false,
+      end_spacing_count: null,
       positions_m: [-3, 2, 9],
       times_s: null,
       depths_m: [0, 2.5, 0],
@@ -490,9 +819,9 @@ describe("receivers and shots", () => {
   });
 });
 
-describe("the chosen shot's domain", () => {
-  // Its outline 50 m across and 40 m down, its absorbing layers 5 m thick, its half-space from
-  // 10 to 12 m down; under a surface 2 m down at x -5, 4 m at 25 (flat past its ends).
+describe("the chosen shot's domain, drawn as lines", () => {
+  // Its outline 50 m across and 40 m down, its absorbing layers 5 m thick; under a surface 2 m
+  // down at x -5, 4 m at 25 (flat past its ends).
   const domain: ShotDomain = {
     left_m: -20,
     right_m: 30,
@@ -510,10 +839,10 @@ describe("the chosen shot's domain", () => {
     [-5, 2],
     [25, 4],
   ];
-  const stacey: ShotDomain = { ...domain, absorbing_left_m: -20, absorbing_right_m: 30, absorbing_bottom_m: -40 };
+  const plain: ShotDomain = { ...domain, absorbing_left_m: -20, absorbing_right_m: 30, absorbing_bottom_m: -40 };
 
   it("is outlined from its left to its right, the surface its top, down to its bottom", () => {
-    expect(drawnDomain(domain, surfaceM).outlineM).toEqual([
+    expect(drawnDomain(domain, surfaceM, "c-pml").outlineM).toEqual([
       [-20, 2],
       [-5, 2],
       [25, 4],
@@ -521,7 +850,7 @@ describe("the chosen shot's domain", () => {
       [30, 40],
       [-20, 40],
     ]);
-    expect(drawnDomain(domain, null).outlineM).toEqual([
+    expect(drawnDomain(domain, null, "c-pml").outlineM).toEqual([
       [-20, 0],
       [30, 0],
       [30, 40],
@@ -529,64 +858,56 @@ describe("the chosen shot's domain", () => {
     ]);
   });
 
-  it("under C-PML, its absorbing bands between the outline and their inner edges, up to the surface", () => {
-    const drawn = drawnDomain(domain, surfaceM);
-    expect(drawn.bandsM).toEqual([
+  it("under C-PML, its layers' inner edge from the surface down and across", () => {
+    const drawn = drawnDomain(domain, surfaceM, "c-pml");
+    expect(drawn.innerM).toEqual([
       [-15, 2],
-      [-20, 2],
-      [-20, 40],
-      [30, 40],
-      [30, 4],
-      [25, 4],
-      [25, 35],
       [-15, 35],
+      [25, 35],
+      [25, 4],
     ]);
-    expect(drawn.edgesM).toBeNull();
+    expect(drawn.absorbingM).toBeNull();
   });
 
-  it("under Stacey's condition no band: the outline's sides and bottom absorb", () => {
-    const drawn = drawnDomain(stacey, surfaceM);
-    expect(drawn.bandsM).toBeNull();
-    expect(drawn.edgesM).toEqual([
+  it("under Stacey's condition, its sides and bottom absorb", () => {
+    const drawn = drawnDomain(plain, surfaceM, "stacey");
+    expect(drawn.absorbingM).toEqual([
       [-20, 2],
       [-20, 40],
       [30, 40],
       [30, 4],
     ]);
+    expect(drawn.innerM).toBeNull();
   });
 
-  it("shades its half-space below its top, its elevations as depths", () => {
-    expect(drawnDomain(domain, surfaceM).halfSpaceM).toEqual([
-      [-20, 10],
-      [5, 12],
-      [30, 10],
-      [30, 40],
-      [-20, 40],
-    ]);
+  it("with free edges, its outline alone", () => {
+    const drawn = drawnDomain(plain, surfaceM, "none");
+    expect(drawn.innerM).toBeNull();
+    expect(drawn.absorbingM).toBeNull();
   });
 });
 
 describe("history", () => {
   it("undo and redo", () => {
     const first = begin(drawing);
-    const added = record(first, addPoint(drawing, 0, [4, 3]));
+    const added = record(first, addCurvePoint(drawing, FIRST_INTERFACE, [4, 3]));
     const dragged = amend(
-      record(added, movePoint(added.present, 0, 1, [4, 4])),
-      movePoint(added.present, 0, 1, [4, 5]),
+      record(added, moveCurvePoint(added.present, FIRST_INTERFACE, 1, [4, 4])),
+      moveCurvePoint(added.present, FIRST_INTERFACE, 1, [4, 5]),
     );
     expect(dragged.past).toHaveLength(2); // the drag is one step
     const undone = undo(dragged);
     expect(undone.present).toBe(added.present);
     expect(undo(undone).present).toBe(drawing);
     expect(redo(undo(undone)).present).toBe(added.present);
-    expect(record(undo(undone), addPoint(drawing, 0, [5, 3])).future).toEqual([]); // an edit drops what was undone
+    expect(record(undo(undone), addCurvePoint(drawing, FIRST_INTERFACE, [5, 3])).future).toEqual([]); // an edit drops what was undone
     expect(record(undone, undone.present)).toBe(undone); // the same drawing is no step
     expect(undo(first)).toBe(first);
   });
 });
 
 describe("the source and SPECFEM2D's settings", () => {
-  it("gives an axisymmetric run a vertical force, C-PML and a free-form mesh, and leaves plane strain's as they are", () => {
+  it("gives an axisymmetric run a vertical force, no Stacey edge and a free-form mesh, and leaves plane strain's as they are", () => {
     const settings: Specfem2D = {
       ...drawing.line.specfem2d,
       geometry: "plane_strain",
@@ -600,6 +921,8 @@ describe("the source and SPECFEM2D's settings", () => {
       absorbing_boundary: "c-pml",
       meshing: "free",
     });
+    // Free edges: an axisymmetric run's too.
+    expect(withGeometry({ ...settings, absorbing_boundary: "none" }, "axisymmetric").absorbing_boundary).toBe("none");
     expect(withGeometry(settings, "plane_strain")).toEqual(settings);
   });
 
@@ -633,27 +956,29 @@ describe("the source and SPECFEM2D's settings", () => {
       geometry,
       absorbing_boundary,
     });
-    // C-PML in plane strain: the boundaries' choice only.
+    // C-PML in plane strain: the edges' choice only.
     expect(cpuWarnings(settings("plane_strain", "c-pml"), machine(true))).toEqual({ absorbing_boundary: ON_THE_CPU });
-    // Axisymmetric (its boundaries C-PML): both choices.
+    // Axisymmetric with C-PML: both choices; with free edges, the geometry's alone.
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(true))).toEqual({
       geometry: ON_THE_CPU,
       absorbing_boundary: ON_THE_CPU,
     });
-    // Stacey's condition in plane strain: the GPU's, nothing to warn of.
+    expect(cpuWarnings(settings("axisymmetric", "none"), machine(true))).toEqual({ geometry: ON_THE_CPU });
+    // Stacey's edges or free ones in plane strain: the GPU's, nothing to warn of.
     expect(cpuWarnings(settings("plane_strain", "stacey"), machine(true))).toEqual({});
+    expect(cpuWarnings(settings("plane_strain", "none"), machine(true))).toEqual({});
     // Without CUDA (a CPU build, none found, the machine not yet known): the CPU is all there is.
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(false))).toEqual({});
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(null))).toEqual({});
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), null)).toEqual({});
     expect(ON_THE_CPU).toBe(
-      "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs with Stacey's boundaries.",
+      "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs without C-PML (Stacey's edges or free ones).",
     );
   });
 
   it("warns of a line long to run where its cost's check fails, whichever its meshing", () => {
     const found = "about 5.8 h on one core, 1 run as long as this shot's, free-form; in rows about 1.9 h";
-    const grid: Check = { name: "grid", found: "every cell holds a region or the background", holds: true };
+    const grid: Check = { name: "grid", found: "every cell under the surface holds ground", holds: true };
     const cost = (holds: boolean): Check => ({ name: "line cost", found, holds });
     expect(lineCostWarning([grid, cost(false)])).toBe(`Long to run\n${found}`);
     expect(lineCostWarning([grid, cost(true)])).toBeUndefined();
@@ -686,17 +1011,7 @@ describe("a material's label", () => {
   const SAND = { type: "sand", name: "sand", properties: SOIL_PROPERTIES } as const;
 
   it("reads its velocity, or its soil by sigpipe's name, and its contacts", () => {
-    expect(
-      described(
-        {
-          kind: "elastic",
-          shear_velocity_m_per_s: 300,
-          compressional_velocity_m_per_s: 600,
-          density_kg_per_m3: 1_900,
-        },
-        null,
-      ),
-    ).toBe("Vs 300 m/s");
+    expect(described(elastic(300), null)).toBe("Vs 300 m/s");
     const sand = { kind: "soil", soil: "sand", coordination_number: 8, non_slipping_fraction: 0.2 } as const;
     expect(described(sand, soilName(sand, [SAND]))).toBe("sand, N 8");
   });
