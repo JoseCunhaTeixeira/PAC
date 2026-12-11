@@ -216,7 +216,7 @@ PAC looks for your recordings in `data/records/` and writes its results to `data
 
 The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualization pages list the runs, the most recent first, and open on it. Results computed by earlier versions of PAC (straight in `processing/<profile>/`, or a run whose `run.json` this PAC does not read) are listed to be converted: nothing reads them until they are.
 
-The **Visualization** page shows one run: its settings, each with who set it (you, or the preset's default); the line with its windows coloured by their measures against their limits at each stage; and for the window you select its image, picks, velocity model and soils, with their measures and limits. On the **Dispersion Picking** page, each curve says whether it was picked automatically or by hand. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder.
+The **Visualization** page shows one run: its settings, each with who set it (you, or the preset's default); the line with its windows coloured by their measures against their limits at each stage; and for the window you select its image, picks, velocity model and soils, with their measures and limits. On the **Dispersion Picking** page, each curve says whether it was picked automatically or by hand. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder. The bin beside the run on the Visualization page erases it, once you confirm: its folder leaves `data/processing` for good, with its windows and all they hold (picks, inversions, figures); a run is not erased while it is computed, inverted or measured, nor while another program writes it, and one from an earlier PAC is converted first.
 
 To process your own data, simply drop a profile folder like the above into `data/records/` — no restart needed.
 
@@ -284,7 +284,7 @@ A new drawing begins blank, one layer down to the section's bottom (Vs 400 m/s, 
 - **The source**, the line's wavelet, plotted with its band: a band, a Ricker, an Ormsby, a Klauder, a sinusoid, or a file of your own (two columns, time in s and amplitude, a sample a line, its time zero at t = 0), kept in the drawing's folder once sigpipe reads it.
 - **The checks**: every cell holds a region or the background; the chosen shot's mesh, as its SPECFEM2D runs mesh it, holds 5 points per wavelength at least at the wavelet's top frequency, no folded or degenerate element and absorbing layers 4 elements thick at least, and its run's cost is said. The section draws where the chosen shot's runs are meshed: their outline, their absorbing layers and their half-space.
 
-A refusal says why, in red. **Save** writes the drawing, its line's file and the chosen shot's mesh into its folder, each file whole in place of its own, and writes nothing while a cell holds no region.
+A refusal says why, in red. **Save** writes the drawing, its line's file and the chosen shot's mesh into its folder, each file whole in place of its own, and writes nothing while a cell holds no region. The bin beside the drawing erases it, once you confirm: its folder leaves `data/modeling` for good, with its line's records and its shots' waves; its runs stay in `data/processing`, each erased on the Visualization page. A drawing is not erased while its line is made, its records processed or a shot's waves watched.
 
 ### Making the line
 

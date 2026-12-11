@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 
 // Where a fraction (fx across, fz down) of the fitted section lies on the page: the plot's
@@ -589,6 +589,27 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await asked.getByRole("button", { name: "Leave without saving" }).click();
   await expect(drawing).toHaveValue("");
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
+});
+
+test("a drawing erased: asked on the page, kept or erased, its folder gone and none open", async ({ page }) => {
+  await beginDrawing(page, "erased");
+  const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
+  const erase = page.getByRole("button", { name: "Erase erased", exact: true });
+  const asked = page.locator(".callout", { hasText: "Erase erased?" });
+  // Kept: the drawing stays open.
+  await erase.click();
+  await expect(asked).toContainText("leave data/modeling for good");
+  await asked.getByRole("button", { name: "Keep it" }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(drawing).toHaveValue("erased");
+  // Erased: none open, the drawings listed without it, its folder gone.
+  await erase.click();
+  await asked.getByRole("button", { name: "Erase the drawing" }).click();
+  await expect(drawing).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
+  await expect(drawing.locator("option").filter({ hasText: /^erased$/ })).toHaveCount(0);
+  await expect(erase).toHaveCount(0);
+  expect(existsSync(new URL("../.e2e/data/modeling/erased", import.meta.url))).toBe(false);
 });
 
 test("a surface drawn empties the cells above it and lifts the receivers and the shots onto it", async ({ page }) => {

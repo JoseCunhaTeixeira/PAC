@@ -1,5 +1,5 @@
 // The Modeling app's Computing page: a synthetic line drawn, then made. The modeling folder's
-// drawings, one open (or a new one begun): its tools, its section, its panels (the ground, the
+// drawings, one open (or a new one begun, or one erased once asked on the page): its tools, its section, its panels (the ground, the
 // line, SPECFEM2D and the checks), the run bar making its line (a PAC job) and the made line's
 // records, a synthetic profile's. The browser holds the drawing and its history, its edit kept for the tab as PAC's
 // pages keep their settings; the server samples its curves and paints its grid after each edit,
@@ -29,6 +29,7 @@ import {
   StraightIcon,
   StrataIcon,
   SurfaceIcon,
+  TrashIcon,
   UndoIcon,
   WaterTableIcon,
 } from "../kit/icons";
@@ -151,10 +152,27 @@ export default function ComputingPage() {
   }, [name, opened?.name, setName]);
 
   const dirty = open !== null && open.history.present !== open.saved;
+  // The drawing open asked to be erased: asked on the page first. Once erased, its edit kept for
+  // the tab goes with it (a drawing begun later under its name starts afresh), none open after.
+  const [erasing, setErasing] = useState(false);
+  const erase = (drawing: string) => {
+    setErasing(false);
+    api.erase(drawing).then(
+      () => {
+        if (readStored<{ name: string }>(EDIT_KEY)?.name === drawing) writeStored(EDIT_KEY, null);
+        setError(null);
+        setListed((now) => now && { ...now, drawings: now.drawings.filter((one) => one !== drawing) });
+        setOpened(null);
+        setName("");
+      },
+      (failure) => setError({ title: `${drawing} was not erased`, reason: said(failure)[0] }),
+    );
+  };
   // The drawing asked for while the one open has changes not saved: asked on the page first.
   const [leaving, setLeaving] = useState<string | null>(null);
   const go = (next: string) => {
     setLeaving(null);
+    setErasing(false);
     setError(null);
     setName(next);
   };
@@ -181,21 +199,38 @@ export default function ComputingPage() {
       subtitle="Draw a ground, place its receivers and shots, and make its line with SPECFEM2D"
       art="modeling"
       actions={
-        <SelectField
-          label="Drawing"
-          title="The drawing shown and edited, kept in data/modeling"
-          value={name}
-          onChange={choose}
-          icon={<FolderIcon size={15} />}
-          disabled={running}
-        >
-          <option value="">New drawing…</option>
-          {listed?.drawings.map((drawing) => (
-            <option key={drawing} value={drawing}>
-              {drawing}
-            </option>
-          ))}
-        </SelectField>
+        <>
+          <SelectField
+            label="Drawing"
+            title="The drawing shown and edited, kept in data/modeling"
+            value={name}
+            onChange={choose}
+            icon={<FolderIcon size={15} />}
+            disabled={running}
+          >
+            <option value="">New drawing…</option>
+            {listed?.drawings.map((drawing) => (
+              <option key={drawing} value={drawing}>
+                {drawing}
+              </option>
+            ))}
+          </SelectField>
+          {name && (
+            <button
+              type="button"
+              className="icon danger toolbar-icon"
+              aria-label={`Erase ${name}`}
+              data-tip={`Erase ${name}\nIts line's records and its shots' waves go with it; its runs stay in Processing`}
+              disabled={running}
+              onClick={() => {
+                setLeaving(null);
+                setErasing(true);
+              }}
+            >
+              <TrashIcon size={16} />
+            </button>
+          )}
+        </>
       }
     >
       <div className="modeling">
@@ -215,6 +250,25 @@ export default function ComputingPage() {
             }
           >
             Leaving drops them; Save keeps them.
+          </Callout>
+        )}
+        {erasing && name && (
+          <Callout
+            tone="warn"
+            title={`Erase ${name}?`}
+            action={
+              <>
+                <button type="button" className="secondary" onClick={() => setErasing(false)}>
+                  Keep it
+                </button>
+                <button type="button" className="danger" onClick={() => erase(name)}>
+                  Erase the drawing
+                </button>
+              </>
+            }
+          >
+            The drawing, its line's records and its shots' waves leave data/modeling for good. Its runs
+            stay in Processing, where Visualization erases each.
           </Callout>
         )}
         {error && <Failed title={error.title}>{error.reason}</Failed>}

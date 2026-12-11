@@ -110,6 +110,12 @@
   min-width: 260px;
 }
 
+/* An action on what the toolbar's fields chose (erasing it): as tall as their controls. */
+.page-toolbar .toolbar-icon {
+  width: calc(var(--fs-body) * 1.5 + 16px);
+  height: calc(var(--fs-body) * 1.5 + 16px);
+}
+
 /* The pages' artwork (PageArt.tsx): calm, and still for those who ask for less motion. */
 
 .art-ground {

@@ -1,6 +1,6 @@
 """The API on two synthetic profiles (tests/synthetic.py), page by page: a profile's settings,
-a run, its dispersion images and picks, an inversion and its section. sigpipe's MASW layer
-computes; these tests check what PAC asks of it and what the pages read back."""
+a run, its dispersion images and picks, an inversion and its section, a run erased. sigpipe's MASW
+layer computes; these tests check what PAC asks of it and what the pages read back."""
 
 import inspect
 import json
@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -22,8 +23,9 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from sigpipe.algorithms.dispersion.picking.line import mode_curves
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
-from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, load_image
+from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
 from sigpipe.applications.line.inversion import RESULT_FILE
+from sigpipe.applications.line.manifest import MANIFEST_FILE
 from sigpipe.applications.line.picking import (
     CURVES_FILE,
     anchor_curves,
@@ -1146,6 +1148,116 @@ def test_the_jobs_on_a_run_are_refused_at_once_where_there_is_no_run(run: str) -
     assert petro.status_code == 422
     assert "Unknown Silex model 'nope'" in petro.json()["detail"]
     assert BUNDLED_MODEL in petro.json()["detail"]
+
+
+def _listed() -> list[str]:
+    """The runs' folders, as the pages list them."""
+    return [one["folder"] for profile in client.get("/runs").json() for one in profile["runs"]]
+
+
+def _holding(hold: AbstractContextManager[object]) -> Callable[[], None]:
+    """`hold` taken in a thread of its own (as another program holds a run) until the function
+    returned lets it go."""
+    held, release = threading.Event(), threading.Event()
+
+    def keep() -> None:
+        with hold:
+            held.set()
+            release.wait(timeout=60)
+
+    thread = threading.Thread(target=keep)
+    thread.start()
+    assert held.wait(timeout=10)
+
+    def let_go() -> None:
+        release.set()
+        thread.join(timeout=10)
+
+    return let_go
+
+
+def test_a_run_erased_leaves_the_list_and_the_processing_folder(run: str) -> None:
+    # A copy of the run, alone in a profile's folder.
+    folder = f"erased/{run.partition('/')[2]}"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    assert folder in _listed()
+
+    erased = client.delete(f"/runs/{quote(folder, safe='')}")
+
+    # Its folder gone, and its profile's (it held no other run); the run it copies kept. Erased
+    # again it is none, as are a profile's folder and a path out of the processing folder: 404,
+    # nothing erased.
+    assert erased.status_code == 204
+    assert folder not in _listed() and run in _listed()
+    assert not (PROCESSING_DIR / "erased").exists()
+    for none in (folder, "shots", "..%2F..%2Fetc"):
+        assert client.delete(f"/runs/{none}").status_code == 404, none
+    assert run in _listed()
+
+
+def test_a_run_from_an_earlier_pac_is_erased_once_converted(run: str) -> None:
+    folder = f"{run}-earlier"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    (PROCESSING_DIR / folder / MANIFEST_FILE).write_text("{}", encoding="utf-8")
+
+    refused = client.delete(f"/runs/{quote(folder, safe='')}")
+
+    # Refused as wherever it is read, nothing erased.
+    assert refused.status_code == 409 and "must be converted" in refused.json()["detail"]
+    assert (PROCESSING_DIR / folder / MANIFEST_FILE).is_file()
+
+
+def test_a_run_computed_written_or_worked_on_by_a_job_is_not_erased(
+    run: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(locks, "WAIT_S", 0.0)
+    folder = f"busy/{run.partition('/')[2]}"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+
+    # sigpipe's line runner computing it, the upgrade script converting it: refused at once, saying
+    # who holds it.
+    let_go = _holding(computing(PROCESSING_DIR / folder))
+    try:
+        computed = client.delete(f"/runs/{folder}")
+    finally:
+        let_go()
+    let_go = _holding(run_lock(PROCESSING_DIR / folder, "upgrade_runs.py"))
+    try:
+        converted = client.delete(f"/runs/{folder}")
+    finally:
+        let_go()
+    # An inversion of it queued behind a job that runs: refused, naming it, until it is stopped.
+    release = threading.Event()
+
+    def held(request: ProcessingRequest, *_: object) -> tuple[str, list[WindowError]]:
+        assert release.wait(10)
+        return f"{request.profile}/held", []
+
+    monkeypatch.setattr(jobs, "run_compute", held)
+    request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
+    running = client.post("/jobs/processing", json=request).json()
+    sampling = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
+    inversion = {"folder": folder, "positions_m": [2.5], "workers": 1, "modes": [0]}
+    queued = client.post(
+        "/jobs/inversion", json=inversion | {"prior": TWO_LAYERS, "sampling": sampling}
+    ).json()
+    try:
+        used = client.delete(f"/runs/{folder}")
+        client.post(f"/jobs/{queued['id']}/stop")
+        unused = client.delete(f"/runs/{folder}")
+    finally:
+        release.set()
+    _wait(running)
+
+    assert computed.status_code == converted.status_code == used.status_code == 409
+    assert "is being computed" in computed.json()["detail"]
+    assert "being written by upgrade_runs.py" in converted.json()["detail"]
+    assert used.json()["detail"] == (
+        f"Run {folder} is in use by a job queued on it (inversion): stop it, or let it end, then "
+        "erase it."
+    )
+    # The job that runs computes another profile's run: the run erased beside it.
+    assert unused.status_code == 204 and not (PROCESSING_DIR / "busy").exists()
 
 
 # Stopping: at once, what finished kept, nothing half-written (sigpipe.running.stopping).

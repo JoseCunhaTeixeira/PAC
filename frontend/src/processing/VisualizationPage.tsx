@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { API } from "../api";
+import { API, fetchJson, messageOf } from "../api";
 import { useAddress } from "../components/address";
 import { DispersionPanel } from "./visualization/DispersionPanel";
-import { newestRun } from "./visualization/format";
+import { afterErasing, newestRun, RECORDS_ONLY } from "./visualization/format";
 import { InversionPanel } from "./visualization/InversionPanel";
 import { MeasureProvider } from "./visualization/Measure";
 import { neighbours } from "./visualization/cells";
@@ -10,13 +10,13 @@ import { PetroPanel } from "./visualization/PetroPanel";
 import { ProfilePlot } from "./visualization/ProfilePlot";
 import { RecordsPanel } from "./visualization/RecordsPanel";
 import { RecordsOnly } from "../plots/Gather";
-import { RECORDS_ONLY, RunPicker } from "./visualization/RunPicker";
+import { RunPicker } from "./visualization/RunPicker";
 import { RunSummary } from "./visualization/RunSummary";
 import { StageHead } from "./visualization/panel";
 import { Steady } from "./visualization/Steady";
 import { useJson } from "../kit/useJson";
-import { EyeIcon } from "../kit/icons";
-import { Card, Empty, Failed, Loading, Page, Tabs } from "../kit/kit";
+import { EyeIcon, TrashIcon } from "../kit/icons";
+import { Callout, Card, Empty, Failed, Loading, Page, Tabs } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import { RailLegend, type LegendTone } from "./PositionRail";
 import { lineExtent } from "../plots/line";
@@ -153,6 +153,20 @@ export default function VisualizationPage() {
     `${measured}:${reads}`,
   );
   const computing = card.data?.being_computed ?? entry?.being_computed ?? false;
+  // The run asked to be erased (asked on the page first), and why its erase was refused.
+  const [erasing, setErasing] = useState(false);
+  const [notErased, setNotErased] = useState<string | null>(null);
+  const erase = () => {
+    setErasing(false);
+    fetchJson<void>(`${API}/runs/${at(folder)}`, { method: "DELETE" }).then(
+      () => {
+        setNotErased(null);
+        update({ ...afterErasing(profiles, folder), tab: null, x: null, rec: null });
+        setReads((count) => count + 1);
+      },
+      (failure: unknown) => setNotErased(messageOf(failure)),
+    );
+  };
   useEffect(() => {
     if (!computing) return;
     const timer = window.setInterval(() => setReads((count) => count + 1), COMPUTED_EVERY_MS);
@@ -292,23 +306,58 @@ export default function VisualizationPage() {
         art="visualization"
         actions={
           profiles.length > 0 && (
-            <RunPicker
-              profiles={profiles}
-              profile={profile}
-              folder={folder}
-              onChange={(nextProfile, nextFolder) =>
-                update({
-                  profile: nextProfile,
-                  run: nextFolder,
-                  tab: null,
-                  x: null,
-                  rec: null,
-                })
-              }
-            />
+            <>
+              <RunPicker
+                profiles={profiles}
+                profile={profile}
+                folder={folder}
+                onChange={(nextProfile, nextFolder) => {
+                  setErasing(false);
+                  setNotErased(null);
+                  update({
+                    profile: nextProfile,
+                    run: nextFolder,
+                    tab: null,
+                    x: null,
+                    rec: null,
+                  });
+                }}
+              />
+              {/* A run PAC reads, not while it is computed: its job stopped or ended first. */}
+              {entry && !entry.to_convert && !computing && (
+                <button
+                  type="button"
+                  className="icon danger toolbar-icon"
+                  aria-label="Erase the run shown"
+                  data-tip={"Erase the run shown\nIts windows and all they hold leave data/processing"}
+                  onClick={() => setErasing(true)}
+                >
+                  <TrashIcon size={16} />
+                </button>
+              )}
+            </>
           )
         }
       >
+        {erasing && entry && (
+          <Callout
+            tone="warn"
+            title={`Erase ${entry.folder}?`}
+            action={
+              <>
+                <button type="button" className="secondary" onClick={() => setErasing(false)}>
+                  Keep it
+                </button>
+                <button type="button" className="danger" onClick={erase}>
+                  Erase the run
+                </button>
+              </>
+            }
+          >
+            Its windows, with their picks, inversions and figures, leave data/processing for good.
+          </Callout>
+        )}
+        {notErased && <Failed title="The run was not erased">{notErased}</Failed>}
         {runs.error && <Failed title="The runs could not be listed">{runs.error}</Failed>}
         {runs.loading && <Loading what="Listing the runs…" height={160} />}
         {runs.data && profiles.length === 0 && (

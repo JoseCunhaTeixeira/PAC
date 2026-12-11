@@ -3,12 +3,12 @@
 PAC's pages and jobs writing a run hold it shared (`writing`): beside each other (a curve picked
 while the run is inverted), keeping an exclusive holder out. sigpipe's line runner holds it
 exclusively while it computes the run (PAC's processing job, PACo's workflow: sigpipe's
-computing), and the upgrade script while it converts one; each keeps them out meanwhile. A run
-being computed (sigpipe's being_computed) is read as it grows, its windows as they finish, and
-written by nothing until it ends: a pick, a measure or an inversion on it is refused at once
-(check_not_computed). A writer that finds the run held otherwise waits up to `wait_s`, then is
-refused with the exclusive holder's name. A thread holding the run takes it again freely, in the
-hold it has (a job's history written while the job holds the run)."""
+computing), the upgrade script while it converts one and PAC while it erases one (`erasing`); each
+keeps them out meanwhile. A run being computed (sigpipe's being_computed) is read as it grows, its
+windows as they finish, and written by nothing until it ends: a pick, a measure, an inversion or
+an erase is refused at once (check_not_computed). A writer that finds the run held otherwise waits
+up to `wait_s`, then is refused with the exclusive holder's name. A thread holding the run takes it
+again freely, in the hold it has (a job's history written while the job holds the run)."""
 
 import threading
 import time
@@ -113,3 +113,12 @@ def writing(run_folder: Path) -> AbstractContextManager[None]:
     converts it past WAIT_S."""
     check_not_computed(run_folder)
     return run_lock(run_folder, "PAC", shared=True, wait_s=WAIT_S)
+
+
+def erasing(run_folder: Path) -> AbstractContextManager[None]:
+    """`run_folder` held while PAC erases it: exclusively, PAC's other pages and jobs and the
+    upgrade script kept out (run_lock). Raises RunBeingComputed at once while sigpipe's line
+    runner computes the run (check_not_computed), RunBusy, naming its holder, while another
+    writer holds it past WAIT_S."""
+    check_not_computed(run_folder)
+    return run_lock(run_folder, "PAC (erasing the run)", wait_s=WAIT_S)

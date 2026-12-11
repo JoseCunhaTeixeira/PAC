@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
@@ -278,7 +279,10 @@ test("a run being computed opens as it grows, each window shown as it finishes, 
     await page.goto(`/visualization?run=${encodeURIComponent(run.folder)}`);
     const state = page.locator(".viz-run-title").getByText("being computed", { exact: true });
     const dispersion = page.getByRole("tablist", { name: "Stages" }).getByRole("tab", { name: /Dispersion/ });
+    const erase = page.getByRole("button", { name: "Erase the run shown" });
     await expect(state).toBeVisible();
+    // Not erased while it is computed.
+    await expect(erase).toHaveCount(0);
     await expect(dispersion).toContainText("0/1");
     await page.screenshot({ path: test.info().outputPath("visualization-growing.png") });
 
@@ -288,8 +292,35 @@ test("a run being computed opens as it grows, each window shown as it finishes, 
     await run.next("end");
     await expect(dispersion).toContainText("0/3", { timeout: 15_000 });
     await expect(state).toHaveCount(0);
+    await expect(erase).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("visualization-grown.png") });
   } finally {
     run.stop();
   }
+});
+
+test("a run erased on Visualization: asked on the page, kept or erased, gone from the picker and the processing folder", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  await page.goto(`/visualization?run=${encodeURIComponent(run)}`);
+  const picked = page.getByRole("combobox", { name: "Run", exact: true });
+  const erase = page.getByRole("button", { name: "Erase the run shown" });
+  const asked = page.locator(".callout", { hasText: `Erase ${run}?` });
+  await expect(picked).toHaveValue(run);
+  // Kept: the run stays shown.
+  await erase.click();
+  await expect(asked).toContainText("leave data/processing for good");
+  await page.screenshot({ path: test.info().outputPath("erase-run.png") });
+  await asked.getByRole("button", { name: "Keep it" }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(picked).toHaveValue(run);
+  // Erased: its profile's next run (or its records) shown, the run gone.
+  await erase.click();
+  await asked.getByRole("button", { name: "Erase the run" }).click();
+  await expect(picked.locator("option").and(page.locator(`[value="${run}"]`))).toHaveCount(0);
+  await expect(picked).not.toHaveValue(run);
+  await expect(page.locator(".callout.error")).toHaveCount(0);
+  expect(existsSync(`${DATA}/processing/${run}`)).toBe(false);
 });

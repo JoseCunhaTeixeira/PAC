@@ -344,7 +344,13 @@ export interface paths {
         get: operations["get_run_runs__run__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Run
+         * @description The run erased with its windows and all they hold (pac.io.erasing): 404 where it is none,
+         *     409 while a job queued or running inverts or measures it, while it is computed, or while
+         *     another program writes it (naming it).
+         */
+        delete: operations["delete_run_runs__run__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1052,7 +1058,8 @@ export interface paths {
         get: operations["open_drawing_modeling_drawings__drawing__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Drawing */
+        delete: operations["delete_drawing_modeling_drawings__drawing__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6626,6 +6633,35 @@ export interface operations {
             };
         };
     };
+    delete_run_runs__run__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_windows_dispersion__run__windows_get: {
         parameters: {
             query?: never;
@@ -7845,6 +7881,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DrawingAndLine"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_drawing_modeling_drawings__drawing__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

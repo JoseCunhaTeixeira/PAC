@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  afterErasing,
   capitalized,
   informedAbove,
+  listedOrNewest,
   metricLabel,
   metricLimit,
   metricTip,
@@ -11,6 +13,7 @@ import {
   objectTitle,
   ORIGIN_LABELS,
   parameterLabel,
+  RECORDS_ONLY,
   runEnded,
   runLabel,
   stackTitle,
@@ -133,6 +136,16 @@ const earlier: RunEntry = {
   to_convert: true,
   being_computed: false,
 };
+const run = (folder: string, started_at: string): RunEntry => ({
+  folder,
+  run_id: folder.split("/")[1],
+  started_at,
+  mode: "active",
+  window_count: 3,
+  window_receiver_count: 6,
+  to_convert: false,
+  being_computed: false,
+});
 
 describe("a run in a selector", () => {
   it("says how many windows, of how many receivers", () => {
@@ -180,20 +193,37 @@ describe("a run in a selector", () => {
   });
 
   it("chooses the newest run, a run to convert never", () => {
-    const run = (folder: string, started_at: string): RunEntry => ({
-      folder,
-      run_id: folder.split("/")[1],
-      started_at,
-      mode: "active",
-      window_count: 3,
-      window_receiver_count: 6,
-      to_convert: false,
-      being_computed: false,
-    });
     const runs = [run("line/run_1", "2026-09-26T12:00:00Z"), earlier, run("line/run_2", "2026-09-27T08:00:00Z")];
 
     expect(newestRun([{ profile: "line", record_kind: null, runs }])?.folder).toBe("line/run_2");
     expect(newestRun([{ profile: "line", record_kind: null, runs: [earlier] }])).toBeUndefined();
+  });
+
+  it("keeps the run a page works on while it is listed, else takes the newest", () => {
+    const profiles = [
+      { profile: "line", record_kind: null, runs: [run("line/run_2", "2026-09-27T08:00:00Z"), run("line/run_1", "2026-09-26T12:00:00Z")] },
+    ];
+
+    expect(listedOrNewest(profiles, "line/run_1")).toBe("line/run_1");
+    expect(listedOrNewest(profiles, "line/erased")).toBe("line/run_2");
+    expect(listedOrNewest(profiles, "")).toBe("line/run_2");
+    expect(listedOrNewest([], "line/run_1")).toBeUndefined();
+  });
+
+  it("shows, once a run is erased, its profile's next run, else its records, else the newest run left", () => {
+    const [second, first, other] = [
+      run("a/run_2", "2026-09-27T08:00:00Z"),
+      run("a/run_1", "2026-09-26T12:00:00Z"),
+      run("b/run_3", "2026-09-28T08:00:00Z"),
+    ];
+    const a = { profile: "a", record_kind: "field" as const, runs: [second, first] };
+    const b = { profile: "b", record_kind: null, runs: [other] };
+
+    expect(afterErasing([a, b], "a/run_2")).toEqual({ profile: "a", run: "a/run_1" });
+    expect(afterErasing([{ ...a, runs: [first] }, b], "a/run_1")).toEqual({ profile: "a", run: RECORDS_ONLY });
+    // b's records gone, its last run erased: b leaves the list.
+    expect(afterErasing([a, b], "b/run_3")).toEqual({ profile: "a", run: "a/run_2" });
+    expect(afterErasing([b], "b/run_3")).toEqual({ profile: "", run: RECORDS_ONLY });
   });
 });
 

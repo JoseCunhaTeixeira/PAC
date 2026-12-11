@@ -330,6 +330,9 @@ export function runEnded(ended: RunEnd | null, error: string | null | undefined)
 }
 
 /** The newest run of `profiles`, a run to convert never; undefined without one. */
+// A profile's records shown alone, no run of it chosen.
+export const RECORDS_ONLY = "";
+
 export function newestRun(profiles: ProfileRuns[]): RunEntry | undefined {
   const readable = (run: RunEntry): run is RunEntry & { started_at: string } =>
     !run.to_convert && run.started_at !== null;
@@ -337,6 +340,25 @@ export function newestRun(profiles: ProfileRuns[]): RunEntry | undefined {
     .flatMap((one) => one.runs)
     .filter(readable)
     .sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
+}
+
+/** The run a page works on: `folder` while it is listed, else (none chosen yet, or erased since)
+ * the newest run (none: undefined). */
+export function listedOrNewest(profiles: ProfileRuns[], folder: string): string | undefined {
+  return profiles.some((one) => one.runs.some((run) => run.folder === folder)) ? folder : newestRun(profiles)?.folder;
+}
+
+/** What Visualization shows once run `folder` is erased: its profile's next run, else its
+ * records alone (a profile with records), else, the profile leaving the list, the newest run of
+ * the others (none: the first one's records). */
+export function afterErasing(profiles: ProfileRuns[], folder: string): { profile: string; run: string } {
+  const owner = profiles.find((one) => one.runs.some((run) => run.folder === folder));
+  const next = owner?.runs.find((run) => run.folder !== folder);
+  if (owner && (next || owner.record_kind !== null)) return { profile: owner.profile, run: next?.folder ?? RECORDS_ONLY };
+  const others = profiles.filter((one) => one !== owner);
+  const newest = newestRun(others);
+  const shown = others.find((one) => newest !== undefined && one.runs.includes(newest)) ?? others[0];
+  return { profile: shown?.profile ?? "", run: newest?.folder ?? RECORDS_ONLY };
 }
 
 export function capitalized(text: string): string {

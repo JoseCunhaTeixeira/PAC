@@ -38,6 +38,8 @@ export const api = {
   drawings: () => fetchJson<DrawingsAndStarts>(DRAWINGS),
   create: (name: string, start: string | null) => fetchJson<DrawingAndLine>(DRAWINGS, sent({ name, start })),
   open: (drawing: string) => fetchJson<DrawingAndLine>(at(drawing)),
+  /** The drawing erased with what it made (its line's records, its shots' waves); its runs kept. */
+  erase: (drawing: string) => fetchJson<void>(at(drawing), { method: "DELETE" }),
   preview: (drawing: string, edited: DrawingAndLine) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
   checks: (drawing: string, edited: DrawingAndLine) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
   domain: (drawing: string, edited: DrawingAndLine) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),

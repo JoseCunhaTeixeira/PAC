@@ -1,13 +1,11 @@
 import { profileLabel } from "../../api";
 import { ClockIcon, FolderIcon } from "../../kit/icons";
 import { SelectField } from "../../kit/kit";
-import { runLabel } from "./format";
+import { RECORDS_ONLY, runLabel } from "./format";
 import type { SchemaProfileRuns as ProfileRuns } from "../../schema";
 
 // Which run to show: a profile, then one of its runs, the newest first. A profile without a run
 // shows its records alone. Every page that reads a run chooses it with these two.
-
-export const RECORDS_ONLY = "";
 
 export function RunPicker({
   profiles,

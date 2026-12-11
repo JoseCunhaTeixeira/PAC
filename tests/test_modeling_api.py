@@ -1,16 +1,16 @@
 """The Modeling app's routes on the modeling folder. The Computing page's
-(pac.api.routers.modeling): drawings begun blank or from one of its files (none outside it) and
-opened again; the page's drawing previewed (its curves sampled, its grid painted by sigpipe and
-pictured), checked (its grid's checks and its shot's mesh's) and saved; its source's wavelet
-plotted, its file kept beside the drawing; its chosen shot's domain; every file a request names read
-inside the modeling folder alone; its records made by a PAC job (queued behind the others, its
-progress told, stopped, failing with its reason) into its folder, a synthetic profile that PAC's
-pages read and compute as any, nothing written into the records folder, no drawing begun under a
-field profile's name; the machine, SPECFEM2D missing too; and the soils. The Visualization page's
-(pac.api.routers.lines): a made line's model from its own files (an elastic and a soil
-drawing's), its runs' meshes listed and served (none outside its folder), a shot's waves watched by
-a PAC job, kept with the line and played frame by frame (a stopped watch leaving nothing, the
-waves gone with the records made again), and what is not there 404. SPECFEM2D's seismograms and
+(pac.api.routers.modeling): drawings begun blank or from one of its files (none outside it), opened
+again and erased (never while a job works on one); the page's drawing previewed (its curves sampled,
+its grid painted by sigpipe and pictured), checked (its grid's checks and its shot's mesh's) and
+saved; its source's wavelet plotted, its file kept beside the drawing; its chosen shot's domain;
+every file a request names read inside the modeling folder alone; its records made by a PAC job
+(queued behind the others, its progress told, stopped, failing with its reason) into its folder, a
+synthetic profile that PAC's pages read and compute as any, nothing written into the records folder,
+no drawing begun under a field profile's name; the machine, SPECFEM2D missing too; and the soils.
+The Visualization page's (pac.api.routers.lines): a made line's model from its own files (an elastic
+and a soil drawing's), its runs' meshes listed and served (none outside its folder), a shot's waves
+watched by a PAC job, kept with the line and played frame by frame (a stopped watch leaving nothing,
+the waves gone with the records made again), and what is not there 404. SPECFEM2D's seismograms and
 dumps are the stub's (specfem_runs, specfem_frames)."""
 
 import copy
@@ -921,6 +921,60 @@ def test_a_line_asked_while_a_job_runs_waits_and_stops_before_it_starts(
     client.post(f"/jobs/{running['id']}/stop")
     assert _ended(running)["state"] == "stopped"
     assert specfem_runs == [] and not (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
+
+
+def test_a_drawing_erased_leaves_the_list_with_its_line_its_runs_kept() -> None:
+    _made(_new("a"))
+    request = {"profile": "a", "processing": processing("active", receiver_count=6)}
+    run = _ended(client.post("/jobs/processing", json=request).json())["run"]
+    _new("b")
+
+    erased = client.delete("/modeling/drawings/a")
+
+    # Its folder gone (the drawing, its line's records) and its profile with it; the other drawing
+    # and the file it began from kept, and its run, listed, to be erased in Processing. Erased
+    # again it is none, as is a file that is no drawing: nothing erased.
+    assert erased.status_code == 204
+    assert not (MODELING_DIR / "a").exists()
+    assert client.get("/modeling/drawings").json() == {"drawings": ["b"], "starts": ["layers.yaml"]}
+    assert "a" not in [profile["name"] for profile in client.get("/profiles").json()]
+    runs = [one["folder"] for profile in client.get("/runs").json() for one in profile["runs"]]
+    assert run in runs and (PROCESSING_DIR / run).is_dir()
+    assert client.delete("/modeling/drawings/a").status_code == 404
+    assert client.delete("/modeling/drawings/layers.yaml").status_code == 404
+    assert (MODELING_DIR / "layers.yaml").is_file()
+
+
+def test_a_drawing_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch) -> None:
+    drawing = _new("a")
+    (shot, *_) = _made(drawing)
+    began = threading.Event()
+    monkeypatch.setattr(jobs, "run_compute", _held(began))
+    request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
+    running = client.post("/jobs/processing", json=request).json()
+    assert began.wait(10)
+    # Behind it: its line made again, its records computed, a shot's waves watched.
+    queued = [
+        client.post("/jobs/modeling", json={"name": "a"} | drawing).json(),
+        client.post("/jobs/processing", json=request | {"profile": "a"}).json(),
+        client.post("/jobs/wavefield", json={"drawing": "a", "record": shot}).json(),
+    ]
+
+    refusals = []
+    for job in queued:
+        refusals.append(client.delete("/modeling/drawings/a"))
+        client.post(f"/jobs/{job['id']}/stop")
+    erased = client.delete("/modeling/drawings/a")
+    client.post(f"/jobs/{running['id']}/stop")
+
+    # Each said, until it is stopped; the job that runs computes another profile: erased beside it.
+    assert [one.status_code for one in refusals] == [409, 409, 409]
+    assert [one.json()["detail"] for one in refusals] == [
+        f"Drawing a is in use by a job queued on it ({kind}): stop it, or let it end, then erase it."
+        for kind in ("modeling", "processing", "wavefield")
+    ]
+    assert erased.status_code == 204 and not (MODELING_DIR / "a").exists()
+    assert _ended(running)["state"] == "stopped"
 
 
 @pytest.mark.usefixtures("nowhere")

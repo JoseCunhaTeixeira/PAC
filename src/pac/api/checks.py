@@ -1,9 +1,10 @@
 """What PAC's jobs check before they are submitted, every route alike: a mistake said at once (404,
 409 or 422), not by a job that fails, nor by files written where there is none: a profile's
 processing (check_processing), a run and its windows (check_run), a drawing and the files it
-names (drawing_folder, edited_folder), a made line and its shot (made_line, shot_of)."""
+names (drawing_folder, edited_folder), a made line and its shot (made_line, shot_of); and, before a
+page erases a run or a drawing, that no job works on it (check_no_job)."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -20,12 +21,14 @@ from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.model import Model
 
 from pac.api.answers import answered
+from pac.api.jobs import job_manager
 from pac.bookkeeping.locks import check_not_computed
 from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, line_made, shot_index
 from pac.io.paths import MODELING_DIR, PROCESSING_DIR
 from pac.io.profiles import load_profile
 from pac.io.quality.files import run_manifest
 from pac.io.silex_models import model_folder
+from pac.models.jobs import Job, JobState
 from pac.models.modeling import DrawingAndLine
 from pac.models.processing import ProcessingRequest
 
@@ -59,6 +62,18 @@ def check_run(
         )
     if model_name is not None:
         answered(lambda: model_folder(model_name), refused_status=422)
+
+
+def check_no_job(what: str, works_on: Callable[[Job], bool]) -> None:
+    """409 while a job queued or running works on `what` (a job `works_on` holds of): erased
+    once the job is stopped or ended."""
+    for job in job_manager.jobs():
+        if job.state in (JobState.QUEUED, JobState.RUNNING) and works_on(job):
+            raise HTTPException(
+                status_code=409,
+                detail=f"{what} is in use by a job {job.state} on it "
+                f"({job.kind.replace('_', ' ')}): stop it, or let it end, then erase it.",
+            )
 
 
 def drawing_folder(drawing: str) -> Path:

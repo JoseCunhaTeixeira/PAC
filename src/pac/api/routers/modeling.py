@@ -14,6 +14,10 @@ Its routes:
   201, its DrawingAndLine; 409 where MODELING_DIR holds its name already, or the records folder a
   field profile of its name (its records would be a profile of that name too);
 - GET /modeling/drawings/{drawing}: the DrawingAndLine;
+- DELETE /modeling/drawings/{drawing}: the drawing erased (pac.io.erasing) with what it made (its
+  line's records, its shots' waves) and the files it keeps, its runs kept in the processing folder:
+  204; 409 while a job queued or running makes its line, computes its records or watches a shot's
+  waves (works_on);
 - POST /modeling/drawings/{drawing}/preview, /checks, /domain and /save, the page's
   DrawingAndLine: its Preview; its checks (the grid's, and the shot's mesh's); its shot's domain
   (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); saved,
@@ -70,7 +74,13 @@ from sigpipe.objects.grounds.drawing import DrawnGround
 from sigpipe.objects.grounds.petro_model import SOILS, soil_name
 
 from pac.api.answers import PathName, answered
-from pac.api.checks import drawing_folder, edited_folder, inside, within_modeling_folder
+from pac.api.checks import (
+    check_no_job,
+    drawing_folder,
+    edited_folder,
+    inside,
+    within_modeling_folder,
+)
 from pac.io.drawings import (
     DRAWING_FILE,
     STARTS,
@@ -80,8 +90,10 @@ from pac.io.drawings import (
     save,
     shot_mesh_of,
 )
+from pac.io.erasing import erase_drawing
 from pac.io.paths import MODELING_DIR
 from pac.io.profiles import record_kinds
+from pac.models.jobs import Job
 from pac.models.modeling import (
     NAME_PATTERN,
     DrawingAndLine,
@@ -143,6 +155,21 @@ def open_drawing(drawing: PathName) -> DrawingAndLine:
     folder = drawing_folder(drawing)
     drawn, line = answered(lambda: begin(folder, None), refused_status=422)
     return DrawingAndLine(drawing=drawn, line=line)
+
+
+@router.delete("/modeling/drawings/{drawing}", status_code=204)
+def delete_drawing(drawing: PathName) -> None:
+    folder = drawing_folder(drawing)
+    check_no_job(f"Drawing {drawing}", lambda job: works_on(job, drawing))
+    answered(lambda: erase_drawing(folder))
+
+
+def works_on(job: Job, drawing: str) -> bool:
+    """Whether `job` makes drawing `drawing`'s line, computes its records (the profile named as
+    the drawing) or watches one of its shots' waves (<drawing>/<shot>)."""
+    if job.kind == "wavefield":
+        return job.target.partition("/")[0] == drawing
+    return job.kind in ("modeling", "processing") and job.target == drawing
 
 
 @router.post("/modeling/drawings/{drawing}/preview")
