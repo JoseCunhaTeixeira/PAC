@@ -5,18 +5,17 @@ keep_wavelet), the chosen shot's mesh (SHOT_MESH_FOLDER: a folder for the shot h
 mesh and model files), the records the Modeling app's job makes of its line (RECORDS_FOLDER:
 sigpipe's write_line's folder, a synthetic profile, pac.runners.modeling) and the shots' waves
 watched from them (WAVEFIELDS_FOLDER: a folder a shot, named by its record's stem, holding its
-view as VIEW_FILE: view_file). A drawing begins blank, or from a line's, a grid's or a
-section's file (STARTS), named relative to its folder (the drawings a line begins from: blank,
-from_layers, over_ground, from_drawing); it is opened and saved, the files its line names named
-relative to the folder."""
+view as VIEW_FILE: view_file). A drawing begins blank (one half-space, its line placing
+nothing yet), or from a line's, a grid's or a section's file (STARTS), named relative to its
+folder (the drawings a line begins from: blank, framed, from_layers, over_ground, from_drawing);
+it is opened and saved, the files its line names named relative to the folder."""
 
 import tempfile
-from collections.abc import Sequence
 from pathlib import Path
 
 from sigpipe.algorithms.forward.waveform.fullwave.checks import shot_mesh
 from sigpipe.algorithms.forward.waveform.fullwave.runs import mesh_files
-from sigpipe.algorithms.grounds.drawing import drawn_ground
+from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     GROUND_FILES,
@@ -33,10 +32,17 @@ from sigpipe.applications.line.modeling import (
     shot_count,
     shot_depths_m,
     shot_positions_m,
+    unplaced,
 )
 from sigpipe.objects.forward.mesh import Mesh
 from sigpipe.objects.forward.wavelet import FileWavelet
-from sigpipe.objects.grounds.drawing import Drawing, DrawingFile, Layer, ModeledGround
+from sigpipe.objects.grounds.drawing import (
+    Drawing,
+    DrawingFile,
+    Layer,
+    ModeledGround,
+    SectionCurve,
+)
 from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocityModel
 from sigpipe.objects.model import replacing, save_yaml
@@ -52,7 +58,12 @@ SHOT_MESH_FOLDER = "shot_mesh"
 RECORDS_FOLDER = "records"
 WAVEFIELDS_FOLDER = "wavefields"
 VIEW_FILE = "view.hdf5"
-# A blank drawing's ground.
+# A blank drawing: its span (m along the line), depth (m) and cells (m across and down), and its
+# one layer, the half-space, its name and its ground.
+BLANK_SPAN_M = (0.0, 100.0)
+BLANK_DEPTH_M = 25.0
+BLANK_CELL_M = (0.5, 0.25)
+HALF_SPACE = "half-space"
 BLANK_GROUND = Elastic(
     shear_velocity_m_per_s=400.0, compressional_velocity_m_per_s=800.0, density_kg_per_m3=2_000.0
 )
@@ -70,9 +81,10 @@ STARTS = _LINE_SUFFIXES + _GRID_SUFFIXES + _SECTION_SUFFIXES
 def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
     """The drawing in `folder` and its line: the one saved there (no `start` then), else a new
     one, blank or begun from `start` by its suffix: a line's file, its line and its ground (its
-    column's layers drawn as regions, a grid's or a section's file the background, a drawing
-    itself; a ground that changes refused), or a grid's file or a section's, the background,
-    named relative to `folder`. A new line is PAC's (pac.presets.new_line). The line's ground is
+    column's layers drawn, their bases its interfaces: from_layers; a grid's or a section's file
+    the background; a drawing itself; a ground that changes refused), or a grid's file or a
+    section's, the background, named relative to `folder`. A new line is PAC's
+    (pac.presets.new_line: nothing placed yet). The line's ground is
     the drawing, DRAWING_FILE beside its file, and its wavelet's file, where it has one, is named
     relative to `folder` (_named_in). ValueError where `folder` holds other files, or where the
     start or the drawing is refused."""
@@ -86,12 +98,12 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
         raise ValueError(f"{folder} holds other files: a drawing begins in a new or empty folder")
     line = new_line()
     if start is None:
-        return blank(*_around(line)), line
+        return blank(), line
     suffix = start.suffix.lower()
     if suffix in _GRID_SUFFIXES:
-        return _over(GridFile(path=start), folder, line), line
+        return over_ground(GridFile(path=start), folder, line), line
     if suffix in _SECTION_SUFFIXES:
-        return _over(SectionFile(path=start), folder, line), line
+        return over_ground(SectionFile(path=start), folder, line), line
     if suffix not in _LINE_SUFFIXES:
         raise ValueError(
             f"{start}: a drawing begins from a line's file (.yaml), a grid's (.hdf5) or a "
@@ -101,9 +113,9 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
     line = _named_in(given, folder)
     match given.ground:
         case ColumnGround(column=column):
-            return from_layers(column, *_around(line)), line
+            return from_layers(column, line), line
         case GridFile() | SectionFile() as file:
-            return _over(file, folder, line), line
+            return over_ground(file, folder, line), line
         case DrawingFile() as file:
             return from_drawing(file, folder), line
         case ChangingGround():
@@ -118,24 +130,28 @@ def save(folder: Path, drawing: Drawing, line: LineDescription, shot: int) -> No
     DRAWING_FILE, DESCRIPTION_FILE (`line`, the files it names relative to `folder`, on that
     drawing) and SHOT_MESH_FOLDER: the mesh of its shot `shot` (from 0: shot_mesh_of), a folder
     shot<n> holding its SPECFEM2D mesh and model files (sigpipe's
-    algorithms.forward.waveform.fullwave.runs.mesh_files). The mesh follows what is drawn
-    (sigpipe's drawn_ground) and is made first: where it is refused (an empty cell, a wavelet's
-    file it cannot read), nothing is written. The files are written aside, then renamed over the
-    old ones: a failure while writing them leaves the drawing as it was."""
-    mesh = shot_mesh_of(drawn_ground(drawing, folder), located_in(line, folder), shot)
+    algorithms.forward.waveform.fullwave.runs.mesh_files), none while the line waits for its
+    receivers or a shot (sigpipe's unplaced). The drawing is read as a ground (sigpipe's
+    drawn_ground), which the mesh follows, first: where it is refused (an empty cell, a file it
+    cannot read), nothing is written. The files are written aside, then renamed over the old
+    ones: a failure while writing them leaves the drawing as it was."""
+    ground = drawn_ground(drawing, folder)
+    mesh = None if unplaced(line) else shot_mesh_of(ground, located_in(line, folder), shot)
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder, prefix=".saving-") as scratch:
         aside = Path(scratch)
         drawing.save(aside / DRAWING_FILE)
         save_yaml(_on_drawing(line), aside / DESCRIPTION_FILE)
-        named = aside / SHOT_MESH_FOLDER / f"shot{shot + 1:0{len(str(shot_count(line)))}d}"
-        for name, data in mesh_files(mesh).items():
-            (named / name).parent.mkdir(parents=True, exist_ok=True)
-            (named / name).write_bytes(data)
+        if mesh is not None:
+            named = aside / SHOT_MESH_FOLDER / f"shot{shot + 1:0{len(str(shot_count(line)))}d}"
+            for name, data in mesh_files(mesh).items():
+                (named / name).parent.mkdir(parents=True, exist_ok=True)
+                (named / name).write_bytes(data)
         if (folder / SHOT_MESH_FOLDER).exists():
             (folder / SHOT_MESH_FOLDER).rename(aside / "replaced")
         for name in (SHOT_MESH_FOLDER, DESCRIPTION_FILE, DRAWING_FILE):
-            (aside / name).replace(folder / name)
+            if (aside / name).exists():
+                (aside / name).replace(folder / name)
 
 
 def shot_mesh_of(ground: ModeledGround, line: LineDescription, shot: int) -> Mesh:
@@ -222,65 +238,46 @@ def _named_in(line: LineDescription, folder: Path) -> LineDescription:
     return line.replace(source=line.source.replace(wavelet=wavelet.replace(path=path)))
 
 
-def _around(line: LineDescription) -> tuple[tuple[float, ...], float, tuple[float, ...]]:
-    """What a drawing around `line` takes: its receivers' positions (m), their spacing (m) and
-    its shots' positions (m)."""
-    return (
-        receiver_positions_m(line.receivers),
-        receiver_spacing_m(line.receivers),
-        shot_positions_m(line),
-    )
-
-
-def _over(file: GridFile | SectionFile, folder: Path, line: LineDescription) -> Drawing:
-    """A drawing in `folder` around `line` (blank's, without its region) over the ground of
-    `file` (named relative to `folder`), as over_ground draws it."""
-    return over_ground(blank(*_around(line)), file, folder)
-
-
-def blank(
-    receiver_positions_m: Sequence[float],
-    receiver_spacing_m: float,
-    shot_positions_m: Sequence[float],
-) -> Drawing:
-    """A drawing around a line of one layer down to its bottom (BLANK_GROUND's values), over its
-    receivers and shots and a tenth of its length past them, half its length deep, on cells of
-    half a spacing across and a quarter down."""
-    first_m, last_m = float(receiver_positions_m[0]), float(receiver_positions_m[-1])
-    length_m = last_m - first_m
-    margin_m = length_m / 10
-    span_m = (
-        min(first_m, *shot_positions_m) - margin_m,
-        max(last_m, *shot_positions_m) + margin_m,
-    )
-    depth_m = length_m / 2
-    ground = Layer(name="ground", points_m=((span_m[0], depth_m),), material=BLANK_GROUND)
+def blank() -> Drawing:
+    """A new drawing: one layer, the half-space (HALF_SPACE, BLANK_GROUND's values), over
+    BLANK_SPAN_M, BLANK_DEPTH_M deep, on cells of BLANK_CELL_M."""
     return Drawing(
-        span_m=span_m,
-        depth_m=depth_m,
-        cell_m=(receiver_spacing_m / 2, receiver_spacing_m / 4),
-        regions=(ground,),
+        span_m=BLANK_SPAN_M,
+        depth_m=BLANK_DEPTH_M,
+        cell_m=BLANK_CELL_M,
+        layers=(Layer(name=HALF_SPACE, material=BLANK_GROUND),),
     )
 
 
-def from_layers(
-    column: VelocityModel,
-    receiver_positions_m: Sequence[float],
-    receiver_spacing_m: float,
-    shot_positions_m: Sequence[float],
-) -> Drawing:
-    """The drawing of `column`'s layers around a line, as blank's, _DEPTH_IN_INTERFACES times as
-    deep as its deepest interface at least: each layer a region, the top one first ("layer 1"),
-    its base flat across the span; the half-space ("half-space") down to the bottom. ValueError
-    for a column without densities: the regions' materials need them."""
+def framed(line: LineDescription) -> Drawing:
+    """blank's drawing around `line` where its receivers are placed: over its receivers and shots
+    and a tenth of its length past them, half its length deep, on cells of half a spacing across
+    and a quarter down; blank's where they are not."""
+    receivers = line.receivers
+    if receivers is None:
+        return blank()
+    placed_m = (*receiver_positions_m(receivers), *shot_positions_m(line))
+    first_m, *_, last_m = receiver_positions_m(receivers)
+    length_m = last_m - first_m
+    spacing_m = receiver_spacing_m(receivers)
+    return blank().replace(
+        span_m=(min(placed_m) - length_m / 10, max(placed_m) + length_m / 10),
+        depth_m=length_m / 2,
+        cell_m=(spacing_m / 2, spacing_m / 4),
+    )
+
+
+def from_layers(column: VelocityModel, line: LineDescription) -> Drawing:
+    """The drawing of `column`'s layers around `line` (framed's), _DEPTH_IN_INTERFACES times as
+    deep as its deepest base at least: each layer's base over the half-space an interface, flat
+    across the span, the top one first; its layers "layer 1", "layer 2"..., the last the
+    half-space (HALF_SPACE). ValueError for a column without densities: the layers' materials
+    need them."""
     if column.densities_kg_per_m3 is None:
-        raise ValueError("the column holds no densities, and the regions' materials need them")
-    drawing = blank(receiver_positions_m, receiver_spacing_m, shot_positions_m)
+        raise ValueError("the column holds no densities, and the layers' materials need them")
+    drawing = framed(line)
     start_m, end_m = drawing.span_m
-    interfaces_m: list[float] = column.depths_m[:-1].tolist()  # the bases over the half-space
-    depth_m = max(drawing.depth_m, _DEPTH_IN_INTERFACES * max(interfaces_m, default=0.0))
-    bases_m = [((start_m, d_m), (end_m, d_m)) for d_m in interfaces_m] + [((start_m, depth_m),)]
-    names = [f"layer {i + 1}" for i in range(len(interfaces_m))] + ["half-space"]
+    bases_m: list[float] = column.depths_m[:-1].tolist()  # the bases over the half-space
     materials = (
         Elastic(
             shear_velocity_m_per_s=shear_velocity_m_per_s,
@@ -294,31 +291,42 @@ def from_layers(
             strict=True,
         )
     )
-    regions = tuple(
-        Layer(name=name, points_m=base_m, material=material)
-        for name, base_m, material in zip(names, bases_m, materials, strict=True)
+    names = [f"layer {number}" for number in range(1, len(bases_m) + 1)] + [HALF_SPACE]
+    return drawing.replace(
+        depth_m=max(drawing.depth_m, _DEPTH_IN_INTERFACES * max(bases_m, default=0.0)),
+        interfaces=tuple(
+            SectionCurve(points_m=((start_m, base_m), (end_m, base_m))) for base_m in bases_m
+        ),
+        layers=tuple(
+            Layer(name=name, material=material)
+            for name, material in zip(names, materials, strict=True)
+        ),
     )
-    return drawing.replace(depth_m=depth_m, regions=regions)
 
 
-def over_ground(drawing: Drawing, file: GridFile | SectionFile, folder: Path) -> Drawing:
-    """`drawing` (blank's, its regions dropped) over the ground of `file`, which becomes its
-    background (its path relative to `folder`): over the ground's span too, and as deep as its
-    grid, or _DEPTH_IN_INTERFACES times a section's deepest interface."""
+def over_ground(file: GridFile | SectionFile, folder: Path, line: LineDescription) -> Drawing:
+    """The drawing over the ground of `file`, its background (its path relative to `folder`), no
+    interface nor layer: over the ground's span, as deep as its grid or _DEPTH_IN_INTERFACES times
+    a section's deepest base (blank's depth where none is), and around `line` too where its
+    receivers are placed (framed's frame); on framed's cells."""
     ground = file.read()
-    first_m, last_m = ground.span_m
+    frame = framed(line)
+    span_m = ground.span_m
     if isinstance(ground, VelocityGrid):
         elevations_m = ground.elevations_m
-        deep_m = float(elevations_m[0] - elevations_m[-1] + (elevations_m[0] - elevations_m[1]))
+        depth_m = float(elevations_m[0] - elevations_m[-1] + (elevations_m[0] - elevations_m[1]))
     else:
-        interfaces_m = [model.depths_m[-2] for model in ground.models if model.layer_count > 1]
-        deep_m = _DEPTH_IN_INTERFACES * max(interfaces_m, default=0.0)
-    start_m, end_m = drawing.span_m
-    return drawing.replace(
-        span_m=(min(start_m, first_m), max(end_m, last_m)),
-        depth_m=max(drawing.depth_m, deep_m),
+        bases_m = [model.depths_m[-2] for model in ground.models if model.layer_count > 1]
+        depth_m = _DEPTH_IN_INTERFACES * max(bases_m) if bases_m else BLANK_DEPTH_M
+    if line.receivers is not None:
+        (start_m, end_m), (first_m, last_m) = span_m, frame.span_m
+        span_m = (min(start_m, first_m), max(end_m, last_m))
+        depth_m = max(depth_m, frame.depth_m)
+    return Drawing(
+        span_m=span_m,
+        depth_m=depth_m,
+        cell_m=frame.cell_m,
         background=file.replace(path=_relative(file.path, folder)),
-        regions=(),
     )
 
 

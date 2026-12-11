@@ -40,7 +40,8 @@ def test_the_machine_tells_a_cuda_build_and_its_gpu_s_limit(
     monkeypatch.setenv(programs.VARIABLE, str(folder))
     found = machine()
     assert found.specfem2d is not None and found.specfem2d.cuda
-    assert "NVIDIA CUDA" in found.specfem2d_check and "Stacey" in found.specfem2d_check
+    assert "NVIDIA CUDA" in found.specfem2d_check
+    assert 'absorbing_boundary "stacey" or "none"' in found.specfem2d_check
 
 
 @pytest.mark.usefixtures("nowhere")

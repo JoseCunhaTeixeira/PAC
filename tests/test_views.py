@@ -1,11 +1,13 @@
 """What PAC's pages draw that sigpipe does not give (pac.views): a source's wavelet in time and
 in frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
 (drawn_grid_picture) and a drawn ground's as a picture of each of its properties
-(ground_pictures), a shot's waves as a display plays them (wavefield_view), and where each of a
-line's shots' runs meshes the ground (shot_domains), from its run's layout, without Gmsh: the
-outline and the absorbing layers' inner edges of the mesh the run makes (under Stacey's condition
-the outline), an axisymmetric shot's and one of a ground the same all along covering both sides,
-and the half-space's top the deepest boundary at each x (half_space_top). Processing's: a gather
+(ground_pictures), a drawing's curves as drawn and what one sees of them (section_curves), a
+shot's waves as a display plays them (wavefield_view), where each of a line's shots' runs meshes
+the ground (shot_domains), from its run's layout, without Gmsh: the outline and the absorbing
+layers' inner edges of the mesh the run makes (under Stacey's condition the outline), an
+axisymmetric shot's and one of a ground the same all along covering both sides, and the
+half-space's top the deepest boundary at each x (half_space_top); and a shot's mesh as lines
+(mesh_lines), each edge once, the C-PML's apart. Processing's: a gather
 as a person sees it (gather_view), and a shear velocity profile thinned to the points a view
 draws (thinned_profile)."""
 
@@ -17,8 +19,10 @@ import numpy as np
 import pytest
 from matplotlib.image import imread
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
-from sigpipe.algorithms.grounds.drawing import axes, drawn_ground, painted
-from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M, boundaries
+from sigpipe.algorithms.grounds.drawing.curves import axes
+from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
+from sigpipe.algorithms.grounds.drawing.picture import painted
+from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
 from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
@@ -26,8 +30,8 @@ from sigpipe.objects.forward.mesh import Mesh
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
-from sigpipe.objects.grounds.boundaries import Boundaries, BoundaryCurve
-from sigpipe.objects.grounds.drawing import Circle, Drawing, DrawnGround, Layer, SectionCurve
+from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
+from sigpipe.objects.grounds.drawing import Circle, Drawing, Layer, SectionCurve
 from sigpipe.objects.grounds.ground import LateralChange, LineGround
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityModel, VelocitySection
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
@@ -46,6 +50,8 @@ from pac.views import (
     gather_view,
     ground_pictures,
     half_space_top,
+    mesh_lines,
+    section_curves,
     shot_domains,
     thinned_profile,
     wavefield_view,
@@ -112,8 +118,8 @@ def test_a_wavelet_is_plotted_until_it_has_faded() -> None:
     assert np.abs(plot.samples[plot.times_s < plot.times_s[-1] * 0.5]).max() > 0.9  # its peak held
 
 
-# A grid of a drawing: a cavity of 100 m/s at x = 5 m, 1.5 m down, in a layer of 150 m/s over a
-# half-space of 450 m/s.
+# A grid of a drawing: a cavity of 100 m/s at x = 5 m, 1.5 m down, across the interface 2 m down
+# between a layer of 150 m/s and a half-space of 450 m/s.
 CAVITY = Circle(
     name="cavity",
     center_m=(5.0, 1.5),
@@ -127,7 +133,6 @@ CAVITY = Circle(
 LAYERS = (
     Layer(
         name="layer 1",
-        points_m=((0.0, 2.0),),
         material=Elastic(
             shear_velocity_m_per_s=150.0,
             compressional_velocity_m_per_s=300.0,
@@ -136,7 +141,6 @@ LAYERS = (
     ),
     Layer(
         name="half-space",
-        points_m=((0.0, 5.0),),
         material=Elastic(
             shear_velocity_m_per_s=450.0,
             compressional_velocity_m_per_s=900.0,
@@ -144,7 +148,14 @@ LAYERS = (
         ),
     ),
 )
-SECTION = Drawing(span_m=(0.0, 10.0), depth_m=5.0, cell_m=(0.5, 0.25), regions=(CAVITY, *LAYERS))
+SECTION = Drawing(
+    span_m=(0.0, 10.0),
+    depth_m=5.0,
+    cell_m=(0.5, 0.25),
+    interfaces=(SectionCurve(points_m=((0.0, 2.0),)),),
+    layers=LAYERS,
+    shapes=(CAVITY,),
+)
 
 
 def _pixels(png: str) -> tuple[np.ndarray, np.ndarray]:
@@ -174,16 +185,17 @@ def test_a_drawings_grid_is_a_picture_of_its_shear_velocities() -> None:
     assert grey[-1, 0] == 255
 
 
-def test_the_air_above_the_surface_and_the_cells_no_region_holds_are_transparent() -> None:
+def test_the_air_above_the_surface_and_the_cells_holding_nothing_are_transparent() -> None:
     down_m = SECTION.cell_m[1]
     hill = SECTION.replace(surface=SectionCurve(points_m=((0.0, 1.0), (10.0, 0.5))))
     _, opacity = _pixels(drawn_grid_picture(hill, painted(hill, None)).png)
     assert opacity[0, 0] == 0 and opacity[round(1.0 / down_m), 0] == 255  # air above the surface
 
-    # Only the cavity is drawn: the rest of the grid holds nothing.
-    alone = SECTION.replace(regions=(CAVITY,))
-    picture = drawn_grid_picture(alone, painted(alone, None))
-    positions_m, _ = axes(alone)
+    # The cavity's cells alone hold ground (as a background holding none would leave the rest).
+    cells = painted(SECTION, None)
+    cells[:, cells[0] != 100.0] = np.nan
+    picture = drawn_grid_picture(SECTION, cells)
+    positions_m, _ = axes(SECTION)
     cavity_column = int(np.argmin(np.abs(positions_m - 5.0)))
     _, opacity = _pixels(picture.png)
     assert opacity[0, 0] == 0 and opacity[round(1.5 / down_m), cavity_column] == 255
@@ -193,9 +205,7 @@ def test_the_air_above_the_surface_and_the_cells_no_region_holds_are_transparent
 
 
 def test_a_grid_that_holds_nothing_has_no_range() -> None:
-    nothing = SECTION.replace(regions=())
-
-    picture = drawn_grid_picture(nothing, painted(nothing, None))
+    picture = drawn_grid_picture(SECTION, np.full_like(painted(SECTION, None), np.nan))
 
     assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (None, None)
     _, opacity = _pixels(picture.png)
@@ -241,8 +251,35 @@ def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
     assert grey[0, 0] == round(255 * 300 / 500) and grey[-1, 0] == 255  # 1_800 kg/m³, then 2_000
 
     # A grid that holds no densities: none pictured.
-    unknown = DrawnGround(drawing=SECTION, grid=ground.grid.replace(densities_kg_per_m3=None))
+    unknown = ground.replace(grid=ground.grid.replace(densities_kg_per_m3=None))
     assert ground_pictures(unknown)[2] is None
+
+
+def test_a_drawings_curves_are_drawn_whole_and_as_one_sees_them() -> None:
+    curves = section_curves(SECTION)
+
+    # The interface and the cavity as drawn, whole: what tells where a point lies.
+    (interface_m,) = curves.interface_curves_m
+    assert interface_m[0].tolist() == [0.0, 2.0] and interface_m[-1].tolist() == [10.0, 2.0]
+    (ring_m,) = curves.shape_curves_m
+    np.testing.assert_allclose(np.hypot(*(ring_m - (5.0, 1.5)).T), 1.0)
+    # As one sees them: the interface on each side of the cavity, which hides it, ending on its
+    # outline; the cavity whole, a closed piece ending where it begins.
+    (left_m, right_m), (ring,) = curves.interface_pieces_m[0], curves.shape_pieces_m[0]
+    crossing_m = np.sqrt(1.0 - 0.5**2)
+    assert left_m[0].tolist() == [0.0, 2.0] and right_m[-1].tolist() == [10.0, 2.0]
+    np.testing.assert_allclose(
+        (left_m[-1], right_m[0]), [[5.0 - crossing_m, 2.0], [5.0 + crossing_m, 2.0]], atol=0.01
+    )
+    assert (left_m[:, 1] == 2.0).all() and (right_m[:, 1] == 2.0).all()
+    assert ring[0].tolist() == ring[-1].tolist()
+    np.testing.assert_allclose(np.hypot(*(ring - (5.0, 1.5)).T), 1.0, atol=0.01)
+    assert curves.surface_curve_m is None and curves.water_table_curve_m is None
+
+    # A surface drawn: the interface's pieces still under it, the surface from the span's start.
+    hill = SECTION.replace(surface=SectionCurve(points_m=((0.0, 1.0), (10.0, 0.5))))
+    surface_m = section_curves(hill).surface_curve_m
+    assert surface_m is not None and surface_m[0].tolist() == [0.0, 1.0]
 
 
 def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() -> None:
@@ -343,6 +380,33 @@ def test_a_level_layers_domain_is_its_meshs_both_sides(settings: Specfem2D) -> N
     np.testing.assert_allclose(
         domain.half_space_top_m, [[domain.left_m, -6.0], [3.0, -6.0], [domain.right_m, -6.0]]
     )
+
+
+def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:
+    # SOFT under a shot at 3 m before 12 receivers: its run's mesh, one side of the shot.
+    plans, _ = shot_runs(SOFT, [3.0], [0.0], np.array(RECEIVERS_M), np.zeros(12), PLANE_STRAIN)
+    mesh = run_mesh(plans[0], WAVELET, PLANE_STRAIN)
+    sides = [
+        {frozenset(pair) for pair in zip(nodes, nodes[1:] + nodes[:1], strict=True)}
+        for nodes in mesh.element_nodes.tolist()
+    ]
+    layers = set(mesh.pml_regions[:, 0].tolist())
+    every = set().union(*sides)
+    held = set().union(*(edges for element, edges in enumerate(sides) if element not in layers))
+
+    lines = mesh_lines(mesh, 3.0, PLANE_STRAIN)
+
+    # Its nodes along the line from the shot, in depth; each edge once, those the C-PML's
+    # elements alone hold apart (an edge between the layers and the rest plain).
+    expected_m = np.column_stack((3.0 + mesh.node_positions_m[:, 0], -mesh.node_positions_m[:, 1]))
+    np.testing.assert_allclose(lines.positions_m, expected_m, atol=5e-4)
+    plain = [frozenset(edge) for edge in lines.plain_edges.tolist()]
+    absorbing = [frozenset(edge) for edge in lines.absorbing_edges.tolist()]
+    assert len(plain) + len(absorbing) == len(every) and set(plain) | set(absorbing) == every
+    assert set(plain) == held and absorbing and set(absorbing) == every - held
+    # Under Stacey's condition the layers are plain elements: every edge plain.
+    stacey = mesh_lines(mesh, 3.0, STACEY)
+    assert len(stacey.plain_edges) == len(every) and not len(stacey.absorbing_edges)
 
 
 def test_a_changing_grounds_shots_domains_are_their_sections_its_half_spaces_top_the_deepest_boundary() -> (

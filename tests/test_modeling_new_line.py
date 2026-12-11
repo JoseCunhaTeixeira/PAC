@@ -1,17 +1,18 @@
 """What a new drawing's line begins with (pac.presets.new_line: PAC's new_line.yaml), a description
-sigpipe reads, as sigpipe writes one, of the values the README says. A line's file, every key
+sigpipe reads, as sigpipe writes one, of the values the README says: no receiver nor shot placed
+yet. A line's file, every key
 shown, is sigpipe's guide's (docs/specfem2d.md), which sigpipe's tests hold to the code."""
 
 from pathlib import Path
 
 from sigpipe.applications.line.modeling import (
     LineNoise,
-    Receivers,
     Recording,
     Shots,
     ShotSource,
     receiver_positions_m,
     shot_count,
+    unplaced,
 )
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavelet import BandWavelet
@@ -29,8 +30,8 @@ def test_a_new_line_is_on_its_drawing_with_the_presets_values() -> None:
     line = new_line()
 
     assert line.ground == DrawingFile(path=Path(DRAWING_FILE)) and line.quality_factor == 30.0
-    assert line.receivers == Receivers(count=24, spacing_m=2.0)
-    assert line.shots == Shots()
+    assert line.receivers is None
+    assert line.shots == Shots(positions_m=())
     assert line.record == Recording(
         duration_s=1.5, sampling_frequency_hz=1_000.0, quantity="displacement"
     )
@@ -42,11 +43,11 @@ def test_a_new_line_is_on_its_drawing_with_the_presets_values() -> None:
     assert line.seed == 0
 
 
-def test_a_new_line_has_24_receivers_and_the_two_end_shots() -> None:
+def test_a_new_line_places_no_receiver_nor_shot_yet() -> None:
     line = new_line()
 
-    assert receiver_positions_m(line.receivers) == tuple(2.0 * i for i in range(24))
-    assert shot_count(line) == 2
+    assert receiver_positions_m(line.receivers) == () and shot_count(line) == 0
+    assert unplaced(line) == "Place the receivers first"
 
 
 def test_the_preset_is_the_new_line_as_sigpipe_writes_a_description(tmp_path: Path) -> None:

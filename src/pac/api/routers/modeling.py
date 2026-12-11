@@ -18,10 +18,12 @@ Its routes:
   line's records, its shots' waves) and the files it keeps, its runs kept in the processing folder:
   204; 409 while a job queued or running makes its line, computes its records or watches a shot's
   waves (works_on);
-- POST /modeling/drawings/{drawing}/preview, /checks, /domain and /save, the page's
+- POST /modeling/drawings/{drawing}/preview, /checks, /domain, /mesh and /save, the page's
   DrawingAndLine: its Preview; its checks (the grid's, and the shot's mesh's); its shot's domain
-  (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); saved,
-  204;
+  (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); its
+  shot's mesh (views' MeshLines: its elements' edges, the C-PML's apart); saved, 204 (without a
+  mesh while its line places no receiver or no shot). The checks, the domain and the mesh wait
+  for the line's receivers and a shot: 422 until then (check_placed);
 - POST /modeling/drawings/{drawing}/wavelet {wavelet}: a source's wavelet as the page plots it
   (views' WaveletPlot), a file's read in the drawing's folder;
 - PUT /modeling/drawings/{drawing}/wavelet_file?name={its file's name}, the file as the body: the
@@ -53,10 +55,10 @@ from sigpipe.algorithms.forward.waveform.fullwave.checks import (
     line_cost_check,
     mesh_checks,
 )
-from sigpipe.algorithms.grounds.drawing import (
+from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
+from sigpipe.algorithms.grounds.drawing.picture import (
     background_cells,
-    cells_grid,
-    drawn_ground,
+    background_ground,
     empty_cells,
     painted,
 )
@@ -74,12 +76,12 @@ from sigpipe.objects.forward.wavelet import (
     Ricker,
     Sinusoid,
 )
-from sigpipe.objects.grounds.drawing import DrawnGround
 from sigpipe.objects.grounds.petro_model import SOILS, soil_name
 
 from pac.api.answers import PathName, answered
 from pac.api.checks import (
     check_no_job,
+    check_placed,
     drawing_folder,
     edited_folder,
     inside,
@@ -102,6 +104,7 @@ from pac.models.modeling import (
     NAME_PATTERN,
     DrawingAndLine,
     DrawingsAndStarts,
+    MeshLines,
     New,
     Preview,
     ShotDomain,
@@ -110,7 +113,13 @@ from pac.models.modeling import (
     WaveletToPlot,
 )
 from pac.presets import NEW_WAVELETS
-from pac.views import drawn_curves, drawn_grid_picture, shot_domains, wavelet_plot
+from pac.views import (
+    drawn_grid_picture,
+    mesh_lines,
+    section_curves,
+    shot_domains,
+    wavelet_plot,
+)
 
 router = APIRouter(tags=["modeling"])
 
@@ -185,6 +194,7 @@ def preview_drawing(drawing: PathName, edited: DrawingAndLine) -> Preview:
 @router.post("/modeling/drawings/{drawing}/checks")
 def check_drawing(drawing: PathName, edited: DrawingAndLine) -> list[Check]:
     folder = edited_folder(drawing, edited)
+    check_placed(edited.line)
     return answered(lambda: _checks(edited, folder), refused_status=422)
 
 
@@ -192,7 +202,16 @@ def check_drawing(drawing: PathName, edited: DrawingAndLine) -> list[Check]:
 def shot_domain(drawing: PathName, edited: DrawingAndLine) -> ShotDomain:
     """The domain of the drawing's chosen shot."""
     folder = edited_folder(drawing, edited)
+    check_placed(edited.line)
     return answered(lambda: _domain(edited, folder), refused_status=422)
+
+
+@router.post("/modeling/drawings/{drawing}/mesh")
+def shot_mesh_lines(drawing: PathName, edited: DrawingAndLine) -> MeshLines:
+    """The mesh of the drawing's chosen shot, as the section draws it."""
+    folder = edited_folder(drawing, edited)
+    check_placed(edited.line)
+    return answered(lambda: _mesh(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/save", status_code=204)
@@ -240,13 +259,10 @@ def get_wavelets() -> list[BandWavelet | Ricker | Sinusoid | Ormsby | Klauder]:
 
 def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
     drawing, line = edited.drawing, edited.line
-    cells = painted(drawing, background_cells(drawing, folder))
-    curves_m, surface_curve_m, water_table_curve_m = drawn_curves(drawing)
+    cells = painted(drawing, background_cells(drawing, background_ground(drawing, folder)))
     return Preview(
+        **section_curves(drawing).model_dump(),
         shear_velocity_picture=drawn_grid_picture(drawing, cells),
-        curves_m=curves_m,
-        surface_curve_m=surface_curve_m,
-        water_table_curve_m=water_table_curve_m,
         receiver_positions_m=receiver_positions_m(line.receivers),
         shot_positions_m=shot_positions_m(line),
         empty=empty_cells(drawing, cells),
@@ -255,17 +271,18 @@ def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
 
 def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
     """The drawing's checks as the ground of its line (its files read in `folder` where their
-    path is relative): its grid's (sigpipe's grid_check) and, where it holds, those of its chosen
-    shot's mesh, run by the line's settings for its records (shot_mesh, mesh_checks), then what
-    the line costs, in plane strain meshed either way (line_cost_check). ValueError where its
-    cells cannot be painted (painted, background_cells) or the settings' meshing does not mesh the
-    ground."""
+    path is relative): its grid's (sigpipe's grid_check) and, where it holds,
+    those of its chosen shot's mesh, run by the line's settings for its records (shot_mesh,
+    mesh_checks), then what the line costs, in plane strain meshed either way (line_cost_check).
+    ValueError where its cells cannot be painted (painted, background_cells) or the settings'
+    meshing does not mesh the ground."""
     drawing, line = edited.drawing, located_in(edited.line, folder)
-    cells = painted(drawing, background_cells(drawing, folder))
-    grid = grid_check(drawing, cells)
+    grid = grid_check(
+        drawing, painted(drawing, background_cells(drawing, background_ground(drawing, folder)))
+    )
     if not grid.holds:
         return [grid]
-    ground = DrawnGround(drawing=drawing, grid=cells_grid(drawing, cells))
+    ground = drawn_ground(drawing, folder)
     mesh = shot_mesh_of(ground, line, edited.shot)
     wavelet, settings, record = line.source.wavelet, line.specfem2d, line.record
     sampling_frequency_hz, duration_s = record.sampling_frequency_hz, record.duration_s
@@ -293,3 +310,11 @@ def _domain(edited: DrawingAndLine, folder: Path) -> ShotDomain:
         line.source.wavelet,
         line.specfem2d,
     )[edited.shot]
+
+
+def _mesh(edited: DrawingAndLine, folder: Path) -> MeshLines:
+    """The chosen shot's mesh (shot_mesh_of's) along the line, where it lies (a folded run's one
+    side of its shot, unmirrored)."""
+    line = located_in(edited.line, folder)
+    mesh = shot_mesh_of(drawn_ground(edited.drawing, folder), line, edited.shot)
+    return mesh_lines(mesh, shot_positions_m(line)[edited.shot], line.specfem2d)

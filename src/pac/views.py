@@ -5,11 +5,13 @@ computes, sigpipe computing the rest. The Modeling app's:
 - A shot's waves as a display plays them (wavefield_view): thinned, scaled to a percentile.
 - A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a drawn
   ground's grid as a picture of each of its properties (ground_pictures).
-- The curves of a drawing as drawn (drawn_curves): each region's, its surface's, its water
-  table's.
+- The curves of a drawing as a page draws them (section_curves): each interface's and shape's as
+  drawn and what one sees of them, its surface's, its water table's.
 - Where each of a line's shots' runs meshes the ground (shot_domains), from its run's layout
   (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
   shot: cheap enough to ask as the ground is drawn.
+- A shot's mesh as lines along the line (mesh_lines): its elements' edges, each once, those only
+  its C-PML's elements hold apart.
 
 A shot's domain:
 
@@ -18,8 +20,8 @@ A shot's domain:
   along) covers its other side by its mirror: the domain is the side's outline joined to its
   mirror about the shot, as the shot's waves are (sigpipe's wavefields).
 - The absorbing layers' inner edges are where the C-PML begins on the left, on the right and at
-  the bottom (mesh_layout's left_pml_m, right_pml_m and pml_top_m); under Stacey's condition the
-  layers are plain elements and the edges absorb: the inner edges are the outline.
+  the bottom (mesh_layout's left_pml_m, right_pml_m and pml_top_m); under Stacey's condition or
+  free edges the layers are plain elements: the inner edges are the outline.
 - The half-space's top is the deepest boundary the mesh follows at each x along the outline
   (half_space_top over the layout's boundaries).
 
@@ -40,23 +42,24 @@ import numpy as np
 from matplotlib.image import imsave
 from scipy.signal import resample_poly
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_layout, shot_runs
-from sigpipe.algorithms.grounds.drawing import drawn_curve
-from sigpipe.algorithms.grounds.regions import VERTEX_TOLERANCE_M
-from sigpipe.objects.forward.mesh import MeshLayout, RunPlan
+from sigpipe.algorithms.grounds.drawing.curves import drawn_curve
+from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
+from sigpipe.objects.forward.mesh import Mesh, MeshLayout, RunPlan
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
-from sigpipe.objects.grounds.boundaries import Boundaries
+from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
 from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, ModeledGround
 from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
-from sigpipe.objects.model import Array
 from sigpipe.objects.records.stream import Stream
 
 from pac.models.modeling import (
     CompressionalVelocityPicture,
     DensityPicture,
     GridPicture,
+    MeshLines,
+    SectionCurves,
     ShearVelocityPicture,
     ShotDomain,
     WaveletPlot,
@@ -231,13 +234,49 @@ def _pictured(
     return picture, (least, greatest)
 
 
-def drawn_curves(drawing: Drawing) -> tuple[tuple[Array, ...], Array | None, Array | None]:
-    """The curves of `drawing` as drawn (sigpipe's drawn_curve): each region's, in the
-    regions' order, its surface's and its water table's (None: none)."""
-    return (
-        tuple(drawn_curve(region, drawing) for region in drawing.regions),
-        None if drawing.surface is None else drawn_curve(drawing.surface, drawing),
-        None if drawing.water_table is None else drawn_curve(drawing.water_table, drawing),
+def section_curves(drawing: Drawing) -> SectionCurves:
+    """The curves of `drawing` as a page draws them (SectionCurves): each interface's and shape's
+    as drawn (sigpipe's drawn_curve); what one sees of them over its span (sigpipe's
+    visible_pieces), each piece in depth, a closed one ending at its first point; its surface's
+    and its water table's as drawn (None: none)."""
+    pieces = visible_pieces(drawing, *drawing.span_m)
+    return SectionCurves(
+        interface_curves_m=tuple(drawn_curve(curve, drawing) for curve in drawing.interfaces),
+        shape_curves_m=tuple(drawn_curve(shape, drawing) for shape in drawing.shapes),
+        interface_pieces_m=tuple(tuple(map(_in_depth, curve)) for curve in pieces.interfaces),
+        shape_pieces_m=tuple(tuple(map(_in_depth, shape)) for shape in pieces.shapes),
+        surface_curve_m=None if drawing.surface is None else drawn_curve(drawing.surface, drawing),
+        water_table_curve_m=(
+            None if drawing.water_table is None else drawn_curve(drawing.water_table, drawing)
+        ),
+    )
+
+
+def _in_depth(piece: BoundaryCurve) -> np.ndarray:
+    """`piece`'s points (x, elevation) as x and depth, a closed one ending at its first point."""
+    points_m = np.column_stack((piece.points_m[:, 0], 0.0 - piece.points_m[:, 1]))
+    return np.vstack((points_m, points_m[:1])) if piece.closed else points_m
+
+
+def mesh_lines(mesh: Mesh, shot_position_m: float, settings: Specfem2D) -> MeshLines:
+    """`mesh` (a shot's run's by `settings`, its r or x from the shot) as lines along the line,
+    its shot at `shot_position_m` (m along it): its nodes (x, depth, to the millimetre) and its
+    elements' edges, each once, an edge absorbing where every element holding it lies in the
+    C-PML (the mesh's pml_regions, under the settings' C-PML), plain where any other holds it."""
+    corners = mesh.element_nodes.astype(np.int64)
+    edges = np.sort(np.stack((corners, np.roll(corners, -1, axis=1)), axis=-1), axis=-1)
+    in_layers = np.zeros(len(corners), dtype=bool)
+    if settings.absorbing_boundary == "c-pml":
+        in_layers[mesh.pml_regions[:, 0].astype(np.int64)] = True
+    found, held = np.unique(edges.reshape(-1, 2), axis=0, return_inverse=True)
+    plain = np.zeros(len(found), dtype=bool)
+    np.logical_or.at(plain, held.ravel(), np.repeat(~in_layers, corners.shape[1]))
+    nodes_m = mesh.node_positions_m
+    positions_m = np.column_stack((shot_position_m + nodes_m[:, 0], 0.0 - nodes_m[:, 1]))
+    return MeshLines(
+        positions_m=np.round(positions_m, 3),
+        plain_edges=found[plain],
+        absorbing_edges=found[~plain],
     )
 
 

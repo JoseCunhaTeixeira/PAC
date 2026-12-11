@@ -53,7 +53,7 @@ from pac.api.checks import made_line, made_line_folder, shot_of
 from pac.io.drawings import view_file
 from pac.io.paths import MODELING_DIR
 from pac.models.modeling import LineModel, WavefieldAxes, WavefieldFrame
-from pac.views import drawn_curves, ground_pictures
+from pac.views import ground_pictures, section_curves
 
 router = APIRouter(tags=["modeling"])
 
@@ -153,30 +153,29 @@ def _view(drawing: str, record: str) -> Wavefield:
 
 def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
     """The model of the line `description` describes, which drew `drawn`: its drawing, as sigpipe
-    paints it (described_ground), its soils as sigpipe names them and colours their legend;
-    ValueError for a line whose ground is not a drawing."""
+    paints it (described_ground), the soil of each layer and shape that is one, as sigpipe names
+    it, layers first, and their legend as it colours it; ValueError for a line whose ground is not
+    a drawing."""
     ground = described_ground(description)
     if not isinstance(ground, DrawnGround):
         raise ValueError(f"The line's ground is a {description.ground.kind} ground, not a drawing")
     drawing = ground.drawing
-    soil_names = tuple(
-        soil_name(region.material.soil) if isinstance(region.material, Soil) else None
-        for region in drawing.regions
-    )
+    soil_names = {
+        owner.name: soil_name(owner.material.soil)
+        for owner in (*drawing.layers, *drawing.shapes)
+        if isinstance(owner.material, Soil)
+    }
     shear_velocity_picture, compressional_velocity_picture, density_picture = ground_pictures(
         ground
     )
-    curves_m, surface_curve_m, water_table_curve_m = drawn_curves(drawing)
     receivers = description.receivers
     return LineModel(
-        curves_m=curves_m,
-        surface_curve_m=surface_curve_m,
-        water_table_curve_m=water_table_curve_m,
+        **section_curves(drawing).model_dump(),
         receiver_positions_m=receiver_positions_m(receivers),
         shot_positions_m=tuple(one.position_m for one in drawn.shots),
         drawing=drawing,
         soil_names=soil_names,
-        soil_colors=soil_colors(name for name in soil_names if name is not None),
+        soil_colors=soil_colors(soil_names.values()),
         shear_velocity_picture=shear_velocity_picture,
         compressional_velocity_picture=compressional_velocity_picture,
         density_picture=density_picture,

@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from pac.api.answers import answered
 from pac.api.checks import (
+    check_placed,
     check_processing,
     check_run,
     edited_folder,
@@ -85,8 +86,10 @@ def start_measuring(request: MeasuringRequest) -> Job:
 
 @router.post("/jobs/modeling", status_code=202)
 def start_modeling(request: ModelingRequest) -> Job:
-    """The drawing saved as the page holds it, and its line's records made into its folder."""
+    """The drawing saved as the page holds it, and its line's records made into its folder; none
+    while it places no receiver or no shot (check_placed: nothing saved)."""
     folder = edited_folder(request.name, request)
+    check_placed(request.line)
     answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
     return job_manager.submit_modeling(request.name, request.workers)
 

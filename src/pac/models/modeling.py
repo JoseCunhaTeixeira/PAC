@@ -1,7 +1,8 @@
 """The Modeling app's bodies (PAC's Request: a field they do not know refused) and answers. The
 Computing page's: a drawing, as the page holds it and as it is made into its line; the drawings
-listed; a drawing as the page draws it; and what the machine offers the making. The Visualization
-page's: a made line's model, and a shot's waves watched, without their frames and a frame."""
+listed; a drawing as the page draws it, and its chosen shot's mesh; and what the machine offers
+the making. The Visualization page's: a made line's model, and a shot's waves watched, without
+their frames and a frame."""
 
 from pathlib import Path
 from typing import Annotated, Self
@@ -37,8 +38,8 @@ class New(Request):
 
 class DrawingAndLine(Request):
     """A drawing and its line as the page holds them: the `drawing` (sigpipe's Drawing) and its
-    `line` (sigpipe's LineDescription), and the `shot` (from 0) whose domain the section draws and
-    whose mesh the checks and the save make."""
+    `line` (sigpipe's LineDescription), and the `shot` (from 0; 0 while the line has none) whose
+    domain and mesh the section draws and whose mesh the checks and the save make."""
 
     drawing: Drawing
     line: LineDescription
@@ -46,10 +47,13 @@ class DrawingAndLine(Request):
 
     @model_validator(mode="after")
     def _a_shot(self) -> Self:
-        if not self.shot < (count := shot_count(self.line)):
-            raise ValueError(
-                f"shot must be one of the line's {count} shots (from 0), got {self.shot}"
-            )
+        if count := shot_count(self.line):
+            if not self.shot < count:
+                raise ValueError(
+                    f"shot must be one of the line's {count} shots (from 0), got {self.shot}"
+                )
+        elif self.shot:
+            raise ValueError(f"shot must be 0 while the line has no shot, got {self.shot}")
         return self
 
 
@@ -147,6 +151,17 @@ class ShotDomain(Model):
     half_space_top_m: Points
 
 
+class MeshLines(Model):
+    """A shot's mesh as the page draws it, along the line: its nodes' `positions_m` (n, 2: x along
+    the line and depth, m, to the millimetre) and its elements' edges, each once, as the nodes
+    they join (e, 2: indices into positions_m): `absorbing_edges`, those only C-PML elements hold,
+    and `plain_edges`, the others."""
+
+    positions_m: Points
+    plain_edges: Annotated[Array, array_schema(2)]
+    absorbing_edges: Annotated[Array, array_schema(2)]
+
+
 class DrawingsAndStarts(Model):
     """The `drawings` of MODELING_DIR (its folders that hold one) and its files a drawing begins
     from (`starts`: a line's, a grid's or a section's), by name."""
@@ -155,15 +170,27 @@ class DrawingsAndStarts(Model):
     starts: tuple[str, ...]
 
 
-class DrawnSection(Model):
-    """What a page draws of a drawn section: each region's curve as drawn (`curves_m`:
-    drawing.drawn_curve's points, x and depth (m), in the regions' order), its `surface_curve_m`
-    and `water_table_curve_m` as drawn (None: none), and its receivers' and shots' positions (m
-    along the line)."""
+class SectionCurves(Model):
+    """A drawn section's curves as a page draws them (views' section_curves), each a curve's points,
+    x and depth (m): each interface's and each shape's curve as drawn (`interface_curves_m`,
+    `shape_curves_m`: sigpipe's drawn_curve's, in the drawing's order; a shape's outline closed, its
+    first point not repeated), which tell what a point lies in; what one sees of them, each one's
+    pieces (`interface_pieces_m`, `shape_pieces_m`: sigpipe's visible_pieces', a closed piece
+    ending where it begins), which the page draws; and its `surface_curve_m` and
+    `water_table_curve_m` as drawn (None: none)."""
 
-    curves_m: tuple[Points, ...]
+    interface_curves_m: tuple[Points, ...]
+    shape_curves_m: tuple[Points, ...]
+    interface_pieces_m: tuple[tuple[Points, ...], ...]
+    shape_pieces_m: tuple[tuple[Points, ...], ...]
     surface_curve_m: Points | None
     water_table_curve_m: Points | None
+
+
+class DrawnSection(SectionCurves):
+    """What a page draws of a drawn section: its curves, and its receivers' and shots' positions
+    (m along the line)."""
+
     receiver_positions_m: tuple[float, ...]
     shot_positions_m: tuple[float, ...]
 
@@ -179,19 +206,19 @@ class Preview(DrawnSection):
 class LineModel(DrawnSection):
     """A made line's model as the Visualization page draws it, from the line's own files (its
     records' folder, as sigpipe's read_line_files and described_ground read it): its `drawing`
-    (its regions, each its material, a soil drawing's soils among them as the Computing
-    page names them, its surface and its water table); each region's soil as sigpipe names it
-    (`soil_names`: soil_name's, in the regions' order; None for a region of no soil) and their
-    legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
-    legend's order); the grid it paints, a picture a property (views' ground_pictures:
-    `shear_velocity_picture`, `compressional_velocity_picture` and `density_picture`, None where
-    it holds no densities); its receivers' and shots' depths (m below the surface where each
+    (its interfaces, layers and shapes, each layer and shape its material, a soil drawing's soils
+    among them as the Computing page names them, its surface and its water table); the soil of
+    each layer and shape that is one, by its name, as sigpipe names it (`soil_names`:
+    soil_name's) and their legend (`soil_colors`: sigpipe's soil_colors of those names, each
+    soil's colour, in the legend's order); the grid it paints, a picture a property (views'
+    ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
+    `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below the surface where each
     stands), in the order of their positions; and the record each shot made (`shot_records`, its
     file's name, in the shots' order) and the receivers it left out (sigpipe's DrawnShot's
     left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots' order."""
 
     drawing: Drawing
-    soil_names: tuple[str | None, ...]
+    soil_names: dict[str, str]
     soil_colors: dict[str, str]
     shear_velocity_picture: ShearVelocityPicture
     compressional_velocity_picture: CompressionalVelocityPicture

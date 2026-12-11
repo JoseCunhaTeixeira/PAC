@@ -262,17 +262,17 @@ The drawings are kept in `data/modeling/`, a folder each, beside the files a dra
 
 - `data/modeling/`
     - `my_drawing/`: a drawing
-        - `drawing.json`: the drawing: its section, its background, its regions, its surface and its water table
+        - `drawing.json`: the drawing: its model (its span, depth and cells), its interfaces and layers or its background, its shapes, its surface and its water table
         - `line.yaml`: its line's file (below), the drawing its ground
         - `wavelet.txt`: the source's wavelet, where it is a file of your own (its suffix yours)
-        - `shot_mesh/shot<n>/`: the chosen shot's mesh and model files, as SPECFEM2D reads them, written by **Save** to check it before the line is made
+        - `shot_mesh/shot<n>/`: the chosen shot's mesh and model files, as SPECFEM2D reads them, written by **Save** to check it before the line is made (none until the line places its receivers and a shot)
         - `records/`: the records made of its line (below), a synthetic profile named as the drawing
         - `wavefields/<shot>/view.hdf5`: a shot's waves watched ([Visualization](#visualization)), `<shot>` its record's name without its suffix
     - `my_line.yaml`: a line's file a drawing can begin from; a grid (`.hdf5`) or a section of columns (`.json`) too
 
 A drawing names files of `data/modeling/` alone (what it begins from, its background, its wavelet's file), as the page may reach PAC over the network: a file elsewhere, by its path or up out of the folder, is refused; move it into the folder.
 
-A new drawing begins blank, one layer down to the section's bottom (Vs 400 m/s, Vp 800 m/s, 2_000 kg/m³) under a new line (24 receivers 2 m apart, a shot at each end: the file below), or from one of these files: a line's file gives its line and its ground (a column's layers as regions, a grid or a section as the background, a drawing as it is; a ground that changes along the line is refused: begin from its grid or section); a grid or a section gives the background, under a new line. The section spans the receivers, the shots and a tenth of the line's length past them, half the line's length deep (half again the deepest interface at least), on cells half a receiver spacing across and a quarter down; its fields change it.
+A new drawing begins blank: one half-space (Vs 400 m/s, Vp 800 m/s, 2_000 kg/m³), 100 m from x = 0 and 25 m deep on cells 0.5 m across and 0.25 m down, under a new line that places no receiver nor shot yet (the file below). Or it begins from one of these files: a line's file gives its line and its ground (a column's layers as layers, their bases the interfaces; a grid or a section as the background; a drawing as it is; a ground that changes along the line is refused: begin from its grid or section); a grid or a section gives the background, under a new line. Begun from a line, the model spans its receivers, its shots and a tenth of the line's length past them, half the line's length deep (half again the deepest interface at least), on cells half a receiver spacing across and a quarter down; over a grid or a section, the ground's own span and depth too. Its fields change it.
 
 ### Drawing a ground
 
@@ -282,9 +282,9 @@ A new drawing begins blank, one layer down to the section's bottom (Vs 400 m/s, 
 - **The receivers and the shots**, placed with their tools or by their fields, stand on the surface or at their depth under it.
 - **Q**, the ground's quality factor: the shear one of every layer (SPECFEM2D's standard linear solids make it at 10 Hz). Left empty, the line is elastic.
 - **The source**, the line's wavelet, plotted with its band: a band, a Ricker, an Ormsby, a Klauder, a sinusoid, or a file of your own (two columns, time in s and amplitude, a sample a line, its time zero at t = 0), kept in the drawing's folder once sigpipe reads it.
-- **The checks**: every cell holds a region or the background; the chosen shot's mesh, as its SPECFEM2D runs mesh it, holds 5 points per wavelength at least at the wavelet's top frequency, no folded or degenerate element and absorbing layers 4 elements thick at least, and its run's cost is said. The section draws where the chosen shot's runs are meshed: their outline, their absorbing layers and their half-space.
+- **The checks**: every cell under the surface holds ground; the chosen shot's mesh, as its SPECFEM2D runs mesh it, holds 5 points per wavelength at least at the wavelet's top frequency, no folded or degenerate element and absorbing layers 4 elements thick at least, and its run's cost is said. The section draws where the chosen shot's runs are meshed: their outline, their absorbing layers and their half-space.
 
-A refusal says why, in red. **Save** writes the drawing, its line's file and the chosen shot's mesh into its folder, each file whole in place of its own, and writes nothing while a cell holds no region. The bin beside the drawing erases it, once you confirm: its folder leaves `data/modeling` for good, with its line's records and its shots' waves; its runs stay in `data/processing`, each erased on the Visualization page. A drawing is not erased while its line is made, its records processed or a shot's waves watched.
+A refusal says why, in red. **Save** writes the drawing, its line's file and the chosen shot's mesh into its folder, each file whole in place of its own, and writes nothing while a cell under the surface holds no ground. The checks, the shot's domain and mesh, and the making wait for the line's receivers and a shot; until then **Save** writes no mesh. The bin beside the drawing erases it, once you confirm: its folder leaves `data/modeling` for good, with its line's records and its shots' waves; its runs stay in `data/processing`, each erased on the Visualization page. A drawing is not erased while its line is made, its records processed or a shot's waves watched.
 
 ### Making the line
 
@@ -300,17 +300,17 @@ A line makes the same records every time, bit for bit, on any number of cores. M
 
 The **Visualization** page shows a made line from its `records/` alone, as it was made: the drawing edited since changes nothing there until the line is made again.
 
-- **Its model**: the drawing's regions and curves (a soil region by its soil, the water table), the Vs, Vp and density of the grid it paints, each pictured with its range, and the receivers and the shots where they stand.
+- **Its model**: the drawing's layers, shapes and curves (a soil layer or shape by its soil, the water table), the Vs, Vp and density of the grid it paints, each pictured with its range, and the receivers and the shots where they stand.
 - **Its meshes**: each SPECFEM2D run's, its picture and Gmsh's file (`gmsh <file>` opens it).
 - **A shot's waves**: **Watch** runs the shot again in a PAC job, one at a time with PAC's other jobs and stopped at will, its SPECFEM2D run dumping 60 frames of the ground's motion (vertical and along the line, in the records' quantity) over the section. They are kept with the line, thinned to 20_000 grid points at most and scaled to their 99th percentile, written whole or not at all; a shot watched before is shown as kept, and watched again only when asked. The page plays them a frame at a time: a frame is about 0.75 MB, answered in about 6 ms (a 20_000-point view, over HTTP on the machine running PAC).
 
 ### SPECFEM2D
 
-The backend's image holds it ([SPECFEM2D in the image](#specfem2d-in-the-image)); without Docker, sigpipe's command installs it ([For developers](#for-developers-without-docker)). A CUDA build runs only plane-strain runs with Stacey's boundaries (`absorbing_boundary: stacey`) on the GPU, the others on the CPU. `SIGPIPE_SPECFEM2D` names the folder of a build of your own (its `xmeshfem2D` and `xspecfem2D`). The runs are kept in `SIGPIPE_SPECFEM2D_CACHE` (by default `~/.cache/sigpipe/specfem2d`; in the image `/tmp/sigpipe/specfem2d`, kept for the container's life), read again rather than run. Without SPECFEM2D, the page still draws, checks and saves, and says how to install it. sigpipe's [SPECFEM2D guide](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md) says its two geometries and what its settings do.
+The backend's image holds it ([SPECFEM2D in the image](#specfem2d-in-the-image)); without Docker, sigpipe's command installs it ([For developers](#for-developers-without-docker)). A CUDA build runs only plane-strain runs without C-PML (`absorbing_boundary: stacey`, Stacey's boundaries, or `none`, free edges) on the GPU, the others on the CPU. `SIGPIPE_SPECFEM2D` names the folder of a build of your own (its `xmeshfem2D` and `xspecfem2D`). The runs are kept in `SIGPIPE_SPECFEM2D_CACHE` (by default `~/.cache/sigpipe/specfem2d`; in the image `/tmp/sigpipe/specfem2d`, kept for the container's life), read again rather than run. Without SPECFEM2D, the page still draws, checks and saves, and says how to install it. sigpipe's [SPECFEM2D guide](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md) says its two geometries and what its settings do.
 
 ### The line's file
 
-A line's file is sigpipe's `LineDescription`, each key and what it does said in sigpipe's [SPECFEM2D guide](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md#a-line-from-its-file), which a test holds to the code. A new drawing's line is `src/pac/presets/new_line.yaml`: its ground the drawing (`drawing.json` beside it), Q 30, 24 receivers 2 m apart, the two end shots, 1.5 s at 1 kHz, a blow's band from 4 to 80 Hz, white noise 20 dB under the waves, plane strain with C-PML edges.
+A line's file is sigpipe's `LineDescription`, each key and what it does said in sigpipe's [SPECFEM2D guide](https://github.com/JoseCunhaTeixeira/sigpipe/blob/main/docs/specfem2d.md#a-line-from-its-file), which a test holds to the code. A new drawing's line is `src/pac/presets/new_line.yaml`: its ground the drawing (`drawing.json` beside it), Q 30, no receiver nor shot placed yet, 1.5 s at 1 kHz, a blow's band from 4 to 80 Hz, white noise 20 dB under the waves, plane strain with C-PML edges.
 
 ## The agent
 

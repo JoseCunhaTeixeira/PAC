@@ -1,8 +1,9 @@
 """What PAC's jobs check before they are submitted, every route alike: a mistake said at once (404,
 409 or 422), not by a job that fails, nor by files written where there is none: a profile's
 processing (check_processing), a run and its windows (check_run), a drawing and the files it
-names (drawing_folder, edited_folder), a made line and its shot (made_line, shot_of); and, before a
-page erases a run or a drawing, that no job works on it (check_no_job)."""
+names (drawing_folder, edited_folder), a drawing's line placed before its shots are meshed or made
+(check_placed), a made line and its shot (made_line, shot_of); and, before a page erases a run or a
+drawing, that no job works on it (check_no_job)."""
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -13,6 +14,7 @@ from sigpipe.applications.line.modeling import (
     DrawnLine,
     LineDescription,
     read_line_files,
+    unplaced,
 )
 from sigpipe.applications.line.processing import check_line
 from sigpipe.objects.forward.wavelet import FileWavelet
@@ -105,6 +107,13 @@ def inside(folder: Path, *named: Model | None) -> None:
                 status_code=422,
                 detail=f"{file.path}: a drawing names files of the modeling folder alone",
             )
+
+
+def check_placed(line: LineDescription) -> None:
+    """A 422 while `line` places no receiver or no shot, sigpipe's unplaced saying what to place:
+    its shots are neither meshed nor made until then."""
+    if (waiting := unplaced(line)) is not None:
+        raise HTTPException(status_code=422, detail=waiting)
 
 
 def within_modeling_folder(path: Path) -> bool:

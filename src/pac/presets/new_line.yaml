@@ -2,15 +2,12 @@ ground:
   kind: drawing
   path: drawing.json
 quality_factor: 30.0
-receivers:
-  positions_m: null
-  count: 24
-  spacing_m: 2.0
-  depths_m: null
+receivers: null
 shots:
   every: null
   between: false
-  positions_m: null
+  end_spacing_count: null
+  positions_m: []
   times_s: null
   depths_m: null
 record:
