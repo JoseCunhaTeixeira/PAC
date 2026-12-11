@@ -12,6 +12,9 @@ jobs:
         with:
           version: "0.10.9"
           enable-cache: true
+      # Gmsh, which meshes the Modeling page's shots, links libGLU, which the runner's image lacks.
+      - name: Libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglu1-mesa
       - name: Install
         run: uv sync --locked
       - name: Lint
@@ -54,6 +57,9 @@ jobs:
         with:
           version: "0.10.9"
           enable-cache: true
+      # Gmsh, which meshes the Modeling page's shots, links libGLU, which the runner's image lacks.
+      - name: Libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglu1-mesa
       - name: Install the backend
         working-directory: .
         run: uv sync --locked
