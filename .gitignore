@@ -27,9 +27,6 @@ data/silex_models/*
 
 logs/
 
-.claude/
-
-
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

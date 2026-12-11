@@ -57,8 +57,7 @@ def test_pac_imports_only_the_chat_from_paco() -> None:
 
 def test_pac_computes_only_what_its_pages_draw_in_its_views() -> None:
     # sigpipe reads the records and computes; what only PAC's pages draw is PAC's, in VIEWS alone
-    # (the user, 2026-12-09: the Modeling app's helpers in PAC, in one module, a test keeping
-    # numpy out of the rest of PAC): no other module imports what computes.
+    # (the Modeling app's helpers, in one module): no other module imports what computes.
     computing = sorted(
         (name, str(path.relative_to(SOURCE)))
         for path in SOURCE.rglob("*.py")
@@ -87,7 +86,7 @@ def test_pac_says_nothing_of_the_old_agents_gates() -> None:
 
 def test_pac_reads_none_of_the_old_agents_files() -> None:
     # The old agent's QC log, which it kept in its runs: what it said of its picks is not read
-    # (the user's runs are converted; the old workflow is not kept).
+    # (old runs are converted by the upgrade script; the old workflow is not kept).
     found = sorted(
         f"{path.relative_to(SOURCE)}:{number}"
         for path in SOURCE.rglob("*.py")

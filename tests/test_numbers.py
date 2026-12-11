@@ -1,4 +1,4 @@
-"""Numbers in the code are grouped by thousands (1_000), the user's rule: a decimal number whose
+"""Numbers in the code are grouped by thousands (1_000): a decimal number whose
 integer part has four digits or more groups them with `_`. Years given to dates, fractional
 parts and exponents stay as written."""
 
