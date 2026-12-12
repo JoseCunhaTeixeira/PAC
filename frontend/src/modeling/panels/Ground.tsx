@@ -24,7 +24,7 @@ import {
   splitLayer,
   withQualityFactor,
 } from "../edit";
-import { type CurveAt, type CurveName, hasSoil, type Point, soilName } from "../model";
+import { type CurveAt, type CurveName, hasSoil, kindsAllowed, type Point, soilName } from "../model";
 import type { Selection, Tool } from "../Section";
 import { Group, Value } from "./Group";
 import type {
@@ -118,6 +118,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                   what={i === last ? "half-space" : "layer"}
                   name={layer.name}
                   material={layer.material}
+                  kinds={kindsAllowed(drawn.layers, i)}
                   color={swatch(layer.material)}
                   chosen={isChosen("layer", i)}
                   refusals={within(refusals, ["drawing", "layers", i])}
@@ -252,6 +253,8 @@ function PartRow(props: {
   what: string;
   name: string;
   material: Material;
+  /** The kinds it may be: a layer's, soils on top, elastic below (kindsAllowed); a shape's any. */
+  kinds?: Record<Material["kind"], boolean>;
   /** Its colour (null: a soil's, hatched). */
   color: string | null;
   chosen: boolean;
@@ -263,7 +266,7 @@ function PartRow(props: {
   actions: ReactNode;
   children?: ReactNode;
 }) {
-  const { what, name, material, color, chosen, refusals, onSelect, onChange } = props;
+  const { what, name, material, kinds, color, chosen, refusals, onSelect, onChange } = props;
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (chosen) row.current?.scrollIntoView?.({ block: "nearest" });
@@ -292,12 +295,16 @@ function PartRow(props: {
           <select
             className="part-material"
             aria-label="What it is made of"
-            data-tip="Elastic values, or a soil (needs a water table)"
+            data-tip="Soils on top, elastic below; a soil needs a water table"
             value={material.kind}
             onChange={(event) => choose(event.target.value as Material["kind"])}
           >
-            <option value="elastic">Elastic</option>
-            <option value="soil">Soil</option>
+            <option value="elastic" disabled={kinds?.elastic === false}>
+              {kinds?.elastic === false ? "Elastic (a soil below)" : "Elastic"}
+            </option>
+            <option value="soil" disabled={kinds?.soil === false}>
+              {kinds?.soil === false ? "Soil (elastic above)" : "Soil"}
+            </option>
           </select>
           <span className="row-actions">{props.actions}</span>
         </div>

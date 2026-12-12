@@ -426,6 +426,31 @@ def test_a_water_table_is_drawn_over_soils_only() -> None:
     )
 
 
+def test_a_soil_under_anything_elastic_is_refused_with_where_it_lies(modeling_folder: Path) -> None:
+    drawing = _new("a")
+    drawn = drawing["drawing"]
+    rock = drawn["layers"][-1]["material"]
+    drawn["layers"][-1]["material"] = SAND  # under the two elastic layers
+    drawn["water_table"] = {"points_m": [[0.0, 2.5]], "smooth": True}
+    before = (modeling_folder / "a" / DRAWING_FILE).read_bytes()
+    for route in ("preview", "save"):
+        reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
+        assert reply.status_code == 422, (route, reply.text)
+        assert "Soils lie on top, elastic below" in reply.json()["detail"], route
+    assert (
+        modeling_folder / "a" / DRAWING_FILE
+    ).read_bytes() == before  # a refused save writes nothing
+
+    # Soils on top, elastic below: the table in the soils, or under them, in the rock, dry.
+    *over, under = drawn["layers"]
+    drawn["layers"] = [*(layer | {"material": SAND} for layer in over), under | {"material": rock}]
+    for depth_m, in_soils in ((2.5, True), (6.0, False)):
+        drawn["water_table"] = {"points_m": [[0.0, depth_m]], "smooth": True}
+        reply = client.post("/modeling/drawings/a/preview", json=drawing)
+        assert reply.status_code == 200, reply.text
+        assert [piece["in_soils"] for piece in reply.json()["water_table_pieces"]] == [in_soils]
+
+
 def test_a_refused_surface_or_water_table_says_why(modeling_folder: Path) -> None:
     drawing = _new("a")
     drawn = drawing["drawing"]
@@ -842,8 +867,10 @@ def test_a_drawings_checks_are_its_grids_and_its_shots_meshs() -> None:
         receiver_depths_m(CHECKED.receivers),
     )
     mesh = shot_mesh(ground, *places, WAVELET, CHECKED.specfem2d, 1)
-    meshes = mesh_checks(mesh, WAVELET, CHECKED.specfem2d, 1_000.0, 0.5)
-    line = line_cost_check(mesh, ground, *places, WAVELET, CHECKED.specfem2d, 1_000.0, 0.5, 1)
+    meshes = mesh_checks(mesh, WAVELET, CHECKED.quality_factor, CHECKED.specfem2d, 1_000.0, 0.5)
+    line = line_cost_check(
+        mesh, ground, *places, WAVELET, CHECKED.quality_factor, CHECKED.specfem2d, 1_000.0, 0.5, 1
+    )
     assert checks[1:] == [check.model_dump(mode="json") for check in (*meshes, line)]
 
 

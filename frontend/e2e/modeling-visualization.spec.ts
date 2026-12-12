@@ -57,8 +57,9 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
   page,
   request,
 }) => {
-  // A sand layer over the blank drawing's ground, a clay lens and a stiff boulder over them, under
-  // a sloping surface.
+  // A sand layer over the blank drawing's ground, a clay lens in it and a stiff boulder resting on
+  // the ground, under a sloping surface; the water table sloping down through the boulder and,
+  // past 67 m, under the sand.
   const soil = (type: string) => ({ kind: "soil", soil: type, coordination_number: 9, non_slipping_fraction: 1 });
   const elastic = { kind: "elastic", shear_velocity_m_per_s: 600, compressional_velocity_m_per_s: 1_200, density_kg_per_m3: 2_100 };
   await makeLine(request, "soils", (drawing) => {
@@ -66,11 +67,11 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
     drawing.interfaces.push({ points_m: [[startM, 5], [endM, 8]], smooth: false });
     drawing.layers.unshift({ name: "sand", material: soil("sand") });
     drawing.shapes.push(
-      { kind: "circle", name: "lens", center_m: [40, 7], radius_m: 3, material: soil("clay") },
-      { kind: "circle", name: "boulder", center_m: [60, 4], radius_m: 1.8, material: elastic },
+      { kind: "circle", name: "lens", center_m: [40, 3.5], radius_m: 2, material: soil("clay") },
+      { kind: "circle", name: "boulder", center_m: [60, 7], radius_m: 1.8, material: elastic },
     );
     drawing.surface = { points_m: [[startM, 0.5], [endM, 1.5]], smooth: false };
-    drawing.water_table = { points_m: [[startM, 3]], smooth: true };
+    drawing.water_table = { points_m: [[startM, 3], [endM, 9]], smooth: true };
   });
   const model = await (await request.get(`${API_URL}/modeling/lines/soils/model`)).json();
   expect(model.soil_names).toEqual({ sand: "sand", lens: "clay" });
@@ -91,7 +92,13 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
     model.soil_colors.clay,
   ]);
   await expect(page.locator(".section .colour-bar")).toHaveCount(0);
-  await expect(page.getByLabel("Soils", { exact: true })).toHaveText(/clay.*sand.*Water table/);
+  // The water table solid in the soils, dashed where it lies under them: through the boulder and
+  // past the sand's base.
+  await expect(page.locator(".section .curve.water-table")).toHaveCount(4);
+  await expect(page.locator(".section .curve.water-table.dry")).toHaveCount(2);
+  await expect(page.locator(".section .curve.water-table.dry .ink").first()).toHaveCSS("stroke-dasharray", "8px, 5px");
+  await expect(page.locator(".section .curve.water-table:not(.dry) .ink").first()).toHaveCSS("stroke-dasharray", "none");
+  await expect(page.getByLabel("Soils", { exact: true })).toHaveText(/clay.*sand.*Water table.*Water table under the soils/);
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-soils.png") });
 });
 

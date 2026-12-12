@@ -33,8 +33,16 @@ from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
 from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
-from sigpipe.objects.grounds.drawing import Circle, Drawing, Layer, SectionCurve
+from sigpipe.objects.grounds.drawing import (
+    Circle,
+    Drawing,
+    Layer,
+    Rectangle,
+    SectionCurve,
+    WaterTable,
+)
 from sigpipe.objects.grounds.ground import LateralChange, LineGround
+from sigpipe.objects.grounds.petro_model import Soil, SoilType
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityModel, VelocitySection
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.records.stream import Stream
@@ -285,6 +293,48 @@ def test_a_drawings_curves_are_drawn_whole_and_as_one_sees_them() -> None:
     hill = SECTION.replace(surface=SectionCurve(points_m=((0.0, 1.0), (10.0, 0.5))))
     surface_m = section_curves(hill).surface_curve_m
     assert surface_m is not None and surface_m[0].tolist() == [0.0, 1.0]
+
+
+def test_a_water_table_is_cut_where_it_passes_under_the_soils() -> None:
+    sand = Layer(
+        name="sand",
+        material=Soil(soil=SoilType.SAND, coordination_number=9.0, non_slipping_fraction=1.0),
+    )
+    rock = Layer(name="rock", material=LAYERS[1].material)
+    soils = SECTION.replace(
+        layers=(sand, rock), shapes=(), water_table=WaterTable(points_m=((0.0, 3.0),))
+    )
+    # The rock rising from 4 m to 2 m: the table, level at 3 m, in the sand until the rock's top
+    # passes it at 5 m, under the sand past there (in the rock, which stays dry).
+    rising = soils.replace(interfaces=(SectionCurve(points_m=((0.0, 4.0), (10.0, 2.0))),))
+    wet, dry = section_curves(rising).water_table_pieces
+    assert wet.in_soils and not dry.in_soils
+    assert wet.points_m[0].tolist() == [0.0, 3.0] and dry.points_m[-1].tolist() == [10.0, 3.0]
+    np.testing.assert_allclose(
+        (wet.points_m[-1], dry.points_m[0]), [[5.0, 3.0]] * 2, atol=VERTEX_TOLERANCE_M
+    )
+    # A boulder in the sand, resting on the rock under it: the table at 2.75 m crosses it, dry
+    # from its left side to its right.
+    boulder = Rectangle(
+        name="boulder", center_m=(5.0, 3.0), size_m=(2.0, 1.0), material=LAYERS[1].material
+    )
+    resting = soils.replace(
+        interfaces=(SectionCurve(points_m=((0.0, 3.0),)),),
+        shapes=(boulder,),
+        water_table=WaterTable(points_m=((0.0, 2.75),)),
+    )
+    pieces = section_curves(resting).water_table_pieces
+    assert [piece.in_soils for piece in pieces] == [True, False, True]
+    cuts_m = [
+        (pieces[0].points_m[-1], pieces[1].points_m[0]),
+        (pieces[1].points_m[-1], pieces[2].points_m[0]),
+    ]
+    np.testing.assert_allclose(
+        cuts_m, [[[4.0, 2.75]] * 2, [[6.0, 2.75]] * 2], atol=VERTEX_TOLERANCE_M
+    )
+    assert all((piece.points_m[:, 1] == 2.75).all() for piece in pieces)
+    # No water table, no piece of one.
+    assert section_curves(SECTION).water_table_pieces == ()
 
 
 def test_a_runs_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() -> None:

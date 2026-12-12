@@ -15,7 +15,7 @@ import { Gather } from "../../plots/Gather";
 import { rescaled } from "../../plots/useZoom";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
-import { standingDepthM } from "../model";
+import { drawnWaterTable, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeText, useLooked, useSectionView } from "../sectionView";
 import {
@@ -273,7 +273,7 @@ function Playing({
               }
               pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
               surfaceM={surfaceM}
-              waterTableM={model.water_table_curve_m}
+              waterTable={drawnWaterTable(model.water_table_curve_m, model.water_table_pieces)}
               receivers={model.receiver_positions_m.map((xM, i) => ({
                 xM,
                 depthM: standingDepthM(surfaceM, xM, model.receiver_depths_m[i]),

@@ -199,14 +199,23 @@ class DrawingsAndStarts(Model):
     starts: tuple[str, ...]
 
 
+class WaterTablePiece(Model):
+    """A stretch of a drawn water table as a page draws it, its points (x and depth, m): in the
+    soils, or under them (`in_soils` False), in elastic, which stays dry."""
+
+    points_m: Points
+    in_soils: bool
+
+
 class SectionCurves(Model):
     """A drawn section's curves as a page draws them (views' section_curves), each a curve's points,
     x and depth (m): each interface's and each shape's curve as drawn (`interface_curves_m`,
     `shape_curves_m`: sigpipe's drawn_curve's, in the drawing's order; a shape's outline closed, its
     first point not repeated), which tell what a point lies in; what one sees of them, each one's
     pieces (`interface_pieces_m`, `shape_pieces_m`: sigpipe's visible_pieces', a closed piece
-    ending where it begins), which the page draws; and its `surface_curve_m` and
-    `water_table_curve_m` as drawn (None: none)."""
+    ending where it begins), which the page draws; its `surface_curve_m` and
+    `water_table_curve_m` as drawn (None: none); and the water table's pieces, cut where it passes
+    from the soils to under them, which the page draws (none where it has none)."""
 
     interface_curves_m: tuple[Points, ...]
     shape_curves_m: tuple[Points, ...]
@@ -214,6 +223,7 @@ class SectionCurves(Model):
     shape_pieces_m: tuple[tuple[Points, ...], ...]
     surface_curve_m: Points | None
     water_table_curve_m: Points | None
+    water_table_pieces: tuple[WaterTablePiece, ...]
 
 
 class DrawnSection(SectionCurves):

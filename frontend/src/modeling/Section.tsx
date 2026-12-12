@@ -37,6 +37,7 @@ import {
   described,
   drawnCurve,
   drawnDomain,
+  drawnWaterTable,
   layerAt,
   type Point,
   receiverDepthsM,
@@ -573,6 +574,11 @@ export function Section(props: Props) {
         : [],
     [answered, preview, selection],
   );
+  // The water table in the server's pieces, in the soils or under them.
+  const waterTable = useMemo(
+    () => drawnWaterTable(waterTableM, preview?.water_table_pieces ?? []),
+    [waterTableM, preview?.water_table_pieces],
+  );
 
   const shapeHere = cursorM ? shapeUnder(cursorM) : -1;
   const layerHere = cursorM && shapeHere < 0 ? layerUnder(cursorM) : -1;
@@ -692,7 +698,7 @@ export function Section(props: Props) {
       }
       pieces={pieces}
       surfaceM={surfaceM}
-      waterTableM={waterTableM}
+      waterTable={waterTable}
       chosenCurve={selection?.kind === "surface" || selection?.kind === "water_table" ? selection.kind : null}
       receivers={receiverXsM.map((xM, i) => ({
         xM,

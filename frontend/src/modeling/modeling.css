@@ -273,7 +273,8 @@
 }
 
 /* The surface drawn, in ink over the grid's colours (the cells above it empty); the water table
-   dashed blue, its ▽ on it at the left. The one in hand in the accent. */
+   blue, dashed where it lies under the soils (the elastic there stays dry), its ▽ on it at the
+   left. The one in hand in the accent. */
 
 .modeling .section .curve.surface-curve .halo {
   stroke: var(--surface);
@@ -288,6 +289,9 @@
 .modeling .section .curve.water-table .ink {
   stroke: var(--blue);
   stroke-width: 2;
+}
+
+.modeling .section .curve.water-table.dry .ink {
   stroke-dasharray: 8 5;
   stroke-linecap: butt;
 }

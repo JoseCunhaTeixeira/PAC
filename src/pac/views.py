@@ -42,6 +42,7 @@ Processing's:
 
 import base64
 import io
+import itertools
 import math
 from collections.abc import Sequence
 
@@ -50,7 +51,13 @@ from matplotlib.image import imsave
 from scipy.signal import resample_poly
 from sigpipe.algorithms.forward.waveform.fullwave.runs import run_places
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_layout, shot_runs
-from sigpipe.algorithms.grounds.drawing.curves import drawn_curve
+from sigpipe.algorithms.grounds.drawing.columns import (
+    BACKGROUND,
+    column_positions_m,
+    owner_materials,
+)
+from sigpipe.algorithms.grounds.drawing.curves import curve_depths_m, drawn_curve
+from sigpipe.algorithms.grounds.drawing.picture import owners
 from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
 from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
@@ -60,6 +67,7 @@ from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
 from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
 from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, ModeledGround
+from sigpipe.objects.grounds.petro_model import Soil
 from sigpipe.objects.grounds.velocity_model import VelocityGrid, VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.records.stream import Stream
@@ -73,6 +81,7 @@ from pac.models.modeling import (
     SectionCurves,
     ShearVelocityPicture,
     ShotDomain,
+    WaterTablePiece,
     WaveletPlot,
 )
 from pac.models.visualization import ThinnedProfile
@@ -278,7 +287,7 @@ def section_curves(drawing: Drawing) -> SectionCurves:
     """The curves of `drawing` as a page draws them (SectionCurves): each interface's and shape's
     as drawn (sigpipe's drawn_curve); what one sees of them over its span (sigpipe's
     visible_pieces), each piece in depth, a closed one ending at its first point; its surface's
-    and its water table's as drawn (None: none)."""
+    and its water table's as drawn (None: none); its water table's pieces (_water_table_pieces)."""
     pieces = visible_pieces(drawing, *drawing.span_m)
     return SectionCurves(
         interface_curves_m=tuple(drawn_curve(curve, drawing) for curve in drawing.interfaces),
@@ -289,7 +298,47 @@ def section_curves(drawing: Drawing) -> SectionCurves:
         water_table_curve_m=(
             None if drawing.water_table is None else drawn_curve(drawing.water_table, drawing)
         ),
+        water_table_pieces=_water_table_pieces(drawing),
     )
+
+
+def _water_table_pieces(drawing: Drawing) -> tuple[WaterTablePiece, ...]:
+    """The water table of `drawing` as drawn (sigpipe's drawn_curve) in pieces, cut where it passes
+    from the soils to under them: whether a soil holds it (sigpipe's owners; elastic, or the
+    background, does not) told at its points and at the drawing's columns (sigpipe's
+    column_positions_m), each cut found between two of them to VERTEX_TOLERANCE_M; none where it
+    has none."""
+    table = drawing.water_table
+    if table is None:
+        return ()
+    materials = owner_materials(drawing)
+
+    def in_soils(positions_m: np.ndarray) -> np.ndarray:
+        held = owners(drawing, positions_m, curve_depths_m(table, positions_m)).tolist()
+        return np.array(
+            [owner != BACKGROUND and isinstance(materials[owner], Soil) for owner in held], bool
+        )
+
+    curve_m = drawn_curve(table, drawing)
+    positions_m = np.union1d(curve_m[:, 0], column_positions_m(drawing))
+    told = in_soils(positions_m)
+    changes = np.flatnonzero(told[1:] != told[:-1])
+    lows_m, highs_m = positions_m[changes], positions_m[changes + 1]
+    while np.any(highs_m - lows_m > VERTEX_TOLERANCE_M):
+        middles_m = (lows_m + highs_m) / 2
+        past = in_soils(middles_m) == told[changes]  # told as its low end: the cut past it
+        lows_m, highs_m = np.where(past, middles_m, lows_m), np.where(past, highs_m, middles_m)
+    cuts_m = np.concatenate(([drawing.span_m[0]], (lows_m + highs_m) / 2, [drawing.span_m[1]]))
+    ends_m = np.column_stack((cuts_m, curve_depths_m(table, cuts_m)))
+    pieces: list[WaterTablePiece] = []
+    for number, (start_m, end_m) in enumerate(itertools.pairwise(cuts_m.tolist())):
+        inside = (curve_m[:, 0] > start_m + VERTEX_TOLERANCE_M) & (
+            curve_m[:, 0] < end_m - VERTEX_TOLERANCE_M
+        )
+        points_m = np.vstack((ends_m[number], curve_m[inside], ends_m[number + 1]))
+        in_soils_here = bool(told[0]) != (number % 2 == 1)  # each cut passes in or out
+        pieces.append(WaterTablePiece(points_m=points_m, in_soils=in_soils_here))
+    return tuple(pieces)
 
 
 def ground_frame(
@@ -351,6 +400,7 @@ def ground_curves(
         shape_pieces_m=(),
         surface_curve_m=_in_depth(bounds.surface),
         water_table_curve_m=None,
+        water_table_pieces=(),
     )
 
 

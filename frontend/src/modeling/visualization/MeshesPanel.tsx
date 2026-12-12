@@ -195,7 +195,7 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
         }
         pieces={[]}
         surfaceM={mesh.surface_m}
-        waterTableM={null}
+        waterTable={null}
         receivers={mesh.receiver_positions_m.map(([xM, depthM]) => ({ xM, depthM }))}
         shots={mesh.shot_positions_m.map(([xM, depthM], i) => ({ xM, depthM, chosen: i === 0 }))}
         bar={{ low: drawn.lowMPerS, high: drawn.highMPerS, label: "Vs (m/s)", color: COLOR_MAPS.shear_velocity }}

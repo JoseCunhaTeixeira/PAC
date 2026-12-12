@@ -11,7 +11,7 @@ import { num } from "../kit/numbers";
 import { usePlotBox } from "../kit/plotBox";
 import { vizPalette } from "../plots/palette";
 import { canvasPalette, useTheme } from "../theme";
-import { curveDepthM } from "./model";
+import { curveDepthM, type DrawnWaterTable } from "./model";
 import {
   axis,
   BAR_GAP_PX,
@@ -77,7 +77,7 @@ interface Props {
   /** The surface and the water table as drawn (null: none; the surface is then the section's
    * top), and which of them is chosen. */
   surfaceM: number[][] | null;
-  waterTableM: number[][] | null;
+  waterTable: DrawnWaterTable | null;
   chosenCurve?: "surface" | "water_table" | null;
   receivers: Standing[];
   shots: Standing[];
@@ -91,7 +91,7 @@ interface Props {
 }
 
 export function SectionPlot(props: Props) {
-  const { plot, spanM, depthM, pieces, surfaceM, waterTableM, chosenCurve = null, receivers, shots, bar } = props;
+  const { plot, spanM, depthM, pieces, surfaceM, waterTable, chosenCurve = null, receivers, shots, bar } = props;
   const { svg, frame, width, height, view, reset, isWhole, trueScale, setTrueScale, sx, sz } = plot;
   // In a box, its tools give the way back to the whole section (kit's BoxTools).
   const boxed = usePlotBox() !== null;
@@ -108,9 +108,9 @@ export function SectionPlot(props: Props) {
     () => ({
       pieces: pieces.map((piece) => plotted(piece.pointsM, view)),
       surface: surfaceM && plotted(surfaceM, view),
-      waterTable: waterTableM && plotted(waterTableM, view),
+      waterTable: (waterTable?.pieces ?? []).map((piece) => ({ points: plotted(piece.points_m, view), inSoils: piece.in_soils })),
     }),
-    [pieces, surfaceM, waterTableM, view],
+    [pieces, surfaceM, waterTable, view],
   );
 
   const plotWidthPx = Math.max(width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, 0);
@@ -126,7 +126,7 @@ export function SectionPlot(props: Props) {
   // The water table's ▽ stands on it at the left of the plot: 16 px in from the plot's or the
   // section's edge.
   const markPx = Math.max(sx(startM), MARGIN_LEFT_PX) + 16;
-  const markDepthM = waterTableM ? curveDepthM(waterTableM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
+  const markDepthM = waterTable ? curveDepthM(waterTable.curveM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
 
   // The plot's colours as the page's CSS reads them (modeling.css).
   const colors = { "--axis": axisColor, "--section-ink": ink, "--section-muted": muted } as CSSProperties;
@@ -199,12 +199,13 @@ export function SectionPlot(props: Props) {
                 <polyline points={points} className="ink" />
               </g>
             ))}
-            {drawn.waterTable && (
-              <g className={chosenCurve === "water_table" ? "curve water-table chosen" : "curve water-table"}>
-                <polyline points={drawn.waterTable} className="halo" />
-                <polyline points={drawn.waterTable} className="ink" />
+            {drawn.waterTable.map(({ points, inSoils }, i) => (
+              <g key={i} className={`curve water-table${inSoils ? "" : " dry"}${chosenCurve === "water_table" ? " chosen" : ""}`}>
+                {!inSoils && <title>Under the soils: elastic stays dry</title>}
+                <polyline points={points} className="halo" />
+                <polyline points={points} className="ink" />
               </g>
-            )}
+            ))}
             {props.above}
           </g>
 
@@ -217,7 +218,7 @@ export function SectionPlot(props: Props) {
             ) : (
               <line x1={MARGIN_LEFT_PX} x2={width - MARGIN_RIGHT_PX} y1={sz(0)} y2={sz(0)} className="surface" />
             )}
-            {waterTableM && (
+            {waterTable && (
               <path
                 d={`M${markPx - 6},${sz(markDepthM) - 11} h12 l-6,10 z`}
                 className={chosenCurve === "water_table" ? "water-mark chosen" : "water-mark"}

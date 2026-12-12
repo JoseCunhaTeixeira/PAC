@@ -54,7 +54,9 @@ import {
   described,
   drawnCurve,
   drawnDomain,
+  drawnWaterTable,
   hasSoil,
+  kindsAllowed,
   layerAt,
   layerTopsM,
   receiverDepthsM,
@@ -337,6 +339,19 @@ describe("interfaces make the layers", () => {
     const circled = addShape(drawing, circle).drawing;
     expect(newShape("circle", circle.kind === "circle" ? [circle.center_m, [6, 5]] : [], circled.drawing).name).toBe("circle 2");
     expect(uniqueName("lens", outlined.drawing)).toBe("lens 2");
+  });
+
+  it("soils lie on top, elastic below: a layer may be a soil under soils only, elastic over elastic only", () => {
+    const soil = newMaterial("soil", "layer");
+    const allowed = (edited: DrawingAndLine) => edited.drawing.layers.map((_, i) => kindsAllowed(edited.drawing.layers, i));
+    const both = { elastic: true, soil: true };
+    // All elastic: the topsoil may turn a soil, nothing under it.
+    expect(allowed(drawing)).toEqual([both, { elastic: true, soil: false }, { elastic: true, soil: false }]);
+    // The topsoil a soil: the clay may turn one too, the half-space under the elastic clay not.
+    const topsoil = editLayer(drawing, 0, { material: soil });
+    expect(allowed(topsoil)).toEqual([both, both, { elastic: true, soil: false }]);
+    // The clay a soil as well: the topsoil over it stays one, the half-space may turn one.
+    expect(allowed(editLayer(topsoil, 1, { material: soil }))).toEqual([{ elastic: false, soil: true }, both, both]);
   });
 
   it("a layer's name and values are edited on its row", () => {
@@ -681,6 +696,20 @@ describe("the surface and the water table", () => {
     expect(drawnCurve(null, sampledM)).toBeNull();
   });
 
+  it("the water table is drawn in the server's pieces, in the soils or under them; until it answers, one piece in the soils", () => {
+    const tableM: Point[] = [
+      [-5, 2],
+      [25, 2],
+    ];
+    const pieces = [
+      { points_m: [tableM[0], [10, 2]], in_soils: true },
+      { points_m: [[10, 2], tableM[1]], in_soils: false },
+    ];
+    expect(drawnWaterTable(tableM, pieces)).toEqual({ curveM: tableM, pieces });
+    expect(drawnWaterTable(tableM, [])).toEqual({ curveM: tableM, pieces: [{ points_m: tableM, in_soils: true }] });
+    expect(drawnWaterTable(null, pieces)).toBeNull();
+  });
+
   it("holds the receivers and the shots at its depth, along the curve as sampled, flat past its ends", () => {
     const sampledM: Point[] = [
       [-5, 4],
@@ -707,7 +736,7 @@ describe("the surface and the water table", () => {
   it("is read by the soils only: the water table is offered where a layer or a shape is a soil", () => {
     expect(hasSoil(drawing.drawing)).toBe(false);
     const soil = newMaterial("soil", "layer");
-    expect(hasSoil(editLayer(drawing, 2, { material: soil }).drawing)).toBe(true);
+    expect(hasSoil(editLayer(drawing, 0, { material: soil }).drawing)).toBe(true);
     expect(hasSoil(editShape(outlined, 0, { material: soil }).drawing)).toBe(true);
   });
 });

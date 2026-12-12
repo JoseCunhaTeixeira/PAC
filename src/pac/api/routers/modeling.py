@@ -288,12 +288,15 @@ def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
     sampling_frequency_hz, duration_s = record.sampling_frequency_hz, record.duration_s
     return [
         grid,
-        *mesh_checks(mesh, wavelet, settings, sampling_frequency_hz, duration_s),
+        *mesh_checks(
+            mesh, wavelet, line.quality_factor, settings, sampling_frequency_hz, duration_s
+        ),
         line_cost_check(
             mesh,
             ground,
             *line_places(line),
             wavelet,
+            line.quality_factor,
             settings,
             sampling_frequency_hz,
             duration_s,

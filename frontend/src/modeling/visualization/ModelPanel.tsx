@@ -17,7 +17,7 @@ import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { colored, pictureLevel } from "../colors";
 import { offered, pictured, type Shown } from "../madeLine";
-import { described, layerAt, layerTopsM, shapeAt, standingDepthM } from "../model";
+import { described, drawnWaterTable, layerAt, layerTopsM, shapeAt, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeText, plotted, type SectionView, useLooked, useSectionView } from "../sectionView";
 import type { SchemaDrawing as Drawing, SchemaLineModel as LineModel } from "../../schema";
@@ -108,7 +108,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         }
         pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
         surfaceM={surfaceM}
-        waterTableM={model.water_table_curve_m}
+        waterTable={drawnWaterTable(model.water_table_curve_m, model.water_table_pieces)}
         receivers={model.receiver_positions_m.map((xM, i) => ({
           xM,
           depthM: standingDepthM(surfaceM, xM, model.receiver_depths_m[i]),
@@ -187,8 +187,14 @@ function SoilsLegend({ model }: { model: LineModel }) {
       ))}
       {model.water_table_curve_m && (
         <span>
-          <i className="dashed water-table" />
+          <i className="water-table" />
           Water table
+        </span>
+      )}
+      {model.water_table_pieces.some((piece) => !piece.in_soils) && (
+        <span>
+          <i className="dashed water-table" />
+          Water table under the soils
         </span>
       )}
     </div>

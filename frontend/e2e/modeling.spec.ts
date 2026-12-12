@@ -870,7 +870,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   await expect(page.locator(".surface-curve")).toHaveCount(1);
 });
 
-test("the water table: the soils' only, dashed blue under the surface, its refusals said", async ({ page }) => {
+test("the water table: the soils' only, blue under the surface, its refusals said", async ({ page }) => {
   await beginDrawing(page, "water");
   const made = layersOf(page).getByLabel("What it is made of");
   const waterTool = page.getByRole("button", { name: "Water table", exact: true });
@@ -905,12 +905,13 @@ test("the water table: the soils' only, dashed blue under the surface, its refus
   await expect(page.locator(".water-table")).toHaveCount(1);
   await expect(page.locator(".problems")).toHaveCount(0);
 
-  // Dashed blue, with its ▽ at the left; the grid is the soil's, read from the water table.
+  // Blue, solid in the soil, with its ▽ at the left; the grid is the soil's, read from the water
+  // table.
   await expect(page.locator(".water-table.chosen")).toHaveCount(1);
   await page.keyboard.press("Escape");
   const water = page.locator(".water-table .ink");
   await expect(water).toHaveCSS("stroke", "rgb(42, 120, 214)");
-  await expect(water).toHaveCSS("stroke-dasharray", "8px, 5px");
+  await expect(water).toHaveCSS("stroke-dasharray", "none");
   await expect(page.locator(".water-mark")).toHaveCount(1);
   const mark = (await page.locator(".water-mark").boundingBox())!;
   const frame = (await page.getByRole("application").boundingBox())!;
@@ -938,6 +939,33 @@ test("the water table: the soils' only, dashed blue under the surface, its refus
   await expect(page.locator(".water-table")).toHaveCount(0);
   await expect(page.locator(".water-mark")).toHaveCount(0);
   await expect(waterPart).toHaveCount(0);
+});
+
+test("soils lie on top, elastic below: no soil offered under elastic, the water table dashed under the soils", async ({ page }) => {
+  await beginDrawing(page, "rule");
+  const layers = layersOf(page);
+  const made = (row: Locator) => row.getByLabel("What it is made of");
+  // The half-space split in two at mid-depth: the lower half, under the elastic upper, may not be
+  // a soil.
+  await layers.getByRole("button", { name: "Split half-space", exact: true }).click();
+  const [upper, lower] = [layers.locator("li.part").nth(0), layers.locator("li.part").nth(1)];
+  await expect(lower.getByRole("option", { name: "Soil (elastic above)" })).toBeDisabled();
+  await expect(upper.getByRole("option", { name: "Soil", exact: true })).toBeEnabled();
+  // The upper a soil: the lower may follow it, and then the upper may not turn elastic over it.
+  await made(upper).selectOption("soil");
+  await expect(lower.getByRole("option", { name: "Soil", exact: true })).toBeEnabled();
+  await made(lower).selectOption("soil");
+  await expect(upper.getByRole("option", { name: "Elastic (a soil below)" })).toBeDisabled();
+  await made(lower).selectOption("elastic");
+
+  // The water table drawn under the soil, in the elastic half: dashed, the elastic staying dry.
+  await part(page, "Water table").getByRole("button", { name: "Draw the water table" }).click();
+  await click(page, 0, 0.8);
+  await click(page, 1, 0.8);
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".water-table.dry")).toHaveCount(1);
+  await expect(page.locator(".water-table.dry .ink")).toHaveCSS("stroke-dasharray", "8px, 5px");
+  await expect(page.locator(".problems")).toHaveCount(0);
 });
 
 /** A 25 Hz Ricker's samples as a person's file holds them: time (s) and amplitude, a sample a line,

@@ -3320,6 +3320,8 @@ export interface components {
             surface_curve_m: number[][] | null;
             /** Water Table Curve M */
             water_table_curve_m: number[][] | null;
+            /** Water Table Pieces */
+            water_table_pieces: components["schemas"]["WaterTablePiece"][];
             /** Receiver Positions M */
             receiver_positions_m: number[];
             /** Shot Positions M */
@@ -4468,6 +4470,8 @@ export interface components {
             surface_curve_m: number[][] | null;
             /** Water Table Curve M */
             water_table_curve_m: number[][] | null;
+            /** Water Table Pieces */
+            water_table_pieces: components["schemas"]["WaterTablePiece"][];
             /** Receiver Positions M */
             receiver_positions_m: number[];
             /** Shot Positions M */
@@ -5888,6 +5892,17 @@ export interface components {
              */
             smooth: boolean;
         };
+        /**
+         * WaterTablePiece
+         * @description A stretch of a drawn water table as a page draws it, its points (x and depth, m): in the
+         *     soils, or under them (`in_soils` False), in elastic, which stays dry.
+         */
+        WaterTablePiece: {
+            /** Points M */
+            points_m: number[][];
+            /** In Soils */
+            in_soils: boolean;
+        };
         /** @enum {string} */
         WaveType: "rayleigh" | "love";
         /**
@@ -6434,6 +6449,7 @@ export type SchemaVelocityModel = components['schemas']['VelocityModel'];
 export type SchemaVelocitySection = components['schemas']['VelocitySection'];
 export type SchemaVelocityType = components['schemas']['VelocityType'];
 export type SchemaWaterTable = components['schemas']['WaterTable'];
+export type SchemaWaterTablePiece = components['schemas']['WaterTablePiece'];
 export type SchemaWaveType = components['schemas']['WaveType'];
 export type SchemaWavefieldAxes = components['schemas']['WavefieldAxes'];
 export type SchemaWavefieldFrame = components['schemas']['WavefieldFrame'];

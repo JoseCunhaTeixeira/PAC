@@ -15,6 +15,7 @@ import type {
   SchemaSoil as Soil,
   SchemaSoilChoice as SoilChoice,
   SchemaSpecfem2D as Specfem2D,
+  SchemaWaterTablePiece as WaterTablePiece,
 } from "../schema";
 
 export type Point = [number, number];
@@ -197,6 +198,29 @@ export function shapeAt(shapeCurvesM: number[][][], pointM: Point): number {
 /** Whether a layer or a shape of `drawn` is a soil: only soils read the water table. */
 export function hasSoil(drawn: Drawing): boolean {
   return [...drawn.layers, ...drawn.shapes].some((part) => part.material.kind === "soil");
+}
+
+/** Which kinds layer `index` of `layers` (the shallowest first) may be: soils lie on top, elastic
+ * below, so a soil where only soils lie over it, elastic where only elastic lies under it. */
+export function kindsAllowed(layers: Drawing["layers"], index: number): Record<Material["kind"], boolean> {
+  return {
+    elastic: layers.slice(index + 1).every((layer) => layer.material.kind === "elastic"),
+    soil: layers.slice(0, index).every((layer) => layer.material.kind === "soil"),
+  };
+}
+
+/** The water table as a section draws it: its curve (x, depth; m) and its pieces, in the soils or
+ * under them. */
+export interface DrawnWaterTable {
+  curveM: number[][];
+  pieces: WaterTablePiece[];
+}
+
+/** The water table whose curve is drawn `curveM` (null: none) in the server's `pieces`, or one
+ * piece in the soils until it answers. */
+export function drawnWaterTable(curveM: number[][] | null, pieces: WaterTablePiece[]): DrawnWaterTable | null {
+  if (curveM === null) return null;
+  return { curveM, pieces: pieces.length > 0 ? pieces : [{ points_m: curveM, in_soils: true }] };
 }
 
 /** `curve` as drawn (x, depth; m): the server's sampled one (`sampledM`), the curve's own points
