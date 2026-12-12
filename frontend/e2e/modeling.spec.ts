@@ -427,8 +427,11 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
     "href",
     "/modeling/visualization?line=e2e",
   );
+  // Its records under the line from above, as every profile's: the record's traces the canvas
+  // after the line's.
   const records = page.getByLabel("The made line's records");
-  const gather = records.locator("canvas").first();
+  await expect(records.getByRole("application", { name: "The line from above" })).toBeVisible({ timeout: 30_000 });
+  const gather = records.locator("canvas").nth(1);
   await expect(gather).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => inked(gather)).toBeGreaterThan(0.01);
   const drawn = () => gather.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());

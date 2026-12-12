@@ -382,12 +382,16 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   // The line apart from the traces' plot under it.
   const lineBox = (await line.boundingBox())!;
   expect((await title.boundingBox())!.y - (lineBox.y + lineBox.height)).toBeGreaterThanOrEqual(32);
-  // A click on a star shows its shot.
+  // A star said in a hover beside it, as on a run's line (no readout); a click on it shows its
+  // shot.
   const starX = lineBox.x + 84 + ((74 - 23.25) / (74.75 - 23.25)) * (lineBox.width - 100);
   await page.mouse.move(starX, lineBox.y + 28);
-  await expect(page.locator("figure.plot", { has: line }).locator(".plot-readout")).toHaveText(
-    "2.mseed; Position 74 m; Click to show it",
-  );
+  const lineFigure = page.locator("figure.plot", { has: line });
+  await expect(lineFigure.locator(".plot-readout")).toHaveCount(0);
+  const hover = lineFigure.locator(".hover-tooltip");
+  await expect(hover).toContainText("2.mseed");
+  await expect(hover).toContainText("74 m");
+  await expect(hover).toContainText("click to show it");
   await page.mouse.click(starX, lineBox.y + 28);
   await expect(shotChosen).toHaveValue("2.mseed");
   await expect(page.getByText("2.mseed · shot at 74 m", { exact: true })).toBeVisible();

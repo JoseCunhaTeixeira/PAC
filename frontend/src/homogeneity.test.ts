@@ -15,6 +15,9 @@ const SOURCES = import.meta.glob(["/src/**/*.{ts,tsx}", "!/src/**/*.test.ts", "!
 }) as Record<string, string>;
 const STYLES = import.meta.glob("/src/**/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const KIT = "/src/kit/kit.tsx";
+// The line's profiles: the line from above over a run or a profile's records, in both apps, and
+// the computing pages' geometry.
+const PROFILES = ["/src/plots/ProfilePlot.tsx", "/src/processing/GeometryPlot.tsx"];
 
 /** The files of `files` whose text `pattern` matches, but `allowed`. */
 function holding(files: Record<string, string>, pattern: RegExp, allowed: string[] = []): string[] {
@@ -98,15 +101,19 @@ describe("every plot", () => {
     "/src/plots/PetroSectionCanvas.tsx",
     "/src/plots/LinePlot.tsx",
     "/src/plots/LineGather.tsx",
-    "/src/plots/RecordsLine.tsx",
+    "/src/plots/ProfilePlot.tsx",
     "/src/processing/GeometryPlot.tsx",
     "/src/processing/visualization/ChainPlots.tsx",
-    "/src/processing/visualization/ProfilePlot.tsx",
     "/src/modeling/SectionPlot.tsx",
   ];
 
   it("stands in the kit's Plot: its legend under it on the left, what the pointer reads on the right", () => {
     for (const plot of PLOTS) expect(SOURCES[plot], plot).toMatch(/<Plot\b/);
+  });
+
+  // The user's: a profile's records under the same line from above as a run's, in both apps.
+  it("draws the line from above one way, ProfilePlot's: over a run, over a profile's records", () => {
+    expect(holding(SOURCES, /\bdrawLaneLabels\(/, ["/src/plots/lineDraw.ts", ...PROFILES])).toEqual([]);
   });
 
   it("has the same room above and below it, the kit's: no margin of a page's own over its title", () => {
@@ -130,9 +137,8 @@ describe("every control a person presses", () => {
     expect(holding(STYLES, /(\.chip|\.pick-step|\.run-next a)\s*\{[^}]*border-radius:\s*999px/)).toEqual([]);
   });
 
-  // The line's profiles (Visualization's line, the computing pages' geometry) say what the pointer
-  // is on in a hover beside it, as they always did (the user's); their foot only their legend.
-  const PROFILES = ["/src/processing/visualization/ProfilePlot.tsx", "/src/processing/GeometryPlot.tsx"];
+  // The line's profiles say what the pointer is on in a hover beside it, as they always did (the
+  // user's); their foot only their legend.
 
   it("reads what is under the pointer in its foot, the line's profiles in a hover: no other plot's hover", () => {
     expect(holding(SOURCES, /\bHoverTooltip\b|<TipLines\b|\bhover-tooltip\b/, ["/src/kit/TipLines.tsx", ...PROFILES])).toEqual([]);

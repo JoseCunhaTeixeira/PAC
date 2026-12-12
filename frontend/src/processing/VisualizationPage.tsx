@@ -7,7 +7,7 @@ import { InversionPanel } from "./visualization/InversionPanel";
 import { MeasureProvider } from "./visualization/Measure";
 import { neighbours } from "./visualization/cells";
 import { PetroPanel } from "./visualization/PetroPanel";
-import { ProfilePlot } from "./visualization/ProfilePlot";
+import { ProfilePlot } from "../plots/ProfilePlot";
 import { RecordsPanel } from "./visualization/RecordsPanel";
 import { RecordsOnly } from "../plots/Gather";
 import { RunPicker } from "./visualization/RunPicker";
@@ -415,7 +415,7 @@ export default function VisualizationPage() {
                 Object.keys(run.source_positions_m).length > 0) && (
                 <>
                   <ProfilePlot
-                    card={run}
+                    line={run}
                     cells={overview.shown?.cells ?? null}
                     mode={records ? "records" : "windows"}
                     selected={records ? recordKey : windowKey}

@@ -7,8 +7,8 @@ import { useJson, useShownUnit } from "../kit/useJson";
 import { num } from "../kit/numbers";
 import { LineGather } from "./LineGather";
 import { lineSpan } from "./lineDraw";
-import { profileExtent } from "./line";
-import { RecordsLine } from "./RecordsLine";
+import { lineExtent, profileLine } from "./line";
+import { ProfilePlot } from "./ProfilePlot";
 import { SpectrumCanvas } from "./SpectrumCanvas";
 import { rescaled, type Range } from "./useZoom";
 import type {
@@ -18,9 +18,9 @@ import type {
 } from "../schema";
 
 // A record's traces along the line, and its spectrum (Gather), in the normalization chosen; a
-// profile's records stepped through (RecordsOnly), under the line from above where asked: both
-// apps', Processing's Visualization's profile no run has processed yet, Modeling's made line (the
-// Computing page's; Visualization's Shots tab's, under its line).
+// profile's records stepped through under the line from above (RecordsOnly): both apps',
+// Processing's Visualization's profile no run has processed yet, Modeling's made line (the
+// Computing page's, Visualization's Shots tab's).
 
 // What the records are called, and what their traces are said to be: a profile's records "as
 // recorded" (a run shows its own preprocessed); a made line's shots (Modeling's) nothing, shown only
@@ -163,28 +163,26 @@ export function Gather({
   );
 }
 
-/** A profile's records, one shown with its spectrum (Gather), chosen or stepped to (←
- * and →, as Visualization steps its units), under the line from above (`line`: RecordsLine, a
- * click on a shot showing its record), the traces and spectrum along it: Visualization's profile no
- * run has processed yet, Modeling's made line (`kind` "shot": its records called its shots). */
+/** A profile's records, one shown with its spectrum (Gather), chosen or stepped to (← and →, as
+ * Visualization steps its units), under the line from above (ProfilePlot, as a run's: a click on
+ * a shot showing its record), the traces and spectrum along it: Visualization's profile no run
+ * has processed yet, Modeling's made line (`kind` "shot": its records called its shots). */
 export function RecordsOnly({
   profile,
   file,
   onFile,
   kind = "record",
-  line = false,
 }: {
   profile: string;
   kind?: keyof typeof RECORD_WORDS;
-  /** The line drawn above the records (RecordsLine), their traces and spectrum along it. */
-  line?: boolean;
   /** The record shown, the profile's first when none or another's. */
   file: string | null;
   onFile: (file: string) => void;
 }) {
   const read = useJson<Profile>(`${API}/profiles/${encodeURIComponent(profile)}`);
   const files = read.data?.records.map((record) => record.name) ?? [];
-  const extent = useMemo(() => (line && read.data ? profileExtent(read.data) : undefined), [line, read.data]);
+  const line = useMemo(() => (read.data ? profileLine(read.data) : null), [read.data]);
+  const extent = useMemo(() => (line ? lineExtent(line) : undefined), [line]);
   const index = file ? Math.max(0, files.indexOf(file)) : 0;
   const step = (offset: number) => {
     const next = files[index + offset];
@@ -213,7 +211,9 @@ export function RecordsOnly({
         </SelectField>
         <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
       </div>
-      {extent && <RecordsLine profile={read.data} shown={shown} onFile={onFile} extent={extent} />}
+      {line && (
+        <ProfilePlot line={line} cells={null} mode="records" selected={shown} sources={null} stacking={null} onSelect={onFile} />
+      )}
       <Gather profile={profile} file={shown} kind={kind} extent={extent} />
     </Card>
   );

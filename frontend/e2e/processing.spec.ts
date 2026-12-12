@@ -20,8 +20,9 @@ const windowTitle = (page: Page) => page.locator(".pick-grid h2").first();
 const pickButton = (page: Page) => page.getByRole("button", { name: "3 Pick", exact: true });
 const pickedCurves = (page: Page) => page.locator(".card").filter({ has: page.getByRole("heading", { name: "Picked curves" }) });
 
-// A line profile's receivers' row, px under its drawing's top, and its lanes' ends (lineDraw's
-// LANE: receiverY, left and right), on a line with shots.
+// A line profile's shots' and receivers' rows, px under its drawing's top, and its lanes' ends
+// (lineDraw's LANE: shotY, receiverY, left and right), on a line with shots.
+const SHOT_ROW_PX = 28;
 const RECEIVER_ROW_PX = 62;
 const LANES_LEFT_PX = 84;
 const LANES_RIGHT_PX = 16;
@@ -218,6 +219,29 @@ test("the line's geometry says what the pointer is on in a hover beside it, its 
   await expect(plot.locator(".plot-readout")).toHaveCount(0);
   expect(await legendOnOneLine(plot)).toBe(true);
   expect(await hoverAlongReceivers(page, plot.locator("canvas"))).toMatch(/^Receiver \d+/);
+});
+
+test("a profile's records alone under the line from above, as a run's: each mark said in a hover, a star's click showing its record", async ({
+  page,
+}) => {
+  await page.goto(`/visualization?profile=${PROFILE}&run=`);
+  const line = page.getByRole("application", { name: "The line from above" });
+  await expect(line).toBeVisible();
+  const plot = page.locator("figure.plot", { has: line });
+  await expect(plot.locator(".plot-readout")).toHaveCount(0);
+  expect(await hoverAlongReceivers(page, line)).toMatch(/^Receiver \d+\n-?\d+(\.\d+)? m$/);
+  // The second record's shot, at 13 m: the line runs from the first's, at −2 m, to it, lineSpan's
+  // 1.5 % around (−2.225 to 13.225 m).
+  const box = (await line.boundingBox())!;
+  const starX = box.x + LANES_LEFT_PX + ((13 + 2.225) / 15.45) * (box.width - LANES_LEFT_PX - LANES_RIGHT_PX);
+  await page.mouse.move(starX, box.y + SHOT_ROW_PX);
+  const hover = plot.locator(".hover-tooltip");
+  await expect(hover).toContainText("2.mseed");
+  await expect(hover).toContainText("13 m");
+  await expect(hover).toContainText("click to show it");
+  await page.mouse.click(starX, box.y + SHOT_ROW_PX);
+  await expect(page.getByRole("combobox", { name: "Record", exact: true })).toHaveValue("2.mseed");
+  await expect(page).toHaveURL(/rec=2\.mseed/);
 });
 
 test("a run computed on the Active page, its next links carrying it", async ({ page }) => {
