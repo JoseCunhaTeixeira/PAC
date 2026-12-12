@@ -276,8 +276,10 @@ export function removeInterface(drawing: DrawingAndLine, index: number): Drawing
 
 /** Layer `layer` split in two (splitBy) where it is thickest, along the line, as its curves'
  * points and every cell's edge across sample it: by an interface at its middle depth there (to a
- * hundredth of a cell), straight across, or where its base lies higher, on its base (through the
- * base's points and where it crosses that depth). A layer pinched out all along is not split. */
+ * hundredth of a cell), straight across, or where its base rises above that depth, parallel to its
+ * base, half that thickness above it (at the model's top at most; sigpipe lays it on the layer's
+ * top where it is drawn higher). Shifted, a curve keeps its shape between its points, smooth or
+ * straight: the cut never lies under the base. A layer pinched out all along is not split. */
 export function splitLayer(drawing: DrawingAndLine, layer: number): DrawingAndLine {
   const drawn = drawing.drawing;
   const [startM, endM, cellM] = [drawn.span_m[0], drawn.span_m[1], drawn.cell_m[0]];
@@ -298,12 +300,8 @@ export function splitLayer(drawing: DrawingAndLine, layer: number): DrawingAndLi
   const base = drawn.interfaces[layer];
   if (base === undefined || base.points_m.every(([, depthM]) => depthM >= middleM))
     return splitBy(drawing, layer, { points_m: [[startM, middleM], [endM, middleM]], smooth: false });
-  const cutM: Point[] = base.points_m.flatMap(([xM, depthM], i) => {
-    const [x0M, depth0M] = base.points_m[i - 1] ?? [xM, depthM];
-    const crosses = (depth0M - middleM) * (depthM - middleM) < 0;
-    const crossingM: Point[] = crosses ? [[x0M + ((middleM - depth0M) * (xM - x0M)) / (depthM - depth0M), middleM]] : [];
-    return [...crossingM, [xM, Math.min(depthM, middleM)] as Point];
-  });
+  const halfM = on(thicknessM / 2, drawn.cell_m[1] / 100);
+  const cutM = base.points_m.map(([xM, depthM]): Point => [xM, Math.max(Number((depthM - halfM).toPrecision(12)), 0)]);
   return splitBy(drawing, layer, { points_m: cutM, smooth: base.smooth });
 }
 

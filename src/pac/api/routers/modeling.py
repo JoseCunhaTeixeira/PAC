@@ -271,11 +271,11 @@ def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
 
 def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
     """The drawing's checks as the ground of its line (its files read in `folder` where their
-    path is relative): its grid's (sigpipe's grid_check) and, where it holds,
-    those of its chosen shot's mesh, run by the line's settings for its records (shot_mesh,
-    mesh_checks), then what the line costs, in plane strain meshed either way (line_cost_check).
-    ValueError where its cells cannot be painted (painted, background_cells) or the settings'
-    meshing does not mesh the ground."""
+    path is relative): its grid's (sigpipe's grid_check) and, where it holds, those of its chosen
+    shot's mesh, run by the line's settings for its records (shot_mesh_of, mesh_checks), then what
+    the line costs, in plane strain meshed either way (line_cost_check). ValueError where its cells
+    cannot be painted (painted, background_cells) or the settings' meshing does not mesh the
+    ground."""
     drawing, line = edited.drawing, located_in(edited.line, folder)
     grid = grid_check(
         drawing, painted(drawing, background_cells(drawing, background_ground(drawing, folder)))

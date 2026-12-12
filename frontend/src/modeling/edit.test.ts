@@ -249,8 +249,32 @@ describe("interfaces make the layers", () => {
   });
 
   it("splitLayer cuts where the layer is thickest: a flat interface at its middle depth, both halves its values", () => {
+    // The clay from 2 m down to a base from 9 m (x -5) to 12 m (x 25): thickest at x 25, 10 m;
+    // cut flat at 7 m, above its base all along.
+    const sloping = withInterfaces([
+      flat(2),
+      {
+        points_m: [
+          [-5, 9],
+          [25, 12],
+        ],
+        smooth: false,
+      },
+    ]);
+    const split = splitLayer(sloping, 1);
+    expect(split.drawing.interfaces[1]).toEqual(flat(7));
+    expect(split.drawing.interfaces[2]).toBe(sloping.drawing.interfaces[1]);
+    expect(layerNames(split)).toEqual(["topsoil", "clay", "clay 2", "half-space"]);
+    expect(split.drawing.layers[2].material).toBe(drawing.drawing.layers[1].material);
+    // The half-space down to the model's bottom: from 8 to 20 m, cut at 14 m, kept last.
+    const deep = splitLayer(drawing, 2);
+    expect(deep.drawing.interfaces[2]).toEqual(flat(14));
+    expect(layerNames(deep)).toEqual(["topsoil", "clay", "layer", "half-space"]);
+  });
+
+  it("where the base rises above that middle, splitLayer cuts parallel to the base, at the model's top at most", () => {
     // The clay from 2 m down to a base sloping from 6 m (x -5) to 12 m (x 25): thickest at x 25,
-    // 10 m; cut flat at 7 m, on its base where the base lies above that (x -5 to 0).
+    // 10 m; cut 5 m above its base, from 1 m (over the clay's top: laid on it) to 7 m.
     const sloping = withInterfaces([
       flat(2),
       {
@@ -261,22 +285,35 @@ describe("interfaces make the layers", () => {
         smooth: false,
       },
     ]);
-    const split = splitLayer(sloping, 1);
-    expect(split.drawing.interfaces[1]).toEqual({
+    expect(splitLayer(sloping, 1).drawing.interfaces[1]).toEqual({
       points_m: [
-        [-5, 6],
-        [0, 7],
+        [-5, 1],
         [25, 7],
       ],
       smooth: false,
     });
-    expect(split.drawing.interfaces[2]).toBe(sloping.drawing.interfaces[1]);
-    expect(layerNames(split)).toEqual(["topsoil", "clay", "clay 2", "half-space"]);
-    expect(split.drawing.layers[2].material).toBe(drawing.drawing.layers[1].material);
-    // The half-space down to the model's bottom: from 8 to 20 m, cut at 14 m, kept last.
-    const deep = splitLayer(drawing, 2);
-    expect(deep.drawing.interfaces[2]).toEqual(flat(14));
-    expect(layerNames(deep)).toEqual(["topsoil", "clay", "layer", "half-space"]);
+    // A smooth base, 3 m deep at x -5, 12 m at x 10, 4 m at x 25: thickest at x 10, 10 m; the cut
+    // smooth as it, 5 m above it, at the model's top where the base is shallower than 5 m. A cut
+    // shifted keeps a smooth base's curve between its points: it never lies under it.
+    const smooth = withInterfaces([
+      flat(2),
+      {
+        points_m: [
+          [-5, 3],
+          [10, 12],
+          [25, 4],
+        ],
+        smooth: true,
+      },
+    ]);
+    expect(splitLayer(smooth, 1).drawing.interfaces[1]).toEqual({
+      points_m: [
+        [-5, 0],
+        [10, 7],
+        [25, 0],
+      ],
+      smooth: true,
+    });
   });
 
   it("a layer pinched out all along is not split", () => {
