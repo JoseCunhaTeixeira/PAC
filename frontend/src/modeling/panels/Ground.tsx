@@ -8,7 +8,7 @@ import { ArrowDownIcon, ArrowUpIcon, CrossIcon, ScissorsIcon, OutlineIcon } from
 import { Card, Empty, Failed, Fields, NumberField, NumberInput, TextInput, Toggle } from "../../kit/kit";
 import { bound, type Bounds } from "../../kit/numbers";
 import { COORDINATION_NUMBER_TIP } from "../../plots/PetroSectionCanvas";
-import { refusedAt, type Refusal, within } from "../api";
+import { refusedAt, type Refusal, rowWorded, within } from "../api";
 import { shearVelocityColor } from "../colors";
 import {
   editCurve,
@@ -270,7 +270,7 @@ function PartRow(props: {
   }, [chosen]);
   const setMaterial = (next: Material) => onChange({ material: next });
   const choose = useMaterialChoice(material, what === "layer" || what === "half-space" ? "layer" : "shape", setMaterial);
-  const listed = refusedAt(refusals, []);
+  const listed = [...new Set(refusals.map(rowWorded))];
   return (
     <li
       ref={row}

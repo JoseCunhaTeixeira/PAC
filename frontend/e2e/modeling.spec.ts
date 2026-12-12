@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { API_URL } from "../playwright.config";
 
 // Where a fraction (fx across, fz down) of the fitted section lies on the page: the plot's
 // margins as Section's (62 px left, 40 top, 104 right, 46 bottom).
@@ -101,12 +102,32 @@ async function lineFile(page: Page) {
   return file;
 }
 
-/** A drawing begun blank under `name`, from the page as a fresh tab opens it. */
+/** The Ground panel's lists, the top one first: the layers with the interfaces between them, and
+ * the shapes. */
+const layersOf = (page: Page) => page.getByLabel("Layers, the top one first");
+const shapesOf = (page: Page) => page.getByLabel("Shapes, the top one first");
+
+/** A drawing begun blank under `name`, from the page as a fresh tab opens it: its half-space
+ * alone, no receiver nor shot. */
 async function beginDrawing(page: Page, name: string) {
   await page.goto("/modeling");
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Begin the drawing" }).click();
-  await expect(page.getByLabel("Regions, the top one first").getByRole("listitem")).toHaveCount(1);
+  await expect(layersOf(page).getByRole("listitem")).toHaveCount(1);
+}
+
+/** The line placed from the Line tab: `count` receivers in a row from `firstM`, `spacingM` apart,
+ * and the shots by the rule (an end shot a spacing past each end). */
+async function placeLine(page: Page, firstM: number, spacingM: number, count: number) {
+  await tab(page, "Line");
+  const receivers = part(page, /^Receivers, /);
+  await receivers.getByRole("spinbutton", { name: "First at x" }).fill(String(firstM));
+  await receivers.getByRole("spinbutton", { name: "Spacing" }).fill(String(spacingM));
+  await receivers.getByRole("spinbutton", { name: "Count" }).fill(String(count));
+  await receivers.getByRole("button", { name: "Place the row" }).click();
+  await expect(page.locator(".section .receiver")).toHaveCount(count);
+  await part(page, /^Shots, /).getByRole("button", { name: "By rule", exact: true }).click();
+  await expect(page.locator(".section .shot")).toHaveCount(2);
 }
 
 test("a field reached by the keyboard says what it means and its bounds, as a hover does", async ({ page }) => {
@@ -211,27 +232,56 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.screenshot({ path: test.info().outputPath("start.png") });
   await page.getByLabel("Name", { exact: true }).fill("e2e");
   await page.getByRole("button", { name: "Begin the drawing" }).click();
-  const legend = page.getByLabel("Regions, the top one first");
-  await expect(legend.getByRole("listitem")).toHaveCount(1);
+  const layers = layersOf(page);
+  const shapes = shapesOf(page);
+  // Blank: the half-space alone, never removed (nothing removes it), no receiver nor shot, the
+  // line waiting for them; Save in the page's head, left of the bin.
+  await expect(layers.getByRole("listitem")).toHaveCount(1);
+  await expect(layers.getByLabel("The half-space's name")).toHaveValue("half-space");
+  await expect(layers.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await expect(page.locator(".section .receiver")).toHaveCount(0);
+  await expect(page.locator(".section .shot")).toHaveCount(0);
+  await expect(page.getByText("Needs two receivers and a shot")).toBeVisible();
+  const saveBox = (await page.getByRole("button", { name: "Save", exact: true }).boundingBox())!;
+  const binBox = (await page.getByRole("button", { name: "Erase e2e", exact: true }).boundingBox())!;
+  expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(binBox.x);
+  // The tool rail scrolls not sideways.
+  const rail = page.getByRole("toolbar", { name: "Tools" });
+  expect(await rail.evaluate((nav) => nav.scrollWidth <= nav.clientWidth)).toBe(true);
 
   // A tool's tip opens beside the tool rail, off the drawing.
-  const layerTool = page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: "Layer" });
-  await layerTool.hover();
+  const interfaceTool = rail.getByRole("button", { name: "Interface" });
+  await interfaceTool.hover();
   const tipBox = await page.getByRole("tooltip").boundingBox();
-  const toolBox = await layerTool.boundingBox();
+  const toolBox = await interfaceTool.boundingBox();
   expect(tipBox && toolBox && tipBox.x >= toolBox.x + toolBox.width).toBe(true);
 
-  // A smooth layer across, its base dipping, ended with Enter.
-  await tool(page, "Layer");
+  // A smooth interface across, dipping, ended with Enter: it splits the half-space, a layer over
+  // it; its row between the two.
+  await tool(page, "Interface");
   await click(page, 0.02, 0.3);
   await click(page, 0.5, 0.45);
   await click(page, 0.98, 0.35);
   await page.keyboard.press("Enter");
-  await expect(legend.getByRole("listitem")).toHaveCount(2);
-  await expect(legend).toContainText("smooth layer");
+  await expect(layers.getByRole("listitem")).toHaveCount(3);
+  const interfaceRow = layers.locator("li.interface-row");
+  await expect(interfaceRow).toContainText("Interface 1");
+  await expect(interfaceRow.getByLabel("Smooth")).toBeChecked();
+  await expect(layers.locator("li.part").first().getByRole("textbox")).toHaveValue("layer");
+  await expect(page.locator(".section g.curve")).toHaveCount(1);
 
-  // A drag on a region not selected pans the view (zoomed in: the whole section is held in
-  // place), the region kept; a click selects it.
+  // ✂ splits the layer at its middle where it is thickest: an interface over the drawn one, the
+  // lower half named after the layer; that interface's ✕ merges the two back.
+  await layers.getByRole("button", { name: "Split layer", exact: true }).click();
+  await expect(layers.getByRole("listitem")).toHaveCount(5);
+  await expect(layers.locator("li.part").nth(1).getByRole("textbox")).toHaveValue("layer 2");
+  await expect(page.locator(".section g.curve")).toHaveCount(2);
+  await layers.getByRole("button", { name: "Remove interface 1", exact: true }).click();
+  await expect(layers.getByRole("listitem")).toHaveCount(3);
+  await expect(page.locator(".section g.curve")).toHaveCount(1);
+
+  // A drag on a layer not selected pans the view (zoomed in: the whole section is held in place),
+  // the layer selected, its row marked.
   await tool(page, "Select and move");
   const picture = page.locator("image.picture");
   const from = await at(page, 0.3, 0.9);
@@ -243,33 +293,43 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.mouse.move(from.x + 40, from.y + 30, { steps: 4 });
   await page.mouse.up();
   expect(await picture.getAttribute("x")).not.toBe(before);
-  await expect(legend.locator("li.chosen")).toContainText("ground");
-  await expect(page.getByLabel(/: depth$/).first()).toHaveValue("23");
+  await expect(layers.locator("li.part.chosen").getByRole("textbox")).toHaveValue("half-space");
   await page.keyboard.press("f");
 
-  // A circle, dragged from its centre to its edge, made slower than the ground around it.
+  // A circle over the interface, dragged from its centre to its edge, made slower than the ground
+  // around it: it hides the interface there, drawn in two pieces either side of it.
   await tool(page, "Circle");
-  const centre = await at(page, 0.62, 0.7);
+  const centre = await at(page, 0.5, 0.45);
   await page.mouse.move(centre.x, centre.y);
   await page.mouse.down();
   await page.mouse.move(centre.x + 30, centre.y, { steps: 4 });
   await page.mouse.up();
-  await expect(legend.getByRole("listitem")).toHaveCount(3);
-  const vs = page.getByLabel("Vs", { exact: true });
+  await expect(shapes.getByRole("listitem")).toHaveCount(1);
+  await expect(page.locator(".section g.curve")).toHaveCount(3);
+  const vs = shapes.getByLabel("Vs", { exact: true });
   await vs.fill("150");
   await vs.press("Enter");
-  const vp = page.getByLabel("Vp", { exact: true });
+  const vp = shapes.getByLabel("Vp", { exact: true });
   await vp.fill("400");
   await vp.press("Enter");
-  await expect(legend).toContainText("150");
+  await expect(vs).toHaveValue("150");
+  await expect(vp).toHaveAttribute("data-tip", /Vp\/Vs 2\.67, Poisson's ratio 0\.42/);
   await page.screenshot({ path: test.info().outputPath("ground.png") });
 
-  // One receiver more, half-way between the middle two of a blank line's 24, the view zoomed in
-  // about them on the surface first (fitted, they stand a few pixels apart: a click there picks
-  // one), then fitted again.
+  // The receivers placed as a row, the shots by the rule: an end shot a spacing past each end.
+  await placeLine(page, 26, 2, 24);
+  const shotsAt = () => page.locator(".section .shot").evaluateAll((stars) => stars.map((star) => star.getBoundingClientRect().x));
+  const receiversAt = () =>
+    page.locator(".section .receiver").evaluateAll((paths) => paths.map((path) => path.getBoundingClientRect().x));
+  const [[firstShot, lastShot], placed] = [await shotsAt(), await receiversAt()];
+  expect(firstShot).toBeLessThan(placed[0]);
+  expect(lastShot).toBeGreaterThan(placed[placed.length - 1]);
+
+  // One receiver more, half-way between the middle two, the view zoomed in about them on the
+  // surface first (fitted, they stand a few pixels apart: a click there picks one), then fitted
+  // again.
   await tool(page, "Receivers");
   const receivers = page.locator(".section .receiver");
-  await expect(receivers).toHaveCount(24);
   const middles = () =>
     receivers.evaluateAll((paths) =>
       paths.map((path) => path.getBoundingClientRect().x + path.getBoundingClientRect().width / 2),
@@ -297,6 +357,35 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.keyboard.press("f");
   await page.screenshot({ path: test.info().outputPath("drawn.png") });
 
+  // The chosen shot's mesh drawn (M), a moment after: thin lines, its C-PML's apart; drawn no more
+  // with M again.
+  await page.keyboard.press("m");
+  await expect(page.getByRole("button", { name: "Show the mesh" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".mesh-lines path.plain")).toHaveAttribute("d", /^M/, { timeout: 60_000 });
+  await expect(page.locator(".mesh-lines path.absorbing")).toHaveAttribute("d", /^M/);
+  await expect(page.locator(".mesh-status")).toHaveCount(0);
+  await page.locator(".section-card").screenshot({ path: test.info().outputPath("mesh.png") });
+  await page.keyboard.press("m");
+  await expect(page.locator(".mesh-lines")).toHaveCount(0);
+
+  // Saved from the page's head and opened again: the drawing as saved.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(layersOf(page).getByRole("listitem")).toHaveCount(3);
+  await expect(shapesOf(page).getByLabel("Vs", { exact: true })).toHaveValue("150");
+  await expect(page.locator(".section .receiver")).toHaveCount(25);
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+
+  // A shot every 6 receivers too, between the end shots: a run each.
+  await tab(page, "Line");
+  const every = part(page, /^Shots, /).getByRole("spinbutton", { name: "A shot every" });
+  await every.fill("6");
+  await every.press("Enter");
+  await expect.poll(() => page.locator(".section .shot").count()).toBeGreaterThan(2);
+  const runCount = await page.locator(".section .shot").count();
+  await expect(await lineFile(page)).toHaveValue(/"every": 6,/);
+
   // Its grid and its meshes checked. The circle's small elements make the line run past an hour
   // on one core, told free-form (the circle not meshed in rows): the one check failing, and a sign
   // at the meshing.
@@ -312,7 +401,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   const meshing = page.locator(".field").filter({ hasText: "Its elements" });
   await meshing.getByRole("button", { name: "Warning" }).click();
   await expect(meshing.getByRole("note")).toContainText("Long to run");
-  await expect(meshing.getByRole("note")).toContainText("on one core, 2 runs as long as this shot's, free-form");
+  await expect(meshing.getByRole("note")).toContainText(`on one core, ${runCount} runs as long as this shot's, free-form`);
   await checks.last().scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("checks.png") });
   // In rows, the checks refuse the circle and name the free-form mesh; free-form again for the line.
@@ -421,7 +510,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   // The line made by SPECFEM2D: sigpipe's word on what it finds, its settings under it.
   await tab(page, "SPECFEM2D");
   await expect(page.getByText(/SPECFEM2D v8\.1\.0 \(dc4b653\) in .*, for the CPU$/)).toBeVisible();
-  for (const title of ["The mesh", "Absorbing boundaries", "Attenuation", "Source mechanism", "Other Par_file entries"]) {
+  for (const title of ["The mesh", "The domain's edges", "Attenuation", "Source mechanism", "Other Par_file entries"]) {
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }
   // An elastic line (the ground's Q emptied): no Qκ, said why; given again, Qκ and the solids.
@@ -441,16 +530,30 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   const meshed = page.getByText("Each shot meshed", { exact: true });
   await meshed.scrollIntoViewIfNeeded();
   await meshed.hover();
-  await expect(page.getByRole("tooltip")).toContainText("A GPU runs only plane strain, with Stacey's boundaries.");
-  const by = page.locator(".field-label").filter({ hasText: /^By$/ });
+  await expect(page.getByRole("tooltip")).toContainText("A GPU runs only plane strain, without C-PML.");
+  const by = page.locator(".field-label").filter({ hasText: /^Absorbed by$/ });
   await by.scrollIntoViewIfNeeded();
   await by.hover();
-  await expect(page.getByRole("tooltip")).toContainText("A GPU runs only Stacey's.");
+  await expect(page.getByRole("tooltip")).toContainText("A GPU runs only Stacey's edges or free ones.");
   await page.screenshot({ path: test.info().outputPath("specfem2d-settings.png") });
   // Stacey's condition: C-PML's fields gone.
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   await expect(page.getByLabel("Stretch")).toHaveCount(0);
   await expect(page.getByLabel("Damping")).toHaveCount(0);
+  // Free edges: no absorbing condition, the waves reflected back into the records, said on its
+  // sign; the line's file says "none".
+  await page.getByRole("button", { name: "Free", exact: true }).click();
+  const edges = page.locator(".field").filter({ hasText: "Absorbed by" });
+  await edges.getByRole("button", { name: "Warning" }).click();
+  await expect(edges.getByRole("note")).toHaveText(
+    "The waves reflect off the domain's sides and bottom and come back into the records.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Stretch")).toHaveCount(0);
+  await tab(page, "Line");
+  await expect(await lineFile(page)).toHaveValue(/"absorbing_boundary": "none"/);
+  await tab(page, "SPECFEM2D");
+  await page.getByRole("button", { name: "Stacey", exact: true }).click();
   // An axisymmetric mesh takes a vertical force only and is meshed free-form: the others
   // disabled, said why.
   await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
@@ -489,7 +592,7 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   await expect(said).toHaveCount(0);
   await sign.click();
   await expect(said).toHaveText(
-    "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs with Stacey's boundaries.",
+    "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs without C-PML (Stacey's edges or free ones).",
   );
   await page.screenshot({ path: test.info().outputPath("gpu.png") });
   await page.keyboard.press("Escape");
@@ -499,10 +602,17 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   await page.getByRole("heading", { name: "Source mechanism", exact: true }).click();
   await expect(said).toHaveCount(0);
 
-  // Stacey's condition in plane strain: the GPU's own runs, no sign.
+  // Stacey's condition in plane strain: the GPU's own runs, no sign; free edges too, their own
+  // sign alone (the reflections).
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   await expect(sign).toHaveCount(0);
-  // Axisymmetric (C-PML again, the only one it takes): a sign at each choice.
+  await page.getByRole("button", { name: "Free", exact: true }).click();
+  await expect(sign).toHaveCount(1);
+  await sign.click();
+  await expect(page.getByRole("note")).toContainText("The waves reflect off the domain's sides and bottom");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Stacey", exact: true }).click();
+  // Axisymmetric (Stacey's turned C-PML: it takes no Stacey): a sign at each choice.
   await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
   await expect(sign).toHaveCount(2);
   await page.getByRole("button", { name: "As a section (plane strain)" }).click();
@@ -532,53 +642,54 @@ test("a drawing named as a field profile: refused, none begun", async ({ page })
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
 });
 
-test("a region's material: elastic, or a soil that needs the water table", async ({ page }) => {
+test("a layer's material on its row: elastic, or a soil that needs the water table", async ({ page }) => {
   await beginDrawing(page, "soil");
-  const legend = page.getByLabel("Regions, the top one first");
-  await legend.getByRole("button", { name: /^ground/ }).click();
-  const vs = page.getByRole("spinbutton", { name: "Vs", exact: true });
+  const layers = layersOf(page);
+  const vs = layers.getByRole("spinbutton", { name: "Vs", exact: true });
   await expect(vs).toHaveValue("400");
 
-  // A soil chosen: its type, N and non-slipping share asked, the type's properties shown, its
-  // values its rock physics'; refused without a water table.
-  await page.getByRole("button", { name: "Soil", exact: true }).click();
-  await page.getByLabel("Type").selectOption("clay");
-  await expect(page.getByLabel("N", { exact: true })).toHaveValue("9");
-  await expect(page.getByLabel("Non-slipping")).toHaveValue("0.3");
-  await expect(page.getByLabel("Porosity")).toHaveValue("0.38");
-  await expect(page.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
-  await expect(legend).toContainText("clay");
+  // A soil chosen: its type, N and non-slipping share asked, the type's grains and pores folded
+  // under them, its values its rock physics'; refused without a water table.
+  await layers.getByLabel("What it is made of").selectOption("soil");
+  const type = layers.getByLabel("Soil type");
+  await type.selectOption("clay");
+  await expect(layers.getByLabel("N", { exact: true })).toHaveValue("9");
+  await expect(layers.getByLabel("Non-slipping")).toHaveValue("0.3");
+  await layers.locator("details.part-grains > summary").click();
+  await expect(layers.getByLabel("Porosity")).toHaveValue("0.38");
+  await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
   await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
   await page.screenshot({ path: test.info().outputPath("soil.png") });
 
   // A property edited: the soil its own, the type's others kept, and nothing refused but the
   // water table missing.
-  await page.getByLabel("Porosity").fill("0.45");
-  await page.getByLabel("Porosity").press("Enter");
-  await expect(page.getByLabel("Type")).toHaveValue("own");
-  await expect(page.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
-  await expect(legend).toContainText("own soil");
+  await layers.getByLabel("Porosity").fill("0.45");
+  await layers.getByLabel("Porosity").press("Enter");
+  await expect(type).toHaveValue("own");
+  await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
   await expect(page.locator(".problems > *")).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("own-soil.png") });
   // Back to a type: its properties again.
-  await page.getByLabel("Type").selectOption("sand");
-  await expect(page.getByLabel("Porosity")).toHaveValue("0.43");
+  await type.selectOption("sand");
+  await expect(layers.getByLabel("Porosity")).toHaveValue("0.43");
 
-  // Elastic again: the region's own values back.
-  await page.getByRole("button", { name: "Elastic", exact: true }).click();
+  // Elastic again: the layer's own values back.
+  await layers.getByLabel("What it is made of").selectOption("elastic");
   await expect(vs).toHaveValue("400");
   await expect(page.locator(".problems")).toHaveCount(0);
 
-  // Vp under Vs·√2: sigpipe's refusal under Vp, not listed again in the panel, the ratios read
-  // as typed; gone with Vp back.
-  const vp = page.getByRole("spinbutton", { name: "Vp", exact: true });
+  // Vp under Vs·√2: sigpipe's refusal under the row, Vp marked, the ratios read as typed on its
+  // hover; gone with Vp back.
+  const vp = layers.getByRole("spinbutton", { name: "Vp", exact: true });
   const given = await vp.inputValue();
   await vp.fill("500");
   await vp.press("Enter");
-  const refusal = page.locator("label.field", { has: vp }).getByRole("alert");
-  await expect(refusal).toContainText("compressional_velocity_m_per_s must be above shear_velocity_m_per_s * sqrt(2)");
-  await expect(page.getByText("Vp/Vs 1.25, Poisson's ratio -0.39")).toBeVisible();
-  await expect(page.getByText("Not valid")).toHaveCount(0);
+  const refusal = layers.locator(".part-refusals");
+  await expect(refusal).toHaveText(
+    "compressional_velocity_m_per_s must be above shear_velocity_m_per_s * sqrt(2), got 500 and 400 m/s",
+  );
+  await expect(vp).toHaveClass(/invalid/);
+  await expect(vp).toHaveAttribute("data-tip", /Vp\/Vs 1\.25, Poisson's ratio -0\.39/);
   await page.screenshot({ path: test.info().outputPath("vp-refused.png"), animations: "disabled" });
   await vp.fill(given);
   await vp.press("Enter");
@@ -588,13 +699,9 @@ test("a region's material: elastic, or a soil that needs the water table", async
 
 test("a drawing left with changes not saved: asked on the page, kept or left", async ({ page }) => {
   await beginDrawing(page, "unsaved");
-  const legend = page.getByLabel("Regions, the top one first");
-  // A region's order changed by icons, as every button.
-  await expect(legend.getByRole("button", { name: "Move ground up" }).locator("svg")).toBeVisible();
-  await expect(legend.getByRole("button", { name: "Move ground down" }).locator("svg")).toBeVisible();
-
-  await legend.getByRole("button", { name: /^ground/ }).click();
-  const vs = page.getByRole("spinbutton", { name: "Vs", exact: true });
+  // A layer split by icons, as every button.
+  await expect(layersOf(page).getByRole("button", { name: "Split half-space" }).locator("svg")).toBeVisible();
+  const vs = layersOf(page).getByRole("spinbutton", { name: "Vs", exact: true });
   await vs.fill("450");
   await vs.press("Enter");
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
@@ -638,6 +745,8 @@ test("a drawing erased: asked on the page, kept or erased, its folder gone and n
 test("a surface drawn empties the cells above it and lifts the receivers and the shots onto it", async ({ page }) => {
   await beginDrawing(page, "surface");
   await expect(page.locator("image.picture")).toHaveCount(1);
+  await placeLine(page, 26, 2, 24);
+  await tab(page, "Ground");
 
   // No surface: the section's top, every marker on it, the grid's cells all held.
   const flat = await standing(page);
@@ -653,9 +762,9 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   );
   for (const [fx, fz] of [
     [0.02, 0.4],
-    [0.3, 0.2],
-    [0.55, 0.08],
-    [0.98, 0.35],
+    [0.3, 0.3],
+    [0.55, 0.2],
+    [0.98, 0.45],
   ])
     await click(page, fx, fz);
   await expect(page.locator(".surface-curve")).toHaveCount(0); // a draft until Enter
@@ -767,7 +876,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
 
 test("the water table: the soils' only, dashed blue under the surface, its refusals said", async ({ page }) => {
   await beginDrawing(page, "water");
-  const legend = page.getByLabel("Regions, the top one first");
+  const made = layersOf(page).getByLabel("What it is made of");
   const waterTool = page.getByRole("button", { name: "Water table", exact: true });
   const waterPart = part(page, "Water table");
 
@@ -776,8 +885,7 @@ test("the water table: the soils' only, dashed blue under the surface, its refus
   await expect(waterTool).toHaveAttribute("data-tip", /The soils' only/);
   await expect(waterPart).toHaveCount(0);
   // A soil chosen: it needs one; the tool and the part offer themselves.
-  await legend.locator("button.region-row").click();
-  await page.getByRole("button", { name: "Soil", exact: true }).click();
+  await made.selectOption("soil");
   await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
   await expect(waterTool).toBeEnabled();
   await page.keyboard.press("Escape");
@@ -818,7 +926,7 @@ test("the water table: the soils' only, dashed blue under the surface, its refus
   // nothing else changed; undone, the drawing is whole again.
   const points = waterPart.getByLabel(/: x$/);
   await expect(points).toHaveCount(3);
-  await points.nth(1).fill("-18.5");
+  await points.nth(1).fill("1.5");
   await points.nth(1).press("Enter");
   await expect(page.locator(".problems")).toContainText("A water table slopes 1 in 4 at most");
   await page.locator("body").click({ position: { x: 5, y: 5 } });
@@ -826,8 +934,7 @@ test("the water table: the soils' only, dashed blue under the surface, its refus
   await expect(page.locator(".problems")).toHaveCount(0);
 
   // A soil made elastic again: the water table is the soils' only, the part stays to remove it.
-  await legend.locator("button.region-row").click();
-  await page.getByRole("button", { name: "Elastic", exact: true }).click();
+  await made.selectOption("elastic");
   await expect(page.locator(".problems")).toContainText("The water table is the soils' only");
   await expect(waterTool).toBeDisabled();
   await waterPart.getByRole("button", { name: "Remove the water table" }).click();
@@ -913,13 +1020,13 @@ test("a shot and a receiver dragged underground: their depths in the Line tables
   page,
 }) => {
   await beginDrawing(page, "buried");
-  await expect(page.locator(".section .shot")).toHaveCount(2);
+  await placeLine(page, 26, 2, 24);
   const drawn = await page.evaluate(() => {
     const frame = document.querySelector("rect.frame")!;
     return { y: Number(frame.getAttribute("y")), height: Number(frame.getAttribute("height")) };
   });
-  // The blank section 23 m deep: a pixel down is this deep.
-  const metresPerPx = 23 / drawn.height;
+  // The blank section 25 m deep: a pixel down is this deep.
+  const metresPerPx = 25 / drawn.height;
   const flat = await standing(page);
   flat.stars.forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
 
@@ -932,16 +1039,16 @@ test("a shot and a receiver dragged underground: their depths in the Line tables
   await page.mouse.move(starX, starY + 60, { steps: 6 });
   await page.mouse.up();
   const shots = part(page, /^Shots, /);
-  await expect(shots.getByLabel("Placed by hand")).toBeChecked();
-  await expect(shots).toContainText(
-    "Placed by hand to stand underground: a rule's shots (every, between) stand on the surface.",
-  );
+  await expect(shots.getByRole("button", { name: "By hand", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(shots).toContainText("Placed by hand to stand underground: a rule's shots stand on the surface.");
   await expect(shots.getByLabel(/: x$/)).toHaveCount(2);
   const shotDepth = shots.getByLabel(/: depth$/);
   await expect.poll(async () => Number(await shotDepth.first().inputValue())).toBeCloseTo(60 * metresPerPx, 1);
   await expect(shotDepth.nth(1)).toHaveValue("0");
   const file = await lineFile(page);
-  await expect(file).toHaveValue(/"shots": \{\n\s+"every": null,\n\s+"between": false,\n\s+"positions_m": \[/);
+  await expect(file).toHaveValue(
+    /"shots": \{\n\s+"every": null,\n\s+"between": false,\n\s+"end_spacing_count": null,\n\s+"positions_m": \[/,
+  );
   await expect(file).toHaveValue(/"depths_m": \[\n\s+\d+\.\d+,\n\s+0\n/);
 
   // The fifth receiver dragged 40 px down: the row kept, its depth given.
@@ -955,9 +1062,7 @@ test("a shot and a receiver dragged underground: their depths in the Line tables
   const receiverDepth = receivers.getByLabel(/: depth$/);
   await expect.poll(async () => Number(await receiverDepth.nth(4).inputValue())).toBeCloseTo(40 * metresPerPx, 1);
   await expect(receiverDepth.nth(3)).toHaveValue("0");
-  await expect(file).toHaveValue(
-    /"receivers": \{\n\s+"positions_m": null,\n\s+"count": 24,\n\s+"spacing_m": 2,\n\s+"depths_m": \[/,
-  );
+  await expect(file).toHaveValue(/"count": 24,\n\s+"spacing_m": 2,\n\s+"depths_m": \[/);
 
   // Each stands at its depth below the surface: its mark that far under it.
   const buried = await standing(page);
@@ -1016,43 +1121,38 @@ test("a shot and a receiver dragged underground: their depths in the Line tables
   raised.tips.forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
 });
 
-test("the chosen shot's domain: its absorbing bands past the receivers, its half-space shaded", async ({ page }) => {
-  await page.goto("/modeling");
-  await page.getByLabel("Name", { exact: true }).fill("domain");
+test("the chosen shot's domain as lines: C-PML's inner edge past the receivers, Stacey's edges marked, free edges bare", async ({
+  page,
+}) => {
+  await beginDrawing(page, "domain");
+  // None until the line has its receivers and a shot, which the run bar asks for: nothing wrong
+  // said, no domain drawn.
+  await expect(page.getByText("Needs two receivers and a shot")).toBeVisible();
+  await page.waitForTimeout(1_000); // a domain would be asked by now
+  await expect(page.locator(".problems")).toHaveCount(0);
+  await expect(page.locator(".domain")).toHaveCount(0);
   const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
-  await page.getByRole("button", { name: "Begin the drawing" }).click();
-  const reply = await answered;
-  const domain = await reply.json();
-  const { drawing: drawn } = reply.request().postDataJSON();
-  const bands = page.locator(".domain .absorbing");
-  await expect(bands).toHaveCount(1);
-  await expect(page.locator(".domain .half-space")).toHaveCount(1);
+  await placeLine(page, 26, 2, 24);
+  await answered;
+  await expect(page.locator(".problems")).toHaveCount(0);
   await expect(page.locator(".domain .outline")).toHaveCount(2); // its halo and its ink
+  const inner = page.locator(".domain .inner");
+  await expect(inner).toHaveCount(1);
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
+  await expect(page.locator(".domain polygon:not(.outline)")).toHaveCount(0); // lines, nothing filled
 
-  // Where a place (m along the line, m below the section's top) is drawn, by the section's frame.
-  const frame = await page.evaluate(() => {
-    const rect = document.querySelector("rect.frame")!;
-    return ["x", "y", "width", "height"].map((name) => Number(rect.getAttribute(name)));
-  });
-  const [startM, endM] = drawn.span_m;
-  const drawnAt = (xM: number, depthM: number) => [
-    frame[0] + ((xM - startM) * frame[2]) / (endM - startM),
-    frame[1] + (depthM * frame[3]) / drawn.depth_m,
-  ];
-  const inBands = (xM: number, depthM: number) =>
-    bands.evaluate((band: SVGPolygonElement, [x, y]) => band.isPointInFill(new DOMPoint(x, y)), drawnAt(xM, depthM));
-  // C-PML's bands lie past the receivers, from the outline to their inner edges, and under them.
+  // C-PML's inner edge stands past the receivers, inside the outline.
+  const xsOf = (points: string | null) => points!.split(" ").map((point) => Number(point.split(",")[0]));
   const tips = await page.locator(".section .receiver").evaluateAll((paths) => {
     const svg = document.querySelector("svg[role=application]")!.getBoundingClientRect();
     return paths.map((path) => path.getBoundingClientRect().x + path.getBoundingClientRect().width / 2 - svg.x);
   });
-  expect(drawnAt(domain.absorbing_left_m, 0)[0]).toBeLessThan(tips[0]);
-  expect(drawnAt(domain.absorbing_right_m, 0)[0]).toBeGreaterThan(tips[tips.length - 1]);
-  expect(await inBands((domain.left_m + domain.absorbing_left_m) / 2, 1)).toBe(true);
-  expect(await inBands((domain.absorbing_right_m + domain.right_m) / 2, 1)).toBe(true);
-  expect(await inBands(0, -(domain.bottom_m + domain.absorbing_bottom_m) / 2)).toBe(true);
-  for (const xM of [0, 23, 46]) expect(await inBands(xM, 1)).toBe(false);
+  const innerXs = xsOf(await inner.getAttribute("points"));
+  const outlineXs = xsOf(await page.locator(".domain .outline").last().getAttribute("points"));
+  expect(Math.min(...innerXs)).toBeLessThan(tips[0]);
+  expect(Math.max(...innerXs)).toBeGreaterThan(tips[tips.length - 1]);
+  expect(Math.min(...outlineXs)).toBeLessThan(Math.min(...innerXs));
+  expect(Math.max(...outlineXs)).toBeGreaterThan(Math.max(...innerXs));
 
   // At true scale, zoomed out: the whole domain in view.
   await page.getByRole("button", { name: "Show at true scale" }).click();
@@ -1061,19 +1161,79 @@ test("the chosen shot's domain: its absorbing bands past the receivers, its half
   await page.mouse.wheel(0, 900);
   await page.waitForTimeout(200);
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain.png") });
+  await page.keyboard.press("f");
 
-  // Under Stacey's condition: no band, the outline's sides and bottom marked; another shot chosen,
-  // its own domain.
+  // Under Stacey's condition: no inner edge, the outline's sides and bottom marked.
   await tab(page, "SPECFEM2D");
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(1);
-  await expect(bands).toHaveCount(0);
+  await expect(inner).toHaveCount(0);
+  await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain-stacey.png") });
+  // Free edges: the outline alone.
+  await page.getByRole("button", { name: "Free", exact: true }).click();
+  await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
+  await expect(inner).toHaveCount(0);
+  await expect(page.locator(".domain .outline")).toHaveCount(2);
+
+  // A click on the other shot chooses it: its own domain, marked chosen.
   const outline = page.locator(".domain .outline").last();
   const first = await outline.getAttribute("points");
-  await page.getByLabel("Meshes of shot").selectOption("1");
+  await tool(page, "Select and move");
+  const star = (await page.locator(".section .shot").nth(1).boundingBox())!;
+  await page.mouse.click(star.x + star.width / 2, star.y + star.height / 2);
+  await expect(page.locator(".section .shot").nth(1)).toHaveClass(/chosen/);
   await expect.poll(() => outline.getAttribute("points")).not.toBe(first);
   await expect(page.locator(".problems")).toHaveCount(0);
-  await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain-stacey.png") });
+});
+
+test("a zoom step over a long line, its mesh shown, takes the page less than a frame", async ({ page, request }) => {
+  // A long line: 144 receivers 2 m apart over a soft layer and a lens, saved by PAC's route, then
+  // opened, its first shot's mesh shown.
+  const name = "long";
+  const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
+  expect(begun.status(), await begun.text()).toBe(201);
+  const { drawing, line } = await begun.json();
+  drawing.span_m = [0, 300];
+  drawing.depth_m = 40;
+  drawing.interfaces.push({ points_m: [[0, 6], [300, 9]], smooth: false });
+  const elastic = (vsMPerS: number, vpMPerS: number) => ({
+    kind: "elastic",
+    shear_velocity_m_per_s: vsMPerS,
+    compressional_velocity_m_per_s: vpMPerS,
+    density_kg_per_m3: 1_900,
+  });
+  drawing.layers.unshift({ name: "soft", material: elastic(100, 250) });
+  drawing.shapes.push({ kind: "circle", name: "lens", center_m: [150, 12], radius_m: 4, material: elastic(300, 700) });
+  line.receivers = { positions_m: Array.from({ length: 144 }, (_, i) => 6 + 2 * i), spacing_m: 2 };
+  line.shots = { ...line.shots, positions_m: null, end_spacing_count: 1 };
+  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
+  expect(saved.status(), await saved.text()).toBe(204);
+  await page.goto("/modeling");
+  await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
+  await expect(page.locator(".section .receiver")).toHaveCount(144);
+  await page.getByRole("button", { name: "Show the mesh" }).click();
+  const plain = page.locator(".mesh-lines path.plain");
+  await expect(plain).toHaveAttribute("d", /^M/, { timeout: 120_000 });
+  const edgeCount = await plain.evaluate((path) => (path.getAttribute("d") ?? "").split("M").length - 1);
+
+  // The page's work for each wheel step (Chrome's tasks on its main thread), a frame drawn after
+  // each: zoomed in about the line's middle, then out again.
+  const devTools = await page.context().newCDPSession(page);
+  await devTools.send("Performance.enable");
+  const taskDurationS = async () =>
+    (await devTools.send("Performance.getMetrics")).metrics.find((metric) => metric.name === "TaskDuration")!.value;
+  const { x, y } = await at(page, 0.5, 0.3);
+  await page.mouse.move(x, y);
+  const stepCount = 20;
+  const beforeS = await taskDurationS();
+  for (let step = 0; step < stepCount; step++) {
+    await page.mouse.wheel(0, step < stepCount / 2 ? -120 : 120);
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+  }
+  const stepMs = (((await taskDurationS()) - beforeS) / stepCount) * 1_000;
+  test.info().annotations.push({ type: "zoom step", description: `${stepMs.toFixed(1)} ms, ${edgeCount} mesh edges` });
+  expect(edgeCount).toBeGreaterThan(5_000);
+  expect(stepMs).toBeLessThan(16);
 });
 
 test("a line being made, found by a tab opened afresh with no drawing chosen: its drawing opened, the job followed", async ({

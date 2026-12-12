@@ -123,6 +123,25 @@ export function worded({ place, reason }: Refusal, named: Named = { layers: [], 
   return where.length === 0 || (where.length === 1 && where[0] === "drawing") ? reason : `${where.join(", ")}: ${reason}`;
 }
 
+// A part's values by the names its row gives them, for its refusals' words.
+const SHORT_NAMES: Record<string, string> = {
+  shear_velocity_m_per_s: "Vs",
+  compressional_velocity_m_per_s: "Vp",
+  density_kg_per_m3: "ρ",
+  coordination_number: "N",
+  non_slipping_fraction: "Fixed",
+};
+
+/** A part's refusal (its place within the part) in its row's words: its reason after the name of
+ * the value refused, bare where its material is (its own bounds between values), else after where
+ * in the part it is. */
+export function rowWorded(refusal: Refusal): string {
+  const { place, reason } = refusal;
+  const name = SHORT_NAMES[String(place[place.length - 1])];
+  if (name) return `${name}: ${reason}`;
+  return place.length === 1 && place[0] === "material" ? reason : worded(refusal);
+}
+
 /** What a failure says, in words (see refusalsOf, worded). */
 export function said(error: unknown, named?: Named): string[] {
   return refusalsOf(error).map((refusal) => worded(refusal, named));

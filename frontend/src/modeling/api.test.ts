@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Refused } from "../api";
-import { refusalsOf, refusedAt, said, within } from "./api";
+import { refusalsOf, refusedAt, rowWorded, said, within } from "./api";
 
 const REFUSAL = new Refused(422, [
   {
@@ -70,4 +70,14 @@ it("finds the reasons at a place by its path: a layer's or a shape's by its inde
   const depths = within(refusals, ["line", "receivers", "depths_m"]);
   expect(refusedAt(depths, [1])).toEqual([]);
   expect(refusedAt(depths, [10])).toEqual(["Input should be greater than or equal to 0"]);
+});
+
+it("words a part's refusal by its row's names for its values, its material's bare", () => {
+  expect(rowWorded({ place: ["material", "density_kg_per_m3"], reason: "must be positive" })).toBe("ρ: must be positive");
+  expect(rowWorded({ place: ["material", "shear_velocity_m_per_s"], reason: "must be positive" })).toBe("Vs: must be positive");
+  expect(rowWorded({ place: ["material", "non_slipping_fraction"], reason: "must lie within 0 and 1" })).toBe(
+    "Fixed: must lie within 0 and 1",
+  );
+  expect(rowWorded({ place: ["material"], reason: "Vp must be above Vs·√2" })).toBe("Vp must be above Vs·√2");
+  expect(rowWorded({ place: ["points_m", 2], reason: "lies outside the model" })).toBe("points_m, 2: lies outside the model");
 });

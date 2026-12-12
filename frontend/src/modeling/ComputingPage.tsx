@@ -473,6 +473,10 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const notOffered = (id: Tool) =>
     id === "water_table" ? "The soils' only: make a layer or a shape a soil first" : "Not over a background: its ground stands in for the layers";
   if (!offered(tool)) setTool("select");
+  // The line's shots as sigpipe places them (the preview's; none known until it answers), and
+  // whether the line has the two receivers and the shot its shots' domains wait for.
+  const shotCount = preview?.shot_positions_m.length;
+  const placed = receiverPositionsM(drawing.line.receivers).length >= 2 && !!shotCount;
 
   // The drawing as edited, kept for the tab: the page left and come back to finds it.
   useEffect(() => writeStored(EDIT_KEY, { name, drawing }), [name, drawing]);
@@ -521,9 +525,10 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     })();
   }, [name, drawing]);
 
-  // The chosen shot's domain, asked a moment after the last edit; the one before shown until it
-  // answers, none where the drawing is refused (said why).
+  // The chosen shot's domain, asked a moment after the last edit once the line is placed; the one
+  // before shown until it answers, none where the drawing is refused (said why).
   useEffect(() => {
+    if (!placed) return;
     let current = true;
     const timer = window.setTimeout(() => {
       api.domain(name, drawing).then(
@@ -543,7 +548,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
       current = false;
       window.clearTimeout(timer);
     };
-  }, [name, drawing]);
+  }, [name, drawing, placed]);
 
   // The chosen shot's mesh, while shown, asked a moment after the last edit (an answer for an
   // earlier drawing dropped); the one before shown until it answers.
@@ -648,12 +653,13 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     place[0] === "drawing" && (MODEL_FIELDS as readonly unknown[]).includes(place[1]);
   const problems = [
     ...new Set([
-      ...[...refusals, ...domainRefusals].filter((refusal) => !ofTheModel(refusal)).map((refusal) => worded(refusal, named)),
+      ...[...refusals, ...(placed ? domainRefusals : [])]
+        .filter((refusal) => !ofTheModel(refusal))
+        .map((refusal) => worded(refusal, named)),
       ...(preview?.empty ? [preview.empty] : []),
     ]),
   ];
   const status = saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved";
-  const shotCount = preview?.shot_positions_m.length;
   // What the line waits for before it is made: SPECFEM2D, two receivers, a shot.
   const missing = [
     ...(machine && machine.specfem2d === null ? ["SPECFEM2D"] : []),
@@ -762,7 +768,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
               soils={soils}
               preview={preview}
               picture={picture}
-              domain={domain}
+              domain={placed ? domain : null}
               mesh={meshShown ? (meshAnswer?.mesh ?? null) : null}
               meshStatus={meshStatus}
               tool={tool}

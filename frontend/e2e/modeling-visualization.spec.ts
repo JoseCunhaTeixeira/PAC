@@ -6,17 +6,20 @@ import { API_URL } from "../playwright.config";
 // give them, the waves played from their frames. Answered here: a watch to stop (the stand-in's
 // run ends too soon).
 
-/** The drawing begun blank (its ground one layer down to its bottom, along the line over
- * `span_m`), `drawn` into, and its line made by PAC's job. */
-async function makeLine(
-  request: APIRequestContext,
-  name: string,
-  drawn: (drawing: { span_m: [number, number]; regions: object[]; [part: string]: unknown }) => void,
-) {
+// A drawing as PAC's routes give it: its interfaces, its layers (the half-space last) and the
+// shapes over them, the top one first.
+type Drawing = { span_m: [number, number]; interfaces: object[]; layers: object[]; shapes: object[]; [part: string]: unknown };
+
+/** The drawing begun blank (one layer, the half-space, over 0 to 100 m and 25 m down), `drawn`
+ * into, its line placed (24 receivers 2 m apart from x 26 m, an end shot a spacing past each end)
+ * and made by PAC's job. */
+async function makeLine(request: APIRequestContext, name: string, drawn: (drawing: Drawing) => void) {
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
   const drawing = await begun.json();
   drawn(drawing.drawing);
+  drawing.line.receivers = { positions_m: Array.from({ length: 24 }, (_, i) => 26 + 2 * i), spacing_m: 2 };
+  drawing.line.shots = { ...drawing.line.shots, positions_m: null, end_spacing_count: 1 };
   const posted = await request.post(`${API_URL}/jobs/modeling`, { data: { name, ...drawing, workers: 1 } });
   expect(posted.status(), await posted.text()).toBe(202);
   let job = await posted.json();
@@ -53,34 +56,36 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
   page,
   request,
 }) => {
-  // A clay lens and a stiff boulder in a sand layer, over the blank drawing's ground, under a
-  // sloping surface.
+  // A sand layer over the blank drawing's ground, a clay lens and a stiff boulder over them, under
+  // a sloping surface.
   const soil = (type: string) => ({ kind: "soil", soil: type, coordination_number: 9, non_slipping_fraction: 1 });
   const elastic = { kind: "elastic", shear_velocity_m_per_s: 600, compressional_velocity_m_per_s: 1_200, density_kg_per_m3: 2_100 };
   await makeLine(request, "soils", (drawing) => {
     const [startM, endM] = drawing.span_m;
-    drawing.regions.unshift(
-      { kind: "circle", name: "lens", center_m: [14, 7], radius_m: 3, material: soil("clay") },
-      { kind: "circle", name: "boulder", center_m: [34, 4], radius_m: 1.8, material: elastic },
-      { kind: "layer", name: "sand", points_m: [[startM, 5], [endM, 8]], smooth: false, material: soil("sand") },
+    drawing.interfaces.push({ points_m: [[startM, 5], [endM, 8]], smooth: false });
+    drawing.layers.unshift({ name: "sand", material: soil("sand") });
+    drawing.shapes.push(
+      { kind: "circle", name: "lens", center_m: [40, 7], radius_m: 3, material: soil("clay") },
+      { kind: "circle", name: "boulder", center_m: [60, 4], radius_m: 1.8, material: elastic },
     );
     drawing.surface = { points_m: [[startM, 0.5], [endM, 1.5]], smooth: false };
     drawing.water_table = { points_m: [[startM, 3]], smooth: true };
   });
   const model = await (await request.get(`${API_URL}/modeling/lines/soils/model`)).json();
-  expect(model.soil_names).toEqual(["clay", null, "sand", null]);
+  expect(model.soil_names).toEqual({ sand: "sand", lens: "clay" });
   await page.goto("/modeling/visualization?line=soils&shown=soils");
   const shown = page.getByRole("group", { name: "Shown" });
   await expect(shown.getByRole("button")).toHaveText(["Vs", "Vp", "Density", "Soils"]);
   await expect(shown.getByRole("button", { name: "Soils" })).toHaveAttribute("aria-pressed", "true");
-  // The last region painted first: the ground's Vs in greys, the sand, the boulder's Vs in greys
-  // over it, the lens's clay on top; the soils in sigpipe's colours, as the line's model gives them.
+  // Each layer painted from its top, then the shapes, the last first: the sand, the ground's Vs in
+  // greys under it, the boulder's Vs in greys over them, the lens's clay on top; the soils in
+  // sigpipe's colours, as the line's model gives them.
   const fills = page.locator(".section .soils polygon[fill]");
   await expect(fills).toHaveCount(4);
   const grey = expect.stringMatching(/^rgb\((\d+) \1 \1\)$/);
   expect(await fills.evaluateAll((polygons) => polygons.map((polygon) => polygon.getAttribute("fill")))).toEqual([
-    grey,
     model.soil_colors.sand,
+    grey,
     grey,
     model.soil_colors.clay,
   ]);
@@ -93,12 +98,12 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   page,
   request,
 }) => {
-  // A slow cavity in the blank drawing's ground (a run a shot).
+  // A slow cavity in the blank drawing's ground, under the middle of the line (a run a shot).
   await makeLine(request, "made", (drawing) =>
-    drawing.regions.unshift({
+    drawing.shapes.push({
       kind: "circle",
       name: "cavity",
-      center_m: [23, 5],
+      center_m: [49, 5],
       radius_m: 3,
       material: { kind: "elastic", shear_velocity_m_per_s: 120, compressional_velocity_m_per_s: 300, density_kg_per_m3: 1_700 },
     }),
@@ -106,18 +111,18 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   await page.goto("/modeling/visualization");
   await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("made");
 
-  // Its model: Vs first, then Vp and the densities; the regions, the receivers and the shots.
+  // Its model: Vs first, then Vp and the densities; the cavity's outline, the receivers and the shots.
   const section = page.getByRole("application", { name: "The made line's model" });
   await expect(section).toBeVisible();
   await expect(page.locator(".section image.picture")).toHaveCount(1);
   await expect(page.locator(".section .receiver")).toHaveCount(24);
   await expect(page.locator(".section .shot")).toHaveCount(2);
-  await expect(page.locator(".section .curve:not(.surface-curve):not(.water-table)")).toHaveCount(2);
+  await expect(page.locator(".section .curve:not(.surface-curve):not(.water-table)")).toHaveCount(1);
   const shown = page.getByRole("group", { name: "Shown" });
   await expect(shown.getByRole("button")).toHaveText(["Vs", "Vp", "Density"]);
   await expect(barLabel(page)).toHaveText("Vs (m/s)");
-  // The cavity's middle: x 23 m of the section's -18.6 to 64.6, 5 m down of its 23.
-  const cavity = await at(section, (23 + 18.6) / 83.2, 5 / 23);
+  // The cavity's middle: x 49 m of the section's 0 to 100, 5 m down of its 25.
+  const cavity = await at(section, 49 / 100, 5 / 25);
   await page.mouse.move(cavity.x, cavity.y);
   await expect(page.locator(".section .readout")).toContainText("cavity, Vs 120 m/s");
   await page.screenshot({ path: test.info().outputPath("model-vs.png") });
