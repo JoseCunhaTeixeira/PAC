@@ -114,6 +114,45 @@ const column = (layers: [number, number, number, number][]) => ({
   position: { x_m: 0, y_m: 0, z_m: 0 },
 });
 
+test("the receivers stand above the whole section's top, and stay in the plot's box once zoomed into the ground and moved", async ({
+  page,
+  request,
+}) => {
+  await makeLine(request, "zoomed", () => {});
+  await page.goto("/modeling/visualization?line=zoomed");
+  const section = page.getByRole("application", { name: "The made line's model" });
+  await expect(page.locator(".section .receiver")).toHaveCount(24);
+  // What the page shows at a receiver's ▽ (its middle, on the page): the receiver itself where it
+  // is drawn.
+  const atReceiver = (i: number) =>
+    page.evaluate((index) => {
+      const box = document.querySelectorAll(".section .receiver")[index].getBoundingClientRect();
+      return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.getAttribute("class") ?? null;
+    }, i);
+  // Whole: the ▽ over the section's top, above the plot's frame.
+  expect(await atReceiver(12)).toBe("receiver");
+
+  // Zoomed into the ground, then moved down until the surface is 20 px above the plot's box.
+  const head = page.locator(".made-line-card .card-head");
+  await head.getByRole("group", { name: "What a drag does" }).locator('[data-tip^="Zoom"]').click();
+  const [from, to] = [await at(section, 0.35, 0.3), await at(section, 0.65, 0.7)];
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+  await head.getByRole("group", { name: "What a drag does" }).locator('[data-tip^="Hand"]').click();
+  const surfaceY = async () => Number(await page.locator(".section line.surface").getAttribute("y1"));
+  const middle = await at(section, 0.5, 0.5);
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x, middle.y + (20 - (await surfaceY())), { steps: 4 });
+  await page.mouse.up();
+  expect(await surfaceY()).toBeCloseTo(20, 0);
+  // Above the box: neither the receivers nor the surface drawn there.
+  expect(await atReceiver(12)).not.toBe("receiver");
+  await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-zoomed.png") });
+});
+
 test("a line over a ground not drawn: its columns pictured over its line, its interfaces and its fault drawn", async ({
   page,
   request,

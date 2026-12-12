@@ -30,6 +30,9 @@ import {
   type ZoomBox,
 } from "./sectionView";
 
+// The section's top this near the box's top (px) is at it: half a pixel, under any change one sees.
+const TOP_MARGIN_PX = 0.5;
+
 /** A piece one sees of an interface or a shape's outline (x, depth; m), as sigpipe cuts them: a
  * whole outline ends at its first point. */
 export interface DrawnPiece {
@@ -127,6 +130,9 @@ export function SectionPlot(props: Props) {
   // section's edge.
   const markPx = Math.max(sx(startM), MARGIN_LEFT_PX) + 16;
   const markDepthM = waterTable ? curveDepthM(waterTable.curveM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
+  // The surface's row (the receivers' ▽ over it) stands above the box while the section's top is
+  // in the box; moved into the ground, nothing is drawn outside the box.
+  const rowTopPx = sz(0) >= MARGIN_TOP_PX - TOP_MARGIN_PX ? 0 : MARGIN_TOP_PX;
 
   // The plot's colours as the page's CSS reads them (modeling.css).
   const colors = { "--axis": axisColor, "--section-ink": ink, "--section-muted": muted } as CSSProperties;
@@ -150,7 +156,7 @@ export function SectionPlot(props: Props) {
               <line x1="0" y1="0" x2="0" y2="8" className="empty-hatch" />
             </pattern>
             <clipPath id="modeling-plot">
-              <rect x={MARGIN_LEFT_PX} y={0} width={plotWidthPx} height={height - MARGIN_BOTTOM_PX} />
+              <rect x={MARGIN_LEFT_PX} y={rowTopPx} width={plotWidthPx} height={Math.max(height - MARGIN_BOTTOM_PX - rowTopPx, 0)} />
             </clipPath>
             <clipPath id="modeling-across">
               <rect x={MARGIN_LEFT_PX - 30} y={0} width={plotWidthPx + 60} height={height} />
