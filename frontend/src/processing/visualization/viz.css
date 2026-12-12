@@ -350,11 +350,14 @@
   font-weight: 550;
 }
 
-/* The selected unit's card: its head a plot's (kit.css's .plot-head), its title and its badges
-   alone on their line, its arrows under them at the right. */
+/* The selected unit's card: its title and its badges, the arrows to the units before and after
+   at their right, on one line (the user's). */
 
-.viz-unit-head.plot-head {
-  margin: 0 0 16px;
+.viz-unit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  margin-bottom: 16px;
 }
 
 .viz-unit-title {
@@ -376,8 +379,8 @@
    arrows and tabs as they are (a profile's records' card: plots.css). */
 .card.stale > :not(.viz-unit-head, .viz-tabs),
 .card:has(> .viz-unit-head):has(.stale) > :not(.viz-unit-head, .viz-tabs),
-.card.stale > .viz-unit-head > :not(.plot-tools),
-.card:has(> .viz-unit-head):has(.stale) > .viz-unit-head > :not(.plot-tools) {
+.card.stale > .viz-unit-head > :not(.step-arrows),
+.card:has(> .viz-unit-head):has(.stale) > .viz-unit-head > :not(.step-arrows) {
   opacity: 0.45;
   transition: opacity 0.2s ease 0.15s;
 }

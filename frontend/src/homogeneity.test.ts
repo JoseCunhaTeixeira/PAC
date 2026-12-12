@@ -113,10 +113,10 @@ describe("every plot", () => {
     expect(holding(SOURCES, /style=\{\{ marginTop: \d+ \}\}[^>]*>\s*<PlotHead\b/)).toEqual([]);
   });
 
-  // The user's: a plot's title never on its buttons' line. Its head the kit's PlotHead, or a card
-  // of plots' (Card's `plots`, a window card's): its title alone on its line, its buttons on the
-  // next, at the right; its tools placed by those heads alone, but in the line's profiles (their
-  // fields' line, as they were).
+  // The user's: a plot's title never on its buttons' line, but for the arrows to the units before
+  // and after, at its right. Its head the kit's PlotHead, or a card of plots' (Card's `plots`): its
+  // title alone on its line, its buttons on the next, at the right; its tools placed by those heads
+  // alone, but in the line's profiles (their fields' line, as they were).
   it("has one head, the kit's: its title alone on its line, its buttons on the next at the right", () => {
     expect(holding(SOURCES, /\b(box-head|viz-toolbar)\b/)).toEqual([]);
     expect(holding(STYLES, /\b(box-head|viz-toolbar)\b/)).toEqual([]);

@@ -66,7 +66,8 @@ export async function expectPlotHeads(scope: Locator, level?: Locator) {
       const parts = [...tools.children].map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0);
       return {
         head: title.textContent,
-        buttonsOnTitle: title.querySelectorAll("button, select, input").length,
+        // The arrows to the units before and after stand on the title's line (expectArrowsOnTitles).
+        buttonsOnTitle: [...title.querySelectorAll("button, select, input")].filter((one) => !one.closest(".step-arrows")).length,
         toolsBelowPx: toolsBox.top - titleBox.bottom,
         rightGapPx: parts.length ? head.getBoundingClientRect().right - Math.max(...parts.map((box) => box.right)) : 0,
       };
@@ -82,6 +83,30 @@ export async function expectPlotHeads(scope: Locator, level?: Locator) {
       all.map((side) => side.querySelector(".plot-head")!.getBoundingClientRect()).map((box) => [box.top, box.bottom]),
     );
     for (const side of sides) for (const [i, edge] of side.entries()) expect(Math.abs(edge - sides[0][i]), JSON.stringify(sides)).toBeLessThan(1);
+  }
+}
+
+/** The arrows stepping through the units in `scope` (a window card's, StepArrows) as the user's:
+ * on their card's title line, at its right (a pixel). */
+export async function expectArrowsOnTitles(scope: Locator) {
+  const arrows = scope.locator(":is(.viz-unit-head, .card-head) .step-arrows:visible");
+  await expect(arrows.first()).toBeVisible();
+  const looks = await arrows.evaluateAll((all) =>
+    all.map((steps) => {
+      const head = steps.closest(".viz-unit-head, .card-head")!;
+      const title = head.querySelector(".viz-unit-title strong, .card-title h2")!;
+      const [box, titleBox, headBox] = [steps, title, head].map((one) => one.getBoundingClientRect());
+      const middle = box.top + box.height / 2;
+      return {
+        title: title.textContent,
+        onTitleLine: middle > titleBox.top && middle < titleBox.bottom,
+        rightGapPx: headBox.right - box.right,
+      };
+    }),
+  );
+  for (const look of looks) {
+    expect(look.onTitleLine, JSON.stringify(look)).toBe(true);
+    expect(Math.abs(look.rightGapPx), JSON.stringify(look)).toBeLessThan(1);
   }
 }
 

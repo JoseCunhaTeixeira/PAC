@@ -76,9 +76,9 @@ export function UnitCard({
   if (error) {
     return (
       <Card>
-        <div className="viz-unit-head plot-head">
+        <div className="viz-unit-head">
           <div className="viz-unit-title" />
-          <div className="plot-tools">{arrows}</div>
+          {arrows}
         </div>
         <Failed title="Its card could not be read">{error}</Failed>
       </Card>
@@ -99,8 +99,9 @@ export function UnitCard({
   const said = [...(made ? [made] : []), ...lead, ...rest];
   return (
     <Card className={loading ? "stale" : ""}>
-      {/* Its head a plot's: its title and badges alone on their line, its arrows under them. */}
-      <div className="viz-unit-head plot-head">
+      {/* Its head: its title and badges, the arrows to the units before and after at their right,
+          on one line (the user's). */}
+      <div className="viz-unit-head">
         <div className="viz-unit-title">
           {stage && <span className="card-icon">{STAGE_ICONS[stage]}</span>}
           <strong>{card.title}</strong>
@@ -109,7 +110,7 @@ export function UnitCard({
               card.parts.map((part) => <PartBadge key={part.label} part={part} />)
             : card.status !== "none" && <StatusBadge status={card.status} />}
         </div>
-        <div className="plot-tools">{arrows}</div>
+        {arrows}
       </div>
       {children}
       {said.length > 0 && (

@@ -96,6 +96,7 @@ export function Card({
   icon,
   hint,
   aside,
+  arrows,
   plots = false,
   tools = DRAG_TOOLS,
   step,
@@ -109,9 +110,12 @@ export function Card({
   /** On its head: a control, a count; at the title's right, or, in a card of plots, on the next
    * line, at the right. */
   aside?: ReactNode;
-  /** It holds plots: its head a plot's: its title alone on its line; on the next, at the right,
-   * `aside`, then the tools of its plots, in a box of their own, or in the one it stands in (a
-   * page's, which sets what a drag does). */
+  /** The arrows to the units before and after (StepArrows): on the title's line, at its right, in
+   * a card of plots too (the user's). */
+  arrows?: ReactNode;
+  /** It holds plots: its head a plot's: its title alone on its line, but for `arrows`; on the
+   * next, at the right, `aside`, then the tools of its plots, in a box of their own, or in the one
+   * it stands in (a page's, which sets what a drag does). */
   plots?: boolean;
   /** What a drag does in its plots: null where a rail holds it; false: no tools in its head, each
    * of its plots with its own. */
@@ -135,17 +139,25 @@ export function Card({
     <section className={`card ${className}`.trim()}>
       {plots ? (
         <div className="card-head plot-head">
-          {titled}
+          <div className="title-line">
+            {titled}
+            {arrows}
+          </div>
           <div className="plot-tools">
             {aside}
             {tools !== false && <BoxTools options={tools} />}
           </div>
         </div>
       ) : (
-        (title || aside) && (
+        (title || aside || arrows) && (
           <div className="card-head">
             {titled}
-            {aside && <div className="card-aside">{aside}</div>}
+            {(aside || arrows) && (
+              <div className="card-aside">
+                {aside}
+                {arrows}
+              </div>
+            )}
           </div>
         )
       )}

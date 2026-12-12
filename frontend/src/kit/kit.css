@@ -2388,10 +2388,11 @@ button.run-issue.wrong:hover {
   }
 }
 
-/* A plot's head (PlotHead; a card of plots', Card's `plots`; a window card's): its title alone
-   on its line; on the next, at the right, its buttons, its tools last. That line kept when it is
-   empty, so that plots side by side start level; the reset hangs under the tools, in the head's
-   margin, over nothing drawn. Above it, the room every plot has (.plot's). */
+/* A plot's head (PlotHead; a card of plots', Card's `plots`): its title alone on its line, but
+   for the arrows to the units before and after at its right (.title-line); on the next, at the
+   right, its buttons, its tools last. That line kept when it is empty, so that plots side by side
+   start level; the reset hangs under the tools, in the head's margin, over nothing drawn. Above
+   it, the room every plot has (.plot's). */
 .plot-head {
   display: flex;
   flex-direction: column;
@@ -2403,6 +2404,12 @@ button.run-issue.wrong:hover {
 /* A card's head as a plot's: in the card's padding, the room under it a card head's. */
 .card-head.plot-head {
   margin: 0 0 16px;
+}
+
+.title-line {
+  display: flex;
+  align-items: center;
+  gap: 10px 18px;
 }
 
 .plot-tools {

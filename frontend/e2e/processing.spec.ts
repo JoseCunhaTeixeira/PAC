@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
-import { expectCursors, expectLegendsWhole, expectPlotHeads, expectTools, TOOLS, wheelToMiddle } from "./plotTools";
+import { expectArrowsOnTitles, expectCursors, expectLegendsWhole, expectPlotHeads, expectTools, TOOLS, wheelToMiddle } from "./plotTools";
 
 // Processing's pages on the backend's small stored profiles (e2e/backend.py: "shots", 12
 // receivers and a shot at each end; "noise", passive): a profile opened by its address, a run
@@ -262,9 +262,10 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await reach.fill("");
   await expect(autoPick).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath("auto-pick.png"), fullPage: true });
-  // The window's head as every plot's: its title alone on its line, its arrows and tools under it
-  // at the right.
+  // The window's head as every plot's: its title on its line, with only the arrows to the windows
+  // before and after at its right (the user's); its tools under it at the right.
   await expectPlotHeads(page.locator(".pick-grid"));
+  await expectArrowsOnTitles(page.locator(".pick-grid"));
 
   // The automatic picking finding no mode (its answer stood in for): said under its button, the
   // window to be picked by hand; asked with the reach set.
@@ -398,6 +399,8 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // Every plot's head one: its title alone on its line, its buttons on the next at the right (the
   // sections' too); the window's profile and curve starting level.
   await expectPlotHeads(page.locator("main"), page.locator(".viz-plots-2").first().locator(":scope > *"));
+  // The window card's arrows on its title's line, at its right (the user's).
+  await expectArrowsOnTitles(page.locator("main"));
   // Every legend whole across its plot (the user's: the Vs profile's Uncertainty and Interfaces
   // on one line), what the pointer reads at the right.
   await expectLegendsWhole(page.locator("main"));

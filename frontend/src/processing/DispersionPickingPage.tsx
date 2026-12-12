@@ -374,7 +374,7 @@ export default function DispersionPickingPage() {
                 title={xmidText(shown.xmidM)}
                 plots
                 tools={PICK_TOOLS}
-                aside={<StepArrows before={stepTo(-1)} after={stepTo(1)} onSelect={(key) => chooseWindow(xmidsM[Number(key)])} />}
+                arrows={<StepArrows before={stepTo(-1)} after={stepTo(1)} onSelect={(key) => chooseWindow(xmidsM[Number(key)])} />}
               >
                 <DispersionImageCanvas
                   image={shown.image}
