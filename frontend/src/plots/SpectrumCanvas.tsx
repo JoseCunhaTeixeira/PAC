@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { COLOR_MAPS } from "./colormaps";
 import { HoverTooltip } from "../kit/HoverTooltip";
 import { canvasPalette, useTheme } from "../theme";
@@ -9,6 +9,7 @@ import { niceTicks, tickDecimals, useZoom, type PlotRect, type Range } from "./u
 import { ZoomSelection } from "./ZoomOverlay";
 import type { Tip } from "../kit/tips";
 import { num } from "../kit/numbers";
+import { alongLine } from "./line";
 import { vizPalette } from "./palette";
 import type { SchemaTraceSpectra as TraceSpectra } from "../schema";
 
@@ -19,9 +20,9 @@ const spectraOnLight = (t: number) => COLOR_MAPS.spectral_amplitude(1 - t);
 // amplitude spectrum at its receiver along the line, frequency up, in bone (reversed on a light
 // page, white nothing and black the trace's largest, as the figure; on a dark one, black
 // nothing), the whole of it, 0 to Nyquist; a band's bounds dashed.
-// The wheel zooms; a drag does what its box's tools say. Its zoom is its own, along the line as
-// in frequency: under a gather, it starts on the gather's extent, its margins the gather's (its
-// colour bar above it), and zooms apart from it.
+// The wheel zooms; a drag does what its box's tools say. Under a gather, it starts on the
+// gather's extent, its margins the gather's (its colour bar above it), and zooms apart from it, or
+// along the line with it where given the gather's zoom (`xZoom`), in frequency on its own.
 
 // A gather's margins (LineGather), the colour bar in the top one.
 const MARGIN_LEFT_PX = 84, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 46;
@@ -119,6 +120,8 @@ export function SpectrumCanvas({
   bandHz: bandHz = null,
   outside = "cut by the filter",
   extent,
+  xZoom = null,
+  onXZoom,
 }: {
   spectra: TraceSpectra;
   /** Each trace's receiver along the line, m, in the record's order. */
@@ -129,6 +132,10 @@ export function SpectrumCanvas({
   outside?: string;
   /** Its whole view along x: the line's, as the gather above it has it; else its traces'. */
   extent?: Range;
+  /** The zoom along the line, the gather's above it (null for the whole line); without
+   * `onXZoom`, its zoom its own. */
+  xZoom?: Range | null;
+  onXZoom?: (x: Range | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -165,11 +172,14 @@ export function SpectrumCanvas({
     () => ({ x: extent ?? ([minPositionM, maxPositionM] as Range), y: [minFrequencyHz, maxFrequencyHz] as Range }),
     [extent, minPositionM, maxPositionM, minFrequencyHz, maxFrequencyHz],
   );
+  // Along the line, x the gather's; y, frequency, its own.
+  const [ownY, setOwnY] = useState<Range | null>(null);
   const zoom = useZoom({
     extent: full,
     plots: PLOTS,
     width: TOTAL_W,
     height: TOTAL_H,
+    link: onXZoom && alongLine(xZoom, onXZoom, ownY, setOwnY, full),
     canvas: canvasRef,
   });
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;

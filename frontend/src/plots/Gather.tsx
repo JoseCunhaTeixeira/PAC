@@ -4,7 +4,11 @@ import { PulseIcon } from "../kit/icons";
 import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, SelectField, Stat, StepArrows } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import { useJson, useShownUnit } from "../kit/useJson";
+import { num } from "../kit/numbers";
 import { LineGather } from "./LineGather";
+import { lineSpan } from "./lineDraw";
+import { profileExtent } from "./line";
+import { RecordsLine } from "./RecordsLine";
 import { SpectrumCanvas } from "./SpectrumCanvas";
 import { rescaled, type Range } from "./useZoom";
 import type {
@@ -14,8 +18,9 @@ import type {
 } from "../schema";
 
 // A record's traces along the line as recorded, and its spectrum (Gather), in the normalization
-// chosen; a profile's records stepped through (RecordsOnly): both apps', Processing's
-// Visualization's profile no run has processed yet, Modeling's made line.
+// chosen; a profile's records stepped through (RecordsOnly), under the line from above where asked:
+// both apps', Processing's Visualization's profile no run has processed yet, Modeling's made line
+// (the Computing page's; Visualization's Shots tab's, under its line).
 
 /** A gather's normalization, which resets its traces' scale, and under it, while Ctrl and the
  * wheel changed that scale, the way back to it. */
@@ -55,19 +60,22 @@ export function Normalization({
 }
 
 /** A profile's record as recorded, along the line (a profile no run has processed yet), and
- * under it its spectrum, each trace's, at its receiver (`spectrum`), each zoomed on its own: as a
- * run's record; `timeS` a time marked across its traces (s in the record: the frame of a shot's
- * waves shown beside them; null: none). */
+ * under it its spectrum, each trace's, at its receiver (`spectrum`): along the record's own extent,
+ * each zoomed on its own, as a run's record, or along the line drawn above them (`extent`, the
+ * line's), zoomed along it together; its title saying where its shot stands; `timeS` a time marked
+ * across its traces (s in the record: the frame of a shot's waves shown beside them; null: none). */
 export function Gather({
   profile,
   file,
   spectrum = true,
   timeS = null,
+  extent: lineExtent,
 }: {
   profile: string;
   file: string;
   spectrum?: boolean;
   timeS?: number | null;
+  extent?: Range;
 }) {
   const [norm, setNorm] = useState<"trace" | "global">("trace");
   const [gain, setGain] = useState(1);
@@ -85,21 +93,19 @@ export function Gather({
   const traced = useShownUnit(file, gather.loading);
   const spectral = useShownUnit(file, spectra.loading);
   const data = gather.shown;
-  const extent = useMemo((): Range => {
-    const extentPositionsM = [...(data?.positions_m ?? []), ...(data?.source_position_m !== null && data?.source_position_m !== undefined ? [data.source_position_m] : [])];
-    if (extentPositionsM.length === 0) return [0, 1];
-    const minPositionM = Math.min(...extentPositionsM);
-    const maxPositionM = Math.max(...extentPositionsM);
-    const pad = (maxPositionM - minPositionM) * 0.015 || 1;
-    return [minPositionM - pad, maxPositionM + pad];
-  }, [data]);
+  const recordExtent = useMemo(
+    (): Range => lineSpan([...(data?.positions_m ?? []), ...(data?.source_position_m != null ? [data.source_position_m] : [])]),
+    [data],
+  );
+  const extent = lineExtent ?? recordExtent;
   if (gather.error) return <Failed title="The record's traces could not be read">{gather.error}</Failed>;
   if (!data) return <Loading what="Reading the record's traces…" height={440} />;
+  const shotAt = data.source_position_m !== null ? ` · shot at ${num(data.source_position_m, 4)} m` : "";
   return (
     <>
       <PlotBox>
         <div className={gather.loading ? "stale" : undefined}>
-          <PlotHead title={`${traced} · as recorded`}>
+          <PlotHead title={`${traced}${shotAt} · as recorded`}>
             <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
           </PlotHead>
           <LineGather
@@ -123,6 +129,8 @@ export function Gather({
               spectra={spectra.shown}
               receiverPositionsM={data.positions_m}
               extent={extent}
+              xZoom={lineExtent ? xZoom : undefined}
+              onXZoom={lineExtent ? setXZoom : undefined}
             />
           </div>
         </PlotBox>
@@ -138,22 +146,27 @@ const RECORD_WORDS = {
 };
 
 /** A profile's records, one shown as recorded with its spectrum (Gather), chosen or stepped to (←
- * and →, as Visualization steps its units): Visualization's profile no run has processed yet,
- * Modeling's made line (`kind` "shot": its records called its shots). */
+ * and →, as Visualization steps its units), under the line from above (`line`: RecordsLine, a
+ * click on a shot showing its record), the traces and spectrum along it: Visualization's profile no
+ * run has processed yet, Modeling's made line (`kind` "shot": its records called its shots). */
 export function RecordsOnly({
   profile,
   file,
   onFile,
   kind = "record",
+  line = false,
 }: {
   profile: string;
   kind?: keyof typeof RECORD_WORDS;
+  /** The line drawn above the records (RecordsLine), their traces and spectrum along it. */
+  line?: boolean;
   /** The record shown, the profile's first when none or another's. */
   file: string | null;
   onFile: (file: string) => void;
 }) {
   const read = useJson<Profile>(`${API}/profiles/${encodeURIComponent(profile)}`);
   const files = read.data?.records.map((record) => record.name) ?? [];
+  const extent = useMemo(() => (line && read.data ? profileExtent(read.data) : undefined), [line, read.data]);
   const index = file ? Math.max(0, files.indexOf(file)) : 0;
   const step = (offset: number) => {
     const next = files[index + offset];
@@ -182,7 +195,8 @@ export function RecordsOnly({
         </SelectField>
         <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
       </div>
-      <Gather profile={profile} file={shown} />
+      {extent && <RecordsLine profile={read.data} shown={shown} onFile={onFile} extent={extent} />}
+      <Gather profile={profile} file={shown} extent={extent} />
     </Card>
   );
 }

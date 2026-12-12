@@ -106,7 +106,7 @@ export default function ModelingVisualizationPage() {
               <MeshesPanel key={line} line={line} run={params.get("mesh")} onRun={(run) => update({ mesh: run })} />
             )}
             {view === "shots" && (
-              <RecordsOnly key={line} profile={line} file={shot} onFile={(file) => update({ shot: file })} kind="shot" />
+              <RecordsOnly key={line} profile={line} file={shot} onFile={(file) => update({ shot: file })} kind="shot" line />
             )}
             {view === "waves" && (
               <WavesPanel key={line} line={line} shot={shot} onShot={(file) => update({ shot: file })} />

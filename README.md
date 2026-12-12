@@ -254,7 +254,7 @@ PAC keeps your records in `data/records` (`data/input` before), its results in `
 
 ## Modeling
 
-The **Modeling** app's **Computing** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, a synthetic profile kept with its drawing. PAC's processing pages list, read and compute it as any of yours, on a ground you know. Its **Visualization** page shows the lines made: their model, their meshes and their shots' waves.
+The **Modeling** app's **Computing** page draws a ground and makes on it a seismic line by SPECFEM2D's full wave field: shot gathers along a straight line of receivers, a synthetic profile kept with its drawing. PAC's processing pages list, read and compute it as any of yours, on a ground you know. Its **Visualization** page shows the lines made: their model, their meshes, their shots and their waves.
 
 ### The drawings
 
@@ -305,6 +305,7 @@ The **Visualization** page shows a made line from its `records/` alone, as it wa
 
 - **Its model**: the drawing's layers, shapes and curves (a soil layer or shape by its soil, the water table), the Vs, Vp and density of the grid it paints, each pictured with its range, and the receivers and the shots where they stand.
 - **Its meshes**: each SPECFEM2D run's, one at a time, named for the shots the run makes and chosen or stepped to (the arrows, ← and →) as the shots are, over the whole domain the run computes (past the line and down to its absorbing layers): its elements by their Vs, their edges, its C-PML lighter or the edges Stacey's condition absorbs on marked, its top, its source and its stations; the hand and the zoom as the model's, the place and the Vs under the pointer. A line made before PAC kept its runs' meshes says so: made again, it holds them. Each run's files lie in the line's `meshes/` (Gmsh's opens with `gmsh <file>`).
+- **Its shots**: each shot's record as made, chosen or stepped to (the arrows, ← and →), under the line from above as a run's records are (its shots and receivers, the shown shot ringed, a click on a star showing that shot), its traces and their spectrum along the same line and zoomed along it together, the title saying where the shot stands.
 - **A shot's waves**: **Watch** runs the shot again in a PAC job, one at a time with PAC's other jobs and stopped at will, its SPECFEM2D run dumping 60 frames of the ground's motion (vertical and along the line, in the records' quantity) over the section. They are kept with the line, thinned to 20_000 grid points at most and scaled to their 99th percentile, written whole or not at all; a shot watched before is shown as kept, and watched again only when asked. The page plays them a frame at a time: a frame is about 0.75 MB, answered in about 6 ms (a 20_000-point view, over HTTP on the machine running PAC).
 
 ### SPECFEM2D

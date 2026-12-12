@@ -8,6 +8,7 @@ import {
   drawLaneLabels,
   drawLineAxis,
   LANE,
+  nearestOnScreen,
   receiverPath,
   starPath,
   symbolSizes,
@@ -125,18 +126,7 @@ export function ProfilePlot({
 
   function hitAt(px: number, py: number): Hit | null {
     if (px < MARGIN_LEFT_PX - 4 || px > MARGIN_LEFT_PX + plotW + 4) return null;
-    const nearest = (positionsM: number[], tolerance: number) => {
-      let best = -1;
-      let distance = tolerance;
-      positionsM.forEach((positionM, i) => {
-        const distancePx = Math.abs(xOf(positionM) - px);
-        if (distancePx <= distance) {
-          best = i;
-          distance = distancePx;
-        }
-      });
-      return best;
-    };
+    const nearest = (positionsM: number[], tolerancePx: number) => nearestOnScreen(positionsM, xOf, px, tolerancePx);
     if (py >= SHOT_Y - 12 && py <= SHOT_Y + 10) {
       const i = nearest(shots.map((shot) => shot.positionM), 7);
       return i >= 0 ? { row: "shot", index: i } : null;
@@ -205,7 +195,7 @@ export function ProfilePlot({
     ctx.clearRect(0, 0, width, height);
     ctx.translate(0, -lift);
 
-    drawLaneLabels(ctx, axes.tick, shots.length > 0);
+    drawLaneLabels(ctx, axes.tick, shots.length > 0, true);
 
     ctx.save();
     ctx.beginPath();

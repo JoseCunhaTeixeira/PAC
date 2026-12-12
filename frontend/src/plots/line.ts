@@ -1,6 +1,6 @@
 import { lineSpan } from "./lineDraw";
 import type { Range, View, ZoomLink } from "./useZoom";
-import type { SchemaRunCard as RunCard } from "../schema";
+import type { SchemaProfile as Profile, SchemaRunCard as RunCard } from "../schema";
 import { samePosition } from "../kit/numbers";
 
 // What the plots along the line share: their extent (every receiver, shot and window of the
@@ -14,6 +14,15 @@ export function lineExtent(card: RunCard): Range {
     ...card.receiver_positions_m,
     ...Object.values(card.source_positions_m),
     ...card.windows.flatMap((window) => [window.first_x_m, window.last_x_m]),
+  ]);
+}
+
+/** A profile's extent along x: every receiver and every record's shot, a margin around: its
+ * records' plots all along the same line. */
+export function profileExtent(profile: Profile): Range {
+  return lineSpan([
+    ...profile.receivers.map((receiver) => receiver.x_m),
+    ...profile.records.flatMap((record) => (record.source ? [record.source.x_m] : [])),
   ]);
 }
 

@@ -16,6 +16,7 @@ import {
   LANE,
   LANE_BOTTOM,
   lineSpan,
+  nearestOnScreen,
   receiverPath,
   reliefOf,
   slopeDegrees,
@@ -156,18 +157,7 @@ export function GeometryPlot({
   // nearest window too.
   function hitAt(px: number, py: number): Hit | null {
     if (px < MARGIN_LEFT_PX - 6 || px > MARGIN_LEFT_PX + plotW + 6) return null;
-    const nearest = (positionsM: number[], tolerance: number) => {
-      let best = -1;
-      let distance = tolerance;
-      positionsM.forEach((positionM, i) => {
-        const distancePx = Math.abs(xOf(positionM) - px);
-        if (distancePx <= distance) {
-          best = i;
-          distance = distancePx;
-        }
-      });
-      return best;
-    };
+    const nearest = (positionsM: number[], tolerancePx: number) => nearestOnScreen(positionsM, xOf, px, tolerancePx);
     if (showSources && py < (SHOT_Y + LANE.receiverY) / 2) {
       const i = nearest(shots.map((shot) => shot.positionM), 8);
       return i >= 0 ? { row: "shot", index: i } : null;
@@ -235,7 +225,7 @@ export function GeometryPlot({
     ctx.clearRect(0, 0, width, height);
     ctx.translate(0, -lift);
     const px = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
-    drawLaneLabels(ctx, axes.tick, showSources);
+    drawLaneLabels(ctx, axes.tick, showSources, true);
     if (relief) drawElevation(ctx, relief, ELEVATION_TOP, [viewMinPositionM, viewMaxPositionM], plotW, { tick: axes.tick, ground: palette.muted });
 
     ctx.save();

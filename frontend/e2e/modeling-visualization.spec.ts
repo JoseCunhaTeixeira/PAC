@@ -259,12 +259,42 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   await expect(run).toHaveValue("shot1");
   await expect(card.getByRole("application", { name: "Shot 1: its run's mesh" })).toBeVisible();
 
-  // Its shots, as a profile's records, named as the Waves tab names them.
+  // Its shots, as a profile's records, named as the Waves tab names them, under the line from
+  // above (its shots at 24 and 74 m, its receivers between: lineSpan's 1.5 % around), the shown
+  // shot's title saying where it stands.
   await view(page, "Shots").click();
-  await expect(page.getByRole("combobox", { name: "Shot" })).toHaveValue("1.mseed");
+  const shotChosen = page.getByRole("combobox", { name: "Shot" });
+  await expect(shotChosen).toHaveValue("1.mseed");
   await expect(page.getByText("Shots", { exact: true }).last()).toBeVisible();
-  await expect(page.locator(".card canvas").first()).toBeVisible();
+  await expect(page.getByText("1.mseed · shot at 24 m · as recorded")).toBeVisible();
+  const line = page.getByRole("application", { name: "The line from above" });
+  await expect(line).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("shots.png"), fullPage: true });
+  // A click on a star shows its shot.
+  const lineBox = (await line.boundingBox())!;
+  const starX = lineBox.x + 84 + ((74 - 23.25) / (74.75 - 23.25)) * (lineBox.width - 100);
+  await page.mouse.move(starX, lineBox.y + 28);
+  await expect(page.locator(".hover-tooltip")).toContainText("2.mseed");
+  await page.mouse.click(starX, lineBox.y + 28);
+  await expect(shotChosen).toHaveValue("2.mseed");
+  await expect(page.getByText("2.mseed · shot at 74 m · as recorded")).toBeVisible();
+  await expect(page).toHaveURL(/shot=2\.mseed/);
+  // The wheel over the traces zooms them along the line, their spectrum with them (each box's
+  // reset), the traces' time alone.
+  const [traces, spectrum] = await page.locator(".made-line-views canvas").all().then((all) => all.slice(1));
+  const spectrumDrawn = () => spectrum.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const spectrumBefore = await spectrumDrawn();
+  const tracesBox = (await traces.boundingBox())!;
+  await page.mouse.move(tracesBox.x + tracesBox.width / 2, tracesBox.y + tracesBox.height / 2);
+  await page.mouse.wheel(0, -300);
+  await expect(page.locator(".made-line-views").getByRole("button", { name: "Reset zoom" })).toHaveCount(2);
+  await expect.poll(spectrumDrawn).not.toBe(spectrumBefore);
+  await page.screenshot({ path: test.info().outputPath("shots-zoomed.png"), fullPage: true });
+  await page.locator(".made-line-views").getByRole("button", { name: "Reset zoom" }).last().click();
+  await expect(page.locator(".made-line-views").getByRole("button", { name: "Reset zoom" })).toHaveCount(1);
+  await expect.poll(spectrumDrawn).toBe(spectrumBefore);
+  await page.keyboard.press("ArrowLeft");
+  await expect(shotChosen).toHaveValue("1.mseed");
 
   // A shot's waves: none watched yet; Watch runs them, then they play from their frames, the
   // first fetched first, the others in order, each once.

@@ -31,6 +31,26 @@ export function lineSpan(positionsM: readonly number[]): [number, number] {
   return [minPositionM - padM, maxPositionM + padM];
 }
 
+/** The index of the position in `positionsM` drawn nearest `px` (each at `xOf`'s x), within
+ * `tolerancePx`; the last of those drawn as near; -1 for none: what the pointer is on in a lane. */
+export function nearestOnScreen(
+  positionsM: readonly number[],
+  xOf: (positionM: number) => number,
+  px: number,
+  tolerancePx: number,
+): number {
+  let nearest = -1;
+  let nearestPx = tolerancePx;
+  positionsM.forEach((positionM, i) => {
+    const distancePx = Math.abs(xOf(positionM) - px);
+    if (distancePx <= nearestPx) {
+      nearest = i;
+      nearestPx = distancePx;
+    }
+  });
+  return nearest;
+}
+
 // A window's cell, as the rails draw theirs (kit.css's .rail-cell), so that a window looks the
 // same on every page: as tall, 2 px from the next, rounded 4 px; a state's colour mixed into the
 // page, stronger under the pointer (and 12 % taller) and when selected (and edged); a cell telling
@@ -210,15 +230,15 @@ export function receiverPath(ctx: CanvasRenderingContext2D, x: number, size: num
   trianglePath(ctx, x, LANE.receiverY + size * 0.9, radiusPx);
 }
 
-/** The lanes' labels, left of the plot. */
-export function drawLaneLabels(ctx: CanvasRenderingContext2D, color: string, shots: boolean) {
+/** The lanes' labels, left of the plot: the shots' and the windows' where they are drawn. */
+export function drawLaneLabels(ctx: CanvasRenderingContext2D, color: string, shots: boolean, windows: boolean) {
   ctx.font = CANVAS_FONT;
   ctx.fillStyle = color;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   if (shots) ctx.fillText("Shots", LANE.left - 12, LANE.shotY);
   ctx.fillText("Receivers", LANE.left - 12, LANE.receiverY);
-  ctx.fillText("Windows", LANE.left - 12, LANE.windowY + LANE.windowH / 2);
+  if (windows) ctx.fillText("Windows", LANE.left - 12, LANE.windowY + LANE.windowH / 2);
 }
 
 /** The position axis under the lanes (from `top`, the last lane's bottom): ticks at round
