@@ -205,19 +205,25 @@ class Preview(DrawnSection):
 
 class LineModel(DrawnSection):
     """A made line's model as the Visualization page draws it, from the line's own files (its
-    records' folder, as sigpipe's read_line_files and described_ground read it): its `drawing`
-    (its interfaces, layers and shapes, each layer and shape its material, a soil drawing's soils
-    among them as the Computing page names them, its surface and its water table); the soil of
-    each layer and shape that is one, by its name, as sigpipe names it (`soil_names`:
-    soil_name's) and their legend (`soil_colors`: sigpipe's soil_colors of those names, each
-    soil's colour, in the legend's order); the grid it paints, a picture a property (views'
-    ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
-    `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below the surface where each
-    stands), in the order of their positions; and the record each shot made (`shot_records`, its
-    file's name, in the shots' order) and the receivers it left out (sigpipe's DrawnShot's
-    left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots' order."""
+    records' folder, as sigpipe's read_line_files and described_ground read it): its frame
+    (`span_m` along the line, `depth_m` down from elevation 0: a drawing's own, a ground not
+    drawn's views' ground_frame); its curves (a drawing's section_curves, a ground not drawn's
+    ground_curves); its `drawing` (its interfaces, layers and shapes, each layer and shape its
+    material, a soil drawing's soils among them as the Computing page names them, its surface and
+    its water table; None: a ground not drawn, a line made by code); the soil of each layer and
+    shape that is one, by its name, as sigpipe names it (`soil_names`: soil_name's) and their
+    legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
+    legend's order); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid),
+    a picture a property (views' ground_pictures: `shear_velocity_picture`,
+    `compressional_velocity_picture` and `density_picture`, None where it holds no densities); its
+    receivers' and shots' depths (m below the surface where each stands), in the order of their
+    positions; and the record each shot made (`shot_records`, its file's name, in the shots'
+    order) and the receivers it left out (sigpipe's DrawnShot's left_out_receiver_indices: one at
+    the shot's point, its trace zeros), in the shots' order."""
 
-    drawing: Drawing
+    span_m: tuple[float, float]
+    depth_m: float
+    drawing: Drawing | None
     soil_names: dict[str, str]
     soil_colors: dict[str, str]
     shear_velocity_picture: ShearVelocityPicture

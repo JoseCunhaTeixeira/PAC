@@ -196,8 +196,7 @@ function Playing({
   const [component, setComponent] = useState<Component>("vertical");
   const [gain, setGain] = useState(1);
   const { frames, failure } = useFrames(line, shot, count, frame);
-  const { drawing } = model;
-  const plot = useSectionView(drawing.span_m, drawing.depth_m, {
+  const plot = useSectionView(model.span_m, model.depth_m, {
     onScaleWheel: (factor) => setGain((now) => Math.min(MAX_GAIN, Math.max(MIN_GAIN, now * factor))),
   });
   const { handlers, cursorM, cursor } = usePanned(plot);
@@ -257,8 +256,8 @@ function Playing({
         <div className="made-line-plot">
           <SectionPlot
             plot={plot}
-            spanM={drawing.span_m}
-            depthM={drawing.depth_m}
+            spanM={model.span_m}
+            depthM={model.depth_m}
             label={`${shot}'s waves`}
             cursor={cursor}
             underIn="view"

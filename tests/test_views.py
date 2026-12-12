@@ -1,7 +1,8 @@
 """What PAC's pages draw that sigpipe does not give (pac.views): a source's wavelet in time and
 in frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
-(drawn_grid_picture) and a drawn ground's as a picture of each of its properties
-(ground_pictures), a drawing's curves as drawn and what one sees of them (section_curves), a
+(drawn_grid_picture) and a ground's as a picture of each of its properties (ground_pictures), a
+drawing's curves as drawn and what one sees of them (section_curves), a ground not drawn's frame
+(ground_frame), its grid there (shown_grid) and its boundaries as curves (ground_curves), a
 shot's waves as a display plays them (wavefield_view), where each of a line's shots' runs meshes
 the ground (shot_domains), from its run's layout, without Gmsh: the outline and the absorbing
 layers' inner edges of the mesh the run makes (under Stacey's condition the outline), an
@@ -48,11 +49,14 @@ from pac.views import (
     VIEW_POSITION_COUNT,
     drawn_grid_picture,
     gather_view,
+    ground_curves,
+    ground_frame,
     ground_pictures,
     half_space_top,
     mesh_lines,
     section_curves,
     shot_domains,
+    shown_grid,
     thinned_profile,
     wavefield_view,
     wavelet_plot,
@@ -229,7 +233,7 @@ def test_a_grid_whose_velocities_differ_by_a_floats_noise_is_one_grey() -> None:
 def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
     ground = drawn_ground(SECTION, Path())
 
-    shear, compressional, density = ground_pictures(ground)
+    shear, compressional, density = ground_pictures(ground.grid, SECTION.cell_m)
 
     # Its shear velocities as the drawing's grid is pictured; the others alike, each its range.
     assert shear == drawn_grid_picture(SECTION, painted(SECTION, None))
@@ -251,8 +255,8 @@ def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
     assert grey[0, 0] == round(255 * 300 / 500) and grey[-1, 0] == 255  # 1_800 kg/m³, then 2_000
 
     # A grid that holds no densities: none pictured.
-    unknown = ground.replace(grid=ground.grid.replace(densities_kg_per_m3=None))
-    assert ground_pictures(unknown)[2] is None
+    unknown = ground.grid.replace(densities_kg_per_m3=None)
+    assert ground_pictures(unknown, SECTION.cell_m)[2] is None
 
 
 def test_a_drawings_curves_are_drawn_whole_and_as_one_sees_them() -> None:
@@ -442,6 +446,91 @@ def test_a_changing_grounds_shots_domains_are_their_sections_its_half_spaces_top
         shot_domains(
             FAULT, shots_m, [0.0, 0.0], RECEIVERS_M, ON_THE_SURFACE_M, WAVELET, AXISYMMETRIC
         )
+
+
+def test_a_ground_not_drawn_is_framed_by_its_line_and_its_deepest_change() -> None:
+    # Over the receivers and a shot 2 m before them (13 m), the fault at x 10 m within, and a
+    # twentieth of that past each end (the end shots whole): down to half as deep again past its
+    # deepest change (the stiff side's second interface, 8 m down).
+    span_m, depth_m = ground_frame(FAULT, (*RECEIVERS_M, -2.0))
+    assert (span_m, depth_m) == (pytest.approx((-2.65, 11.65)), 12.0)
+    # Where it changes past the line, framed too: a channel of the stiff ground from 15 to 20 m.
+    channel = FAULT.replace(change=LateralChange.CHANNEL, change_start_m=15.0, change_end_m=20.0)
+    assert ground_frame(channel, RECEIVERS_M) == (pytest.approx((-1.0, 21.0)), 12.0)
+    assert ground_frame(channel.replace(right=SOFT), RECEIVERS_M)[1] == 9.0
+    # A ground that changes nowhere under its surface: down half the frame's length.
+    half_space = layered((1_000.0,), (300.0,), (600.0,), (1_800.0,))
+    assert ground_frame(half_space, RECEIVERS_M) == (
+        pytest.approx((-0.55, 11.55)),
+        pytest.approx(6.05),
+    )
+    # A ground risen above elevation 0, where every section PAC draws begins: refused.
+    risen = SOFT.replace(position=Coordinate(x_m=0.0, y_m=0.0, z_m=2.0))
+    with pytest.raises(ValueError, match="above elevation 0"):
+        ground_frame(risen, RECEIVERS_M)
+
+
+def test_a_ground_not_drawn_is_gridded_over_its_frame_as_sigpipe_grids_a_ground() -> None:
+    grid, cell_m = shown_grid(FAULT, (0.0, 11.0), 12.0)
+
+    # VIEW_POSITION_COUNT columns from the frame's start to its end, VIEW_ELEVATION_COUNT rows from
+    # elevation 0 down to its depth: sigpipe's ground_grid there.
+    down_m = 12.0 / VIEW_ELEVATION_COUNT
+    assert cell_m == pytest.approx((11.0 / (VIEW_POSITION_COUNT - 1), down_m))
+    sampled = ground_grid(FAULT, np.linspace(0.0, 11.0, VIEW_POSITION_COUNT), down_m, 12.0)
+    assert grid.elevations_m.size == VIEW_ELEVATION_COUNT
+    for name in (
+        "positions_m",
+        "elevations_m",
+        "shear_velocities_m_per_s",
+        "compressional_velocities_m_per_s",
+        "densities_kg_per_m3",
+    ):
+        np.testing.assert_array_equal(getattr(grid, name), getattr(sampled, name))
+    # The soft side's top layer left of the fault, the stiff side's right of it.
+    assert grid.shear_velocities_m_per_s[[0, -1], 0].tolist() == [150.0, 300.0]
+
+
+def test_a_ground_not_drawn_is_pictured_over_its_frame() -> None:
+    grid, cell_m = shown_grid(FAULT, (0.0, 11.0), 12.0)
+
+    shear, compressional, density = ground_pictures(grid, cell_m)
+
+    # A pixel a cell, each column centred on its position, its rows from elevation 0 down.
+    across_m = cell_m[0]
+    for picture in (shear, compressional, density):
+        assert picture is not None
+        assert (picture.start_m, picture.end_m, picture.depth_m) == pytest.approx(
+            (-across_m / 2, 11.0 + across_m / 2, 12.0)
+        )
+    assert (shear.min_shear_velocity_m_per_s, shear.max_shear_velocity_m_per_s) == (150, 900)
+    assert (
+        compressional.min_compressional_velocity_m_per_s,
+        compressional.max_compressional_velocity_m_per_s,
+    ) == (400, 1_900)
+    assert density is not None
+    assert (density.min_density_kg_per_m3, density.max_density_kg_per_m3) == (1_700, 2_100)
+    grey, opacity = _pixels(shear.png)
+    assert grey.shape == (VIEW_ELEVATION_COUNT, VIEW_POSITION_COUNT) and (opacity == 255).all()
+
+
+def test_a_ground_not_drawn_is_drawn_as_its_boundaries() -> None:
+    curves = ground_curves(FAULT, (0.0, 11.0), 12.0)
+
+    # Each of its boundaries an interface of one piece, in depth (the soft side's 2 and 6 m down
+    # to the fault, the stiff side's 3 and 8 m after it), then the fault's line from the surface
+    # down to the frame's bottom.
+    bounds = boundaries(FAULT, 0.0, 11.0)
+    assert len(bounds.curves) == 4
+    assert [len(pieces) for pieces in curves.interface_pieces_m] == [1] * 5
+    for (piece,), curve in zip(curves.interface_pieces_m, bounds.curves, strict=False):
+        np.testing.assert_allclose(piece, curve.points_m * (1.0, -1.0))
+    np.testing.assert_allclose(curves.interface_pieces_m[-1][0], [[10.0, 0.0], [10.0, 12.0]])
+    assert curves.surface_curve_m is not None
+    np.testing.assert_allclose(curves.surface_curve_m, [[0.0, 0.0], [11.0, 0.0]])
+    # No drawing: no curve as drawn, no shape, no water table.
+    assert curves.interface_curves_m == curves.shape_curves_m == curves.shape_pieces_m == ()
+    assert curves.water_table_curve_m is None
 
 
 # Columns and a fault, whose boundaries a mesh follows (sigpipe's regions.boundaries).
@@ -703,7 +792,7 @@ def test_a_profile_keeping_no_point_is_refused() -> None:
         thinned_profile(_column(3), _spread(3), max_point_count=0)
 
 
-def test_the_line_sections_grids_are_pacs_view_sizes() -> None:
-    # The most columns and elevations a line's section is drawn on (its windows two columns at
-    # least): what a page's view holds, PAC's choice.
+def test_a_ground_not_drawn_is_shown_on_pacs_view_sizes() -> None:
+    # The columns and elevations a ground not drawn is shown on: what a page's view holds, PAC's
+    # choice.
     assert (VIEW_POSITION_COUNT, VIEW_ELEVATION_COUNT) == (600, 200)

@@ -10,6 +10,7 @@ name (as GET /profiles/{profile}/records/{record}/gather takes it):
 - GET /modeling/lines/{drawing}/model: the line's model (LineModel): its drawing, its soils as
   sigpipe names and colours them, the grid it paints pictured (its shear and compressional
   velocities and densities), its curves as drawn, its receivers' and shots' positions and depths;
+  a ground not drawn (a line made by code) by its frame, its grid there and its boundaries;
 - GET /modeling/lines/{drawing}/meshes: its SPECFEM2D runs' meshes, by name (write_line's:
   shot<n>, all_shots, shots_<depth>_m_down), as a person counts them (_counted);
 - GET /modeling/lines/{drawing}/meshes/{file}: a mesh's picture (<name>.png) or Gmsh's file
@@ -53,7 +54,7 @@ from pac.api.checks import made_line, made_line_folder, shot_of
 from pac.io.drawings import view_file
 from pac.io.paths import MODELING_DIR
 from pac.models.modeling import LineModel, WavefieldAxes, WavefieldFrame
-from pac.views import ground_pictures, section_curves
+from pac.views import ground_curves, ground_frame, ground_pictures, section_curves, shown_grid
 
 router = APIRouter(tags=["modeling"])
 
@@ -152,27 +153,38 @@ def _view(drawing: str, record: str) -> Wavefield:
 
 
 def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
-    """The model of the line `description` describes, which drew `drawn`: its drawing, as sigpipe
-    paints it (described_ground), the soil of each layer and shape that is one, as sigpipe names
-    it, layers first, and their legend as it colours it; ValueError for a line whose ground is not
-    a drawing."""
+    """The model of the line `description` describes, which drew `drawn`: its ground as sigpipe
+    reads it (described_ground): a drawing as it paints it, the soil of each layer and shape that
+    is one, as sigpipe names it, layers first, and their legend as it colours it; a ground not
+    drawn over its frame (views' ground_frame, shown_grid and ground_curves). ValueError for a
+    ground the frame refuses."""
     ground = described_ground(description)
-    if not isinstance(ground, DrawnGround):
-        raise ValueError(f"The line's ground is a {description.ground.kind} ground, not a drawing")
-    drawing = ground.drawing
+    receivers = description.receivers
+    positions_m = receiver_positions_m(receivers)
+    shots_m = tuple(one.position_m for one in drawn.shots)
+    if isinstance(ground, DrawnGround):
+        drawing = ground.drawing
+        span_m, depth_m = drawing.span_m, drawing.depth_m
+        curves, grid, cell_m = section_curves(drawing), ground.grid, drawing.cell_m
+    else:
+        drawing = None
+        span_m, depth_m = ground_frame(ground, (*positions_m, *shots_m))
+        curves = ground_curves(ground, span_m, depth_m)
+        grid, cell_m = shown_grid(ground, span_m, depth_m)
     soil_names = {
         owner.name: soil_name(owner.material.soil)
-        for owner in (*drawing.layers, *drawing.shapes)
+        for owner in (() if drawing is None else (*drawing.layers, *drawing.shapes))
         if isinstance(owner.material, Soil)
     }
     shear_velocity_picture, compressional_velocity_picture, density_picture = ground_pictures(
-        ground
+        grid, cell_m
     )
-    receivers = description.receivers
     return LineModel(
-        **section_curves(drawing).model_dump(),
-        receiver_positions_m=receiver_positions_m(receivers),
-        shot_positions_m=tuple(one.position_m for one in drawn.shots),
+        **curves.model_dump(),
+        span_m=span_m,
+        depth_m=depth_m,
+        receiver_positions_m=positions_m,
+        shot_positions_m=shots_m,
         drawing=drawing,
         soil_names=soil_names,
         soil_colors=soil_colors(soil_names.values()),

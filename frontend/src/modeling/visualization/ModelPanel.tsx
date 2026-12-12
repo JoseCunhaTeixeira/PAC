@@ -5,7 +5,9 @@
 // its Vs in soft greys, the grid's soft greys under all. Over either, the pieces one sees of the
 // interfaces and the shapes, the surface and the water table, the receivers ▽ and the shots ★ where
 // they stand, as the Computing page draws them; a drag pans, the wheel zooms. The soils' names and
-// colours are sigpipe's, as the line's model gives them.
+// colours are sigpipe's, as the line's model gives them. A ground not drawn (a line made by code)
+// is framed by its line and its deepest change, its boundaries drawn as pieces (a fault's line
+// among them), the place alone under the pointer: no part of a drawing holds it.
 
 import { useEffect, useState } from "react";
 import { softGreys } from "../../plots/colormaps";
@@ -18,7 +20,7 @@ import { offered, pictured, type Shown } from "../madeLine";
 import { described, layerAt, layerTopsM, shapeAt, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeText, plotted, type SectionView, usePanned, useSectionView } from "../sectionView";
-import type { SchemaLineModel as LineModel } from "../../schema";
+import type { SchemaDrawing as Drawing, SchemaLineModel as LineModel } from "../../schema";
 
 export function ModelPanel({
   line,
@@ -65,7 +67,7 @@ function useColored(png: string, color: (fraction: number) => [number, number, n
 
 function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const { drawing } = model;
-  const plot = useSectionView(drawing.span_m, drawing.depth_m);
+  const plot = useSectionView(model.span_m, model.depth_m);
   const { handlers, cursorM, cursor } = usePanned(plot);
   const { sx, sz, view } = plot;
   const property = pictured(model, shown);
@@ -73,16 +75,17 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const picture = property?.picture ?? model.shear_velocity_picture;
   const href = useColored(picture.png, property?.color ?? softGreys);
   const surfaceM = model.surface_curve_m;
-  // The part under the pointer, under the surface: the first shape holding it, else its layer.
-  const layer = cursorM ? layerAt(model.interface_curves_m, surfaceM, cursorM) : -1;
-  const shape = cursorM && layer >= 0 ? shapeAt(model.shape_curves_m, cursorM) : -1;
-  const pointed = shape >= 0 ? drawing.shapes[shape] : layer >= 0 ? drawing.layers[layer] : undefined;
+  // The part of the drawing under the pointer, under the surface: the first shape holding it, else
+  // its layer.
+  const layer = drawing && cursorM ? layerAt(model.interface_curves_m, surfaceM, cursorM) : -1;
+  const shape = drawing && cursorM && layer >= 0 ? shapeAt(model.shape_curves_m, cursorM) : -1;
+  const pointed = shape >= 0 ? drawing?.shapes[shape] : layer >= 0 ? drawing?.layers[layer] : undefined;
   return (
     <div className="made-line-plot">
       <SectionPlot
         plot={plot}
-        spanM={drawing.span_m}
-        depthM={drawing.depth_m}
+        spanM={model.span_m}
+        depthM={model.depth_m}
         label="The made line's model"
         cursor={cursor}
         under={
@@ -98,7 +101,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
                 className="picture"
               />
             )}
-            {!property && <SoilFills model={model} plot={plot} />}
+            {!property && drawing && <SoilFills model={model} drawing={drawing} plot={plot} />}
           </>
         }
         pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
@@ -134,8 +137,8 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
  * (layerTopsM; the deeper painted over), then each shape, the last first (the first on top),
  * under the surface; a soil its soil's colour (sigpipe's legend), an elastic part its Vs in the
  * grid's soft greys, as its cells are. */
-function SoilFills({ model, plot }: { model: LineModel; plot: SectionView }) {
-  const { drawing, shear_velocity_picture: picture } = model;
+function SoilFills({ model, drawing, plot }: { model: LineModel; drawing: Drawing; plot: SectionView }) {
+  const { shear_velocity_picture: picture } = model;
   const { view } = plot;
   const [startM, endM] = drawing.span_m;
   const bottomM = [
@@ -143,7 +146,7 @@ function SoilFills({ model, plot }: { model: LineModel; plot: SectionView }) {
     [startM, drawing.depth_m],
   ];
   const tops = layerTopsM(model.interface_curves_m, model.surface_curve_m, drawing.span_m);
-  const fillOf = (part: { name: string; material: LineModel["drawing"]["layers"][number]["material"] }) => {
+  const fillOf = (part: { name: string; material: Drawing["layers"][number]["material"] }) => {
     const soil = model.soil_names[part.name];
     if (soil !== undefined) return model.soil_colors[soil];
     const { material } = part;

@@ -3,10 +3,15 @@ computes, sigpipe computing the rest. The Modeling app's:
 
 - A source's wavelet as a display plots it (wavelet_plot): in time and its amplitude spectrum.
 - A shot's waves as a display plays them (wavefield_view): thinned, scaled to a percentile.
-- A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a drawn
-  ground's grid as a picture of each of its properties (ground_pictures).
+- A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a
+  ground's grid as a picture of each of its properties (ground_pictures): a drawn ground's own, or
+  one not drawn sampled over the frame it is shown in.
 - The curves of a drawing as a page draws them (section_curves): each interface's and shape's as
   drawn and what one sees of them, its surface's, its water table's.
+- A ground not drawn (a line made by code: a column, a changing ground, a grid's or a section's
+  file) as Visualization shows it: its frame (ground_frame: over its line, down past its deepest
+  change), its grid there (shown_grid: sigpipe's ground_grid, VIEW_POSITION_COUNT columns and
+  VIEW_ELEVATION_COUNT rows), its boundaries as curves (ground_curves: sigpipe's boundaries).
 - Where each of a line's shots' runs meshes the ground (shot_domains), from its run's layout
   (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
   shot: cheap enough to ask as the ground is drawn.
@@ -29,9 +34,7 @@ Processing's:
 
 - A gather as a person sees it (gather_view): resampled to at most GATHER_SAMPLES samples a
   trace, scaled to its largest value.
-- A shear velocity profile thinned to the points a view draws (thinned_profile).
-- The most columns and elevations a line's section is drawn on (VIEW_POSITION_COUNT,
-  VIEW_ELEVATION_COUNT)."""
+- A shear velocity profile thinned to the points a view draws (thinned_profile)."""
 
 import base64
 import io
@@ -44,13 +47,15 @@ from scipy.signal import resample_poly
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_layout, shot_runs
 from sigpipe.algorithms.grounds.drawing.curves import drawn_curve
 from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
+from sigpipe.algorithms.grounds.regions import boundaries
+from sigpipe.algorithms.grounds.sections.velocity import ground_grid
 from sigpipe.objects.forward.mesh import Mesh, MeshLayout, RunPlan
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
 from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
-from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, ModeledGround
-from sigpipe.objects.grounds.velocity_model import VelocityModel
+from sigpipe.objects.grounds.drawing import Drawing, ModeledGround
+from sigpipe.objects.grounds.velocity_model import VelocityGrid, VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.records.stream import Stream
 
@@ -84,9 +89,13 @@ VIEW_CLIP_PERCENTILE = 99.0
 GATHER_SAMPLES = 1_200
 # The most points of a profile a view draws.
 PROFILE_POINT_COUNT = 400
-# The most columns (a window two at least) and elevations a line's section is drawn on.
+# The columns and elevations a ground not drawn is shown on (a drawing's is its own grid).
 VIEW_POSITION_COUNT = 600
 VIEW_ELEVATION_COUNT = 200
+# ...past its line's ends by this fraction of their distance (the end shots whole), and down to
+# this many times its deepest change's depth: as deep again past it as half that depth.
+FRAME_MARGIN_FRACTION = 0.05
+DEEPEST_CHANGE_DEPTH_RATIO = 1.5
 # A grid's values this close, a fraction of the greater, are one value, one grey: far over a
 # float's rounding (1e-16), far under a grey's step (1/255).
 PICTURE_MARGIN_FRACTION = 1e-9
@@ -161,7 +170,7 @@ def drawn_grid_picture(drawing: Drawing, cells: np.ndarray) -> ShearVelocityPict
     """The grid of `drawing` (`cells`: its painted cells, (3, positions, elevations):
     shear and compressional velocities and density) as a picture of its shear velocities
     (_pictured)."""
-    picture, (least, greatest) = _pictured(drawing, cells[0])
+    picture, (least, greatest) = _pictured(cells[0], drawing.span_m[0], drawing.cell_m)
     return ShearVelocityPicture(
         **picture.model_dump(),
         min_shear_velocity_m_per_s=least,
@@ -170,20 +179,23 @@ def drawn_grid_picture(drawing: Drawing, cells: np.ndarray) -> ShearVelocityPict
 
 
 def ground_pictures(
-    ground: DrawnGround,
+    grid: VelocityGrid, cell_m: tuple[float, float]
 ) -> tuple[ShearVelocityPicture, CompressionalVelocityPicture, DensityPicture | None]:
-    """The grid the drawn `ground` paints as a picture of each of its properties (_pictured): its
-    shear and compressional velocities and, where it holds them, its densities (None: it holds
-    none)."""
-    drawing, grid = ground.drawing, ground.grid
-    shear, (least_shear, greatest_shear) = _pictured(drawing, grid.shear_velocities_m_per_s)
-    assert grid.compressional_velocities_m_per_s is not None  # a drawing's cells hold them
+    """A ground's `grid` (a drawn ground's own, or shown_grid's), its cells `cell_m` (m) across
+    and down, as a picture of each of its properties (_pictured): its shear and compressional
+    velocities and, where it holds them, its densities (None: it holds none)."""
+    start_m = float(grid.positions_m[0])
+    shear, (least_shear, greatest_shear) = _pictured(grid.shear_velocities_m_per_s, start_m, cell_m)
+    # A ground's grid holds them: a drawing's cells, and ground_grid samples them.
+    assert grid.compressional_velocities_m_per_s is not None
     compressional, (least_compressional, greatest_compressional) = _pictured(
-        drawing, grid.compressional_velocities_m_per_s
+        grid.compressional_velocities_m_per_s, start_m, cell_m
     )
     densities = None
     if grid.densities_kg_per_m3 is not None:
-        density, (least_density, greatest_density) = _pictured(drawing, grid.densities_kg_per_m3)
+        density, (least_density, greatest_density) = _pictured(
+            grid.densities_kg_per_m3, start_m, cell_m
+        )
         densities = DensityPicture(
             **density.model_dump(),
             min_density_kg_per_m3=least_density,
@@ -205,9 +217,10 @@ def ground_pictures(
 
 
 def _pictured(
-    drawing: Drawing, values: np.ndarray
+    values: np.ndarray, start_m: float, cell_m: tuple[float, float]
 ) -> tuple[GridPicture, tuple[float | None, float | None]]:
-    """`values` (positions, elevations: one property of the grid of `drawing`) as a
+    """`values` (positions, elevations: one property of a grid whose first column stands at
+    `start_m` (m along the line), its cells `cell_m` (m) across and down from elevation 0) as a
     picture, a pixel a cell, grey from the least (black) to the greatest (white), all black where
     they are one (within PICTURE_MARGIN_FRACTION), transparent where a cell holds none; and their
     least and greatest (None: no cell holds one)."""
@@ -223,7 +236,7 @@ def _pictured(
     imsave(
         buffer, np.dstack((grey, grey, grey, np.where(held, 255, 0).astype(np.uint8))), format="png"
     )
-    (start_m, _), (across_m, down_m) = drawing.span_m, drawing.cell_m
+    across_m, down_m = cell_m
     position_count, elevation_count = values.shape
     picture = GridPicture(
         png="data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
@@ -249,6 +262,66 @@ def section_curves(drawing: Drawing) -> SectionCurves:
         water_table_curve_m=(
             None if drawing.water_table is None else drawn_curve(drawing.water_table, drawing)
         ),
+    )
+
+
+def ground_frame(
+    ground: ModeledGround, positions_m: Sequence[float]
+) -> tuple[tuple[float, float], float]:
+    """The frame a ground not drawn is shown in (a drawing's is its own): along the line, from the
+    first to the last of `positions_m` (m: its line's receivers and shots) and of the span the
+    ground changes within, FRAME_MARGIN_FRACTION of their distance past each; down from elevation
+    0, as a drawing's, to DEEPEST_CHANGE_DEPTH_RATIO times the depth of its deepest change
+    (sigpipe's boundaries'), or to half the frame's length where it changes nowhere under
+    elevation 0. ValueError for a ground whose surface rises above elevation 0, where every
+    section PAC draws begins."""
+    ends_m = [*positions_m, *(ground.span_m or ())]
+    margin_m = FRAME_MARGIN_FRACTION * (max(ends_m) - min(ends_m))
+    span_m = (min(ends_m) - margin_m, max(ends_m) + margin_m)
+    bounds = boundaries(ground, *span_m)
+    if bounds.surface.points_m[:, 1].max() > VERTEX_TOLERANCE_M:
+        raise ValueError(
+            "The line's ground rises above elevation 0, where every section PAC draws begins"
+        )
+    deepest_m = 0.0 - bounds.deepest_elevation_m
+    if deepest_m > VERTEX_TOLERANCE_M:
+        return span_m, DEEPEST_CHANGE_DEPTH_RATIO * deepest_m
+    return span_m, (span_m[1] - span_m[0]) / 2
+
+
+def shown_grid(
+    ground: ModeledGround, span_m: tuple[float, float], depth_m: float
+) -> tuple[VelocityGrid, tuple[float, float]]:
+    """A ground not drawn on the grid it is shown on in its frame (`span_m` along the line,
+    `depth_m` down from elevation 0: ground_frame's), as sigpipe grids a ground (ground_grid):
+    VIEW_POSITION_COUNT columns from the span's start to its end, VIEW_ELEVATION_COUNT rows; and
+    its cells' size (m: across and down)."""
+    start_m, end_m = span_m
+    cell_m = ((end_m - start_m) / (VIEW_POSITION_COUNT - 1), depth_m / VIEW_ELEVATION_COUNT)
+    positions_m = np.linspace(start_m, end_m, VIEW_POSITION_COUNT)
+    return ground_grid(ground, positions_m, cell_m[1], depth_m), cell_m
+
+
+def ground_curves(
+    ground: ModeledGround, span_m: tuple[float, float], depth_m: float
+) -> SectionCurves:
+    """A ground not drawn's boundaries over its frame (`span_m` along the line, `depth_m` down
+    from elevation 0: ground_frame's), as a page draws them (SectionCurves, sigpipe's
+    boundaries): each of its curves an interface of one piece, in depth (_in_depth), then each of
+    its vertical lines (a fault's, a channel's sides) one down to the frame's bottom; its surface;
+    no curve as drawn nor shape (only a drawing holds them), no water table (only a drawing's
+    soils have one)."""
+    bounds = boundaries(ground, *span_m)
+    verticals_m = tuple(
+        (np.array([[x_m, 0.0 - top_m], [x_m, depth_m]]),) for x_m, top_m in bounds.verticals_m
+    )
+    return SectionCurves(
+        interface_curves_m=(),
+        shape_curves_m=(),
+        interface_pieces_m=(*((_in_depth(curve),) for curve in bounds.curves), *verticals_m),
+        shape_pieces_m=(),
+        surface_curve_m=_in_depth(bounds.surface),
+        water_table_curve_m=None,
     )
 
 

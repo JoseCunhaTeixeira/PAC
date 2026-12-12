@@ -1,5 +1,6 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { API_URL } from "../playwright.config";
+import { API_URL, DATA } from "../playwright.config";
 
 // Modeling's Visualization. Lines made and a shot's waves watched by PAC's own jobs, SPECFEM2D's
 // runs stood in for (e2e/backend.py): the line's model, meshes, records and waves as PAC's routes
@@ -92,6 +93,61 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
   await expect(page.locator(".section .colour-bar")).toHaveCount(0);
   await expect(page.getByLabel("Soils", { exact: true })).toHaveText(/clay.*sand.*Water table/);
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-soils.png") });
+});
+
+/** A column of `layers` (each its thickness in m, Vs, Vp in m/s and density in kg/m³; the half-space
+ * last) at elevation 0, as sigpipe writes one. */
+const column = (layers: [number, number, number, number][]) => ({
+  kind: "column",
+  thicknesses_m: layers.map((layer) => layer[0]),
+  shear_velocities_m_per_s: layers.map((layer) => layer[1]),
+  compressional_velocities_m_per_s: layers.map((layer) => layer[2]),
+  densities_kg_per_m3: layers.map((layer) => layer[3]),
+  shear_velocity_stds_m_per_s: null,
+  position: { x_m: 0, y_m: 0, z_m: 0 },
+});
+
+test("a line over a ground not drawn: its columns pictured over its line, its interfaces and its fault drawn", async ({
+  page,
+  request,
+}) => {
+  // A line made, its ground then one a line made by code holds: two columns, a fault at x 49 m
+  // between them, the right one's interface 5 m down.
+  await makeLine(request, "made_by_code", () => {});
+  const fault = {
+    kind: "changing",
+    ground: {
+      kind: "line",
+      change: "fault",
+      left: column([[3, 200, 400, 1_800], [1_000, 500, 1_000, 2_000]]),
+      right: column([[5, 300, 600, 1_900], [1_000, 600, 1_200, 2_100]]),
+      change_start_m: 49,
+      change_end_m: 49,
+      variation: null,
+    },
+  };
+  const file = `${DATA}/modeling/made_by_code/records/line.yaml`;
+  writeFileSync(file, readFileSync(file, "utf8").replace(/^ground:\n(?: .*\n)*/m, `ground: ${JSON.stringify(fault)}\n`));
+  // Framed by its end shots (24 and 74 m) and a twentieth of their distance past each, down half as
+  // deep again past its deepest interface.
+  const model = await (await request.get(`${API_URL}/modeling/lines/made_by_code/model`)).json();
+  expect([model.drawing, model.span_m, model.depth_m]).toEqual([null, [21.5, 76.5], 7.5]);
+
+  await page.goto("/modeling/visualization?line=made_by_code");
+  const section = page.getByRole("application", { name: "The made line's model" });
+  await expect(section).toBeVisible();
+  await expect(page.locator(".section image.picture")).toHaveCount(1);
+  await expect(page.locator(".section .receiver")).toHaveCount(24);
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  // Each side's interface and the fault's line; no soils to show.
+  await expect(page.locator(".section .curve:not(.surface-curve):not(.water-table)")).toHaveCount(3);
+  await expect(page.getByRole("group", { name: "Shown" }).getByRole("button")).toHaveText(["Vs", "Vp", "Density"]);
+  await expect(barLabel(page)).toHaveText("Vs (m/s)");
+  // Under the pointer the place alone: no part of a drawing holds it.
+  const left = await at(section, (36 - 21.5) / 55, 1.5 / 7.5);
+  await page.mouse.move(left.x, left.y);
+  await expect(page.locator(".section .readout")).toHaveText(/^Position [\d.]+ m; elevation [-−][\d.]+ m$/);
+  await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-columns.png") });
 });
 
 test("a line made, its model, meshes and records; a shot's waves watched and played; a watch stopped", async ({

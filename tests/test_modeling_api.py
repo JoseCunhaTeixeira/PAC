@@ -44,6 +44,7 @@ from sigpipe.applications.line.modeling import (
     DRAWN_FILE,
     MESH_FOLDER,
     MODEL_FOLDER,
+    ChangingGround,
     ColumnGround,
     LineDescription,
     Receivers,
@@ -71,7 +72,7 @@ from sigpipe.objects.forward.wavelet import (
     Sinusoid,
 )
 from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, Layer, SectionCurve
-from sigpipe.objects.grounds.ground import GridFile
+from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround
 from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
 from sigpipe.objects.grounds.velocity_model import Elastic
 from sigpipe.objects.model import save_yaml
@@ -94,8 +95,10 @@ from pac.views import (
     GATHER_SAMPLES,
     VIEW_FRAME_COUNT,
     drawn_grid_picture,
+    ground_curves,
     ground_pictures,
     mesh_lines,
+    shown_grid,
 )
 
 from .modeling import TESTED, WAVELET_TEXT, fake_programs, layered
@@ -1213,10 +1216,15 @@ def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
     ground = described_ground(description)
     assert isinstance(ground, DrawnGround)
     names = ("shear_velocity_picture", "compressional_velocity_picture", "density_picture")
-    pictures = ground_pictures(ground)
+    pictures = ground_pictures(ground.grid, ground.drawing.cell_m)
     assert [model[name] for name in names] == [
         None if one is None else one.model_dump(mode="json") for one in pictures
     ]
+    # Framed as drawn.
+    assert (model["span_m"], model["depth_m"]) == (
+        list(ground.drawing.span_m),
+        ground.drawing.depth_m,
+    )
     shear, compressional, density = (model[name] for name in names)
     assert (shear["min_shear_velocity_m_per_s"], shear["max_shear_velocity_m_per_s"]) == (100, 450)
     assert (
@@ -1266,7 +1274,7 @@ def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
     description, _ = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
     ground = described_ground(description)
     assert isinstance(ground, DrawnGround)
-    shear, compressional, density = ground_pictures(ground)
+    shear, compressional, density = ground_pictures(ground.grid, ground.drawing.cell_m)
     assert density is not None and (
         model["shear_velocity_picture"],
         model["compressional_velocity_picture"],
@@ -1276,6 +1284,47 @@ def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
         compressional.model_dump(mode="json"),
         density.model_dump(mode="json"),
     )
+
+
+def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
+    _made(_new("a"))
+    # The line's ground two columns and a fault between them at x 4 m, as a line made by code:
+    # its stiff side's interfaces 3 and 7 m down.
+    stiff = layered((3.0, 4.0, 1_000.0), (300.0, 450.0, 900.0), (700.0, 1_000.0, 1_900.0), (1_800.0, 1_900.0, 2_100.0))  # fmt: skip
+    fault = LineGround(
+        change=LateralChange.FAULT, left=LAYERS, right=stiff, change_start_m=4.0, change_end_m=4.0
+    )
+    folder = MODELING_DIR / "a" / RECORDS_FOLDER
+    description, _ = read_line_files(folder)
+    save_yaml(description.replace(ground=ChangingGround(ground=fault)), folder / DESCRIPTION_FILE)
+
+    reply = client.get("/modeling/lines/a/model")
+
+    assert reply.status_code == 200, reply.text
+    model = reply.json()
+    # No drawing, no soil: framed by its end shots (9 m past its receivers' ends) and a twentieth
+    # of their 30 m past each, down to half as deep again past its deepest change.
+    assert model["drawing"] is None and model["soil_names"] == {} == model["soil_colors"]
+    assert (model["span_m"], model["depth_m"]) == ([-10.5, 22.5], 10.5)
+    # Its grid there pictured and its boundaries drawn, as Visualization's views give them.
+    grid, cell_m = shown_grid(fault, (-10.5, 22.5), 10.5)
+    names = ("shear_velocity_picture", "compressional_velocity_picture", "density_picture")
+    assert [model[name] for name in names] == [
+        None if one is None else one.model_dump(mode="json")
+        for one in ground_pictures(grid, cell_m)
+    ]
+    curves = ground_curves(fault, (-10.5, 22.5), 10.5).model_dump(mode="json")
+    assert {name: model[name] for name in curves} == curves
+    assert model["interface_pieces_m"][-1] == [[[4.0, 0.0], [4.0, 10.5]]]  # the fault
+    # Its receivers and shots as the line's files place them.
+    assert model["receiver_positions_m"] == [float(i) for i in range(12)]
+    assert model["shot_positions_m"] == list(shot_positions_m(LINE))
+
+    # A ground risen above elevation 0, where the section begins: refused, saying why.
+    risen = LAYERS.replace(position=Coordinate(x_m=0.0, y_m=0.0, z_m=2.0))
+    save_yaml(description.replace(ground=ColumnGround(column=risen)), folder / DESCRIPTION_FILE)
+    reply = client.get("/modeling/lines/a/model")
+    assert reply.status_code == 422 and "above elevation 0" in reply.json()["detail"]
 
 
 def test_a_made_lines_meshes_are_listed_and_served_as_written(modeling_folder: Path) -> None:
@@ -1409,11 +1458,8 @@ def test_a_line_a_shot_or_waves_that_are_not_there_are_404() -> None:
     # Its waves not watched.
     for route in (f"wavefields/{shot}", f"wavefields/{shot}/frames/0"):
         assert client.get(f"/modeling/lines/a/{route}").status_code == 404, route
-    # A name not of its folder's own refused, and a line whose ground is no drawing.
+    # A name not of its folder's own refused.
     assert client.get("/modeling/lines/.a/model").status_code == 422
-    save_yaml(LINE, MODELING_DIR / "a" / RECORDS_FOLDER / DESCRIPTION_FILE)
-    reply = client.get("/modeling/lines/a/model")
-    assert reply.status_code == 422 and "not a drawing" in reply.json()["detail"]
 
 
 NUMBER = {"type": "number"}
