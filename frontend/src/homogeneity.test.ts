@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FONT_FAMILY } from "./theme";
 
 // Every page built one way, read in the pages' own code: a load's states the kit's (Empty,
 // Loading, Failed), the kit's controls and cards (no second kit of Visualization's), every on/off
@@ -115,6 +116,18 @@ describe("the plots' furniture", () => {
 
   it("writes every plot's text in one weight, the canvases' (CANVAS_FONT's): no bold tick or axis title", () => {
     expect(holding(STYLES, /\.(tick|axis)\s*\{[^}]*font-weight/)).toEqual([]);
+  });
+
+  // The fonts PAC ships, so that its pages lay out the same on every computer: the page's and
+  // the plots' one family, its code's another, both bundled from npm and loaded at the start.
+  it("writes the page and its plots in Inter, its code in JetBrains Mono, the fonts PAC ships", () => {
+    const css = STYLES["/src/index.css"];
+    const pageFamily = /:root\s*\{[^}]*?\bfont-family:\s*([^;]+);/.exec(css)![1].replace(/\s+/g, " ").trim();
+    expect(pageFamily).toBe('"Inter Variable", sans-serif');
+    expect(FONT_FAMILY).toBe(pageFamily);
+    expect(/--font-mono:\s*([^;]+);/.exec(css)![1].trim()).toBe('"JetBrains Mono Variable", monospace');
+    expect(SOURCES["/src/main.tsx"]).toMatch(/import ["']@fontsource-variable\/inter["']/);
+    expect(SOURCES["/src/main.tsx"]).toMatch(/import ["']@fontsource-variable\/jetbrains-mono["']/);
   });
 });
 

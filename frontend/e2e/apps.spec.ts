@@ -105,6 +105,39 @@ test("each page's browser tab names its app, the home page's and the AI agent's 
   }
 });
 
+test("PAC writes in its own fonts, the same on every computer: the page in Inter, code in JetBrains Mono, both loaded before a plot draws a word", async ({
+  page,
+}) => {
+  // Every word a canvas draws, in which font, and whether that font was loaded then: a canvas
+  // never draws its words again once its font comes.
+  await page.addInitScript(() => {
+    const drawn: [string, boolean][] = [];
+    (window as unknown as { drawnFonts: [string, boolean][] }).drawnFonts = drawn;
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, ...args) {
+      drawn.push([this.font, document.fonts.check(this.font)]);
+      return fillText.apply(this, args);
+    };
+  });
+  await page.goto("/active?profile=shots");
+  const geometry = page
+    .locator(".card")
+    .filter({ has: page.getByRole("heading", { name: "MASW windows" }) })
+    .locator("figure.plot.geometry");
+  await expect(geometry.locator(".plot-legend")).toContainText("receivers");
+  const fonts = await page.evaluate(() => ({
+    page: getComputedStyle(document.body).fontFamily,
+    code: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(),
+    loaded: [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replaceAll('"', "")),
+  }));
+  expect(fonts.page).toBe('"Inter Variable", sans-serif');
+  expect(fonts.code).toBe('"JetBrains Mono Variable", monospace');
+  expect(fonts.loaded).toEqual(expect.arrayContaining(["Inter Variable", "JetBrains Mono Variable"]));
+  const drawn = await page.evaluate(() => (window as unknown as { drawnFonts: [string, boolean][] }).drawnFonts);
+  expect(drawn.length).toBeGreaterThan(0);
+  expect(drawn.filter(([font, loaded]) => !font.includes("Inter Variable") || !loaded)).toEqual([]);
+});
+
 test("an unknown address says so, and leads home", async ({ page }) => {
   await page.goto("/no-such-page");
   await expect(page.getByText("No page at this address.")).toBeVisible();

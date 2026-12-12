@@ -96,9 +96,8 @@ export function canvasPalette(theme: Theme) {
   };
 }
 
-// The page's font (index.css), so that a plot's text reads as the page's.
-export const FONT_FAMILY =
-  '"Inter", "Source Sans Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+// The page's font (index.css), Inter as PAC ships it, so that a plot's text reads as the page's.
+export const FONT_FAMILY = '"Inter Variable", sans-serif';
 
 /** The canvas font at `size` px (and `weight`), in the page's family. */
 export function canvasFont(size: number, weight = 400): string {
