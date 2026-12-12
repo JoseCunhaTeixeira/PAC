@@ -48,6 +48,7 @@ from collections.abc import Sequence
 import numpy as np
 from matplotlib.image import imsave
 from scipy.signal import resample_poly
+from sigpipe.algorithms.forward.waveform.fullwave.runs import run_places
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_layout, shot_runs
 from sigpipe.algorithms.grounds.drawing.curves import drawn_curve
 from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
@@ -390,14 +391,33 @@ def mesh_lines(
     )
 
 
-def run_mesh_view(run: MeshedRun) -> RunMesh:
-    """`run`'s mesh as Visualization draws it (RunMesh): its lines (mesh_lines), each element's
-    Vs at its center GLL point, its absorbing layers' elements (C-PML) or its absorbing edges
-    (Stacey's: the mesh's absorbing_edges' nodes), its top, its source and stations placed as its
-    nodes (_placed), and the frame they span."""
+def run_mesh_view(
+    run: MeshedRun,
+    shot_positions_m: Sequence[float],
+    receiver_positions_m: Sequence[float],
+    receiver_depths_m: Sequence[float],
+    frame: tuple[tuple[float, float], float],
+) -> RunMesh:
+    """`run`'s mesh as Visualization draws it (RunMesh) on its line, whose shots stand at
+    `shot_positions_m` and receivers at `receiver_positions_m` (m along it) and
+    `receiver_depths_m` (m below its surface there), its ground shown in `frame` (ground_frame's):
+    laid at its shot, a folded run (in its own frame, the same at each shot it makes) at the first
+    it makes. Its lines (mesh_lines), each element's Vs at its center GLL point, its absorbing
+    layers' elements (C-PML) or its absorbing edges (Stacey's: the mesh's absorbing_edges' nodes),
+    its top, the shots it makes at its source's elevation, the line's receivers where it places its
+    stations (sigpipe's run_places), each placed as its nodes (_placed), and the frame they span."""
     mesh = run.mesh
-    lines = mesh_lines(mesh, run.shot_position_m, run.absorbing_boundary)
+    shots_m = np.asarray(shot_positions_m, dtype=float)[list(run.shot_indices)]
+    laid_m = float(shots_m[0]) if run.folded else run.shot_position_m
+    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary)
     positions_m = lines.positions_m
+    sources_m = np.column_stack((shots_m - laid_m, np.full(len(shots_m), run.source_position_m[1])))
+    _, stations_m = run_places(  # the source's place aside: the line's receivers on its mesh
+        mesh,
+        0.0,
+        np.asarray(receiver_positions_m, dtype=float) - laid_m,
+        np.asarray(receiver_depths_m, dtype=float),
+    )
     return RunMesh(
         lines=lines,
         element_nodes=mesh.element_nodes,
@@ -409,12 +429,14 @@ def run_mesh_view(run: MeshedRun) -> RunMesh:
         if run.absorbing_boundary == "stacey"
         else np.zeros((0, 2), dtype=np.int64),
         absorbing_boundary=run.absorbing_boundary,
-        surface_m=_placed(mesh.surface_points_m, run.shot_position_m),
-        source_position_m=tuple(_placed(run.source_position_m[None], run.shot_position_m)[0]),
-        station_positions_m=_placed(run.station_positions_m, run.shot_position_m),
+        surface_m=_placed(mesh.surface_points_m, laid_m),
+        shot_positions_m=_placed(sources_m, laid_m),
+        receiver_positions_m=_placed(stations_m, laid_m),
         folded=run.folded,
         span_m=(float(positions_m[:, 0].min()), float(positions_m[:, 0].max())),
         depth_m=float(positions_m[:, 1].max()),
+        ground_span_m=frame[0],
+        ground_depth_m=frame[1],
     )
 
 

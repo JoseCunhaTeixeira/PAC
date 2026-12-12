@@ -292,9 +292,8 @@ export function plotted(pointsM: number[][], view: View): string {
     .join(" ");
 }
 
-/** Where the pointer is on the section, as the read-out says it: along the line, or on a section
- * drawn `fromShot` (a folded run's own frame) its distance from the shot. */
-export function placeText(pointM: Point, fromShot = false): string {
-  const along = fromShot ? `Distance ${num(pointM[0], 4)} m from the shot` : `Position ${num(pointM[0], 4)} m`;
-  return `${along}; elevation ${num(-pointM[1], 4)} m`;
+/** Where the pointer is on the section, as the read-out says it: its position along the line and
+ * its elevation. */
+export function placeText(pointM: Point): string {
+  return `Position ${num(pointM[0], 4)} m; elevation ${num(-pointM[1], 4)} m`;
 }

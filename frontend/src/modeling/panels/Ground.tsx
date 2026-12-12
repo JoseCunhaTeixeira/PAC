@@ -86,13 +86,13 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
     <>
       <Card
         title="Layers"
-        hint="Top first, the half-space last; between two layers, their interface. An interface drawn with its tool splits the layer it crosses."
+        hint="Top first, the half-space last"
         className="strata"
       >
         {drawn.background ? (
           <p className="note">
-            Over the {drawn.background.kind} in <code>{drawn.background.path}</code>: its ground stands in for the layers,
-            so no interface can be drawn on it. Shapes go over it.
+            Over the {drawn.background.kind} in <code>{drawn.background.path}</code>: it replaces the layers; shapes go
+            over it.
           </p>
         ) : (
           <ol aria-label="Layers, the top one first">
@@ -128,7 +128,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                     <button
                       type="button"
                       aria-label={`Split ${layer.name}`}
-                      data-tip="Split it: a flat interface across it at its middle depth where it is thickest, both halves keeping its values"
+                      data-tip="Split it in two at mid-depth"
                       onClick={() => {
                         onEdit(splitLayer(drawing, i));
                         onSelect({ kind: "layer", index: i + 1 });
@@ -143,7 +143,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
           </ol>
         )}
       </Card>
-      <Card title="Shapes" hint="Over the layers, the first on top: each hides what it covers." className="strata">
+      <Card title="Shapes" hint="Over the layers, the first on top" className="strata">
         {drawn.shapes.length ? (
           <ol aria-label="Shapes, the top one first">
             {drawn.shapes.map((shape, i) => (
@@ -223,14 +223,14 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
       )}
       <Group
         title="Attenuation"
-        note="The ground's quality factor, the shear one of every layer; empty: an elastic line, no attenuation."
+        note="Empty: an elastic line, no attenuation."
       >
         <NumberField
           label="Q"
           optional="elastic"
           gt={0}
           takenOnLeave
-          title="Made by SPECFEM2D's standard linear solids at 10 Hz. Empty: an elastic line, no Q in the runs nor in the line's truth."
+          title="Every layer's shear quality factor, at 10 Hz"
           value={drawing.line.quality_factor ?? Number.NaN}
           error={refusedAt(refusals, ["line", "quality_factor"])[0]}
           onChange={(qualityFactor) => onEdit(withQualityFactor(drawing, bound(qualityFactor)))}
@@ -284,7 +284,7 @@ function PartRow(props: {
           <TextInput
             className="part-name"
             aria-label={`The ${what}'s name`}
-            title={`The ${what}'s name, as the lists and the files say it`}
+            title={`The ${what}'s name`}
             value={name}
             onChange={(next) => onChange({ name: next })}
           />
@@ -292,7 +292,7 @@ function PartRow(props: {
           <select
             className="part-material"
             aria-label="What it is made of"
-            data-tip="What it is made of: an elastic material (its velocities and density) or a soil (its grains, converted by rock physics, which needs the water table)"
+            data-tip="Elastic values, or a soil (needs a water table)"
             value={material.kind}
             onChange={(event) => choose(event.target.value as Material["kind"])}
           >
@@ -406,7 +406,7 @@ function ElasticValues({
       <Value label="ρ">
         <NumberInput
           aria-label="Density"
-          title="Its density, its mass a volume"
+          title="Its density"
           unit="kg/m³"
           gt={0}
           step={10}
@@ -443,7 +443,7 @@ function SoilValues({
       <select
         className="part-soil"
         aria-label="Soil type"
-        data-tip="The soil's type: its grains' and pores' properties, sigpipe's"
+        data-tip="The soil's type: its grains and pores"
         value={own ? OWN : (material.soil as SoilType)}
         onChange={(event) =>
           onChange({ ...material, soil: event.target.value === OWN ? (properties ?? material.soil) : (event.target.value as SoilType) })
@@ -472,7 +472,7 @@ function SoilValues({
       <Value label="Fixed">
         <NumberInput
           aria-label="Non-slipping"
-          title="The share of its grains' contacts that do not slip (Hertz and Mindlin's frame)"
+          title="Share of grain contacts that do not slip"
           min={0}
           max={1}
           step={0.05}
@@ -549,14 +549,14 @@ function InterfaceRow(props: {
       <span className="row-actions">
         <Toggle
           label="Smooth"
-          title="Its points joined by a smooth curve, or by straight lines"
+          title="A smooth curve, or straight lines"
           checked={curve.smooth}
           onChange={(smooth) => props.onChange({ smooth })}
         />
         <button
           type="button"
           aria-label={`Remove interface ${index + 1}`}
-          data-tip="Remove it: the layer under it merges into the one over it, whose values stay"
+          data-tip="Remove it: the layer above extends down"
           onClick={props.onRemove}
         >
           <CrossIcon size={14} />
@@ -610,7 +610,7 @@ function ShapeFields({
         <div className="part-fields">
           <Toggle
             label="Smooth"
-            title="Its points joined by a smooth curve, or by straight lines"
+            title="A smooth curve, or straight lines"
             checked={shape.smooth}
             onChange={(smooth) => onChange({ smooth })}
           />
@@ -648,7 +648,7 @@ function ShapeFields({
         <Fields min={120}>
           {centerFields}
           <NumberField
-            title="How wide it is across, before it is turned (an ellipse: its radius)"
+            title="Across, before turning (an ellipse: radius)"
             label={shape.kind === "ellipse" ? "Radius across" : "Width"}
             unit="m"
             gt={0}
@@ -657,7 +657,7 @@ function ShapeFields({
             onChange={pair(key, 0)}
           />
           <NumberField
-            title="How tall it is downwards, before it is turned (an ellipse: its radius)"
+            title="Down, before turning (an ellipse: radius)"
             label={shape.kind === "ellipse" ? "Radius down" : "Height"}
             unit="m"
             gt={0}
@@ -793,7 +793,7 @@ function CurveFields(props: {
         <>
           <Toggle
             label="Smooth"
-            title="Its points joined by a smooth curve, or by straight lines"
+            title="A smooth curve, or straight lines"
             checked={curve.smooth}
             onChange={(smooth) => onEdit(editCurve(drawing, at, { smooth }))}
           />

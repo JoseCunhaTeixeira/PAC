@@ -61,9 +61,6 @@ interface Props {
   depthM: number;
   /** The svg's name, said to assistive technologies, and how the pointer looks over it. */
   label: string;
-  /** What the axis under the plot reads (a folded run's: its distance from the shot); Position
-   * (m) else. */
-  positionLabel?: string;
   cursor: string;
   /** What the page paints under the curves: in the model's frame alone (`underIn` "model": the
    * grid's picture), or wherever the view shows (`underIn` "view": a shot's waves, over its whole
@@ -275,7 +272,7 @@ export function SectionPlot(props: Props) {
             </g>
           ))}
           <text x={MARGIN_LEFT_PX + plotWidthPx / 2} y={height - 8} className="axis" textAnchor="middle">
-            {props.positionLabel ?? "Position (m)"}
+            Position (m)
           </text>
           <text
             transform={`translate(16 ${MARGIN_TOP_PX + plotHeightPx / 2}) rotate(-90)`}

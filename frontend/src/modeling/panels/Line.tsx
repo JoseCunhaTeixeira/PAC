@@ -70,18 +70,18 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
     <div className="inspector">
       <Group
         title={`Receivers, ${receiverXsM.length}`}
-        note="Place a row here, or one at a time with the receiver tool: dragged down, it stands underground."
+        note="Place a row, or click with the receiver tool; drag one down to put it underground."
       >
         {receiverXsM.length === 0 && <p className="note">No receivers: place a row, or click with the receiver tool.</p>}
         <NumberField
-          title="Where the first receiver is along the line"
+          title="The first receiver's place"
           label="First at x"
           unit="m"
           value={row.firstM}
           onChange={(firstM) => setRow({ ...row, firstM })}
         />
         <NumberField
-          title="The distance from one receiver to the next"
+          title="Between two receivers"
           label="Spacing"
           unit="m"
           gt={0}
@@ -125,9 +125,9 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         )}
       </Group>
 
-      <Group title={`Shots, ${shotXsM.length}`} note="By hand, each where the shot tool places it; by rule, the line places them from its receivers.">
+      <Group title={`Shots, ${shotXsM.length}`} note="By hand with the shot tool, or by a rule from the receivers.">
         <SegmentedField<"hand" | "rule">
-          title="Each shot where it is placed, or placed by the line's rule"
+          title="By hand, or by the line's rule"
           label="Placed"
           value={byHand ? "hand" : "rule"}
           options={[
@@ -164,7 +164,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         ) : (
           <>
             <NumberField
-              title="A shot at every so many receivers inside the line, from its first. Empty: only the two end shots."
+              title="Shots inside the line, every N receivers"
               label="A shot every"
               unit="receivers"
               whole
@@ -176,7 +176,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
               onChange={(every) => onEdit(editShotRule(drawing, { every: bound(every) }))}
             />
             <NumberField
-              title="How far past each end of the line its end shots stand, in receiver spacings (between receivers, half a spacing less). Empty: drawn 1 to 10 for each end from the seed."
+              title="How far out the end shots stand"
               label="End shots"
               unit="spacings out"
               whole
@@ -189,7 +189,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
             />
             <Toggle
               label="Between receivers"
-              title="Each shot half-way between two receivers, or at one"
+              title="Shots half-way between receivers"
               checked={line.shots.between}
               onChange={(between) => onEdit(editShotRule(drawing, { between }))}
             />
@@ -210,7 +210,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           onChange={(durationS) => set({ record: { ...line.record, duration_s: durationS } })}
         />
         <NumberField
-          title="How many samples each record holds per second"
+          title="Samples per second"
           label="Sampled at"
           unit="Hz"
           gt={0}
@@ -219,7 +219,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           value={line.record.sampling_frequency_hz}
           onChange={(samplingFrequencyHz) => set({ record: { ...line.record, sampling_frequency_hz: samplingFrequencyHz } })}
         />
-        <SegmentedField<MotionQuantity> title="What the receivers record of the ground's vertical motion"
+        <SegmentedField<MotionQuantity> title="What the receivers record (vertical)"
           label="The receivers record"
           value={line.record.quantity}
           options={[
@@ -236,7 +236,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
       <Group title="Noise">
         <Toggle
           label="Clean records, nothing added"
-          title="The records as SPECFEM2D makes them: no noise, no bad trace, no trigger error"
+          title="As SPECFEM2D makes them, nothing added"
           checked={line.noise.clean}
           onChange={(clean) => set({ noise: { ...line.noise, clean } })}
         />
@@ -245,13 +245,13 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           unit="dB"
           optional="no white noise"
           takenOnLeave
-          title="How far under the records' level the white noise stands. Empty: no white noise."
+          title="The white noise's level under the records'"
           disabled={line.noise.clean}
           value={line.noise.snr_db ?? Number.NaN}
           onChange={(snrDb) => set({ noise: { ...line.noise, snr_db: bound(snrDb) } })}
         />
         <NumberField
-          title="In each record, bursts of noise (3 levels, 32 samples), each on 2 to 5 neighbouring traces"
+          title="Noise bursts in each record"
           label="Bursts"
           whole
           min={0}
@@ -261,7 +261,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           onChange={(burstCount) => set({ noise: { ...line.noise, burst_count: burstCount } })}
         />
         <NumberField
-          title="In each record, spikes (10 levels, one sample), each on 2 to 5 neighbouring traces"
+          title="Spikes in each record"
           label="Spikes"
           whole
           min={0}
@@ -275,7 +275,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           whole
           min={0}
           takenOnLeave
-          title="What the noise and a rule's end shots are drawn from: the same seed, the same line"
+          title="Same seed, same noise and end shots"
           value={line.seed}
           onChange={(seed) => set({ seed })}
         />

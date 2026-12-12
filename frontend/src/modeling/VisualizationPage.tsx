@@ -49,13 +49,13 @@ export default function ModelingVisualizationPage() {
       <Page
         icon={<EyeIcon size={24} />}
         title="Visualization"
-        subtitle="A made line: its model, its meshes, its shots and their waves"
+        subtitle="A made line's model, meshes, shots and waves"
         art="modeling"
         actions={
           made.length > 0 && (
             <SelectField
               label="Line"
-          title="The made line shown: a drawing whose records were made"
+          title="The made line shown"
               value={line ?? ""}
               onChange={(next) => update({ line: next, shot: null, mesh: null })}
               icon={<FolderIcon size={15} />}

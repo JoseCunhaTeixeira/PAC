@@ -31,7 +31,7 @@ export function MakingPanel({ drawing, preview, machine, checks, checking, refus
   const shotXsM = preview?.shot_positions_m ?? [];
   return (
     <div className="inspector">
-      <Card title="Its programs" icon={<CpuIcon size={17} />} hint="SPECFEM2D's, which make each shot, as sigpipe finds them">
+      <Card title="Its programs" icon={<CpuIcon size={17} />} hint="The SPECFEM2D that makes the shots">
         {machine && <p className="note">{machine.specfem2d_check}</p>}
       </Card>
       <SpecfemSettings
@@ -43,12 +43,12 @@ export function MakingPanel({ drawing, preview, machine, checks, checking, refus
         onChange={(specfem2d) => onEdit(editLine(drawing, { specfem2d }))}
       />
 
-      <Card title="Checks" hint="The grid, and a shot's meshes for SPECFEM2D.">
+      <Card title="Checks" hint="The grid and a shot's meshes">
         {shotXsM.length > 0 && (
           <Fields min={140}>
             <SelectField
               label="Meshes of shot"
-          title="The shot whose meshes are checked and shown"
+          title="The shot whose meshes are checked"
               value={String(drawing.shot)}
               onChange={(shot) => onEdit({ ...drawing, shot: Number(shot) })}
             >

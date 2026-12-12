@@ -15,8 +15,9 @@ name (as GET /profiles/{profile}/records/{record}/gather takes it):
   all_shots, shots_<depth>_m_down; a run each Gmsh's file of its mesh), as a person counts them
   (_counted);
 - GET /modeling/lines/{drawing}/meshes/{run}/drawn: a run's mesh as Visualization draws it
-  (views' RunMesh, read from the run's own mesh: sigpipe's MeshedRun, <run>.hdf5); its files
-  served none, the line's folder holding them (Gmsh's, <run>.msh, beside it);
+  (views' RunMesh, read from the run's own mesh: sigpipe's MeshedRun, <run>.hdf5), on its line:
+  its shots and receivers where the line places them, its ground's frame the Model tab's; its
+  files served none, the line's folder holding them (Gmsh's, <run>.msh, beside it);
 - GET /modeling/lines/{drawing}/wavefields: the shots whose waves are kept, by their records'
   names, in the shots' order;
 - GET /modeling/lines/{drawing}/wavefields/{record}: the shot's waves without their frames
@@ -102,7 +103,19 @@ def line_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
                 f"again to draw run {run!r}",
             )
         raise HTTPException(status_code=404, detail=f"No run {run!r} of line {drawing!r}")
-    return answered(lambda: run_mesh_view(MeshedRun.load(path)), refused_status=422)
+    description, drawn = made_line(drawing)
+    return answered(lambda: _mesh(MeshedRun.load(path), description, drawn), refused_status=422)
+
+
+def _mesh(run: MeshedRun, description: LineDescription, drawn: DrawnLine) -> RunMesh:
+    """`run`'s mesh on the line `description` describes, which drew `drawn` (views'
+    run_mesh_view): its shots and receivers where the line places them, its ground's frame the
+    Model tab's (ground_frame). ValueError for a ground the frame refuses."""
+    receivers = description.receivers
+    positions_m = receiver_positions_m(receivers)
+    shots_m = tuple(one.position_m for one in drawn.shots)
+    frame = ground_frame(described_ground(description), (*positions_m, *shots_m))
+    return run_mesh_view(run, shots_m, positions_m, receiver_depths_m(receivers), frame)
 
 
 @router.get("/modeling/lines/{drawing}/wavefields")

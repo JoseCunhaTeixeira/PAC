@@ -41,7 +41,7 @@ export function ModelPanel({
     <Card
       title="Its model"
       icon={<StrataIcon size={17} />}
-      hint="The ground its records were made over, read from the line's own files"
+      hint="The ground the line was made over"
       aside={<Segmented label="Shown" value={picked} options={choices} onChange={onShown} />}
       className="made-line-card"
       plots

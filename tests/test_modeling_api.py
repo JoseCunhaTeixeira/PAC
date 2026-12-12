@@ -1363,21 +1363,24 @@ def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
     _made(drawing)
     meshes = MODELING_DIR / "a" / RECORDS_FOLDER / MESH_FOLDER
 
-    # One ground all along the line: one run makes its three shots, folded (in its own frame, its
-    # shot at 0).
+    # One ground all along the line: one run makes its three shots, folded (in its own frame, the
+    # same at each shot), laid along the line at the first, every shot it makes where it stands.
     assert client.get("/modeling/lines/a/meshes").json() == ["all_shots"]
     drawn = client.get("/modeling/lines/a/meshes/all_shots/drawn").json()
-    _assert_drawn(drawn, MeshedRun.load(meshes / "all_shots.hdf5"))
-    assert drawn["folded"] is True and drawn["source_position_m"][0] == pytest.approx(0.0)
+    model = client.get("/modeling/lines/a/model").json()
+    _assert_drawn(drawn, MeshedRun.load(meshes / "all_shots.hdf5"), model)
+    assert drawn["folded"] is True
+    assert [x for x, _ in drawn["shot_positions_m"]] == pytest.approx(shot_positions_m(LINE))
 
     # A ground that changes: a run a shot, at that shot along the line.
     drawing["drawing"]["shapes"].append(CAVITY)
     _made(drawing)
     assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
     drawn = client.get("/modeling/lines/a/meshes/shot2/drawn").json()
-    _assert_drawn(drawn, MeshedRun.load(meshes / "shot2.hdf5"))
+    model = client.get("/modeling/lines/a/model").json()
+    _assert_drawn(drawn, MeshedRun.load(meshes / "shot2.hdf5"), model)
     assert drawn["folded"] is False
-    assert drawn["source_position_m"][0] == pytest.approx(shot_positions_m(LINE)[1])
+    assert [x for x, _ in drawn["shot_positions_m"]] == pytest.approx([shot_positions_m(LINE)[1]])
 
     # A run whose mesh was not kept (its line made before PAC kept them) is said so; none other.
     (meshes / "shot3.hdf5").unlink()
@@ -1409,18 +1412,23 @@ def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
     drawing["line"]["specfem2d"]["absorbing_boundary"] = "stacey"
     _made(drawing)
     drawn = client.get("/modeling/lines/a/meshes/shot1/drawn").json()
-    _assert_drawn(drawn, MeshedRun.load(meshes / "shot1.hdf5"))
+    model = client.get("/modeling/lines/a/model").json()
+    _assert_drawn(drawn, MeshedRun.load(meshes / "shot1.hdf5"), model)
     assert drawn["absorbing_elements"] == [] and drawn["absorbing_boundary_edges"]
 
 
-def _assert_drawn(drawn: dict[str, Any], run: MeshedRun) -> None:
-    """`drawn` (a run's mesh as the page draws it) is `run`'s, along the line (its shot's position
-    added: 0 for a folded run, in its own frame) and down (depth, its z negated), to the
-    millimetre: its edges as the editor draws a shot's (mesh_lines), each element's corners and Vs
-    at its center GLL point, its absorbing layers' elements (C-PML) or edges (Stacey's), its top
-    (the mesh's surface points), its source and stations, the frame its nodes span."""
+def _assert_drawn(drawn: dict[str, Any], run: MeshedRun, model: dict[str, Any]) -> None:
+    """`drawn` (a run's mesh as the page draws it) is `run`'s, on the line whose `model` the Model
+    tab draws: laid along the line at its shot (a folded run's, the same at each shot it makes, at
+    the first) and down (depth, its z negated), to the millimetre: its edges as the editor draws a
+    shot's (mesh_lines), each element's corners and Vs at its center GLL point, its absorbing
+    layers' elements (C-PML) or edges (Stacey's), its top (the mesh's surface points), the shots
+    it makes where they stand (its source the first), the line's receivers where they stand, the
+    frame its nodes span and the Model tab's frame."""
     mesh = run.mesh
-    lines = mesh_lines(mesh, run.shot_position_m, run.absorbing_boundary)
+    shots_m = [model["shot_positions_m"][i] for i in run.shot_indices]
+    laid_m = shots_m[0] if run.folded else run.shot_position_m
+    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary)
     assert drawn["lines"] == lines.model_dump(mode="json")
     assert drawn["element_nodes"] == mesh.element_nodes.tolist()
     assert drawn["shear_velocities_m_per_s"] == pytest.approx(
@@ -1434,16 +1442,26 @@ def _assert_drawn(drawn: dict[str, Any], run: MeshedRun) -> None:
     assert drawn["absorbing_boundary"] == run.absorbing_boundary
 
     def placed(points_m: np.ndarray) -> np.ndarray:
-        return np.column_stack((points_m[:, 0] + run.shot_position_m, 0.0 - points_m[:, 1]))
+        return np.column_stack((points_m[:, 0] + laid_m, 0.0 - points_m[:, 1]))
 
-    assert drawn["source_position_m"] == pytest.approx(
-        placed(run.source_position_m[None])[0], abs=1e-3
+    source_m = placed(run.source_position_m[None])[0]
+    shot_places_m = np.array(drawn["shot_positions_m"])
+    assert shot_places_m == pytest.approx(np.array([[x, source_m[1]] for x in shots_m]), abs=1e-3)
+    assert shot_places_m[0] == pytest.approx(source_m, abs=1e-3)
+    # The line's receivers (its ground's surface at elevation 0 here), each station of a run of one
+    # shot standing at one of them (a folded run's are distances from each shot, not places).
+    receivers_m = np.array(drawn["receiver_positions_m"])
+    assert receivers_m == pytest.approx(
+        np.column_stack((model["receiver_positions_m"], model["receiver_depths_m"])), abs=1e-3
     )
-    assert drawn["station_positions_m"] == pytest.approx(placed(run.station_positions_m), abs=1e-3)
+    for station_m in () if run.folded else placed(run.station_positions_m):
+        assert np.abs(receivers_m - station_m).max(axis=1).min() < 1e-3, station_m
     assert drawn["surface_m"] == pytest.approx(placed(mesh.surface_points_m), abs=1e-3)
     nodes_m = placed(mesh.node_positions_m)
     assert drawn["span_m"] == pytest.approx([nodes_m[:, 0].min(), nodes_m[:, 0].max()], abs=1e-3)
     assert drawn["depth_m"] == pytest.approx(nodes_m[:, 1].max(), abs=1e-3)
+    assert drawn["ground_span_m"] == pytest.approx(model["span_m"], abs=1e-3)
+    assert drawn["ground_depth_m"] == pytest.approx(model["depth_m"], abs=1e-3)
 
 
 def test_a_lines_making_keeps_its_runs_waves_each_shot_played_from_its_runs(

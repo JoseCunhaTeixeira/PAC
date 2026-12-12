@@ -1008,9 +1008,7 @@ describe("the source and SPECFEM2D's settings", () => {
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(false))).toEqual({});
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(null))).toEqual({});
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), null)).toEqual({});
-    expect(ON_THE_CPU).toBe(
-      "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs without C-PML (Stacey's edges or free ones).",
-    );
+    expect(ON_THE_CPU).toBe("These runs use the CPU: the GPU runs only plane strain without C-PML.");
   });
 
   it("warns of a line long to run where its cost's check fails, whichever its meshing", () => {

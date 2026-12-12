@@ -1,17 +1,19 @@
 // Visualization's meshes: the made line's SPECFEM2D runs' meshes, one at a time, each named for
 // the shots its run makes, chosen or stepped to (the arrows, ← and →) as the Shots tab steps its
-// shots. Each drawn from the run's own mesh as the line's making kept it (sigpipe's MeshedRun): its
-// elements filled by their Vs in the ground's colours (as the Model tab paints Vs), their edges, its
-// C-PML's elements veiled or, under Stacey's condition, the edges it absorbs on marked, its top, its
-// source ★ and its stations ▽, over the whole domain the run computes (past the line and down to
-// its absorbing layers); a run of one side of its shot (a ground the same all along) drawn from the
-// shot, at its own distances. The box's tools pan and zoom as the Model tab's; the pointer reads the
-// place and the element's Vs. A line made before PAC kept its runs' meshes says so: made again, it
-// holds them. The run's files (its mesh, a picture, Gmsh's) lie in the line's folder.
+// shots. Each drawn from the run's own mesh as the line's making kept it (sigpipe's MeshedRun), along
+// the line: its elements filled by their Vs in the ground's colours (as the Model tab paints Vs),
+// their edges, its C-PML's elements veiled or, under Stacey's condition, the edges it absorbs on
+// marked, its top, the shots it makes ★ (its source ringed) and the line's receivers ▽, over the
+// whole domain the run computes (past the line and down to its absorbing layers), your model's
+// frame dashed on it and why the domain goes deeper said in an info box under it. A run of a ground the same all
+// along makes every shot at one depth from one side of its source: laid at the first shot, every
+// shot it makes on it, said so. The box's tools pan and zoom as the Model tab's; the pointer reads
+// the place and the element's Vs. A line made before PAC kept its runs' meshes says so: made again,
+// it holds them. The run's files (its mesh, a picture, Gmsh's) lie in the line's folder.
 
 import { useMemo } from "react";
 import { MeshIcon } from "../../kit/icons";
-import { Card, Empty, Failed, Loading, PlotBox, PlotHead, SelectField, Stat, type Step, StepArrows } from "../../kit/kit";
+import { Callout, Card, Empty, Failed, Loading, PlotBox, PlotHead, SelectField, Stat, type Step, StepArrows } from "../../kit/kit";
 import { num } from "../../kit/numbers";
 import { useArrowKeys } from "../../kit/useArrowKeys";
 import { useJson, useShownUnit } from "../../kit/useJson";
@@ -31,6 +33,19 @@ function runTitle(name: string): string {
   if (name === "all_shots") return "Every shot";
   const down = /^shots_(.+)_m_down$/.exec(name);
   return down ? `The shots ${down[1]} m down` : name;
+}
+
+/** Why the mesh goes deeper than the model and what its edges do; for a run of a ground the same
+ * all along that makes several shots (folded), that it is drawn at the first. */
+function meshNote(mesh: RunMesh): string {
+  const edges = {
+    "c-pml": "and adds absorbing layers (shaded)",
+    stacey: "and its marked edges absorb them",
+    none: "and its edges are free: waves reflect",
+  }[mesh.absorbing_boundary];
+  const shots = mesh.shot_positions_m.length;
+  const shared = mesh.folded && shots > 1 ? ` The ground is the same all along: one run makes these ${shots} shots, drawn at the first (ringed).` : "";
+  return `The dashed frame is your model. SPECFEM2D computes deeper, so the longest waves fit, ${edges}.${shared}`;
 }
 
 export function MeshesPanel({
@@ -66,7 +81,7 @@ export function MeshesPanel({
         <Stat label="Meshes" value={runs.length} />
         <SelectField
           label="Mesh"
-          title="The mesh shown: its SPECFEM2D run's, by the shots the run makes"
+          title="The SPECFEM2D run whose mesh is shown"
           value={shown}
           onChange={onRun}
           icon={<MeshIcon size={15} />}
@@ -95,8 +110,9 @@ function RunMeshPlot({ line, run }: { line: string; run: string }) {
   return (
     <PlotBox>
       <div className={mesh.loading ? "stale" : undefined}>
-        <PlotHead title={`${runTitle(drawnRun)} · its SPECFEM2D run's mesh, over the whole domain the run computes`} />
+        <PlotHead title={`${runTitle(drawnRun)} · its mesh`} />
         <MeshSection key={drawnRun} mesh={mesh.shown} label={`${runTitle(drawnRun)}: its run's mesh`} />
+        <Callout>{meshNote(mesh.shown)}</Callout>
       </div>
     </PlotBox>
   );
@@ -137,6 +153,13 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
     .join("");
   const element = cursorM ? drawn.find(cursorM) : null;
   const inMetres = `matrix(${view.xPxPerM} 0 0 ${view.zPxPerM} ${sx(0)} ${sz(0)})`;
+  const [groundStartM, groundEndM] = mesh.ground_span_m;
+  const groundFrame = {
+    x: sx(groundStartM),
+    y: sz(0),
+    width: (groundEndM - groundStartM) * view.xPxPerM,
+    height: mesh.ground_depth_m * view.zPxPerM,
+  };
   return (
     <div className="made-line-plot">
       <SectionPlot
@@ -144,7 +167,6 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
         spanM={mesh.span_m}
         depthM={mesh.depth_m}
         label={label}
-        positionLabel={mesh.folded ? "Distance from the shot (m)" : undefined}
         cursor={cursor}
         zoomBox={zoomBox}
         under={
@@ -164,18 +186,23 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
               <path d={drawn.lines.plain} className="plain" />
             </g>
             {absorbingEdges && <path d={absorbingEdges} className="absorbing-boundary" />}
+            {/* Your model's frame, as the Model tab draws the line's ground. */}
+            <g className="ground-frame">
+              <rect {...groundFrame} className="halo" />
+              <rect {...groundFrame} />
+            </g>
           </>
         }
         pieces={[]}
         surfaceM={mesh.surface_m}
         waterTableM={null}
-        receivers={mesh.station_positions_m.map(([xM, depthM]) => ({ xM, depthM }))}
-        shots={[{ xM: mesh.source_position_m[0], depthM: mesh.source_position_m[1] }]}
+        receivers={mesh.receiver_positions_m.map(([xM, depthM]) => ({ xM, depthM }))}
+        shots={mesh.shot_positions_m.map(([xM, depthM], i) => ({ xM, depthM, chosen: i === 0 }))}
         bar={{ low: drawn.lowMPerS, high: drawn.highMPerS, label: "Vs (m/s)", color: COLOR_MAPS.shear_velocity }}
         readout={
           cursorM ? (
             <>
-              <span>{placeText(cursorM, mesh.folded)}</span>
+              <span>{placeText(cursorM)}</span>
               {element !== null && (
                 <span>
                   Vs {num(velocitiesMPerS[element], 4)} m/s{drawn.inLayers.has(element) ? ", in the C-PML" : ""}

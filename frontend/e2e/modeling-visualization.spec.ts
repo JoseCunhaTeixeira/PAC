@@ -182,6 +182,46 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   expect(await placeAtMiddle()).toBeCloseTo(whole, 1);
 });
 
+test("a ground the same all along: one run makes every shot, its mesh laid at the first along the line, every shot on it, your model framed on its deeper domain", async ({
+  page,
+  request,
+}) => {
+  // The blank drawing as begun, its half-space alone: the same all along, so one run makes both
+  // shots (24 and 74 m). Named to come after the other lines, the page's first.
+  await makeLine(request, "uniform", () => {});
+  await page.goto("/modeling/visualization?line=uniform");
+  await view(page, "Meshes").click();
+  const run = page.getByRole("combobox", { name: "Mesh" });
+  await expect(run).toHaveValue("all_shots");
+  await expect(run.locator("option")).toHaveText(["Every shot"]);
+  const drawn = await (await request.get(`${API_URL}/modeling/lines/uniform/meshes/all_shots/drawn`)).json();
+  expect(drawn.folded).toBe(true);
+  // Laid along the line at the first shot, each shot where it stands, the first ringed (the source
+  // SPECFEM2D ran), the line's receivers as on the Model tab; said so.
+  expect(drawn.shot_positions_m.map(([xM]: number[]) => xM)).toEqual([24, 74]);
+  const card = page.locator(".made-line-card");
+  const mesh = card.getByRole("application", { name: "Every shot: its run's mesh" });
+  await expect(mesh.locator(".shot")).toHaveCount(2);
+  await expect(mesh.locator(".shot.chosen")).toHaveCount(1);
+  await expect(mesh.locator(".receiver")).toHaveCount(24);
+  // Your model's frame (the drawing's, 0 to 100 m and 25 m down) dashed on the domain the run
+  // computes, which holds every shot and goes deeper: why, said.
+  const [startM, endM] = drawn.span_m;
+  expect([startM < 24, endM > 74, drawn.depth_m > 25]).toEqual([true, true, true]);
+  expect([drawn.ground_span_m, drawn.ground_depth_m]).toEqual([[0, 100], 25]);
+  await expect(mesh.locator(".ground-frame")).toHaveCount(1);
+  // One short info box under it.
+  await expect(card.locator(".callout.info")).toHaveText(
+    "The dashed frame is your model. SPECFEM2D computes deeper, so the longest waves fit, and adds absorbing layers (shaded). The ground is the same all along: one run makes these 2 shots, drawn at the first (ringed).",
+  );
+  // Read along the line, as the Model tab's.
+  const middle = await at(mesh, (49 - startM) / (endM - startM), 10 / drawn.depth_m);
+  await page.mouse.move(middle.x, middle.y);
+  await expect(card.locator(".readout")).toContainText(/^Position 4\d/);
+  await expect(mesh.getByText("Position (m)", { exact: true })).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("mesh-shared.png"), fullPage: true });
+});
+
 test("a line made, its model, meshes, records and waves played; a line made before its waves, a shot rerun, a rerun stopped", async ({
   page,
   request,
@@ -365,8 +405,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   frames = [];
   await page.reload();
   await expect(shot.locator("option")).toHaveText(["1.mseed · no waves", "2.mseed · no waves"]);
-  await expect(page.locator(".made-line-card")).toContainText("This line was made before PAC kept its waves: rerun 1.mseed");
-  await expect(page.locator(".run-bar")).toContainText("1.mseed's SPECFEM2D run made again, alone, for its waves");
+  await expect(page.locator(".made-line-card")).toContainText("No waves kept for 1.mseed: rerun it to see them.");
+  await expect(page.locator(".run-bar")).toContainText("1.mseed run again for its waves; the records stay as they are");
   await page.screenshot({ path: test.info().outputPath("made-before-waves.png") });
   await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
   await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"], { timeout: 30_000 });
@@ -407,16 +447,16 @@ test("a line made, its model, meshes, records and waves played; a line made befo
     return route.fulfill({ json: job() });
   });
   await shot.selectOption("2.mseed");
-  await expect(page.locator(".made-line-card")).toContainText("This line was made before PAC kept its waves: rerun 2.mseed");
+  await expect(page.locator(".made-line-card")).toContainText("No waves kept for 2.mseed: rerun it to see them.");
   await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
   await expect(page.getByLabel("Progress, not measured")).toBeVisible();
   await expect(page.locator(".run-bar")).toContainText("Rerunning 2.mseed: SPECFEM2D's run reports no progress");
   // The shot's card says so, from the job's target.
-  await expect(page.locator(".made-line-card")).toContainText("Rerunning 2.mseed: its waves play here once");
+  await expect(page.locator(".made-line-card")).toContainText("Rerunning 2.mseed: its waves show here when it ends.");
   await page.screenshot({ path: test.info().outputPath("rerunning.png"), animations: "disabled" });
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.locator(".run-bar")).toContainText("Stopped: nothing kept", { timeout: 10_000 });
-  await expect(page.locator(".made-line-card")).toContainText("This line was made before PAC kept its waves: rerun 2.mseed");
+  await expect(page.locator(".made-line-card")).toContainText("No waves kept for 2.mseed: rerun it to see them.");
   await expect(page.getByRole("button", { name: "Rerun this shot again", exact: true })).toBeEnabled();
   await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"]);
 });

@@ -38,8 +38,8 @@ import type {
 } from "../../schema";
 
 const COMPONENTS: { value: Component; label: string; title: string }[] = [
-  { value: "vertical", label: "Vertical", title: "The ground's vertical motion, downward positive" },
-  { value: "horizontal", label: "Horizontal", title: "The ground's motion along the line, toward its increasing positions positive" },
+  { value: "vertical", label: "Vertical", title: "Vertical motion, positive down" },
+  { value: "horizontal", label: "Horizontal", title: "Motion along the line, positive to the right" },
 ];
 // The colour bar's name of each, its positive way.
 const BAR_LABELS: Record<Component, string> = { vertical: "Vertical motion (down +)", horizontal: "Horizontal motion (right +)" };
@@ -78,9 +78,9 @@ export function WavesPanel({
       <Card
         title="Its waves"
         icon={<WavesIcon size={17} />}
-        hint="A shot's waves over the section, kept when the line was made"
+        hint="A shot's waves, kept when the line was made"
         aside={
-          <SelectField label="Shot" title="The shot whose waves are shown, by its record" value={picked} onChange={onShot} icon={<PulseIcon size={15} />}>
+          <SelectField label="Shot" title="The shot whose waves are shown" value={picked} onChange={onShot} icon={<PulseIcon size={15} />}>
             {records.map((record) => (
               <option key={record} value={record}>
                 {!withWaves.shown || held.includes(record) ? record : `${record} · no waves`}
@@ -97,11 +97,9 @@ export function WavesPanel({
         ) : held.includes(picked) ? (
           <Player key={`${picked} ${reruns}`} line={line} shot={picked} index={index} model={model.data} />
         ) : running && rerunning === `${line}/${picked}` ? (
-          <Empty title={`Rerunning ${picked}: its waves play here once SPECFEM2D's run ends.`} />
+          <Empty title={`Rerunning ${picked}: its waves show here when it ends.`} />
         ) : (
-          <Empty
-            title={`This line was made before PAC kept its waves: rerun ${picked} to see them. One SPECFEM2D run, the line's records kept as they are.`}
-          />
+          <Empty title={`No waves kept for ${picked}: rerun it to see them.`} />
         )}
       </Card>
       {withWaves.shown && !held.includes(picked) && (
@@ -113,7 +111,7 @@ export function WavesPanel({
           missing={machine.data && machine.data.specfem2d === null ? ["SPECFEM2D"] : []}
           summary={
             <span>
-              <b>{picked}</b>'s SPECFEM2D run made again, alone, for its waves: the line's records stay as they are
+              <b>{picked}</b> run again for its waves; the records stay as they are
             </span>
           }
           uncounted={(job: Job) => {

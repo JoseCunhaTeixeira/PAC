@@ -163,15 +163,17 @@ class MeshLines(Model):
 
 
 class RunMesh(Model):
-    """A made line's SPECFEM2D run's mesh as Visualization draws it: its `lines` (MeshLines: its
-    nodes along the line, or from its shot for a `folded` run, in its own frame, and its edges),
-    each element's corners (`element_nodes`, m, 4: indices into lines.positions_m) and Vs at its
-    center GLL point (`shear_velocities_m_per_s`), the elements of its absorbing layers
-    (`absorbing_elements`: C-PML's, none else) or the edges Stacey's condition absorbs on
-    (`absorbing_boundary_edges`, e, 2: nodes; none else), its `absorbing_boundary`, its top
-    (`surface_m`: its surface points, x and depth, m, along the line), its source's and stations'
-    places (`source_position_m`, `station_positions_m`: x and depth, m) and the frame its nodes
-    span (`span_m` along, `depth_m` down from 0)."""
+    """A made line's SPECFEM2D run's mesh as Visualization draws it, along the line: laid at its
+    shot, a `folded` run's (in its own frame, the same at each shot it makes) at the first it
+    makes. Its `lines` (MeshLines: its nodes and its edges), each element's corners
+    (`element_nodes`, 4: indices into lines.positions_m) and Vs at its center GLL point
+    (`shear_velocities_m_per_s`), the elements of its absorbing layers (`absorbing_elements`:
+    C-PML's, none else) or the edges Stacey's condition absorbs on (`absorbing_boundary_edges`, e,
+    2: nodes; none else), its `absorbing_boundary`, its top (`surface_m`: its surface points),
+    where the shots it makes stand (`shot_positions_m`, its source the first) and the line's
+    receivers (`receiver_positions_m`), each x and depth (m), the frame its nodes span (`span_m`
+    along, `depth_m` down from 0) and the frame the Model tab draws the line's ground in
+    (`ground_span_m`, `ground_depth_m`)."""
 
     lines: MeshLines
     element_nodes: Annotated[Array, array_schema(2)]
@@ -180,11 +182,13 @@ class RunMesh(Model):
     absorbing_boundary_edges: Annotated[Array, array_schema(2)]
     absorbing_boundary: AbsorbingBoundary
     surface_m: Points
-    source_position_m: tuple[float, float]
-    station_positions_m: Points
+    shot_positions_m: Points
+    receiver_positions_m: Points
     folded: bool
     span_m: tuple[float, float]
     depth_m: float
+    ground_span_m: tuple[float, float]
+    ground_depth_m: float
 
 
 class DrawingsAndStarts(Model):

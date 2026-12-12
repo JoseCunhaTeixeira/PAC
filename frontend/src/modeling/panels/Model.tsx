@@ -27,7 +27,7 @@ export function ModelFields({
   const refusedOf = (place: string) => within(refusals, ["drawing", place]);
   const invalid = (place: string) => (refusedOf(place).length ? "invalid" : undefined);
   const listed = MODEL_FIELDS.flatMap((place) => refusedOf(place).map((refusal) => `${WORDS[place]}: ${refusal.reason}`));
-  const cellsTip = "They paint the picture alone; the mesh and the truth follow the curves themselves";
+  const cellsTip = "For the picture only: the mesh follows the curves";
   return (
     <section className="model-row" aria-label="The model">
       <h3>Model</h3>

@@ -135,10 +135,10 @@ test("a field reached by the keyboard says what it means and its bounds, as a ho
   await page.getByLabel("Name", { exact: true }).click();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("combobox", { name: "Begin from" })).toBeFocused();
-  await expect(page.getByText("What the new drawing begins with")).toBeVisible();
+  await expect(page.getByText("Blank, or one of data/modeling's files")).toBeVisible();
   // Left, it says nothing.
   await page.keyboard.press("Tab");
-  await expect(page.getByText("What the new drawing begins with")).toHaveCount(0);
+  await expect(page.getByText("Blank, or one of data/modeling's files")).toHaveCount(0);
 });
 
 // The two records of a made line as PAC's gather route gives them: a pulse crossing 25 receivers a
@@ -514,7 +514,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }
   // An elastic line (the ground's Q emptied): no Qκ, said why; given again, Qκ and the solids.
-  await expect(page.getByText(/^Elastic: no Q in the runs/)).toBeVisible();
+  await expect(page.getByText("Elastic: give the ground a Q to attenuate.")).toBeVisible();
   await expect(page.getByLabel("Qκ")).toHaveCount(0);
   await tab(page, "Ground");
   await quality.fill("20");
@@ -523,18 +523,18 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(page.getByLabel("Qκ")).toBeVisible();
   await expect(page.getByLabel("Standard linear solids")).toHaveValue("3");
   await expect(page.getByLabel("Stretch")).toBeVisible();
-  // A CPU build: no run to warn of, the GPU's limit said on the two choices' hover.
+  // A CPU build: no run to warn of; each choice's hover says what it is, in a few words.
   await expect(page.getByRole("button", { name: "Warning" })).toHaveCount(0);
   // The panel keeps the Line panel's scroll: the label is scrolled to before the hover, whose own
   // scrolling would hide the tip.
   const meshed = page.getByText("Each shot meshed", { exact: true });
   await meshed.scrollIntoViewIfNeeded();
   await meshed.hover();
-  await expect(page.getByRole("tooltip")).toContainText("A GPU runs only plane strain, without C-PML.");
+  await expect(page.getByRole("tooltip")).toHaveText("A section, or the ground spun round the shot");
   const by = page.locator(".field-label").filter({ hasText: /^Absorbed by$/ });
   await by.scrollIntoViewIfNeeded();
   await by.hover();
-  await expect(page.getByRole("tooltip")).toContainText("A GPU runs only Stacey's edges or free ones.");
+  await expect(page.getByRole("tooltip")).toHaveText("What absorbs the waves at the edges");
   await page.screenshot({ path: test.info().outputPath("specfem2d-settings.png") });
   // Stacey's condition: C-PML's fields gone.
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
@@ -545,9 +545,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await page.getByRole("button", { name: "Free", exact: true }).click();
   const edges = page.locator(".field").filter({ hasText: "Absorbed by" });
   await edges.getByRole("button", { name: "Warning" }).click();
-  await expect(edges.getByRole("note")).toHaveText(
-    "The waves reflect off the domain's sides and bottom and come back into the records.",
-  );
+  await expect(edges.getByRole("note")).toHaveText("Waves reflect off the edges back into the records.");
   await page.keyboard.press("Escape");
   await expect(page.getByLabel("Stretch")).toHaveCount(0);
   await tab(page, "Line");
@@ -584,16 +582,14 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   await beginDrawing(page, "gpu");
   await tab(page, "SPECFEM2D");
   const sign = page.getByRole("button", { name: "Warning" });
-  const said = page.getByRole("note").filter({ hasText: "These runs go on the CPU" });
+  const said = page.getByRole("note").filter({ hasText: "These runs use the CPU" });
 
   // C-PML in plane strain: a sign at the boundaries' choice only, its text on a click, until
   // Escape or a click elsewhere.
   await expect(sign).toHaveCount(1);
   await expect(said).toHaveCount(0);
   await sign.click();
-  await expect(said).toHaveText(
-    "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs without C-PML (Stacey's edges or free ones).",
-  );
+  await expect(said).toHaveText("These runs use the CPU: the GPU runs only plane strain without C-PML.");
   await page.screenshot({ path: test.info().outputPath("gpu.png") });
   await page.keyboard.press("Escape");
   await expect(said).toHaveCount(0);
@@ -609,7 +605,7 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   await page.getByRole("button", { name: "Free", exact: true }).click();
   await expect(sign).toHaveCount(1);
   await sign.click();
-  await expect(page.getByRole("note")).toContainText("The waves reflect off the domain's sides and bottom");
+  await expect(page.getByRole("note")).toContainText("Waves reflect off the edges");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   // Axisymmetric (Stacey's turned C-PML: it takes no Stacey): a sign at each choice.
@@ -882,7 +878,7 @@ test("the water table: the soils' only, dashed blue under the surface, its refus
 
   // An elastic ground is dry: no tool, no part.
   await expect(waterTool).toBeDisabled();
-  await expect(waterTool).toHaveAttribute("data-tip", /The soils' only/);
+  await expect(waterTool).toHaveAttribute("data-tip", /For soils only/);
   await expect(waterPart).toHaveCount(0);
   // A soil chosen: it needs one; the tool and the part offer themselves.
   await made.selectOption("soil");

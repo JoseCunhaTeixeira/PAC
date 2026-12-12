@@ -73,8 +73,7 @@ describe("the first view", () => {
 });
 
 describe("the place under the pointer, said", () => {
-  it("is a position along the line, or a folded run's distance from its shot", () => {
+  it("is a position along the line and an elevation", () => {
     expect(placeText([12.5, 3.25])).toBe("Position 12.5 m; elevation -3.25 m");
-    expect(placeText([12.5, 3.25], true)).toBe("Distance 12.5 m from the shot; elevation -3.25 m");
   });
 });

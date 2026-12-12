@@ -1039,6 +1039,27 @@
   fill-opacity: 0.45;
 }
 
+/* Your model's frame on a run's mesh, dashed in ink on a halo as the Computing page outlines a
+   domain. */
+
+.modeling .section .ground-frame {
+  pointer-events: none;
+}
+
+.modeling .section .ground-frame rect {
+  fill: none;
+  stroke: var(--section-ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 9 4;
+}
+
+.modeling .section .ground-frame .halo {
+  stroke: var(--surface);
+  stroke-opacity: 0.8;
+  stroke-width: 4;
+  stroke-dasharray: none;
+}
+
 /* A shot's waves: the section and its controls, the record beside them (under them on narrow
    screens). */
 

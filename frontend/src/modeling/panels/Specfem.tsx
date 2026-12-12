@@ -1,7 +1,7 @@
 // SPECFEM2D's settings, a group each: the mesh, the domain's edges, the attenuation, the source's
 // mechanism, and any other Par_file entry (a refused one said by its name). A CUDA build's GPU
-// runs only plane-strain runs without C-PML: the two choices that say so on hover carry a warning
-// where the settings send the runs to the CPU. Free edges carry one of their own (the waves come
+// runs only plane-strain runs without C-PML: the two choices carry a warning where the settings
+// send the runs to the CPU. Free edges carry one of their own (the waves come
 // back), and the meshing one where the line checked runs long, its time told meshed either way.
 
 import { useState } from "react";
@@ -18,7 +18,7 @@ import type {
 } from "../../schema";
 
 // What free edges are warned with.
-const FREE_EDGES = "The waves reflect off the domain's sides and bottom and come back into the records.";
+const FREE_EDGES = "Waves reflect off the edges back into the records.";
 
 export function SpecfemSettings({
   settings,
@@ -47,9 +47,7 @@ export function SpecfemSettings({
       <Group title="The mesh">
         <SegmentedField<Specfem2D["geometry"]>
           label="Each shot meshed"
-          title={
-            "The shot's section run whole (a line source), or the ground spun round the shot (a point source, for a ground the same all along)\nA GPU runs only plane strain, without C-PML."
-          }
+          title="A section, or the ground spun round the shot"
           warning={warnings.geometry}
           value={settings.geometry}
           options={[
@@ -60,9 +58,7 @@ export function SpecfemSettings({
         />
         <SegmentedField<Specfem2D["meshing"]>
           label="Its elements"
-          title={
-            "Free-form follows any boundary: a drawn body, a circle\nIn rows (plane strain only: straight columns, rows along the boundaries), each boundary must run across the ground, one under the other; most often several times cheaper to run\nChecking the meshes tells the line's time either way."
-          }
+          title="Free-form fits any shape; rows run faster"
           warning={costWarning}
           value={settings.meshing}
           options={[
@@ -72,13 +68,13 @@ export function SpecfemSettings({
           onChange={(meshing) => set({ meshing })}
         />
         {axisymmetric && (
-          <p className="note">An axisymmetric run is meshed free-form: in rows, its C-PML grows beside the axis.</p>
+          <p className="note">An axisymmetric run is meshed free-form.</p>
         )}
         <NumberField
           label="Points a wavelength"
           gt={0}
           takenOnLeave
-          title="GLL points for each S wavelength at the wavelet's top frequency: the elements' size"
+          title="Mesh points per shortest S wavelength"
           value={settings.points_per_wavelength}
           error={refused("points_per_wavelength")}
           onChange={(points) => set({ points_per_wavelength: points })}
@@ -90,7 +86,7 @@ export function SpecfemSettings({
           gt={0}
           step={0.0001}
           takenOnLeave
-          title="The mesh's stable one, or this, cut to a whole fraction of the record's sample interval"
+          title="SPECFEM2D's time step"
           value={settings.time_step_s ?? Number.NaN}
           error={refused("time_step_s")}
           onChange={(timeStepS) => set({ time_step_s: bound(timeStepS) })}
@@ -100,9 +96,7 @@ export function SpecfemSettings({
       <Group title="The domain's edges" note="Its sides and its bottom; its top is the free surface.">
         <SegmentedField<Specfem2D["absorbing_boundary"]>
           label="Absorbed by"
-          title={
-            "C-PML layers, Stacey's condition (plane strain only), or nothing: free edges, off which the waves reflect\nA GPU runs only Stacey's edges or free ones."
-          }
+          title="What absorbs the waves at the edges"
           warning={settings.absorbing_boundary === "none" ? FREE_EDGES : warnings.absorbing_boundary}
           value={settings.absorbing_boundary}
           options={[
@@ -119,7 +113,7 @@ export function SpecfemSettings({
           whole
           min={1}
           takenOnLeave
-          title={pml ? "The absorbing layers, in the coarsest elements" : "A margin of plain elements, the coarsest"}
+          title={pml ? "The absorbing layers' thickness" : "A margin of plain elements"}
           value={settings.pml_element_count}
           error={refused("pml_element_count")}
           onChange={(elements) => set({ pml_element_count: elements })}
@@ -130,7 +124,7 @@ export function SpecfemSettings({
               label="Stretch"
               min={1}
               takenOnLeave
-              title="The layers' stretch at their outer edge (K_MAX_PML); 1 for none"
+              title="The layers' outer stretch (K_MAX_PML)"
               value={settings.max_pml_stretching}
               error={refused("max_pml_stretching")}
               onChange={(stretching) => set({ max_pml_stretching: stretching })}
@@ -140,7 +134,7 @@ export function SpecfemSettings({
               optional="auto"
               gt={0}
               takenOnLeave
-              title="SPECFEM2D's damping of the layers divided by this; auto: the ground's fastest P over its slowest S, 2 at least"
+              title="Divides the layers' damping"
               value={settings.pml_damping ?? Number.NaN}
               error={refused("pml_damping")}
               onChange={(damping) => set({ pml_damping: bound(damping) })}
@@ -157,7 +151,7 @@ export function SpecfemSettings({
               optional="the line's Q"
               gt={0}
               takenOnLeave
-              title="The bulk's quality factor; Qμ is the line's Q, the ground's"
+              title="The bulk's quality factor (Qμ: the ground's Q)"
               value={settings.bulk_quality_factor ?? Number.NaN}
               error={refused("bulk_quality_factor")}
               onChange={(qualityFactor) => set({ bulk_quality_factor: bound(qualityFactor) })}
@@ -168,22 +162,20 @@ export function SpecfemSettings({
               min={1}
               max={5}
               takenOnLeave
-              title="N_SLS"
+              title="N_SLS in the Par_file"
               value={settings.standard_linear_solid_count}
               error={refused("standard_linear_solid_count")}
               onChange={(count) => set({ standard_linear_solid_count: count })}
             />
           </>
         ) : (
-          <p className="note">
-            Elastic: no Q in the runs, nor in the line's truth. Give the ground's Q to attenuate them.
-          </p>
+          <p className="note">Elastic: give the ground a Q to attenuate.</p>
         )}
       </Group>
 
       <Group title="Source mechanism">
         <SegmentedField<Specfem2D["source_type"]>
-                title="What the shot is: a vertical or horizontal force at the surface, or an explosion (a pressure source)"
+          title="A force, or an explosion (pressure)"
           label="At the shot"
           value={settings.source_type}
           options={[
@@ -194,10 +186,7 @@ export function SpecfemSettings({
           onChange={(source_type) => set({ source_type })}
         />
         {axisymmetric && (
-          <p className="note">
-            An axisymmetric run takes a vertical force: a horizontal one is not the same all round the axis, and
-            SPECFEM2D runs no explosion there.
-          </p>
+          <p className="note">An axisymmetric run takes a vertical force only.</p>
         )}
       </Group>
 
@@ -240,8 +229,8 @@ function ParEntries({
         <ol className="par-file">
           {entries.map(([name, value], i) => (
             <li key={i}>
-              <TextField title="A parameter of SPECFEM2D's Par_file, by its name there" label="Name" value={name} onChange={(next) => edited(i, [next, value])} />
-              <TextField title="The parameter's value, as the Par_file writes it" label="Value" value={parText(value)} onChange={(next) => edited(i, [name, parValue(next)])} />
+              <TextField title="The Par_file parameter's name" label="Name" value={name} onChange={(next) => edited(i, [next, value])} />
+              <TextField title="Its value, as in the Par_file" label="Value" value={parText(value)} onChange={(next) => edited(i, [name, parValue(next)])} />
               <button
                 type="button"
                 className="ghost icon"

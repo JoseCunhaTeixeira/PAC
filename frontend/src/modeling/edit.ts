@@ -428,7 +428,7 @@ export function withGeometry(settings: Specfem2D, geometry: Specfem2D["geometry"
 /** What a run sent to the CPU is warned with: a CUDA build of SPECFEM2D (v8.1.0) runs on its GPU
  * only plane-strain runs without C-PML. */
 export const ON_THE_CPU =
-  "These runs go on the CPU: SPECFEM2D's GPU runs only plane-strain runs without C-PML (Stacey's edges or free ones).";
+  "These runs use the CPU: the GPU runs only plane strain without C-PML.";
 
 /** The caution `settings` call for on `machine`, at each choice that sends the runs to the CPU
  * (an axisymmetric geometry, C-PML's edges), where its SPECFEM2D is a CUDA build; none

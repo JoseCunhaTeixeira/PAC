@@ -82,27 +82,27 @@ import { plural } from "../kit/numbers";
 // where its name does not say it, its key and its icon.
 const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: ReactNode }[][] = [
   [
-    { tool: "pan", label: "Hand", tip: "Drag to move the view; the wheel zooms", key: "h", icon: <HandIcon /> },
-    { tool: "zoom", label: "Zoom", tip: "Drag a box to zoom in; the wheel zooms too", key: "z", icon: <ZoomIcon /> },
+    { tool: "pan", label: "Hand", tip: "Drag to move; the wheel zooms", key: "h", icon: <HandIcon /> },
+    { tool: "zoom", label: "Zoom", tip: "Drag a box to zoom in", key: "z", icon: <ZoomIcon /> },
   ],
   [
-    { tool: "select", label: "Select and move", tip: "Click a part to select it, drag it to move it; click a shot to choose it", key: "v", icon: <SelectIcon /> },
-    { tool: "point", label: "Add points", tip: "To the selected interface, outline or curve; right-click a point to remove it", key: "p", icon: <AddPointIcon /> },
+    { tool: "select", label: "Select and move", tip: "Click to select, drag to move", key: "v", icon: <SelectIcon /> },
+    { tool: "point", label: "Add points", tip: "Add to the selected curve; right-click removes", key: "p", icon: <AddPointIcon /> },
   ],
   [
-    { tool: "interface", label: "Interface", tip: "Draw it by its points, left to right: it splits the layer it crosses", key: "i", icon: <InterfaceIcon /> },
-    { tool: "outline", label: "Outline", tip: "Draw a shape by its points: Enter or its first point closes it", key: "o", icon: <OutlineIcon /> },
+    { tool: "interface", label: "Interface", tip: "Its points left to right; it splits a layer", key: "i", icon: <InterfaceIcon /> },
+    { tool: "outline", label: "Outline", tip: "Its points; Enter closes it", key: "o", icon: <OutlineIcon /> },
     { tool: "circle", label: "Circle", key: "c", icon: <CircleIcon /> },
     { tool: "ellipse", label: "Ellipse", key: "e", icon: <EllipseIcon /> },
     { tool: "rectangle", label: "Rectangle", key: "r", icon: <RectangleIcon /> },
   ],
   [
-    { tool: "surface", label: "Surface", tip: "The ground's top, by its points left to right: it replaces the one drawn", key: "u", icon: <SurfaceIcon /> },
-    { tool: "water_table", label: "Water table", tip: "By its points left to right: it replaces the one drawn", key: "w", icon: <WaterTableIcon /> },
+    { tool: "surface", label: "Surface", tip: "The ground's top, points left to right", key: "u", icon: <SurfaceIcon /> },
+    { tool: "water_table", label: "Water table", tip: "Its points left to right", key: "w", icon: <WaterTableIcon /> },
   ],
   [
-    { tool: "receivers", label: "Receivers", tip: "Click on the line to place one, drag one to move it (down: underground), right-click to remove it", key: "g", icon: <ReceiversIcon /> },
-    { tool: "shots", label: "Shots", tip: "Click on the line to place one, drag one to move it (down: underground), right-click to remove it", key: "s", icon: <ShotsIcon /> },
+    { tool: "receivers", label: "Receivers", tip: "Click to place, drag to move, right-click to remove", key: "g", icon: <ReceiversIcon /> },
+    { tool: "shots", label: "Shots", tip: "Click to place, drag to move, right-click to remove", key: "s", icon: <ShotsIcon /> },
   ],
 ];
 
@@ -243,7 +243,7 @@ export default function ComputingPage() {
         <>
           <SelectField
             label="Drawing"
-            title="The drawing shown and edited, kept in data/modeling"
+            title="The drawing being edited"
             value={name}
             onChange={choose}
             icon={<FolderIcon size={15} />}
@@ -272,7 +272,7 @@ export default function ComputingPage() {
               type="button"
               className="icon danger toolbar-icon"
               aria-label={`Erase ${name}`}
-              data-tip={`Erase ${name}\nIts line's records and its shots' waves go with it; its runs stay in Processing`}
+              data-tip={`Erase ${name}`}
               disabled={running}
               onClick={() => {
                 setLeaving(null);
@@ -378,7 +378,7 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
     >
       <form onSubmit={create}>
         <label className="field">
-          <span className="field-label" data-tip="A folder's name: no slash, not starting with a dot" data-tip-place="above">
+          <span className="field-label" data-tip="Its folder's name: no slash, no leading dot" data-tip-place="above">
             Name
           </span>
           <span className="field-control">
@@ -393,10 +393,10 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
         </label>
         <SelectField
           label="Begin from"
-              title="What the new drawing begins with: nothing, or one of data/modeling's files"
+              title="Blank, or one of data/modeling's files"
           value={start}
           onChange={setStart}
-          hint="A line's file brings its drawing or layers, and its line; a grid or a section goes under the drawing."
+          hint="A line's file: its drawing and line. A grid or section: the background."
         >
           <option value="">A blank ground</option>
           {listed?.starts.map((file) => (
@@ -471,7 +471,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const background = drawing.drawing.background != null;
   const offered = (id: Tool) => (id !== "water_table" || soilDrawn) && (id !== "interface" || !background);
   const notOffered = (id: Tool) =>
-    id === "water_table" ? "The soils' only: make a layer or a shape a soil first" : "Not over a background: its ground stands in for the layers";
+    id === "water_table" ? "For soils only: make a layer or shape a soil" : "Not over a background: it replaces the layers";
   if (!offered(tool)) setTool("select");
   // The line's shots as sigpipe places them (the preview's; none known until it answers), and
   // whether the line has the two receivers and the shot its shots' domains wait for.
@@ -701,7 +701,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             type="button"
             aria-pressed={meshShown}
             aria-label="Show the mesh"
-            data-tip="Show the mesh (M)\nThe chosen shot's, as SPECFEM2D runs it: made a moment after each edit"
+            data-tip="Show the chosen shot's mesh (M)"
             data-tip-place="right"
             onClick={() => setMeshShown(!meshShown)}
           >
@@ -724,7 +724,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                   className="icon ghost"
                   aria-pressed={smooth}
                   aria-label="Draw smooth"
-                  data-tip="Draw interfaces, outlines, the surface and the water table smooth"
+                  data-tip="Draw curves smooth or straight"
                   onClick={() => setSmooth(!smooth)}
                 >
                   {smooth ? <SmoothIcon size={16} /> : <StraightIcon size={16} />}
