@@ -309,6 +309,11 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await lasso(page);
   await pickButton(page).click();
   await expect(pickedCurves(page).getByText("rayleigh_0")).toBeVisible();
+  // Named in the image's foot, as every plot's legend: its mark its line on the image's dark, seen
+  // whatever its colour (the first curve's white).
+  const imageLegend = page.locator(".pick-grid figure.plot .plot-legend");
+  await expect(imageLegend).toHaveText("rayleigh_0");
+  await expect(imageLegend.locator("i.on-image")).toHaveCount(1);
 
   // A lasso drawn, then the next window asked, its image slow to come: the card stays the first
   // window's, titled so, until the next one's image is in; the lasso drawn on the first goes.

@@ -237,17 +237,6 @@ export function DispersionImageCanvas({
     // colours the heatmap gives it (its square's).
     drawColourBar(ctx, PLOTS[0], (t) => COLOR_MAPS.dispersion_energy(t ** 2), "Amplitude (normalized per frequency)", ["0", "1"], palette);
 
-    // legend
-    ctx.font = FONT;
-    ctx.textBaseline = "middle";
-    picks.curves.forEach((curve, i) => {
-      const entryY = MARGIN_TOP_PX + 14 + i * 17;
-      ctx.fillStyle = CURVE_COLORS[i % CURVE_COLORS.length];
-      ctx.fillRect(MARGIN_LEFT_PX + PLOT_W - 80, entryY - 4, 10, 8);
-      ctx.fillStyle = palette.title;
-      ctx.fillText(modeName(curve.wave_type, curve.mode), MARGIN_LEFT_PX + PLOT_W - 64, entryY);
-    });
-
     drawAxes(ctx, PLOTS[0], { view: [viewMinFrequencyHz, viewMaxFrequencyHz], at: xOf }, { view: [viewMinVelocityMPerS, viewMaxVelocityMPerS], at: yOf }, palette);
     drawAxisTitles(ctx, PLOTS[0], TOTAL_H, { x: AXES.frequency, y: velocityAxis }, palette.title);
   }
@@ -360,8 +349,17 @@ export function DispersionImageCanvas({
     return values(frequencyHzAt(x), velocityMPerSAt(y));
   })();
 
+  // The picked curves named in the foot, as every plot's legend: each mark its line on the image's
+  // dark, as it shows over a ridge.
+  const legend = picks.curves.map((curve, i) => (
+    <span key={i}>
+      <i className="on-image" style={{ color: CURVE_COLORS[i % CURVE_COLORS.length] }} />
+      {modeName(curve.wave_type, curve.mode)}
+    </span>
+  ));
+
   return (
-    <Plot readout={readout}>
+    <Plot readout={readout} legend={legend}>
       <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
         <canvas
           ref={canvasRef}

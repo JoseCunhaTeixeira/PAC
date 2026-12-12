@@ -2469,7 +2469,8 @@ button.run-issue.wrong:hover {
 }
 
 /* A legend's entry: its mark, then its name. The mark a line in the entry's colour (dashed, a
-   dot, or an area's swatch in its own background), or a glyph (a shot's star). */
+   dot, an area's swatch in its own background, or a line drawn over an image across a chip of the
+   image's dark), or a glyph (a shot's star). */
 :is(.plot-legend, .legend-group) > span {
   display: inline-flex;
   align-items: center;
@@ -2506,6 +2507,18 @@ button.run-issue.wrong:hover {
   width: auto;
   height: auto;
   border: none;
+}
+
+/* A curve drawn over an image (the dispersion image's picks): its line across the image's dark, as
+   it shows on a ridge, seen whatever its colour (white too). */
+:is(.plot-legend, .legend-group) > span > i.on-image {
+  width: 20px;
+  height: 10px;
+  border: none;
+  border-radius: 3px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 14px 2px no-repeat,
+    #1b1d22;
 }
 
 /* The hover of the line's profiles beside the pointer: what it is on, its values and notes. */

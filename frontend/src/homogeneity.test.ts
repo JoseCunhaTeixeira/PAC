@@ -138,6 +138,14 @@ describe("every plot", () => {
     for (const plot of PLOTS) expect(SOURCES[plot], plot).toMatch(/<Plot\b/);
   });
 
+  // The user's: every legend under its plot, on the left; the dispersion image's picked curves no
+  // longer named over the image.
+  it("writes its legend in its foot, the dispersion image's curves too: none drawn over a plot", () => {
+    const image = SOURCES["/src/plots/DispersionImageCanvas.tsx"];
+    expect(image).toMatch(/<Plot\b[^>]*\blegend=/);
+    expect(image).not.toMatch(/\bfillRect\(/);
+  });
+
   // The user's: a profile's records under the same line from above as a run's, in both apps.
   it("draws the line from above one way, ProfilePlot's: over a run, over a profile's records", () => {
     expect(holding(SOURCES, /\bdrawLaneLabels\(/, ["/src/plots/lineDraw.ts", ...PROFILES])).toEqual([]);
