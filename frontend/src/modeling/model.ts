@@ -10,7 +10,7 @@ import type {
   SchemaDrawing as Drawing,
   SchemaMaterial as Material,
   SchemaReceivers as Receivers,
-  SchemaSectionCurve as SectionCurve,
+  SchemaInterface as Interface,
   SchemaShotDomain as ShotDomain,
   SchemaSoil as Soil,
   SchemaSoilChoice as SoilChoice,
@@ -40,12 +40,12 @@ export const MODEL_FIELDS = ["span_m", "depth_m"] as const;
 
 export type ShapeKind = Shape["kind"];
 
-/** The section's two curves of their own, by the name of their field in its drawing. */
-export type CurveName = "surface" | "water_table";
+/** The section's two interfaces of their own, by the name of their field in its drawing. */
+export type InterfaceName = "surface" | "water_table";
 
-/** A curve of the drawing whose points are edited: the surface, the water table, or an interface
- * (`index`: its place, the shallowest first). */
-export type CurveAt = { kind: CurveName } | { kind: "interface"; index: number };
+/** An interface of the drawing whose points are edited: the surface, the water table, or one between
+ * two layers (`index`: its place, the shallowest first). */
+export type InterfaceAt = { kind: InterfaceName } | { kind: "interface"; index: number };
 
 export type WaveletKind = Wavelet["kind"];
 
@@ -56,9 +56,9 @@ export function receiverPositionsM(receivers: Receivers | null): number[] {
   return receivers.positions_m ?? Array.from({ length: receivers.count ?? 0 }, (_, i) => i * (receivers.spacing_m ?? 0));
 }
 
-/** The depth (m) at `xM` of the curve through `pointsM` (x increasing; an interface, the surface):
- * straight between its points, flat past its ends. */
-export function curveDepthM(pointsM: number[][], xM: number): number {
+/** The depth (m) at `xM` of the interface through `pointsM` (x increasing; a layer's base, the
+ * surface): straight between its points, flat past its ends. */
+export function interfaceDepthM(pointsM: number[][], xM: number): number {
   if (xM <= pointsM[0][0]) return pointsM[0][1];
   for (let i = 1; i < pointsM.length; i++) {
     const [x0M, depth0M] = pointsM[i - 1];
@@ -70,7 +70,7 @@ export function curveDepthM(pointsM: number[][], xM: number): number {
 
 /** The surface's depth (m) at `xM`, as drawn (`surfaceM`; null: none, the section's top). */
 export const surfaceDepthM = (surfaceM: number[][] | null, xM: number) =>
-  surfaceM === null ? 0 : curveDepthM(surfaceM, xM);
+  surfaceM === null ? 0 : interfaceDepthM(surfaceM, xM);
 
 /** Where what stands `depthM` (m) below the surface at `xM` is, as the section draws it: its
  * depth below the section's top (m; its elevation minus that), the surface as drawn (`surfaceM`;
@@ -78,15 +78,15 @@ export const surfaceDepthM = (surfaceM: number[][] | null, xM: number) =>
 export const standingDepthM = (surfaceM: number[][] | null, xM: number, depthM: number) =>
   surfaceDepthM(surfaceM, xM) + depthM;
 
-/** A curve as drawn (`curveM`, x increasing: a layer's base, the surface; null: none, the
+/** An interface as drawn (`interfaceM`, x increasing: a layer's base, the surface; null: none, the
  * section's top) from `fromM` to `toM` (m along the line, either way): its depth at both and its
  * points between. */
-export function curveFromM(curveM: number[][] | null, fromM: number, toM: number): number[][] {
+export function interfaceFromM(interfaceM: number[][] | null, fromM: number, toM: number): number[][] {
   const [lowM, highM] = [Math.min(fromM, toM), Math.max(fromM, toM)];
   const pointsM = [
-    [lowM, surfaceDepthM(curveM, lowM)],
-    ...(curveM ?? []).filter(([xM]) => xM > lowM && xM < highM),
-    [highM, surfaceDepthM(curveM, highM)],
+    [lowM, surfaceDepthM(interfaceM, lowM)],
+    ...(interfaceM ?? []).filter(([xM]) => xM > lowM && xM < highM),
+    [highM, surfaceDepthM(interfaceM, highM)],
   ];
   return fromM <= toM ? pointsM : pointsM.reverse();
 }
@@ -120,7 +120,7 @@ export function drawnDomain(
   return {
     outlineM: [
       [domain.left_m, belowM],
-      ...curveFromM(surfaceM, domain.left_m, domain.right_m),
+      ...interfaceFromM(surfaceM, domain.left_m, domain.right_m),
       [domain.right_m, belowM],
     ],
     innerM: edges === "c-pml" ? sides(domain.absorbing_left_m, domain.absorbing_right_m) : null,
@@ -129,56 +129,56 @@ export function drawnDomain(
 }
 
 /** The layer holding `pointM` (x, depth; m), as sigpipe reads the drawing: under as many
- * interfaces (`interfaceCurvesM`, each as drawn, the shallowest first) as lie at or above it,
+ * interfaces (`drawnInterfacesM`, each as drawn, the shallowest first) as lie at or above it,
  * each lying no higher than the surface (`surfaceM`; null: none, the section's top) and the
  * one over it; -1 above the surface. */
-export function layerAt(interfaceCurvesM: number[][][], surfaceM: number[][] | null, pointM: Point): number {
+export function layerAt(drawnInterfacesM: number[][][], surfaceM: number[][] | null, pointM: Point): number {
   const [xM, depthM] = pointM;
   let aboveM = surfaceDepthM(surfaceM, xM);
   if (depthM < aboveM) return -1;
   let layer = 0;
-  for (const curveM of interfaceCurvesM) {
-    aboveM = Math.max(curveDepthM(curveM, xM), aboveM);
+  for (const interfaceM of drawnInterfacesM) {
+    aboveM = Math.max(interfaceDepthM(interfaceM, xM), aboveM);
     if (aboveM <= depthM) layer += 1;
   }
   return layer;
 }
 
-/** The deeper of the curves `aM` and `bM` (x increasing, flat past their ends) at each x of
- * `spanM` (m): a curve through both's points within it, its ends and where they cross. */
+/** The deeper of the interfaces `aM` and `bM` (x increasing, flat past their ends) at each x of
+ * `spanM` (m): an interface through both's points within it, its ends and where they cross. */
 function deeperM(aM: number[][], bM: number[][], [startM, endM]: [number, number]): number[][] {
   const inside = [...aM, ...bM].map(([xM]) => xM).filter((xM) => xM > startM && xM < endM);
   const xsM = [...new Set([startM, ...inside, endM])].sort((p, q) => p - q);
-  const apartM = (xM: number) => curveDepthM(aM, xM) - curveDepthM(bM, xM);
+  const apartM = (xM: number) => interfaceDepthM(aM, xM) - interfaceDepthM(bM, xM);
   return xsM.flatMap((xM, i) => {
-    const deeper = [xM, Math.max(curveDepthM(aM, xM), curveDepthM(bM, xM))];
+    const deeper = [xM, Math.max(interfaceDepthM(aM, xM), interfaceDepthM(bM, xM))];
     const [beforeM, nowM] = i > 0 ? [apartM(xsM[i - 1]), apartM(xM)] : [0, 0];
     if (beforeM * nowM >= 0) return [deeper];
     // Straight both between two of these x: crossed once, there.
     const crossM = xsM[i - 1] + ((xM - xsM[i - 1]) * beforeM) / (beforeM - nowM);
-    return [[crossM, curveDepthM(aM, crossM)], deeper];
+    return [[crossM, interfaceDepthM(aM, crossM)], deeper];
   });
 }
 
 /** Each layer's top along `spanM` (m), as sigpipe reads the drawing (see layerAt): the first's the
  * surface (`surfaceM`; null: none, the section's top), each next one's its interface
- * (`interfaceCurvesM`, as drawn, the shallowest first) where it lies no higher than the top over
+ * (`drawnInterfacesM`, as drawn, the shallowest first) where it lies no higher than the top over
  * it, that top elsewhere. A point lies in the last layer whose top is at or above it. */
-export function layerTopsM(interfaceCurvesM: number[][][], surfaceM: number[][] | null, spanM: [number, number]): number[][][] {
-  const tops = [curveFromM(surfaceM, spanM[0], spanM[1])];
-  for (const curveM of interfaceCurvesM) tops.push(deeperM(curveM, tops[tops.length - 1], spanM));
+export function layerTopsM(drawnInterfacesM: number[][][], surfaceM: number[][] | null, spanM: [number, number]): number[][][] {
+  const tops = [interfaceFromM(surfaceM, spanM[0], spanM[1])];
+  for (const interfaceM of drawnInterfacesM) tops.push(deeperM(interfaceM, tops[tops.length - 1], spanM));
   return tops;
 }
 
-/** The first shape (`shapeCurvesM`, each its outline as drawn, the top one first) holding
+/** The first shape (`drawnShapesM`, each its outline as drawn, the top one first) holding
  * `pointM` (x, depth; m), even-odd as sigpipe reads it; -1 where none does. */
-export function shapeAt(shapeCurvesM: number[][][], pointM: Point): number {
+export function shapeAt(drawnShapesM: number[][][], pointM: Point): number {
   const [xM, depthM] = pointM;
-  return shapeCurvesM.findIndex((curveM) => {
+  return drawnShapesM.findIndex((outlineM) => {
     let inside = false;
-    for (let i = 0, j = curveM.length - 1; i < curveM.length; j = i++) {
-      const [xiM, ziM] = curveM[i];
-      const [xjM, zjM] = curveM[j];
+    for (let i = 0, j = outlineM.length - 1; i < outlineM.length; j = i++) {
+      const [xiM, ziM] = outlineM[i];
+      const [xjM, zjM] = outlineM[j];
       if (ziM > depthM !== zjM > depthM && xM < xiM + ((depthM - ziM) * (xjM - xiM)) / (zjM - ziM)) inside = !inside;
     }
     return inside;
@@ -199,22 +199,22 @@ export function kindsAllowed(layers: Drawing["layers"], index: number): Record<M
   };
 }
 
-/** The water table as a section draws it: its curve (x, depth; m) and its pieces, in the soils or
- * under them. */
+/** The water table as a section draws it: its points as drawn (x, depth; m) and its pieces, in the
+ * soils or under them. */
 export interface DrawnWaterTable {
-  curveM: number[][];
+  interfaceM: number[][];
   pieces: WaterTablePiece[];
 }
 
-/** The water table whose curve is drawn `curveM` (null: none) in the server's `pieces`, or one
- * piece in the soils until it answers. */
-export function drawnWaterTable(curveM: number[][] | null, pieces: WaterTablePiece[]): DrawnWaterTable | null {
-  if (curveM === null) return null;
-  return { curveM, pieces: pieces.length > 0 ? pieces : [{ points_m: curveM, in_soils: true }] };
+/** The water table drawn through `interfaceM` (null: none) in the server's `pieces`, or one piece in
+ * the soils until it answers. */
+export function drawnWaterTable(interfaceM: number[][] | null, pieces: WaterTablePiece[]): DrawnWaterTable | null {
+  if (interfaceM === null) return null;
+  return { interfaceM, pieces: pieces.length > 0 ? pieces : [{ points_m: interfaceM, in_soils: true }] };
 }
 
-/** `curve` as drawn (x, depth; m): the server's sampled one (`sampledM`), the curve's own points
+/** `given` as drawn (x, depth; m): the server's sampled one (`sampledM`), the interface's own points
  * until it answers; null where the drawing has none, whatever the server last sampled. */
-export function drawnCurve(curve: SectionCurve | null | undefined, sampledM: number[][] | null): number[][] | null {
-  return curve == null ? null : (sampledM ?? curve.points_m);
+export function drawnInterface(given: Interface | null | undefined, sampledM: number[][] | null): number[][] | null {
+  return given == null ? null : (sampledM ?? given.points_m);
 }

@@ -62,11 +62,11 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const color = property?.color ?? softGreys;
   const href = useMemo(() => painted(values, least, greatest, color), [values, least, greatest, color]);
   const value = property && cursorM ? valueAt(picture, values, cursorM) : null;
-  const surfaceM = model.surface_curve_m;
+  const surfaceM = model.drawn_surface_m;
   // The part of the drawing under the pointer, under the surface: the first shape holding it, else
   // its layer.
-  const layer = drawing && cursorM ? layerAt(model.interface_curves_m, surfaceM, cursorM) : -1;
-  const shape = drawing && cursorM && layer >= 0 ? shapeAt(model.shape_curves_m, cursorM) : -1;
+  const layer = drawing && cursorM ? layerAt(model.drawn_interfaces_m, surfaceM, cursorM) : -1;
+  const shape = drawing && cursorM && layer >= 0 ? shapeAt(model.drawn_shapes_m, cursorM) : -1;
   const pointed = shape >= 0 ? drawing?.shapes[shape] : layer >= 0 ? drawing?.layers[layer] : undefined;
   return (
     <div className="made-line-plot">
@@ -95,7 +95,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         }
         pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
         surfaceM={surfaceM}
-        waterTable={drawnWaterTable(model.water_table_curve_m, model.water_table_pieces)}
+        waterTable={drawnWaterTable(model.drawn_water_table_m, model.water_table_pieces)}
         receivers={model.receiver_positions_m.map((xM, i) => ({
           xM,
           depthM: standingDepthM(surfaceM, xM, model.receiver_depths_m[i]),
@@ -129,7 +129,7 @@ function SoilFills({ model, drawing, plot }: { model: LineModel; drawing: Drawin
     [endM, drawing.depth_m],
     [startM, drawing.depth_m],
   ];
-  const tops = layerTopsM(model.interface_curves_m, model.surface_curve_m, drawing.span_m);
+  const tops = layerTopsM(model.drawn_interfaces_m, model.drawn_surface_m, drawing.span_m);
   const fillOf = (part: { name: string; material: Drawing["layers"][number]["material"] }) => {
     const soil = model.soil_names[part.name];
     if (soil !== undefined) return model.soil_colors[soil];
@@ -150,7 +150,7 @@ function SoilFills({ model, drawing, plot }: { model: LineModel; drawing: Drawin
           <polygon key={`layer ${i}`} points={plotted([...tops[i], ...bottomM], view)} fill={fillOf(layer)} />
         ))}
         {drawing.shapes
-          .map((shape, i) => <polygon key={`shape ${i}`} points={plotted(model.shape_curves_m[i], view)} fill={fillOf(shape)} />)
+          .map((shape, i) => <polygon key={`shape ${i}`} points={plotted(model.drawn_shapes_m[i], view)} fill={fillOf(shape)} />)
           .reverse()}
       </g>
     </g>
@@ -167,7 +167,7 @@ function SoilsLegend({ model }: { model: LineModel }) {
           {capitalized(soil)}
         </span>
       ))}
-      {model.water_table_curve_m && (
+      {model.drawn_water_table_m && (
         <span>
           <i style={{ color: "var(--blue)" }} />
           Water table

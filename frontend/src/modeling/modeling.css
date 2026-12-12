@@ -239,31 +239,31 @@
 
 /* The drawn lines: ink with a light halo over the ground's colours; the one in hand in the accent. */
 
-.modeling .section .curve polyline,
-.modeling .section .curve polygon {
+.modeling .section .interface polyline,
+.modeling .section .interface polygon {
   fill: none;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
-.modeling .section .curve .halo {
+.modeling .section .interface .halo {
   stroke: rgb(255 255 255 / 0.85);
   stroke-width: 4.5;
 }
 
-.modeling .section .curve .ink {
+.modeling .section .interface .ink {
   stroke: #1a1a1a;
   stroke-width: 1.5;
 }
 
-.modeling .section .curve.chosen .ink {
+.modeling .section .interface.chosen .ink {
   stroke: var(--accent);
   stroke-width: 2.4;
 }
 
 /* The selection's lines whole, dashed in the accent where one does not see them (the same
    material either side, or a shape over them), under the pieces one sees. */
-.modeling .section .curve.whole .ink {
+.modeling .section .interface.whole .ink {
   stroke: var(--accent);
   stroke-width: 1.4;
   stroke-dasharray: 8 5;
@@ -307,28 +307,28 @@
    blue, dashed where it lies under the soils (the elastic there stays dry), its ▽ on it at the
    left. The one in hand in the accent. */
 
-.modeling .section .curve.surface-curve .halo {
+.modeling .section .interface.drawn-surface .halo {
   stroke: var(--surface);
   stroke-opacity: 0.85;
 }
 
-.modeling .section .curve.surface-curve .ink {
+.modeling .section .interface.drawn-surface .ink {
   stroke: var(--section-ink);
   stroke-width: 2;
 }
 
-.modeling .section .curve.water-table .ink {
+.modeling .section .interface.water-table .ink {
   stroke: var(--blue);
   stroke-width: 2;
 }
 
-.modeling .section .curve.water-table.dry .ink {
+.modeling .section .interface.water-table.dry .ink {
   stroke-dasharray: 8 5;
   stroke-linecap: butt;
 }
 
-.modeling .section .curve.surface-curve.chosen .ink,
-.modeling .section .curve.water-table.chosen .ink {
+.modeling .section .interface.drawn-surface.chosen .ink,
+.modeling .section .interface.water-table.chosen .ink {
   stroke: var(--accent);
   stroke-width: 2.8;
 }
@@ -853,7 +853,7 @@
   grid-column: 2;
 }
 
-/* A curve's points, the line's receivers and shots: rows of numbers. */
+/* An interface's points, the line's receivers and shots: rows of numbers. */
 
 .modeling table.points {
   width: 100%;

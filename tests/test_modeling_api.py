@@ -1,6 +1,6 @@
 """The Modeling app's routes on the modeling folder. The Computing page's
 (pac.api.routers.modeling): drawings begun blank or from one of its files (none outside it), opened
-again and erased (never while a job works on one); the page's drawing previewed (its curves as
+again and erased (never while a job works on one); the page's drawing previewed (its interfaces as
 drawn and as one sees them, its grid painted by sigpipe and pictured), checked (its grid's checks
 and its shot's mesh's) and saved; its source's wavelet plotted, its file kept beside the drawing;
 its chosen shot's domain and mesh, which wait for its line's receivers and a shot;
@@ -36,8 +36,8 @@ from sigpipe.algorithms.forward.waveform.fullwave.checks import (
     mesh_checks,
     shot_mesh,
 )
-from sigpipe.algorithms.grounds.drawing.curves import axes
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
+from sigpipe.algorithms.grounds.drawing.interfaces import axes
 from sigpipe.algorithms.grounds.drawing.picture import background_cells, background_ground, painted
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
 from sigpipe.applications.line.modeling import (
@@ -73,7 +73,7 @@ from sigpipe.objects.forward.wavelet import (
     Ricker,
     Sinusoid,
 )
-from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, Layer, SectionCurve
+from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, Interface, Layer
 from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround
 from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
 from sigpipe.objects.grounds.velocity_model import Elastic
@@ -98,7 +98,7 @@ from pac.views import (
     GATHER_SAMPLES,
     VIEW_FRAME_COUNT,
     drawn_grid_picture,
-    ground_curves,
+    ground_interfaces,
     ground_pictures,
     mesh_lines,
     shown_grid,
@@ -365,8 +365,11 @@ def test_the_preview_answers_the_visible_pieces(modeling_folder: Path) -> None:
     drawn = Drawing.model_validate(drawing["drawing"])
     start_m, end_m = drawn.span_m
     # The interfaces and the cavity as drawn, whole.
-    assert [curve[0] for curve in preview["interface_curves_m"]] == [[start_m, 2.0], [start_m, 5.5]]
-    ring = np.array(preview["shape_curves_m"][0])
+    assert [interface[0] for interface in preview["drawn_interfaces_m"]] == [
+        [start_m, 2.0],
+        [start_m, 5.5],
+    ]
+    ring = np.array(preview["drawn_shapes_m"][0])
     np.testing.assert_allclose(np.hypot(*(ring - (5.0, 1.5)).T), 1.0)
     # As one sees them: the first interface on each side of the cavity, which hides it, the
     # second whole, the cavity's outline closed.
@@ -397,11 +400,11 @@ def test_the_preview_answers_the_visible_pieces(modeling_folder: Path) -> None:
     assert grid["depth_m"] == elevations_m.size * down_m
     assert (grid["min_shear_velocity_m_per_s"], grid["max_shear_velocity_m_per_s"]) == (100, 450)
 
-    assert preview["surface_curve_m"] is None and preview["water_table_curve_m"] is None
+    assert preview["drawn_surface_m"] is None and preview["drawn_water_table_m"] is None
     drawing["drawing"]["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]]}
     preview = client.post("/modeling/drawings/a/preview", json=drawing).json()
-    assert preview["surface_curve_m"][0] == [start_m, 1.0]
-    assert preview["surface_curve_m"][-1][1] == 0.5
+    assert preview["drawn_surface_m"][0] == [start_m, 1.0]
+    assert preview["drawn_surface_m"][-1][1] == 0.5
 
     # Over a background lying under the drawing's top: the cells above it hold nothing, said.
     del drawing["drawing"]["surface"]
@@ -420,9 +423,9 @@ def test_a_water_table_is_drawn_over_soils_only() -> None:
     drawing["drawing"]["layers"][0]["material"] = SAND
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 200, reply.text
-    curve = np.array(reply.json()["water_table_curve_m"])
+    table = np.array(reply.json()["drawn_water_table_m"])
     assert (
-        curve[0].tolist() == [drawing["drawing"]["span_m"][0], 2.5] and (curve[:, 1] == 2.5).all()
+        table[0].tolist() == [drawing["drawing"]["span_m"][0], 2.5] and (table[:, 1] == 2.5).all()
     )
 
 
@@ -871,7 +874,7 @@ TWO_LAYERS = Drawing(
     span_m=(-10.0, 30.0),
     depth_m=30.0,
     cell_m=(0.5, 0.5),
-    interfaces=(SectionCurve(points_m=((0.0, 2.0),)),),
+    interfaces=(Interface(points_m=((0.0, 2.0),)),),
     layers=(Layer(name="top", material=SOFT), Layer(name="bottom", material=SOFT)),
 )
 
@@ -1372,13 +1375,13 @@ def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
         compressional["max_compressional_velocity_m_per_s"],
     ) == (200, 900)
     assert (density["min_density_kg_per_m3"], density["max_density_kg_per_m3"]) == (1_700, 2_000)
-    # Its curves as the Computing page's preview gives them.
+    # Its interfaces as the Computing page's preview gives them.
     preview = client.post("/modeling/drawings/a/preview", json=drawing).json()
-    names = ("interface_curves_m", "shape_curves_m", "interface_pieces_m", "shape_pieces_m")
+    names = ("drawn_interfaces_m", "drawn_shapes_m", "interface_pieces_m", "shape_pieces_m")
     assert [model[name] for name in names] == [preview[name] for name in names]
-    ring = np.array(model["shape_curves_m"][0])
+    ring = np.array(model["drawn_shapes_m"][0])
     np.testing.assert_allclose(np.hypot(*(ring - (5.0, 1.5)).T), 1.0)
-    assert model["surface_curve_m"] is None and model["water_table_curve_m"] is None
+    assert model["drawn_surface_m"] is None and model["drawn_water_table_m"] is None
     assert model["receiver_positions_m"] == [float(i) for i in range(12)]
     assert model["receiver_depths_m"] == [0.0] * 12
     assert model["shot_positions_m"] == list(shot_positions_m(LINE))
@@ -1401,9 +1404,9 @@ def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
     model = client.get("/modeling/lines/a/model").json()
 
     assert model["drawing"]["layers"][0]["material"] == SAND
-    curve = np.array(model["water_table_curve_m"])
+    table = np.array(model["drawn_water_table_m"])
     assert (
-        curve[0].tolist() == [drawing["drawing"]["span_m"][0], 1.0] and (curve[:, 1] == 1.0).all()
+        table[0].tolist() == [drawing["drawing"]["span_m"][0], 1.0] and (table[:, 1] == 1.0).all()
     )
     # Each soil layer's soil as sigpipe names it (the half-space none), and their legend as it
     # colours them: a type's colour, then one of its own properties' in turn.
@@ -1458,8 +1461,8 @@ def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
         None if one is None else one.model_dump(mode="json")
         for one in ground_pictures(grid, cell_m)
     ]
-    curves = ground_curves(fault, (-10.5, 22.5), 10.5).model_dump(mode="json")
-    assert {name: model[name] for name in curves} == curves
+    interfaces = ground_interfaces(fault, (-10.5, 22.5), 10.5).model_dump(mode="json")
+    assert {name: model[name] for name in interfaces} == interfaces
     assert model["interface_pieces_m"][-1] == [[[4.0, 0.0], [4.0, 10.5]]]  # the fault
     # Its receivers and shots as the line's files place them.
     assert model["receiver_positions_m"] == [float(i) for i in range(12)]
@@ -1747,13 +1750,13 @@ NUMBER = {"type": "number"}
 @pytest.mark.parametrize(
     ("model", "field", "dimension_count", "item"),
     [
-        ("LineModel", "interface_curves_m", 3, NUMBER),
+        ("LineModel", "drawn_interfaces_m", 3, NUMBER),
         ("LineModel", "shape_pieces_m", 4, NUMBER),
         ("Preview", "interface_pieces_m", 4, NUMBER),
         ("MeshLines", "positions_m", 2, NUMBER),
         ("MeshLines", "absorbing_edges", 2, NUMBER),
-        ("LineModel", "surface_curve_m", 2, NUMBER),
-        ("Preview", "water_table_curve_m", 2, NUMBER),
+        ("LineModel", "drawn_surface_m", 2, NUMBER),
+        ("Preview", "drawn_water_table_m", 2, NUMBER),
         ("ShotDomain", "half_space_top_m", 2, NUMBER),
         # Null above the surface, as the frame says it.
         ("WavefieldFrame", "vertical_amplitudes", 2, {"type": ["number", "null"]}),

@@ -1,6 +1,6 @@
 // The section: the painted grid in the model's frame (nothing painted outside it), the interfaces
 // and the shapes in the pieces one sees of them (sigpipe's), the surface and the water table, the
-// selected curve's or shape's handles, the receivers and shots where they stand (on the surface or
+// selected interface's or shape's handles, the receivers and shots where they stand (on the surface or
 // under it), and the chosen shot's domain (its outline, its C-PML's inner edge) and mesh as lines;
 // zoomed with the wheel or a box, panned with the hand or a drag on the ground, drawn on with the
 // tools.
@@ -9,33 +9,33 @@ import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useM
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
 import { COLOR_MAPS } from "../plots/colormaps";
 import {
-  addCurvePoint,
+  addInterfacePoint,
   addInterface,
   addOutlinePoint,
   addReceiver,
   addShape,
   addShot,
-  moveCurveBy,
-  moveCurvePoint,
+  moveInterfaceBy,
+  moveInterfacePoint,
   moveOutlinePoint,
   moveReceiver,
   moveShapeBy,
   moveShot,
-  newCurve,
+  newInterface,
   newShape,
-  removeCurvePoint,
+  removeInterfacePoint,
   removeOutlinePoint,
   removeReceiver,
   removeShot,
   reshape,
-  setCurve,
+  setInterface,
   snapped,
 } from "./edit";
 import {
-  type CurveAt,
-  type CurveName,
+  type InterfaceAt,
+  type InterfaceName,
   described,
-  drawnCurve,
+  drawnInterface,
   drawnDomain,
   drawnWaterTable,
   layerAt,
@@ -69,7 +69,7 @@ import type {
 import { samePosition } from "../kit/numbers";
 import { AXES } from "../plots/plotDraw";
 
-export type Tool = "pan" | "zoom" | "select" | "point" | "interface" | ShapeKind | CurveName | "receivers" | "shots";
+export type Tool = "pan" | "zoom" | "select" | "point" | "interface" | ShapeKind | InterfaceName | "receivers" | "shots";
 
 export type Selection =
   | { kind: "layer"; index: number }
@@ -104,7 +104,7 @@ interface Props {
   onTool(tool: Tool): void;
 }
 
-// How near a handle, a marker or a curve is to be picked: a receiver's ▽ above its tip (the
+// How near a handle, a marker or an interface is to be picked: a receiver's ▽ above its tip (the
 // plot's RECEIVER_ROW_PX), a shot's ★ about its middle, where each stands.
 const NEAR_PX = 8;
 // The tools that draw by clicking points, ended with Enter (a double click too).
@@ -113,8 +113,8 @@ const BY_POINTS: Tool[] = ["interface", "outline", "surface", "water_table"];
 type Drag =
   | { kind: "pan"; fromPx: Point; view: View }
   | { kind: "box"; fromPx: Point; toPx: Point }
-  | { kind: "curvePoint"; at: CurveAt; point: number; fromM: Point; moved: boolean }
-  | { kind: "curve"; at: CurveAt; fromM: Point; start: DrawingAndLine; moved: boolean }
+  | { kind: "interfacePoint"; at: InterfaceAt; point: number; fromM: Point; moved: boolean }
+  | { kind: "interface"; at: InterfaceAt; fromM: Point; start: DrawingAndLine; moved: boolean }
   | { kind: "outlinePoint"; index: number; point: number; fromM: Point; moved: boolean }
   | { kind: "shape"; index: number; fromM: Point; start: DrawingAndLine; moved: boolean }
   | { kind: "reshape"; index: number; fromM: Point; moved: boolean }
@@ -157,8 +157,9 @@ function shapeHandles(shape: Shape): Handle[] {
   }
 }
 
-/** The curve `selection` names (the surface, the water table, an interface), its points edited. */
-function curveSelected(selection: Selection): CurveAt | null {
+/** The interface `selection` names (the surface, the water table, one between two layers), its points
+ * edited. */
+function interfaceSelected(selection: Selection): InterfaceAt | null {
   if (selection?.kind === "interface") return { kind: "interface", index: selection.index };
   if (selection?.kind === "surface" || selection?.kind === "water_table") return { kind: selection.kind };
   return null;
@@ -198,13 +199,13 @@ export function Section(props: Props) {
   const [cursorM, setCursorM] = useState<Point | null>(null);
   const [startM, endM] = drawn.span_m;
 
-  // The curves as the server answers them for this drawing (null until it does).
-  const answered = preview && preview.interface_curves_m.length === drawn.interfaces.length && preview.shape_curves_m.length === drawn.shapes.length;
-  const interfaceCurvesM = answered ? preview.interface_curves_m : null;
-  const shapeCurvesM = answered ? preview.shape_curves_m : null;
+  // The interfaces as the server answers them for this drawing (null until it does).
+  const answered = preview && preview.drawn_interfaces_m.length === drawn.interfaces.length && preview.drawn_shapes_m.length === drawn.shapes.length;
+  const drawnInterfacesM = answered ? preview.drawn_interfaces_m : null;
+  const drawnShapesM = answered ? preview.drawn_shapes_m : null;
   // The surface and the water table as drawn (null: none; the surface is then the section's top).
-  const surfaceM = drawnCurve(drawn.surface, preview?.surface_curve_m ?? null);
-  const waterTableM = drawnCurve(drawn.water_table, preview?.water_table_curve_m ?? null);
+  const surfaceM = drawnInterface(drawn.surface, preview?.drawn_surface_m ?? null);
+  const waterTableM = drawnInterface(drawn.water_table, preview?.drawn_water_table_m ?? null);
   const receiverStandingDepthsM = useMemo(
     () => receiverXsM.map((xM) => surfaceDepthM(surfaceM, xM)),
     [receiverXsM, surfaceM],
@@ -212,22 +213,22 @@ export function Section(props: Props) {
   const shotStandingDepthsM = useMemo(() => shotXsM.map((xM) => surfaceDepthM(surfaceM, xM)), [shotXsM, surfaceM]);
   const whole = useMemo(() => shownWhole(selection, drawn.interfaces.length), [selection, drawn.interfaces.length]);
   const selectedShape = selection?.kind === "shape" ? drawn.shapes[selection.index] : undefined;
-  const chosenCurveAt = curveSelected(selection);
-  const chosenCurve =
-    chosenCurveAt === null
+  const chosenInterfaceAt = interfaceSelected(selection);
+  const chosenInterface =
+    chosenInterfaceAt === null
       ? null
-      : chosenCurveAt.kind === "interface"
-        ? (drawn.interfaces[chosenCurveAt.index] ?? null)
-        : (drawn[chosenCurveAt.kind] ?? null);
-  // The point of the shape or curve selected that is in hand.
+      : chosenInterfaceAt.kind === "interface"
+        ? (drawn.interfaces[chosenInterfaceAt.index] ?? null)
+        : (drawn[chosenInterfaceAt.kind] ?? null);
+  // The point of the shape or interface selected that is in hand.
   const chosenPoint = selection && "point" in selection ? selection.point : undefined;
-  const shownHandles = selectedShape ? shapeHandles(selectedShape) : chosenCurve ? pointHandles(chosenCurve.points_m) : [];
+  const shownHandles = selectedShape ? shapeHandles(selectedShape) : chosenInterface ? pointHandles(chosenInterface.points_m) : [];
 
   // What holds a point: the first shape holding it, else its layer (-1: above the surface, or the
   // server not answered yet).
-  const shapeUnder = (pointM: Point) => (shapeCurvesM ? shapeAt(shapeCurvesM, pointM) : -1);
+  const shapeUnder = (pointM: Point) => (drawnShapesM ? shapeAt(drawnShapesM, pointM) : -1);
   const layerUnder = (pointM: Point) =>
-    interfaceCurvesM && drawn.background == null ? layerAt(interfaceCurvesM, surfaceM, pointM) : -1;
+    drawnInterfacesM && drawn.background == null ? layerAt(drawnInterfacesM, surfaceM, pointM) : -1;
   // The receiver or the shot (`kind`) whose mark is the nearest (px, py) within reach (-1: none),
   // and how far (px): a ▽ above its tip, a ★ about its middle.
   const markerAt = (kind: "receiver" | "shot", px: number, py: number) => {
@@ -245,35 +246,35 @@ export function Section(props: Props) {
   const xOf = (kind: "receiver" | "shot", index: number) => (kind === "receiver" ? receiverXsM : shotXsM)[index];
   const handleAt = (px: number, py: number) =>
     shownHandles.find(({ atM }) => Math.hypot(sx(atM[0]) - px, sz(atM[1]) - py) <= NEAR_PX);
-  // How far (px) the curve `curveM` passes from (px, py).
-  const distanceToCurve = (curveM: number[][], px: number, py: number) => {
+  // How far (px) the interface `interfaceM` passes from (px, py).
+  const distanceToInterface = (interfaceM: number[][], px: number, py: number) => {
     let leastPx = Infinity;
-    for (let i = 1; i < curveM.length; i++) {
-      const [ax, ay, bx, by] = [sx(curveM[i - 1][0]), sz(curveM[i - 1][1]), sx(curveM[i][0]), sz(curveM[i][1])];
+    for (let i = 1; i < interfaceM.length; i++) {
+      const [ax, ay, bx, by] = [sx(interfaceM[i - 1][0]), sz(interfaceM[i - 1][1]), sx(interfaceM[i][0]), sz(interfaceM[i][1])];
       const [dx, dy] = [bx - ax, by - ay];
       const along = dx || dy ? clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1) : 0;
       leastPx = Math.min(leastPx, Math.hypot(ax + along * dx - px, ay + along * dy - py));
     }
     return leastPx;
   };
-  // The curve within reach of (px, py), the nearest: the water table, the surface, an interface
-  // where one sees it, or anywhere along it where the selection shows it whole.
-  const curveAt = (px: number, py: number): CurveAt | null => {
-    const near: [CurveAt, number][] = [
-      ...(waterTableM ? [[{ kind: "water_table" }, distanceToCurve(waterTableM, px, py)] as [CurveAt, number]] : []),
-      ...(surfaceM ? [[{ kind: "surface" }, distanceToCurve(surfaceM, px, py)] as [CurveAt, number]] : []),
-      ...(answered ? preview.interface_pieces_m : []).map((piecesM, index): [CurveAt, number] => [
+  // The interface within reach of (px, py), the nearest: the water table, the surface, one between
+  // two layers where one sees it, or anywhere along it where the selection shows it whole.
+  const interfaceAt = (px: number, py: number): InterfaceAt | null => {
+    const near: [InterfaceAt, number][] = [
+      ...(waterTableM ? [[{ kind: "water_table" }, distanceToInterface(waterTableM, px, py)] as [InterfaceAt, number]] : []),
+      ...(surfaceM ? [[{ kind: "surface" }, distanceToInterface(surfaceM, px, py)] as [InterfaceAt, number]] : []),
+      ...(answered ? preview.interface_pieces_m : []).map((piecesM, index): [InterfaceAt, number] => [
         { kind: "interface", index },
-        interfaceCurvesM && whole.interfaces.includes(index)
-          ? distanceToCurve(interfaceCurvesM[index], px, py)
-          : Math.min(...piecesM.map((pieceM) => distanceToCurve(pieceM, px, py))),
+        drawnInterfacesM && whole.interfaces.includes(index)
+          ? distanceToInterface(drawnInterfacesM[index], px, py)
+          : Math.min(...piecesM.map((pieceM) => distanceToInterface(pieceM, px, py))),
       ]),
     ];
-    const [found, farPx] = near.reduce((nearest, one) => (one[1] < nearest[1] ? one : nearest), [null as CurveAt | null, Infinity]);
+    const [found, farPx] = near.reduce((nearest, one) => (one[1] < nearest[1] ? one : nearest), [null as InterfaceAt | null, Infinity]);
     return farPx <= NEAR_PX ? found : null;
   };
-  const selectionOf = (at: CurveAt): Selection => (at.kind === "interface" ? { kind: "interface", index: at.index } : { kind: at.kind });
-  const sameCurve = (a: CurveAt | null, b: CurveAt) =>
+  const selectionOf = (at: InterfaceAt): Selection => (at.kind === "interface" ? { kind: "interface", index: at.index } : { kind: at.kind });
+  const sameInterface = (a: InterfaceAt | null, b: InterfaceAt) =>
     a !== null && a.kind === b.kind && (a.kind !== "interface" || (b.kind === "interface" && a.index === b.index));
 
   const edit = (next: DrawingAndLine, step: "new" | "same") => props.onEdit(next, step);
@@ -292,11 +293,11 @@ export function Section(props: Props) {
     setDraftM([]);
     if (keptM.length < (tool === "outline" ? 3 : 1)) return;
     if (tool === "surface" || tool === "water_table") {
-      // A curve drawn takes the place of the one drawn before.
-      edit(setCurve(drawing, tool, newCurve(keptM, drawn, props.smooth)), "new");
+      // An interface drawn takes the place of the one drawn before.
+      edit(setInterface(drawing, tool, newInterface(keptM, drawn, props.smooth)), "new");
       props.onSelect({ kind: tool });
     } else if (tool === "interface") {
-      const made = addInterface(drawing, newCurve(keptM, drawn, props.smooth));
+      const made = addInterface(drawing, newInterface(keptM, drawn, props.smooth));
       edit(made.drawing, "new");
       props.onSelect({ kind: "interface", index: made.index });
     } else {
@@ -376,7 +377,7 @@ export function Section(props: Props) {
       }
       return;
     }
-    // select and point: a handle of the selected shape or curve, a marker, a curve, a shape, a
+    // select and point: a handle of the selected shape or interface, a marker, an interface, a shape, a
     // layer, or the ground.
     const handle = handleAt(px, py);
     if (handle && selection?.kind === "shape") {
@@ -394,26 +395,26 @@ export function Section(props: Props) {
       }
       return;
     }
-    if (handle && chosenCurveAt) {
+    if (handle && chosenInterfaceAt) {
       if (removing) {
-        edit(removeCurvePoint(drawing, chosenCurveAt, handle.point!), "new");
-        props.onSelect(selectionOf(chosenCurveAt));
+        edit(removeInterfacePoint(drawing, chosenInterfaceAt, handle.point!), "new");
+        props.onSelect(selectionOf(chosenInterfaceAt));
       } else {
-        props.onSelect({ ...selectionOf(chosenCurveAt), point: handle.point } as Selection);
-        begin(event, { kind: "curvePoint", at: chosenCurveAt, point: handle.point!, fromM: atM, moved: false });
+        props.onSelect({ ...selectionOf(chosenInterfaceAt), point: handle.point } as Selection);
+        begin(event, { kind: "interfacePoint", at: chosenInterfaceAt, point: handle.point!, fromM: atM, moved: false });
       }
       return;
     }
-    if (tool === "point" && chosenCurveAt && chosenCurve && !removing) {
+    if (tool === "point" && chosenInterfaceAt && chosenInterface && !removing) {
       const placedM = place(atM);
-      const next = addCurvePoint(drawing, chosenCurveAt, placedM);
+      const next = addInterfacePoint(drawing, chosenInterfaceAt, placedM);
       edit(next, "new");
-      const nextCurve =
-        chosenCurveAt.kind === "interface" ? next.drawing.interfaces[chosenCurveAt.index] : next.drawing[chosenCurveAt.kind];
-      const placed = nextCurve?.points_m.findIndex(([xM]) => samePosition(xM, placedM[0])) ?? -1;
+      const nextInterface =
+        chosenInterfaceAt.kind === "interface" ? next.drawing.interfaces[chosenInterfaceAt.index] : next.drawing[chosenInterfaceAt.kind];
+      const placed = nextInterface?.points_m.findIndex(([xM]) => samePosition(xM, placedM[0])) ?? -1;
       if (placed >= 0) {
-        props.onSelect({ ...selectionOf(chosenCurveAt), point: placed } as Selection);
-        begin(event, { kind: "curvePoint", at: chosenCurveAt, point: placed, fromM: atM, moved: true });
+        props.onSelect({ ...selectionOf(chosenInterfaceAt), point: placed } as Selection);
+        begin(event, { kind: "interfacePoint", at: chosenInterfaceAt, point: placed, fromM: atM, moved: true });
       }
       return;
     }
@@ -444,11 +445,11 @@ export function Section(props: Props) {
       });
       return;
     }
-    // A curve: the selected one is moved whole by a drag, another selected (the drag panning).
-    const curve = curveAt(px, py);
-    if (curve) {
-      props.onSelect(selectionOf(curve));
-      if (sameCurve(chosenCurveAt, curve)) begin(event, { kind: "curve", at: curve, fromM: atM, start: drawing, moved: false });
+    // An interface: the selected one is moved whole by a drag, another selected (the drag panning).
+    const near = interfaceAt(px, py);
+    if (near) {
+      props.onSelect(selectionOf(near));
+      if (sameInterface(chosenInterfaceAt, near)) begin(event, { kind: "interface", at: near, fromM: atM, start: drawing, moved: false });
       else pan(event);
       return;
     }
@@ -499,11 +500,11 @@ export function Section(props: Props) {
     const byM = place([atM[0] - drag.fromM[0], atM[1] - drag.fromM[1]]);
     let next: DrawingAndLine;
     switch (drag.kind) {
-      case "curvePoint":
-        next = moveCurvePoint(now, drag.at, drag.point, place(atM));
+      case "interfacePoint":
+        next = moveInterfacePoint(now, drag.at, drag.point, place(atM));
         break;
-      case "curve":
-        next = moveCurveBy(drag.start, drag.at, byM);
+      case "interface":
+        next = moveInterfaceBy(drag.start, drag.at, byM);
         break;
       case "outlinePoint":
         next = moveOutlinePoint(now, drag.index, drag.point, place(atM));
@@ -584,8 +585,8 @@ export function Section(props: Props) {
     () =>
       answered
         ? [
-            ...whole.interfaces.map((index) => preview.interface_curves_m[index]),
-            ...(whole.shape === null ? [] : [[...preview.shape_curves_m[whole.shape], preview.shape_curves_m[whole.shape][0]]]),
+            ...whole.interfaces.map((index) => preview.drawn_interfaces_m[index]),
+            ...(whole.shape === null ? [] : [[...preview.drawn_shapes_m[whole.shape], preview.drawn_shapes_m[whole.shape][0]]]),
           ]
         : [],
     [answered, preview, whole],
@@ -718,7 +719,7 @@ export function Section(props: Props) {
       wholesM={wholesM}
       surfaceM={surfaceM}
       waterTable={waterTable}
-      chosenCurve={selection?.kind === "surface" || selection?.kind === "water_table" ? selection.kind : null}
+      chosenInterface={selection?.kind === "surface" || selection?.kind === "water_table" ? selection.kind : null}
       receivers={receiverXsM.map((xM, i) => ({
         xM,
         depthM: receiverStandingDepthsM[i],
@@ -766,7 +767,7 @@ function hint(tool: Tool, drafted: number): string {
     case "select":
       return "";
     case "point":
-      return "Click by the selected curve to add a point.";
+      return "Click near the selected interface to add a point.";
     case "interface":
     case "surface":
     case "water_table":

@@ -224,27 +224,28 @@ class WaterTablePiece(Model):
     in_soils: bool
 
 
-class SectionCurves(Model):
-    """A drawn section's curves as a page draws them (views' section_curves), each a curve's points,
-    x and depth (m): each interface's and each shape's curve as drawn (`interface_curves_m`,
-    `shape_curves_m`: sigpipe's drawn_curve's, in the drawing's order; a shape's outline closed, its
-    first point not repeated), which tell what a point lies in; what one sees of them, each one's
-    pieces (`interface_pieces_m`, `shape_pieces_m`: sigpipe's visible_pieces', a closed piece
-    ending where it begins), which the page draws; its `surface_curve_m` and
-    `water_table_curve_m` as drawn (None: none); and the water table's pieces, cut where it passes
-    from the soils to under them, which the page draws (none where it has none)."""
+class SectionInterfaces(Model):
+    """A drawn section's interfaces as a page draws them (views' section_interfaces), each its
+    points, x and depth (m): those between its layers and its shapes' outlines as drawn
+    (`drawn_interfaces_m`, `drawn_shapes_m`: sigpipe's drawn_points_m's, in the drawing's order; a
+    shape's outline closed, its first point not repeated), which tell what a point lies in; what one
+    sees of them, each one's pieces (`interface_pieces_m`, `shape_pieces_m`: sigpipe's
+    visible_pieces', a closed piece ending where it begins), which the page draws; its surface and
+    its water table as drawn (`drawn_surface_m`, `drawn_water_table_m`; None: none); and the water
+    table's pieces, cut where it passes from the soils to under them, which the page draws (none
+    where it has none)."""
 
-    interface_curves_m: tuple[Points, ...]
-    shape_curves_m: tuple[Points, ...]
+    drawn_interfaces_m: tuple[Points, ...]
+    drawn_shapes_m: tuple[Points, ...]
     interface_pieces_m: tuple[tuple[Points, ...], ...]
     shape_pieces_m: tuple[tuple[Points, ...], ...]
-    surface_curve_m: Points | None
-    water_table_curve_m: Points | None
+    drawn_surface_m: Points | None
+    drawn_water_table_m: Points | None
     water_table_pieces: tuple[WaterTablePiece, ...]
 
 
-class DrawnSection(SectionCurves):
-    """What a page draws of a drawn section: its curves, and its receivers' and shots' positions
+class DrawnSection(SectionInterfaces):
+    """What a page draws of a drawn section: its interfaces, and its receivers' and shots' positions
     (m along the line)."""
 
     receiver_positions_m: tuple[float, ...]
@@ -261,21 +262,21 @@ class Preview(DrawnSection):
 
 class LineModel(DrawnSection):
     """A made line's model as the Visualization page draws it, from the line's own files (its
-    records' folder, as sigpipe's read_line_files and described_ground read it): its frame
-    (`span_m` along the line, `depth_m` down from elevation 0: a drawing's own, a ground not
-    drawn's views' ground_frame); its curves (a drawing's section_curves, a ground not drawn's
-    ground_curves); its `drawing` (its interfaces, layers and shapes, each layer and shape its
+    records' folder, as sigpipe's read_line_files and described_ground read it): its frame (`span_m`
+    along the line, `depth_m` down from elevation 0: a drawing's own, a ground not drawn's views'
+    ground_frame); its interfaces (a drawing's section_interfaces, a ground not drawn's
+    ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and shape its
     material, a soil drawing's soils among them as the Computing page names them, its surface and
     its water table; None: a ground not drawn, a line made by code); the soil of each layer and
-    shape that is one, by its name, as sigpipe names it (`soil_names`: soil_name's) and their
-    legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
-    legend's order); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid),
-    a picture a property (views' ground_pictures: `shear_velocity_picture`,
-    `compressional_velocity_picture` and `density_picture`, None where it holds no densities); its
-    receivers' and shots' depths (m below the surface where each stands), in the order of their
-    positions; and the record each shot made (`shot_records`, its file's name, in the shots'
-    order) and the receivers it left out (sigpipe's DrawnShot's left_out_receiver_indices: one at
-    the shot's point, its trace zeros), in the shots' order."""
+    shape that is one, by its name, as sigpipe names it (`soil_names`: soil_name's) and their legend
+    (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the legend's
+    order); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
+    property (views' ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
+    `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below
+    the surface where each stands), in the order of their positions; and the record each shot made
+    (`shot_records`, its file's name, in the shots' order) and the receivers it left out (sigpipe's
+    DrawnShot's left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots'
+    order."""
 
     span_m: tuple[float, float]
     depth_m: float

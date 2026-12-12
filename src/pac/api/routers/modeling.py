@@ -116,7 +116,7 @@ from pac.presets import NEW_WAVELETS
 from pac.views import (
     drawn_grid_picture,
     mesh_lines,
-    section_curves,
+    section_interfaces,
     shot_domains,
     wavelet_plot,
 )
@@ -253,7 +253,7 @@ def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
     drawing, line = edited.drawing, edited.line
     cells = painted(drawing, background_cells(drawing, background_ground(drawing, folder)))
     return Preview(
-        **section_curves(drawing).model_dump(),
+        **section_interfaces(drawing).model_dump(),
         shear_velocity_picture=drawn_grid_picture(drawing, cells),
         receiver_positions_m=receiver_positions_m(line.receivers),
         shot_positions_m=shot_positions_m(line),

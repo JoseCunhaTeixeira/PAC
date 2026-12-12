@@ -3,11 +3,11 @@
 import { receiverSpacingM } from "../components/records";
 import { POSITION_MARGIN_M, samePosition } from "../kit/numbers";
 import {
-  type CurveAt,
-  type CurveName,
+  type InterfaceAt,
+  type InterfaceName,
   type Point,
   type ShapeKind,
-  curveDepthM,
+  interfaceDepthM,
   receiverPositionsM,
   surfaceDepthM,
 } from "./model";
@@ -21,12 +21,12 @@ import type {
   SchemaMachine as Machine,
   SchemaMaterial as Material,
   SchemaParFileEntry as ParFileEntry,
-  SchemaSectionCurve as SectionCurve,
+  SchemaInterface as Interface,
   SchemaShots as Shots,
   SchemaSpecfem2D as Specfem2D,
 } from "../schema";
 
-// Two neighbours along the line are kept this far apart at least (m): a curve's points and the
+// Two neighbours along the line are kept this far apart at least (m): an interface's points and the
 // receivers go strictly along it.
 const GAP_M = 1e-3;
 // The steps kept to undo.
@@ -71,7 +71,7 @@ const kept = (pointM: Point, drawn: Drawing) => snapped(pointM, drawn, null);
 /** A length to a hundredth of the cells' smaller side. */
 const lengthKept = (valueM: number, drawn: Drawing) => on(valueM, Math.min(...drawn.cell_m) / 100);
 
-/** `pointM` among `pointsM` (a curve's, x increasing) in order of x, in place of a point at its x. */
+/** `pointM` among `pointsM` (an interface's, x increasing) in order of x, in place of a point at its x. */
 function inserted(pointsM: Point[], pointM: Point): Point[] {
   const found = pointsM.filter(([xM]) => !samePosition(xM, pointM[0]));
   const after = found.findIndex(([xM]) => xM > pointM[0]);
@@ -79,16 +79,16 @@ function inserted(pointsM: Point[], pointM: Point): Point[] {
   return found;
 }
 
-/** The deepest a curve's point lies (m): a cell above the model's bottom, as sigpipe takes it. */
+/** The deepest an interface's point lies (m): a cell above the model's bottom, as sigpipe takes it. */
 const deepestM = (drawn: Drawing) => drawn.depth_m - drawn.cell_m[1];
-/** `pointM` brought into the model, as a curve's points lie: over its span, from its top down to
+/** `pointM` brought into the model, as an interface's points lie: over its span, from its top down to
  * a cell above its bottom. */
 const inModel = ([xM, depthM]: Point, drawn: Drawing): Point => [
   clamp(xM, drawn.span_m[0], drawn.span_m[1]),
   clamp(depthM, 0, deepestM(drawn)),
 ];
 
-/** `toM` as point `point` of a curve's `pointsM` (x increasing) may stand: its x kept between its
+/** `toM` as point `point` of an interface's `pointsM` (x increasing) may stand: its x kept between its
  * neighbours', in the model. */
 function between(pointsM: Point[], point: number, toM: Point, drawn: Drawing): Point {
   const lowM = point > 0 ? pointsM[point - 1][0] + GAP_M : -Infinity;
@@ -123,16 +123,16 @@ export function newMaterial(kind: Material["kind"], part: "layer" | "shape"): Ma
 const below = (pointsM: Point[], drawn: Drawing): Point[] =>
   pointsM.map(([xM, depthM]) => kept([xM, Math.max(depthM, 0)], drawn));
 
-/** The points drawn as a curve's: each to a hundredth of a cell in the model, one to an x, in
+/** The points drawn as an interface's: each to a hundredth of a cell in the model, one to an x, in
  * order of x. */
 function alongTheLine(pointsM: Point[], drawn: Drawing): Point[] {
   const keptM = pointsM.map((pointM) => inModel(kept(pointM, drawn), drawn));
   return [...new Map(keptM.map((pointM) => [pointM[0], pointM])).values()].sort((a, b) => a[0] - b[0]);
 }
 
-/** A new curve (an interface, the surface, the water table) through the points drawn (`pointsM`:
- * x and depth, m), in order of x. */
-export function newCurve(pointsM: Point[], drawn: Drawing, smooth = false): SectionCurve {
+/** A new interface (one between two layers, the surface, the water table) through the points drawn
+ * (`pointsM`: x and depth, m), in order of x. */
+export function newInterface(pointsM: Point[], drawn: Drawing, smooth = false): Interface {
   return { points_m: alongTheLine(pointsM, drawn), smooth };
 }
 
@@ -169,63 +169,63 @@ export function newShape(kind: ShapeKind, pointsM: Point[], drawn: Drawing, smoo
   }
 }
 
-/** The curve at `at` in `drawn`: null where the surface or the water table is not drawn. */
-function curveOf(drawn: Drawing, at: CurveAt): SectionCurve | null {
+/** The interface at `at` in `drawn`: null where the surface or the water table is not drawn. */
+function interfaceOf(drawn: Drawing, at: InterfaceAt): Interface | null {
   return at.kind === "interface" ? (drawn.interfaces[at.index] ?? null) : (drawn[at.kind] ?? null);
 }
 
-/** The drawing with `curve` at `at`. */
-function withCurve(drawing: DrawingAndLine, at: CurveAt, curve: SectionCurve): DrawingAndLine {
+/** The drawing with `replacement` at `at`. */
+function withInterface(drawing: DrawingAndLine, at: InterfaceAt, replacement: Interface): DrawingAndLine {
   return at.kind === "interface"
-    ? editDrawing(drawing, { interfaces: drawing.drawing.interfaces.with(at.index, curve) })
-    : setCurve(drawing, at.kind, curve);
+    ? editDrawing(drawing, { interfaces: drawing.drawing.interfaces.with(at.index, replacement) })
+    : setInterface(drawing, at.kind, replacement);
 }
 
-/** The drawing with its curve `name` (the surface or the water table) `curve`: null, none. */
-export function setCurve(drawing: DrawingAndLine, name: CurveName, curve: SectionCurve | null): DrawingAndLine {
-  return { ...drawing, drawing: { ...drawing.drawing, [name]: curve } };
+/** The drawing with its interface `name` (the surface or the water table) `replacement`: null, none. */
+export function setInterface(drawing: DrawingAndLine, name: InterfaceName, replacement: Interface | null): DrawingAndLine {
+  return { ...drawing, drawing: { ...drawing.drawing, [name]: replacement } };
 }
 
-/** The curve at `at` with `changes` (its smoothness or points); where the drawing has none, as it is. */
-export function editCurve(drawing: DrawingAndLine, at: CurveAt, changes: Partial<SectionCurve>): DrawingAndLine {
-  const curve = curveOf(drawing.drawing, at);
-  return curve === null ? drawing : withCurve(drawing, at, { ...curve, ...changes });
+/** The interface at `at` with `changes` (its smoothness or points); where the drawing has none, as it is. */
+export function editInterface(drawing: DrawingAndLine, at: InterfaceAt, changes: Partial<Interface>): DrawingAndLine {
+  const current = interfaceOf(drawing.drawing, at);
+  return current === null ? drawing : withInterface(drawing, at, { ...current, ...changes });
 }
 
-/** `pointM` added to the curve at `at` in the model, in order of x (in place of a point at its x). */
-export function addCurvePoint(drawing: DrawingAndLine, at: CurveAt, pointM: Point): DrawingAndLine {
-  const curve = curveOf(drawing.drawing, at);
-  if (curve === null) return drawing;
-  return editCurve(drawing, at, { points_m: inserted(curve.points_m, inModel(pointM, drawing.drawing)) });
+/** `pointM` added to the interface at `at` in the model, in order of x (in place of a point at its x). */
+export function addInterfacePoint(drawing: DrawingAndLine, at: InterfaceAt, pointM: Point): DrawingAndLine {
+  const current = interfaceOf(drawing.drawing, at);
+  if (current === null) return drawing;
+  return editInterface(drawing, at, { points_m: inserted(current.points_m, inModel(pointM, drawing.drawing)) });
 }
 
-/** Point `point` of the curve at `at` moved to `toM`: its x kept between its neighbours', in the
+/** Point `point` of the interface at `at` moved to `toM`: its x kept between its neighbours', in the
  * model. */
-export function moveCurvePoint(drawing: DrawingAndLine, at: CurveAt, point: number, toM: Point): DrawingAndLine {
-  const curve = curveOf(drawing.drawing, at);
-  if (curve === null) return drawing;
-  return editCurve(drawing, at, { points_m: curve.points_m.with(point, between(curve.points_m, point, toM, drawing.drawing)) });
+export function moveInterfacePoint(drawing: DrawingAndLine, at: InterfaceAt, point: number, toM: Point): DrawingAndLine {
+  const current = interfaceOf(drawing.drawing, at);
+  if (current === null) return drawing;
+  return editInterface(drawing, at, { points_m: current.points_m.with(point, between(current.points_m, point, toM, drawing.drawing)) });
 }
 
-/** Point `point` of the curve at `at` removed: a curve keeps one point. */
-export function removeCurvePoint(drawing: DrawingAndLine, at: CurveAt, point: number): DrawingAndLine {
-  const curve = curveOf(drawing.drawing, at);
-  if (curve === null || curve.points_m.length <= 1) return drawing;
-  return editCurve(drawing, at, { points_m: curve.points_m.toSpliced(point, 1) });
+/** Point `point` of the interface at `at` removed: an interface keeps one point. */
+export function removeInterfacePoint(drawing: DrawingAndLine, at: InterfaceAt, point: number): DrawingAndLine {
+  const current = interfaceOf(drawing.drawing, at);
+  if (current === null || current.points_m.length <= 1) return drawing;
+  return editInterface(drawing, at, { points_m: current.points_m.toSpliced(point, 1) });
 }
 
-/** The curve at `at` moved whole by `byM` (m along the line and down), as far as its points stay
+/** The interface at `at` moved whole by `byM` (m along the line and down), as far as its points stay
  * in the model. */
-export function moveCurveBy(drawing: DrawingAndLine, at: CurveAt, byM: Point): DrawingAndLine {
-  const curve = curveOf(drawing.drawing, at);
-  if (curve === null) return drawing;
+export function moveInterfaceBy(drawing: DrawingAndLine, at: InterfaceAt, byM: Point): DrawingAndLine {
+  const current = interfaceOf(drawing.drawing, at);
+  if (current === null) return drawing;
   const drawn = drawing.drawing;
-  const [xsM, depthsM] = [curve.points_m.map(([xM]) => xM), curve.points_m.map(([, depthM]) => depthM)];
+  const [xsM, depthsM] = [current.points_m.map(([xM]) => xM), current.points_m.map(([, depthM]) => depthM)];
   // How far it moves each way: none where it holds more than the model already.
   const within = (wantedM: number, lowM: number, highM: number) => (lowM <= highM ? clamp(wantedM, lowM, highM) : 0);
   const dxM = within(byM[0], drawn.span_m[0] - Math.min(...xsM), drawn.span_m[1] - Math.max(...xsM));
   const dzM = within(byM[1], -Math.min(...depthsM), deepestM(drawn) - Math.max(...depthsM));
-  return editCurve(drawing, at, { points_m: curve.points_m.map(([xM, depthM]) => kept([xM + dxM, depthM + dzM], drawn)) });
+  return editInterface(drawing, at, { points_m: current.points_m.map(([xM, depthM]) => kept([xM + dxM, depthM + dzM], drawn)) });
 }
 
 /** Where the surface and each interface of `drawn` lie at `xM` (m down), as sigpipe lays them:
@@ -233,7 +233,7 @@ export function moveCurveBy(drawing: DrawingAndLine, at: CurveAt, byM: Point): D
  * the deepest interface where it lies lower. Layer k lies between the k-th and the next. */
 function boundsM(drawn: Drawing, xM: number): number[] {
   const found = [surfaceDepthM(drawn.surface?.points_m ?? null, xM)];
-  for (const curve of drawn.interfaces) found.push(Math.max(curveDepthM(curve.points_m, xM), found.at(-1)!));
+  for (const { points_m } of drawn.interfaces) found.push(Math.max(interfaceDepthM(points_m, xM), found.at(-1)!));
   found.push(Math.max(drawn.depth_m, found.at(-1)!));
   return found;
 }
@@ -241,7 +241,7 @@ function boundsM(drawn: Drawing, xM: number): number[] {
 /** Layer `layer` split by the interface `cut` laid in it, both halves its values: the lower one
  * named after it (uniqueName), or, where the half-space is split, the upper one a new "layer",
  * the half-space kept last. */
-function splitBy(drawing: DrawingAndLine, layer: number, cut: SectionCurve): DrawingAndLine {
+function splitBy(drawing: DrawingAndLine, layer: number, cut: Interface): DrawingAndLine {
   const { interfaces, layers } = drawing.drawing;
   const last = layer === layers.length - 1;
   const added: Layer = { name: uniqueName(last ? "layer" : layers[layer].name, drawing.drawing), material: layers[layer].material };
@@ -251,17 +251,17 @@ function splitBy(drawing: DrawingAndLine, layer: number, cut: SectionCurve): Dra
   });
 }
 
-/** `curve` added as an interface, and where: above the first interface lying deeper than it at
+/** `added` put in as an interface, and where: above the first interface lying deeper than it at
  * its middle (by more than POSITION_MARGIN_M, each as drawn), else under all; the layer it
  * crosses split in two (splitBy). */
-export function addInterface(drawing: DrawingAndLine, curve: SectionCurve): { drawing: DrawingAndLine; index: number } {
-  const xsM = curve.points_m.map(([xM]) => xM);
+export function addInterface(drawing: DrawingAndLine, added: Interface): { drawing: DrawingAndLine; index: number } {
+  const xsM = added.points_m.map(([xM]) => xM);
   const xM = (Math.min(...xsM) + Math.max(...xsM)) / 2;
-  const depthM = curveDepthM(curve.points_m, xM);
+  const depthM = interfaceDepthM(added.points_m, xM);
   const { interfaces } = drawing.drawing;
-  const deeper = interfaces.findIndex((given) => curveDepthM(given.points_m, xM) > depthM + POSITION_MARGIN_M);
+  const deeper = interfaces.findIndex((given) => interfaceDepthM(given.points_m, xM) > depthM + POSITION_MARGIN_M);
   const index = deeper === -1 ? interfaces.length : deeper;
-  return { drawing: splitBy(drawing, index, curve), index };
+  return { drawing: splitBy(drawing, index, added), index };
 }
 
 /** Interface `index` removed, the layer under it merged into the one over it, whose values stay:
@@ -272,11 +272,11 @@ export function removeInterface(drawing: DrawingAndLine, index: number): Drawing
   return editDrawing(drawing, { interfaces: interfaces.toSpliced(index, 1), layers: layers.toSpliced(index + 1, 1) });
 }
 
-/** Layer `layer` split in two (splitBy) where it is thickest, along the line, as its curves'
+/** Layer `layer` split in two (splitBy) where it is thickest, along the line, as its interfaces'
  * points and every cell's edge across sample it: by an interface at its middle depth there (to a
  * hundredth of a cell), straight across, or where its base rises above that depth, parallel to its
  * base, half that thickness above it (at the model's top at most; sigpipe lays it on the layer's
- * top where it is drawn higher). Shifted, a curve keeps its shape between its points, smooth or
+ * top where it is drawn higher). Shifted, an interface keeps its shape between its points, smooth or
  * straight: the cut never lies under the base. A layer pinched out all along is not split. */
 export function splitLayer(drawing: DrawingAndLine, layer: number): DrawingAndLine {
   const drawn = drawing.drawing;
@@ -284,7 +284,7 @@ export function splitLayer(drawing: DrawingAndLine, layer: number): DrawingAndLi
   const xsM = [
     ...Array.from({ length: Math.ceil((endM - startM) / cellM) }, (_, i) => startM + i * cellM),
     endM,
-    ...[drawn.surface, ...drawn.interfaces].flatMap((curve) => (curve?.points_m ?? []).map(([xM]) => xM)),
+    ...[drawn.surface, ...drawn.interfaces].flatMap((each) => (each?.points_m ?? []).map(([xM]) => xM)),
   ]
     .filter((xM) => xM >= startM && xM <= endM)
     .sort((a, b) => a - b);

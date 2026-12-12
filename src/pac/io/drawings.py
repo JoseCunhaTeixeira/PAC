@@ -40,9 +40,9 @@ from sigpipe.objects.forward.wavelet import FileWavelet
 from sigpipe.objects.grounds.drawing import (
     Drawing,
     DrawingFile,
+    Interface,
     Layer,
     ModeledGround,
-    SectionCurve,
 )
 from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocityModel
@@ -310,7 +310,7 @@ def from_layers(column: VelocityModel, line: LineDescription) -> Drawing:
     return drawing.replace(
         depth_m=max(drawing.depth_m, _DEPTH_IN_INTERFACES * max(bases_m, default=0.0)),
         interfaces=tuple(
-            SectionCurve(points_m=((start_m, base_m), (end_m, base_m))) for base_m in bases_m
+            Interface(points_m=((start_m, base_m), (end_m, base_m))) for base_m in bases_m
         ),
         layers=tuple(
             Layer(name=name, material=material)

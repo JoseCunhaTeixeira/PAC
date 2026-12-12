@@ -3,7 +3,7 @@
 // page's head): its tools, its section, the model's frame and its panels (the ground, the line,
 // SPECFEM2D and the checks), the run bar making its line (a PAC job) and the made line's records,
 // a synthetic profile's. The browser holds the drawing and its history, its edit kept for the tab
-// as PAC's pages keep their settings; the server samples its curves and paints its grid after each
+// as PAC's pages keep their settings; the server samples its interfaces and paints its grid after each
 // edit, and lays out its chosen shot's domain, and its mesh while shown, a moment after the last.
 
 import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -49,13 +49,13 @@ import {
   type History,
   record,
   redo,
-  removeCurvePoint,
+  removeInterfacePoint,
   removeInterface,
   removeOutlinePoint,
   removeReceiver,
   removeShape,
   removeShot,
-  setCurve,
+  setInterface,
   undo,
 } from "./edit";
 import { hasSoil, MODEL_FIELDS, receiverPositionsM } from "./model";
@@ -88,7 +88,7 @@ const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: React
   ],
   [
     { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
-    { tool: "point", label: "Add points", tip: "Add to the selected curve; right-click removes", key: "p", icon: <AddPointIcon /> },
+    { tool: "point", label: "Add points", tip: "Add to the selected interface, right-click to remove", key: "p", icon: <AddPointIcon /> },
   ],
   [
     { tool: "interface", label: "Interface", tip: "Its points left to right; it splits a layer", key: "i", icon: <InterfaceIcon /> },
@@ -603,7 +603,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     if (selection === null || selection.kind === "layer") return;
     if (selection.kind === "interface") {
       const at = { kind: "interface", index: selection.index } as const;
-      edit(selection.point !== undefined ? removeCurvePoint(drawing, at, selection.point) : removeInterface(drawing, selection.index));
+      edit(selection.point !== undefined ? removeInterfacePoint(drawing, at, selection.point) : removeInterface(drawing, selection.index));
     } else if (selection.kind === "shape") {
       edit(
         selection.point !== undefined
@@ -612,7 +612,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
       );
     } else if (selection.kind === "surface" || selection.kind === "water_table") {
       const at = { kind: selection.kind };
-      edit(selection.point !== undefined ? removeCurvePoint(drawing, at, selection.point) : setCurve(drawing, selection.kind, null));
+      edit(selection.point !== undefined ? removeInterfacePoint(drawing, at, selection.point) : setInterface(drawing, selection.kind, null));
     } else if (selection.kind === "receiver") {
       edit(removeReceiver(drawing, selection.index));
     } else {
@@ -736,7 +736,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                     className="icon ghost"
                     aria-pressed={smooth}
                     aria-label="Draw smooth"
-                    data-tip="Draw curves smooth or straight"
+                    data-tip="Draw interfaces smooth or straight"
                     onClick={() => setSmooth(!smooth)}
                   >
                     {smooth ? <SmoothIcon size={16} /> : <StraightIcon size={16} />}

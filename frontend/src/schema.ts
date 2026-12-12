@@ -2411,12 +2411,12 @@ export interface components {
                 number,
                 number
             ];
-            surface?: components["schemas"]["SectionCurve"] | null;
+            surface?: components["schemas"]["Interface"] | null;
             /**
              * Interfaces
              * @default []
              */
-            interfaces: components["schemas"]["SectionCurve"][];
+            interfaces: components["schemas"]["Interface"][];
             /**
              * Layers
              * @default []
@@ -2938,6 +2938,19 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * Interface
+         * @description An interface across the section through its `points_m` (x, depth; one at least, x
+         *     increasing), straight or `smooth`: between two layers, or the surface.
+         */
+        Interface: {
+            points_m: components["schemas"]["Points"];
+            /**
+             * Smooth
+             * @default false
+             */
+            smooth: boolean;
+        };
+        /**
          * InversionCard
          * @description A window's card: its model, its fit, how well its chains sampled, and what it ran with.
          */
@@ -3315,35 +3328,35 @@ export interface components {
         /**
          * LineModel
          * @description A made line's model as the Visualization page draws it, from the line's own files (its
-         *     records' folder, as sigpipe's read_line_files and described_ground read it): its frame
-         *     (`span_m` along the line, `depth_m` down from elevation 0: a drawing's own, a ground not
-         *     drawn's views' ground_frame); its curves (a drawing's section_curves, a ground not drawn's
-         *     ground_curves); its `drawing` (its interfaces, layers and shapes, each layer and shape its
+         *     records' folder, as sigpipe's read_line_files and described_ground read it): its frame (`span_m`
+         *     along the line, `depth_m` down from elevation 0: a drawing's own, a ground not drawn's views'
+         *     ground_frame); its interfaces (a drawing's section_interfaces, a ground not drawn's
+         *     ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and shape its
          *     material, a soil drawing's soils among them as the Computing page names them, its surface and
          *     its water table; None: a ground not drawn, a line made by code); the soil of each layer and
-         *     shape that is one, by its name, as sigpipe names it (`soil_names`: soil_name's) and their
-         *     legend (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the
-         *     legend's order); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid),
-         *     a picture a property (views' ground_pictures: `shear_velocity_picture`,
-         *     `compressional_velocity_picture` and `density_picture`, None where it holds no densities); its
-         *     receivers' and shots' depths (m below the surface where each stands), in the order of their
-         *     positions; and the record each shot made (`shot_records`, its file's name, in the shots'
-         *     order) and the receivers it left out (sigpipe's DrawnShot's left_out_receiver_indices: one at
-         *     the shot's point, its trace zeros), in the shots' order.
+         *     shape that is one, by its name, as sigpipe names it (`soil_names`: soil_name's) and their legend
+         *     (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the legend's
+         *     order); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
+         *     property (views' ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
+         *     `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below
+         *     the surface where each stands), in the order of their positions; and the record each shot made
+         *     (`shot_records`, its file's name, in the shots' order) and the receivers it left out (sigpipe's
+         *     DrawnShot's left_out_receiver_indices: one at the shot's point, its trace zeros), in the shots'
+         *     order.
          */
         LineModel: {
-            /** Interface Curves M */
-            interface_curves_m: number[][][];
-            /** Shape Curves M */
-            shape_curves_m: number[][][];
+            /** Drawn Interfaces M */
+            drawn_interfaces_m: number[][][];
+            /** Drawn Shapes M */
+            drawn_shapes_m: number[][][];
             /** Interface Pieces M */
             interface_pieces_m: number[][][][];
             /** Shape Pieces M */
             shape_pieces_m: number[][][][];
-            /** Surface Curve M */
-            surface_curve_m: number[][] | null;
-            /** Water Table Curve M */
-            water_table_curve_m: number[][] | null;
+            /** Drawn Surface M */
+            drawn_surface_m: number[][] | null;
+            /** Drawn Water Table M */
+            drawn_water_table_m: number[][] | null;
             /** Water Table Pieces */
             water_table_pieces: components["schemas"]["WaterTablePiece"][];
             /** Receiver Positions M */
@@ -4483,18 +4496,18 @@ export interface components {
          *     (views' drawn_grid_picture, as LineModel's), and what it leaves `empty` (drawing.empty_cells').
          */
         Preview: {
-            /** Interface Curves M */
-            interface_curves_m: number[][][];
-            /** Shape Curves M */
-            shape_curves_m: number[][][];
+            /** Drawn Interfaces M */
+            drawn_interfaces_m: number[][][];
+            /** Drawn Shapes M */
+            drawn_shapes_m: number[][][];
             /** Interface Pieces M */
             interface_pieces_m: number[][][][];
             /** Shape Pieces M */
             shape_pieces_m: number[][][][];
-            /** Surface Curve M */
-            surface_curve_m: number[][] | null;
-            /** Water Table Curve M */
-            water_table_curve_m: number[][] | null;
+            /** Drawn Surface M */
+            drawn_surface_m: number[][] | null;
+            /** Drawn Water Table M */
+            drawn_water_table_m: number[][] | null;
             /** Water Table Pieces */
             water_table_pieces: components["schemas"]["WaterTablePiece"][];
             /** Receiver Positions M */
@@ -5024,19 +5037,6 @@ export interface components {
              * @enum {string}
              */
             step: "Save";
-        };
-        /**
-         * SectionCurve
-         * @description A curve across the section through its `points_m` (x, depth; one at least, x increasing),
-         *     straight or `smooth`: an interface, or the surface.
-         */
-        SectionCurve: {
-            points_m: components["schemas"]["Points"];
-            /**
-             * Smooth
-             * @default false
-             */
-            smooth: boolean;
         };
         /**
          * SectionFile
@@ -5907,7 +5907,7 @@ export interface components {
         VelocityType: "phase" | "group";
         /**
          * WaterTable
-         * @description The water table, a curve across the section: the soils' saturation is read from it.
+         * @description The water table, an interface across the section: the soils' saturation is read from it.
          */
         WaterTable: {
             points_m: components["schemas"]["Points"];
@@ -6326,6 +6326,7 @@ export type SchemaFullWaveShots = components['schemas']['FullWaveShots'];
 export type SchemaGeneration = components['schemas']['Generation'];
 export type SchemaGridFile = components['schemas']['GridFile'];
 export type SchemaHttpValidationError = components['schemas']['HTTPValidationError'];
+export type SchemaInterface = components['schemas']['Interface'];
 export type SchemaInversionCard = components['schemas']['InversionCard'];
 export type SchemaInversionDefaults = components['schemas']['InversionDefaults'];
 export type SchemaInversionMcmc = components['schemas']['InversionMCMC'];
@@ -6422,7 +6423,6 @@ export type SchemaRunEntry = components['schemas']['RunEntry'];
 export type SchemaRunMesh = components['schemas']['RunMesh'];
 export type SchemaSampling = components['schemas']['Sampling'];
 export type SchemaSave = components['schemas']['Save'];
-export type SchemaSectionCurve = components['schemas']['SectionCurve'];
 export type SchemaSectionFile = components['schemas']['SectionFile'];
 export type SchemaSectionWindow = components['schemas']['SectionWindow'];
 export type SchemaSelection = components['schemas']['Selection'];

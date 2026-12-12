@@ -9,8 +9,8 @@ name (as GET /profiles/{profile}/records/{record}/gather takes it):
 
 - GET /modeling/lines/{drawing}/model: the line's model (LineModel): its drawing, its soils as
   sigpipe names and colours them, the grid it paints pictured (its shear and compressional
-  velocities and densities), its curves as drawn, its receivers' and shots' positions and depths;
-  a ground not drawn (a line made by code) by its frame, its grid there and its boundaries;
+  velocities and densities), its interfaces as drawn, its receivers' and shots' positions and
+  depths; a ground not drawn (a line made by code) by its frame, its grid there and its boundaries;
 - GET /modeling/lines/{drawing}/meshes: its SPECFEM2D runs, by name (write_line's: shot<n>,
   all_shots, shots_<depth>_m_down; a run each Gmsh's file of its mesh), as a person counts them
   (_counted);
@@ -66,11 +66,11 @@ from pac.io.erasing import erase_line
 from pac.io.paths import MODELING_DIR
 from pac.models.modeling import LineModel, RunMesh, WavefieldAxes, WavefieldFrame
 from pac.views import (
-    ground_curves,
     ground_frame,
+    ground_interfaces,
     ground_pictures,
     run_mesh_view,
-    section_curves,
+    section_interfaces,
     shown_grid,
 )
 
@@ -215,7 +215,7 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
     """The model of the line `description` describes, which drew `drawn`: its ground as sigpipe
     reads it (described_ground): a drawing as it paints it, the soil of each layer and shape that
     is one, as sigpipe names it, layers first, and their legend as it colours it; a ground not
-    drawn over its frame (views' ground_frame, shown_grid and ground_curves). ValueError for a
+    drawn over its frame (views' ground_frame, shown_grid and ground_interfaces). ValueError for a
     ground the frame refuses."""
     ground = described_ground(description)
     receivers = description.receivers
@@ -224,10 +224,10 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
     span_m, depth_m = ground_frame(ground, (*positions_m, *shots_m))
     if isinstance(ground, DrawnGround):
         drawing = ground.drawing
-        curves, grid, cell_m = section_curves(drawing), ground.grid, drawing.cell_m
+        interfaces, grid, cell_m = section_interfaces(drawing), ground.grid, drawing.cell_m
     else:
         drawing = None
-        curves = ground_curves(ground, span_m, depth_m)
+        interfaces = ground_interfaces(ground, span_m, depth_m)
         grid, cell_m = shown_grid(ground, span_m, depth_m)
     soil_names = {
         owner.name: soil_name(owner.material.soil)
@@ -238,7 +238,7 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
         grid, cell_m
     )
     return LineModel(
-        **curves.model_dump(),
+        **interfaces.model_dump(),
         span_m=span_m,
         depth_m=depth_m,
         receiver_positions_m=positions_m,

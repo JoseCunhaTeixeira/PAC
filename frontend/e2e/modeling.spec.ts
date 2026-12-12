@@ -17,19 +17,19 @@ async function click(page: Page, fx: number, fz: number) {
 
 /** Where the surface is at each x of the section's svg (px): the receivers' and the shots' markers stand
  * on it or under it, `tips` the point of each receiver's triangle and `stars` the middle of each shot's
- * star, each with the surface's height at its x; `curve` the surface's line as drawn, none (the
+ * star, each with the surface's height at its x; `points` the drawn surface's point count, none (the
  * section's top, a straight line) when no surface is drawn. */
 const standing = (page: Page) =>
   page.evaluate(() => {
     const box = document.querySelector("svg[role=application]")!.getBoundingClientRect();
-    const drawn = document.querySelector(".surface-curve polyline.ink")?.getAttribute("points");
-    const curve = drawn ? drawn.split(" ").map((point) => point.split(",").map(Number)) : null;
+    const drawn = document.querySelector(".drawn-surface polyline.ink")?.getAttribute("points");
+    const surface = drawn ? drawn.split(" ").map((point) => point.split(",").map(Number)) : null;
     const top = Number(document.querySelector(".section .surface")?.getAttribute("y1"));
     const depthAt = (x: number) => {
-      if (!curve) return top;
-      const after = curve.findIndex(([curveX]) => curveX >= x);
-      if (after <= 0) return curve[Math.max(after, 0)][1];
-      const [[x0, y0], [x1, y1]] = [curve[after - 1], curve[after]];
+      if (!surface) return top;
+      const after = surface.findIndex(([pointX]) => pointX >= x);
+      if (after <= 0) return surface[Math.max(after, 0)][1];
+      const [[x0, y0], [x1, y1]] = [surface[after - 1], surface[after]];
       return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0);
     };
     const markers = (selector: string, reach: (marker: DOMRect) => number) =>
@@ -41,7 +41,7 @@ const standing = (page: Page) =>
     return {
       tips: markers(".section .receiver", (marker) => marker.bottom + 1),
       stars: markers(".section .shot", (marker) => marker.y + marker.height / 2),
-      points: curve?.length ?? 0,
+      points: surface?.length ?? 0,
     };
   });
 
@@ -281,7 +281,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(layers.locator("li.part").first().getByRole("textbox")).toHaveValue("layer");
   // Of the half-space's material, the layer hides the interface under it (one material either
   // side): slower, it shows it.
-  const seen = page.locator(".section g.curve:not(.whole)");
+  const seen = page.locator(".section g.interface:not(.whole)");
   await expect(seen).toHaveCount(0);
   const layerVs = layers.getByRole("spinbutton", { name: "Vs", exact: true }).first();
   await layerVs.fill("300");
@@ -679,7 +679,7 @@ test("a selected interface, layer or shape shows its whole line, dashed where hi
 }) => {
   await beginDrawing(page, "whole-lines");
   const layers = layersOf(page);
-  const [seen, whole] = [page.locator(".section g.curve:not(.whole)"), page.locator(".section g.curve.whole")];
+  const [seen, whole] = [page.locator(".section g.interface:not(.whole)"), page.locator(".section g.interface.whole")];
   // An interface across the half-space: the layer over it of the half-space's material, the
   // interface between them hidden; selected as drawn, its whole line dashed.
   await tool(page, "Interface");
@@ -982,12 +982,12 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
     [0.98, 0.45],
   ])
     await click(page, fx, fz);
-  await expect(page.locator(".surface-curve")).toHaveCount(0); // a draft until Enter
+  await expect(page.locator(".drawn-surface")).toHaveCount(0); // a draft until Enter
   await page.keyboard.press("Enter");
-  await expect(page.locator(".surface-curve")).toHaveCount(1);
+  await expect(page.locator(".drawn-surface")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Surface", exact: true })).toHaveAttribute("aria-pressed", "false");
 
-  // The receivers and the shots stand on the curve as drawn, lower than on the section's top.
+  // The receivers and the shots stand on the surface as drawn, lower than on the section's top.
   const hill = await standing(page);
   hill.tips.forEach(({ reach, surface }, i) => {
     expect(reach).toBeCloseTo(surface, 0);
@@ -999,7 +999,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   // The cells above it are empty: in each column the rows above the first held cell, the surface's
   // depth to within a cell.
   const drawing = (await previewed).request().postDataJSON();
-  const sampled: [number, number][] = (await (await previewed).json()).surface_curve_m;
+  const sampled: [number, number][] = (await (await previewed).json()).drawn_surface_m;
   const [spanStartM] = drawing.drawing.span_m;
   const [acrossM, downM] = drawing.drawing.cell_m;
   const depthAt = (xM: number) => {
@@ -1023,7 +1023,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   const smooth = surfacePart.getByLabel("Smooth", { exact: true });
   await expect(surfacePart.getByLabel(/: x$/)).toHaveCount(4);
   await expect(smooth).toBeChecked();
-  // The point typed deeper moves the curve; Escape lets go of it, a click on the curve takes it up
+  // The point typed deeper moves the surface; Escape lets go of it, a click on the surface takes it up
   // again, its handles on the section.
   const handles = page.locator(".section .handle");
   await expect(handles).toHaveCount(4);
@@ -1035,10 +1035,10 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   await second.blur();
   await page.keyboard.press("Escape");
   await expect(handles).toHaveCount(0);
-  const curve = (await standing(page)).points;
-  expect(curve).toBeGreaterThan(100);
+  const drawnPoints = (await standing(page)).points;
+  expect(drawnPoints).toBeGreaterThan(100);
   const box = (await page.getByRole("application").boundingBox())!;
-  // A point of the curve in its first quarter, the clearest of the receivers and the shots that
+  // A point of the surface in its first quarter, the clearest of the receivers and the shots that
   // stand on it (a click on one takes it up).
   const [nearX, nearY] = await page.evaluate(() => {
     const box = document.querySelector("svg[role=application]")!.getBoundingClientRect();
@@ -1047,7 +1047,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
       return mark.x + mark.width / 2 - box.x;
     });
     const clearance = ([x]: number[]) => Math.min(...markersX.map((markerX) => Math.abs(markerX - x)));
-    const points = document.querySelector(".surface-curve polyline.ink")!.getAttribute("points")!.split(" ");
+    const points = document.querySelector(".drawn-surface polyline.ink")!.getAttribute("points")!.split(" ");
     const [x, y] = points
       .slice(Math.floor(points.length / 50), Math.floor(points.length / 4))
       .map((point) => point.split(",").map(Number))
@@ -1058,7 +1058,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   await page.mouse.click(nearX, nearY);
   await expect(handles).toHaveCount(4);
 
-  // The tool of the points adds one at a click near the curve (selected, its row marked), Delete
+  // The tool of the points adds one at a click near the surface (selected, its row marked), Delete
   // removes it.
   await tool(page, "Add points");
   await page.mouse.click(nearX + 30, nearY);
@@ -1069,7 +1069,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   await expect(surfacePart.getByLabel(/: x$/)).toHaveCount(4);
   await tool(page, "Select and move");
 
-  // Straight: the curve sampled through its points only; smooth again: sampled finely (the switch
+  // Straight: the surface sampled through its points only; smooth again: sampled finely (the switch
   // a chip, its label clicked).
   const chip = surfacePart.locator("label.chip", { hasText: "Smooth" });
   await chip.click();
@@ -1081,12 +1081,12 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
 
   // Removed: the section's top again, the markers back on it, every cell held; undone: the surface.
   await surfacePart.getByRole("button", { name: "Remove the surface" }).click();
-  await expect(page.locator(".surface-curve")).toHaveCount(0);
+  await expect(page.locator(".drawn-surface")).toHaveCount(0);
   const back = await standing(page);
   back.tips.forEach(({ reach }, i) => expect(reach).toBeCloseTo(flat.tips[i].reach, 0));
   await expect.poll(async () => (await airRows(page)).every((air) => air === 0)).toBe(true);
   await page.keyboard.press("Control+z");
-  await expect(page.locator(".surface-curve")).toHaveCount(1);
+  await expect(page.locator(".drawn-surface")).toHaveCount(1);
 });
 
 test("the water table: the soils' only, blue under the surface, its refusals said", async ({ page }) => {
@@ -1111,7 +1111,7 @@ test("the water table: the soils' only, blue under the surface, its refusals sai
   await click(page, 0, 0.08);
   await click(page, 1, 0.2);
   await page.keyboard.press("Enter");
-  await expect(page.locator(".surface-curve")).toHaveCount(1);
+  await expect(page.locator(".drawn-surface")).toHaveCount(1);
   await waterPart.getByRole("button", { name: "Draw the water table" }).click();
   await expect(waterTool).toHaveAttribute("aria-pressed", "true");
   for (const [fx, fz] of [

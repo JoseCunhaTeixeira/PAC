@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addCurvePoint,
+  addInterfacePoint,
   addInterface,
   addOutlinePoint,
   addReceiver,
@@ -9,19 +9,19 @@ import {
   amend,
   begin,
   cpuWarnings,
-  editCurve,
+  editInterface,
   editLayer,
   editShape,
   editShotRule,
   lineCostWarning,
-  moveCurveBy,
-  moveCurvePoint,
+  moveInterfaceBy,
+  moveInterfacePoint,
   moveOutlinePoint,
   moveReceiver,
   moveShape,
   moveShapeBy,
   moveShot,
-  newCurve,
+  newInterface,
   newMaterial,
   newShape,
   ON_THE_CPU,
@@ -30,14 +30,14 @@ import {
   placeRow,
   record,
   redo,
-  removeCurvePoint,
+  removeInterfacePoint,
   removeInterface,
   removeOutlinePoint,
   removeReceiver,
   removeShape,
   removeShot,
   reshape,
-  setCurve,
+  setInterface,
   shotsByHand,
   shotsByRule,
   snapped,
@@ -49,9 +49,9 @@ import {
 } from "./edit";
 import { POSITION_MARGIN_M } from "../kit/numbers";
 import {
-  curveDepthM,
+  interfaceDepthM,
   described,
-  drawnCurve,
+  drawnInterface,
   drawnDomain,
   drawnWaterTable,
   hasSoil,
@@ -70,7 +70,7 @@ import type {
   SchemaMachine as Machine,
   SchemaMaterial as Material,
   SchemaOutline as Outline,
-  SchemaSectionCurve as SectionCurve,
+  SchemaInterface as Interface,
   SchemaShotDomain as ShotDomain,
   SchemaSpecfem2D as Specfem2D,
 } from "../schema";
@@ -82,7 +82,7 @@ const elastic = (shearVelocityMPerS: number): Material => ({
   density_kg_per_m3: 1_800,
 });
 // An interface flat across the section, `depthM` down.
-const flat = (depthM: number): SectionCurve => ({
+const flat = (depthM: number): Interface => ({
   points_m: [
     [-5, depthM],
     [25, depthM],
@@ -158,7 +158,7 @@ const drawing: DrawingAndLine = {
 };
 
 const layerNames = (edited: DrawingAndLine) => edited.drawing.layers.map((layer) => layer.name);
-const withInterfaces = (interfaces: SectionCurve[]): DrawingAndLine => ({
+const withInterfaces = (interfaces: Interface[]): DrawingAndLine => ({
   ...drawing,
   drawing: { ...drawing.drawing, interfaces },
 });
@@ -200,7 +200,7 @@ describe("placing", () => {
 describe("interfaces make the layers", () => {
   it("addInterface splits the layer it crosses: among the others where its middle lies, both halves its values, the lower named uniquely", () => {
     // Its middle at x 10, 5 m down: in the clay.
-    const sloping = newCurve(
+    const sloping = newInterface(
       [
         [0, 1],
         [20, 9],
@@ -213,7 +213,7 @@ describe("interfaces make the layers", () => {
     expect(layerNames(added.drawing)).toEqual(["topsoil", "clay", "clay 2", "half-space"]);
     expect(added.drawing.drawing.layers[2].material).toBe(drawing.drawing.layers[1].material);
     // Under the deepest: the half-space split, kept last, the new layer over it.
-    const deep = addInterface(drawing, newCurve([[0, 12]], drawing.drawing));
+    const deep = addInterface(drawing, newInterface([[0, 12]], drawing.drawing));
     expect(deep.index).toBe(2);
     expect(layerNames(deep.drawing)).toEqual(["topsoil", "clay", "layer", "half-space"]);
     expect(deep.drawing.drawing.layers[2].material).toBe(drawing.drawing.layers[2].material);
@@ -294,7 +294,7 @@ describe("interfaces make the layers", () => {
     });
     // A smooth base, 3 m deep at x -5, 12 m at x 10, 4 m at x 25: thickest at x 10, 10 m; the cut
     // smooth as it, 5 m above it, at the model's top where the base is shallower than 5 m. A cut
-    // shifted keeps a smooth base's curve between its points: it never lies under it.
+    // shifted keeps a smooth base's shape between its points: it never lies under it.
     const smooth = withInterfaces([
       flat(2),
       {
@@ -365,13 +365,13 @@ describe("points", () => {
   const outlinePoints = (edited: DrawingAndLine) => (edited.drawing.shapes[0] as Outline).points_m;
 
   it("a point added to an interface lands in x order, in place of one at its x", () => {
-    const added = addCurvePoint(drawing, FIRST_INTERFACE, [4, 3]);
+    const added = addInterfacePoint(drawing, FIRST_INTERFACE, [4, 3]);
     expect(interfacePoints(added)).toEqual([
       [-5, 2],
       [4, 3],
       [25, 2],
     ]);
-    expect(interfacePoints(addCurvePoint(added, FIRST_INTERFACE, [4, 5]))).toEqual([
+    expect(interfacePoints(addInterfacePoint(added, FIRST_INTERFACE, [4, 5]))).toEqual([
       [-5, 2],
       [4, 5],
       [25, 2],
@@ -390,8 +390,8 @@ describe("points", () => {
   });
 
   it("an interface's point moved stays between its neighbours' x, and no higher than the section's top", () => {
-    const three = addCurvePoint(drawing, FIRST_INTERFACE, [4, 3]);
-    const moved = interfacePoints(moveCurvePoint(three, FIRST_INTERFACE, 1, [30, -1]))[1];
+    const three = addInterfacePoint(drawing, FIRST_INTERFACE, [4, 3]);
+    const moved = interfacePoints(moveInterfacePoint(three, FIRST_INTERFACE, 1, [30, -1]))[1];
     expect(moved[0]).toBeLessThan(25);
     expect(moved[0]).toBeGreaterThan(24.99);
     expect(moved[1]).toBe(0);
@@ -405,18 +405,18 @@ describe("points", () => {
   });
 
   it("an interface keeps one point, an outline three", () => {
-    const one = removeCurvePoint(drawing, FIRST_INTERFACE, 0);
+    const one = removeInterfacePoint(drawing, FIRST_INTERFACE, 0);
     expect(interfacePoints(one)).toEqual([[25, 2]]);
-    expect(removeCurvePoint(one, FIRST_INTERFACE, 0)).toBe(one);
+    expect(removeInterfacePoint(one, FIRST_INTERFACE, 0)).toBe(one);
     const three = removeOutlinePoint(outlined, 0, 0);
     expect(outlinePoints(three)).toHaveLength(3);
     expect(removeOutlinePoint(three, 0, 0)).toBe(three);
   });
 
-  it("a curve drawn, a point added or dragged, stays in the model: over its span, a cell above its bottom at least", () => {
+  it("an interface drawn, a point added or dragged, stays in the model: over its span, a cell above its bottom at least", () => {
     // The model from x -5 to 25, 20 m deep, its cells 0.25 m down: 19.75 m deep at most.
     expect(
-      newCurve(
+      newInterface(
         [
           [-9, 3],
           [30, 25],
@@ -427,16 +427,16 @@ describe("points", () => {
       [-5, 3],
       [25, 19.75],
     ]);
-    expect(interfacePoints(moveCurvePoint(drawing, FIRST_INTERFACE, 1, [40, 30]))[1]).toEqual([25, 19.75]);
-    expect(interfacePoints(addCurvePoint(drawing, FIRST_INTERFACE, [-9, 30]))[0]).toEqual([-5, 19.75]);
+    expect(interfacePoints(moveInterfacePoint(drawing, FIRST_INTERFACE, 1, [40, 30]))[1]).toEqual([25, 19.75]);
+    expect(interfacePoints(addInterfacePoint(drawing, FIRST_INTERFACE, [-9, 30]))[0]).toEqual([-5, 19.75]);
   });
 
   it("an interface moved moves all its points as far as they stay in the model", () => {
-    expect(interfacePoints(moveCurveBy(drawing, FIRST_INTERFACE, [1, -3]))).toEqual([
+    expect(interfacePoints(moveInterfaceBy(drawing, FIRST_INTERFACE, [1, -3]))).toEqual([
       [-5, 0],
       [25, 0],
     ]);
-    expect(interfacePoints(moveCurveBy(drawing, FIRST_INTERFACE, [0, 30]))).toEqual([
+    expect(interfacePoints(moveInterfaceBy(drawing, FIRST_INTERFACE, [0, 30]))).toEqual([
       [-5, 19.75],
       [25, 19.75],
     ]);
@@ -578,7 +578,7 @@ describe("where a point lies", () => {
     ]);
     // A point's layer: the last whose top lies at or above it, as layerAt reads it.
     for (const pointM of [[25, 7], [25, 12], [75, 11], [75, 14]] as Point[]) {
-      const layer = tops.findLastIndex((topM) => curveDepthM(topM, pointM[0]) <= pointM[1]);
+      const layer = tops.findLastIndex((topM) => interfaceDepthM(topM, pointM[0]) <= pointM[1]);
       expect(layer).toBe(layerAt([tops[1], [[0, 5], [100, 15]]], null, pointM));
     }
   });
@@ -607,8 +607,8 @@ describe("the surface and the water table", () => {
   const WATER_TABLE = { kind: "water_table" } as const;
   const SURFACE = { kind: "surface" } as const;
 
-  it("a curve drawn keeps its points in order of x, one to an x, none above the section's top", () => {
-    const curve = newCurve(
+  it("an interface drawn keeps its points in order of x, one to an x, none above the section's top", () => {
+    const made = newInterface(
       [
         [8.123, 4],
         [2, -1],
@@ -618,7 +618,7 @@ describe("the surface and the water table", () => {
       drawing.drawing,
       true,
     );
-    expect(curve).toEqual({
+    expect(made).toEqual({
       points_m: [
         [2, 3],
         [5, 1],
@@ -626,31 +626,31 @@ describe("the surface and the water table", () => {
       ],
       smooth: true,
     });
-    expect(newCurve([[3, 2]], drawing.drawing)).toEqual({ points_m: [[3, 2]], smooth: false });
+    expect(newInterface([[3, 2]], drawing.drawing)).toEqual({ points_m: [[3, 2]], smooth: false });
   });
 
-  it("a curve drawn takes the place of the one before, and removed leaves none", () => {
-    const surface = newCurve(
+  it("an interface drawn takes the place of the one before, and removed leaves none", () => {
+    const surface = newInterface(
       [
         [0, 1],
         [10, 2],
       ],
       drawing.drawing,
     );
-    const drawn = setCurve(drawing, "surface", surface);
+    const drawn = setInterface(drawing, "surface", surface);
     expect(drawn.drawing.surface).toBe(surface);
     expect(drawn.drawing.water_table).toBeNull();
-    const redrawn = setCurve(drawn, "surface", newCurve([[3, 5]], drawing.drawing, true));
+    const redrawn = setInterface(drawn, "surface", newInterface([[3, 5]], drawing.drawing, true));
     expect(redrawn.drawing.surface).toEqual({ points_m: [[3, 5]], smooth: true });
-    expect(setCurve(redrawn, "surface", null).drawing.surface).toBeNull();
+    expect(setInterface(redrawn, "surface", null).drawing.surface).toBeNull();
     expect(drawing.drawing.surface).toBeNull(); // the drawing given is not changed
   });
 
-  it("a curve's point added lands in order of x, moved stays between its neighbours, and a curve keeps one", () => {
-    const base = setCurve(
+  it("an interface's point added lands in order of x, moved stays between its neighbours, and an interface keeps one", () => {
+    const base = setInterface(
       drawing,
       "water_table",
-      newCurve(
+      newInterface(
         [
           [0, 4],
           [10, 6],
@@ -658,40 +658,40 @@ describe("the surface and the water table", () => {
         drawing.drawing,
       ),
     );
-    const added = addCurvePoint(base, WATER_TABLE, [4, 5]);
+    const added = addInterfacePoint(base, WATER_TABLE, [4, 5]);
     expect(water(added)).toEqual([
       [0, 4],
       [4, 5],
       [10, 6],
     ]);
-    expect(water(addCurvePoint(added, WATER_TABLE, [4, 7]))?.[1]).toEqual([4, 7]); // in place of one at its x
-    const moved = water(moveCurvePoint(added, WATER_TABLE, 1, [12, -3]))![1];
+    expect(water(addInterfacePoint(added, WATER_TABLE, [4, 7]))?.[1]).toEqual([4, 7]); // in place of one at its x
+    const moved = water(moveInterfacePoint(added, WATER_TABLE, 1, [12, -3]))![1];
     expect(moved[0]).toBeLessThan(10);
     expect(moved[0]).toBeGreaterThan(9.99);
     expect(moved[1]).toBe(0);
-    const one = removeCurvePoint(removeCurvePoint(added, WATER_TABLE, 0), WATER_TABLE, 0);
+    const one = removeInterfacePoint(removeInterfacePoint(added, WATER_TABLE, 0), WATER_TABLE, 0);
     expect(water(one)).toEqual([[10, 6]]);
-    expect(removeCurvePoint(one, WATER_TABLE, 0)).toBe(one);
-    expect(addCurvePoint(drawing, WATER_TABLE, [1, 1])).toBe(drawing); // none drawn: nothing to add to
+    expect(removeInterfacePoint(one, WATER_TABLE, 0)).toBe(one);
+    expect(addInterfacePoint(drawing, WATER_TABLE, [1, 1])).toBe(drawing); // none drawn: nothing to add to
     expect(drawing.drawing.water_table).toBeNull();
   });
 
-  it("a curve's smoothness is edited, its points kept", () => {
-    const base = setCurve(drawing, "surface", newCurve([[3, 5]], drawing.drawing));
-    expect(editCurve(base, SURFACE, { smooth: true }).drawing.surface).toEqual({ points_m: [[3, 5]], smooth: true });
-    expect(editCurve(drawing, SURFACE, { smooth: true })).toBe(drawing);
-    expect(editCurve(drawing, FIRST_INTERFACE, { smooth: true }).drawing.interfaces[0]).toEqual({ ...flat(2), smooth: true });
+  it("an interface's smoothness is edited, its points kept", () => {
+    const base = setInterface(drawing, "surface", newInterface([[3, 5]], drawing.drawing));
+    expect(editInterface(base, SURFACE, { smooth: true }).drawing.surface).toEqual({ points_m: [[3, 5]], smooth: true });
+    expect(editInterface(drawing, SURFACE, { smooth: true })).toBe(drawing);
+    expect(editInterface(drawing, FIRST_INTERFACE, { smooth: true }).drawing.interfaces[0]).toEqual({ ...flat(2), smooth: true });
   });
 
   it("is drawn as the server sampled it, as the drawing has it until it answers, and not at all where none is", () => {
-    const curve = newCurve([[0, 2]], drawing.drawing);
+    const made = newInterface([[0, 2]], drawing.drawing);
     const sampledM: Point[] = [
       [-5, 2],
       [25, 2],
     ];
-    expect(drawnCurve(curve, sampledM)).toBe(sampledM);
-    expect(drawnCurve(curve, null)).toBe(curve.points_m);
-    expect(drawnCurve(null, sampledM)).toBeNull();
+    expect(drawnInterface(made, sampledM)).toBe(sampledM);
+    expect(drawnInterface(made, null)).toBe(made.points_m);
+    expect(drawnInterface(null, sampledM)).toBeNull();
   });
 
   it("the water table is drawn in the server's pieces, in the soils or under them; until it answers, one piece in the soils", () => {
@@ -703,19 +703,19 @@ describe("the surface and the water table", () => {
       { points_m: [tableM[0], [10, 2]], in_soils: true },
       { points_m: [[10, 2], tableM[1]], in_soils: false },
     ];
-    expect(drawnWaterTable(tableM, pieces)).toEqual({ curveM: tableM, pieces });
-    expect(drawnWaterTable(tableM, [])).toEqual({ curveM: tableM, pieces: [{ points_m: tableM, in_soils: true }] });
+    expect(drawnWaterTable(tableM, pieces)).toEqual({ interfaceM: tableM, pieces });
+    expect(drawnWaterTable(tableM, [])).toEqual({ interfaceM: tableM, pieces: [{ points_m: tableM, in_soils: true }] });
     expect(drawnWaterTable(null, pieces)).toBeNull();
   });
 
-  it("holds the receivers and the shots at its depth, along the curve as sampled, flat past its ends", () => {
+  it("holds the receivers and the shots at its depth, along the surface as sampled, flat past its ends", () => {
     const sampledM: Point[] = [
       [-5, 4],
       [5, 4],
       [15, 8],
       [25, 8],
     ];
-    expect([-9, 0, 10, 20, 30].map((xM) => curveDepthM(sampledM, xM))).toEqual([4, 4, 6, 8, 8]);
+    expect([-9, 0, 10, 20, 30].map((xM) => interfaceDepthM(sampledM, xM))).toEqual([4, 4, 6, 8, 8]);
   });
 
   it("stands a receiver or a shot its depth below it: the surface's elevation minus its depth", () => {
@@ -942,17 +942,17 @@ describe("the chosen shot's domain, drawn as lines", () => {
 describe("history", () => {
   it("undo and redo", () => {
     const first = begin(drawing);
-    const added = record(first, addCurvePoint(drawing, FIRST_INTERFACE, [4, 3]));
+    const added = record(first, addInterfacePoint(drawing, FIRST_INTERFACE, [4, 3]));
     const dragged = amend(
-      record(added, moveCurvePoint(added.present, FIRST_INTERFACE, 1, [4, 4])),
-      moveCurvePoint(added.present, FIRST_INTERFACE, 1, [4, 5]),
+      record(added, moveInterfacePoint(added.present, FIRST_INTERFACE, 1, [4, 4])),
+      moveInterfacePoint(added.present, FIRST_INTERFACE, 1, [4, 5]),
     );
     expect(dragged.past).toHaveLength(2); // the drag is one step
     const undone = undo(dragged);
     expect(undone.present).toBe(added.present);
     expect(undo(undone).present).toBe(drawing);
     expect(redo(undo(undone)).present).toBe(added.present);
-    expect(record(undo(undone), addCurvePoint(drawing, FIRST_INTERFACE, [5, 3])).future).toEqual([]); // an edit drops what was undone
+    expect(record(undo(undone), addInterfacePoint(drawing, FIRST_INTERFACE, [5, 3])).future).toEqual([]); // an edit drops what was undone
     expect(record(undone, undone.present)).toBe(undone); // the same drawing is no step
     expect(undo(first)).toBe(first);
   });

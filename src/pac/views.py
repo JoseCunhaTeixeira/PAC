@@ -7,13 +7,13 @@ computes, sigpipe computing the rest. The Modeling app's:
 - A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a
   ground's grid as a picture of each of its properties (ground_pictures): a drawn ground's own, or
   one not drawn sampled over the frame it is shown in.
-- The curves of a drawing as a page draws them (section_curves): each interface's and shape's as
-  drawn and what one sees of them, its surface's, its water table's.
+- The interfaces of a drawing as a page draws them (section_interfaces): those between its layers
+  and its shapes' outlines as drawn and what one sees of them, its surface, its water table.
 - The frame a line's ground is shown in (ground_frame: a drawing's own; a ground not drawn's over
   its line, down past its deepest change); a ground not drawn (a line made by code: a column, a
   changing ground, a grid's or a section's file) on a grid there (shown_grid: sigpipe's
   ground_grid, VIEW_POSITION_COUNT columns and VIEW_ELEVATION_COUNT rows) and its boundaries as
-  curves (ground_curves: sigpipe's boundaries).
+  interfaces (ground_interfaces: sigpipe's boundaries).
 - Where each of a line's shots' runs meshes the ground (shot_domains), from its run's layout
   (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
   shot: cheap enough to ask as the ground is drawn.
@@ -53,7 +53,7 @@ from sigpipe.algorithms.grounds.drawing.columns import (
     column_positions_m,
     owner_materials,
 )
-from sigpipe.algorithms.grounds.drawing.curves import curve_depths_m, drawn_curve
+from sigpipe.algorithms.grounds.drawing.interfaces import drawn_depths_m, drawn_points_m
 from sigpipe.algorithms.grounds.drawing.picture import owners
 from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
 from sigpipe.algorithms.grounds.regions import boundaries
@@ -62,7 +62,7 @@ from sigpipe.objects.forward.mesh import Mesh, MeshedRun, MeshLayout, RunPlan, c
 from sigpipe.objects.forward.modeling import AbsorbingBoundary, Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
-from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
+from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, Boundary
 from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, ModeledGround
 from sigpipe.objects.grounds.petro_model import Soil
 from sigpipe.objects.grounds.velocity_model import VelocityGrid, VelocityModel
@@ -75,7 +75,7 @@ from pac.models.modeling import (
     GridPicture,
     MeshLines,
     RunMesh,
-    SectionCurves,
+    SectionInterfaces,
     ShearVelocityPicture,
     ShotDomain,
     WaterTablePiece,
@@ -281,44 +281,51 @@ def _pictured(
     return picture, by_depth, (least, greatest)
 
 
-def section_curves(drawing: Drawing) -> SectionCurves:
-    """The curves of `drawing` as a page draws them (SectionCurves): each interface's and shape's
-    as drawn (sigpipe's drawn_curve); what one sees of them over its span (sigpipe's
-    visible_pieces), each piece in depth, a closed one ending at its first point; its surface's
-    and its water table's as drawn (None: none); its water table's pieces (_water_table_pieces)."""
+def section_interfaces(drawing: Drawing) -> SectionInterfaces:
+    """The interfaces of `drawing` as a page draws them (SectionInterfaces): those between its
+    layers and its shapes' outlines as drawn (sigpipe's drawn_points_m); what one sees of them
+    over its span (sigpipe's visible_pieces), each piece in depth, a closed one ending at its first
+    point; its surface and its water table as drawn (None: none); its water table's pieces
+    (_water_table_pieces)."""
     pieces = visible_pieces(drawing, *drawing.span_m)
-    return SectionCurves(
-        interface_curves_m=tuple(drawn_curve(curve, drawing) for curve in drawing.interfaces),
-        shape_curves_m=tuple(drawn_curve(shape, drawing) for shape in drawing.shapes),
-        interface_pieces_m=tuple(tuple(map(_in_depth, curve)) for curve in pieces.interfaces),
+    return SectionInterfaces(
+        drawn_interfaces_m=tuple(
+            drawn_points_m(interface, drawing) for interface in drawing.interfaces
+        ),
+        drawn_shapes_m=tuple(drawn_points_m(shape, drawing) for shape in drawing.shapes),
+        interface_pieces_m=tuple(
+            tuple(map(_in_depth, interface)) for interface in pieces.interfaces
+        ),
         shape_pieces_m=tuple(tuple(map(_in_depth, shape)) for shape in pieces.shapes),
-        surface_curve_m=None if drawing.surface is None else drawn_curve(drawing.surface, drawing),
-        water_table_curve_m=(
-            None if drawing.water_table is None else drawn_curve(drawing.water_table, drawing)
+        drawn_surface_m=(
+            None if drawing.surface is None else drawn_points_m(drawing.surface, drawing)
+        ),
+        drawn_water_table_m=(
+            None if drawing.water_table is None else drawn_points_m(drawing.water_table, drawing)
         ),
         water_table_pieces=_water_table_pieces(drawing),
     )
 
 
 def _water_table_pieces(drawing: Drawing) -> tuple[WaterTablePiece, ...]:
-    """The water table of `drawing` as drawn (sigpipe's drawn_curve) in pieces, cut where it passes
-    from the soils to under them: whether a soil holds it (sigpipe's owners; elastic, or the
+    """The water table of `drawing` as drawn (sigpipe's drawn_points_m) in pieces, cut where it
+    passes from the soils to under them: whether a soil holds it (sigpipe's owners; elastic, or the
     background, does not) told at its points and at the drawing's columns (sigpipe's
-    column_positions_m), each cut found between two of them to VERTEX_TOLERANCE_M; none where it
-    has none."""
+    column_positions_m), each cut found between two of them to VERTEX_TOLERANCE_M; none where it has
+    none."""
     table = drawing.water_table
     if table is None:
         return ()
     materials = owner_materials(drawing)
 
     def in_soils(positions_m: np.ndarray) -> np.ndarray:
-        held = owners(drawing, positions_m, curve_depths_m(table, positions_m)).tolist()
+        held = owners(drawing, positions_m, drawn_depths_m(table, positions_m)).tolist()
         return np.array(
             [owner != BACKGROUND and isinstance(materials[owner], Soil) for owner in held], bool
         )
 
-    curve_m = drawn_curve(table, drawing)
-    positions_m = np.union1d(curve_m[:, 0], column_positions_m(drawing))
+    drawn_m = drawn_points_m(table, drawing)
+    positions_m = np.union1d(drawn_m[:, 0], column_positions_m(drawing))
     told = in_soils(positions_m)
     changes = np.flatnonzero(told[1:] != told[:-1])
     lows_m, highs_m = positions_m[changes], positions_m[changes + 1]
@@ -327,13 +334,13 @@ def _water_table_pieces(drawing: Drawing) -> tuple[WaterTablePiece, ...]:
         past = in_soils(middles_m) == told[changes]  # told as its low end: the cut past it
         lows_m, highs_m = np.where(past, middles_m, lows_m), np.where(past, highs_m, middles_m)
     cuts_m = np.concatenate(([drawing.span_m[0]], (lows_m + highs_m) / 2, [drawing.span_m[1]]))
-    ends_m = np.column_stack((cuts_m, curve_depths_m(table, cuts_m)))
+    ends_m = np.column_stack((cuts_m, drawn_depths_m(table, cuts_m)))
     pieces: list[WaterTablePiece] = []
     for number, (start_m, end_m) in enumerate(itertools.pairwise(cuts_m.tolist())):
-        inside = (curve_m[:, 0] > start_m + VERTEX_TOLERANCE_M) & (
-            curve_m[:, 0] < end_m - VERTEX_TOLERANCE_M
+        inside = (drawn_m[:, 0] > start_m + VERTEX_TOLERANCE_M) & (
+            drawn_m[:, 0] < end_m - VERTEX_TOLERANCE_M
         )
-        points_m = np.vstack((ends_m[number], curve_m[inside], ends_m[number + 1]))
+        points_m = np.vstack((ends_m[number], drawn_m[inside], ends_m[number + 1]))
         in_soils_here = bool(told[0]) != (number % 2 == 1)  # each cut passes in or out
         pieces.append(WaterTablePiece(points_m=points_m, in_soils=in_soils_here))
     return tuple(pieces)
@@ -378,26 +385,29 @@ def shown_grid(
     return ground_grid(ground, positions_m, cell_m[1], depth_m), cell_m
 
 
-def ground_curves(
+def ground_interfaces(
     ground: ModeledGround, span_m: tuple[float, float], depth_m: float
-) -> SectionCurves:
+) -> SectionInterfaces:
     """A ground not drawn's boundaries over its frame (`span_m` along the line, `depth_m` down
-    from elevation 0: ground_frame's), as a page draws them (SectionCurves, sigpipe's
-    boundaries): each of its curves an interface of one piece, in depth (_in_depth), then each of
+    from elevation 0: ground_frame's), as a page draws them (SectionInterfaces, sigpipe's
+    boundaries): each of its interfaces one piece, in depth (_in_depth), then each of
     its vertical lines (a fault's, a channel's sides) one down to the frame's bottom; its surface;
-    no curve as drawn nor shape (only a drawing holds them), no water table (only a drawing's
+    no interface as drawn nor shape (only a drawing holds them), no water table (only a drawing's
     soils have one)."""
     bounds = boundaries(ground, *span_m)
     verticals_m = tuple(
         (np.array([[x_m, 0.0 - top_m], [x_m, depth_m]]),) for x_m, top_m in bounds.verticals_m
     )
-    return SectionCurves(
-        interface_curves_m=(),
-        shape_curves_m=(),
-        interface_pieces_m=(*((_in_depth(curve),) for curve in bounds.curves), *verticals_m),
+    return SectionInterfaces(
+        drawn_interfaces_m=(),
+        drawn_shapes_m=(),
+        interface_pieces_m=(
+            *((_in_depth(interface),) for interface in bounds.interfaces),
+            *verticals_m,
+        ),
         shape_pieces_m=(),
-        surface_curve_m=_in_depth(bounds.surface),
-        water_table_curve_m=None,
+        drawn_surface_m=_in_depth(bounds.surface),
+        drawn_water_table_m=None,
         water_table_pieces=(),
     )
 
@@ -410,7 +420,7 @@ def _covering(values: np.ndarray, low: float, high: float) -> slice:
     return slice(max(start, 0), min(end, values.size))
 
 
-def _in_depth(piece: BoundaryCurve) -> np.ndarray:
+def _in_depth(piece: Boundary) -> np.ndarray:
     """`piece`'s points (x, elevation) as x and depth, a closed one ending at its first point."""
     points_m = np.column_stack((piece.points_m[:, 0], 0.0 - piece.points_m[:, 1]))
     return np.vstack((points_m, points_m[:1])) if piece.closed else points_m
@@ -559,7 +569,7 @@ def half_space_top(bounds: Boundaries) -> np.ndarray:
     (deepest_elevation_m)."""
     surface_m = bounds.surface.points_m
     followed_m = min(
-        float(curve.points_m[:, 1].min()) for curve in (bounds.surface, *bounds.curves)
+        float(boundary.points_m[:, 1].min()) for boundary in (bounds.surface, *bounds.interfaces)
     )
     if bounds.deepest_elevation_m < followed_m - VERTEX_TOLERANCE_M:
         return np.array(
@@ -568,7 +578,10 @@ def half_space_top(bounds: Boundaries) -> np.ndarray:
                 [surface_m[-1, 0], bounds.deepest_elevation_m],
             ]
         )
-    lines_m = [surface_m, *(curve.points_m for curve in bounds.curves if not curve.closed)]
+    lines_m = [
+        surface_m,
+        *(interface.points_m for interface in bounds.interfaces if not interface.closed),
+    ]
     breaks_m = np.unique(np.concatenate([line_m[:, 0] for line_m in lines_m]))
     starts_m, ends_m = breaks_m[:-1], breaks_m[1:]
     afters_m = np.full((len(lines_m), starts_m.size), np.inf)  # each line's just after a start

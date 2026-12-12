@@ -54,7 +54,7 @@ test("no line made yet: said, with the way to the Computing page", async ({ page
   await expect(page).toHaveURL(/\/modeling$/);
 });
 
-test("a soil drawing's soils: each region filled to its curve, the first on top, in sigpipe's colours", async ({
+test("a soil drawing's soils: each region filled to its interfaces, the first on top, in sigpipe's colours", async ({
   page,
   request,
 }) => {
@@ -95,10 +95,10 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
   await expect(page.locator(".section .colour-bar")).toHaveCount(0);
   // The water table solid in the soils, dashed where it lies under them: through the boulder and
   // past the sand's base.
-  await expect(page.locator(".section .curve.water-table")).toHaveCount(4);
-  await expect(page.locator(".section .curve.water-table.dry")).toHaveCount(2);
-  await expect(page.locator(".section .curve.water-table.dry .ink").first()).toHaveCSS("stroke-dasharray", "8px, 5px");
-  await expect(page.locator(".section .curve.water-table:not(.dry) .ink").first()).toHaveCSS("stroke-dasharray", "none");
+  await expect(page.locator(".section .interface.water-table")).toHaveCount(4);
+  await expect(page.locator(".section .interface.water-table.dry")).toHaveCount(2);
+  await expect(page.locator(".section .interface.water-table.dry .ink").first()).toHaveCSS("stroke-dasharray", "8px, 5px");
+  await expect(page.locator(".section .interface.water-table:not(.dry) .ink").first()).toHaveCSS("stroke-dasharray", "none");
   await expect(page.locator(".section .plot-legend")).toHaveText(/Clay.*Sand.*Water table.*Water table under the soils/);
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-soils.png") });
 });
@@ -187,7 +187,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await expect(page.locator(".section .receiver")).toHaveCount(24);
   await expect(page.locator(".section .shot")).toHaveCount(2);
   // Each side's interface and the fault's line; no soils to show.
-  await expect(page.locator(".section .curve:not(.surface-curve):not(.water-table)")).toHaveCount(3);
+  await expect(page.locator(".section .interface:not(.drawn-surface):not(.water-table)")).toHaveCount(3);
   // A picture read, as every plot's: no line across it (the Computing page's section alone draws
   // the lines what is placed snaps to).
   await expect(page.locator(".section line.graticule")).toHaveCount(0);
@@ -315,7 +315,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page.locator(".section image.picture")).toHaveCount(1);
   await expect(page.locator(".section .receiver")).toHaveCount(24);
   await expect(page.locator(".section .shot")).toHaveCount(2);
-  await expect(page.locator(".section .curve:not(.surface-curve):not(.water-table)")).toHaveCount(1);
+  await expect(page.locator(".section .interface:not(.drawn-surface):not(.water-table)")).toHaveCount(1);
   const shown = page.getByRole("group", { name: "Shown" });
   await expect(shown.getByRole("button")).toHaveText(["Vs", "Vp", "Density"]);
   // No title over it (its tab names it): its buttons alone on its head, at the right.
@@ -416,8 +416,13 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page.getByText("2.mseed · shot at 74 m", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/shot=2\.mseed/);
   // The wheel over the traces zooms them along the line, their spectrum with them (each box's
-  // reset), the traces' time alone.
+  // reset), the traces' time alone. The spectrum is read once the shot's is drawn across its card:
+  // a new shot's is drawn a moment at a width of its own, until its card is measured.
   const [traces, spectrum] = await page.locator(".made-line-views canvas").all().then((all) => all.slice(1));
+  await expect(page.getByText("2.mseed · its spectrum", { exact: true })).toBeVisible();
+  const acrossItsCard = () =>
+    spectrum.evaluate((canvas: HTMLCanvasElement) => Math.abs(canvas.getBoundingClientRect().width - canvas.parentElement!.getBoundingClientRect().width) < 1);
+  await expect.poll(acrossItsCard).toBe(true);
   const spectrumDrawn = () => spectrum.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
   const spectrumBefore = await spectrumDrawn();
   // At a point of the traces on the screen: the star's click holds the page where it is a moment

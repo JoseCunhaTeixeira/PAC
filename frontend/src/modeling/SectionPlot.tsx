@@ -15,7 +15,7 @@ import type { Readout } from "../kit/tips";
 import { vizPalette } from "../plots/palette";
 import { COLOUR_BAR, colourBarFrame, textWidthPx, valueCentre } from "../plots/plotDraw";
 import { canvasPalette, useTheme } from "../theme";
-import { curveDepthM, type DrawnWaterTable } from "./model";
+import { interfaceDepthM, type DrawnWaterTable } from "./model";
 import {
   exaggeration,
   MARGIN_BOTTOM_PX,
@@ -66,7 +66,7 @@ interface Props {
   /** The svg's name, said to assistive technologies, and how the pointer looks over it. */
   label: string;
   cursor: string;
-  /** What the page paints under the curves: in the model's frame alone (`underIn` "model": the
+  /** What the page paints under the interfaces: in the model's frame alone (`underIn` "model": the
    * grid's picture), or wherever the view shows (`underIn` "view": a shot's waves, over its whole
    * domain). */
   under?: ReactNode;
@@ -74,9 +74,9 @@ interface Props {
   /** The lines at the ticks what is placed snaps to (the Computing page's section's alone, while
    * snapping is on: the switch shows what it does; a plot read draws none over its picture). */
   graticule?: boolean;
-  /** Drawn over the frame, under the curves (a shot's domain and mesh). */
+  /** Drawn over the frame, under the interfaces (a shot's domain and mesh). */
   beneath?: ReactNode;
-  /** Drawn over the curves (the editor's handles and drafts). */
+  /** Drawn over the interfaces (the editor's handles and drafts). */
   above?: ReactNode;
   /** Over the plot, at its top left: a word on what is drawn (a mesh being made). */
   overlay?: ReactNode;
@@ -88,7 +88,7 @@ interface Props {
    * top), and which of them is chosen. */
   surfaceM: number[][] | null;
   waterTable: DrawnWaterTable | null;
-  chosenCurve?: "surface" | "water_table" | null;
+  chosenInterface?: "surface" | "water_table" | null;
   receivers: Standing[];
   shots: Standing[];
   bar?: Bar | null;
@@ -103,7 +103,7 @@ interface Props {
 }
 
 export function SectionPlot(props: Props) {
-  const { plot, spanM, depthM, pieces, wholesM = NONE, surfaceM, waterTable, chosenCurve = null, receivers, shots, bar } = props;
+  const { plot, spanM, depthM, pieces, wholesM = NONE, surfaceM, waterTable, chosenInterface = null, receivers, shots, bar } = props;
   const { svg, frame, width, height, view, reset, isWhole, trueScale, setTrueScale, sx, sz } = plot;
   // Its box's tools: the way back to the whole section while zoomed, and the true scale's switch
   // with the vertical exaggeration as shown (to two digits, as the switch writes it).
@@ -117,7 +117,7 @@ export function SectionPlot(props: Props) {
   // The model's frame, its own clip's id (an SVG reference takes letters and digits).
   const modelClip = `modeling-model-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
 
-  // The curves as the view draws them, kept while the view and the curves stay.
+  // The interfaces as the view draws them, kept while the view and the interfaces stay.
   const drawn = useMemo(
     () => ({
       pieces: pieces.map((piece) => plotted(piece.pointsM, view)),
@@ -135,7 +135,7 @@ export function SectionPlot(props: Props) {
   // The water table's ▽ stands on it at the left of the plot: 16 px in from the plot's or the
   // section's edge.
   const markPx = Math.max(sx(startM), MARGIN_LEFT_PX) + 16;
-  const markDepthM = waterTable ? curveDepthM(waterTable.curveM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
+  const markDepthM = waterTable ? interfaceDepthM(waterTable.interfaceM, view.x0M + (markPx - MARGIN_LEFT_PX) / view.xPxPerM) : 0;
   // The surface's row (the receivers' ▽ over it) stands above the box while the section's top is
   // in the box; moved into the ground, nothing is drawn outside the box.
   const rowTopPx = sz(0) >= MARGIN_TOP_PX - TOP_MARGIN_PX ? 0 : MARGIN_TOP_PX;
@@ -210,19 +210,19 @@ export function SectionPlot(props: Props) {
             />
             {props.beneath}
             {drawn.wholes.map((points, i) => (
-              <g key={i} className="curve whole">
+              <g key={i} className="interface whole">
                 <polyline points={points} className="halo" />
                 <polyline points={points} className="ink" />
               </g>
             ))}
             {drawn.pieces.map((points, i) => (
-              <g key={i} className={pieces[i].chosen ? "curve chosen" : "curve"}>
+              <g key={i} className={pieces[i].chosen ? "interface chosen" : "interface"}>
                 <polyline points={points} className="halo" />
                 <polyline points={points} className="ink" />
               </g>
             ))}
             {drawn.waterTable.map(({ points, inSoils }, i) => (
-              <g key={i} className={`curve water-table${inSoils ? "" : " dry"}${chosenCurve === "water_table" ? " chosen" : ""}`}>
+              <g key={i} className={`interface water-table${inSoils ? "" : " dry"}${chosenInterface === "water_table" ? " chosen" : ""}`}>
                 {!inSoils && <title>Under the soils: elastic stays dry</title>}
                 <polyline points={points} className="halo" />
                 <polyline points={points} className="ink" />
@@ -233,7 +233,7 @@ export function SectionPlot(props: Props) {
 
           <g clipPath="url(#modeling-plot)">
             {drawn.surface ? (
-              <g className={chosenCurve === "surface" ? "curve surface-curve chosen" : "curve surface-curve"}>
+              <g className={chosenInterface === "surface" ? "interface drawn-surface chosen" : "interface drawn-surface"}>
                 <polyline points={drawn.surface} className="halo" />
                 <polyline points={drawn.surface} className="ink" />
               </g>
@@ -243,7 +243,7 @@ export function SectionPlot(props: Props) {
             {waterTable && (
               <path
                 d={`M${markPx - 6},${sz(markDepthM) - 11} h12 l-6,10 z`}
-                className={chosenCurve === "water_table" ? "water-mark chosen" : "water-mark"}
+                className={chosenInterface === "water_table" ? "water-mark chosen" : "water-mark"}
               />
             )}
             {receivers.map((receiver, i) => {

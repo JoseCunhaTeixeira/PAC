@@ -11,20 +11,20 @@ import { COORDINATION_NUMBER_TIP } from "../../plots/PetroSectionCanvas";
 import { refusedAt, type Refusal, rowWorded, within } from "../api";
 import { shearVelocityColor } from "../colors";
 import {
-  editCurve,
+  editInterface,
   editLayer,
   editShape,
   moveShape,
   newMaterial,
-  removeCurvePoint,
+  removeInterfacePoint,
   removeInterface,
   removeOutlinePoint,
   removeShape,
-  setCurve,
+  setInterface,
   splitLayer,
   withQualityFactor,
 } from "../edit";
-import { type CurveAt, type CurveName, hasSoil, kindsAllowed, type Point, soilName } from "../model";
+import { type InterfaceAt, type InterfaceName, hasSoil, kindsAllowed, type Point, soilName } from "../model";
 import type { Selection, Tool } from "../Section";
 import { Group, Value } from "./Group";
 import type {
@@ -33,7 +33,7 @@ import type {
   SchemaElastic as Elastic,
   SchemaMaterial as Material,
   SchemaPreview as Preview,
-  SchemaSectionCurve as SectionCurve,
+  SchemaInterface as Interface,
   SchemaSoil as Soil,
   SchemaSoilChoice as SoilChoice,
   SchemaSoilProperties as SoilProperties,
@@ -101,13 +101,13 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                 {i > 0 && (
                   <InterfaceRow
                     index={i - 1}
-                    curve={drawn.interfaces[i - 1]}
+                    interface={drawn.interfaces[i - 1]}
                     chosen={isChosen("interface", i - 1)}
                     point={chosenPoint("interface", i - 1)}
                     refusals={within(refusals, ["drawing", "interfaces", i - 1])}
                     onSelect={() => onSelect({ kind: "interface", index: i - 1 })}
-                    onChange={(changes) => onEdit(editCurve(drawing, { kind: "interface", index: i - 1 }, changes))}
-                    onRemovePoint={(point) => onEdit(removeCurvePoint(drawing, { kind: "interface", index: i - 1 }, point))}
+                    onChange={(changes) => onEdit(editInterface(drawing, { kind: "interface", index: i - 1 }, changes))}
+                    onRemovePoint={(point) => onEdit(removeInterfacePoint(drawing, { kind: "interface", index: i - 1 }, point))}
                     onRemove={() => {
                       onSelect(null);
                       onEdit(removeInterface(drawing, i - 1));
@@ -211,9 +211,9 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
           </Empty>
         )}
       </Card>
-      <CurveFields name="surface" drawing={drawing} selection={selection} refusals={refusals} onEdit={onEdit} onTool={onTool} />
+      <InterfaceFields name="surface" drawing={drawing} selection={selection} refusals={refusals} onEdit={onEdit} onTool={onTool} />
       {(hasSoil(drawn) || drawn.water_table != null) && (
-        <CurveFields
+        <InterfaceFields
           name="water_table"
           drawing={drawing}
           selection={selection}
@@ -519,16 +519,16 @@ function SoilValues({
  * one over it. */
 function InterfaceRow(props: {
   index: number;
-  curve: SectionCurve;
+  interface: Interface;
   chosen: boolean;
   point: number | undefined;
   refusals: Refusal[];
   onSelect(): void;
-  onChange(changes: Partial<SectionCurve>): void;
+  onChange(changes: Partial<Interface>): void;
   onRemovePoint(point: number): void;
   onRemove(): void;
 }) {
-  const { index, curve, chosen, refusals, onSelect } = props;
+  const { index, chosen, refusals, onSelect } = props;
   const listed = refusedAt(refusals, []);
   return (
     <li
@@ -540,11 +540,11 @@ function InterfaceRow(props: {
         <summary>
           <span className="interface-name">Interface {index + 1}</span>
           <span className="part-kind">
-            {curve.points_m.length} point{curve.points_m.length === 1 ? "" : "s"}
+            {props.interface.points_m.length} point{props.interface.points_m.length === 1 ? "" : "s"}
           </span>
         </summary>
         <PointsTable
-          pointsM={curve.points_m}
+          pointsM={props.interface.points_m}
           chosen={props.point}
           least={1}
           alongTheLine
@@ -556,8 +556,8 @@ function InterfaceRow(props: {
       <span className="row-actions">
         <Toggle
           label="Smooth"
-          title="A smooth curve, or straight lines"
-          checked={curve.smooth}
+          title="A smooth interface, or straight lines"
+          checked={props.interface.smooth}
           onChange={(smooth) => props.onChange({ smooth })}
         />
         <button
@@ -617,7 +617,7 @@ function ShapeFields({
         <div className="part-fields">
           <Toggle
             label="Smooth"
-            title="A smooth curve, or straight lines"
+            title="A smooth outline, or straight lines"
             checked={shape.smooth}
             onChange={(smooth) => onChange({ smooth })}
           />
@@ -688,7 +688,7 @@ function ShapeFields({
 
 /** Points as rows of numbers (x along the line and depth, m), the chosen one marked, each removed
  * by its button (`least` are kept). `what` names a point for its row ("Point 2"). Where the
- * points go `alongTheLine` (an interface's, a curve's) they are put in order of x when one is
+ * points go `alongTheLine` (an interface's) they are put in order of x when one is
  * typed. */
 function PointsTable(props: {
   pointsM: Point[];
@@ -754,8 +754,8 @@ function PointsTable(props: {
   );
 }
 
-/** What each curve says of itself, and how its points are named. */
-const CURVES: Record<CurveName, { title: string; note: string; none: string; draw: string; what: string }> = {
+/** What each interface says of itself, and how its points are named. */
+const INTERFACES: Record<InterfaceName, { title: string; note: string; none: string; draw: string; what: string }> = {
   surface: {
     title: "Surface",
     note: "The ground's top: the receivers and the shots stand on it, and the cells above it are empty. Depths are below the section's top.",
@@ -772,10 +772,10 @@ const CURVES: Record<CurveName, { title: string; note: string; none: string; dra
   },
 };
 
-/** The curve `name` (the surface, the water table) as a part of the panel: where none is drawn,
+/** The interface `name` (the surface, the water table) as a part of the panel: where none is drawn,
  * how to draw it; else its smoothness, its points and its removal. */
-function CurveFields(props: {
-  name: CurveName;
+function InterfaceFields(props: {
+  name: InterfaceName;
   drawing: DrawingAndLine;
   selection: Selection;
   refusals: Refusal[];
@@ -783,13 +783,13 @@ function CurveFields(props: {
   onTool(tool: Tool): void;
 }) {
   const { name, drawing, selection, refusals, onEdit, onTool } = props;
-  const { title, note, none, draw, what } = CURVES[name];
-  const curve = drawing.drawing[name];
-  const at: CurveAt = { kind: name };
+  const { title, note, none, draw, what } = INTERFACES[name];
+  const current = drawing.drawing[name];
+  const at: InterfaceAt = { kind: name };
   const refused = refusedAt(refusals, ["drawing", name]);
   return (
     <Group title={title} note={note}>
-      {curve == null ? (
+      {current == null ? (
         <>
           <p className="note">{none}</p>
           <button type="button" className="secondary" onClick={() => onTool(name)}>
@@ -800,18 +800,18 @@ function CurveFields(props: {
         <>
           <Toggle
             label="Smooth"
-            title="A smooth curve, or straight lines"
-            checked={curve.smooth}
-            onChange={(smooth) => onEdit(editCurve(drawing, at, { smooth }))}
+            title="A smooth interface, or straight lines"
+            checked={current.smooth}
+            onChange={(smooth) => onEdit(editInterface(drawing, at, { smooth }))}
           />
           <PointsTable
-            pointsM={curve.points_m}
+            pointsM={current.points_m}
             chosen={selection?.kind === name ? selection.point : undefined}
             least={1}
             alongTheLine
             what={what}
-            onChange={(points_m) => onEdit(editCurve(drawing, at, { points_m }))}
-            onRemove={(point) => onEdit(removeCurvePoint(drawing, at, point))}
+            onChange={(points_m) => onEdit(editInterface(drawing, at, { points_m }))}
+            onRemove={(point) => onEdit(removeInterfacePoint(drawing, at, point))}
           />
           {refused.length > 0 && (
             <Failed title={`The ${title.toLowerCase()} is refused`}>
@@ -822,7 +822,7 @@ function CurveFields(props: {
               </ul>
             </Failed>
           )}
-          <button type="button" className="danger" onClick={() => onEdit(setCurve(drawing, name, null))}>
+          <button type="button" className="danger" onClick={() => onEdit(setInterface(drawing, name, null))}>
             Remove the {title.toLowerCase()}
           </button>
         </>

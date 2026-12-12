@@ -1,25 +1,24 @@
-"""What PAC's pages draw that sigpipe does not give (pac.views): a source's wavelet in time and
-in frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
+"""What PAC's pages draw that sigpipe does not give (pac.views): a source's wavelet in time and in
+frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
 (drawn_grid_picture) and a ground's as a picture of each of its properties (ground_pictures), a
-drawing's curves as drawn and what one sees of them (section_curves), a ground not drawn's frame
-(ground_frame, a drawing framed by itself), its grid there (shown_grid) and its boundaries as
-curves (ground_curves), a run's waves as a display plays its shots' in that frame
-(run_waves_view), where each of a line's shots' runs meshes
-the ground (shot_domains), from its run's layout, without Gmsh: the outline and the absorbing
-layers' inner edges of the mesh the run makes (under Stacey's condition the outline), an
-axisymmetric shot's and one of a ground the same all along covering both sides, and the
-half-space's top the deepest boundary at each x (half_space_top); and a shot's mesh as lines
-(mesh_lines), each edge once, the C-PML's apart. Processing's: a gather
-as a person sees it (gather_view), and a shear velocity profile thinned to the points a view
-draws (thinned_profile)."""
+drawing's interfaces as drawn and what one sees of them (section_interfaces), a ground not drawn's
+frame (ground_frame, a drawing framed by itself), its grid there (shown_grid) and its boundaries as
+interfaces (ground_interfaces), a run's waves as a display plays its shots' in that frame
+(run_waves_view), where each of a line's shots' runs meshes the ground (shot_domains), from its
+run's layout, without Gmsh: the outline and the absorbing layers' inner edges of the mesh the run
+makes (under Stacey's condition the outline), an axisymmetric shot's and one of a ground the same
+all along covering both sides, and the half-space's top the deepest boundary at each x
+(half_space_top); and a shot's mesh as lines (mesh_lines), each edge once, the C-PML's apart.
+Processing's: a gather as a person sees it (gather_view), and a shear velocity profile thinned to
+the points a view draws (thinned_profile)."""
 
 from pathlib import Path
 
 import numpy as np
 import pytest
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
-from sigpipe.algorithms.grounds.drawing.curves import axes
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
+from sigpipe.algorithms.grounds.drawing.interfaces import axes
 from sigpipe.algorithms.grounds.drawing.picture import painted
 from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
@@ -29,13 +28,13 @@ from sigpipe.objects.forward.mesh import Mesh
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
-from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
+from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, Boundary
 from sigpipe.objects.grounds.drawing import (
     Circle,
     Drawing,
+    Interface,
     Layer,
     Rectangle,
-    SectionCurve,
     WaterTable,
 )
 from sigpipe.objects.grounds.ground import LateralChange, LineGround
@@ -55,13 +54,13 @@ from pac.views import (
     VIEW_POSITION_COUNT,
     drawn_grid_picture,
     gather_view,
-    ground_curves,
     ground_frame,
+    ground_interfaces,
     ground_pictures,
     half_space_top,
     mesh_lines,
     run_waves_view,
-    section_curves,
+    section_interfaces,
     shot_domains,
     shown_grid,
     thinned_profile,
@@ -162,7 +161,7 @@ SECTION = Drawing(
     span_m=(0.0, 10.0),
     depth_m=5.0,
     cell_m=(0.5, 0.25),
-    interfaces=(SectionCurve(points_m=((0.0, 2.0),)),),
+    interfaces=(Interface(points_m=((0.0, 2.0),)),),
     layers=LAYERS,
     shapes=(CAVITY,),
 )
@@ -192,7 +191,7 @@ def test_a_drawings_grid_is_a_picture_of_its_shear_velocities() -> None:
 
 def test_the_air_above_the_surface_and_the_cells_holding_nothing_hold_no_value() -> None:
     down_m = SECTION.cell_m[1]
-    hill = SECTION.replace(surface=SectionCurve(points_m=((0.0, 1.0), (10.0, 0.5))))
+    hill = SECTION.replace(surface=Interface(points_m=((0.0, 1.0), (10.0, 0.5))))
     values = drawn_grid_picture(hill, painted(hill, None)).shear_velocities_m_per_s
     assert np.isnan(values[0, 0]) and np.isfinite(values[round(1.0 / down_m), 0])  # air above
 
@@ -259,17 +258,17 @@ def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
     assert ground_pictures(unknown, SECTION.cell_m)[2] is None
 
 
-def test_a_drawings_curves_are_drawn_whole_and_as_one_sees_them() -> None:
-    curves = section_curves(SECTION)
+def test_a_drawings_interfaces_are_drawn_whole_and_as_one_sees_them() -> None:
+    interfaces = section_interfaces(SECTION)
 
     # The interface and the cavity as drawn, whole: what tells where a point lies.
-    (interface_m,) = curves.interface_curves_m
+    (interface_m,) = interfaces.drawn_interfaces_m
     assert interface_m[0].tolist() == [0.0, 2.0] and interface_m[-1].tolist() == [10.0, 2.0]
-    (ring_m,) = curves.shape_curves_m
+    (ring_m,) = interfaces.drawn_shapes_m
     np.testing.assert_allclose(np.hypot(*(ring_m - (5.0, 1.5)).T), 1.0)
     # As one sees them: the interface on each side of the cavity, which hides it, ending on its
     # outline; the cavity whole, a closed piece ending where it begins.
-    (left_m, right_m), (ring,) = curves.interface_pieces_m[0], curves.shape_pieces_m[0]
+    (left_m, right_m), (ring,) = interfaces.interface_pieces_m[0], interfaces.shape_pieces_m[0]
     crossing_m = np.sqrt(1.0 - 0.5**2)
     assert left_m[0].tolist() == [0.0, 2.0] and right_m[-1].tolist() == [10.0, 2.0]
     np.testing.assert_allclose(
@@ -278,11 +277,11 @@ def test_a_drawings_curves_are_drawn_whole_and_as_one_sees_them() -> None:
     assert (left_m[:, 1] == 2.0).all() and (right_m[:, 1] == 2.0).all()
     assert ring[0].tolist() == ring[-1].tolist()
     np.testing.assert_allclose(np.hypot(*(ring - (5.0, 1.5)).T), 1.0, atol=0.01)
-    assert curves.surface_curve_m is None and curves.water_table_curve_m is None
+    assert interfaces.drawn_surface_m is None and interfaces.drawn_water_table_m is None
 
     # A surface drawn: the interface's pieces still under it, the surface from the span's start.
-    hill = SECTION.replace(surface=SectionCurve(points_m=((0.0, 1.0), (10.0, 0.5))))
-    surface_m = section_curves(hill).surface_curve_m
+    hill = SECTION.replace(surface=Interface(points_m=((0.0, 1.0), (10.0, 0.5))))
+    surface_m = section_interfaces(hill).drawn_surface_m
     assert surface_m is not None and surface_m[0].tolist() == [0.0, 1.0]
 
 
@@ -297,8 +296,8 @@ def test_a_water_table_is_cut_where_it_passes_under_the_soils() -> None:
     )
     # The rock rising from 4 m to 2 m: the table, level at 3 m, in the sand until the rock's top
     # passes it at 5 m, under the sand past there (in the rock, which stays dry).
-    rising = soils.replace(interfaces=(SectionCurve(points_m=((0.0, 4.0), (10.0, 2.0))),))
-    wet, dry = section_curves(rising).water_table_pieces
+    rising = soils.replace(interfaces=(Interface(points_m=((0.0, 4.0), (10.0, 2.0))),))
+    wet, dry = section_interfaces(rising).water_table_pieces
     assert wet.in_soils and not dry.in_soils
     assert wet.points_m[0].tolist() == [0.0, 3.0] and dry.points_m[-1].tolist() == [10.0, 3.0]
     np.testing.assert_allclose(
@@ -310,11 +309,11 @@ def test_a_water_table_is_cut_where_it_passes_under_the_soils() -> None:
         name="boulder", center_m=(5.0, 3.0), size_m=(2.0, 1.0), material=LAYERS[1].material
     )
     resting = soils.replace(
-        interfaces=(SectionCurve(points_m=((0.0, 3.0),)),),
+        interfaces=(Interface(points_m=((0.0, 3.0),)),),
         shapes=(boulder,),
         water_table=WaterTable(points_m=((0.0, 2.75),)),
     )
-    pieces = section_curves(resting).water_table_pieces
+    pieces = section_interfaces(resting).water_table_pieces
     assert [piece.in_soils for piece in pieces] == [True, False, True]
     cuts_m = [
         (pieces[0].points_m[-1], pieces[1].points_m[0]),
@@ -325,7 +324,7 @@ def test_a_water_table_is_cut_where_it_passes_under_the_soils() -> None:
     )
     assert all((piece.points_m[:, 1] == 2.75).all() for piece in pieces)
     # No water table, no piece of one.
-    assert section_curves(SECTION).water_table_pieces == ()
+    assert section_interfaces(SECTION).water_table_pieces == ()
 
 
 def test_a_runs_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() -> None:
@@ -598,22 +597,27 @@ def test_a_ground_not_drawn_is_pictured_over_its_frame() -> None:
 
 
 def test_a_ground_not_drawn_is_drawn_as_its_boundaries() -> None:
-    curves = ground_curves(FAULT, (0.0, 11.0), 12.0)
+    interfaces = ground_interfaces(FAULT, (0.0, 11.0), 12.0)
 
     # Each of its boundaries an interface of one piece, in depth (the soft side's 2 and 6 m down
     # to the fault, the stiff side's 3 and 8 m after it), then the fault's line from the surface
     # down to the frame's bottom.
     bounds = boundaries(FAULT, 0.0, 11.0)
-    assert len(bounds.curves) == 4
-    assert [len(pieces) for pieces in curves.interface_pieces_m] == [1] * 5
-    for (piece,), curve in zip(curves.interface_pieces_m, bounds.curves, strict=False):
-        np.testing.assert_allclose(piece, curve.points_m * (1.0, -1.0))
-    np.testing.assert_allclose(curves.interface_pieces_m[-1][0], [[10.0, 0.0], [10.0, 12.0]])
-    assert curves.surface_curve_m is not None
-    np.testing.assert_allclose(curves.surface_curve_m, [[0.0, 0.0], [11.0, 0.0]])
-    # No drawing: no curve as drawn, no shape, no water table.
-    assert curves.interface_curves_m == curves.shape_curves_m == curves.shape_pieces_m == ()
-    assert curves.water_table_curve_m is None
+    assert len(bounds.interfaces) == 4
+    assert [len(pieces) for pieces in interfaces.interface_pieces_m] == [1] * 5
+    for (piece,), interface in zip(interfaces.interface_pieces_m, bounds.interfaces, strict=False):
+        np.testing.assert_allclose(piece, interface.points_m * (1.0, -1.0))
+    np.testing.assert_allclose(interfaces.interface_pieces_m[-1][0], [[10.0, 0.0], [10.0, 12.0]])
+    assert interfaces.drawn_surface_m is not None
+    np.testing.assert_allclose(interfaces.drawn_surface_m, [[0.0, 0.0], [11.0, 0.0]])
+    # No drawing: no interface as drawn, no shape, no water table.
+    assert (
+        interfaces.drawn_interfaces_m
+        == interfaces.drawn_shapes_m
+        == interfaces.shape_pieces_m
+        == ()
+    )
+    assert interfaces.drawn_water_table_m is None
 
 
 # Columns and a fault, whose boundaries a mesh follows (sigpipe's regions.boundaries).
@@ -681,15 +685,11 @@ def test_a_closed_body_is_no_top_of_the_half_space_and_a_bent_boundary_is_follow
     # A body under a boundary bending down from -2 m to -4 m between x = 5 and 15 m, then a short
     # one deeper from 15 to 20 m: the deepest open one at each x, the surface past them.
     bounds = Boundaries(
-        surface=BoundaryCurve(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
-        curves=(
-            BoundaryCurve(
-                points_m=np.array([[0.0, -2.0], [5.0, -2.0], [15.0, -4.0], [20.0, -4.0]])
-            ),
-            BoundaryCurve(points_m=np.array([[15.0, -6.0], [20.0, -6.0]])),
-            BoundaryCurve(
-                points_m=np.array([[8.0, -9.0], [9.0, -10.0], [8.0, -11.0]]), closed=True
-            ),
+        surface=Boundary(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
+        interfaces=(
+            Boundary(points_m=np.array([[0.0, -2.0], [5.0, -2.0], [15.0, -4.0], [20.0, -4.0]])),
+            Boundary(points_m=np.array([[15.0, -6.0], [20.0, -6.0]])),
+            Boundary(points_m=np.array([[8.0, -9.0], [9.0, -10.0], [8.0, -11.0]]), closed=True),
         ),
         verticals_m=np.zeros((0, 2)),
         deepest_elevation_m=-11.0,
@@ -706,10 +706,10 @@ def test_a_boundary_ending_a_float_noise_past_another_makes_no_step_of_its_own()
     # it by much less than sigpipe's VERTEX_TOLERANCE_M, which is one vertex.
     noise_m = VERTEX_TOLERANCE_M / 100
     bounds = Boundaries(
-        surface=BoundaryCurve(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
-        curves=(
-            BoundaryCurve(points_m=np.array([[0.0, -2.0], [15.0 + noise_m, -2.0]])),
-            BoundaryCurve(points_m=np.array([[15.0, -6.0], [25.0, -6.0]])),
+        surface=Boundary(points_m=np.array([[0.0, 0.0], [25.0, 0.0]])),
+        interfaces=(
+            Boundary(points_m=np.array([[0.0, -2.0], [15.0 + noise_m, -2.0]])),
+            Boundary(points_m=np.array([[15.0, -6.0], [25.0, -6.0]])),
         ),
         verticals_m=np.zeros((0, 2)),
         deepest_elevation_m=-6.0,

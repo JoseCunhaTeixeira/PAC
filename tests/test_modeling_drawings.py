@@ -12,8 +12,8 @@ import numpy as np
 import pytest
 from sigpipe.algorithms.forward.waveform.fullwave import runs
 from sigpipe.algorithms.forward.waveform.fullwave.mesh import gll_points
-from sigpipe.algorithms.grounds.drawing.curves import axes
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
+from sigpipe.algorithms.grounds.drawing.interfaces import axes
 from sigpipe.algorithms.grounds.drawing.picture import (
     background_cells,
     background_ground,
@@ -42,8 +42,8 @@ from sigpipe.objects.grounds.drawing import (
     DRAWING_CELL_M,
     DrawingFile,
     DrawnGround,
+    Interface,
     Outline,
-    SectionCurve,
 )
 from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
@@ -266,7 +266,7 @@ def test_a_saved_drawings_shot_mesh_follows_what_is_drawn(
     # Its first interface slopes, a triangle lies in the layer below: no cell's edge follows
     # either, and an element of the mesh lies across neither.
     layers = from_layers(LAYERS, LINE)
-    sloping = SectionCurve(points_m=((0.0, 1.1), (11.0, 2.7)))
+    sloping = Interface(points_m=((0.0, 1.1), (11.0, 2.7)))
     drawn = layers.replace(interfaces=(sloping, *layers.interfaces[1:]), shapes=(TRIANGLE,))
     meshes: list[Mesh] = []
 

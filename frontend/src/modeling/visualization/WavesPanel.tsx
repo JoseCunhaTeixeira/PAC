@@ -247,7 +247,7 @@ function Playing({
     const motion = shown[component][row * columns + column];
     return Number.isNaN(motion) ? null : motion;
   })();
-  const surfaceM = model.surface_curve_m;
+  const surfaceM = model.drawn_surface_m;
   const timeS = axes.times_s[frame];
   // The receivers the shot's record left out (one at its point), marked and said under it.
   const leftOut = model.shot_left_out_receiver_indices[index];
@@ -277,7 +277,7 @@ function Playing({
             }
             pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
             surfaceM={surfaceM}
-            waterTable={drawnWaterTable(model.water_table_curve_m, model.water_table_pieces)}
+            waterTable={drawnWaterTable(model.drawn_water_table_m, model.water_table_pieces)}
             receivers={model.receiver_positions_m.map((xM, i) => ({
               xM,
               depthM: standingDepthM(surfaceM, xM, model.receiver_depths_m[i]),
