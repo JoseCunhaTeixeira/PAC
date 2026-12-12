@@ -1,7 +1,8 @@
 """What the pages erase: a run of the processing folder, a drawing of the modeling folder with
-what it made (its line's records, its shots' waves) and the files it keeps. Each loses last the
-file that makes it what a page lists (a run's manifest, a drawing's own file): an erase that fails
-midway (a file another program holds, a permission) leaves it listed, to be erased again."""
+what it made (its line's records, its shots' waves) and the files it keeps, a line a drawing made
+(its records and its shots' waves, the drawing kept). Each loses last the file that makes it what
+a page lists (a run's manifest, a drawing's own file, a made line's description): an erase that
+fails midway (a file another program holds, a permission) leaves it listed, to be erased again."""
 
 import contextlib
 import shutil
@@ -9,9 +10,10 @@ from pathlib import Path
 
 from sigpipe.applications.line.folder import RUN_LOCK
 from sigpipe.applications.line.manifest import MANIFEST_FILE
+from sigpipe.applications.line.modeling import DESCRIPTION_FILE
 
 from pac.bookkeeping.locks import erasing
-from pac.io.drawings import DRAWING_FILE
+from pac.io.drawings import DRAWING_FILE, RECORDS_FOLDER, WAVEFIELDS_FOLDER
 from pac.io.paths import run_path
 from pac.io.quality.files import run_manifest
 
@@ -34,6 +36,20 @@ def erase_drawing(folder: Path) -> None:
     """Drawing `folder` erased: what it made and the files it keeps, then the drawing."""
     _emptied(folder, last=DRAWING_FILE)
     folder.rmdir()
+
+
+def erase_line(folder: Path) -> None:
+    """The line made in modeling folder `folder` erased: its shots' waves, then its records (the
+    line's description the last to go: line_made), the drawing and the files it keeps staying;
+    `folder` too where nothing else is left in it (a line made without a drawing, a library's)."""
+    waves = folder / WAVEFIELDS_FOLDER
+    if waves.is_dir():
+        shutil.rmtree(waves)
+    records = folder / RECORDS_FOLDER
+    _emptied(records, last=DESCRIPTION_FILE)
+    records.rmdir()
+    with contextlib.suppress(OSError):  # its drawing and the files it keeps
+        folder.rmdir()
 
 
 def _emptied(folder: Path, last: str, kept: str | None = None) -> None:

@@ -17,7 +17,7 @@ Its routes:
 - DELETE /modeling/drawings/{drawing}: the drawing erased (pac.io.erasing) with what it made (its
   line's records and their waves) and the files it keeps, its runs kept in the processing folder:
   204; 409 while a job queued or running makes its line, computes its records or makes a shot's
-  run again for its waves (works_on);
+  run again for its waves (works_on_drawing);
 - POST /modeling/drawings/{drawing}/preview, /checks, /domain, /mesh and /save, the page's
   DrawingAndLine: its Preview; its checks (the grid's, and the shot's mesh's); its shot's domain
   (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); its
@@ -86,6 +86,7 @@ from pac.api.checks import (
     edited_folder,
     inside,
     within_modeling_folder,
+    works_on_drawing,
 )
 from pac.io.drawings import (
     DRAWING_FILE,
@@ -99,7 +100,6 @@ from pac.io.drawings import (
 from pac.io.erasing import erase_drawing
 from pac.io.paths import MODELING_DIR
 from pac.io.profiles import record_kinds
-from pac.models.jobs import Job
 from pac.models.modeling import (
     NAME_PATTERN,
     DrawingAndLine,
@@ -173,16 +173,8 @@ def open_drawing(drawing: PathName) -> DrawingAndLine:
 @router.delete("/modeling/drawings/{drawing}", status_code=204)
 def delete_drawing(drawing: PathName) -> None:
     folder = drawing_folder(drawing)
-    check_no_job(f"Drawing {drawing}", lambda job: works_on(job, drawing))
+    check_no_job(f"Drawing {drawing}", lambda job: works_on_drawing(job, drawing))
     answered(lambda: erase_drawing(folder))
-
-
-def works_on(job: Job, drawing: str) -> bool:
-    """Whether `job` makes drawing `drawing`'s line, computes its records (the profile named as
-    the drawing) or makes one of its shots' runs again for its waves (<drawing>/<shot>)."""
-    if job.kind == "wavefield":
-        return job.target.partition("/")[0] == drawing
-    return job.kind in ("modeling", "processing") and job.target == drawing
 
 
 @router.post("/modeling/drawings/{drawing}/preview")

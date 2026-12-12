@@ -1141,6 +1141,62 @@ def test_a_drawing_erased_leaves_the_list_with_its_line_its_runs_kept() -> None:
     assert (MODELING_DIR / "layers.yaml").is_file()
 
 
+def test_a_made_line_erased_leaves_visualization_its_drawing_and_runs_kept() -> None:
+    _made(_new("a"))
+    request = {"profile": "a", "processing": processing("active", receiver_count=6)}
+    run = _ended(client.post("/jobs/processing", json=request).json())["run"]
+    assert (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).is_dir()
+
+    erased = client.delete("/modeling/lines/a")
+
+    # Its records and its runs' waves gone, its profile with them; its drawing kept (to make its
+    # line again) and its run, to be erased in Processing. Erased again it is none.
+    assert erased.status_code == 204
+    assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
+    assert not (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).exists()
+    assert "a" not in [profile["name"] for profile in client.get("/profiles").json()]
+    assert "a" in client.get("/modeling/drawings").json()["drawings"]
+    assert (MODELING_DIR / "a" / DRAWING_FILE).is_file()
+    assert (PROCESSING_DIR / run).is_dir()
+    assert client.delete("/modeling/lines/a").status_code == 404
+
+
+def test_a_line_made_without_a_drawing_is_erased_with_its_folder() -> None:
+    # A line as a library's: its folder holds its records alone.
+    _made(_new("a"))
+    for kept in (DRAWING_FILE, DESCRIPTION_FILE):
+        (MODELING_DIR / "a" / kept).unlink()
+    for kept in (SHOT_MESH_FOLDER, WAVEFIELDS_FOLDER):
+        shutil.rmtree(MODELING_DIR / "a" / kept, ignore_errors=True)
+    assert [entry.name for entry in (MODELING_DIR / "a").iterdir()] == [RECORDS_FOLDER]
+
+    erased = client.delete("/modeling/lines/a")
+
+    assert erased.status_code == 204
+    assert not (MODELING_DIR / "a").exists()
+    assert "a" not in [profile["name"] for profile in client.get("/profiles").json()]
+
+
+def test_a_line_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch) -> None:
+    _made(_new("a"))
+    began = threading.Event()
+    monkeypatch.setattr(jobs, "run_compute", _held(began))
+    request = {"profile": "a", "processing": processing("active", receiver_count=6)}
+    running = client.post("/jobs/processing", json=request).json()
+    assert began.wait(10)
+
+    refused = client.delete("/modeling/lines/a")
+    client.post(f"/jobs/{running['id']}/stop")
+    assert _ended(running)["state"] == "stopped"
+    erased = client.delete("/modeling/lines/a")
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "Line a is in use by a job running on it (processing): stop it, or let it end, then erase it."
+    )
+    assert erased.status_code == 204 and not (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
+
+
 def test_a_drawing_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch) -> None:
     drawing = _new("a")
     (shot, *_) = _made(drawing)

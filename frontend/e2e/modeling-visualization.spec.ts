@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA } from "../playwright.config";
 
@@ -505,4 +505,32 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page.locator(".made-line-card")).toContainText("No waves kept for 2.mseed: rerun it to see them.");
   await expect(page.getByRole("button", { name: "Rerun this shot again", exact: true })).toBeEnabled();
   await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"]);
+});
+
+test("a made line erased on Visualization: asked on the page, kept or erased, its drawing kept for the Computing page", async ({
+  page,
+  request,
+}) => {
+  await makeLine(request, "binned", () => {});
+  await page.goto("/modeling/visualization?line=binned");
+  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("binned");
+  const bin = page.getByRole("button", { name: "Erase the line shown" });
+
+  // Asked first: kept.
+  await bin.click();
+  await expect(page.getByText("Erase binned?")).toBeVisible();
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(page.getByText("Erase binned?")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("binned");
+  expect(existsSync(`${DATA}/modeling/binned/records`)).toBe(true);
+
+  // Erased: gone from the picker and from its folder, its drawing kept.
+  await bin.click();
+  await page.getByRole("button", { name: "Erase the line", exact: true }).click();
+  await expect(page.getByRole("option", { name: "binned", exact: true })).toHaveCount(0);
+  expect(existsSync(`${DATA}/modeling/binned/records`)).toBe(false);
+  expect(existsSync(`${DATA}/modeling/binned/wavefields`)).toBe(false);
+  expect(existsSync(`${DATA}/modeling/binned/drawing.json`)).toBe(true);
+  await page.goto("/modeling");
+  await expect(page.getByRole("combobox", { name: "Drawing", exact: true }).getByRole("option", { name: "binned", exact: true })).toHaveCount(1);
 });

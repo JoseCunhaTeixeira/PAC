@@ -4,12 +4,12 @@
 // What is shown lives in the address (line, view, shot, mesh, the model's property), so a reload
 // or a link shows it again; opened from the menu, it shows what it showed last in the tab.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API } from "../api";
+import { API, fetchJson, messageOf } from "../api";
 import { useAddress } from "../components/address";
-import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, WavesIcon } from "../kit/icons";
-import { Empty, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
+import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, TrashIcon, WavesIcon } from "../kit/icons";
+import { Callout, Empty, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
 import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
 import type { Shown } from "./madeLine";
@@ -35,9 +35,29 @@ export default function ModelingVisualizationPage() {
   // Opened from the menu (no address of its own): where it was, for this tab; kept as it goes.
   const [params, update] = useAddress(PLACE_KEY);
 
-  // The made lines: the synthetic profiles.
-  const profiles = useJson<ListedProfile[]>(`${API}/profiles`);
-  const made = (profiles.data ?? []).filter((profile) => profile.record_kind === "synthetic").map((profile) => profile.name);
+  // The made lines: the synthetic profiles, listed again once one is erased, the erased one left
+  // out until the list comes back without it.
+  const [listings, setListings] = useState(0);
+  const [erased, setErased] = useState<string | null>(null);
+  const profiles = useJson<ListedProfile[]>(`${API}/profiles`, listings);
+  const listed = (profiles.data ?? []).filter((profile) => profile.record_kind === "synthetic").map((profile) => profile.name);
+  if (erased !== null && profiles.data && !listed.includes(erased)) setErased(null);
+  const made = listed.filter((name) => name !== erased);
+  // The line asked to be erased (asked on the page first), and why its erase was refused.
+  const [erasing, setErasing] = useState(false);
+  const [notErased, setNotErased] = useState<string | null>(null);
+  const erase = (name: string) => {
+    setErasing(false);
+    fetchJson<void>(`${API}/modeling/lines/${encodeURIComponent(name)}`, { method: "DELETE" }).then(
+      () => {
+        setNotErased(null);
+        setErased(name);
+        update({ line: null, shot: null, mesh: null });
+        setListings((count) => count + 1);
+      },
+      (failure: unknown) => setNotErased(messageOf(failure)),
+    );
+  };
   const asked = params.get("line");
   const line = asked !== null && made.includes(asked) ? asked : (made[0] ?? null);
   // The view in the address's `tab`, as Processing's Visualization names its stage.
@@ -53,22 +73,53 @@ export default function ModelingVisualizationPage() {
         art="modeling"
         actions={
           made.length > 0 && (
-            <SelectField
-              label="Line"
-          title="The made line shown"
-              value={line ?? ""}
-              onChange={(next) => update({ line: next, shot: null, mesh: null })}
-              icon={<FolderIcon size={15} />}
-            >
-              {made.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </SelectField>
+            <>
+              <SelectField
+                label="Line"
+                title="The made line shown"
+                value={line ?? ""}
+                onChange={(next) => update({ line: next, shot: null, mesh: null })}
+                icon={<FolderIcon size={15} />}
+              >
+                {made.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </SelectField>
+              <button
+                type="button"
+                className="icon danger toolbar-icon"
+                aria-label="Erase the line shown"
+                data-tip={"Erase the line shown\nIts records and waves leave data/modeling"}
+                onClick={() => setErasing(true)}
+              >
+                <TrashIcon size={16} />
+              </button>
+            </>
           )
         }
       >
+        {erasing && line !== null && (
+          <Callout
+            tone="warn"
+            title={`Erase ${line}?`}
+            action={
+              <>
+                <button type="button" className="secondary" onClick={() => setErasing(false)}>
+                  Keep it
+                </button>
+                <button type="button" className="danger" onClick={() => erase(line)}>
+                  Erase the line
+                </button>
+              </>
+            }
+          >
+            Its records and its shots' waves leave data/modeling for good. Its drawing stays on the Computing page, its
+            runs in Processing.
+          </Callout>
+        )}
+        {notErased && <Failed title="The line was not erased">{notErased}</Failed>}
         {profiles.error && <Failed title="The made lines could not be listed">{profiles.error}</Failed>}
         {profiles.loading && <Loading what="Listing the made lines…" height={160} />}
         {profiles.data && line === null && (

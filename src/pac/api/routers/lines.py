@@ -24,7 +24,11 @@ name (as GET /profiles/{profile}/records/{record}/gather takes it):
   (WavefieldAxes): its run's view (views' run_waves_view, kept at the making) placed at the shot
   (sigpipe's shot_waves: its position along the line, its time in its record);
 - GET /modeling/lines/{drawing}/wavefields/{record}/frames/{frame}: one of their frames, from 0
-  (WavefieldFrame): the whole view is too much for one answer.
+  (WavefieldFrame): the whole view is too much for one answer;
+- DELETE /modeling/lines/{drawing}: the line erased (pac.io.erasing's erase_line): its records and
+  its shots' waves, its drawing kept to make it again, its runs kept in the processing folder; its
+  folder too where it holds nothing else (a line made without a drawing): 204; 409 while a job
+  queued or running works on it (works_on_drawing).
 
 A line made before PAC kept its runs' waves gets a shot's by a job, POST /jobs/wavefield
 (pac.api.routers.jobs): the shot's run made again alone (pac.runners.modeling.run_wavefield),
@@ -56,8 +60,9 @@ from sigpipe.objects.grounds.drawing import DrawnGround
 from sigpipe.objects.grounds.petro_model import Soil, soil_name
 
 from pac.api.answers import PathName, answered
-from pac.api.checks import made_line, made_line_folder, shot_of
+from pac.api.checks import check_no_job, made_line, made_line_folder, shot_of, works_on_drawing
 from pac.io.drawings import kept_waves, run_waves_file
+from pac.io.erasing import erase_line
 from pac.io.paths import MODELING_DIR
 from pac.models.modeling import LineModel, RunMesh, WavefieldAxes, WavefieldFrame
 from pac.views import (
@@ -81,6 +86,13 @@ _GMSH_SUFFIX = ".msh"
 def line_model(drawing: PathName) -> LineModel:
     description, drawn = made_line(drawing)
     return answered(lambda: _model(description, drawn), refused_status=422)
+
+
+@router.delete("/modeling/lines/{drawing}", status_code=204)
+def delete_line(drawing: PathName) -> None:
+    folder = made_line_folder(drawing).parent
+    check_no_job(f"Line {drawing}", lambda job: works_on_drawing(job, drawing))
+    answered(lambda: erase_line(folder))
 
 
 @router.get("/modeling/lines/{drawing}/meshes")
