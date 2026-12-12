@@ -6,7 +6,7 @@
 import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, useEffect, useRef, useState } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotBox";
 import { useContainerWidth } from "../plots/useContainerWidth";
-import { niceStep, niceTicks, tickDecimals, WHEEL_RATE } from "../plots/useZoom";
+import { axisTicks, WHEEL_RATE } from "../plots/useZoom";
 import { num } from "../kit/numbers";
 import { reading, type Readout } from "../kit/tips";
 import { AXES } from "../plots/plotDraw";
@@ -22,8 +22,6 @@ export const RECEIVER_ROW_PX = 9;
 export const MARKS_ABOVE_PX = 15;
 // The section's size until its frame is measured.
 const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
-// The ticks' spacing at least, across and down.
-export const TICK_ACROSS_PX = 80, TICK_DOWN_PX = 44;
 // A view whose scales are within this fraction of the whole's shows the whole: a float's rounding.
 const WHOLE_MARGIN_FRACTION = 1e-9;
 // The first view reaches this fraction of the model's span past a receiver or a shot beyond it.
@@ -137,22 +135,13 @@ export function boxedView(
 /** How much `view` stretches the section down, its scale down over its scale across. */
 export const exaggeration = (view: View) => view.zPxPerM / view.xPxPerM;
 
-/** An axis's ticks from `from` to `to`, `count` of them about (PAC's niceTicks), `step` apart
- * (null where there is no range), each written with the decimals that keep them apart (`label`). */
-export function axis(from: number, to: number, count: number) {
-  const step = niceStep(from, to, Math.max(count, 1));
-  const values = niceTicks(from, to, Math.max(count, 1)).map((value) => (value === 0 ? 0 : value));
-  const decimals = tickDecimals(step ?? 1);
-  return { values, step, label: (value: number) => (value === 0 ? 0 : value).toFixed(decimals) };
-}
-
-/** The section's grid in `view`, on a plot `plotWidthPx` by `plotHeightPx`: its lines at the axes'
- * ticks, along the line (`positions`) and down from the section's top (`depths`), about
- * TICK_ACROSS_PX and TICK_DOWN_PX apart; `stepsM` their steps (m) across and down, where
- * snapping puts what is placed (null on a plot with no room for them). */
+/** The section's grid in `view`, on a plot `plotWidthPx` by `plotHeightPx`: its axes' ticks (every
+ * plot's, axisTicks'), along the line (`positions`) and down from the section's top (`depths`);
+ * `stepsM` their steps (m) across and down, where snapping puts what is placed on the Computing
+ * page's section, its lines drawn there (null on a plot with no room for them). */
 export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: number) {
-  const positions = axis(view.x0M, view.x0M + plotWidthPx / view.xPxPerM, plotWidthPx / TICK_ACROSS_PX);
-  const depths = axis(Math.max(view.z0M, 0), view.z0M + plotHeightPx / view.zPxPerM, plotHeightPx / TICK_DOWN_PX);
+  const positions = axisTicks(view.x0M, view.x0M + plotWidthPx / view.xPxPerM, plotWidthPx, "across");
+  const depths = axisTicks(Math.max(view.z0M, 0), view.z0M + plotHeightPx / view.zPxPerM, plotHeightPx, "up");
   const stepsM: Point | null = positions.step !== null && depths.step !== null ? [positions.step, depths.step] : null;
   return { positions, depths, stepsM };
 }

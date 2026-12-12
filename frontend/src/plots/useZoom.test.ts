@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { niceTicks, rescaled, SCALE_MARGIN_FRACTION, TICK_MARGIN_IN_STEPS, trueScaleExtent, trueScaleView, verticalExaggeration } from "./useZoom";
+import { axisTicks, niceTicks, rescaled, SCALE_MARGIN_FRACTION, TICK_MARGIN_IN_STEPS, TICK_SPACING_PX, trueScaleExtent, trueScaleView, verticalExaggeration } from "./useZoom";
 
 describe("an axis's round ticks", () => {
   it("start on the range's first end where it is on a step to a float's rounding, past it beyond a margin", () => {
@@ -8,6 +8,39 @@ describe("an axis's round ticks", () => {
     expect(niceTicks(0.1 + 0.2, 1, 7)).toEqual(niceTicks(0.3, 1, 7));
     // A margin and more past 0.3: from 0.4.
     expect(niceTicks(0.3 + 2 * TICK_MARGIN_IN_STEPS * 0.1, 1, 7)[0]).toBe(0.4);
+  });
+});
+
+describe("an axis's ticks, every plot's one rule", () => {
+  it("are round, about one every TICK_SPACING_PX across", () => {
+    const ticks = axisTicks(0, 100, 5 * TICK_SPACING_PX.across, "across");
+    expect(ticks.values).toEqual([0, 20, 40, 60, 80, 100]);
+    expect(ticks.step).toBe(20);
+    expect(ticks.values.map(ticks.label)).toEqual(["0", "20", "40", "60", "80", "100"]);
+  });
+
+  it("are round, about one every TICK_SPACING_PX up, inside the view alone", () => {
+    expect(axisTicks(1, 1000, 5 * TICK_SPACING_PX.up, "up").values).toEqual([200, 400, 600, 800, 1000]);
+  });
+
+  it("write as many decimals as keep them apart, their thousands as the pages write them, and no -0", () => {
+    const fine = axisTicks(-0.3, 0.3, 3 * TICK_SPACING_PX.across, "across");
+    expect(fine.values.map(fine.label)).toEqual(["-0.2", "0.0", "0.2"]);
+    const large = axisTicks(0, 40_000, 2 * TICK_SPACING_PX.across, "across");
+    expect(large.values.map(large.label)).toEqual(["0", "20\u202f000", "40\u202f000"]);
+  });
+
+  it("step by 1 at least along an axis of whole numbers, none between two", () => {
+    // Five samples over 1000 px: every 0.5 by the spacing alone.
+    expect(axisTicks(0, 5, 1000, "across").step).toBe(0.5);
+    const samples = axisTicks(0, 5, 1000, "across", true);
+    expect(samples.values).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(samples.values.map(samples.label)).toEqual(["0", "1", "2", "3", "4", "5"]);
+    expect(axisTicks(2.2, 2.8, 1000, "across", true).values).toEqual([]);
+  });
+
+  it("find no step where the view has no range", () => {
+    expect(axisTicks(5, 5, 400, "across").step).toBeNull();
   });
 });
 

@@ -4,7 +4,7 @@ import { Badge, Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { AXES, drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { AXES, drawAxes, drawAxisTitles, drawColourBar, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { drawMarker, useClick } from "./sectionPick";
 import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns } from "./useZoom";
@@ -242,7 +242,7 @@ export function PseudoSectionCanvas({
     if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) drawMarker(ctx, xOf(marker), SECTION_MARGINS.top, SECTION_MARGINS.top + PLOT_H);
 
     const [panel] = sectionPanels(PLOT_W, 1, PLOT_H);
-    drawSectionAxes(ctx, panel, [viewMinAxisValue, viewMaxAxisValue], 6, yOf, { positionsM, view: [viewMinPositionM, viewMaxPositionM], xOf }, palette);
+    drawAxes(ctx, panel, { view: [viewMinPositionM, viewMaxPositionM], at: xOf }, { view: [viewMinAxisValue, viewMaxAxisValue], at: yOf }, palette);
     drawColourBar(
       ctx,
       panel,

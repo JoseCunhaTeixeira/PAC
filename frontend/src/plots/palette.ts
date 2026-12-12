@@ -6,7 +6,7 @@ import type { SchemaPartState as PartState, SchemaStatus as Status, SchemaUse as
 // note yellow, fail red, none grey, as the page's badges), the warning's orange, one series (blue)
 // for values and the shots a window stacks, a pick by hand's indigo, the text's; their shades
 // laid over a plot, each theme's alpha. The plot's own, chosen for its surface in each theme: its
-// grid, limits and references, what is out of a window's reach, what is selected or pointed at,
+// limits and references, what is out of a window's reach, what is selected or pointed at,
 // and the chains' categorical colours in a fixed order.
 export function vizPalette(theme: Theme) {
   const dark = theme === "dark";
@@ -39,7 +39,6 @@ export function vizPalette(theme: Theme) {
     band: withAlpha(page.ok, dark ? 0.16 : 0.1),
     reach: withAlpha(series, dark ? 0.12 : 0.08),
     limit: dark ? "#9a988f" : "#898781",
-    grid: dark ? "#2a2c31" : "#ecebe6",
     reference: dark ? "#3a3d44" : "#e4e4e8", // a total a value is read against (the model's depth)
     faint: dark ? "#3a3d44" : "#e4e4e8",
     ink: page.text,

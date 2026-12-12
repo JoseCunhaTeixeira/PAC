@@ -1,6 +1,6 @@
 import { CANVAS_FONT, canvasFont, tokens, withAlpha, type Theme } from "../theme";
 import { receiverSpacingM } from "../components/records";
-import { niceTicks, tickDecimals } from "./useZoom";
+import { axisTicks } from "./useZoom";
 import type { SchemaPartState as PartState } from "../schema";
 
 // What every plot of a line from above shares, so that the computing pages' geometry and
@@ -259,16 +259,16 @@ export function drawLineAxis(
   ctx.fillStyle = colors.tick;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const decimals = tickDecimals((viewMaxM - viewMinM) / 8);
+  const ticks = axisTicks(viewMinM, viewMaxM, plotW, "across");
   let first = true;
-  for (const tickPositionM of niceTicks(viewMinM, viewMaxM, Math.max(3, Math.floor(plotW / 90)))) {
+  for (const tickPositionM of ticks.values) {
     const x = LANE.left + ((tickPositionM - viewMinM) / (viewMaxM - viewMinM)) * plotW;
     if (x < LANE.left - 1 || x > LANE.left + plotW + 1) continue;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x, y + 4);
     ctx.stroke();
-    ctx.fillText(first ? `${tickPositionM.toFixed(decimals)} m` : tickPositionM.toFixed(decimals), x, y + 7);
+    ctx.fillText(first ? `${ticks.label(tickPositionM)} m` : ticks.label(tickPositionM), x, y + 7);
     first = false;
   }
   // The axis's name as the lanes' labels are written, level with the ticks' values.

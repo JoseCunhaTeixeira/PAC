@@ -86,8 +86,35 @@ describe("the plots' furniture", () => {
     expect(holding(SOURCES, /\bSECTION_MARGINS\s*=/, [PLOT_DRAW])).toEqual([]);
   });
 
-  it("finds an axis's round ticks one way, useZoom's", () => {
-    expect(holding(SOURCES, /\bfunction (niceTicks|niceStep|ticks)\(/, ["/src/plots/useZoom.ts"])).toEqual([]);
+  // Every canvas plot of Processing's and Modeling's: its frame, ticks and titles drawn by plotDraw.
+  const CANVASES = [
+    ...["DispersionImageCanvas", "SpectrumCanvas", "LinePlot", "LineGather", ...SECTIONS].map((canvas) => `/src/plots/${canvas}.tsx`),
+    "/src/processing/visualization/ChainPlots.tsx",
+  ];
+  const LINE_PLOTS = ["/src/plots/LinePlot.tsx", "/src/processing/visualization/ChainPlots.tsx"];
+
+  it("finds an axis's ticks one way, axisTicks': round, about one per 80 px across and 44 px up", () => {
+    expect(holding(SOURCES, /\b(niceTicks|niceStep|evenTicks|tickDecimals)\(|\bfunction \w*[tT]icks\(/, ["/src/plots/useZoom.ts"])).toEqual([]);
+  });
+
+  it("frames every plot one way, drawAxes': a box, its ticks' marks out of it, their values beside them, its titles drawAxisTitles'", () => {
+    expect(holding(SOURCES, /\bstrokeRect\(|\bdrawSectionAxes\b|\brotate\(-Math\.PI \/ 2\)/, [PLOT_DRAW])).toEqual([]);
+    for (const canvas of CANVASES) {
+      expect(SOURCES[canvas], canvas).toMatch(/\bdrawAxes\(/);
+      expect(SOURCES[canvas], canvas).toMatch(/\bdrawAxisTitles\(/);
+    }
+  });
+
+  // A light grid under a plot of lines, none over an image; the Computing page's section the
+  // lines what is drawn on it snaps to.
+  it("draws a light grid on the plots of lines alone, and the snapping lines on the Computing page's section alone", () => {
+    for (const plot of LINE_PLOTS) expect(SOURCES[plot], plot).toMatch(/\bdrawGrid\(/);
+    expect(holding(SOURCES, /\bdrawGrid\(/, [PLOT_DRAW, ...LINE_PLOTS])).toEqual([]);
+    expect(holding(SOURCES, /\bgraticule\b/, ["/src/modeling/SectionPlot.tsx", "/src/modeling/Section.tsx"])).toEqual([]);
+  });
+
+  it("writes every plot's text in one weight, the canvases' (CANVAS_FONT's): no bold tick or axis title", () => {
+    expect(holding(STYLES, /\.(tick|axis)\s*\{[^}]*font-weight/)).toEqual([]);
   });
 });
 

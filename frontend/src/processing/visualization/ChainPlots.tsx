@@ -3,9 +3,10 @@ import { CANVAS_FONT, canvasPalette, useTheme } from "../../theme";
 import { useContainerWidth } from "../../plots/useContainerWidth";
 import { Plot } from "../../kit/kit";
 import { reading, type Readout } from "../../kit/tips";
-import { evenTicks, tickDecimals, useZoom, type PlotRect } from "../../plots/useZoom";
+import { useZoom, type PlotRect, type Range } from "../../plots/useZoom";
+import { drawAxes, drawAxisTitles, drawGrid } from "../../plots/plotDraw";
 import { ZoomSelection } from "../../plots/ZoomOverlay";
-import { num, pct, written } from "../../kit/numbers";
+import { num, pct } from "../../kit/numbers";
 import { parameterLabel } from "./format";
 import { vizPalette } from "../../plots/palette";
 import type { SchemaChainTraces as ChainTraces, SchemaMarginal as Marginal } from "../../schema";
@@ -15,21 +16,9 @@ import type { SchemaChainTraces as ChainTraces, SchemaMarginal as Marginal } fro
 // parameter's marginal between its prior's bounds (the chains pooled, each chain's outline
 // over it; a flat prior would fill the dashed level).
 
-const MARGIN_LEFT_PX = 56, MARGIN_RIGHT_PX = 10, MARGIN_TOP_PX = 8, MARGIN_BOTTOM_PX = 34;
+const MARGIN_LEFT_PX = 56, MARGIN_RIGHT_PX = 10, MARGIN_TOP_PX = 8, MARGIN_BOTTOM_PX = 40;
 // The traces' x axis: the samples the run kept, as numbered along it.
 const SAMPLE_AXIS = "Saved sample";
-
-/** Whole ticks about `count` apart over [`low`, `high`], each a multiple of 1, 2 or 5 times a power of 10. */
-function roundTicks(low: number, high: number, count: number): number[] {
-  const raw = (high - low) / count;
-  if (!(raw > 0)) return [low];
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const mantissa = raw / power;
-  const step = Math.max(1, (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power);
-  const ticks: number[] = [];
-  for (let t = Math.ceil(low / step) * step; t <= high; t += step) ticks.push(t);
-  return ticks;
-}
 
 function useLogical(width: number, height: number) {
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null);
@@ -112,6 +101,11 @@ export function ChainTracesCanvas({
     ctx.clearRect(0, 0, width, height);
     const xOf = (x: number) => MARGIN_LEFT_PX + ((x - viewMinSample) / (viewMaxSample - viewMinSample)) * plotW;
     const yOf = (y: number) => MARGIN_TOP_PX + plotH - ((y - viewMinValue) / (viewMaxValue - viewMinValue)) * plotH;
+    // The grid under the chains, at the ticks drawAxes writes.
+    const plot = { left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: plotW, height: plotH };
+    const horizontal = { view: [viewMinSample, viewMaxSample] as Range, at: xOf, wholeNumbers: true };
+    const vertical = { view: [viewMinValue, viewMaxValue] as Range, at: yOf };
+    drawGrid(ctx, plot, horizontal, vertical, axes.grid);
 
     ctx.save();
     ctx.beginPath();
@@ -143,27 +137,8 @@ export function ChainTracesCanvas({
     ctx.globalAlpha = 1;
     ctx.restore();
 
-    ctx.strokeStyle = axes.axis;
-    ctx.strokeRect(MARGIN_LEFT_PX + 0.5, MARGIN_TOP_PX + 0.5, plotW - 1, plotH - 1);
-    ctx.fillStyle = axes.tick;
-    ctx.font = CANVAS_FONT;
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    const yDecimals = tickDecimals((viewMaxValue - viewMinValue) / 3);
-    for (const t of evenTicks(viewMinValue, viewMaxValue, 3)) ctx.fillText(t.toFixed(yDecimals), MARGIN_LEFT_PX - 5, yOf(t));
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    for (const t of roundTicks(viewMinSample, viewMaxSample, 5)) ctx.fillText(written(t), xOf(t), MARGIN_TOP_PX + plotH + 4);
-    ctx.fillStyle = axes.title;
-    ctx.font = CANVAS_FONT;
-    ctx.textBaseline = "bottom";
-    ctx.fillText(SAMPLE_AXIS, MARGIN_LEFT_PX + plotW / 2, height - 1);
-    ctx.save();
-    ctx.translate(12, MARGIN_TOP_PX + plotH / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.textBaseline = "middle";
-    ctx.fillText(parameterLabel(traces.parameter), 0, 0);
-    ctx.restore();
+    drawAxes(ctx, plot, horizontal, vertical, axes);
+    drawAxisTitles(ctx, plot, height, { x: SAMPLE_AXIS, y: parameterLabel(traces.parameter) }, axes.title);
   }, [traces, prior, width, height, plotW, plotH, viewMinSample, viewMaxSample, viewMinValue, viewMaxValue, palette, axes]);
 
   return (
@@ -181,7 +156,7 @@ export function ChainTracesCanvas({
   );
 }
 
-const SMALL_MARGIN_LEFT_PX = 34, SMALL_MARGIN_RIGHT_PX = 8, SMALL_MARGIN_TOP_PX = 18, SMALL_MARGIN_BOTTOM_PX = 18, SM_H = 120;
+const SMALL_MARGIN_LEFT_PX = 46, SMALL_MARGIN_RIGHT_PX = 10, SMALL_MARGIN_TOP_PX = 18, SMALL_MARGIN_BOTTOM_PX = 22, SM_H = 124;
 
 /** Every parameter's marginal, small multiples as many a row as fit. */
 export function MarginalsGrid({ marginals }: { marginals: Marginal[] }) {
@@ -258,6 +233,13 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     ctx.clearRect(0, 0, width, height);
     const xOf = (x: number) => SMALL_MARGIN_LEFT_PX + ((x - viewMinValue) / (viewMaxValue - viewMinValue)) * plotW;
     const yOf = (y: number) => SMALL_MARGIN_TOP_PX + plotH - ((y - viewMinCount) / (viewMaxCount - viewMinCount)) * plotH;
+    // The grid under the bars, at the ticks drawAxes writes: the parameter's values across, the
+    // share of the samples (%) up, none where there are no samples.
+    const plot = { left: SMALL_MARGIN_LEFT_PX, top: SMALL_MARGIN_TOP_PX, width: plotW, height: plotH };
+    const horizontal = { view: [viewMinValue, viewMaxValue] as Range, at: xOf };
+    const vertical =
+      total > 0 ? { view: [(100 * viewMinCount) / total, (100 * viewMaxCount) / total] as Range, at: (percent: number) => yOf((percent / 100) * total), unit: "%" } : null;
+    drawGrid(ctx, plot, horizontal, vertical, axes.grid);
 
     ctx.save();
     ctx.beginPath();
@@ -293,23 +275,13 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     ctx.setLineDash([]);
     ctx.restore();
 
-    ctx.strokeStyle = axes.axis;
-    ctx.strokeRect(SMALL_MARGIN_LEFT_PX + 0.5, SMALL_MARGIN_TOP_PX + 0.5, plotW - 1, plotH - 1);
+    drawAxes(ctx, plot, horizontal, vertical, axes);
+    // The parameter's name above, the small multiple's title.
     ctx.fillStyle = axes.title;
     ctx.font = CANVAS_FONT;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(parameterLabel(marginal.parameter), SMALL_MARGIN_LEFT_PX, 2);
-    ctx.fillStyle = axes.tick;
-    ctx.font = CANVAS_FONT;
-    ctx.textBaseline = "top";
-    ctx.textAlign = "left";
-    ctx.fillText(num(viewMinValue), SMALL_MARGIN_LEFT_PX, SMALL_MARGIN_TOP_PX + plotH + 3);
-    ctx.textAlign = "right";
-    ctx.fillText(num(viewMaxValue), SMALL_MARGIN_LEFT_PX + plotW, SMALL_MARGIN_TOP_PX + plotH + 3);
-    ctx.textBaseline = "middle";
-    ctx.fillText(total ? pct(viewMaxCount / total, 2) : "", SMALL_MARGIN_LEFT_PX - 3, SMALL_MARGIN_TOP_PX + 4);
-    ctx.fillText("0", SMALL_MARGIN_LEFT_PX - 3, SMALL_MARGIN_TOP_PX + plotH);
   }, [marginal, pooled, total, bins, binW, chainCount, width, height, plotW, plotH, viewMinValue, viewMaxValue, viewMinCount, viewMaxCount, palette, axes]);
 
   return (

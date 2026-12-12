@@ -3,7 +3,7 @@ import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { AXES, drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { AXES, drawAxes, drawAxisTitles, drawColourBar, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { holds, useZoom, valueRange, visibleCells, visibleColumns, type View, type ZoomLink } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
@@ -286,7 +286,7 @@ export function VelocitySectionCanvas({
     if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) drawMarker(ctx, xOf(marker), SECTION_MARGINS.top, SECTION_MARGINS.top + PLOT_H);
 
     const [panel] = sectionPanels(PLOT_W, 1, PLOT_H);
-    drawSectionAxes(ctx, panel, [viewMinElevationM, viewMaxElevationM], 6, yOf, { positionsM, view: [viewMinPositionM, viewMaxPositionM], xOf }, palette);
+    drawAxes(ctx, panel, { view: [viewMinPositionM, viewMaxPositionM], at: xOf }, { view: [viewMinElevationM, viewMaxElevationM], at: yOf }, palette);
     drawColourBar(ctx, panel, colormap, colorLabel, [formatValue(minValue), formatValue(minValue + valueSpan)], palette);
     drawAxisTitles(ctx, panel, TOTAL_H, { x: AXES.position, y: AXES.elevation }, palette.title);
   }, [positionsM, elevationsM, values, colorLabel, colormap, PLOT_H, TOTAL_H, TOTAL_W, PLOT_W, palette, scale, formatValue, fixedMin, fixedMax, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker, informed]);

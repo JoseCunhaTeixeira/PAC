@@ -4,7 +4,7 @@ import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { AXES, drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { AXES, drawAxes, drawAxisTitles, drawColourBar, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns, type PlotRect } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
@@ -258,7 +258,7 @@ export function PseudoSectionComparisonCanvas({
       ctx.restore();
       if (marker !== undefined && marker >= viewMinPositionM && marker <= viewMaxPositionM) drawMarker(ctx, xOf(marker), top, top + PLOT_H);
 
-      drawSectionAxes(ctx, panel, [viewMinAxisValue, viewMaxAxisValue], 4, yOf, { positionsM, view: [viewMinPositionM, viewMaxPositionM], xOf }, palette);
+      drawAxes(ctx, panel, { view: [viewMinPositionM, viewMaxPositionM], at: xOf }, { view: [viewMinAxisValue, viewMaxAxisValue], at: yOf }, palette);
       drawColourBar(
         ctx,
         panel,

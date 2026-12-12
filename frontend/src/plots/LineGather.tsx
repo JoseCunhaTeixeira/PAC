@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
+import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
-import { niceTicks, type PlotRect, type Range, tickDecimals, useZoom } from "./useZoom";
+import { type PlotRect, type Range, useZoom } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
-import { AXES } from "./plotDraw";
+import { AXES, drawAxes, drawAxisTitles } from "./plotDraw";
 import { num } from "../kit/numbers";
 import { alongLine } from "./line";
 import { vizPalette } from "./palette";
@@ -263,51 +263,10 @@ export function LineGather({
     }
     ctx.restore();
 
-    // Axes: position along the line, time down.
-    ctx.strokeStyle = axes.axis;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(MARGIN_LEFT_PX + 0.5, MARGIN_TOP_PX + 0.5, plotW - 1, plotH - 1);
-    ctx.font = CANVAS_FONT;
-    ctx.fillStyle = axes.tick;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const positionTicksM = niceTicks(viewMinPositionM, viewMaxPositionM, Math.max(3, Math.floor(plotW / 90)));
-    const positionDecimals = tickDecimals((viewMaxPositionM - viewMinPositionM) / 8);
-    for (const tickPositionM of positionTicksM) {
-      const x = xOf(tickPositionM);
-      if (x < MARGIN_LEFT_PX - 1 || x > MARGIN_LEFT_PX + plotW + 1) continue;
-      ctx.beginPath();
-      ctx.moveTo(x, MARGIN_TOP_PX + plotH);
-      ctx.lineTo(x, MARGIN_TOP_PX + plotH + 4);
-      ctx.stroke();
-      ctx.fillText(tickPositionM.toFixed(positionDecimals), x, MARGIN_TOP_PX + plotH + 6);
-    }
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    const timeTicksS = niceTicks(viewStartTimeS, viewEndTimeS, Math.max(3, Math.floor(plotH / 55)));
-    const timeDecimals = tickDecimals((viewEndTimeS - viewStartTimeS) / 6);
-    for (const tickTimeS of timeTicksS) {
-      const y = yOf(tickTimeS);
-      if (y < MARGIN_TOP_PX - 1 || y > MARGIN_TOP_PX + plotH + 1) continue;
-      ctx.beginPath();
-      ctx.moveTo(MARGIN_LEFT_PX - 4, y);
-      ctx.lineTo(MARGIN_LEFT_PX, y);
-      ctx.stroke();
-      ctx.fillText(tickTimeS.toFixed(timeDecimals), MARGIN_LEFT_PX - 7, y);
-    }
-    // The axes' titles, alike: position under, time left.
-    ctx.font = CANVAS_FONT;
-    ctx.fillStyle = axes.title;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillText(AXES.position, MARGIN_LEFT_PX + plotW / 2, height - 6);
-    ctx.save();
-    ctx.translate(18, MARGIN_TOP_PX + plotH / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(AXES.time, 0, 0);
-    ctx.restore();
+    // Axes: position along the line, time down, as every plot's.
+    const plot = { left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: plotW, height: plotH };
+    drawAxes(ctx, plot, { view: [viewMinPositionM, viewMaxPositionM], at: xOf }, { view: [viewStartTimeS, viewEndTimeS], at: yOf }, axes);
+    drawAxisTitles(ctx, plot, height, { x: AXES.position, y: AXES.time }, axes.title);
   }, [data, width, height, plotW, plotH, viewMinPositionM, viewMaxPositionM, viewStartTimeS, viewEndTimeS, samples, excluded, axes, palette, theme, mute, pointed, gain]);
 
   return (

@@ -3,9 +3,9 @@ import { COLOR_MAPS } from "./colormaps";
 import { Plot } from "../kit/kit";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { AXES, drawAxisTitles, drawColourBar } from "./plotDraw";
+import { AXES, drawAxes, drawAxisTitles, drawColourBar } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
-import { niceTicks, tickDecimals, useZoom, type PlotRect, type Range } from "./useZoom";
+import { useZoom, type PlotRect, type Range } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { reading, type Readout } from "../kit/tips";
 import { num } from "../kit/numbers";
@@ -223,36 +223,7 @@ export function SpectrumCanvas({
     const plot = { left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H };
     drawColourBar(ctx, plot, colour, "Amplitude (normalized per trace)", ["0", "1"], palette);
 
-    // Axes.
-    ctx.strokeStyle = palette.axis;
-    ctx.beginPath();
-    ctx.moveTo(MARGIN_LEFT_PX, MARGIN_TOP_PX);
-    ctx.lineTo(MARGIN_LEFT_PX, MARGIN_TOP_PX + PLOT_H);
-    ctx.lineTo(MARGIN_LEFT_PX + PLOT_W, MARGIN_TOP_PX + PLOT_H);
-    ctx.stroke();
-    ctx.fillStyle = palette.tick;
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    const frequencyTicks = niceTicks(viewMinFrequencyHz, viewMaxFrequencyHz, Math.max(3, Math.floor(PLOT_H / 55)));
-    const frequencyDecimals = tickDecimals(frequencyTicks.length > 1 ? frequencyTicks[1] - frequencyTicks[0] : viewMaxFrequencyHz - viewMinFrequencyHz);
-    for (const frequencyHz of frequencyTicks) {
-      ctx.beginPath();
-      ctx.moveTo(MARGIN_LEFT_PX - 4, yOf(frequencyHz));
-      ctx.lineTo(MARGIN_LEFT_PX, yOf(frequencyHz));
-      ctx.stroke();
-      ctx.fillText(frequencyHz.toFixed(frequencyDecimals), MARGIN_LEFT_PX - 7, yOf(frequencyHz));
-    }
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const xTicks = niceTicks(viewMinPositionM, viewMaxPositionM, Math.max(3, Math.floor(PLOT_W / 90)));
-    const xDecimals = tickDecimals(xTicks.length > 1 ? xTicks[1] - xTicks[0] : viewMaxPositionM - viewMinPositionM);
-    for (const positionM of xTicks) {
-      ctx.beginPath();
-      ctx.moveTo(xOf(positionM), MARGIN_TOP_PX + PLOT_H);
-      ctx.lineTo(xOf(positionM), MARGIN_TOP_PX + PLOT_H + 4);
-      ctx.stroke();
-      ctx.fillText(positionM.toFixed(xDecimals), xOf(positionM), MARGIN_TOP_PX + PLOT_H + 6);
-    }
+    drawAxes(ctx, plot, { view: [viewMinPositionM, viewMaxPositionM], at: xOf }, { view: [viewMinFrequencyHz, viewMaxFrequencyHz], at: yOf }, palette);
     drawAxisTitles(ctx, plot, TOTAL_H, { x: AXES.position, y: AXES.frequency }, palette.title);
   }, [spectra, colour, columns, bandHz, pass, palette, viewMinPositionM, viewMaxPositionM, viewMinFrequencyHz, viewMaxFrequencyHz, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H]);
 

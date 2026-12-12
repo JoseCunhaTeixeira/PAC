@@ -778,6 +778,27 @@ test("the section keeps its size whatever the tool: the tool's hint on its line,
   expect(await height()).toBeCloseTo(first, 0);
 });
 
+test("the positions under the section within its width: 0 and 100 m, at its ends, flush with them", async ({ page }) => {
+  await beginDrawing(page, "flush");
+  const frame = (await page.locator(".section .plot-frame").boundingBox())!;
+  // Each value under the plot (the elevations stand left of it), its box's ends.
+  const under = await page
+    .locator(".section text.tick")
+    .evaluateAll(
+      (texts, bottom) =>
+        texts
+          .map((text) => ({ text: text.textContent, box: text.getBoundingClientRect() }))
+          .filter(({ box }) => box.top > bottom)
+          .map(({ text, box }) => ({ text, left: box.left, right: box.right })),
+      frame.y + frame.height,
+    );
+  expect(under.map(({ text }) => text)).toEqual(["0", "20", "40", "60", "80", "100"]);
+  for (const { text, left, right } of under) {
+    expect(left, text!).toBeGreaterThanOrEqual(frame.x - 1);
+    expect(right, text!).toBeLessThanOrEqual(frame.x + frame.width + 1);
+  }
+});
+
 test("snapped, a receiver placed stands on a grid line of the section, a finer one zoomed in, the zoom kept as the section grows", async ({
   page,
 }) => {

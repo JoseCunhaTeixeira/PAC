@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
-import { niceTicks, tickDecimals, useZoom, type PlotRect, type Range } from "./useZoom";
+import { useZoom, type PlotRect, type Range } from "./useZoom";
+import { drawAxes, drawAxisTitles, drawGrid } from "./plotDraw";
 import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
@@ -167,23 +168,11 @@ export function LinePlot({
     const yOf = (y: number) =>
       yDown ? MARGIN_TOP_PX + ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH : MARGIN_TOP_PX + plotH - ((y - viewMinY) / (viewMaxY - viewMinY)) * plotH;
 
-    // Grid and ticks.
-    const xTicks = niceTicks(viewMinX, viewMaxX, Math.max(3, Math.floor(plotW / 70)));
-    const yTicks = niceTicks(Math.min(viewMinY, viewMaxY), Math.max(viewMinY, viewMaxY), Math.max(3, Math.floor(plotH / 45)));
-    ctx.strokeStyle = theme === "dark" ? "#2a2c31" : "#eeeef0";
-    ctx.lineWidth = 1;
-    for (const t of xTicks) {
-      ctx.beginPath();
-      ctx.moveTo(xOf(t), MARGIN_TOP_PX);
-      ctx.lineTo(xOf(t), MARGIN_TOP_PX + plotH);
-      ctx.stroke();
-    }
-    for (const t of yTicks) {
-      ctx.beginPath();
-      ctx.moveTo(marginLeftPx, yOf(t));
-      ctx.lineTo(marginLeftPx + plotW, yOf(t));
-      ctx.stroke();
-    }
+    // The grid under the lines, at the ticks drawAxes writes.
+    const plot = { left: marginLeftPx, top: MARGIN_TOP_PX, width: plotW, height: plotH };
+    const horizontal = { view: [viewMinX, viewMaxX] as Range, at: xOf };
+    const vertical = { view: [viewMinY, viewMaxY] as Range, at: yOf };
+    drawGrid(ctx, plot, horizontal, vertical, palette.grid);
 
     ctx.save();
     ctx.beginPath();
@@ -257,34 +246,11 @@ export function LinePlot({
     }
     ctx.restore();
 
-    // Axes.
-    ctx.strokeStyle = palette.axis;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(marginLeftPx + 0.5, MARGIN_TOP_PX + 0.5, plotW - 1, plotH - 1);
-    ctx.font = CANVAS_FONT;
-    ctx.fillStyle = palette.tick;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const xDecimals = tickDecimals(xTicks.length > 1 ? xTicks[1] - xTicks[0] : 1);
-    for (const t of xTicks) ctx.fillText(t.toFixed(xDecimals), xOf(t), MARGIN_TOP_PX + plotH + 4);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    const yDecimals = tickDecimals(yTicks.length > 1 ? yTicks[1] - yTicks[0] : 1);
-    if (yAxis) for (const t of yTicks) ctx.fillText(t.toFixed(yDecimals), marginLeftPx - 5, yOf(t));
-    ctx.fillStyle = palette.title;
-    ctx.font = CANVAS_FONT;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(xLabel, marginLeftPx + plotW / 2, height - 2);
-    if (yAxis) {
-      ctx.save();
-      ctx.translate(13, MARGIN_TOP_PX + plotH / 2);
-      ctx.rotate(-Math.PI / 2);
-      ctx.textBaseline = "middle";
-      ctx.fillText(yLabel, 0, 0);
-      ctx.restore();
-    }
-  }, [series, areas, refs, width, height, plotW, plotH, viewMinX, viewMaxX, viewMinY, viewMaxY, yDown, palette, theme, xLabel, yLabel, marginLeftPx, yAxis]);
+    // Axes, as every plot's: the values up its left edge where it has its own (a profile's panels
+    // beside it share its depths).
+    drawAxes(ctx, plot, horizontal, yAxis ? vertical : null, palette);
+    drawAxisTitles(ctx, plot, height, { x: xLabel, y: yAxis ? yLabel : undefined }, palette.title);
+  }, [series, areas, refs, width, height, plotW, plotH, viewMinX, viewMaxX, viewMinY, viewMaxY, yDown, palette, xLabel, yLabel, marginLeftPx, yAxis]);
 
   return (
     <Plot readout={readout} legend={legend}>

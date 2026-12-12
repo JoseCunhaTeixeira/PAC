@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS, useBoxReset, useBoxScale, usePlotBox, type Tool } from "../kit/plotBox";
+import { thousands } from "../kit/numbers";
 
 // Zoom, shared by every plot. The wheel zooms in and out around the cursor
 // (along one axis over its tick labels). A drag on the plot does what its
@@ -596,44 +597,27 @@ export function niceTicks(low: number, high: number, count: number): number[] {
   return ticks;
 }
 
-/** `count` + 1 evenly spaced ticks from `low` to `high`, both ends included. */
-export function evenTicks(low: number, high: number, count: number): number[] {
-  return Array.from({ length: count + 1 }, (_, i) => low + (i / count) * (high - low));
+/** About one tick every this many px along an axis, every plot's: across (its values written
+ * side by side) and up (one above another). */
+export const TICK_SPACING_PX = { across: 80, up: 44 } as const;
+
+/** An axis's ticks, every plot's one rule: round values over [`low`, `high`] (niceTicks'), about
+ * one every TICK_SPACING_PX of its `lengthPx` in its `direction`, `step` apart (null where the
+ * view has no range), each written by `label` with the decimals that keep them apart and its
+ * thousands as the pages write them. Along an axis of `wholeNumbers`, a step of 1 at least. */
+export function axisTicks(low: number, high: number, lengthPx: number, direction: keyof typeof TICK_SPACING_PX, wholeNumbers = false) {
+  const spaced = Math.max(lengthPx / TICK_SPACING_PX[direction], 1);
+  // Whole numbers: no more ticks than numbers in the view.
+  const count = wholeNumbers ? Math.min(spaced, high - low) : spaced;
+  const step = niceStep(low, high, count);
+  // A tick at zero written 0, never -0.
+  const values = niceTicks(low, high, count).map((value) => (value === 0 ? 0 : value));
+  const decimals = tickDecimals(step ?? 1);
+  return { values, step, label: (value: number) => thousands((value === 0 ? 0 : value).toFixed(decimals)) };
 }
 
 /** Decimals that keep ticks `step` apart distinct in their labels, and at least `min`. */
 export function tickDecimals(step: number, min = 0): number {
   if (!(step > 0) || !Number.isFinite(step)) return min;
   return Math.min(8, Math.max(min, Math.ceil(-Math.log10(step) - TICK_MARGIN_IN_STEPS)));
-}
-
-/** Indices of up to `max` + 1 values of an ascending grid inside [`low`, `high`],
- * evenly spread, both ends of that stretch included. Empty when none is inside. */
-export function gridTickIndices(grid: number[], low: number, high: number, max: number): number[] {
-  // The full view's ends are the grid's own ends, give or take rounding.
-  const eps = (high - low) * END_MARGIN_FRACTION;
-  let first = -1;
-  let last = -1;
-  for (let i = 0; i < grid.length; i++) {
-    if (grid[i] >= low - eps && grid[i] <= high + eps) {
-      if (first < 0) first = i;
-      last = i;
-    }
-  }
-  if (first < 0) return [];
-  const count = Math.min(max, last - first);
-  if (count === 0) return [first];
-  return Array.from({ length: count + 1 }, (_, i) => first + Math.round((i / count) * (last - first)));
-}
-
-/** A section's position-axis ticks: at the grid positions on show, as in the
- * full view (up to 9, one decimal), or at even steps once a zoom shows fewer
- * than two of them. */
-export function positionTicks(positionsM: number[], minPositionM: number, maxPositionM: number): { positionM: number; label: string }[] {
-  const tickIndices = gridTickIndices(positionsM, minPositionM, maxPositionM, 8);
-  if (tickIndices.length >= 2 || tickIndices.length === positionsM.length) {
-    return tickIndices.map((k) => ({ positionM: positionsM[k], label: positionsM[k].toFixed(1) }));
-  }
-  const decimals = tickDecimals((maxPositionM - minPositionM) / 6, 1);
-  return evenTicks(minPositionM, maxPositionM, 6).map((positionM) => ({ positionM, label: positionM.toFixed(decimals) }));
 }

@@ -188,6 +188,9 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await expect(page.locator(".section .shot")).toHaveCount(2);
   // Each side's interface and the fault's line; no soils to show.
   await expect(page.locator(".section .curve:not(.surface-curve):not(.water-table)")).toHaveCount(3);
+  // A picture read, as every plot's: no line across it (the Computing page's section alone draws
+  // the lines what is placed snaps to).
+  await expect(page.locator(".section line.graticule")).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Shown" }).getByRole("button")).toHaveText(["Vs", "Vp", "Density"]);
   await expect(barLabel(page)).toHaveText("Vs (m/s)");
   // Under the pointer the place alone: no part of a drawing holds it.

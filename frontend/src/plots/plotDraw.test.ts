@@ -1,5 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { COLOUR_BAR, colourBarFrame, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { COLOUR_BAR, colourBarFrame, drawAxes, drawGrid, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import type { Range } from "./useZoom";
+
+/** A canvas's 2D context keeping what is drawn on it: the rectangles stroked, the texts written
+ * and where, the lines from point to point. */
+function recording() {
+  const rects: number[][] = [];
+  const texts: { text: string; x: number; y: number }[] = [];
+  const lines: number[][] = [];
+  let from = [0, 0];
+  const ctx = {
+    strokeRect: (...rect: number[]) => rects.push(rect),
+    fillText: (text: string, x: number, y: number) => texts.push({ text, x, y }),
+    moveTo: (x: number, y: number) => (from = [x, y]),
+    lineTo: (x: number, y: number) => {
+      lines.push([...from, x, y]);
+      from = [x, y];
+    },
+    beginPath: () => {},
+    stroke: () => {},
+    save: () => {},
+    restore: () => {},
+    // Every character 7 px wide.
+    measureText: (text: string) => ({ width: 7 * text.length }),
+  } as unknown as CanvasRenderingContext2D;
+  return { ctx, rects, texts, lines };
+}
 
 describe("a section's panels, in the sections' one set of margins", () => {
   it("stacks its panels apart, sharing their axes, the positions under each", () => {
@@ -34,5 +60,51 @@ describe("a colour bar, as every plot's", () => {
 
   it("finds room above every section's first panel, its values' line whole", () => {
     expect(SECTION_MARGINS.top).toBeGreaterThanOrEqual(COLOUR_BAR.abovePx + COLOUR_BAR.thicknessPx + 8);
+  });
+});
+
+describe("a plot's frame and ticks, every canvas plot's", () => {
+  const COLOURS = { axis: "#999", tick: "#666", title: "#000" };
+  const plot = { left: 60, top: 30, width: 400, height: 220 };
+  const bottom = plot.top + plot.height;
+  const x = { view: [0, 100] as Range, at: (value: number) => plot.left + (value / 100) * plot.width };
+  const y = { view: [0, 50] as Range, at: (value: number) => bottom - (value / 50) * plot.height };
+
+  it("is a box, its round values under it and up its left edge, each beside its mark", () => {
+    const { ctx, rects, texts, lines } = recording();
+    drawAxes(ctx, plot, x, y, COLOURS);
+    expect(rects).toEqual([[60.5, 30.5, 399, 219]]);
+    expect(texts.filter((text) => text.y === bottom + 6).map((text) => text.text)).toEqual(["0", "20", "40", "60", "80", "100"]);
+    expect(texts.filter((text) => text.x === plot.left - 7).map((text) => text.text)).toEqual(["0", "10", "20", "30", "40", "50"]);
+    // Each mark 4 px out of the box.
+    expect(lines).toContainEqual([140, bottom, 140, bottom + 4]);
+    expect(lines).toContainEqual([plot.left - 4, y.at(10), plot.left, y.at(10)]);
+  });
+
+  it("keeps each value under it within its width: one at an end flush with that end, the others centred on their marks", () => {
+    const { ctx, texts } = recording();
+    drawAxes(ctx, plot, x, y, COLOURS);
+    // "0" 7 px wide, "100" 21: their middles 3.5 and 10.5 px inside the box.
+    expect(texts.filter((text) => text.y === bottom + 6).map((text) => text.x)).toEqual([
+      plot.left + 3.5,
+      140,
+      220,
+      300,
+      380,
+      plot.left + plot.width - 10.5,
+    ]);
+  });
+
+  it("writes no values along an axis it is not given, and a unit after each where its axis has one", () => {
+    const { ctx, texts } = recording();
+    drawAxes(ctx, plot, null, { ...y, unit: "%" }, COLOURS);
+    expect(texts.map((text) => text.text)).toEqual(["0 %", "10 %", "20 %", "30 %", "40 %", "50 %"]);
+  });
+
+  it("lays its grid's lines at its ticks, across the whole plot", () => {
+    const { ctx, lines } = recording();
+    drawGrid(ctx, plot, x, y, "#eee");
+    expect(lines.filter(([x0, , x1]) => x0 === x1)).toEqual([0, 20, 40, 60, 80, 100].map((value) => [x.at(value), plot.top, x.at(value), bottom]));
+    expect(lines.filter(([, y0, , y1]) => y0 === y1)).toEqual([0, 10, 20, 30, 40, 50].map((value) => [plot.left, y.at(value), plot.left + plot.width, y.at(value)]));
   });
 });

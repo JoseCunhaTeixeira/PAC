@@ -1,8 +1,8 @@
 import { CANVAS_FONT } from "../theme";
-import { evenTicks, positionTicks, tickDecimals, type PlotRect, type Range } from "./useZoom";
+import { axisTicks, type PlotRect, type Range } from "./useZoom";
 
-// What the plots share beside a line's lanes (lineDraw.ts): a section's margins and its stacked
-// panels, their frames and ticks, a colour bar, the axes' titles.
+// What the plots share beside a line's lanes (lineDraw.ts): a plot's frame, ticks and grid, a
+// section's margins and its stacked panels, a colour bar, the axes' titles.
 
 /** The axes PAC's plots share, as their titles name them (and their readouts read them). */
 export const AXES = {
@@ -47,44 +47,84 @@ export function sectionHeight(panels: readonly PlotRect[]): number {
   return last.top + last.height + SECTION_MARGINS.bottom;
 }
 
-/** A section panel's frame and ticks: `tickCount` values of `view` up its left edge (at `yOf`),
- * and, given, the positions in view under it (at `xOf`). */
-export function drawSectionAxes(
-  ctx: CanvasRenderingContext2D,
-  panel: PlotRect,
-  view: Range,
-  tickCount: number,
-  yOf: (value: number) => number,
-  positions: { positionsM: number[]; view: Range; xOf: (positionM: number) => number } | null,
-  colours: AxisColours,
-) {
-  const bottom = panel.top + panel.height;
+/** An axis of a plot: the values it shows (`view`, its ends in either order), where a value lies on
+ * the canvas (`at`, px), the unit written after each of its ticks' values where it has one (a
+ * share's %; its title says it elsewhere), and whether its values are whole numbers (a sample's
+ * index: no tick between two). */
+export interface Axis {
+  view: Range;
+  at: (value: number) => number;
+  unit?: string;
+  wholeNumbers?: boolean;
+}
+
+/** `axis`'s round ticks (axisTicks') along `lengthPx` in `direction`, each with where it lies and
+ * its value written. */
+function ticksOf(axis: Axis, lengthPx: number, direction: "across" | "up") {
+  const ticks = axisTicks(Math.min(...axis.view), Math.max(...axis.view), lengthPx, direction, axis.wholeNumbers);
+  return ticks.values.map((value) => ({
+    px: axis.at(value),
+    text: axis.unit ? `${ticks.label(value)} ${axis.unit}` : ticks.label(value),
+  }));
+}
+
+/** Where a value `widthPx` wide is centred under its tick at `px`: on it, or flush with the end of
+ * `plot` it would pass, every plot's values within its width (none cut by the canvas's edge or
+ * written into the next plot's). */
+export function valueCentre(px: number, widthPx: number, plot: { left: number; width: number }): number {
+  return Math.min(Math.max(px, plot.left + widthPx / 2), plot.left + plot.width - widthPx / 2);
+}
+
+/** A plot's frame and ticks, every canvas plot's: a box round it, and its axes' round ticks
+ * (axisTicks'), each a mark 4 px out of the box with its value beside it: `x`'s under the plot,
+ * within its width (valueCentre), `y`'s up its left edge (none along an axis not given). */
+export function drawAxes(ctx: CanvasRenderingContext2D, plot: PlotRect, x: Axis | null, y: Axis | null, colours: AxisColours) {
+  const bottom = plot.top + plot.height;
   ctx.strokeStyle = colours.axis;
   ctx.lineWidth = 1;
   ctx.font = CANVAS_FONT;
-  ctx.strokeRect(panel.left, panel.top, panel.width, panel.height);
+  ctx.strokeRect(plot.left + 0.5, plot.top + 0.5, plot.width - 1, plot.height - 1);
   ctx.fillStyle = colours.tick;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  const decimals = tickDecimals((view[1] - view[0]) / tickCount, 1);
-  for (const value of evenTicks(view[0], view[1], tickCount)) {
-    const y = yOf(value);
-    ctx.beginPath();
-    ctx.moveTo(panel.left - 4, y);
-    ctx.lineTo(panel.left, y);
-    ctx.stroke();
-    ctx.fillText(value.toFixed(decimals), panel.left - 7, y);
+  if (y) {
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const { px, text } of ticksOf(y, plot.height, "up")) {
+      ctx.beginPath();
+      ctx.moveTo(plot.left - 4, px);
+      ctx.lineTo(plot.left, px);
+      ctx.stroke();
+      ctx.fillText(text, plot.left - 7, px);
+    }
   }
-  if (!positions) return;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  for (const { positionM, label } of positionTicks(positions.positionsM, positions.view[0], positions.view[1])) {
-    const x = positions.xOf(positionM);
+  if (x) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (const { px, text } of ticksOf(x, plot.width, "across")) {
+      ctx.beginPath();
+      ctx.moveTo(px, bottom);
+      ctx.lineTo(px, bottom + 4);
+      ctx.stroke();
+      ctx.fillText(text, valueCentre(px, ctx.measureText(text).width, plot), bottom + 6);
+    }
+  }
+}
+
+/** A plot of lines' light grid in `colour`, drawn under its lines: a line across the whole plot
+ * at each of its axes' ticks (drawAxes'). */
+export function drawGrid(ctx: CanvasRenderingContext2D, plot: PlotRect, x: Axis | null, y: Axis | null, colour: string) {
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 1;
+  for (const { px } of x ? ticksOf(x, plot.width, "across") : []) {
     ctx.beginPath();
-    ctx.moveTo(x, bottom);
-    ctx.lineTo(x, bottom + 4);
+    ctx.moveTo(px, plot.top);
+    ctx.lineTo(px, plot.top + plot.height);
     ctx.stroke();
-    ctx.fillText(label, x, bottom + 6);
+  }
+  for (const { px } of y ? ticksOf(y, plot.height, "up") : []) {
+    ctx.beginPath();
+    ctx.moveTo(plot.left, px);
+    ctx.lineTo(plot.left + plot.width, px);
+    ctx.stroke();
   }
 }
 

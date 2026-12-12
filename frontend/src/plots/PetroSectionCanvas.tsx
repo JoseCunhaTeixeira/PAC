@@ -4,7 +4,7 @@ import { roundHalfToEven } from "../kit/numbers";
 import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { AXES, drawAxisTitles, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { AXES, drawAxes, drawAxisTitles, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { holds, useZoom, visibleCells, type PlotRect, type View } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
@@ -202,13 +202,11 @@ export function PetroSectionCanvas({
       ctx!.imageSmoothingEnabled = true;
       ctx!.restore();
 
-      drawSectionAxes(
+      drawAxes(
         ctx!,
         panel,
-        [viewMinElevationM, viewMaxElevationM],
-        5,
-        yOf,
-        positionsUnder ? { positionsM, view: [viewMinPositionM, viewMaxPositionM], xOf } : null,
+        positionsUnder ? { view: [viewMinPositionM, viewMaxPositionM], at: xOf } : null,
+        { view: [viewMinElevationM, viewMaxElevationM], at: yOf },
         palette,
       );
       drawAxisTitles(ctx!, panel, TOTAL_H, { y: AXES.elevation }, palette.title);

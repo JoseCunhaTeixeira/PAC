@@ -588,6 +588,7 @@ export function Section(props: Props) {
   return (
     <SectionPlot
       plot={plot}
+      graticule
       spanM={drawn.span_m}
       depthM={drawn.depth_m}
       label="The section: draw on it with the tools"

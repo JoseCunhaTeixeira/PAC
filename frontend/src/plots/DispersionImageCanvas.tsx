@@ -3,9 +3,9 @@ import { COLOR_MAPS } from "./colormaps";
 import { dispersionHeatmap } from "./dispersionHeatmap";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { AXES, drawAxisTitles, drawColourBar } from "./plotDraw";
+import { AXES, drawAxes, drawAxisTitles, drawColourBar } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
-import { CLICK_PX, evenTicks, tickDecimals, useZoom, visibleCells, type PlotRect } from "./useZoom";
+import { CLICK_PX, useZoom, visibleCells, type PlotRect } from "./useZoom";
 import { TOOL_CURSORS, type DragTool } from "../kit/plotBox";
 import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
@@ -248,44 +248,7 @@ export function DispersionImageCanvas({
       ctx.fillText(modeName(curve.wave_type, curve.mode), MARGIN_LEFT_PX + PLOT_W - 64, entryY);
     });
 
-    // axes
-    ctx.strokeStyle = palette.axis;
-    ctx.lineWidth = 1;
-    ctx.font = FONT;
-    ctx.fillStyle = palette.tick;
-
-    ctx.beginPath();
-    ctx.moveTo(MARGIN_LEFT_PX, MARGIN_TOP_PX);
-    ctx.lineTo(MARGIN_LEFT_PX, MARGIN_TOP_PX + PLOT_H);
-    ctx.lineTo(MARGIN_LEFT_PX + PLOT_W, MARGIN_TOP_PX + PLOT_H);
-    ctx.stroke();
-
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    const velocityTickCount = 6;
-    const velocityDecimals = tickDecimals((viewMaxVelocityMPerS - viewMinVelocityMPerS) / velocityTickCount);
-    for (const velocityMPerS of evenTicks(viewMinVelocityMPerS, viewMaxVelocityMPerS, velocityTickCount)) {
-      const y = yOf(velocityMPerS);
-      ctx.beginPath();
-      ctx.moveTo(MARGIN_LEFT_PX - 4, y);
-      ctx.lineTo(MARGIN_LEFT_PX, y);
-      ctx.stroke();
-      ctx.fillText(velocityMPerS.toFixed(velocityDecimals), MARGIN_LEFT_PX - 7, y);
-    }
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const frequencyTickCount = 6;
-    const frequencyDecimals = tickDecimals((viewMaxFrequencyHz - viewMinFrequencyHz) / frequencyTickCount);
-    for (const frequencyHz of evenTicks(viewMinFrequencyHz, viewMaxFrequencyHz, frequencyTickCount)) {
-      const x = xOf(frequencyHz);
-      ctx.beginPath();
-      ctx.moveTo(x, MARGIN_TOP_PX + PLOT_H);
-      ctx.lineTo(x, MARGIN_TOP_PX + PLOT_H + 4);
-      ctx.stroke();
-      ctx.fillText(frequencyHz.toFixed(frequencyDecimals), x, MARGIN_TOP_PX + PLOT_H + 6);
-    }
-
+    drawAxes(ctx, PLOTS[0], { view: [viewMinFrequencyHz, viewMaxFrequencyHz], at: xOf }, { view: [viewMinVelocityMPerS, viewMaxVelocityMPerS], at: yOf }, palette);
     drawAxisTitles(ctx, PLOTS[0], TOTAL_H, { x: AXES.frequency, y: velocityAxis }, palette.title);
   }
 

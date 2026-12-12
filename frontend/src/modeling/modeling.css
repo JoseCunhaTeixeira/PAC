@@ -230,7 +230,6 @@
 .modeling .section .axis {
   fill: var(--text);
   font-size: 12px;
-  font-weight: 500;
 }
 
 .modeling .section .colour-bar .key {

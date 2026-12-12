@@ -13,7 +13,7 @@ import { num } from "../kit/numbers";
 import { useBoxReset, useBoxScale } from "../kit/plotBox";
 import type { Readout } from "../kit/tips";
 import { vizPalette } from "../plots/palette";
-import { COLOUR_BAR, colourBarFrame, textWidthPx } from "../plots/plotDraw";
+import { COLOUR_BAR, colourBarFrame, textWidthPx, valueCentre } from "../plots/plotDraw";
 import { canvasPalette, useTheme } from "../theme";
 import { curveDepthM, type DrawnWaterTable } from "./model";
 import {
@@ -69,6 +69,9 @@ interface Props {
    * domain). */
   under?: ReactNode;
   underIn?: "model" | "view";
+  /** The lines at the ticks what is placed snaps to (the Computing page's section's alone: a plot
+   * read draws none over its picture). */
+  graticule?: boolean;
   /** Drawn over the frame, under the curves (a shot's domain and mesh). */
   beneath?: ReactNode;
   /** Drawn over the curves (the editor's handles and drafts). */
@@ -168,26 +171,30 @@ export function SectionPlot(props: Props) {
 
           <g clipPath="url(#modeling-ground)">
             {props.underIn === "view" ? props.under : <g clipPath={`url(#${modelClip})`}>{props.under}</g>}
-            {positionTicks.values.map((xM) => (
-              <line
-                key={`gx${xM}`}
-                x1={sx(xM)}
-                x2={sx(xM)}
-                y1={Math.max(sz(0), MARGIN_TOP_PX)}
-                y2={MARGIN_TOP_PX + plotHeightPx}
-                className="graticule"
-              />
-            ))}
-            {depthTicks.values.map((depthM) => (
-              <line
-                key={`gz${depthM}`}
-                x1={MARGIN_LEFT_PX}
-                x2={width - MARGIN_RIGHT_PX}
-                y1={sz(depthM)}
-                y2={sz(depthM)}
-                className="graticule"
-              />
-            ))}
+            {props.graticule && (
+              <>
+                {positionTicks.values.map((xM) => (
+                  <line
+                    key={`gx${xM}`}
+                    x1={sx(xM)}
+                    x2={sx(xM)}
+                    y1={Math.max(sz(0), MARGIN_TOP_PX)}
+                    y2={MARGIN_TOP_PX + plotHeightPx}
+                    className="graticule"
+                  />
+                ))}
+                {depthTicks.values.map((depthM) => (
+                  <line
+                    key={`gz${depthM}`}
+                    x1={MARGIN_LEFT_PX}
+                    x2={width - MARGIN_RIGHT_PX}
+                    y1={sz(depthM)}
+                    y2={sz(depthM)}
+                    className="graticule"
+                  />
+                ))}
+              </>
+            )}
             <rect
               x={sx(startM)}
               y={sz(0)}
@@ -261,7 +268,12 @@ export function SectionPlot(props: Props) {
                   y2={height - MARGIN_BOTTOM_PX + 4}
                   className="tick-mark"
                 />
-                <text x={sx(xM)} y={height - MARGIN_BOTTOM_PX + 18} className="tick" textAnchor="middle">
+                <text
+                  x={valueCentre(sx(xM), textWidthPx(positionTicks.label(xM)), { left: MARGIN_LEFT_PX, width: plotWidthPx })}
+                  y={height - MARGIN_BOTTOM_PX + 18}
+                  className="tick"
+                  textAnchor="middle"
+                >
                   {positionTicks.label(xM)}
                 </text>
               </g>
