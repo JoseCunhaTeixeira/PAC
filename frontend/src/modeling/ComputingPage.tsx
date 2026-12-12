@@ -36,7 +36,7 @@ import {
   WaterTableIcon,
   ZoomIcon,
 } from "../kit/icons";
-import { Badge, BoxTools, Callout, Card, Failed, Loading, Page, PlotBox, SelectField, Tabs } from "../kit/kit";
+import { Badge, Callout, Card, Failed, Loading, Page, PlotBox, SelectField, Tabs } from "../kit/kit";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { RecordsOnly } from "../plots/Gather";
@@ -719,6 +719,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
               title={name}
               icon={<StrataIcon size={17} />}
               className="section-card"
+              plots
+              tools={null}
               aside={
                 <>
                   <span role="status">
@@ -765,9 +767,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                   >
                     <RedoIcon size={16} />
                   </button>
-                  {/* The section's true scale and its way back to the whole; its view's tools on
-                      the rail. */}
-                  <BoxTools options={null} />
                 </>
               }
             >

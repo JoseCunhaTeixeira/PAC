@@ -459,11 +459,6 @@
   gap: 8px;
 }
 
-/* At the bottom of the head's controls, whose names may stand above them. */
-.card-aside > .box-tools {
-  align-self: flex-end;
-}
-
 /* No gap: the icon alone in its button, centred (the gap would follow the line's height below). */
 .box-tools .segmented.sm button {
   gap: 0;
@@ -485,21 +480,6 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-}
-
-/* A box's own head, when it is no card (a preview): its tools on the right, room under them
-   for the reset. */
-.box-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin-bottom: 16px;
-}
-
-.box-head > .box-tools {
-  margin-left: auto;
 }
 
 /* A box's tools in a line of fields: at its right end, at the fields' foot, over their plot. */
@@ -1044,7 +1024,7 @@ button:has(svg) {
   align-items: center;
   gap: 7px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-muted);
@@ -1300,7 +1280,7 @@ details.fold > summary:hover {
   align-items: center;
   gap: 6px;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-small);
   font-weight: 650;
   text-decoration: none;
@@ -1903,7 +1883,7 @@ button.rail-cell:active {
   align-items: center;
   gap: 8px;
   padding: 6px 12px 6px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: var(--fs-small);
   font-weight: 600;
   color: var(--text-muted);
@@ -2408,37 +2388,38 @@ button.run-issue.wrong:hover {
   }
 }
 
-/* A plot's title line (PlotHead, the kit's .box-head): its title, and at the right its switches
-   and tools; as tall without them, so that plots side by side start level. Above it, the room
-   every plot has (.plot's). */
-.box-head.plot-head {
-  min-height: 32px;
-  margin-top: var(--plot-space);
-  margin-bottom: 4px;
+/* A plot's head (PlotHead; a card of plots', Card's `plots`; a window card's): its title alone
+   on its line; on the next, at the right, its buttons, its tools last. That line kept when it is
+   empty, so that plots side by side start level; the reset hangs under the tools, in the head's
+   margin, over nothing drawn. Above it, the room every plot has (.plot's). */
+.plot-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: var(--plot-space) 0 8px;
 }
 
-.plot-head .plot-title {
-  margin: 0;
+/* A card's head as a plot's: in the card's padding, the room under it a card head's. */
+.card-head.plot-head {
+  margin: 0 0 16px;
 }
 
-/* A plot's switches and its tools, on its head's right (PlotHead). */
 .plot-tools {
-  margin-left: auto;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
+  justify-content: flex-end;
   gap: 8px;
-}
-
-/* Room under the tools for the reset, over the plot's blank margin. */
-.box-head.plot-head.boxed {
-  margin-bottom: 8px;
+  min-height: 32px;
 }
 
 .plot-title {
-  margin: 0 0 4px;
+  min-height: 20px;
+  margin: 0;
   font-size: var(--fs-small);
   font-weight: 650;
+  line-height: 20px;
   color: var(--text-muted);
 }
 

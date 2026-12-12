@@ -121,15 +121,15 @@
 }
 
 /* The head's drawing switches (smooth, snap), apart from undo and redo. */
-.modeling .section-card .card-aside {
+.modeling .section-card .plot-tools {
   gap: 4px;
 }
 
-.modeling .section-card .card-aside [role="status"] {
+.modeling .section-card .plot-tools [role="status"] {
   margin-right: 8px;
 }
 
-.modeling .section-card .card-aside .head-gap {
+.modeling .section-card .plot-tools .head-gap {
   width: 1px;
   height: 20px;
   margin: 0 6px;
@@ -137,7 +137,7 @@
 }
 
 /* A drawing switch on (smooth, snap); the true scale's switch looks as every box's tools. */
-.modeling .section-card .card-aside > button[aria-pressed="true"] {
+.modeling .section-card .plot-tools > button[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent-fg);
 }

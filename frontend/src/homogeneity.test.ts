@@ -110,6 +110,23 @@ describe("every plot", () => {
     expect(holding(SOURCES, /style=\{\{ marginTop: \d+ \}\}[^>]*>\s*<PlotHead\b/)).toEqual([]);
   });
 
+  // The user's: a plot's title never on its buttons' line. Its head the kit's PlotHead, or a card
+  // of plots' (Card's `plots`, a window card's): its title alone on its line, its buttons on the
+  // next, at the right; its tools placed by those heads alone, but in the line's profiles (their
+  // fields' line, as they were).
+  it("has one head, the kit's: its title alone on its line, its buttons on the next at the right", () => {
+    expect(holding(SOURCES, /\b(box-head|viz-toolbar)\b/)).toEqual([]);
+    expect(holding(STYLES, /\b(box-head|viz-toolbar)\b/)).toEqual([]);
+    expect(holding(SOURCES, /<BoxTools\b/, [KIT, "/src/processing/computing.tsx"])).toEqual([]);
+  });
+});
+
+describe("every control a person presses", () => {
+  // The user's: the toggles no rounder than the other buttons.
+  it("is rounded as the buttons: no pill", () => {
+    expect(holding(STYLES, /(\.chip|\.pick-step|\.run-next a)\s*\{[^}]*border-radius:\s*999px/)).toEqual([]);
+  });
+
   // The line's profiles (Visualization's line, the computing pages' geometry) say what the pointer
   // is on in a hover beside it, as they always did (the user's); their foot only their legend.
   const PROFILES = ["/src/processing/visualization/ProfilePlot.tsx", "/src/processing/GeometryPlot.tsx"];

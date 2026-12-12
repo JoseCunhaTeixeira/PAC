@@ -18,7 +18,6 @@ import {
 } from "../kit/icons";
 import {
   Badge,
-  BoxTools,
   Callout,
   Card,
   Empty,
@@ -373,12 +372,9 @@ export default function DispersionPickingPage() {
               <Card
                 icon={<ImageIcon size={17} />}
                 title={xmidText(shown.xmidM)}
-                aside={
-                  <>
-                    <BoxTools options={PICK_TOOLS} />
-                    <StepArrows before={stepTo(-1)} after={stepTo(1)} onSelect={(key) => chooseWindow(xmidsM[Number(key)])} />
-                  </>
-                }
+                plots
+                tools={PICK_TOOLS}
+                aside={<StepArrows before={stepTo(-1)} after={stepTo(1)} onSelect={(key) => chooseWindow(xmidsM[Number(key)])} />}
               >
                 <DispersionImageCanvas
                   image={shown.image}

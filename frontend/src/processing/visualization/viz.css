@@ -75,7 +75,7 @@
 
 /* A card's icon, as kit's card's (kit.css's .card-icon), then its title. */
 .viz-run-title > .card-icon,
-.viz-unit-head > .card-icon {
+.viz-unit-title > .card-icon {
   margin-right: 2px;
 }
 
@@ -350,17 +350,21 @@
   font-weight: 550;
 }
 
-/* The selected unit's card. */
+/* The selected unit's card: its head a plot's (kit.css's .plot-head), its title and its badges
+   alone on their line, its arrows under them at the right. */
 
-.viz-unit-head {
+.viz-unit-head.plot-head {
+  margin: 0 0 16px;
+}
+
+.viz-unit-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
-  margin-bottom: 16px;
 }
 
-.viz-unit-head strong {
+.viz-unit-title strong {
   font-size: var(--fs-h2);
   font-weight: 650;
   letter-spacing: -0.01em;
@@ -372,8 +376,8 @@
    arrows and tabs as they are (a profile's records' card: plots.css). */
 .card.stale > :not(.viz-unit-head, .viz-tabs),
 .card:has(> .viz-unit-head):has(.stale) > :not(.viz-unit-head, .viz-tabs),
-.card.stale > .viz-unit-head > :not(.step-arrows),
-.card:has(> .viz-unit-head):has(.stale) > .viz-unit-head > :not(.step-arrows) {
+.card.stale > .viz-unit-head > :not(.plot-tools),
+.card:has(> .viz-unit-head):has(.stale) > .viz-unit-head > :not(.plot-tools) {
   opacity: 0.45;
   transition: opacity 0.2s ease 0.15s;
 }
@@ -456,16 +460,6 @@
   flex: 2.2;
 }
 
-/* A plot's switches, then its tools on the right, at the switches' foot. */
-/* A toolbar standing as a plot's title line (the chains'): the room above it a PlotHead's. */
-.viz-toolbar.boxed {
-  margin-top: var(--plot-space);
-}
-
-.viz-toolbar.boxed > .box-tools {
-  margin-left: auto;
-}
-
 .viz-plot-note {
   margin: 4px 0 0;
   font-size: var(--fs-small);
@@ -522,16 +516,6 @@
 
 .viz-measure-tables .table-wrap + .table-wrap {
   margin-top: 12px;
-}
-
-/* Display settings of a stage's line views. */
-
-.viz-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 18px;
-  margin-bottom: 12px;
 }
 
 /* The Vs a section's colours span: its two ends side by side, in a card's head. */

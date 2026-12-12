@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA } from "../playwright.config";
-import { expectCursors, expectTools, TOOLS } from "./plotTools";
+import { expectCursors, expectPlotHeads, expectTools, TOOLS } from "./plotTools";
 
 // Modeling's Visualization. Lines made with their waves, and a shot's run made again for its
 // waves, by PAC's own jobs, SPECFEM2D's runs stood in for (e2e/backend.py): the line's model,
@@ -322,6 +322,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await shown.getByRole("button", { name: "Density" }).click();
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-density.png") });
+  await expectPlotHeads(page.locator(".made-line-card"));
   // Reloaded, the same view.
   await page.reload();
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
@@ -345,6 +346,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(mesh.locator(".shot")).toHaveCount(1);
   await expect(card.locator(".colour-bar text.axis")).toHaveText("Vs (m/s)");
   await expect(card.locator(".plot-head").getByRole("group", { name: "What a drag does" })).toBeVisible();
+  await expectPlotHeads(card);
   const [startM, endM] = drawn.span_m;
   const cavityInMesh = await at(mesh, (49 - startM) / (endM - startM), 5 / drawn.depth_m);
   await page.mouse.move(cavityInMesh.x, cavityInMesh.y);
@@ -465,6 +467,30 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   expect(frames).toHaveLength(axes.frame_count);
   await page.getByRole("group", { name: "Component" }).getByRole("button", { name: "Vertical" }).click();
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("waves-panel.png") });
+  // The zoom and the hand reach the waves, as every plot's: a box drawn shows that part, the hand
+  // then moves it; their head as every plot's.
+  const placeAtMiddle = async () => {
+    await page.mouse.move(waves.x + waves.width / 2, waves.y + waves.height / 2);
+    const plot = page.locator("figure.plot", { has: page.getByRole("application", { name: "1.mseed's waves" }) });
+    return /^Position [\d.]+ m/.exec((await plot.locator(".plot-readout").textContent())!)![0];
+  };
+  const waveTools = page.locator(".waves-view").getByRole("group", { name: "What a drag does" });
+  const unmoved = await placeAtMiddle();
+  await waveTools.getByRole("button", { name: "Zoom", exact: true }).click();
+  await page.mouse.move(waves.x + waves.width * 0.25, waves.y + waves.height * 0.25);
+  await page.mouse.down();
+  await page.mouse.move(waves.x + waves.width * 0.6, waves.y + waves.height * 0.75, { steps: 4 });
+  await page.mouse.up();
+  const zoomed = await placeAtMiddle();
+  expect(zoomed).not.toBe(unmoved);
+  await waveTools.getByRole("button", { name: "Hand", exact: true }).click();
+  await page.mouse.move(waves.x + waves.width / 2, waves.y + waves.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(waves.x + waves.width / 2 - 80, waves.y + waves.height / 2, { steps: 4 });
+  await page.mouse.up();
+  expect(await placeAtMiddle()).not.toBe(zoomed);
+  await page.locator(".waves-view").getByRole("button", { name: "Reset zoom" }).click();
+  await expectPlotHeads(page.locator(".made-line-card"));
 
   // A line made before PAC kept its waves: none played, each shot marked; the shot's run made
   // again gives them (a run a shot here: its own alone), played as those kept at the making.

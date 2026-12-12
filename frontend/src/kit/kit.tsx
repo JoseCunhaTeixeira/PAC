@@ -97,6 +97,7 @@ export function Card({
   hint,
   aside,
   plots = false,
+  tools = DRAG_TOOLS,
   step,
   className = "",
   children,
@@ -105,38 +106,53 @@ export function Card({
   icon?: ReactNode;
   /** A line under the title: what the card sets or shows. */
   hint?: ReactNode;
-  /** On the head's right: a control, a count. */
+  /** On its head: a control, a count; at the title's right, or, in a card of plots, on the next
+   * line, at the right. */
   aside?: ReactNode;
-  /** It holds plots: their tools on its head's right, after `aside`, for all of them. */
+  /** It holds plots: its head a plot's: its title alone on its line; on the next, at the right,
+   * `aside`, then the tools of its plots, in a box of their own, or in the one it stands in (a
+   * page's, which sets what a drag does). */
   plots?: boolean;
+  /** What a drag does in its plots: null where a rail holds it; false: no tools in its head, each
+   * of its plots with its own. */
+  tools?: SegmentOption<DragTool>[] | null | false;
   /** The card's number in a workflow. */
   step?: number;
   className?: string;
   children?: ReactNode;
 }) {
+  const box = usePlotBox();
+  const titled = (
+    <div className="card-title" data-tip={typeof hint === "string" ? hint : undefined}>
+      {step !== undefined ? <span className="card-step">{step}</span> : icon && <span className="card-icon">{icon}</span>}
+      <div>
+        {title && <h2>{title}</h2>}
+        {hint && typeof hint !== "string" && <p className="card-hint">{hint}</p>}
+      </div>
+    </div>
+  );
   const card = (
     <section className={`card ${className}`.trim()}>
-      {(title || aside || plots) && (
-        <div className="card-head">
-          <div className="card-title" data-tip={typeof hint === "string" ? hint : undefined}>
-            {step !== undefined ? <span className="card-step">{step}</span> : icon && <span className="card-icon">{icon}</span>}
-            <div>
-              {title && <h2>{title}</h2>}
-              {hint && typeof hint !== "string" && <p className="card-hint">{hint}</p>}
-            </div>
+      {plots ? (
+        <div className="card-head plot-head">
+          {titled}
+          <div className="plot-tools">
+            {aside}
+            {tools !== false && <BoxTools options={tools} />}
           </div>
-          {(aside || plots) && (
-            <div className="card-aside">
-              {aside}
-              {plots && <BoxTools />}
-            </div>
-          )}
         </div>
+      ) : (
+        (title || aside) && (
+          <div className="card-head">
+            {titled}
+            {aside && <div className="card-aside">{aside}</div>}
+          </div>
+        )
       )}
       {children}
     </section>
   );
-  return plots ? <PlotBox>{card}</PlotBox> : card;
+  return plots && tools !== false && !box ? <PlotBox>{card}</PlotBox> : card;
 }
 
 /** Plots sharing their tools (BoxTools, in the box): what a drag does, the hand at first, or
@@ -715,16 +731,16 @@ export function Badge({ tone = "neutral", children, title }: { tone?: BadgeTone;
   );
 }
 
-/** A plot's head, in its PlotBox (the kit's box head): its title, and on the right its switches
- * (`children`) then the box's tools. */
+/** A plot's head, as every plot's and every card of plots': its title alone on its line; on the
+ * next, at the right, its switches (`children`), then its box's tools (none outside a box). */
 export function PlotHead({ title, children }: { title?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="box-head plot-head boxed">
-      {title !== undefined && <p className="plot-title">{title}</p>}
-      <span className="plot-tools">
+    <div className="plot-head">
+      <p className="plot-title">{title}</p>
+      <div className="plot-tools">
         {children}
         <BoxTools />
-      </span>
+      </div>
     </div>
   );
 }

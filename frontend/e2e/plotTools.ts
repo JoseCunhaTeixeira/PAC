@@ -52,3 +52,35 @@ export async function expectCursors(page: Page, buttons: Locator, plot: Locator,
     await expect.poll(() => plot.evaluate((element) => getComputedStyle(element).cursor)).toBe(cursors[i]);
   }
 }
+
+/** Every plot's head in `scope` the kit's (PlotHead, a card of plots', a window card's): its
+ * title alone on its line, its buttons on the next, the last at its right edge (a pixel); heads
+ * side by side (`level`, each a box holding one) as tall, so that their plots start level. */
+export async function expectPlotHeads(scope: Locator, level?: Locator) {
+  const heads = scope.locator(".plot-head:visible");
+  await expect(heads.first()).toBeVisible();
+  const looks = await heads.evaluateAll((all) =>
+    all.map((head) => {
+      const [title, tools] = [...head.children];
+      const [titleBox, toolsBox] = [title.getBoundingClientRect(), tools.getBoundingClientRect()];
+      const parts = [...tools.children].map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0);
+      return {
+        head: title.textContent,
+        buttonsOnTitle: title.querySelectorAll("button, select, input").length,
+        toolsBelowPx: toolsBox.top - titleBox.bottom,
+        rightGapPx: parts.length ? head.getBoundingClientRect().right - Math.max(...parts.map((box) => box.right)) : 0,
+      };
+    }),
+  );
+  for (const look of looks) {
+    expect(look.buttonsOnTitle, JSON.stringify(look)).toBe(0);
+    expect(look.toolsBelowPx, JSON.stringify(look)).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(look.rightGapPx), JSON.stringify(look)).toBeLessThan(1);
+  }
+  if (level) {
+    const sides = await level.evaluateAll((all) =>
+      all.map((side) => side.querySelector(".plot-head")!.getBoundingClientRect()).map((box) => [box.top, box.bottom]),
+    );
+    for (const side of sides) for (const [i, edge] of side.entries()) expect(Math.abs(edge - sides[0][i]), JSON.stringify(sides)).toBeLessThan(1);
+  }
+}

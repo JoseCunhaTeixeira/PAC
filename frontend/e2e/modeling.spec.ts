@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { CURSORS, expectBare, expectCursors } from "./plotTools";
+import { CURSORS, expectBare, expectCursors, expectPlotHeads } from "./plotTools";
 import { API_URL } from "../playwright.config";
 
 // Where a fraction (fx across, fz down) of the fitted section lies on the page: the plot's
@@ -1392,4 +1392,7 @@ test("the section's view tools on the rail, bare icons as every plot's; PAC's cu
   const viewTools = ["Select and move", "Hand", "Zoom"];
   await expectBare(rail.getByRole("button", { name: /^(Select and move|Hand|Zoom)$/ }));
   await expectCursors(page, rail, page.getByRole("application", { name: "The section: draw on it with the tools" }), viewTools, CURSORS);
+  // The section's head as every plot's: the drawing's name alone on its line, its buttons under it
+  // at the right.
+  await expectPlotHeads(page.locator(".stage"));
 });

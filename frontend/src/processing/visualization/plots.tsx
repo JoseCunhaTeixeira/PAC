@@ -284,9 +284,7 @@ export function SoilColumnView({ column }: { column: SoilColumn }) {
   }
   return (
     <div>
-      <div className="box-head plot-head">
-        <p className="plot-title">Soil column</p>
-      </div>
+      <PlotHead title="Soil column" />
       <div className="viz-column-wrap" style={{ height }}>
         <div className="viz-column" style={{ height }}>
           {column.soils.map((soil, i) => (

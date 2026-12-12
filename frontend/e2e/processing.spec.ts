@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
-import { expectCursors, expectTools, TOOLS } from "./plotTools";
+import { expectCursors, expectPlotHeads, expectTools, TOOLS } from "./plotTools";
 
 // Processing's pages on the backend's small stored profiles (e2e/backend.py: "shots", 12
 // receivers and a shot at each end; "noise", passive): a profile opened by its address, a run
@@ -62,6 +62,8 @@ async function hold(page: Page, matches: (url: URL) => boolean): Promise<() => v
 /** A lasso drawn around most of the window's image, its ridge inside. */
 async function lasso(page: Page) {
   const canvas = page.locator(".pick-grid canvas").first();
+  // The image whole in the window: a corner past its edge would be dropped, cutting the lasso.
+  await canvas.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const box = (await canvas.boundingBox())!;
   const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
   const corners = [at(0.2, 0.15), at(0.8, 0.15), at(0.8, 0.85), at(0.2, 0.85), at(0.2, 0.15)];
@@ -201,6 +203,15 @@ test("a plot's tools: the pointer chosen, dragging nothing; the hand moving the 
   expect(await drawnAtEnd()).not.toBe(zoomed);
 });
 
+test("the Active page's previews head as every plot: the record muted, its spectrum filtered", async ({ page }) => {
+  await page.goto(`/active?profile=${PROFILE}`);
+  await page.getByRole("button", { name: "Mute", exact: true }).click();
+  await page.getByRole("button", { name: "IIR", exact: true }).click();
+  await expect(page.locator(".plot-head").filter({ hasText: "· muted" })).toBeVisible();
+  await expect(page.locator(".plot-head").filter({ hasText: "· its spectrum" })).toBeVisible();
+  await expectPlotHeads(page.locator("main"));
+});
+
 test("the line's geometry says what the pointer is on in a hover beside it, its legend the whole foot", async ({ page }) => {
   await page.goto(`/active?profile=${PROFILE}`);
   const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "MASW windows" }) });
@@ -253,6 +264,9 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await reach.fill("");
   await expect(autoPick).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath("auto-pick.png"), fullPage: true });
+  // The window's head as every plot's: its title alone on its line, its arrows and tools under it
+  // at the right.
+  await expectPlotHeads(page.locator(".pick-grid"));
 
   // The automatic picking finding no mode (its answer stood in for): said under its button, the
   // window to be picked by hand; asked with the reach set.
@@ -383,6 +397,9 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(line.locator(".plot-readout")).toHaveCount(0);
   expect(await legendOnOneLine(line)).toBe(true);
   expect(await hoverAlongReceivers(page, line.locator("canvas"))).toMatch(/^Receiver \d+/);
+  // Every plot's head one: its title alone on its line, its buttons on the next at the right (the
+  // sections' too); the window's profile and curve starting level.
+  await expectPlotHeads(page.locator("main"), page.locator(".viz-plots-2").first().locator(":scope > *"));
   // Its Vs sections' true scale, first among their box's tools: the vertical exaggeration as
   // shown, 1× once pressed, the sections drawn again.
   const sections = page.locator(".card").filter({ hasText: "Vs, uncertainty and interface sections" });
@@ -404,6 +421,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(line.locator(".rail-legend-group.titled").first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("visualization-dispersion.png") });
   expect(await legendOnOneLine(line)).toBe(true);
+  await expectPlotHeads(page.locator("main"));
 
   // Back on the picking page from the menu: the run, and the window last shown.
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();

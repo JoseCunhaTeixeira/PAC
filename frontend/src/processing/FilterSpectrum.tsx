@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { API } from "../api";
 import { bandOf, type FilteringState } from "./processing";
-import { BoxTools, Failed, Loading, PlotBox } from "../kit/kit";
+import { Failed, Loading, PlotBox, PlotHead } from "../kit/kit";
 import { SpectrumCanvas } from "../plots/SpectrumCanvas";
 import { useJson, useShownUnit } from "../kit/useJson";
 import type { SchemaProfile as Profile, SchemaTraceSpectra as TraceSpectra } from "../schema";
@@ -31,7 +31,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Profil
 
   return (
     <PlotBox>
-      <div className="box-head">
+      <PlotHead title={`${shownFile} · its spectrum`}>
         <label className="inline-field">
           Preview on
           <select value={file} onChange={(e) => setChosen(e.target.value)}>
@@ -42,8 +42,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Profil
             ))}
           </select>
         </label>
-        {spectra && <BoxTools />}
-      </div>
+      </PlotHead>
       {error && <Failed title="The record's spectra could not be read">{error}</Failed>}
       {!spectra && loaded.loading && <Loading what="Reading the record's spectra…" height={336} />}
       {spectra && (

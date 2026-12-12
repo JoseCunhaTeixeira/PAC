@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { API, type Muting } from "../api";
-import { BoxTools, Failed, Loading, PlotBox } from "../kit/kit";
+import { Failed, Loading, PlotBox, PlotHead } from "../kit/kit";
 import type { Range } from "../plots/useZoom";
 import { LineGather, type MuteOverlay } from "../plots/LineGather";
 import { useJson } from "../kit/useJson";
@@ -89,7 +89,7 @@ export function MuteGather({
 
   return (
     <PlotBox>
-      <div className="box-head">
+      <PlotHead title={`${file} · muted`}>
         {fileProp === undefined && (
           <label className="inline-field">
             Preview on
@@ -102,8 +102,7 @@ export function MuteGather({
             </select>
           </label>
         )}
-        {data && <BoxTools />}
-      </div>
+      </PlotHead>
       {loaded.error && <Failed title="The record could not be read">{loaded.error}</Failed>}
       {!data && loaded.loading && <Loading what="Reading the record…" height={420} />}
       {data && (

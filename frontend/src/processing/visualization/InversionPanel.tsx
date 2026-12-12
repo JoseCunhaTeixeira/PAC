@@ -5,7 +5,6 @@ import { canvasPalette, useTheme } from "../../theme";
 import { COLOR_MAPS } from "../../plots/colormaps";
 import { LayersIcon, StrataIcon } from "../../kit/icons";
 import {
-  BoxTools,
   Card,
   Empty,
   Failed,
@@ -262,7 +261,7 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
   return (
     <div className={chains.loading ? "stale" : undefined}>
       <PlotBox>
-        <div className="viz-toolbar boxed">
+        <PlotHead title="Samples along each chain">
           <SelectField
             label="Parameter"
             title="The parameter whose samples are drawn along each chain"
@@ -275,8 +274,7 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
               </option>
             ))}
           </SelectField>
-          <BoxTools />
-        </div>
+        </PlotHead>
         {traces && <ChainTracesCanvas traces={traces} prior={marginal ? [marginal.min_value, marginal.max_value] : undefined} />}
       </PlotBox>
       <PlotBox>
@@ -451,7 +449,7 @@ export function InversionPanel({
               "Interfaces: the share placing a layer boundary there"
             }
             aside={
-              <div className="viz-toolbar" style={{ margin: 0 }}>
+              <>
                 <Toggle label="Depth informed" checked={informed} onChange={setInformed} title={DEPTH_INFORMED_TIP} />
                 <SmoothingSwitch on={smoothing} onChange={setSmoothing} />
                 <div className="viz-range">
@@ -476,7 +474,7 @@ export function InversionPanel({
                     onChange={setVsMaxMPerS}
                   />
                 </div>
-              </div>
+              </>
             }
           >
             {sectioned ? (
