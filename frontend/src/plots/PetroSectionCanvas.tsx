@@ -6,7 +6,7 @@ import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
 import { AXES, drawAxisTitles, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
-import { useZoom, visibleCells, type PlotRect } from "./useZoom";
+import { holds, useZoom, visibleCells, type PlotRect, type View } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaPetroGrid as PetroGrid } from "../schema";
@@ -70,13 +70,11 @@ export function PetroSectionCanvas({
   const positionExtentM = section.positions_m[section.positions_m.length - 1] - firstPositionM || 1;
   const topElevationM = section.elevations_m[0];
   const elevationExtentM = topElevationM - section.elevations_m[section.elevations_m.length - 1] || 1;
-  const zoom = useZoom({
-    extent: { x: [firstPositionM, firstPositionM + positionExtentM], y: [topElevationM - elevationExtentM, topElevationM] },
-    plots: PANELS,
-    width: TOTAL_W,
-    height: TOTAL_H,
-    canvas: canvasRef,
-  });
+  const extent = useMemo(
+    (): View => ({ x: [firstPositionM, firstPositionM + positionExtentM], y: [topElevationM - elevationExtentM, topElevationM] }),
+    [firstPositionM, positionExtentM, topElevationM, elevationExtentM],
+  );
+  const zoom = useZoom({ extent, plots: PANELS, width: TOTAL_W, height: TOTAL_H, canvas: canvasRef, xzSection: true });
   // The positions and elevations on show, in both panels.
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewMinElevationM, viewMaxElevationM] = zoom.view.y;
@@ -110,6 +108,8 @@ export function PetroSectionCanvas({
 
     const positionM = viewMinPositionM + ((hoverPos.x - SECTION_MARGINS.left) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
     const elevationM = viewMaxElevationM - ((hoverPos.y - top) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
+    // Beside or under the section (the room its true scale leaves): nothing to read.
+    if (!holds(extent, positionM, elevationM)) return null;
 
     const positionIndex = nearestIndex(positionsM, positionM);
     const elevationIndex = nearestIndex(elevationsM, elevationM);
@@ -121,7 +121,7 @@ export function PetroSectionCanvas({
         ? section.soil_names[positionIndex]?.[elevationIndex] || "—"
         : `N ${coordinationNumberText(section.coordination_numbers[positionIndex]?.[elevationIndex] ?? null)}`,
     ];
-  }, [hoverPos, section, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM]);
+  }, [hoverPos, section, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, extent]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -289,12 +289,14 @@ export function PetroSectionCanvas({
     TOTAL_H,
     onPick &&
       ((x, y) => {
-        const inside = PANELS.some(
-          (panel) => x >= panel.left && x <= panel.left + panel.width && y >= panel.top && y <= panel.top + panel.height,
+        const panel = PANELS.find(
+          (one) => x >= one.left && x <= one.left + one.width && y >= one.top && y <= one.top + one.height,
         );
-        if (!inside) return;
+        if (!panel) return;
         const positionsM = section.positions_m;
-        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - SECTION_MARGINS.left) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
+        const positionM = viewMinPositionM + ((x - SECTION_MARGINS.left) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
+        const elevationM = viewMaxElevationM - ((y - panel.top) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
+        if (holds(extent, positionM, elevationM)) onPick(positionsM[nearestIndex(positionsM, positionM)]);
       }),
     zoom.onMouseDown,
   );

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API, messageOf, fetchJson, sent } from "../api";
-import { bound, samePosition } from "../kit/numbers";
+import { bound, samePosition, xmidText } from "../kit/numbers";
 import { windowingOf } from "./processing";
 import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "../plots/useContainerWidth";
@@ -26,8 +26,8 @@ import {
 import { useZoom, type PlotRect, type Range } from "../plots/useZoom";
 import { ZoomSelection } from "../plots/ZoomOverlay";
 import { Plot } from "../kit/kit";
-import { reading, type Readout } from "../kit/tips";
-import { AXES } from "../plots/plotDraw";
+import { TipLines } from "../kit/TipLines";
+import type { Tip } from "../kit/tips";
 import { vizPalette } from "../plots/palette";
 import type {
   SchemaProfile as Profile,
@@ -37,9 +37,9 @@ import type {
 
 // The line a computing page will process, from above: its shots (stars), its receivers
 // (inverted triangles) and the windows the MASW settings make (a cell at each middle), and the
-// line's topography under them (straight when it is flat). Its readout says what the pointer is
-// on; a window under it shows its receivers, the shots it stacks and the distances it takes them
-// within. The wheel zooms along the line; a drag does what its box's tools say (above it).
+// line's topography under them (straight when it is flat). Hover a shot, a receiver or a window
+// for what it is; a window shows its receivers, the shots it stacks and the distances it takes
+// them within. The wheel zooms along the line; a drag does what its box's tools say (above it).
 
 type Hit = { row: "shot" | "receiver" | "window"; index: number };
 
@@ -177,39 +177,41 @@ export function GeometryPlot({
   const hit = mouse ? hitAt(mouse.x, mouse.y + lift) : null;
   const picked = hit?.row === "window" ? windows[hit.index] : undefined;
 
-  // What the pointer reads: the shot, the receiver or the window under it (its place, its
-  // elevation on a sloped line, what the windows make of it), else the position under it.
-  const readout = useMemo((): Readout | null => {
-    const placed = (positionM: number, elevationM: number) => [
-      reading(AXES.position, positionM.toFixed(2)),
-      ...(sloped ? [reading(AXES.elevation, elevationM.toFixed(2))] : []),
-    ];
-    if (!hit) {
-      if (!mouse || mouse.x < MARGIN_LEFT_PX || mouse.x > MARGIN_LEFT_PX + plotW) return null;
-      return [reading(AXES.position, (viewMinPositionM + ((mouse.x - MARGIN_LEFT_PX) / plotW) * (viewMaxPositionM - viewMinPositionM)).toFixed(2))];
-    }
+  // What the pointer is on, in a hover beside it (the line's profiles keep theirs).
+  const tooltip = useMemo((): Tip | null => {
+    if (!hit) return null;
     if (hit.row === "shot") {
       const shot = shots[hit.index];
       const stacking = windows.filter((w) => w.source_positions_m.some((positionM) => same(positionM, shot.positionM))).length;
-      return [`Shot ${shot.name}`, ...placed(shot.positionM, shot.elevationM), `Stacked by ${stacking} of the ${windows.length} windows`];
+      return {
+        title: `Shot ${shot.name}`,
+        values: `${shot.positionM.toFixed(2)} m${sloped ? `; elevation ${shot.elevationM.toFixed(2)} m` : ""}`,
+        notes: [`stacked by ${stacking} of the ${windows.length} windows`],
+      };
     }
     if (hit.row === "receiver") {
       const using = windows.filter((w) => hit.index >= w.start_index && hit.index <= w.end_index).length;
-      return [`Receiver ${hit.index + 1}`, ...placed(receiverPositionsM[hit.index], receiverPoints[hit.index][1]), `In ${using} of the ${windows.length} windows`];
+      return {
+        title: `Receiver ${hit.index + 1}`,
+        values: `${receiverPositionsM[hit.index].toFixed(2)} m${sloped ? `; elevation ${receiverPoints[hit.index][1].toFixed(2)} m` : ""}`,
+        notes: [`in ${using} of the ${windows.length} windows`],
+      };
     }
     const w = windows[hit.index];
     const spacingM = receiverPositionsM.length > 1 ? Math.abs(receiverPositionsM[1] - receiverPositionsM[0]) : 0;
     // The ground at the window's middle, and its slope under the window: the line best through
     // its receivers.
     const windowSlopeDegrees = sloped ? slopeDegrees(receiverPoints.slice(w.start_index, w.end_index + 1)) : null;
-    return [
-      "Window",
-      ...placed(w.xmid_m, relief ? groundAt(relief, w.xmid_m) : 0),
-      `Receivers ${w.start_index + 1}–${w.end_index + 1}, ${((w.end_index - w.start_index) * spacingM).toFixed(2)} m`,
-      `${w.shot_count} ${unit} stacked`,
-      ...(windowSlopeDegrees !== null ? [`Slope ${windowSlopeDegrees < 10 ? windowSlopeDegrees.toFixed(1) : Math.round(windowSlopeDegrees)}°`] : []),
-    ];
-  }, [hit, mouse, plotW, viewMinPositionM, viewMaxPositionM, shots, receiverPositionsM, receiverPoints, relief, sloped, windows, unit]);
+    return {
+      title: xmidText(w.xmid_m),
+      ...(relief && sloped ? { values: `elevation ${groundAt(relief, w.xmid_m).toFixed(2)} m` } : {}),
+      notes: [
+        `receivers ${w.start_index + 1}–${w.end_index + 1}, ${((w.end_index - w.start_index) * spacingM).toFixed(2)} m`,
+        `${w.shot_count} ${unit} stacked`,
+        ...(windowSlopeDegrees !== null ? [`slope ${windowSlopeDegrees < 10 ? windowSlopeDegrees.toFixed(1) : Math.round(windowSlopeDegrees)}°`] : []),
+      ],
+    };
+  }, [hit, shots, receiverPositionsM, receiverPoints, relief, sloped, windows, unit]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -308,7 +310,7 @@ export function GeometryPlot({
   return (
     <Plot
       className="geometry"
-      readout={readout}
+      reads={false}
       legend={
         <>
           {showSources && (
@@ -344,6 +346,14 @@ export function GeometryPlot({
           onMouseDown={zoom.onMouseDown}
         />
         <ZoomSelection box={zoom.selection} />
+        {tooltip && mouse && (
+          <div
+            className="hover-tooltip"
+            style={mouse.x > width * 0.65 ? { right: width - mouse.x + 14, top: mouse.y + 14 } : { left: mouse.x + 14, top: mouse.y + 14 }}
+          >
+            <TipLines tip={tooltip} />
+          </div>
+        )}
       </div>
     </Plot>
   );

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
 import { expectCursors, expectTools, TOOLS } from "./plotTools";
 
@@ -19,6 +19,33 @@ const windowTitle = (page: Page) => page.locator(".pick-grid h2").first();
 // The lasso's third step: its button names its number too.
 const pickButton = (page: Page) => page.getByRole("button", { name: "3 Pick", exact: true });
 const pickedCurves = (page: Page) => page.locator(".card").filter({ has: page.getByRole("heading", { name: "Picked curves" }) });
+
+// A line profile's receivers' row, px under its drawing's top, and its lanes' ends (lineDraw's
+// LANE: receiverY, left and right), on a line with shots.
+const RECEIVER_ROW_PX = 62;
+const LANES_LEFT_PX = 84;
+const LANES_RIGHT_PX = 16;
+
+/** What the hover beside the pointer says along a line profile's receivers' row (`canvas`, its
+ * drawing), the pointer moved across it until one shows; null where none does. */
+async function hoverAlongReceivers(page: Page, canvas: Locator): Promise<string | null> {
+  const box = (await canvas.boundingBox())!;
+  const hover = page.locator(".hover-tooltip");
+  for (let x = box.x + LANES_LEFT_PX; x < box.x + box.width - LANES_RIGHT_PX; x += 3) {
+    await page.mouse.move(x, box.y + RECEIVER_ROW_PX);
+    if (await hover.isVisible()) return hover.innerText();
+  }
+  return null;
+}
+
+/** Whether a line profile's legend (`plot`, its figure) stands on one line: its entries side by
+ * side, none under another. */
+async function legendOnOneLine(plot: Locator): Promise<boolean> {
+  const tops = await plot
+    .locator(".plot-legend > *, .plot-legend .rail-legend > *")
+    .evaluateAll((entries) => entries.map((entry) => Math.round(entry.getBoundingClientRect().top)));
+  return new Set(tops).size === 1;
+}
 
 /** Holds the page's requests that `matches` until the returned function is called: an answer
  * that comes late. */
@@ -172,6 +199,16 @@ test("a plot's tools: the pointer chosen, dragging nothing; the hand moving the 
   await tools.getByRole("button", { name: "Hand", exact: true }).click();
   await drag();
   expect(await drawnAtEnd()).not.toBe(zoomed);
+});
+
+test("the line's geometry says what the pointer is on in a hover beside it, its legend the whole foot", async ({ page }) => {
+  await page.goto(`/active?profile=${PROFILE}`);
+  const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "MASW windows" }) });
+  const plot = card.locator("figure.plot.geometry");
+  await expect(plot.locator(".plot-legend")).toContainText("receivers");
+  await expect(plot.locator(".plot-readout")).toHaveCount(0);
+  expect(await legendOnOneLine(plot)).toBe(true);
+  expect(await hoverAlongReceivers(page, plot.locator("canvas"))).toMatch(/^Receiver \d+/);
 });
 
 test("a run computed on the Active page, its next links carrying it", async ({ page }) => {
@@ -340,6 +377,33 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   const entries = page.locator(".rail-legend-group > span");
   await expect(entries.first()).toBeVisible();
   for (const entry of await entries.allTextContents()) expect(entry).toMatch(/^[^a-z]/);
+  // The line says what the pointer is on in a hover beside it; its legend the whole foot, on one
+  // line, the dispersion's stage's too (an image's states and a curve's).
+  const line = page.locator("figure.plot", { has: page.locator(".rail-legend") });
+  await expect(line.locator(".plot-readout")).toHaveCount(0);
+  expect(await legendOnOneLine(line)).toBe(true);
+  expect(await hoverAlongReceivers(page, line.locator("canvas"))).toMatch(/^Receiver \d+/);
+  // Its Vs sections' true scale, first among their box's tools: the vertical exaggeration as
+  // shown, 1× once pressed, the sections drawn again.
+  const sections = page.locator(".card").filter({ hasText: "Vs, uncertainty and interface sections" });
+  const scale = sections.getByRole("button", { name: /^True scale/ });
+  await expect(sections.locator(".box-tools > :first-child")).toHaveClass(/scale-switch/);
+  await expect(scale).toHaveText(/^True scale [\d.]+×$/);
+  await expect(scale).not.toHaveText("True scale 1×");
+  const drawn = () => sections.locator("canvas").first().evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+  const exaggerated = await drawn();
+  await scale.click();
+  await expect(scale).toHaveText("True scale 1×");
+  await expect(scale).toHaveAttribute("aria-pressed", "true");
+  expect(await drawn()).not.toBe(exaggerated);
+  await sections.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath("sections-true-scale.png") });
+  await stages.getByRole("tab", { name: /Dispersion/ }).click();
+  // Its legend once shown (the inversion's stays until it is): an image's states and a curve's,
+  // each outlined.
+  await expect(line.locator(".rail-legend-group.titled").first()).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("visualization-dispersion.png") });
+  expect(await legendOnOneLine(line)).toBe(true);
 
   // Back on the picking page from the menu: the run, and the window last shown.
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();

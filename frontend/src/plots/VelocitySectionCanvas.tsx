@@ -5,7 +5,7 @@ import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
 import { AXES, drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
-import { useZoom, valueRange, visibleCells, visibleColumns, type ZoomLink } from "./useZoom";
+import { holds, useZoom, valueRange, visibleCells, visibleColumns, type View, type ZoomLink } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaSectionWindow as SectionWindow } from "../schema";
@@ -146,14 +146,11 @@ export function VelocitySectionCanvas({
   const positionExtentM = positionsM[positionsM.length - 1] - firstPositionM || 1;
   const topElevationM = elevationsM[0];
   const elevationExtentM = topElevationM - elevationsM[elevationsM.length - 1] || 1;
-  const zoom = useZoom({
-    extent: { x: [firstPositionM, firstPositionM + positionExtentM], y: [topElevationM - elevationExtentM, topElevationM] },
-    plots: PANELS,
-    width: TOTAL_W,
-    height: TOTAL_H,
-    link,
-    canvas: canvasRef,
-  });
+  const extent = useMemo(
+    (): View => ({ x: [firstPositionM, firstPositionM + positionExtentM], y: [topElevationM - elevationExtentM, topElevationM] }),
+    [firstPositionM, positionExtentM, topElevationM, elevationExtentM],
+  );
+  const zoom = useZoom({ extent, plots: PANELS, width: TOTAL_W, height: TOTAL_H, link, canvas: canvasRef, xzSection: true });
   // The positions and elevations on show: the whole section, or the zoom.
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewMinElevationM, viewMaxElevationM] = zoom.view.y;
@@ -173,6 +170,8 @@ export function VelocitySectionCanvas({
 
     const positionM = viewMinPositionM + ((hoverPos.x - SECTION_MARGINS.left) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
     const elevationM = viewMaxElevationM - ((hoverPos.y - SECTION_MARGINS.top) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
+    // Beside or under the section (the room its true scale leaves): nothing to read.
+    if (!holds(extent, positionM, elevationM)) return null;
 
     const positionIndex = nearestIndex(positionsM, positionM);
     const elevationIndex = nearestIndex(elevationsM, elevationM);
@@ -189,7 +188,7 @@ export function VelocitySectionCanvas({
       reading(colorLabel, value === null ? "—" : formatValue(value)),
       ...(said ? [said] : []),
     ];
-  }, [hoverPos, positionsM, elevationsM, values, colorLabel, PLOT_H, PLOT_W, formatValue, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, informed]);
+  }, [hoverPos, positionsM, elevationsM, values, colorLabel, PLOT_H, PLOT_W, formatValue, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, informed, extent]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -298,7 +297,9 @@ export function VelocitySectionCanvas({
     onPick &&
       ((x, y) => {
         if (x < SECTION_MARGINS.left || x > SECTION_MARGINS.left + PLOT_W || y < SECTION_MARGINS.top || y > SECTION_MARGINS.top + PLOT_H) return;
-        onPick(positionsM[nearestIndex(positionsM, viewMinPositionM + ((x - SECTION_MARGINS.left) / PLOT_W) * (viewMaxPositionM - viewMinPositionM))]);
+        const positionM = viewMinPositionM + ((x - SECTION_MARGINS.left) / PLOT_W) * (viewMaxPositionM - viewMinPositionM);
+        const elevationM = viewMaxElevationM - ((y - SECTION_MARGINS.top) / PLOT_H) * (viewMaxElevationM - viewMinElevationM);
+        if (holds(extent, positionM, elevationM)) onPick(positionsM[nearestIndex(positionsM, positionM)]);
       }),
     zoom.onMouseDown,
   );

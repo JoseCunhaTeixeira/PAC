@@ -93,11 +93,13 @@ export function useBoxReset(zoomed: boolean, reset: () => void): void {
   }, [add, zoomed]);
 }
 
-/** Hands an x–z section's scale to the box it is in: its switch then among the box's tools. */
-export function useBoxScale({ exaggeration, trueScale, setTrueScale }: SectionScale): void {
+/** Hands an x–z section's scale to the box it is in: its switch then among the box's tools; a plot
+ * of other axes hands none (null). */
+export function useBoxScale(scale: SectionScale | null): void {
   const addScale = usePlotBox()?.addScale;
+  const { exaggeration, trueScale, setTrueScale } = scale ?? {};
   useEffect(() => {
-    if (!addScale) return;
+    if (!addScale || exaggeration === undefined || trueScale === undefined || !setTrueScale) return;
     return addScale({ exaggeration, trueScale, setTrueScale });
   }, [addScale, exaggeration, trueScale, setTrueScale]);
 }

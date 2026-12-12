@@ -110,9 +110,17 @@ describe("every plot", () => {
     expect(holding(SOURCES, /style=\{\{ marginTop: \d+ \}\}[^>]*>\s*<PlotHead\b/)).toEqual([]);
   });
 
-  it("reads what is under the pointer in its foot: no hover of its own over it", () => {
-    expect(holding(SOURCES, /\bHoverTooltip\b|<TipLines\b|\bhover-tooltip\b/, ["/src/kit/TipLines.tsx"])).toEqual([]);
-    expect(holding(STYLES, /\bhover-tooltip\b/)).toEqual([]);
+  // The line's profiles (Visualization's line, the computing pages' geometry) say what the pointer
+  // is on in a hover beside it, as they always did (the user's); their foot only their legend.
+  const PROFILES = ["/src/processing/visualization/ProfilePlot.tsx", "/src/processing/GeometryPlot.tsx"];
+
+  it("reads what is under the pointer in its foot, the line's profiles in a hover: no other plot's hover", () => {
+    expect(holding(SOURCES, /\bHoverTooltip\b|<TipLines\b|\bhover-tooltip\b/, ["/src/kit/TipLines.tsx", ...PROFILES])).toEqual([]);
+    expect(holding(STYLES, /\bhover-tooltip\b/, ["/src/kit/kit.css"])).toEqual([]);
+    for (const profile of PROFILES) {
+      expect(SOURCES[profile], profile).toMatch(/className="hover-tooltip"/);
+      expect(SOURCES[profile], profile).toMatch(/<Plot\b[^>]*\breads=\{false\}/);
+    }
   });
 });
 

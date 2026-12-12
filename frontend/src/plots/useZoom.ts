@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { MOVING_CURSOR, TOOL_CURSORS, useBoxReset, usePlotBox, type Tool } from "../kit/plotBox";
+import { MOVING_CURSOR, TOOL_CURSORS, useBoxReset, useBoxScale, usePlotBox, type Tool } from "../kit/plotBox";
 
 // Zoom, shared by every plot. The wheel zooms in and out around the cursor
 // (along one axis over its tick labels). A drag on the plot does what its
@@ -11,7 +11,10 @@ import { MOVING_CURSOR, TOOL_CURSORS, useBoxReset, usePlotBox, type Tool } from 
 // middle button, always moves. Ctrl and the wheel change the plot's own scale,
 // where it has one (a gather's traces, reset beside its normalization), the view
 // kept. The box's "Reset zoom" goes back to its plots' full views (no
-// double-click, on any plot). The zoom is held in
+// double-click, on any plot). An x–z section (m along the line and down) has
+// its box's true scale switch: pressed, its whole is shown as many px a metre
+// down as across, as large as it fits, and every zoom keeps it so (a box shown
+// whole, an axis's strip zooming the other axis as much). The zoom is held in
 // data units, so it survives a resize, and new data keeps it where it still
 // fits.
 
@@ -79,8 +82,9 @@ export const rescaled = (gain: number): boolean => Math.abs(gain - 1) > SCALE_MA
 
 /** Where a drag started: in a plot, or on one of its axis strips. */
 type Region = "plot" | "x" | "y";
-/** What a drag zooms. */
-type Axes = "xy" | "x" | "y";
+/** What a zoom zooms: both axes (a box, the wheel over the plot), or one (an axis's strip, a
+ * thin drag). */
+export type Axes = "xy" | "x" | "y";
 
 interface Point {
   x: number;
@@ -96,6 +100,7 @@ interface Drag {
   // What the drag is drawn over: the view when it started.
   view: View;
   extent: View;
+  hold: (next: View, axes: Axes) => View | null;
   yDown: boolean;
   width: number;
   height: number;
@@ -175,7 +180,7 @@ function zoomTo(drag: Drag, end: Point, axes: Axes): View | null {
   };
   const tooSmall = (viewRange: Range, full: Range) => viewRange[1] - viewRange[0] < (full[1] - full[0]) * MIN_ZOOM_FRACTION;
   if (tooSmall(next.x, extent.x) || tooSmall(next.y, extent.y)) return null;
-  return clampView(next, extent);
+  return drag.hold(next, axes);
 }
 
 /** `range` moved by `shift` (data units), kept within `full` at the same width. */
@@ -196,12 +201,63 @@ function panTo(drag: Drag, end: Point): View | null {
     x: region === "y" ? view.x : shifted(view.x, -shiftX, extent.x),
     y: region === "x" ? view.y : shifted(view.y, yDown ? -shiftY : shiftY, extent.y),
   };
-  return clampView(next, extent);
+  return drag.hold(next, "xy");
 }
 
 /** `range` scaled by `factor` about `at` (data units). */
 function scaled(range: Range, at: number, factor: number): Range {
   return [at - (at - range[0]) * factor, at + (range[1] - at) * factor];
+}
+
+const span = (range: Range) => range[1] - range[0];
+
+/** How much `view` of an x–z section stretches it down in `plot`: its px a metre down over its
+ * px a metre across, 1 at true scale. */
+export function verticalExaggeration(view: View, plot: PlotRect): number {
+  return plot.height / span(view.y) / (plot.width / span(view.x));
+}
+
+/** An x–z section's whole (`extent`, m along and down) at true scale in `plot`: as many px a metre
+ * down as across, as large as it fits, from its top left (the low end of y where `yDown`), the
+ * room left beside or under it. */
+export function trueScaleExtent(extent: View, plot: PlotRect, yDown: boolean): View {
+  const metresPerPx = Math.max(span(extent.x) / plot.width, span(extent.y) / plot.height);
+  const downM = metresPerPx * plot.height;
+  return {
+    x: [extent.x[0], extent.x[0] + metresPerPx * plot.width],
+    y: yDown ? [extent.y[0], extent.y[0] + downM] : [extent.y[1] - downM, extent.y[1]],
+  };
+}
+
+/** A zoom of an x–z section at true scale (`view` asked for, zooming `axes`) in `plot`: as many
+ * px a metre down as across about its middle, a box shown whole, an axis's strip zooming the
+ * other axis as much; moved within the `whole` (trueScaleExtent's) at its scale; null where it
+ * takes the whole in. */
+export function trueScaleView(view: View, axes: Axes, whole: View, plot: PlotRect): View | null {
+  const metresPerPx =
+    axes === "x"
+      ? span(view.x) / plot.width
+      : axes === "y"
+        ? span(view.y) / plot.height
+        : Math.max(span(view.x) / plot.width, span(view.y) / plot.height);
+  const about = (range: Range, lengthM: number): Range => {
+    const middle = (range[0] + range[1]) / 2;
+    return [middle - lengthM / 2, middle + lengthM / 2];
+  };
+  return clampView(
+    { x: shifted(about(view.x, metresPerPx * plot.width), 0, whole.x), y: shifted(about(view.y, metresPerPx * plot.height), 0, whole.y) },
+    whole,
+  );
+}
+
+/** Whether `view`'s ranges hold the point (`x`, `y`), to a float's rounding (END_MARGIN_FRACTION
+ * of each). */
+export function holds(view: View, x: number, y: number): boolean {
+  const within = (value: number, range: Range) => {
+    const marginLength = span(range) * END_MARGIN_FRACTION;
+    return value >= range[0] - marginLength && value <= range[1] + marginLength;
+  };
+  return within(x, view.x) && within(y, view.y);
 }
 
 /** A zoom several plots share (pass it to each as `link`), back to the full
@@ -228,6 +284,7 @@ export function useZoom({
   tool: given,
   canvas,
   onScaleWheel,
+  xzSection = false,
 }: {
   /** The full view: the data's x and y ranges, as the plot maps them. */
   extent: View;
@@ -254,6 +311,9 @@ export function useZoom({
   /** Ctrl and the wheel: the plot's own scale (a gather's traces) by this factor, the view
    * kept; without it, Ctrl and the wheel zoom as the wheel does. */
   onScaleWheel?: (factor: number) => void;
+  /** Both axes in metres along the line and down (an x–z section): the true scale's switch among
+   * its box's tools. */
+  xzSection?: boolean;
 }) {
   const [ownZoom, setOwnZoom] = useState<View | null>(null);
   const zoom = link ? link.zoom : ownZoom;
@@ -262,6 +322,14 @@ export function useZoom({
   const [selection, setSelection] = useState<SelectionBox | null>(null);
   const box = usePlotBox();
   const tool: Tool = given ?? (box ? (box.tool === "lasso" ? "select" : box.tool) : "pan");
+
+  // An x–z section at true scale (its box's switch): its whole as many px a metre down as across,
+  // every view held so; another plot's whole its extent, every view clamped within it.
+  const [trueScale, setTrueScale] = useState(false);
+  const atTrueScale = xzSection && trueScale;
+  const [plot] = plots;
+  const whole = atTrueScale ? trueScaleExtent(extent, plot, yDown) : extent;
+  const hold = (next: View, axes: Axes) => (atTrueScale ? trueScaleView(next, axes, whole, plot) : clampView(next, whole));
 
   // New data (the next position, a new model...) keeps the zoom where it
   // still lies within the data, clamps it where it doesn't, and resets it
@@ -272,21 +340,33 @@ export function useZoom({
   if (!sameView(seen.extent, extent) || !Object.is(seen.resetKey, resetKey)) {
     setSeen({ extent, resetKey });
     if (!link) {
-      setOwnZoom(ownZoom && Object.is(seen.resetKey, resetKey) ? clampView(ownZoom, extent) : null);
+      setOwnZoom(ownZoom && Object.is(seen.resetKey, resetKey) ? hold(ownZoom, "xy") : null);
     }
   }
 
-  const view = (zoom && clampView(zoom, extent)) ?? extent;
-  const zoomed = view !== extent;
+  const view = (zoom && hold(zoom, "xy")) ?? whole;
+  const zoomed = view !== whole;
 
   // What the wheel reads, always the latest: it is handed over once.
-  const latest = useRef({ view, extent, plots, width, height, yDown, setZoom, onZoom, onScaleWheel });
+  const latest = useRef({ view, whole, hold, plots, width, height, yDown, setZoom, onZoom, onScaleWheel });
   useEffect(() => {
-    latest.current = { view, extent, plots, width, height, yDown, setZoom, onZoom, onScaleWheel };
+    latest.current = { view, whole, hold, plots, width, height, yDown, setZoom, onZoom, onScaleWheel };
   });
 
   // While zoomed, the box's "Reset zoom" brings this plot back too.
   useBoxReset(zoomed, () => setZoom(null));
+  // An x–z section's switch among its box's tools, its exaggeration as shown; a switch shows the
+  // whole.
+  const switchTrueScale = useCallback(
+    (on: boolean) => {
+      setTrueScale(on);
+      setZoom(null);
+    },
+    [setZoom],
+  );
+  useBoxScale(
+    xzSection ? { exaggeration: Number(verticalExaggeration(view, plot).toPrecision(2)), trueScale, setTrueScale: switchTrueScale } : null,
+  );
 
   // While dragging, follow the mouse on the whole window: the rectangle
   // stops at the plot's edges, and a release anywhere ends the drag.
@@ -375,13 +455,13 @@ export function useZoom({
     if (kind === "select") return;
     // No text selection while dragging across the page.
     e.preventDefault();
-    setDrag({ el, kind, ...hit, start, view, extent, yDown, width, height, setZoom, onZoom });
+    setDrag({ el, kind, ...hit, start, view, extent: whole, hold, yDown, width, height, setZoom, onZoom });
   }
 
   /** The wheel at a plot: zooms in or out about the cursor, along one axis over its strip;
    * whether it did (the page then does not scroll). `el` is the drawing. */
   const onWheel = useCallback((ev: WheelEvent, el: Element): boolean => {
-    const { view: current, extent: full, plots: rects, width: widthPx, height: heightPx, yDown: down } = latest.current;
+    const { view: current, whole: full, plots: rects, width: widthPx, height: heightPx, yDown: down } = latest.current;
     const box = el.getBoundingClientRect();
     const px = ((ev.clientX - box.left) / box.width) * widthPx;
     const py = ((ev.clientY - box.top) / box.height) * heightPx;
@@ -406,7 +486,7 @@ export function useZoom({
     };
     const tooSmall = (viewRange: Range, whole: Range) => viewRange[1] - viewRange[0] < (whole[1] - whole[0]) * MIN_ZOOM_FRACTION;
     if (tooSmall(next.x, full.x) || tooSmall(next.y, full.y)) return true;
-    latest.current.setZoom(clampView(next, full));
+    latest.current.setZoom(latest.current.hold(next, region === "plot" ? "xy" : region));
     latest.current.onZoom?.();
     return true;
   }, []);
