@@ -266,18 +266,22 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   const shotChosen = page.getByRole("combobox", { name: "Shot" });
   await expect(shotChosen).toHaveValue("1.mseed");
   await expect(page.getByText("Shots", { exact: true }).last()).toBeVisible();
-  await expect(page.getByText("1.mseed · shot at 24 m · as recorded")).toBeVisible();
+  const title = page.getByText("1.mseed · shot at 24 m", { exact: true });
+  await expect(title).toBeVisible();
+  await expect(page.getByText("1.mseed · its spectrum", { exact: true })).toBeVisible();
   const line = page.getByRole("application", { name: "The line from above" });
   await expect(line).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("shots.png"), fullPage: true });
-  // A click on a star shows its shot.
+  // The line apart from the traces' plot under it.
   const lineBox = (await line.boundingBox())!;
+  expect((await title.boundingBox())!.y - (lineBox.y + lineBox.height)).toBeGreaterThanOrEqual(32);
+  // A click on a star shows its shot.
   const starX = lineBox.x + 84 + ((74 - 23.25) / (74.75 - 23.25)) * (lineBox.width - 100);
   await page.mouse.move(starX, lineBox.y + 28);
   await expect(page.locator(".hover-tooltip")).toContainText("2.mseed");
   await page.mouse.click(starX, lineBox.y + 28);
   await expect(shotChosen).toHaveValue("2.mseed");
-  await expect(page.getByText("2.mseed · shot at 74 m · as recorded")).toBeVisible();
+  await expect(page.getByText("2.mseed · shot at 74 m", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/shot=2\.mseed/);
   // The wheel over the traces zooms them along the line, their spectrum with them (each box's
   // reset), the traces' time alone.

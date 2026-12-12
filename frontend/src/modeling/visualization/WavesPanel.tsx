@@ -352,7 +352,7 @@ function Playing({
         )}
       </div>
       <div className="waves-record">
-        <Gather profile={line} file={shot} spectrum={false} timeS={timeS} />
+        <Gather profile={line} file={shot} kind="shot" spectrum={false} timeS={timeS} />
         {leftOutNote && <p className="note">{leftOutNote}</p>}
       </div>
     </div>

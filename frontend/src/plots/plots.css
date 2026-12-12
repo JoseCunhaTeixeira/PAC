@@ -43,6 +43,13 @@
   flex: 0 1 320px;
 }
 
+/* The line from above over a profile's records (RecordsLine), apart from the traces' plot under it. */
+.records-line {
+  position: relative;
+  width: 100%;
+  margin-bottom: 32px;
+}
+
 /* A profile's records' card while the next record loads (one of its plots .stale): the last
    one's faded in its place, its head as it is. */
 .card:has(> .records-head):has(.stale) > :not(.records-head) {

@@ -181,7 +181,7 @@ export function RecordsLine({
   }
 
   return (
-    <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
+    <div ref={containerRef} className="records-line">
       <canvas
         ref={canvasRef}
         role="application"

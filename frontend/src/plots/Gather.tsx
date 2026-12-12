@@ -17,10 +17,30 @@ import type {
   SchemaTraceSpectra as TraceSpectra,
 } from "../schema";
 
-// A record's traces along the line as recorded, and its spectrum (Gather), in the normalization
-// chosen; a profile's records stepped through (RecordsOnly), under the line from above where asked:
-// both apps', Processing's Visualization's profile no run has processed yet, Modeling's made line
-// (the Computing page's; Visualization's Shots tab's, under its line).
+// A record's traces along the line, and its spectrum (Gather), in the normalization chosen; a
+// profile's records stepped through (RecordsOnly), under the line from above where asked: both
+// apps', Processing's Visualization's profile no run has processed yet, Modeling's made line (the
+// Computing page's; Visualization's Shots tab's, under its line).
+
+// What the records are called, and what their traces are said to be: a profile's records "as
+// recorded" (a run shows its own preprocessed); a made line's shots (Modeling's) nothing, shown only
+// as made.
+const RECORD_WORDS = {
+  record: {
+    many: "Records",
+    one: "Record",
+    title: "The record shown, by its file",
+    none: "The profile's folder holds no record.",
+    traces: "as recorded",
+  },
+  shot: {
+    many: "Shots",
+    one: "Shot",
+    title: "The shot shown, by its record",
+    none: "The line holds no shot.",
+    traces: null,
+  },
+};
 
 /** A gather's normalization, which resets its traces' scale, and under it, while Ctrl and the
  * wheel changed that scale, the way back to it. */
@@ -59,20 +79,23 @@ export function Normalization({
   );
 }
 
-/** A profile's record as recorded, along the line (a profile no run has processed yet), and
- * under it its spectrum, each trace's, at its receiver (`spectrum`): along the record's own extent,
- * each zoomed on its own, as a run's record, or along the line drawn above them (`extent`, the
- * line's), zoomed along it together; its title saying where its shot stands; `timeS` a time marked
- * across its traces (s in the record: the frame of a shot's waves shown beside them; null: none). */
+/** A profile's record along the line (a profile no run has processed yet, its traces as recorded;
+ * a made line's shot, `kind` "shot"), and under it its spectrum, each trace's, at its receiver
+ * (`spectrum`): along the record's own extent, each zoomed on its own, as a run's record, or along
+ * the line drawn above them (`extent`, the line's), zoomed along it together; its title saying where
+ * its shot stands; `timeS` a time marked across its traces (s in the record: the frame of a shot's
+ * waves shown beside them; null: none). */
 export function Gather({
   profile,
   file,
+  kind = "record",
   spectrum = true,
   timeS = null,
   extent: lineExtent,
 }: {
   profile: string;
   file: string;
+  kind?: keyof typeof RECORD_WORDS;
   spectrum?: boolean;
   timeS?: number | null;
   extent?: Range;
@@ -101,11 +124,12 @@ export function Gather({
   if (gather.error) return <Failed title="The record's traces could not be read">{gather.error}</Failed>;
   if (!data) return <Loading what="Reading the record's traces…" height={440} />;
   const shotAt = data.source_position_m !== null ? ` · shot at ${num(data.source_position_m, 4)} m` : "";
+  const traces = RECORD_WORDS[kind].traces;
   return (
     <>
       <PlotBox>
         <div className={gather.loading ? "stale" : undefined}>
-          <PlotHead title={`${traced}${shotAt} · as recorded`}>
+          <PlotHead title={`${traced}${shotAt}${traces ? ` · ${traces}` : ""}`}>
             <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
           </PlotHead>
           <LineGather
@@ -123,7 +147,7 @@ export function Gather({
       {spectra.shown && (
         <PlotBox>
           <div style={{ marginTop: 16 }} className={spectra.loading ? "stale" : undefined}>
-            <PlotHead title={`${spectral} · its spectrum, as recorded`} />
+            <PlotHead title={`${spectral} · its spectrum${traces ? `, ${traces}` : ""}`} />
             <SpectrumCanvas
               key={spectral}
               spectra={spectra.shown}
@@ -139,13 +163,7 @@ export function Gather({
   );
 }
 
-// What the records are called: a profile's records, or a made line's shots (Modeling's).
-const RECORD_WORDS = {
-  record: { many: "Records", one: "Record", title: "The record shown, by its file", none: "The profile's folder holds no record." },
-  shot: { many: "Shots", one: "Shot", title: "The shot shown, by its record", none: "The line holds no shot." },
-};
-
-/** A profile's records, one shown as recorded with its spectrum (Gather), chosen or stepped to (←
+/** A profile's records, one shown with its spectrum (Gather), chosen or stepped to (←
  * and →, as Visualization steps its units), under the line from above (`line`: RecordsLine, a
  * click on a shot showing its record), the traces and spectrum along it: Visualization's profile no
  * run has processed yet, Modeling's made line (`kind` "shot": its records called its shots). */
@@ -196,7 +214,7 @@ export function RecordsOnly({
         <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
       </div>
       {extent && <RecordsLine profile={read.data} shown={shown} onFile={onFile} extent={extent} />}
-      <Gather profile={profile} file={shown} extent={extent} />
+      <Gather profile={profile} file={shown} kind={kind} extent={extent} />
     </Card>
   );
 }
