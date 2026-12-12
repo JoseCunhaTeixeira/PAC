@@ -124,22 +124,27 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
                   10–90 % of the models
                 </span>
               )}
-              {uncertain.length > 0 && (
-                <span data-tip="U = (P90 − P10) / (2 P50) of the kept models">
-                  <i style={{ color: uncertaintyColour }} />
-                  Uncertainty
-                </span>
-              )}
-              {boundaries.length > 0 && (
-                <span
-                  data-tip={
-                    "The share of the kept models placing a layer boundary in each " +
-                    `${profile.interface_depth_step_m} m\nA peak: where they agree one lies; low and flat: anywhere`
-                  }
-                >
-                  <i style={{ color: interfaceColour }} />
-                  Interfaces
-                </span>
+              {/* The panels beside the profile, named on one line together. */}
+              {(uncertain.length > 0 || boundaries.length > 0) && (
+                <div className="legend-group">
+                  {uncertain.length > 0 && (
+                    <span data-tip="U = (P90 − P10) / (2 P50) of the kept models">
+                      <i style={{ color: uncertaintyColour }} />
+                      Uncertainty
+                    </span>
+                  )}
+                  {boundaries.length > 0 && (
+                    <span
+                      data-tip={
+                        "The share of the kept models placing a layer boundary in each " +
+                        `${profile.interface_depth_step_m} m\nA peak: where they agree one lies; low and flat: anywhere`
+                      }
+                    >
+                      <i style={{ color: interfaceColour }} />
+                      Interfaces
+                    </span>
+                  )}
+                </div>
               )}
               {veiled && (
                 <span data-tip={DEPTH_INFORMED_TIP}>

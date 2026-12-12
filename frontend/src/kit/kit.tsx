@@ -754,7 +754,7 @@ const PlotFootContext = createContext<((panel: string, readout: Readout | null) 
  * (`readout`'s parts joined by "; "; empty off the plot, its line kept, so nothing moves). A plot
  * inside another is one of its panels: it has no foot of its own, what it reads shows in the
  * other's. The line's profiles say what the pointer is on in a hover beside it (`reads` false):
- * their foot is their legend alone, across its whole width. */
+ * their foot is their legend alone. */
 export function Plot({
   legend,
   readout = null,
@@ -787,7 +787,7 @@ export function Plot({
   return (
     <figure className={`plot ${className}`.trim()}>
       <PlotFootContext.Provider value={report}>{children}</PlotFootContext.Provider>
-      <figcaption className={reads ? "plot-foot" : "plot-foot legend-only"}>
+      <figcaption className="plot-foot">
         <div className="plot-legend">{legend}</div>
         {reads && (
           <output className="plot-readout" aria-live="off">

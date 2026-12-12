@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
-import { expectCursors, expectPlotHeads, expectTools, TOOLS } from "./plotTools";
+import { expectCursors, expectLegendsWhole, expectPlotHeads, expectTools, TOOLS, wheelToMiddle } from "./plotTools";
 
 // Processing's pages on the backend's small stored profiles (e2e/backend.py: "shots", 12
 // receivers and a shot at each end; "noise", passive): a profile opened by its address, a run
@@ -61,10 +61,8 @@ async function hold(page: Page, matches: (url: URL) => boolean): Promise<() => v
 
 /** A lasso drawn around most of the window's image, its ridge inside. */
 async function lasso(page: Page) {
-  const canvas = page.locator(".pick-grid canvas").first();
   // The image whole in the window: a corner past its edge would be dropped, cutting the lasso.
-  await canvas.evaluate((element) => element.scrollIntoView({ block: "center" }));
-  const box = (await canvas.boundingBox())!;
+  const box = await wheelToMiddle(page, page.locator(".pick-grid canvas").first());
   const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
   const corners = [at(0.2, 0.15), at(0.8, 0.15), at(0.8, 0.85), at(0.2, 0.85), at(0.2, 0.15)];
   await page.mouse.move(...corners[0]);
@@ -400,6 +398,14 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // Every plot's head one: its title alone on its line, its buttons on the next at the right (the
   // sections' too); the window's profile and curve starting level.
   await expectPlotHeads(page.locator("main"), page.locator(".viz-plots-2").first().locator(":scope > *"));
+  // Every legend whole across its plot (the user's: the Vs profile's Uncertainty and Interfaces
+  // on one line), what the pointer reads at the right.
+  await expectLegendsWhole(page.locator("main"));
+  const profileLegend = page.locator(".plot-legend").filter({ hasText: "Uncertainty" }).first();
+  const tops = await Promise.all(
+    ["Uncertainty", "Interfaces"].map(async (name) => (await profileLegend.getByText(name, { exact: true }).boundingBox())!.y),
+  );
+  expect(Math.abs(tops[0] - tops[1])).toBeLessThan(4);
   // Its Vs sections' true scale, first among their box's tools: the vertical exaggeration as
   // shown, 1× once pressed, the sections drawn again.
   const sections = page.locator(".card").filter({ hasText: "Vs, uncertainty and interface sections" });
@@ -422,6 +428,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await page.screenshot({ path: test.info().outputPath("visualization-dispersion.png") });
   expect(await legendOnOneLine(line)).toBe(true);
   await expectPlotHeads(page.locator("main"));
+  await expectLegendsWhole(page.locator("main"));
 
   // Back on the picking page from the menu: the run, and the window last shown.
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();

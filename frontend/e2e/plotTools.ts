@@ -84,3 +84,75 @@ export async function expectPlotHeads(scope: Locator, level?: Locator) {
     for (const side of sides) for (const [i, edge] of side.entries()) expect(Math.abs(edge - sides[0][i]), JSON.stringify(sides)).toBeLessThan(1);
   }
 }
+
+/** Every plot's foot in `scope` as the user's: its legend whole, on no more lines than its entries
+ * need across the plot's width (no half of it kept for the readout), a group of entries
+ * (.legend-group) never split between lines; what the pointer reads at the foot's right (a
+ * pixel). */
+export async function expectLegendsWhole(scope: Locator) {
+  const feet = scope.locator(".plot-foot:visible");
+  await expect(feet.first()).toBeVisible();
+  const looks = await feet.evaluateAll((all) =>
+    all.map((foot) => {
+      const legend = foot.querySelector(".plot-legend")!;
+      const footBox = foot.getBoundingClientRect();
+      // Lines told apart by their tops (entries of one line may sit a few pixels apart).
+      const lineCount = (boxes: DOMRect[]) =>
+        boxes
+          .map((box) => box.top)
+          .sort((a, b) => a - b)
+          .filter((top, i, tops) => i === 0 || top - tops[i - 1] > 4).length;
+      const units = [...legend.children].map((unit) => unit.getBoundingClientRect()).filter((box) => box.width > 0);
+      // The fewest lines they need across the foot: each line filled before the next.
+      const gapPx = parseFloat(getComputedStyle(legend).columnGap) || 0;
+      let neededLines = units.length > 0 ? 1 : 0;
+      let usedPx = 0;
+      for (const { width } of units) {
+        if (usedPx > 0 && usedPx + gapPx + width > footBox.width + 0.5) {
+          neededLines += 1;
+          usedPx = width;
+        } else usedPx += (usedPx > 0 ? gapPx : 0) + width;
+      }
+      const readout = foot.querySelector(".plot-readout");
+      return {
+        legend: legend.textContent,
+        lines: lineCount(units),
+        neededLines,
+        splitGroups: [...legend.querySelectorAll(".legend-group")].filter(
+          (group) => lineCount([...group.children].map((entry) => entry.getBoundingClientRect())) > 1,
+        ).length,
+        readoutRightGapPx: readout ? footBox.right - readout.getBoundingClientRect().right : 0,
+      };
+    }),
+  );
+  for (const look of looks) {
+    expect(look.lines, JSON.stringify(look)).toBeLessThanOrEqual(look.neededLines);
+    expect(look.splitGroups, JSON.stringify(look)).toBe(0);
+    expect(Math.abs(look.readoutRightGapPx), JSON.stringify(look)).toBeLessThan(1);
+  }
+}
+
+/** Brings `target` to the window's middle with the wheel, as a person scrolls: a scroll by script
+ * would be undone by the page holding what was last pressed in place (components/stayPut.ts). The
+ * wheel turns over the page's margin (over a plot it zooms); `target`'s box once the page is
+ * still. */
+export async function wheelToMiddle(page: Page, target: Locator) {
+  const margin = (await page.locator(".page").first().boundingBox())!;
+  const middlePx = page.viewportSize()!.height / 2;
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(margin.x + 20, middlePx);
+  await page.mouse.wheel(0, box.y + box.height / 2 - middlePx);
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await target.boundingBox());
+        const still = now === last;
+        last = now;
+        return still;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
+  return (await target.boundingBox())!;
+}

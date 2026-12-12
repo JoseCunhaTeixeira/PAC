@@ -2424,17 +2424,18 @@ button.run-issue.wrong:hover {
 }
 
 /* Every plot (kit's Plot): the same room above and below it; under its drawing, its foot: its
-   legend on the left (at most half the width), what the pointer reads on the right, on one line
-   in the rest (nothing moves as it changes). */
+   legend on the left, whole (on more lines only where the plot is too narrow for it); what the
+   pointer reads on the right, on the legend's line where room is left for it, else on the line
+   under it (nothing moves as it changes). */
 .plot {
   margin: var(--plot-space) 0;
   min-width: 0;
 }
 
 .plot-foot {
-  display: grid;
-  grid-template-columns: fit-content(50%) minmax(0, 1fr);
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 4px 24px;
   min-height: 20px;
   margin-top: 6px;
@@ -2443,28 +2444,32 @@ button.run-issue.wrong:hover {
   color: var(--text-muted);
 }
 
-/* The line's profiles: their legend the whole foot, what the pointer is on in their hover. */
-.plot-foot.legend-only {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .plot-legend {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 14px;
   min-width: 0;
 }
 
+/* Entries kept on one line together (the Vs profile's panels beside it: Uncertainty and
+   Interfaces). */
+.legend-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0 14px;
+}
+
 /* A legend's entry: its mark, then its name. The mark a line in the entry's colour (dashed, a
    dot, or an area's swatch in its own background), or a glyph (a shot's star). */
-.plot-legend > span {
+:is(.plot-legend, .legend-group) > span {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 
-.plot-legend > span > i {
+:is(.plot-legend, .legend-group) > span > i {
   display: inline-block;
   width: 16px;
   height: 0;
@@ -2472,25 +2477,25 @@ button.run-issue.wrong:hover {
   font-style: normal;
 }
 
-.plot-legend > span > i.dashed {
+:is(.plot-legend, .legend-group) > span > i.dashed {
   border-top-style: dashed;
 }
 
-.plot-legend > span > i.dot {
+:is(.plot-legend, .legend-group) > span > i.dot {
   width: 7px;
   height: 7px;
   border-top: 0;
   border-radius: 50%;
 }
 
-.plot-legend > span > i.area {
+:is(.plot-legend, .legend-group) > span > i.area {
   width: 12px;
   height: 12px;
   border: none;
   border-radius: 3px;
 }
 
-.plot-legend > span > i.glyph {
+:is(.plot-legend, .legend-group) > span > i.glyph {
   width: auto;
   height: auto;
   border: none;
@@ -2521,7 +2526,9 @@ button.run-issue.wrong:hover {
   font-weight: 650;
 }
 
+/* At least this wide beside the legend, else on its own line under it. */
 .plot-readout {
+  flex: 1 1 22em;
   min-width: 0;
   overflow: hidden;
   text-align: right;
