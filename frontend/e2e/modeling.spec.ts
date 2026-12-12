@@ -397,7 +397,10 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   // at the meshing.
   await tab(page, "SPECFEM2D");
   const checkButton = page.getByRole("button", { name: "Check the grid and the meshes" });
+  // The server's answer awaited first: on a busy runner its meshes take longer than an expect waits.
+  const checked = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/checks"));
   await checkButton.click();
+  await checked;
   const checks = page.locator(".checks li");
   await expect(checks.first()).toBeVisible();
   const lineCost = checks.filter({ hasText: "line cost" });
@@ -415,7 +418,9 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   // In rows, the checks refuse the circle and name the free-form mesh; free-form again for the line.
   await page.getByRole("button", { name: "In rows" }).click();
   await expect(checks).toHaveCount(0);
+  const refused = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/checks"));
   await checkButton.click();
+  await refused;
   await expect(page.getByText("The drawing could not be checked")).toBeVisible();
   await expect(page.locator(".problems")).toContainText("the free-form mesh");
   await page.getByRole("button", { name: "Dismiss" }).click();
