@@ -99,11 +99,19 @@ export function judged(cell: Cell | undefined): "pass" | "note" | null {
 
 /** A window's cell on an inversion page's rail (`state`: its inversion's, as Visualization shows
  * it): off where it cannot be inverted, saying why (`why`); else its inversion against its limits,
- * in Visualization's words; else not inverted yet, in the page's lines (`notInverted`). */
-export function invertedCell(xmidM: number, state: Cell | undefined, why: string | null, notInverted: string[]): RailCell {
+ * in Visualization's words, or not inverted yet, in the page's lines (`notInverted`), holding the
+ * modes of its curves to invert (`modes`: their count written where more than one, as the picking
+ * page's cell its picked ones). */
+export function invertedCell(
+  xmidM: number,
+  state: Cell | undefined,
+  why: string | null,
+  notInverted: string[],
+  modes: number[] = [],
+): RailCell {
   const position = xmidText(xmidM);
   const measured = judged(state);
   if (why !== null) return { xmidM, tone: "off", title: [position, why].join("\n") };
-  if (state && measured) return { xmidM, tone: measured, title: state.hover.join("\n") };
-  return { xmidM, tone: "none", title: [position, ...notInverted].join("\n") };
+  if (state && measured) return { xmidM, tone: measured, title: state.hover.join("\n"), modes };
+  return { xmidM, tone: "none", title: [position, ...notInverted].join("\n"), modes };
 }

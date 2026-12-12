@@ -314,6 +314,14 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   const imageLegend = page.locator(".pick-grid figure.plot .plot-legend");
   await expect(imageLegend).toHaveText("rayleigh_0");
   await expect(imageLegend.locator("i.on-image")).toHaveCount(1);
+  // A second curve lassoed on it, the window's next free mode's: its button on the rail counts its
+  // two curves, as the legend says.
+  await expect(page.getByRole("textbox", { name: "Mode number" })).toHaveValue("1");
+  await lasso(page);
+  await pickButton(page).click();
+  await expect(pickedCurves(page).getByText("rayleigh_1")).toBeVisible();
+  await expect(rail.first()).toHaveText("2");
+  await expect(page.locator(".rail-legend")).toContainText("> 1 mode picked");
 
   // A lasso drawn, then the next window asked, its image slow to come: the card stays the first
   // window's, titled so, until the next one's image is in; the lasso drawn on the first goes.
@@ -346,7 +354,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
     await request.get(`${API_URL}/dispersion/${encodeURIComponent(run)}/picked`)
   ).json()) as { xmid_m: number; modes: number[] }[];
   expect(picks.map(({ xmid_m, modes }) => [xmid_m, modes])).toEqual([
-    [2.5, [0]],
+    [2.5, [0, 1]],
     [5.5, [0]],
     [8.5, []],
   ]);
@@ -372,6 +380,14 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await page.getByRole("complementary").getByRole("link", { name: "Seismic inversion" }).click();
   await expect(page).toHaveURL(new RegExp(`/seismic-inversion\\?run=${encodeURIComponent(run)}`));
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
+  // The first window's button counts its two curves to invert, as on the picking page; none once
+  // rayleigh_1 is left out, one curve left.
+  const windows = page.getByRole("listbox", { name: "Windows along the line" }).getByRole("option");
+  await expect(windows.first()).toHaveText("2");
+  await expect(page.locator(".rail-legend")).toContainText("> 1 mode picked");
+  await page.getByRole("group", { name: "Modes" }).getByText("rayleigh_1").click();
+  await expect(windows.first()).toHaveText("");
+  await expect(page.locator(".rail-legend")).not.toContainText("> 1 mode picked");
   await page.getByRole("group", { name: "Layers" }).getByRole("button", { name: "Fixed" }).click();
   // Vp/Vs above the ratio sigpipe checks: a sign by the field's name, its box as it was, the
   // caution on the sign's hover.

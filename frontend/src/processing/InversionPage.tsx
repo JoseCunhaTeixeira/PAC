@@ -152,15 +152,17 @@ export default function InversionPage() {
   const chainsEach = layering === "free" ? (sampling?.chain_count ?? 0) : 1;
   const chainCount = selectedXmidsM.length * chainsEach;
   // A window's cell: not to invert without a curve of the modes chosen; not inverted yet, its
-  // modes picked.
-  const cellOf = (xmidM: number, state: Cell | undefined) =>
-    invertedCell(xmidM, state, xmidIndex(eligible, xmidM) >= 0 ? null : "No curve of the modes chosen", [
-      positionPicks
-        .find((one) => sameXmid(one.xmid_m, xmidM))
-        ?.modes.map((mode) => modeName(WAVE_TYPE, mode))
-        .join(", ") ?? "",
-      "Not inverted",
-    ]);
+  // modes picked; the count of its curves to invert written where more than one.
+  const cellOf = (xmidM: number, state: Cell | undefined) => {
+    const picked = positionPicks.find((one) => sameXmid(one.xmid_m, xmidM))?.modes ?? [];
+    return invertedCell(
+      xmidM,
+      state,
+      xmidIndex(eligible, xmidM) >= 0 ? null : "No curve of the modes chosen",
+      [picked.map((mode) => modeName(WAVE_TYPE, mode)).join(", "), "Not inverted"],
+      picked.filter((mode) => selectedModes.includes(mode)),
+    );
+  };
 
   const config = {
     folder,

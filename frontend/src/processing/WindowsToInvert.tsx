@@ -54,6 +54,7 @@ export function WindowsToInvert({
             { title: "Inverted", items: railItems(INVERTED_TONES, tones, legend) },
             { items: railItems(OTHER_TONES, tones, legend) },
           ].filter((group) => group.items.length > 0)}
+          modes={cells.some((cell) => (cell.modes?.length ?? 0) > 1)}
         />
       }
     >
