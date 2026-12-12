@@ -96,7 +96,7 @@ const METRICS: Record<string, [string, string]> = {
   ],
   beyond_reach_fraction: [
     "Points beyond the window's reach",
-    "The share of the curve's points at wavelengths over three window lengths",
+    "The share of the curve's points at wavelengths over two window lengths",
   ],
   curve_points: ["Points of the curve", "The pick resampled by wavelength: what the inversion fits"],
   wavelength_ratio: ["Longest / shortest wavelength", "How wide a range of wavelengths the curve spans"],

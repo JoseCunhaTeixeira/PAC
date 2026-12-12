@@ -497,10 +497,10 @@ def test_a_box_bound_that_bounds_nothing_is_refused_naming_it(run: str) -> None:
 
 def test_the_picks_replace_their_modes_curve(run: str) -> None:
     picks = client.get(f"/dispersion/{run}/windows/2.5/picks").json()
-    # Where the checks' flags start: two spacings, and three window lengths (6 receivers 1 m
+    # Where the checks' flags start: two spacings, and two window lengths (6 receivers 1 m
     # apart, 5 m long).
     assert picks["curves"] == []
-    assert (picks["min_wavelength_m"], picks["max_wavelength_m"]) == (2.0, 15.0)
+    assert (picks["min_wavelength_m"], picks["max_wavelength_m"]) == (2.0, 10.0)
 
     box = {
         "min_frequency_hz": 10,

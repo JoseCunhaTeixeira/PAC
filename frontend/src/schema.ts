@@ -3487,7 +3487,7 @@ export interface components {
             min_wavelength_in_spacings: number;
             /**
              * Max Wavelength In Window Lengths
-             * @description Longest wavelength kept, in window lengths; null: no limit (the points past 3 are beyond the window's reach).
+             * @description Longest wavelength kept, in window lengths; null: no limit (the points past 2 are beyond the window's reach, flagged).
              * @default 2
              */
             max_wavelength_in_window_lengths: number | null;
@@ -4342,7 +4342,7 @@ export interface components {
             break_slope: number;
             /**
              * Reach Slope
-             * @description Beyond the window's reach (wavelengths over 3 window lengths), a step steeper than this ends the run already: there the pick climbs the smear of a ridge the window no longer resolves.
+             * @description Beyond the window's reach (wavelengths over 2 window lengths), a step steeper than this ends the run already: there the pick climbs the smear of a ridge the window no longer resolves.
              * @default 2
              */
             reach_slope: number;
@@ -6164,7 +6164,7 @@ export interface components {
          * WindowPicks
          * @description A window's picks, beside its image: sigpipe's curves as saved, who picked each (by its
          *     mode: automatically, "auto", or by hand, "hand"), and where the checks' flags start: under
-         *     min_wavelength_m (twice the smallest spacing) the aliasing zone, over max_wavelength_m (three
+         *     min_wavelength_m (twice the smallest spacing) the aliasing zone, over max_wavelength_m (two
          *     window lengths) beyond the window's reach. Both along the ground, and undefined for an unknown
          *     geometry.
          */

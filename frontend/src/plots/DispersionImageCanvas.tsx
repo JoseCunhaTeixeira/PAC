@@ -130,7 +130,7 @@ export function DispersionImageCanvas({
     }
 
     // Where the checks' flags start: v = f * wavelength, clipped to the velocity axis. Below
-    // min_wavelength_m (two spacings) picks may be aliased; above max_wavelength_m (three window
+    // min_wavelength_m (two spacings) picks may be aliased; above max_wavelength_m (two window
     // lengths) they lie beyond the window's reach.
     const wavelengthLabels: { x: number; y: number; text: string }[] = [];
     function drawWavelengthBound(wavelengthM: number | null, labelText: string) {
@@ -329,7 +329,7 @@ export function DispersionImageCanvas({
     // A λ line's point under the pointer: its frequency, and the velocity there on the line.
     const onLine = (wavelengthM: number) => values(frequencyHzAt(x), frequencyHzAt(x) * wavelengthM);
     if (picks.min_wavelength_m !== null && near(picks.min_wavelength_m)) return ["λmin (2 receiver spacings)", ...onLine(picks.min_wavelength_m)];
-    if (picks.max_wavelength_m !== null && near(picks.max_wavelength_m)) return ["λmax (3 window lengths)", ...onLine(picks.max_wavelength_m)];
+    if (picks.max_wavelength_m !== null && near(picks.max_wavelength_m)) return ["λmax (2 window lengths)", ...onLine(picks.max_wavelength_m)];
     let pick: { label: string; frequencyHz: number; velocityMPerS: number; velocityStdMPerS: number | null; distancePx: number } | null = null;
     for (const curve of picks.curves) {
       for (let k = 0; k < curve.frequencies_hz.length; k++) {

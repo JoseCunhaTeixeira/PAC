@@ -13,7 +13,7 @@ from pac.models.request import Request
 class WindowPicks(Model):
     """A window's picks, beside its image: sigpipe's curves as saved, who picked each (by its
     mode: automatically, "auto", or by hand, "hand"), and where the checks' flags start: under
-    min_wavelength_m (twice the smallest spacing) the aliasing zone, over max_wavelength_m (three
+    min_wavelength_m (twice the smallest spacing) the aliasing zone, over max_wavelength_m (two
     window lengths) beyond the window's reach. Both along the ground, and undefined for an unknown
     geometry."""
 
