@@ -588,7 +588,7 @@ export function Section(props: Props) {
   return (
     <SectionPlot
       plot={plot}
-      graticule
+      graticule={snap}
       spanM={drawn.span_m}
       depthM={drawn.depth_m}
       label="The section: draw on it with the tools"
@@ -726,14 +726,13 @@ export function Section(props: Props) {
 }
 
 /** How to draw with `tool` (`drafted` points so far), under the section at its legend's place:
- * nothing for the view's tools. */
+ * nothing for the view's tools and the selection's (a click selects, a drag moves, as anywhere). */
 function hint(tool: Tool, drafted: number): string {
   switch (tool) {
     case "pan":
     case "zoom":
-      return "";
     case "select":
-      return "Click a part to select it, drag it to move it.";
+      return "";
     case "point":
       return "Click by the selected curve to add a point.";
     case "interface":

@@ -69,8 +69,8 @@ interface Props {
    * domain). */
   under?: ReactNode;
   underIn?: "model" | "view";
-  /** The lines at the ticks what is placed snaps to (the Computing page's section's alone: a plot
-   * read draws none over its picture). */
+  /** The lines at the ticks what is placed snaps to (the Computing page's section's alone, while
+   * snapping is on: the switch shows what it does; a plot read draws none over its picture). */
   graticule?: boolean;
   /** Drawn over the frame, under the curves (a shot's domain and mesh). */
   beneath?: ReactNode;

@@ -771,6 +771,8 @@ test("the section keeps its size whatever the tool: the tool's hint on its line,
     await tool(page, name);
     expect(await height(), name).toBeCloseTo(first, 0);
   }
+  // The selection's tool says nothing (the user's): a click selects, a drag moves, as anywhere.
+  await expect(page.locator(".section .plot-legend")).toHaveText("");
   // Read under the pointer, too.
   const middle = await at(page, 0.5, 0.5);
   await page.mouse.move(middle.x, middle.y);
@@ -803,7 +805,10 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
   page,
 }) => {
   await beginDrawing(page, "snapped");
+  // The grid drawn while snapping is on alone: pressing the switch shows what it does.
+  await expect(page.locator(".section line.graticule")).toHaveCount(0);
   await page.getByRole("button", { name: "Snap to grid lines" }).click();
+  await expect(page.locator(".section line.graticule")).not.toHaveCount(0);
   await tool(page, "Receivers");
   // The grid's lines along the line and each receiver's middle, on the page (px).
   const gridXs = () =>
