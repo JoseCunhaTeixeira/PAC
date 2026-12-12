@@ -30,6 +30,9 @@ const TAKEN_PAD_FRACTION = 0.02;
 // A drag moving the pointer this far at most (px) is a click; a zoom's box as narrow or as low,
 // no zoom.
 export const DRAG_PX = 3;
+// SectionPlot's hatch for ground whose content is not known (yet), and the fill that paints it.
+export const EMPTY_GROUND_ID = "modeling-empty";
+export const EMPTY_GROUND = `url(#${EMPTY_GROUND_ID})`;
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */

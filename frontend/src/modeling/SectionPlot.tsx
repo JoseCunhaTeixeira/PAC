@@ -17,6 +17,7 @@ import { COLOUR_BAR, colourBarFrame, textWidthPx, valueCentre } from "../plots/p
 import { canvasPalette, useTheme } from "../theme";
 import { interfaceDepthM, type DrawnWaterTable } from "./model";
 import {
+  EMPTY_GROUND_ID,
   exaggeration,
   MARGIN_BOTTOM_PX,
   MARGIN_LEFT_PX,
@@ -157,7 +158,7 @@ export function SectionPlot(props: Props) {
           {...props.handlers}
         >
           <defs>
-            <pattern id="modeling-empty" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <pattern id={EMPTY_GROUND_ID} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="8" height="8" className="empty-ground" />
               <line x1="0" y1="0" x2="0" y2="8" className="empty-hatch" />
             </pattern>

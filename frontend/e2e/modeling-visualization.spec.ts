@@ -83,7 +83,7 @@ test("a soil drawing's soils: each region filled to its interfaces, the first on
   // Each layer painted from its top, then the shapes, the last first: the sand, the ground's Vs in
   // greys under it, the boulder's Vs in greys over them, the lens's clay on top; the soils in
   // sigpipe's colours, as the line's model gives them.
-  const fills = page.locator(".section .soils polygon[fill]");
+  const fills = page.locator(".section .parts polygon[fill]");
   await expect(fills).toHaveCount(4);
   const grey = expect.stringMatching(/^rgb\((\d+) \1 \1\)$/);
   expect(await fills.evaluateAll((polygons) => polygons.map((polygon) => polygon.getAttribute("fill")))).toEqual([

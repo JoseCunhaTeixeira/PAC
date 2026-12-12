@@ -115,6 +115,7 @@ from pac.models.modeling import (
 from pac.presets import NEW_WAVELETS
 from pac.views import (
     drawn_grid_picture,
+    drawn_soils,
     mesh_lines,
     section_interfaces,
     shot_domains,
@@ -252,8 +253,11 @@ def get_wavelets() -> list[BandWavelet | Ricker | Sinusoid | Ormsby | Klauder]:
 def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
     drawing, line = edited.drawing, edited.line
     cells = painted(drawing, background_cells(drawing, background_ground(drawing, folder)))
+    soil_names, soil_colors = drawn_soils(drawing)
     return Preview(
         **section_interfaces(drawing).model_dump(),
+        soil_names=soil_names,
+        soil_colors=soil_colors,
         shear_velocity_picture=drawn_grid_picture(drawing, cells),
         receiver_positions_m=receiver_positions_m(line.receivers),
         shot_positions_m=shot_positions_m(line),

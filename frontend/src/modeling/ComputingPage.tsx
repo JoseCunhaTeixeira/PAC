@@ -669,11 +669,13 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     ]),
   ];
   const status = saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved";
-  // What the line waits for before it is made: SPECFEM2D, two receivers, a shot.
+  // What the line waits for before it is made: SPECFEM2D, two receivers, a shot, the soils' water
+  // table.
   const missing = [
     ...(machine && machine.specfem2d === null ? ["SPECFEM2D"] : []),
     ...(receiverPositionsM(drawing.line.receivers).length < 2 ? ["two receivers"] : []),
     ...(shotCount === 0 ? ["a shot"] : []),
+    ...(soilDrawn && drawing.drawing.water_table == null ? ["a water table"] : []),
   ];
 
   return (

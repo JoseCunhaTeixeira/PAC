@@ -24,7 +24,7 @@ import {
   splitLayer,
   withQualityFactor,
 } from "../edit";
-import { type InterfaceAt, type InterfaceName, hasSoil, kindsAllowed, type Point, soilName } from "../model";
+import { type InterfaceAt, type InterfaceName, hasSoil, kindsAllowed, type Point, soilColor, soilName } from "../model";
 import type { Selection, Tool } from "../Section";
 import { Group, Value } from "./Group";
 import type {
@@ -68,15 +68,16 @@ interface Props {
 export function GroundPanel({ drawing, preview, selection, refusals, soils, onSelect, onEdit, onTool }: Props) {
   const drawn = drawing.drawing;
   const picture = preview?.shear_velocity_picture;
-  // A part's colour, as the section paints it: an elastic one's Vs, a soil's hatched.
-  const swatch = (material: Material) =>
+  // A part's colour, as the section paints it: an elastic one's Vs, a soil's its soil's (sigpipe's,
+  // null until the server names it).
+  const swatch = ({ name, material }: { name: string; material: Material }) =>
     material.kind === "elastic"
       ? shearVelocityColor(
           material.shear_velocity_m_per_s,
           picture?.min_shear_velocity_m_per_s ?? null,
           picture?.max_shear_velocity_m_per_s ?? null,
         )
-      : null;
+      : soilColor(preview, name);
   const isChosen = (kind: "layer" | "interface" | "shape", index: number) =>
     selection !== null && selection.kind === kind && selection.index === index;
   const chosenPoint = (kind: "interface" | "shape", index: number) =>
@@ -119,7 +120,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                   name={layer.name}
                   material={layer.material}
                   kinds={kindsAllowed(drawn.layers, i)}
-                  color={swatch(layer.material)}
+                  color={swatch(layer)}
                   chosen={isChosen("layer", i)}
                   refusals={within(refusals, ["drawing", "layers", i])}
                   soils={soils}
@@ -153,7 +154,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                 what={shape.kind}
                 name={shape.name}
                 material={shape.material}
-                color={swatch(shape.material)}
+                color={swatch(shape)}
                 chosen={isChosen("shape", i)}
                 refusals={within(refusals, ["drawing", "shapes", i])}
                 soils={soils}
@@ -255,7 +256,7 @@ function PartRow(props: {
   material: Material;
   /** The kinds it may be: a layer's, soils on top, elastic below (kindsAllowed); a shape's any. */
   kinds?: Record<Material["kind"], boolean>;
-  /** Its colour (null: a soil's, hatched). */
+  /** Its colour (null: a soil not named yet, hatched). */
   color: string | null;
   chosen: boolean;
   /** The server's refusals of it, their places within it. */

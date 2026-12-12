@@ -245,9 +245,13 @@ class SectionInterfaces(Model):
 
 
 class DrawnSection(SectionInterfaces):
-    """What a page draws of a drawn section: its interfaces, and its receivers' and shots' positions
-    (m along the line)."""
+    """What a page draws of a drawn section: its interfaces; the soil of each layer and shape that
+    is one, by its name, as sigpipe names it (`soil_names`: soil_name's), and their legend
+    (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the legend's
+    order; views' drawn_soils); and its receivers' and shots' positions (m along the line)."""
 
+    soil_names: dict[str, str]
+    soil_colors: dict[str, str]
     receiver_positions_m: tuple[float, ...]
     shot_positions_m: tuple[float, ...]
 
@@ -267,10 +271,8 @@ class LineModel(DrawnSection):
     ground_frame); its interfaces (a drawing's section_interfaces, a ground not drawn's
     ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and shape its
     material, a soil drawing's soils among them as the Computing page names them, its surface and
-    its water table; None: a ground not drawn, a line made by code); the soil of each layer and
-    shape that is one, by its name, as sigpipe names it (`soil_names`: soil_name's) and their legend
-    (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the legend's
-    order); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
+    its water table; None: a ground not drawn, a line made by code; its soils DrawnSection's); its
+    ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
     property (views' ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
     `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below
     the surface where each stands), in the order of their positions; and the record each shot made
@@ -281,8 +283,6 @@ class LineModel(DrawnSection):
     span_m: tuple[float, float]
     depth_m: float
     drawing: Drawing | None
-    soil_names: dict[str, str]
-    soil_colors: dict[str, str]
     shear_velocity_picture: ShearVelocityPicture
     compressional_velocity_picture: CompressionalVelocityPicture
     density_picture: DensityPicture | None

@@ -732,9 +732,25 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   const vs = layers.getByRole("spinbutton", { name: "Vs", exact: true });
   await expect(vs).toHaveValue("400");
 
-  // A soil chosen: its type, N and non-slipping share asked, the type's grains and pores folded
-  // under them, its values its rock physics'; refused without a water table.
+  // A soil chosen: until the server names its soil, it is ground not known yet, hatched on the
+  // section as its swatch is.
+  const swatch = layers.locator(".swatch");
+  const fills = page.locator(".section .parts > g > polygon");
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = () => resolve()));
+  await page.route("**/modeling/drawings/*/preview", async (route) => {
+    await held;
+    await route.continue();
+  });
   await layers.getByLabel("What it is made of").selectOption("soil");
+  await expect(swatch).toHaveClass(/\bsoil\b/);
+  await expect(fills).toHaveCount(1);
+  await expect(fills).toHaveAttribute("fill", "url(#modeling-empty)");
+  // Answered (the route lets every preview through from now on).
+  answer();
+
+  // Its type, N and non-slipping share asked, the type's grains and pores folded under them, its
+  // values its rock physics'; refused without a water table.
   const type = layers.getByLabel("Soil type");
   await type.selectOption("clay");
   await expect(layers.getByLabel("N", { exact: true })).toHaveValue("9");
@@ -745,6 +761,13 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await expect(layers.getByLabel("Porosity")).toHaveValue("0.38");
   await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
   await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
+  // Coloured as its type, sigpipe's clay, before the water table is drawn: its swatch, its fill on
+  // the section, the section's legend; the line waits for the water table.
+  await expect(swatch).toHaveCSS("background-color", "rgb(139, 90, 43)");
+  await expect(fills).toHaveCount(1);
+  await expect(fills).toHaveAttribute("fill", "#8B5A2B");
+  await expect(page.locator(".section .plot-legend")).toHaveText("Clay");
+  await expect(page.getByText("Needs two receivers, a shot and a water table")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("soil.png") });
 
   // A property edited: the soil its own, the type's others kept, and nothing refused but the
@@ -754,15 +777,21 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await expect(type).toHaveValue("own");
   await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
   await expect(page.locator(".problems > *")).toHaveCount(1);
+  // An own soil: sigpipe's first colour for them.
+  await expect(swatch).toHaveCSS("background-color", "rgb(76, 120, 168)");
+  await expect(fills).toHaveAttribute("fill", "#4C78A8");
   await page.screenshot({ path: test.info().outputPath("own-soil.png") });
   // Back to a type: its properties again.
   await type.selectOption("sand");
   await expect(layers.getByLabel("Porosity")).toHaveValue("0.43");
+  await expect(fills).toHaveAttribute("fill", "#F2D57E");
 
-  // Elastic again: the layer's own values back.
+  // Elastic again: the layer's own values back, its Vs on the section, no soil in its legend.
   await layers.getByLabel("What it is made of").selectOption("elastic");
   await expect(vs).toHaveValue("400");
   await expect(page.locator(".problems")).toHaveCount(0);
+  await expect(fills).toHaveCount(0);
+  await expect(page.locator(".section .plot-legend")).toHaveText("");
 
   // Vp under Vs·√2: sigpipe's refusal under the row, Vp marked, the ratios read as typed on its
   // hover; gone with Vp back.
@@ -1123,6 +1152,9 @@ test("the water table: the soils' only, blue under the surface, its refusals sai
   await page.keyboard.press("Enter");
   await expect(page.locator(".water-table")).toHaveCount(1);
   await expect(page.locator(".problems")).toHaveCount(0);
+  // The soil still coloured as its type over the grid it now has, the water table in the legend.
+  await expect(page.locator(".section .parts > g > polygon")).toHaveCount(1);
+  await expect(page.locator(".section .plot-legend")).toContainText("Water table");
 
   // Blue, solid in the soil, with its ▽ at the left; the grid is the soil's, read from the water
   // table.
@@ -1185,6 +1217,16 @@ test("soils lie on top, elastic below: no soil offered under elastic, the water 
   await expect(page.locator(".water-table.dry")).toHaveCount(1);
   await expect(page.locator(".water-table.dry .ink")).toHaveCSS("stroke-dasharray", "8px, 5px");
   await expect(page.locator(".problems")).toHaveCount(0);
+  // Each part filled as its row's swatch: the soil in its type's colour, the elastic half in its Vs.
+  const fills = page.locator(".section .parts > g > polygon");
+  await expect(fills).toHaveCount(2);
+  for (const [i, row] of [upper, lower].entries()) {
+    const swatch = await row.locator(".swatch").evaluate((element) => getComputedStyle(element).backgroundColor);
+    await expect(fills.nth(i)).toHaveCSS("fill", swatch);
+  }
+  // The legend names the lines drawn: the water table only dashed, all of it under the soil.
+  await expect(page.locator(".section .plot-legend > span:not(.hint)")).toHaveText(["Sand", "Water table under the soils"]);
+  await page.locator(".section-card").screenshot({ path: test.info().outputPath("soil-over-elastic.png") });
 });
 
 /** A 25 Hz Ricker's samples as a person's file holds them: time (s) and amplitude, a sample a line,

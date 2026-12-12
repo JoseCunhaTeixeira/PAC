@@ -3333,10 +3333,8 @@ export interface components {
          *     ground_frame); its interfaces (a drawing's section_interfaces, a ground not drawn's
          *     ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and shape its
          *     material, a soil drawing's soils among them as the Computing page names them, its surface and
-         *     its water table; None: a ground not drawn, a line made by code); the soil of each layer and
-         *     shape that is one, by its name, as sigpipe names it (`soil_names`: soil_name's) and their legend
-         *     (`soil_colors`: sigpipe's soil_colors of those names, each soil's colour, in the legend's
-         *     order); its ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
+         *     its water table; None: a ground not drawn, a line made by code; its soils DrawnSection's); its
+         *     ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
          *     property (views' ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
          *     `density_picture`, None where it holds no densities); its receivers' and shots' depths (m below
          *     the surface where each stands), in the order of their positions; and the record each shot made
@@ -3359,6 +3357,14 @@ export interface components {
             drawn_water_table_m: number[][] | null;
             /** Water Table Pieces */
             water_table_pieces: components["schemas"]["WaterTablePiece"][];
+            /** Soil Names */
+            soil_names: {
+                [key: string]: string;
+            };
+            /** Soil Colors */
+            soil_colors: {
+                [key: string]: string;
+            };
             /** Receiver Positions M */
             receiver_positions_m: number[];
             /** Shot Positions M */
@@ -3371,14 +3377,6 @@ export interface components {
             /** Depth M */
             depth_m: number;
             drawing: components["schemas"]["Drawing"] | null;
-            /** Soil Names */
-            soil_names: {
-                [key: string]: string;
-            };
-            /** Soil Colors */
-            soil_colors: {
-                [key: string]: string;
-            };
             shear_velocity_picture: components["schemas"]["ShearVelocityPicture"];
             compressional_velocity_picture: components["schemas"]["CompressionalVelocityPicture"];
             density_picture: components["schemas"]["DensityPicture"] | null;
@@ -4510,6 +4508,14 @@ export interface components {
             drawn_water_table_m: number[][] | null;
             /** Water Table Pieces */
             water_table_pieces: components["schemas"]["WaterTablePiece"][];
+            /** Soil Names */
+            soil_names: {
+                [key: string]: string;
+            };
+            /** Soil Colors */
+            soil_colors: {
+                [key: string]: string;
+            };
             /** Receiver Positions M */
             receiver_positions_m: number[];
             /** Shot Positions M */

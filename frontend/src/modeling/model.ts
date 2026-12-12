@@ -9,6 +9,7 @@ import type {
   SchemaAnyWavelet as Wavelet,
   SchemaDrawing as Drawing,
   SchemaMaterial as Material,
+  SchemaPreview as Preview,
   SchemaReceivers as Receivers,
   SchemaInterface as Interface,
   SchemaShotDomain as ShotDomain,
@@ -26,6 +27,14 @@ export function described(material: Material, soil: string | null): Readout {
   return material.kind === "elastic"
     ? [`Vs ${material.shear_velocity_m_per_s} m/s`]
     : [capitalized(soil ?? ""), `N ${material.coordination_number}`];
+}
+
+/** The colour of the soil the part `name` (a layer's or a shape's) is, sigpipe's (`section`'s
+ * soil_names and soil_colors, as the server answers them for the drawing); null where it is none,
+ * or not named yet (`section`: null). */
+export function soilColor(section: Pick<Preview, "soil_names" | "soil_colors"> | null, name: string): string | null {
+  const soil = section?.soil_names[name];
+  return soil === undefined ? null : (section?.soil_colors[soil] ?? null);
 }
 
 /** A soil's name: its type's, as sigpipe names it (`soils`, GET /modeling/soils; its type while

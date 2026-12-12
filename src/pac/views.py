@@ -8,7 +8,8 @@ computes, sigpipe computing the rest. The Modeling app's:
   ground's grid as a picture of each of its properties (ground_pictures): a drawn ground's own, or
   one not drawn sampled over the frame it is shown in.
 - The interfaces of a drawing as a page draws them (section_interfaces): those between its layers
-  and its shapes' outlines as drawn and what one sees of them, its surface, its water table.
+  and its shapes' outlines as drawn and what one sees of them, its surface, its water table; its
+  soils as a page names and colours them (drawn_soils).
 - The frame a line's ground is shown in (ground_frame: a drawing's own; a ground not drawn's over
   its line, down past its deepest change); a ground not drawn (a line made by code: a column, a
   changing ground, a grid's or a section's file) on a grid there (shown_grid: sigpipe's
@@ -54,17 +55,18 @@ from sigpipe.algorithms.grounds.drawing.columns import (
     owner_materials,
 )
 from sigpipe.algorithms.grounds.drawing.interfaces import drawn_depths_m, drawn_points_m
-from sigpipe.algorithms.grounds.drawing.picture import owners
+from sigpipe.algorithms.grounds.drawing.picture import cell_owners, owners
 from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
 from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
+from sigpipe.figures.style import soil_colors
 from sigpipe.objects.forward.mesh import Mesh, MeshedRun, MeshLayout, RunPlan, center_values
 from sigpipe.objects.forward.modeling import AbsorbingBoundary, Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
 from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, Boundary
 from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, ModeledGround
-from sigpipe.objects.grounds.petro_model import Soil
+from sigpipe.objects.grounds.petro_model import Soil, soil_name
 from sigpipe.objects.grounds.velocity_model import VelocityGrid, VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.records.stream import Stream
@@ -202,8 +204,13 @@ def run_waves_view(
 def drawn_grid_picture(drawing: Drawing, cells: np.ndarray) -> ShearVelocityPicture:
     """The grid of `drawing` (`cells`: its painted cells, (3, positions, elevations):
     shear and compressional velocities and density) as a picture of its shear velocities
-    (_pictured)."""
-    picture, values, (least, greatest) = _pictured(cells[0], drawing.span_m[0], drawing.cell_m)
+    (_pictured): its elastic parts' and its background's, none in its soils' cells (a page shows a
+    soil by its type)."""
+    soils = [i for i, material in enumerate(owner_materials(drawing)) if isinstance(material, Soil)]
+    shears = cells[0]
+    if soils:
+        shears = np.where(np.isin(cell_owners(drawing), soils), np.nan, shears)
+    picture, values, (least, greatest) = _pictured(shears, drawing.span_m[0], drawing.cell_m)
     return ShearVelocityPicture(
         **picture.model_dump(),
         shear_velocities_m_per_s=values,
@@ -279,6 +286,19 @@ def _pictured(
         depth_m=elevation_count * down_m,
     )
     return picture, by_depth, (least, greatest)
+
+
+def drawn_soils(drawing: Drawing | None) -> tuple[dict[str, str], dict[str, str]]:
+    """The soil of each layer and shape of `drawing` that is one, by its name, as sigpipe names it
+    (soil_name), and their legend: sigpipe's soil_colors of those names, each soil's colour, in
+    the legend's order (none: a ground not drawn)."""
+    parts = () if drawing is None else (*drawing.layers, *drawing.shapes)
+    names = {
+        part.name: soil_name(part.material.soil)
+        for part in parts
+        if isinstance(part.material, Soil)
+    }
+    return names, soil_colors(names.values())
 
 
 def section_interfaces(drawing: Drawing) -> SectionInterfaces:

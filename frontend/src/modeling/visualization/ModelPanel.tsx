@@ -1,13 +1,13 @@
 // Visualization's model: the made line's ground as its records were made over it, from the line's
 // own files: the property picked (Vs, Vp, or its densities where known) painted over the section
-// in cividis, or a soil drawing's soils, each layer filled from its top down and each shape over
-// them (the first on top), as sigpipe reads the drawing: a soil its soil's colour, an elastic part
-// its Vs in soft greys, the grid's soft greys under all. Over either, the pieces one sees of the
-// interfaces and the shapes, the surface and the water table, the receivers ▽ and the shots ★ where
-// they stand, as the Computing page draws them; a drag pans, the wheel zooms. The soils' names and
-// colours are sigpipe's, as the line's model gives them. A ground not drawn (a line made by code)
-// is framed by its line and its deepest change, its boundaries drawn as pieces (a fault's line
-// among them), the place alone under the pointer: no part of a drawing holds it.
+// in cividis, or a soil drawing's parts filled as sigpipe reads the drawing (PartFills): a soil its
+// soil's colour, an elastic part its Vs in soft greys, the grid's soft greys under all. Over
+// either, the pieces one sees of the interfaces and the shapes, the surface and the water table,
+// the receivers ▽ and the shots ★ where they stand, as the Computing page draws them; a drag pans,
+// the wheel zooms. The soils' names and colours are sigpipe's, as the line's model gives them. A
+// ground not drawn (a line made by code) is framed by its line and its deepest change, its
+// boundaries drawn as pieces (a fault's line among them), the place alone under the pointer: no
+// part of a drawing holds it.
 
 import { useMemo } from "react";
 import { softGreys } from "../../plots/colormaps";
@@ -18,10 +18,11 @@ import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { painted, pictureLevel } from "../colors";
 import { offered, pictured, type Shown, valueAt } from "../madeLine";
-import { drawnWaterTable, layerAt, layerTopsM, shapeAt, standingDepthM } from "../model";
+import { drawnWaterTable, layerAt, shapeAt, soilColor, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
-import { placeReadout, plotted, type SectionView, useLooked, useSectionView } from "../sectionView";
-import type { SchemaDrawing as Drawing, SchemaLineModel as LineModel } from "../../schema";
+import { placeReadout, useLooked, useSectionView } from "../sectionView";
+import { PartFills, SoilsLegend } from "../PartFills";
+import type { SchemaLineModel as LineModel } from "../../schema";
 
 export function ModelPanel({
   line,
@@ -90,7 +91,19 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
                 className="picture"
               />
             }
-            {!property && drawing && <SoilFills model={model} drawing={drawing} plot={plot} />}
+            {!property && drawing && (
+              <PartFills
+                drawing={drawing}
+                section={model}
+                view={view}
+                fillOf={({ name, material }) =>
+                  soilColor(model, name) ??
+                  (material.kind === "elastic"
+                    ? `rgb(${softGreys(pictureLevel(material.shear_velocity_m_per_s, shear.min_shear_velocity_m_per_s, shear.max_shear_velocity_m_per_s)).join(" ")})`
+                    : undefined)
+                }
+              />
+            )}
           </>
         }
         pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
@@ -102,7 +115,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         }))}
         shots={model.shot_positions_m.map((xM, i) => ({ xM, depthM: standingDepthM(surfaceM, xM, model.shot_depths_m[i]) }))}
         bar={property?.bar ?? null}
-        legend={shown === "soils" && <SoilsLegend model={model} />}
+        legend={shown === "soils" && <SoilsLegend section={model} />}
         readout={
           cursorM && [
             ...placeReadout(cursorM),
@@ -114,71 +127,5 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         handlers={handlers}
       />
     </div>
-  );
-}
-
-/** The layers and the shapes filled as sigpipe reads the drawing: each layer from its top down
- * (layerTopsM; the deeper painted over), then each shape, the last first (the first on top),
- * under the surface; a soil its soil's colour (sigpipe's legend), an elastic part its Vs in the
- * grid's soft greys, as its cells are. */
-function SoilFills({ model, drawing, plot }: { model: LineModel; drawing: Drawing; plot: SectionView }) {
-  const { shear_velocity_picture: picture } = model;
-  const { view } = plot;
-  const [startM, endM] = drawing.span_m;
-  const bottomM = [
-    [endM, drawing.depth_m],
-    [startM, drawing.depth_m],
-  ];
-  const tops = layerTopsM(model.drawn_interfaces_m, model.drawn_surface_m, drawing.span_m);
-  const fillOf = (part: { name: string; material: Drawing["layers"][number]["material"] }) => {
-    const soil = model.soil_names[part.name];
-    if (soil !== undefined) return model.soil_colors[soil];
-    const { material } = part;
-    return material.kind === "elastic"
-      ? `rgb(${softGreys(pictureLevel(material.shear_velocity_m_per_s, picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s)).join(" ")})`
-      : undefined;
-  };
-  return (
-    <g className="soils">
-      <defs>
-        <clipPath id="modeling-under-surface">
-          <polygon points={plotted([...tops[0], ...bottomM], view)} />
-        </clipPath>
-      </defs>
-      <g clipPath="url(#modeling-under-surface)">
-        {drawing.layers.map((layer, i) => (
-          <polygon key={`layer ${i}`} points={plotted([...tops[i], ...bottomM], view)} fill={fillOf(layer)} />
-        ))}
-        {drawing.shapes
-          .map((shape, i) => <polygon key={`shape ${i}`} points={plotted(model.drawn_shapes_m[i], view)} fill={fillOf(shape)} />)
-          .reverse()}
-      </g>
-    </g>
-  );
-}
-
-/** The soils as their layers and shapes are filled, and the water table's line. */
-function SoilsLegend({ model }: { model: LineModel }) {
-  return (
-    <>
-      {Object.entries(model.soil_colors).map(([soil, color]) => (
-        <span key={soil}>
-          <i className="area" style={{ background: color }} />
-          {capitalized(soil)}
-        </span>
-      ))}
-      {model.drawn_water_table_m && (
-        <span>
-          <i style={{ color: "var(--blue)" }} />
-          Water table
-        </span>
-      )}
-      {model.water_table_pieces.some((piece) => !piece.in_soils) && (
-        <span>
-          <i className="dashed" style={{ color: "var(--blue)" }} />
-          Water table under the soils
-        </span>
-      )}
-    </>
   );
 }

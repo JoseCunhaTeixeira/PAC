@@ -429,6 +429,46 @@ def test_a_water_table_is_drawn_over_soils_only() -> None:
     )
 
 
+def test_soils_without_a_water_table_are_drawn_named_and_coloured_waiting_for_it() -> None:
+    # A drawing still being drawn: previewed, its soils' cells empty (their velocities not known
+    # yet), each soil named and coloured as sigpipe names and colours it; what needs the soils'
+    # velocities refused, saying to draw the water table.
+    drawing = _new("a")
+    drawing["drawing"]["layers"][0]["material"] = SAND
+    reply = client.post("/modeling/drawings/a/preview", json=drawing)
+    assert reply.status_code == 200, reply.text
+    preview = reply.json()
+    waiting = "Soils take their velocities from the water table: draw one (layer 1 is a soil)"
+    assert preview["empty"] == waiting
+    assert preview["soil_names"] == {"layer 1": "sand"}
+    assert list(preview["soil_colors"].items()) == list(soil_colors(["sand"]).items())
+    grid = preview["shear_velocity_picture"]
+    values = np.array(grid["shear_velocities_m_per_s"], dtype=float)  # null: NaN
+    down_m = Drawing.model_validate(drawing["drawing"]).cell_m[1]
+    sand = (np.arange(values.shape[0]) + 0.5) * down_m < 2.0  # the rows over the first interface
+    assert np.isnan(values[sand]).all() and not np.isnan(values[~sand]).any()
+    assert (grid["min_shear_velocity_m_per_s"], grid["max_shear_velocity_m_per_s"]) == (250, 450)
+    checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
+    assert [(check["name"], check["found"], check["holds"]) for check in checks] == [
+        ("grid", waiting, False)
+    ]
+    for route in ("domain", "mesh", "save"):
+        reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
+        assert reply.status_code == 422 and reply.json()["detail"] == waiting, (route, reply.text)
+    # Its water table drawn: nothing empty; the picture's Vs still the elastic parts' alone, the
+    # page showing the soil by its type.
+    drawing["drawing"]["water_table"] = {"points_m": [[0.0, 1.0]], "smooth": True}
+    preview = client.post("/modeling/drawings/a/preview", json=drawing).json()
+    assert preview["empty"] is None and preview["soil_names"] == {"layer 1": "sand"}
+    grid = preview["shear_velocity_picture"]
+    values = np.array(grid["shear_velocities_m_per_s"], dtype=float)
+    assert np.isnan(values[sand]).all() and not np.isnan(values[~sand]).any()
+    assert (grid["min_shear_velocity_m_per_s"], grid["max_shear_velocity_m_per_s"]) == (250, 450)
+    # An elastic drawing names no soil.
+    elastic = client.post("/modeling/drawings/a/preview", json=_new("b")).json()
+    assert elastic["soil_names"] == {} == elastic["soil_colors"]
+
+
 def test_a_soil_under_anything_elastic_is_refused_with_where_it_lies(modeling_folder: Path) -> None:
     drawing = _new("a")
     drawn = drawing["drawing"]

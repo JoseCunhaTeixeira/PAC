@@ -1,13 +1,15 @@
-// The section: the painted grid in the model's frame (nothing painted outside it), the interfaces
-// and the shapes in the pieces one sees of them (sigpipe's), the surface and the water table, the
-// selected interface's or shape's handles, the receivers and shots where they stand (on the surface or
-// under it), and the chosen shot's domain (its outline, its C-PML's inner edge) and mesh as lines;
-// zoomed with the wheel or a box, panned with the hand or a drag on the ground, drawn on with the
-// tools.
+// The section: the painted grid in the model's frame (nothing painted outside it), a soil
+// drawing's parts filled over it (PartFills: a soil its type's colour, an elastic part its Vs; the
+// soils' legend under it), the interfaces and the shapes in the pieces one sees of them
+// (sigpipe's), the surface and the water table, the selected interface's or shape's handles, the
+// receivers and shots where they stand (on the surface or under it), and the chosen shot's domain
+// (its outline, its C-PML's inner edge) and mesh as lines; zoomed with the wheel or a box, panned
+// with the hand or a drag on the ground, drawn on with the tools.
 
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
 import { COLOR_MAPS } from "../plots/colormaps";
+import { shearVelocityColor } from "./colors";
 import {
   addInterfacePoint,
   addInterface,
@@ -38,18 +40,22 @@ import {
   drawnInterface,
   drawnDomain,
   drawnWaterTable,
+  hasSoil,
   layerAt,
   type Point,
   receiverPositionsM,
   shapeAt,
+  soilColor,
   type ShapeKind,
   soilName,
   surfaceDepthM,
 } from "./model";
 import { linePaths } from "./meshes";
 import { SectionPlot } from "./SectionPlot";
+import { PartFills, SoilsLegend } from "./PartFills";
 import {
   DRAG_PX,
+  EMPTY_GROUND,
   placeReadout,
   plotted,
   RECEIVER_ROW_PX,
@@ -203,6 +209,9 @@ export function Section(props: Props) {
   const answered = preview && preview.drawn_interfaces_m.length === drawn.interfaces.length && preview.drawn_shapes_m.length === drawn.shapes.length;
   const drawnInterfacesM = answered ? preview.drawn_interfaces_m : null;
   const drawnShapesM = answered ? preview.drawn_shapes_m : null;
+  // A soil drawing's parts filled, each soil its type's colour, once the server has named them for
+  // this drawing.
+  const soilsShown = answered && hasSoil(drawn);
   // The surface and the water table as drawn (null: none; the surface is then the section's top).
   const surfaceM = drawnInterface(drawn.surface, preview?.drawn_surface_m ?? null);
   const waterTableM = drawnInterface(drawn.water_table, preview?.drawn_water_table_m ?? null);
@@ -613,6 +622,7 @@ export function Section(props: Props) {
           : "crosshair";
   const surfacePoints = surfaceM && plotted(surfaceM, view);
 
+  const toolHint = hint(tool, draftM.length);
   return (
     <SectionPlot
       plot={plot}
@@ -630,7 +640,7 @@ export function Section(props: Props) {
               (surfacePoints ? (
                 <polygon
                   points={`${surfacePoints} ${sx(endM)},${sz(drawn.depth_m)} ${sx(startM)},${sz(drawn.depth_m)}`}
-                  fill="url(#modeling-empty)"
+                  fill={EMPTY_GROUND}
                 />
               ) : (
                 <rect
@@ -638,7 +648,7 @@ export function Section(props: Props) {
                   y={sz(0)}
                   width={(endM - startM) * view.xPxPerM}
                   height={drawn.depth_m * view.zPxPerM}
-                  fill="url(#modeling-empty)"
+                  fill={EMPTY_GROUND}
                 />
               ))}
             {picture && (
@@ -650,6 +660,19 @@ export function Section(props: Props) {
                 height={grid.depth_m * view.zPxPerM}
                 preserveAspectRatio="none"
                 className="picture"
+              />
+            )}
+            {soilsShown && (
+              <PartFills
+                drawing={drawn}
+                section={preview}
+                view={view}
+                fillOf={({ name, material }) =>
+                  soilColor(preview, name) ??
+                  (material.kind === "elastic"
+                    ? shearVelocityColor(material.shear_velocity_m_per_s, grid.min_shear_velocity_m_per_s, grid.max_shear_velocity_m_per_s)
+                    : undefined)
+                }
               />
             )}
           </>
@@ -735,7 +758,12 @@ export function Section(props: Props) {
           ? { low: grid.min_shear_velocity_m_per_s, high: grid.max_shear_velocity_m_per_s, label: AXES.shearVelocity, color: COLOR_MAPS.shear_velocity }
           : null
       }
-      legend={hint(tool, draftM.length)}
+      legend={
+        <>
+          {soilsShown && <SoilsLegend section={preview} />}
+          {toolHint && <span className="hint">{toolHint}</span>}
+        </>
+      }
       readout={
         cursorM && [
           ...placeReadout(cursorM),

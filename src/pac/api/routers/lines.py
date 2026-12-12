@@ -53,11 +53,9 @@ from sigpipe.applications.line.modeling import (
     receiver_positions_m,
     shot_depths_m,
 )
-from sigpipe.figures.style import soil_colors
 from sigpipe.objects.forward.mesh import MeshedRun
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.grounds.drawing import DrawnGround
-from sigpipe.objects.grounds.petro_model import Soil, soil_name
 
 from pac.api.answers import PathName, answered
 from pac.api.checks import check_no_job, made_line, made_line_folder, shot_of, works_on_drawing
@@ -66,6 +64,7 @@ from pac.io.erasing import erase_line
 from pac.io.paths import MODELING_DIR
 from pac.models.modeling import LineModel, RunMesh, WavefieldAxes, WavefieldFrame
 from pac.views import (
+    drawn_soils,
     ground_frame,
     ground_interfaces,
     ground_pictures,
@@ -229,11 +228,7 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
         drawing = None
         interfaces = ground_interfaces(ground, span_m, depth_m)
         grid, cell_m = shown_grid(ground, span_m, depth_m)
-    soil_names = {
-        owner.name: soil_name(owner.material.soil)
-        for owner in (() if drawing is None else (*drawing.layers, *drawing.shapes))
-        if isinstance(owner.material, Soil)
-    }
+    soil_names, soil_colors = drawn_soils(drawing)
     shear_velocity_picture, compressional_velocity_picture, density_picture = ground_pictures(
         grid, cell_m
     )
@@ -245,7 +240,7 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
         shot_positions_m=shots_m,
         drawing=drawing,
         soil_names=soil_names,
-        soil_colors=soil_colors(soil_names.values()),
+        soil_colors=soil_colors,
         shear_velocity_picture=shear_velocity_picture,
         compressional_velocity_picture=compressional_velocity_picture,
         density_picture=density_picture,
