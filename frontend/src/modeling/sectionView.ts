@@ -91,6 +91,29 @@ export function clampedView(
   };
 }
 
+/** Whether `view` shows the `whole` section: at its scales, to within WHOLE_MARGIN_FRACTION. */
+function showsWhole(view: View, whole: View): boolean {
+  return (
+    Math.abs(view.xPxPerM - whole.xPxPerM) <= WHOLE_MARGIN_FRACTION * whole.xPxPerM &&
+    Math.abs(view.zPxPerM - whole.zPxPerM) <= WHOLE_MARGIN_FRACTION * whole.zPxPerM
+  );
+}
+
+/** `view` once the plot's frame changes size (a problem said under the section, a window
+ * resized): the whole section fitted to the new frame (`whole`, `plotPx`) where `view` showed it
+ * whole in the old one (`before`); else `view` as it was, its scale and its top left kept, held to
+ * the section (clampedView). */
+export function reframedView(
+  view: View,
+  before: View,
+  whole: View,
+  spanM: readonly [number, number],
+  depthM: number,
+  plotPx: readonly [number, number],
+): View {
+  return showsWhole(view, before) ? whole : clampedView(view, whole, spanM, depthM, plotPx);
+}
+
 /** The view a zoom's box asks for (`fromPx` to `toPx`, either corner first: px of the plot's svg,
  * in `view`): the box filling the plot (`plotPx`: its width and height), or at true scale
  * (`trueScale`) its middle at the plot's, as much across as down; null for a box too small to see
@@ -145,8 +168,8 @@ export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: numbe
 
 /** A section's plot: its frame (measured), its view of the section `spanM` along the line and
  * `depthM` deep (along the line, `takenM` where given: takenSpanM's), fitted at first, when the
- * frame, the section or the scale changes and when `fitted` (a count of the asks) changes; the
- * wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor: above 1
+ * section or the scale changes and when `fitted` (a count of the asks) changes, and kept zoomed
+ * when the frame's size changes (reframedView); the wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor: above 1
  * turned up) where given; `zoomTo` zooming to a box (boxedView's). `sx` and `sz` place a point of
  * the world on the plot, `worldM` a point of the plot in the world. */
 export function useSectionView(
@@ -164,15 +187,18 @@ export function useSectionView(
   const height = measuredHeight || BASE_HEIGHT_PX;
   const [trueScale, setTrueScale] = useState(false);
   const [view, setShownView] = useState<View>(() => fit(takenM, depthM, width, height, false));
-  const fitting = [spanM[0], spanM[1], depthM, width, height, trueScale, fitted].join(" ");
-  const [fittedAs, setFittedAs] = useState(fitting);
-  if (fittedAs !== fitting) {
-    setFittedAs(fitting);
-    setShownView(fit(takenM, depthM, width, height, trueScale));
-  }
-  // Every view a wheel or a drag asks for, held to the section (clampedView); `reset` the whole.
   const whole = fit(takenM, depthM, width, height, trueScale);
   const plotPx = [width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX] as const;
+  // What the view was made for: the section, the scale and the asks (`fitting`), and the frame's
+  // size; the whole fitted on a new `fitting`, a new size reframing the view (reframedView).
+  const fitting = [spanM[0], spanM[1], depthM, trueScale, fitted].join(" ");
+  const [madeFor, setMadeFor] = useState({ fitting, widthPx: width, heightPx: height });
+  if (madeFor.fitting !== fitting || `${madeFor.widthPx} ${madeFor.heightPx}` !== `${width} ${height}`) {
+    setMadeFor({ fitting, widthPx: width, heightPx: height });
+    const before = fit(takenM, depthM, madeFor.widthPx, madeFor.heightPx, trueScale);
+    setShownView((now) => (madeFor.fitting !== fitting ? whole : reframedView(now, before, whole, takenM, depthM, plotPx)));
+  }
+  // Every view a wheel or a drag asks for, held to the section (clampedView); `reset` the whole.
   const held = (next: View) => clampedView(next, whole, takenM, depthM, plotPx);
   // The latest frame's limits, for the wheel's listener and a drag (setView stays one function).
   const holding = useRef(held);
@@ -189,9 +215,7 @@ export function useSectionView(
     const boxed = boxedView(view, fromPx, toPx, plotPx, trueScale);
     if (boxed) setView(boxed);
   };
-  const isWhole =
-    Math.abs(view.xPxPerM - whole.xPxPerM) <= WHOLE_MARGIN_FRACTION * whole.xPxPerM &&
-    Math.abs(view.zPxPerM - whole.zPxPerM) <= WHOLE_MARGIN_FRACTION * whole.zPxPerM;
+  const isWhole = showsWhole(view, whole);
 
   // The wheel zooms around the cursor (a listener of its own: React's wheel ones are passive).
   const scaled = useRef(onScaleWheel);

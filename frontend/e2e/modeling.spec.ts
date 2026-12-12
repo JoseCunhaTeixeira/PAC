@@ -742,7 +742,17 @@ test("an edit kept by an earlier PAC, of another shape, is never read: the drawi
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 });
 
-test("snapped, a receiver placed stands on a grid line of the section, a finer one zoomed in", async ({ page }) => {
+test("the tools stand whole, without a scroll bar, on a short screen too", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await beginDrawing(page, "tools");
+  const rail = page.getByRole("toolbar", { name: "Tools" });
+  const [contentPx, shownPx] = await rail.evaluate((nav) => [nav.scrollHeight, nav.clientHeight]);
+  expect(contentPx).toBeLessThanOrEqual(shownPx);
+});
+
+test("snapped, a receiver placed stands on a grid line of the section, a finer one zoomed in, the zoom kept as the section grows", async ({
+  page,
+}) => {
   await beginDrawing(page, "snapped");
   await page.getByRole("button", { name: "Snap to grid lines" }).click();
   await tool(page, "Receivers");
@@ -755,26 +765,42 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
       );
   const middles = () =>
     page.locator(".section .receiver").evaluateAll((paths) => paths.map((path) => path.getBoundingClientRect().x + path.getBoundingClientRect().width / 2));
+  // The foot of the grid's lines along the line: lower once the section is drawn taller.
+  const foot = () =>
+    page
+      .locator(".section line.graticule")
+      .evaluateAll((lines) =>
+        Math.max(...lines.filter((line) => line.getAttribute("x1") === line.getAttribute("x2")).map((line) => line.getBoundingClientRect().bottom)),
+      );
   const onALine = async (xPx: number) => Math.min(...(await gridXs()).map((lineX) => Math.abs(lineX - xPx)));
   const x = (n: number) => page.getByRole("spinbutton", { name: `Receiver ${n}: x` });
 
-  // Clicked at 43 % of the line: on the line at 40 m.
+  // Clicked at 43 % of the line: on the line at 40 m. A line of one receiver is refused, said
+  // under the section, which shrinks it.
   const { x: clickX, y: surface } = await at(page, 0.43, 0);
   await page.mouse.click(clickX, surface - 9);
   await expect(page.locator(".section .receiver")).toHaveCount(1);
+  await expect(page.locator(".problems")).toBeVisible();
   expect(await onALine((await middles())[0])).toBeLessThan(1);
   await expect(x(1)).toHaveValue("40");
 
-  // Zoomed in about it: a third of the way to the next line, on that line, not a whole view's.
+  // Zoomed in about it (one wheel's turn, 11 times): a third of the way to the next line, on that
+  // line, not a whole view's.
+  const whole = JSON.stringify(await gridXs());
   await page.mouse.move((await middles())[0], surface);
-  await page.mouse.wheel(0, -600);
-  await page.mouse.wheel(0, -600);
-  await expect.poll(async () => (await gridXs()).length).toBeGreaterThan(2);
+  await page.mouse.wheel(0, -1_200);
+  await expect.poll(async () => JSON.stringify(await gridXs())).not.toBe(whole);
   const [first] = await middles();
-  const lines = (await gridXs()).filter((lineX) => lineX > first + 1).sort((a, b) => a - b);
+  const zoomedLines = await gridXs();
+  const lines = zoomedLines.filter((lineX) => lineX > first + 1).sort((a, b) => a - b);
   const zoomed = await at(page, 0, 0);
+  const shortFoot = await foot();
   await page.mouse.click(lines[0] + (lines[1] - lines[0]) / 3, zoomed.y - 9);
   await expect(page.locator(".section .receiver")).toHaveCount(2);
+  // The line of two taken, the refusal gone: the section drawn taller, its zoom kept.
+  await expect(page.locator(".problems")).toHaveCount(0);
+  await expect.poll(foot).toBeGreaterThan(shortFoot + 1);
+  expect(await gridXs()).toEqual(zoomedLines);
   expect(await onALine((await middles())[1])).toBeLessThan(1);
   const second = Number(await x(2).inputValue());
   expect(second).toBeGreaterThan(40);

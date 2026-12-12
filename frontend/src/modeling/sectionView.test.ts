@@ -7,6 +7,7 @@ import {
   MARGIN_LEFT_PX,
   MARGIN_TOP_PX,
   placeText,
+  reframedView,
   sectionGrid,
   takenSpanM,
   TRUE_SCALE_MARGIN_FRACTION,
@@ -27,6 +28,28 @@ describe("a section's view, as a wheel or a drag leaves it", () => {
     const zoomed = { xPxPerM: 20, zPxPerM: 20 };
     expect(clampedView({ ...zoomed, x0M: -30, z0M: 5 }, WHOLE, SPAN_M, DEPTH_M, PLOT_PX)).toEqual({ ...zoomed, x0M: 0, z0M: 5 });
     expect(clampedView({ ...zoomed, x0M: 80, z0M: 30 }, WHOLE, SPAN_M, DEPTH_M, PLOT_PX)).toEqual({ ...zoomed, x0M: 50, z0M: 20 });
+  });
+});
+
+describe("a section's view, as its frame's size changes", () => {
+  // The frame grown 60 px down (a problem said under the section gone): its plot 1 000 px by
+  // 460 px, the whole section in it 10 px a metre across and 11.5 down.
+  const GROWN_PX = [1_000, 460] as const;
+  const GROWN_WHOLE = { x0M: 0, z0M: 0, xPxPerM: 10, zPxPerM: 11.5 };
+
+  it("keeps a zoomed view as it was: its scale and its top left", () => {
+    const zoomed = { x0M: 30, z0M: 5, xPxPerM: 20, zPxPerM: 20 };
+    expect(reframedView(zoomed, WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual(zoomed);
+  });
+
+  it("holds a zoomed view to the section's edges in the new frame", () => {
+    // At the section's foot, where the taller frame would show below it.
+    const zoomed = { x0M: 30, z0M: 20, xPxPerM: 20, zPxPerM: 20 };
+    expect(reframedView(zoomed, WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual({ ...zoomed, z0M: 17 });
+  });
+
+  it("fits the whole section to the new frame where the view showed it whole", () => {
+    expect(reframedView(WHOLE, WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual(GROWN_WHOLE);
   });
 });
 

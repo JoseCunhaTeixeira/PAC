@@ -36,7 +36,8 @@
 
 /* The editor: the tools down the left, the section, the panel on the right; the screen's height
    but the page's head above it (its hero and its drawing's choice, 250 px) and the run bar under it
-   (130 px with its margins), which would cover the section's foot. */
+   (130 px with its margins), which would cover the section's foot; 520 px at least, the tool rail
+   whole in it (its 14 tools and 5 rules, 501 px). */
 
 .modeling-editor {
   display: grid;
@@ -45,8 +46,8 @@
   height: max(520px, calc(100vh - 380px));
 }
 
-/* The tools in a column, scrolled down where the screen is short, never sideways: a thin bar
-   leaves the buttons their width. */
+/* The tools in a column, whole in the editor (scrolled down only if it were ever shorter), never
+   sideways: a thin bar leaves the buttons their width. */
 .modeling .tool-rail {
   display: flex;
   flex-direction: column;
@@ -66,7 +67,7 @@
   display: grid;
   place-items: center;
   width: 38px;
-  height: 32px;
+  height: 30px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
