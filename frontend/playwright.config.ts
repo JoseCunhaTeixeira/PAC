@@ -20,6 +20,8 @@ const FOLDERS = ["records", "modeling", "processing", "silex_models", "settings"
 export default defineConfig({
   testDir: "e2e",
   outputDir: ".e2e/results",
+  // On GitHub, each failure an annotation of the run too (read without its log).
+  reporter: process.env.CI ? [["github"], ["dot"]] : "list",
   timeout: 180_000,
   use: { baseURL: PAGE_URL, viewport: { width: 1_440, height: 900 } },
   // Modeling's Visualization makes a line in the backend's modeling folder, whose drawing
