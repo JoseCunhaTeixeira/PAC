@@ -235,7 +235,7 @@ export function DispersionImageCanvas({
 
     // The colour bar above the image, on its right: the amplitude (normalized per frequency) in the
     // colours the heatmap gives it (its square's).
-    drawColourBar(ctx, PLOTS[0], (t) => COLOR_MAPS.dispersion_energy(t ** 2), "Amplitude (normalized per frequency)", { side: "above" }, palette);
+    drawColourBar(ctx, PLOTS[0], (t) => COLOR_MAPS.dispersion_energy(t ** 2), "Amplitude (normalized per frequency)", ["0", "1"], palette);
 
     // legend
     ctx.font = FONT;

@@ -13,12 +13,13 @@ import { AXES } from "../plots/plotDraw";
 import type { Point } from "./model";
 
 // The plot's margins, as PAC's sections: the elevations on the left, the positions under, the
-// receivers and shots on top, the colour bar on the right.
-export const MARGIN_LEFT_PX = 62, MARGIN_TOP_PX = 40, MARGIN_RIGHT_PX = 104, MARGIN_BOTTOM_PX = 46;
-// The colour bar's width and its distance from the plot.
-export const BAR_WIDTH_PX = 14, BAR_GAP_PX = 14;
+// receivers and shots on top, the colour bar over them at the right.
+export const MARGIN_LEFT_PX = 62, MARGIN_TOP_PX = 44, MARGIN_RIGHT_PX = 16, MARGIN_BOTTOM_PX = 46;
 // A receiver's ▽ is drawn this far above its tip, where it stands.
 export const RECEIVER_ROW_PX = 9;
+// The receivers' and shots' marks reach this far above where they stand (a chosen receiver's ▽):
+// the colour bar stands over them.
+export const MARKS_ABOVE_PX = 15;
 // The section's size until its frame is measured.
 const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
 // The ticks' spacing at least, across and down.

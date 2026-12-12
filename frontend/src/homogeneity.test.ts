@@ -63,10 +63,13 @@ describe("the plots' furniture", () => {
   const PLOT_DRAW = "/src/plots/plotDraw.ts";
   const SECTIONS = ["PseudoSectionCanvas", "PseudoSectionComparisonCanvas", "VelocitySectionCanvas", "PetroSectionCanvas"];
 
-  it("draws every colour bar one way, plotDraw's", () => {
+  it("draws every colour bar one way, plotDraw's: horizontal, above its plot at its right, in both apps", () => {
     expect(holding(SOURCES, /\blegend(Canvas|Context|RowCount|ImageData)\b|\bLEGEND_[WH]\b/)).toEqual([]);
     for (const canvas of ["PseudoSectionCanvas", "PseudoSectionComparisonCanvas", "VelocitySectionCanvas", "DispersionImageCanvas", "SpectrumCanvas"])
       expect(SOURCES[`/src/plots/${canvas}.tsx`]).toMatch(/\bdrawColourBar\(/);
+    // No bar up a plot's side: Modeling's sections (svg) place theirs by plotDraw's frame too.
+    expect(holding(SOURCES, /\bside: "(right|above)"|\bColourBarPlace\b|\bBAR_(WIDTH|GAP)_PX\b/)).toEqual([]);
+    expect(SOURCES["/src/modeling/SectionPlot.tsx"]).toMatch(/\bcolourBarFrame\(/);
   });
 
   it("lays every section out in one set of margins and its panels one way, and writes their axes' titles one way", () => {

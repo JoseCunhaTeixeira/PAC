@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA } from "../playwright.config";
-import { expectCursors, expectPlotHeads, expectTools, TOOLS } from "./plotTools";
+import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectTools, TOOLS } from "./plotTools";
 
 // Modeling's Visualization. Lines made with their waves, and a shot's run made again for its
 // waves, by PAC's own jobs, SPECFEM2D's runs stood in for (e2e/backend.py): the line's model,
@@ -34,16 +34,16 @@ async function makeLine(request: APIRequestContext, name: string, drawn: (drawin
   expect(job.state, job.error ?? "").toBe("succeeded");
 }
 
-/** Where a fraction (fx across, fz down) of the fitted section lies on the page: the plot's
- * margins as SectionPlot's (62 px left, 40 top, 104 right, 46 bottom). */
+/** Where a fraction (fx across, fz down) of the fitted section lies on the page: on its plot's
+ * frame. */
 async function at(section: Locator, fx: number, fz: number) {
-  const box = (await section.boundingBox())!;
-  return { x: box.x + 62 + fx * (box.width - 166), y: box.y + 40 + fz * (box.height - 86) };
+  const frame = (await section.locator(".plot-frame").boundingBox())!;
+  return { x: frame.x + fx * frame.width, y: frame.y + fz * frame.height };
 }
 
 const view = (page: Page, name: string) =>
   page.getByRole("tablist", { name: "Views" }).getByRole("tab", { name, exact: true });
-// The colour bar's label, turned beside it.
+// The colour bar's title, left of its values.
 const barLabel = (page: Page) => page.locator(".section .colour-bar text.axis");
 
 test("no line made yet: said, with the way to the Computing page", async ({ page }) => {
@@ -323,6 +323,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-density.png") });
   await expectPlotHeads(page.locator(".made-line-card"));
+  // Its colour bar as every plot's: small, above the section at its right, clear of the receivers.
+  await expectColourBarsAbove(page.locator(".made-line-card"));
   // Reloaded, the same view.
   await page.reload();
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
@@ -347,6 +349,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(card.locator(".colour-bar text.axis")).toHaveText("Vs (m/s)");
   await expect(card.locator(".plot-head").getByRole("group", { name: "What a drag does" })).toBeVisible();
   await expectPlotHeads(card);
+  await expectColourBarsAbove(card);
   const [startM, endM] = drawn.span_m;
   const cavityInMesh = await at(mesh, (49 - startM) / (endM - startM), 5 / drawn.depth_m);
   await page.mouse.move(cavityInMesh.x, cavityInMesh.y);
@@ -491,6 +494,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   expect(await placeAtMiddle()).not.toBe(zoomed);
   await page.locator(".waves-view").getByRole("button", { name: "Reset zoom" }).click();
   await expectPlotHeads(page.locator(".made-line-card"));
+  await expectColourBarsAbove(page.locator(".waves-view"));
 
   // A line made before PAC kept its waves: none played, each shot marked; the shot's run made
   // again gives them (a run a shot here: its own alone), played as those kept at the making.

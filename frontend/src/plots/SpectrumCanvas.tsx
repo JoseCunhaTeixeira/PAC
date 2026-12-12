@@ -221,7 +221,7 @@ export function SpectrumCanvas({
 
     // The colour bar above the plot, on its right: 0 to each trace's largest.
     const plot = { left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H };
-    drawColourBar(ctx, plot, colour, "Amplitude (normalized per trace)", { side: "above" }, palette);
+    drawColourBar(ctx, plot, colour, "Amplitude (normalized per trace)", ["0", "1"], palette);
 
     // Axes.
     ctx.strokeStyle = palette.axis;

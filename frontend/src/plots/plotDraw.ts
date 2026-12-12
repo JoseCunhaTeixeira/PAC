@@ -23,9 +23,9 @@ export interface AxisColours {
 }
 
 /** A section's margins (positions along the line across; an elevation, a frequency or a
- * wavelength up or down): its ticks and titles left and under, its colour bar (or its legends)
- * and their title right. */
-export const SECTION_MARGINS = { left: 60, right: 130, top: 16, bottom: 40 } as const;
+ * wavelength up or down): its ticks and titles left and under, its colour bar above it at its
+ * right, as every plot's. */
+export const SECTION_MARGINS = { left: 60, right: 16, top: 30, bottom: 40 } as const;
 
 /** A section's `count` panels, `heightPx` tall, `gapPx` apart and `plotW` wide, their axes shared
  * (a zoom in one zooms them all): each with its ticks left, and the positions' under it, or
@@ -125,69 +125,73 @@ function upTitle(ctx: CanvasRenderingContext2D, text: string, x: number, plot: P
   ctx.restore();
 }
 
-/** Where a colour bar goes: right of a section's panel and as tall, its values (`written`, evenly
- * from `range`'s first at its foot to its last at its head) right of it, its title up the
- * canvas's right edge (`canvasW`); or above a plot, on its right, in its top margin, 0 and 1 (a
- * normalized amplitude) at its ends and its title left of them. */
-export type ColourBarPlace = { side: "right"; range: Range; written: (value: number) => string; canvasW: number } | { side: "above" };
+// A colour bar's length and thickness, its height over its plot, and the gaps from it to its
+// values and from them to its title: every plot's, Processing's canvases and Modeling's svgs.
+export const COLOUR_BAR = { lengthPx: 120, thicknessPx: 8, abovePx: 13, valueGapPx: 5, titleGapPx: 8 } as const;
 
-// A section's colour bar: its values' count less one, its width and its gap from the panel; an
-// image's: its length and thickness.
-const RIGHT_BAR = { steps: 4, width: 14, gap: 20 } as const;
-const ABOVE_BAR = { length: 120, thickness: 8 } as const;
+/** Where a colour bar goes, as every plot's: above `plot`, at its right, its high end's value
+ * (`highWidthPx` wide, written right of it) ending at the plot's right edge. */
+export function colourBarFrame(plot: { left: number; top: number; width: number }, highWidthPx: number) {
+  return {
+    x: plot.left + plot.width - highWidthPx - COLOUR_BAR.valueGapPx - COLOUR_BAR.lengthPx,
+    y: plot.top - COLOUR_BAR.abovePx - COLOUR_BAR.thicknessPx,
+    width: COLOUR_BAR.lengthPx,
+    height: COLOUR_BAR.thicknessPx,
+  };
+}
 
-/** A colour bar beside `plot`: `colour` from 0 to 1 painted as one image (tiles a row each leave
- * seams on a canvas scaled by a fraction), edged, its values and its `title` beside it. */
+/** A colour bar above `plot`, at its right (colourBarFrame): `colour` from 0 at its left end to 1
+ * at its right painted as one image (tiles a pixel each leave seams on a canvas scaled by a
+ * fraction), edged, the values at its ends (`ends`, written) beside them, its `title` left of
+ * them. */
 export function drawColourBar(
   ctx: CanvasRenderingContext2D,
   plot: PlotRect,
   colour: (t: number) => readonly [number, number, number],
   title: string,
-  place: ColourBarPlace,
+  ends: readonly [string, string],
   colours: AxisColours,
 ) {
-  const up = place.side === "right";
-  const bar = up
-    ? { x: plot.left + plot.width + RIGHT_BAR.gap, y: plot.top, width: RIGHT_BAR.width, height: plot.height }
-    : { x: plot.left + plot.width - ABOVE_BAR.length - 12, y: (plot.top - ABOVE_BAR.thickness) / 2 - 2, width: ABOVE_BAR.length, height: ABOVE_BAR.thickness };
+  const [low, high] = ends;
+  ctx.font = CANVAS_FONT;
+  const bar = colourBarFrame(plot, ctx.measureText(high).width);
   const steps = 256;
   const strip = document.createElement("canvas");
-  strip.width = up ? 1 : steps;
-  strip.height = up ? steps : 1;
+  strip.width = steps;
+  strip.height = 1;
   const stripContext = strip.getContext("2d");
   if (stripContext) {
-    const image = stripContext.createImageData(strip.width, strip.height);
+    const image = stripContext.createImageData(steps, 1);
     for (let i = 0; i < steps; i++) {
-      // 1 at a vertical bar's head, 0 at a horizontal one's left end.
-      const [r, g, b] = colour(up ? 1 - i / (steps - 1) : i / (steps - 1));
+      const [r, g, b] = colour(i / (steps - 1));
       image.data.set([r, g, b, 255], i * 4);
     }
     stripContext.putImageData(image, 0, 0);
-    ctx.drawImage(strip, 0, 0, strip.width, strip.height, bar.x, bar.y, bar.width, bar.height);
+    ctx.drawImage(strip, 0, 0, steps, 1, bar.x, bar.y, bar.width, bar.height);
   }
   ctx.strokeStyle = colours.axis;
   ctx.lineWidth = 1;
   ctx.strokeRect(bar.x, bar.y, bar.width, bar.height);
-  ctx.font = CANVAS_FONT;
+  const middle = bar.y + bar.height / 2;
   ctx.textBaseline = "middle";
   ctx.fillStyle = colours.tick;
-  if (place.side === "right") {
-    const [low, high] = place.range;
-    ctx.textAlign = "left";
-    for (let i = 0; i <= RIGHT_BAR.steps; i++) {
-      const fraction = i / RIGHT_BAR.steps;
-      ctx.fillText(place.written(low + fraction * (high - low)), bar.x + bar.width + 6, bar.y + bar.height - fraction * bar.height);
-    }
-    ctx.fillStyle = colours.title;
-    upTitle(ctx, title, place.canvasW - 6, plot);
-    return;
-  }
-  const middle = bar.y + bar.height / 2;
   ctx.textAlign = "right";
-  ctx.fillText("0", bar.x - 5, middle);
+  ctx.fillText(low, bar.x - COLOUR_BAR.valueGapPx, middle);
   ctx.textAlign = "left";
-  ctx.fillText("1", bar.x + bar.width + 5, middle);
+  ctx.fillText(high, bar.x + bar.width + COLOUR_BAR.valueGapPx, middle);
   ctx.fillStyle = colours.title;
   ctx.textAlign = "right";
-  ctx.fillText(title, bar.x - 18, middle);
+  ctx.fillText(title, bar.x - COLOUR_BAR.valueGapPx - ctx.measureText(low).width - COLOUR_BAR.titleGapPx, middle);
+}
+
+// A context measuring text in the plots' font, made at the first measure.
+let measuring: CanvasRenderingContext2D | null = null;
+
+/** `text`'s width (px) in the plots' font (CANVAS_FONT), as a canvas writes it: an svg laid out
+ * before it is drawn. */
+export function textWidthPx(text: string): number {
+  measuring ??= document.createElement("canvas").getContext("2d");
+  if (!measuring) return 0;
+  measuring.font = CANVAS_FONT;
+  return measuring.measureText(text).width;
 }

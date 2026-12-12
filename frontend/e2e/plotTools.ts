@@ -156,3 +156,40 @@ export async function wheelToMiddle(page: Page, target: Locator) {
     .toBe(true);
   return (await target.boundingBox())!;
 }
+
+/** Every colour bar of Modeling's sections (svg) in `scope` as every plot's (plotDraw's frame):
+ * horizontal and small, above its plot's frame at its right, its values and title above the
+ * frame within its width, clear of every receiver and shot. */
+export async function expectColourBarsAbove(scope: Locator) {
+  const plots = scope.locator("svg:has(.colour-bar)");
+  await expect(plots.first()).toBeVisible();
+  const looks = await plots.evaluateAll((all) =>
+    all.map((svg) => {
+      const bar = svg.querySelector(".colour-bar .key")!.getBoundingClientRect();
+      const frame = svg.querySelector(".plot-frame")!.getBoundingClientRect();
+      const parts = [bar, ...[...svg.querySelectorAll(".colour-bar text")].map((text) => text.getBoundingClientRect())];
+      const marks = [...svg.querySelectorAll(".receiver, .shot")].map((mark) => mark.getBoundingClientRect());
+      const meet = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return {
+        title: svg.querySelector(".colour-bar text.axis")?.textContent,
+        lengthToThickness: bar.width / bar.height,
+        aboveFramePx: frame.top - bar.bottom,
+        rightOfBarPx: frame.right - bar.right,
+        // Each part past the frame's top or its sides (a pixel): how far.
+        strayParts: parts
+          .filter((part) => part.bottom > frame.top + 1 || part.left < frame.left - 1 || part.right > frame.right + 1)
+          .map((part) => ({ leftPx: part.left - frame.left, rightPx: part.right - frame.right, bottomPx: part.bottom - frame.top })),
+        partsOverMarks: parts.some((part) => marks.some((mark) => meet(part, mark))),
+      };
+    }),
+  );
+  for (const look of looks) {
+    const said = JSON.stringify(look);
+    expect(look.lengthToThickness, said).toBeGreaterThan(5);
+    expect(look.aboveFramePx, said).toBeGreaterThan(0);
+    expect(look.rightOfBarPx, said).toBeGreaterThan(0);
+    expect(look.rightOfBarPx, said).toBeLessThan(60);
+    expect(look.strayParts, said).toEqual([]);
+    expect(look.partsOverMarks, said).toBe(false);
+  }
+}

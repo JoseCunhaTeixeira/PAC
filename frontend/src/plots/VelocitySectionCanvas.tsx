@@ -287,7 +287,7 @@ export function VelocitySectionCanvas({
 
     const [panel] = sectionPanels(PLOT_W, 1, PLOT_H);
     drawSectionAxes(ctx, panel, [viewMinElevationM, viewMaxElevationM], 6, yOf, { positionsM, view: [viewMinPositionM, viewMaxPositionM], xOf }, palette);
-    drawColourBar(ctx, panel, colormap, colorLabel, { side: "right", range: [minValue, minValue + valueSpan], written: formatValue, canvasW: TOTAL_W }, palette);
+    drawColourBar(ctx, panel, colormap, colorLabel, [formatValue(minValue), formatValue(minValue + valueSpan)], palette);
     drawAxisTitles(ctx, panel, TOTAL_H, { x: AXES.position, y: AXES.elevation }, palette.title);
   }, [positionsM, elevationsM, values, colorLabel, colormap, PLOT_H, TOTAL_H, TOTAL_W, PLOT_W, palette, scale, formatValue, fixedMin, fixedMax, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker, informed]);
 

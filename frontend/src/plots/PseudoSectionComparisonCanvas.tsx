@@ -28,11 +28,12 @@ function along(comparison: ComparisonGrids, mode: "frequency" | "wavelength") {
       };
 }
 
-const PANEL_GAP = 30;
+const PANEL_GAP = 50;
 const PLOT_H = 130;
 const BASE_W = 830; // the drawing's width until its card is measured
 // The three panels share their axes: a zoom in one zooms them all. Each has
-// its own ticks, in the gap under it and the margin left of it.
+// its own ticks, in the gap under it and the margin left of it, and its colour
+// bar above it, in the gap over it.
 const panels = (plotW: number): PlotRect[] => sectionPanels(plotW, 3, PLOT_H, PANEL_GAP);
 const TOTAL_H = sectionHeight(panels(0));
 
@@ -263,7 +264,7 @@ export function PseudoSectionComparisonCanvas({
         panel,
         colormap,
         barTitle,
-        { side: "right", range: [minValue, minValue + valueSpan], written: (value) => (writtenPerValue * value).toFixed(decimals), canvasW: TOTAL_W },
+        [(writtenPerValue * minValue).toFixed(decimals), (writtenPerValue * (minValue + valueSpan)).toFixed(decimals)],
         palette,
       );
       drawAxisTitles(ctx, panel, TOTAL_H, { y: invertY ? AXES.wavelength : AXES.frequency }, palette.title);

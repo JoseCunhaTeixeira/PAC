@@ -248,7 +248,7 @@ export function PseudoSectionCanvas({
       panel,
       COLOR_MAPS.phase_velocity,
       PHASE_VELOCITY_AXIS,
-      { side: "right", range: [minVelocityMPerS, minVelocityMPerS + velocitySpanMPerS], written: (velocityMPerS) => velocityMPerS.toFixed(0), canvasW: TOTAL_W },
+      [minVelocityMPerS.toFixed(0), (minVelocityMPerS + velocitySpanMPerS).toFixed(0)],
       palette,
     );
     drawAxisTitles(ctx, panel, TOTAL_H, { x: AXES.position, y: yLabel }, palette.title);

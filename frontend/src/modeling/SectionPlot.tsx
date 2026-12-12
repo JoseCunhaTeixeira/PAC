@@ -13,17 +13,16 @@ import { num } from "../kit/numbers";
 import { useBoxReset, useBoxScale } from "../kit/plotBox";
 import type { Readout } from "../kit/tips";
 import { vizPalette } from "../plots/palette";
+import { COLOUR_BAR, colourBarFrame, textWidthPx } from "../plots/plotDraw";
 import { canvasPalette, useTheme } from "../theme";
 import { curveDepthM, type DrawnWaterTable } from "./model";
 import {
-  axis,
-  BAR_GAP_PX,
-  BAR_WIDTH_PX,
   exaggeration,
   MARGIN_BOTTOM_PX,
   MARGIN_LEFT_PX,
   MARGIN_RIGHT_PX,
   MARGIN_TOP_PX,
+  MARKS_ABOVE_PX,
   plotted,
   RECEIVER_ROW_PX,
   type SectionView,
@@ -49,8 +48,8 @@ export interface Standing {
   leftOut?: boolean;
 }
 
-/** The colour bar: `color` from `low` (its bottom) to `high` (its top), four ticks about, its
- * `label` turned beside it. */
+/** The colour bar: `color` from `low` (its left end) to `high` (its right), its `label` left of
+ * them. */
 export interface Bar {
   low: number;
   high: number;
@@ -286,15 +285,7 @@ export function SectionPlot(props: Props) {
           >
             Elevation (m)
           </text>
-          {bar && (
-            <ColourBar
-              bar={bar}
-              x={width - MARGIN_RIGHT_PX + BAR_GAP_PX}
-              top={MARGIN_TOP_PX}
-              bottom={height - MARGIN_BOTTOM_PX}
-              right={width}
-            />
-          )}
+          {bar && <ColourBar bar={bar} plot={{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX - MARKS_ABOVE_PX, width: plotWidthPx }} />}
           {props.zoomBox && (
             <rect
               x={Math.min(props.zoomBox.fromPx[0], props.zoomBox.toPx[0])}
@@ -310,33 +301,38 @@ export function SectionPlot(props: Props) {
   );
 }
 
-/** The colour bar, as PAC's: `bar.color` from its low (bottom) to its high (top), four ticks,
- * its label turned beside it. */
-function ColourBar({ bar, x, top, bottom, right }: { bar: Bar; x: number; top: number; bottom: number; right: number }) {
-  const { low, high } = bar;
+/** The colour bar, as every plot's (plotDraw's colourBarFrame): over `plot` at its right,
+ * `bar.color` from `bar.low` at its left end to `bar.high` at its right, the two written beside
+ * them, its label left of them. */
+function ColourBar({ bar, plot }: { bar: Bar; plot: { left: number; top: number; width: number } }) {
   // Its own gradient's id, as an SVG reference takes one: letters and digits.
   const gradient = `modeling-key-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
-  const at = (value: number) => bottom - ((value - low) / (high - low || 1)) * (bottom - top);
-  const key = high > low ? axis(low, high, 4) : { values: [low], label: num };
+  const [low, high] = [num(bar.low), num(bar.high)];
+  const frame = colourBarFrame(plot, textWidthPx(high));
+  const middle = frame.y + frame.height / 2;
   return (
     <g className="colour-bar">
       <defs>
-        <linearGradient id={gradient} x1="0" y1="1" x2="0" y2="0">
+        <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="0">
           {Array.from({ length: 11 }, (_, i) => (
             <stop key={i} offset={i / 10} stopColor={`rgb(${bar.color(i / 10).join(" ")})`} />
           ))}
         </linearGradient>
       </defs>
-      <rect x={x} y={top} width={BAR_WIDTH_PX} height={Math.max(bottom - top, 0)} fill={`url(#${gradient})`} className="key" />
-      {key.values.map((value) => (
-        <g key={value}>
-          <line x1={x + BAR_WIDTH_PX} x2={x + BAR_WIDTH_PX + 4} y1={at(value)} y2={at(value)} className="tick-mark" />
-          <text x={x + BAR_WIDTH_PX + 7} y={at(value) + 4} className="tick">
-            {key.label(value)}
-          </text>
-        </g>
-      ))}
-      <text transform={`translate(${right - 12} ${(top + bottom) / 2}) rotate(-90)`} className="axis" textAnchor="middle">
+      <rect {...frame} fill={`url(#${gradient})`} className="key" />
+      <text x={frame.x - COLOUR_BAR.valueGapPx} y={middle} dominantBaseline="central" textAnchor="end" className="tick">
+        {low}
+      </text>
+      <text x={frame.x + frame.width + COLOUR_BAR.valueGapPx} y={middle} dominantBaseline="central" className="tick">
+        {high}
+      </text>
+      <text
+        x={frame.x - COLOUR_BAR.valueGapPx - textWidthPx(low) - COLOUR_BAR.titleGapPx}
+        y={middle}
+        dominantBaseline="central"
+        textAnchor="end"
+        className="axis"
+      >
         {bar.label}
       </text>
     </g>

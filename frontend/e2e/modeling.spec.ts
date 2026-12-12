@@ -3,11 +3,11 @@ import { expect, type Locator, type Page, type Route, test } from "@playwright/t
 import { CURSORS, expectBare, expectCursors, expectPlotHeads } from "./plotTools";
 import { API_URL } from "../playwright.config";
 
-// Where a fraction (fx across, fz down) of the fitted section lies on the page: the plot's
-// margins as Section's (62 px left, 40 top, 104 right, 46 bottom).
+// Where a fraction (fx across, fz down) of the fitted section lies on the page: on its plot's
+// frame.
 async function at(page: Page, fx: number, fz: number) {
-  const box = (await page.getByRole("application").boundingBox())!;
-  return { x: box.x + 62 + fx * (box.width - 166), y: box.y + 40 + fz * (box.height - 86) };
+  const frame = (await page.getByRole("application").locator(".plot-frame").boundingBox())!;
+  return { x: frame.x + fx * frame.width, y: frame.y + fz * frame.height };
 }
 
 async function click(page: Page, fx: number, fz: number) {
@@ -297,13 +297,15 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(layers.locator("li.part.chosen").getByRole("textbox")).toHaveValue("half-space");
   await page.keyboard.press("f");
 
-  // A circle over the interface, dragged from its centre to its edge, made slower than the ground
-  // around it: it hides the interface there, drawn in two pieces either side of it.
+  // A circle over the interface, dragged from its centre to its edge 7.5 m away (of the section's
+  // 100 m), made slower than the ground around it: it hides the interface there, drawn in two
+  // pieces either side of it.
   await tool(page, "Circle");
   const centre = await at(page, 0.5, 0.45);
+  const edge = await at(page, 0.575, 0.45);
   await page.mouse.move(centre.x, centre.y);
   await page.mouse.down();
-  await page.mouse.move(centre.x + 30, centre.y, { steps: 4 });
+  await page.mouse.move(edge.x, edge.y, { steps: 4 });
   await page.mouse.up();
   await expect(shapes.getByRole("listitem")).toHaveCount(1);
   await expect(page.locator(".section g.curve")).toHaveCount(3);
@@ -1222,7 +1224,8 @@ test("a shot and a receiver dragged underground: their depths in the Line tables
   await page.keyboard.press("Enter");
   await expect(page.locator(".surface-curve")).toHaveCount(1);
   const lowered = await standing(page);
-  expect(lowered.stars[0].surface).toBeGreaterThan(flat.stars[0].surface + 50);
+  // The surface 5 m down (a fifth of the section's 25 m).
+  expect((lowered.stars[0].surface - flat.stars[0].surface) * metresPerPx).toBeCloseTo(5, 0);
   expect(lowered.stars[0].reach - lowered.stars[0].surface).toBeCloseTo(60, -0.5);
   await tab(page, "Ground");
   const surface = part(page, "Surface");
@@ -1231,9 +1234,12 @@ test("a shot and a receiver dragged underground: their depths in the Line tables
     await depth.fill("1");
     await depth.press("Enter");
   }
-  await expect.poll(async () => (await standing(page)).stars[0].surface).toBeLessThan(lowered.stars[0].surface - 40);
+  // The surface 1 m down, the shot raised with it the 4 m it rose.
+  await expect
+    .poll(async () => ((await standing(page)).stars[0].surface - flat.stars[0].surface) * metresPerPx)
+    .toBeCloseTo(1, 0);
   const raised = await standing(page);
-  expect(raised.stars[0].reach).toBeLessThan(lowered.stars[0].reach - 40);
+  expect((lowered.stars[0].reach - raised.stars[0].reach) * metresPerPx).toBeCloseTo(4, 0);
   expect(raised.stars[0].reach - raised.stars[0].surface).toBeCloseTo(60, -0.5);
   raised.tips.forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
 });
