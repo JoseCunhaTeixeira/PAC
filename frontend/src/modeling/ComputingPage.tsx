@@ -119,7 +119,7 @@ const DOMAIN_WAIT_S = 0.25;
 const MESH_WAIT_S = 0.5;
 // What the page keeps for the tab: the drawing open, the edit made to it, the workers.
 const DRAWING_KEY = "pac.modeling.drawing";
-const EDIT_KEY = "pac.modeling.edit";
+const EDIT_KEY = "pac.modeling.edit@2";
 const WORKERS_KEY = "pac.modeling.workers";
 // A drawing's name, a folder's own (as the server's): no separator, not starting with a dot.
 const NAME_PATTERN = String.raw`[^\/\\.][^\/\\]*`;

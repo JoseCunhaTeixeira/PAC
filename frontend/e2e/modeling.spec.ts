@@ -717,6 +717,22 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
 });
 
+test("an edit kept by an earlier PAC, of another shape, is never read: the drawing opens as saved", async ({
+  page,
+  request,
+}) => {
+  await beginDrawing(page, "kept-earlier");
+  // The tab's edit as a PAC before the drawing's layers kept it: under its key then, in regions.
+  const saved = await (await request.get(`${API_URL}/modeling/drawings/kept-earlier`)).json();
+  const { layers, interfaces, shapes, ...rest } = saved.drawing;
+  const earlier = { name: "kept-earlier", drawing: { ...saved, drawing: { ...rest, regions: [...layers, ...interfaces, ...shapes] } } };
+  await page.evaluate((kept) => sessionStorage.setItem("pac.modeling.edit", JSON.stringify(kept)), earlier);
+  await page.reload();
+  await expect(layersOf(page).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByText("This page failed to draw")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+});
+
 test("a drawing erased: asked on the page, kept or erased, its folder gone and none open", async ({ page }) => {
   await beginDrawing(page, "erased");
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
