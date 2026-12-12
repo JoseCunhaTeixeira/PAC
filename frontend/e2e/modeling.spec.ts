@@ -371,8 +371,11 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.keyboard.press("m");
   await expect(page.locator(".mesh-lines")).toHaveCount(0);
 
-  // Saved from the page's head and opened again: the drawing as saved.
+  // Saved from the page's head and opened again: the drawing as saved, once the server answered
+  // (its answer, not a few seconds, on a busy runner).
+  const saved = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/save"));
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await saved).status()).toBe(204);
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.reload();
   await expect(layersOf(page).getByRole("listitem")).toHaveCount(3);

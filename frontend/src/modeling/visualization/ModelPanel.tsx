@@ -11,7 +11,6 @@
 
 import { useEffect, useState } from "react";
 import { softGreys } from "../../plots/colormaps";
-import { StrataIcon } from "../../kit/icons";
 import { Card, Failed, Loading, Segmented } from "../../kit/kit";
 import { capitalized } from "../../kit/tips";
 import { useJson } from "../../kit/useJson";
@@ -39,14 +38,7 @@ export function ModelPanel({
   const choices = offered(model.data);
   const picked = choices.find((choice) => choice.value === shown)?.value ?? choices[0].value;
   return (
-    <Card
-      title="Its model"
-      icon={<StrataIcon size={17} />}
-      hint="The ground the line was made over"
-      aside={<Segmented label="Shown" value={picked} options={choices} onChange={onShown} />}
-      className="made-line-card"
-      plots
-    >
+    <Card aside={<Segmented label="Shown" value={picked} options={choices} onChange={onShown} />} className="made-line-card" plots>
       <ModelSection model={model.data} shown={picked} />
     </Card>
   );

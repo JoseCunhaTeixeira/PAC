@@ -1,17 +1,20 @@
-// Visualization's waves: a shot of the made line picked, its waves over the section played from
-// the files the line's making kept (each run's, every shot it makes placed at its own place and
-// time), frame by frame, its record's wiggles beside them, a line across them at the frame's time.
-// A line made before PAC kept them gets a shot's by its SPECFEM2D run made again alone (a PAC job,
-// "Rerun this shot"), the line's records kept as they are; the shots without waves marked.
+// Visualization's waves: a shot of the made line picked as the Shots tab picks it (RecordsHead: the
+// shots counted, chosen or stepped to, under the line from above), its waves over the section
+// played from the files the line's making kept (each run's, every shot it makes placed at its own
+// place and time), frame by frame, its record's wiggles beside them, a line across them at the
+// frame's time. A line made before PAC kept them gets a shot's by its SPECFEM2D run made again
+// alone (a PAC job, "Rerun this shot"), the line's records kept as they are; the shots without
+// waves marked.
 
 import { useEffect, useRef, useState } from "react";
 import { API, messageOf, fetchJson } from "../../api";
 import { COLOR_MAPS } from "../../plots/colormaps";
-import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../kit/icons";
-import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, SelectField } from "../../kit/kit";
+import { PauseIcon, PlayIcon } from "../../kit/icons";
+import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented } from "../../kit/kit";
 import { RunPanel } from "../../components/RunPanel";
 import { num } from "../../kit/numbers";
-import { Gather } from "../../plots/Gather";
+import { Gather, RecordsHead } from "../../plots/Gather";
+import { useProfileRecords } from "../../plots/useProfileRecords";
 import { rescaled } from "../../plots/useZoom";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
@@ -58,6 +61,8 @@ export function WavesPanel({
   onShot(shot: string): void;
 }) {
   const model = useJson<LineModel>(lineUrls.model(line));
+  // Its shots as the Shots tab lists them, and the line from above.
+  const { read: profile, files: records, line: fromAbove } = useProfileRecords(line);
   // Counted once a rerun has ended: the shots with waves listed again, their waves played afresh.
   const [reruns, setReruns] = useState(0);
   const withWaves = useJson<string[]>(lineUrls.withWaves(line), reruns);
@@ -68,30 +73,23 @@ export function WavesPanel({
   const [rerunning, setRerunning] = useState<string | null>(null);
   const rerun = (job: Job) => setRerunning(job.target);
   if (model.error) return <Failed title="The line's model could not be read">{model.error}</Failed>;
-  if (!model.data) return <Loading what="Reading the line's model…" height={560} />;
-  const records = model.data.shot_records;
+  if (profile.error) return <Failed title="The line's shots could not be listed">{profile.error}</Failed>;
+  if (!model.data || !profile.data) return <Loading what="Reading the line's model…" height={560} />;
+  if (records.length === 0) return <Empty title="The line holds no shot." />;
   const picked = shot !== null && records.includes(shot) ? shot : records[0];
-  const index = records.indexOf(picked);
+  const index = model.data.shot_records.indexOf(picked);
   const held = withWaves.shown ?? [];
   return (
     <>
-      <Card
-        title="Its waves"
-        icon={<WavesIcon size={17} />}
-        hint="A shot's waves, kept when the line was made"
-        aside={
-          <SelectField label="Shot" title="The shot whose waves are shown" value={picked} onChange={onShot} icon={<PulseIcon size={15} />}>
-            {records.map((record) => (
-              <option key={record} value={record}>
-                {!withWaves.shown || held.includes(record) ? record : `${record} · no waves`}
-              </option>
-            ))}
-          </SelectField>
-        }
-        className="made-line-card"
-        plots
-        tools={false}
-      >
+      <Card className="made-line-card">
+        <RecordsHead
+          kind="shot"
+          files={records}
+          shown={picked}
+          onFile={onShot}
+          line={fromAbove}
+          named={(record) => (!withWaves.shown || held.includes(record) ? record : `${record} · no waves`)}
+        />
         {withWaves.error ? (
           <Failed title="The shots with waves could not be listed">{withWaves.error}</Failed>
         ) : !withWaves.shown ? (

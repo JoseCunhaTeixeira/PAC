@@ -313,6 +313,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page.locator(".section .curve:not(.surface-curve):not(.water-table)")).toHaveCount(1);
   const shown = page.getByRole("group", { name: "Shown" });
   await expect(shown.getByRole("button")).toHaveText(["Vs", "Vp", "Density"]);
+  // No title over it (its tab names it): its buttons alone on its head, at the right.
+  await expect(page.locator(".made-line-card .card-title")).toHaveCount(0);
   await expect(barLabel(page)).toHaveText("Vs (m/s)");
   // The cavity's middle: x 49 m of the section's 0 to 100, 5 m down of its 25.
   const cavity = await at(section, 49 / 100, 5 / 25);
@@ -502,6 +504,23 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await page.locator(".waves-view").getByRole("button", { name: "Reset zoom" }).click();
   await expectPlotHeads(page.locator(".made-line-card"));
   await expectColourBarsAbove(page.locator(".waves-view"));
+  // Its shots counted, stepped to by the arrows and ← →, under the line from above, as the Shots
+  // tab's: a click on a star shows that shot's waves.
+  const wavesCard = page.locator(".made-line-card");
+  await expect(wavesCard.locator(".records-head .stat")).toHaveText(/^Shots\s*2$/);
+  await wavesCard.getByRole("button", { name: "Next" }).click();
+  await expect(shot).toHaveValue("2.mseed");
+  await expect(page.getByRole("application", { name: "2.mseed's waves" })).toBeVisible();
+  await expect(page).toHaveURL(/shot=2\.mseed/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(shot).toHaveValue("1.mseed");
+  const wavesLine = wavesCard.getByRole("application", { name: "The line from above" });
+  const wavesLineBox = (await wavesLine.boundingBox())!;
+  await page.mouse.click(wavesLineBox.x + 84 + ((74 - 23.25) / (74.75 - 23.25)) * (wavesLineBox.width - 100), wavesLineBox.y + 28);
+  await expect(shot).toHaveValue("2.mseed");
+  await page.screenshot({ path: test.info().outputPath("waves-shots.png"), fullPage: true });
+  await page.keyboard.press("ArrowLeft");
+  await expect(shot).toHaveValue("1.mseed");
 
   // A line made before PAC kept its waves: none played, each shot marked; the shot's run made
   // again gives them (a run a shot here: its own alone), played as those kept at the making.

@@ -61,14 +61,16 @@ export async function expectPlotHeads(scope: Locator, level?: Locator) {
   await expect(heads.first()).toBeVisible();
   const looks = await heads.evaluateAll((all) =>
     all.map((head) => {
-      const [title, tools] = [...head.children];
-      const [titleBox, toolsBox] = [title.getBoundingClientRect(), tools.getBoundingClientRect()];
+      // An untitled card's head is its tools' line alone.
+      const tools = head.querySelector(":scope > .plot-tools")!;
+      const title = head.querySelector(":scope > :not(.plot-tools)");
+      const toolsBox = tools.getBoundingClientRect();
       const parts = [...tools.children].map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0);
       return {
-        head: title.textContent,
+        head: title?.textContent ?? null,
         // The arrows to the units before and after stand on the title's line (expectArrowsOnTitles).
-        buttonsOnTitle: [...title.querySelectorAll("button, select, input")].filter((one) => !one.closest(".step-arrows")).length,
-        toolsBelowPx: toolsBox.top - titleBox.bottom,
+        buttonsOnTitle: title ? [...title.querySelectorAll("button, select, input")].filter((one) => !one.closest(".step-arrows")).length : 0,
+        toolsBelowPx: title ? toolsBox.top - title.getBoundingClientRect().bottom : 0,
         rightGapPx: parts.length ? head.getBoundingClientRect().right - Math.max(...parts.map((box) => box.right)) : 0,
       };
     }),

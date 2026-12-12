@@ -1,18 +1,18 @@
 import { useMemo, useState } from "react";
 import { API } from "../api";
 import { PulseIcon } from "../kit/icons";
-import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, SelectField, Stat, StepArrows } from "../kit/kit";
+import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, SelectField, Stat, type Step, StepArrows } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import { useJson, useShownUnit } from "../kit/useJson";
 import { num } from "../kit/numbers";
 import { LineGather } from "./LineGather";
 import { lineSpan } from "./lineDraw";
-import { lineExtent, profileLine } from "./line";
+import type { LineGeometry } from "./line";
 import { ProfilePlot } from "./ProfilePlot";
 import { SpectrumCanvas } from "./SpectrumCanvas";
+import { useProfileRecords } from "./useProfileRecords";
 import { rescaled, type Range } from "./useZoom";
 import type {
-  SchemaProfile as Profile,
   SchemaRecordGather as RecordGather,
   SchemaTraceSpectra as TraceSpectra,
 } from "../schema";
@@ -163,10 +163,58 @@ export function Gather({
   );
 }
 
-/** A profile's records, one shown with its spectrum (Gather), chosen or stepped to (← and →, as
- * Visualization steps its units), under the line from above (ProfilePlot, as a run's: a click on
- * a shot showing its record), the traces and spectrum along it: Visualization's profile no run
- * has processed yet, Modeling's made line (`kind` "shot": its records called its shots). */
+/** The records `files` counted, the one `shown` chosen beside (each option `named`: its name by
+ * default), or stepped to (the arrows, ← and →, as Visualization steps its units), over the line
+ * from above (`line`, ProfilePlot as a run's: a click on a shot showing its record): the head of a
+ * profile's records (RecordsOnly) and of a made line's waves (Modeling's Waves tab). */
+export function RecordsHead({
+  kind,
+  files,
+  shown,
+  onFile,
+  line,
+  named = (file) => file,
+}: {
+  kind: keyof typeof RECORD_WORDS;
+  files: string[];
+  shown: string;
+  onFile: (file: string) => void;
+  line: LineGeometry | null;
+  named?: (file: string) => string;
+}) {
+  const index = files.indexOf(shown);
+  const step = (offset: number): Step | null => {
+    const next = files[index + offset];
+    return next ? { key: next, name: named(next) } : null;
+  };
+  useArrowKeys((direction) => {
+    const next = step(direction);
+    if (next) onFile(next.key);
+  });
+  const words = RECORD_WORDS[kind];
+  return (
+    <>
+      <div className="records-head">
+        <Stat label={words.many} value={files.length} />
+        <SelectField label={words.one} title={words.title} value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
+          {files.map((one) => (
+            <option key={one} value={one}>
+              {named(one)}
+            </option>
+          ))}
+        </SelectField>
+        <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
+      </div>
+      {line && (
+        <ProfilePlot line={line} cells={null} mode="records" selected={shown} sources={null} stacking={null} onSelect={onFile} />
+      )}
+    </>
+  );
+}
+
+/** A profile's records, one shown with its spectrum (Gather) under their head (RecordsHead), the
+ * traces and spectrum along the line drawn above them: Visualization's profile no run has
+ * processed yet, Modeling's made line (`kind` "shot": its records called its shots). */
 export function RecordsOnly({
   profile,
   file,
@@ -179,41 +227,14 @@ export function RecordsOnly({
   file: string | null;
   onFile: (file: string) => void;
 }) {
-  const read = useJson<Profile>(`${API}/profiles/${encodeURIComponent(profile)}`);
-  const files = read.data?.records.map((record) => record.name) ?? [];
-  const line = useMemo(() => (read.data ? profileLine(read.data) : null), [read.data]);
-  const extent = useMemo(() => (line ? lineExtent(line) : undefined), [line]);
-  const index = file ? Math.max(0, files.indexOf(file)) : 0;
-  const step = (offset: number) => {
-    const next = files[index + offset];
-    return next ? { key: next, name: next } : null;
-  };
-  useArrowKeys((direction) => {
-    const next = step(direction);
-    if (next) onFile(next.key);
-  });
+  const { read, files, line, extent } = useProfileRecords(profile);
   if (read.error) return <Failed title="The profile's records could not be listed">{read.error}</Failed>;
   if (!read.data) return <Loading what="Listing the profile's records…" height={200} />;
-  const words = RECORD_WORDS[kind];
-  if (files.length === 0) return <Empty title={words.none} />;
-  const shown = files[index];
+  if (files.length === 0) return <Empty title={RECORD_WORDS[kind].none} />;
+  const shown = file !== null && files.includes(file) ? file : files[0];
   return (
     <Card>
-      {/* As the computing pages count them, the record shown chosen beside, or stepped to. */}
-      <div className="records-head">
-        <Stat label={words.many} value={files.length} />
-        <SelectField label={words.one} title={words.title} value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
-          {files.map((one) => (
-            <option key={one} value={one}>
-              {one}
-            </option>
-          ))}
-        </SelectField>
-        <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
-      </div>
-      {line && (
-        <ProfilePlot line={line} cells={null} mode="records" selected={shown} sources={null} stacking={null} onSelect={onFile} />
-      )}
+      <RecordsHead kind={kind} files={files} shown={shown} onFile={onFile} line={line} />
       <Gather profile={profile} file={shown} kind={kind} extent={extent} />
     </Card>
   );

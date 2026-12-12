@@ -115,7 +115,7 @@ export function Card({
   arrows?: ReactNode;
   /** It holds plots: its head a plot's: its title alone on its line, but for `arrows`; on the
    * next, at the right, `aside`, then the tools of its plots, in a box of their own, or in the one
-   * it stands in (a page's, which sets what a drag does). */
+   * it stands in (a page's, which sets what a drag does). Untitled, its head is that line alone. */
   plots?: boolean;
   /** What a drag does in its plots: null where a rail holds it; false: no tools in its head, each
    * of its plots with its own. */
@@ -139,10 +139,12 @@ export function Card({
     <section className={`card ${className}`.trim()}>
       {plots ? (
         <div className="card-head plot-head">
-          <div className="title-line">
-            {titled}
-            {arrows}
-          </div>
+          {(title || icon || arrows || step !== undefined) && (
+            <div className="title-line">
+              {titled}
+              {arrows}
+            </div>
+          )}
           <div className="plot-tools">
             {aside}
             {tools !== false && <BoxTools options={tools} />}
