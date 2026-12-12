@@ -336,9 +336,9 @@
   fill: var(--accent);
 }
 
-/* The chosen shot's domain, where SPECFEM2D meshes it, as lines: its outline dashed in ink, its
-   C-PML's inner edge dotted, or under Stacey's condition its absorbing sides and bottom marked on
-   the outline. Its mesh in thin lines, its C-PML's elements lighter, drawn at a stroke's width
+/* The chosen shot's domain, where SPECFEM2D meshes it, as lines open below (its bottom follows
+   the velocities): its outline dashed in ink, its C-PML's inner edges dotted, or under Stacey's
+   condition its absorbing sides marked on the outline. Its mesh in thin lines, its C-PML's elements lighter, drawn at a stroke's width
    whatever the zoom. Neither takes a click. */
 
 .modeling .section .domain,

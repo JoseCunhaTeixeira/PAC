@@ -54,6 +54,7 @@ import {
   plotted,
   RECEIVER_ROW_PX,
   takenSpanM,
+  widestM,
   useSectionView,
   type View,
 } from "./sectionView";
@@ -171,9 +172,11 @@ export function Section(props: Props) {
   const { receivers, shots } = drawing.line;
   const receiverXsM = useMemo(() => receiverPositionsM(receivers), [receivers]);
   const shotXsM = useMemo(() => shots.positions_m ?? preview?.shot_positions_m ?? [], [shots, preview]);
-  // The first view takes in every receiver and shot.
+  // The first view takes in every receiver and shot; zoomed out, the chosen shot's domain too, its
+  // PML around the model.
   const takenM = takenSpanM(drawn.span_m, [...receiverXsM, ...shotXsM]);
-  const plot = useSectionView(drawn.span_m, drawn.depth_m, { fitted: props.fitted, takenM });
+  const widest = widestM(takenM, drawn.depth_m, domain);
+  const plot = useSectionView(drawn.span_m, drawn.depth_m, { fitted: props.fitted, takenM, widest });
   const { svg, view, setView, sx, sz, worldM } = plot;
   const [drag, setDrag] = useState<Drag | null>(null);
   // The points drawn so far with the tool in hand: dropped with it.
@@ -534,18 +537,20 @@ export function Section(props: Props) {
     setDrag(null);
   };
 
-  // The domain as lines, as the view draws them, kept while the view and the server's answers stay.
+  // The domain as lines, as the view draws them, its sides down past the plot's bottom (the svg's),
+  // kept while the view and the server's answers stay.
   const edges = drawing.line.specfem2d.absorbing_boundary;
+  const belowM = worldM(0, plot.height)[1];
   const drawnShotDomain = useMemo(() => {
-    const shotDomain = domain && drawnDomain(domain, surfaceM, edges);
+    const shotDomain = domain && drawnDomain(domain, surfaceM, edges, belowM);
     return (
       shotDomain && {
         outline: plotted(shotDomain.outlineM, view),
-        inner: shotDomain.innerM && plotted(shotDomain.innerM, view),
-        absorbing: shotDomain.absorbingM && plotted(shotDomain.absorbingM, view),
+        inner: shotDomain.innerM?.map((lineM) => plotted(lineM, view)) ?? [],
+        absorbing: shotDomain.absorbingM?.map((lineM) => plotted(lineM, view)) ?? [],
       }
     );
-  }, [domain, surfaceM, edges, view]);
+  }, [domain, surfaceM, edges, belowM, view]);
   // The mesh's lines in metres, once an answer: the view moves them whole.
   const meshPaths = useMemo(() => mesh && linePaths(mesh), [mesh]);
   // The pieces one sees of the interfaces and the shapes, the selected one chosen.
@@ -642,10 +647,14 @@ export function Section(props: Props) {
           )}
           {drawnShotDomain && (
             <g className="domain" role="img" aria-label={`Shot ${drawing.shot + 1}'s domain, as SPECFEM2D meshes it`}>
-              <polygon points={drawnShotDomain.outline} className="outline halo" />
-              <polygon points={drawnShotDomain.outline} className="outline" />
-              {drawnShotDomain.inner && <polyline points={drawnShotDomain.inner} className="inner" />}
-              {drawnShotDomain.absorbing && <polyline points={drawnShotDomain.absorbing} className="absorbing-edges" />}
+              <polyline points={drawnShotDomain.outline} className="outline halo" />
+              <polyline points={drawnShotDomain.outline} className="outline" />
+              {drawnShotDomain.inner.map((points, side) => (
+                <polyline key={side} points={points} className="inner" />
+              ))}
+              {drawnShotDomain.absorbing.map((points, side) => (
+                <polyline key={side} points={points} className="absorbing-edges" />
+              ))}
             </g>
           )}
         </>

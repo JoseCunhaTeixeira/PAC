@@ -277,7 +277,7 @@ test("a ground the same all along: one run makes every shot, its mesh laid at th
   await expect(mesh.locator(".ground-frame")).toHaveCount(1);
   // One short info box under it.
   await expect(card.locator(".callout.info")).toHaveText(
-    "The dashed frame is your model. SPECFEM2D computes deeper, so the longest waves fit, and adds absorbing layers (shaded). The ground is the same all along: one run makes these 2 shots, drawn at the first (ringed).",
+    "The dashed frame is your model. SPECFEM2D computes deeper, so the longest waves fit, and adds absorbing layers around it (shaded). The ground is the same all along: one run makes these 2 shots, drawn at the first (ringed).",
   );
   // Read along the line, as the Model tab's.
   const middle = await at(mesh, (49 - startM) / (endM - startM), 10 / drawn.depth_m);

@@ -9,6 +9,7 @@ import {
   reframedView,
   sectionGrid,
   takenSpanM,
+  widestM,
 } from "./sectionView";
 
 // A section 100 m along the line and 40 m deep, fitted to a plot 1 000 px across and 400 px down.
@@ -37,17 +38,23 @@ describe("a section's view, as its frame's size changes", () => {
 
   it("keeps a zoomed view as it was: its scale and its top left", () => {
     const zoomed = { x0M: 30, z0M: 5, xPxPerM: 20, zPxPerM: 20 };
-    expect(reframedView(zoomed, WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual(zoomed);
+    expect(reframedView(zoomed, WHOLE, GROWN_WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual(zoomed);
   });
 
   it("holds a zoomed view to the section's edges in the new frame", () => {
     // At the section's foot, where the taller frame would show below it.
     const zoomed = { x0M: 30, z0M: 20, xPxPerM: 20, zPxPerM: 20 };
-    expect(reframedView(zoomed, WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual({ ...zoomed, z0M: 17 });
+    expect(reframedView(zoomed, WHOLE, GROWN_WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual({ ...zoomed, z0M: 17 });
   });
 
   it("fits the whole section to the new frame where the view showed it whole", () => {
-    expect(reframedView(WHOLE, WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual(GROWN_WHOLE);
+    expect(reframedView(WHOLE, WHOLE, GROWN_WHOLE, GROWN_WHOLE, SPAN_M, DEPTH_M, GROWN_PX)).toEqual(GROWN_WHOLE);
+  });
+
+  it("keeps a view zoomed out past the whole section, onto the widest (a shot's domain around it)", () => {
+    // The widest: from -50 to 150 m along the line and 80 m down, 5 px a metre in the grown plot.
+    const widest = { x0M: -50, z0M: 0, xPxPerM: 5, zPxPerM: 5 };
+    expect(reframedView(widest, WHOLE, GROWN_WHOLE, widest, [-50, 150], 80, GROWN_PX)).toEqual(widest);
   });
 });
 
@@ -82,6 +89,19 @@ describe("the first view", () => {
     // All well inside it, or none placed: the model's span.
     expect(takenSpanM([0, 100], [10, 50])).toEqual([0, 100]);
     expect(takenSpanM([0, 100], [])).toEqual([0, 100]);
+  });
+});
+
+describe("the widest view", () => {
+  it("takes in the chosen shot's sides with a fiftieth of its width to spare, the first view's shape kept: its bottom, which follows the velocities, plays no part", () => {
+    // The section taken in 0 to 100 m and 40 m deep; the domain from -30 to 130 m: 3.2 m to spare
+    // each side, 166.4 m across, 1.664 times the section's span, as deep times 40 m.
+    const widest = widestM([0, 100], 40, { left_m: -30, right_m: 130 });
+    expect(widest.spanM[0]).toBeCloseTo(-33.2, 9);
+    expect(widest.spanM[1]).toBeCloseTo(133.2, 9);
+    expect(widest.depthM).toBeCloseTo(66.56, 9);
+    // No shot's domain known: the section taken in.
+    expect(widestM([0, 100], 40, null)).toEqual({ spanM: [0, 100], depthM: 40 });
   });
 });
 

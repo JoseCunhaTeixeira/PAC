@@ -881,47 +881,59 @@ describe("the chosen shot's domain, drawn as lines", () => {
   ];
   const plain: ShotDomain = { ...domain, absorbing_left_m: -20, absorbing_right_m: 30, absorbing_bottom_m: -40 };
 
-  it("is outlined from its left to its right, the surface its top, down to its bottom", () => {
-    expect(drawnDomain(domain, surfaceM, "c-pml").outlineM).toEqual([
+  // The view's bottom 60 m below the section's top: the sides run down to it, past the domain's
+  // own bottom, which follows the velocities and is never drawn.
+  const BELOW_M = 60;
+
+  it("is outlined up its left side, along the surface, down its right side: open below", () => {
+    expect(drawnDomain(domain, surfaceM, "c-pml", BELOW_M).outlineM).toEqual([
+      [-20, 60],
       [-20, 2],
       [-5, 2],
       [25, 4],
       [30, 4],
-      [30, 40],
-      [-20, 40],
+      [30, 60],
     ]);
-    expect(drawnDomain(domain, null, "c-pml").outlineM).toEqual([
+    expect(drawnDomain(domain, null, "c-pml", BELOW_M).outlineM).toEqual([
+      [-20, 60],
       [-20, 0],
       [30, 0],
-      [30, 40],
-      [-20, 40],
+      [30, 60],
     ]);
   });
 
-  it("under C-PML, its layers' inner edge from the surface down and across", () => {
-    const drawn = drawnDomain(domain, surfaceM, "c-pml");
+  it("under C-PML, its layers' inner edges from the surface down", () => {
+    const drawn = drawnDomain(domain, surfaceM, "c-pml", BELOW_M);
     expect(drawn.innerM).toEqual([
-      [-15, 2],
-      [-15, 35],
-      [25, 35],
-      [25, 4],
+      [
+        [-15, 2],
+        [-15, 60],
+      ],
+      [
+        [25, 4],
+        [25, 60],
+      ],
     ]);
     expect(drawn.absorbingM).toBeNull();
   });
 
-  it("under Stacey's condition, its sides and bottom absorb", () => {
-    const drawn = drawnDomain(plain, surfaceM, "stacey");
+  it("under Stacey's condition, its sides absorb", () => {
+    const drawn = drawnDomain(plain, surfaceM, "stacey", BELOW_M);
     expect(drawn.absorbingM).toEqual([
-      [-20, 2],
-      [-20, 40],
-      [30, 40],
-      [30, 4],
+      [
+        [-20, 2],
+        [-20, 60],
+      ],
+      [
+        [30, 4],
+        [30, 60],
+      ],
     ]);
     expect(drawn.innerM).toBeNull();
   });
 
   it("with free edges, its outline alone", () => {
-    const drawn = drawnDomain(plain, surfaceM, "none");
+    const drawn = drawnDomain(plain, surfaceM, "none", BELOW_M);
     expect(drawn.innerM).toBeNull();
     expect(drawn.absorbingM).toBeNull();
   });

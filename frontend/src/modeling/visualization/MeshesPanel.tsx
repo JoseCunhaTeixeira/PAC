@@ -41,7 +41,7 @@ function runTitle(name: string): string {
  * all along that makes several shots (folded), that it is drawn at the first. */
 function meshNote(mesh: RunMesh): string {
   const edges = {
-    "c-pml": "and adds absorbing layers (shaded)",
+    "c-pml": "and adds absorbing layers around it (shaded)",
     stacey: "and its marked edges absorb them",
     none: "and its edges are free: waves reflect",
   }[mesh.absorbing_boundary];

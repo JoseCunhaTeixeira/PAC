@@ -92,38 +92,39 @@ export function curveFromM(curveM: number[][] | null, fromM: number, toM: number
 }
 
 /** A shot's domain as the section draws it, in lines (x, depth below the section's top; m), its
- * top the surface as drawn: its outline; under C-PML, its layers' inner edge (`innerM`, from the
- * surface down, across and up again; null otherwise); under Stacey's condition, the outline's
- * sides and bottom, which absorb (`absorbingM`; null otherwise). Free edges: the outline alone. */
+ * top the surface as drawn, its sides down to the view's bottom: its own bottom, which follows the
+ * velocities, never drawn. Its outline, up its left side, along the surface, down its right side;
+ * under C-PML, its layers' inner edges, a line a side from the surface down (`innerM`; null
+ * otherwise); under Stacey's condition, the outline's sides, which absorb (`absorbingM`; null
+ * otherwise). Free edges: the outline alone. */
 export interface DrawnDomain {
   outlineM: number[][];
-  innerM: number[][] | null;
-  absorbingM: number[][] | null;
+  innerM: number[][][] | null;
+  absorbingM: number[][][] | null;
 }
 
 /** How the section draws `domain` (DrawnDomain) under the surface as drawn (`surfaceM`; null:
- * none, the section's top), its edges `edges` (SPECFEM2D's absorbing boundary). */
+ * none, the section's top), its edges `edges` (SPECFEM2D's absorbing boundary), its sides down to
+ * `belowM` (m below the section's top: the view's bottom). */
 export function drawnDomain(
   domain: ShotDomain,
   surfaceM: number[][] | null,
   edges: Specfem2D["absorbing_boundary"],
+  belowM: number,
 ): DrawnDomain {
-  const [leftM, rightM, bottomM] = [domain.left_m, domain.right_m, -domain.bottom_m];
-  const [innerLeftM, innerRightM, innerBottomM] = [
-    domain.absorbing_left_m,
-    domain.absorbing_right_m,
-    -domain.absorbing_bottom_m,
-  ];
-  const sides = (left: number, right: number, bottom: number) => [
-    [left, surfaceDepthM(surfaceM, left)],
-    [left, bottom],
-    [right, bottom],
-    [right, surfaceDepthM(surfaceM, right)],
-  ];
+  const sides = (leftM: number, rightM: number) =>
+    [leftM, rightM].map((xM) => [
+      [xM, surfaceDepthM(surfaceM, xM)],
+      [xM, belowM],
+    ]);
   return {
-    outlineM: [...curveFromM(surfaceM, leftM, rightM), [rightM, bottomM], [leftM, bottomM]],
-    innerM: edges === "c-pml" ? sides(innerLeftM, innerRightM, innerBottomM) : null,
-    absorbingM: edges === "stacey" ? sides(leftM, rightM, bottomM) : null,
+    outlineM: [
+      [domain.left_m, belowM],
+      ...curveFromM(surfaceM, domain.left_m, domain.right_m),
+      [domain.right_m, belowM],
+    ],
+    innerM: edges === "c-pml" ? sides(domain.absorbing_left_m, domain.absorbing_right_m) : null,
+    absorbingM: edges === "stacey" ? sides(domain.left_m, domain.right_m) : null,
   };
 }
 

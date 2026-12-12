@@ -62,7 +62,7 @@ from sigpipe.applications.line.modeling import (
 )
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.acquisition.profile import Profile
-from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.coordinate import POSITION_MARGIN_M, Coordinate
 from sigpipe.objects.forward.mesh import MeshedRun, center_values
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import (
@@ -735,8 +735,8 @@ def test_a_wavelet_file_is_plotted_from_the_drawings_folder() -> None:
     assert reply.status_code == 422 and "does not exist" in reply.json()["detail"]
 
 
-def test_the_chosen_shots_domain_lies_around_the_line() -> None:
-    # A blank drawing, one half-space, framed around the line placed on it (24 receivers 2 m
+def test_the_chosen_shots_domain_lies_around_the_model() -> None:
+    # A blank drawing, one half-space, framed wider than the line placed on it (24 receivers 2 m
     # apart, the two end shots a spacing out): its second shot chosen.
     drawing: dict[str, Any] = _new("a", None) | {"shot": 1}
     drawing["drawing"]["span_m"] = [-10.0, 60.0]
@@ -751,10 +751,13 @@ def test_the_chosen_shots_domain_lies_around_the_line() -> None:
 
     assert reply.status_code == 200, reply.text
     domain = reply.json()
-    # Its outline beyond the receivers, its absorbing layers' inner edges between them and it.
-    assert domain["left_m"] < domain["absorbing_left_m"] < first_m
-    assert last_m < domain["absorbing_right_m"] < domain["right_m"]
-    assert domain["bottom_m"] < domain["absorbing_bottom_m"] < 0.0
+    # Its absorbing layers' inner edges around the model's frame, at its sides and its bottom or
+    # past them (never inside it), past the receivers; its outline beyond them.
+    (start_m, end_m), depth_m = drawing["drawing"]["span_m"], drawing["drawing"]["depth_m"]
+    assert domain["left_m"] < domain["absorbing_left_m"] <= start_m + POSITION_MARGIN_M
+    assert domain["absorbing_left_m"] < first_m and last_m < domain["absorbing_right_m"]
+    assert end_m - POSITION_MARGIN_M <= domain["absorbing_right_m"] < domain["right_m"]
+    assert domain["bottom_m"] < domain["absorbing_bottom_m"] <= -depth_m + POSITION_MARGIN_M
     # One ground all along: a run of one side of the shot, and its mirror.
     middle_m = (domain["left_m"] + domain["right_m"]) / 2
     assert middle_m == pytest.approx(shot_positions_m(line)[1])

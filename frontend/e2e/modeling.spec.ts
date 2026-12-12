@@ -1225,7 +1225,7 @@ test("a shot and a receiver dragged down stay on the surface, moved along it onl
   await expect(page.locator(".problems")).toHaveCount(0);
 });
 
-test("the chosen shot's domain as lines: C-PML's inner edge past the receivers, Stacey's edges marked, free edges bare", async ({
+test("the chosen shot's domain as lines around the model, open below: C-PML's inner edges at its frame's sides or past them, its sides in view zoomed out, Stacey's edges marked, free edges bare", async ({
   page,
 }) => {
   await beginDrawing(page, "domain");
@@ -1241,39 +1241,61 @@ test("the chosen shot's domain as lines: C-PML's inner edge past the receivers, 
   await expect(page.locator(".problems")).toHaveCount(0);
   await expect(page.locator(".domain .outline")).toHaveCount(2); // its halo and its ink
   const inner = page.locator(".domain .inner");
-  await expect(inner).toHaveCount(1);
+  await expect(inner).toHaveCount(2); // a side each
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
-  await expect(page.locator(".domain polygon:not(.outline)")).toHaveCount(0); // lines, nothing filled
+  await expect(page.locator(".domain polygon")).toHaveCount(0); // lines, nothing closed or filled
 
-  // C-PML's inner edge stands past the receivers, inside the outline.
-  const xsOf = (points: string | null) => points!.split(" ").map((point) => Number(point.split(",")[0]));
-  const tips = await page.locator(".section .receiver").evaluateAll((paths) => {
-    const svg = document.querySelector("svg[role=application]")!.getBoundingClientRect();
-    return paths.map((path) => path.getBoundingClientRect().x + path.getBoundingClientRect().width / 2 - svg.x);
-  });
-  const innerXs = xsOf(await inner.getAttribute("points"));
-  const outlineXs = xsOf(await page.locator(".domain .outline").last().getAttribute("points"));
-  expect(Math.min(...innerXs)).toBeLessThan(tips[0]);
-  expect(Math.max(...innerXs)).toBeGreaterThan(tips[tips.length - 1]);
-  expect(Math.min(...outlineXs)).toBeLessThan(Math.min(...innerXs));
-  expect(Math.max(...outlineXs)).toBeGreaterThan(Math.max(...innerXs));
+  // C-PML's inner edges lie at the model's frame's sides or past them (never inside it), the
+  // outline past them; all run down past the plot's bottom: the domain goes on below, its bottom
+  // (which follows the velocities) not drawn. Points of the svg (px): y down.
+  const pointsOf = (points: string | null) => points!.split(" ").map((point) => point.split(",").map(Number));
+  const xs = (points: number[][]) => points.map(([x]) => x);
+  const ys = (points: number[][]) => points.map(([, y]) => y);
+  const boxOf = async (rect: Locator) => {
+    const [x, y, width, height] = await Promise.all(
+      ["x", "y", "width", "height"].map(async (name) => Number(await rect.getAttribute(name))),
+    );
+    return { left: x, top: y, right: x + width, bottom: y + height };
+  };
+  const frame = await boxOf(page.locator(".section rect.frame"));
+  const plotBox = await boxOf(page.locator(".section rect.plot-frame"));
+  const [leftInner, rightInner] = await Promise.all([inner.first(), inner.last()].map(async (side) => pointsOf(await side.getAttribute("points"))));
+  const outline = page.locator(".domain .outline").last();
+  const outlinePoints = pointsOf(await outline.getAttribute("points"));
+  expect(Math.max(...xs(leftInner))).toBeLessThanOrEqual(frame.left + 1);
+  expect(Math.min(...xs(rightInner))).toBeGreaterThanOrEqual(frame.right - 1);
+  expect(Math.min(...xs(outlinePoints))).toBeLessThan(Math.min(...xs(leftInner)));
+  expect(Math.max(...xs(outlinePoints))).toBeGreaterThan(Math.max(...xs(rightInner)));
+  for (const line of [leftInner, rightInner, outlinePoints]) expect(Math.max(...ys(line))).toBeGreaterThan(plotBox.bottom);
+  const [outlineStart, outlineEnd] = [outlinePoints[0], outlinePoints[outlinePoints.length - 1]];
+  expect([outlineStart[1], outlineEnd[1]].every((y) => y > plotBox.bottom)).toBe(true); // open below
 
-  // At true scale (its switch at the head's right, the exaggeration then 1×), zoomed out: the whole
-  // domain in view.
+  // At true scale (its switch at the head's right, the exaggeration then 1×), zoomed out as far as
+  // it goes: the domain's sides in view, its PML around the model, still open below.
   const scale = page.locator(".section-card .card-head").getByRole("button", { name: /^True scale/ });
   await scale.click();
   await expect(scale).toHaveText("True scale 1×");
   const box = (await page.getByRole("application").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + 60);
-  await page.mouse.wheel(0, 900);
-  await page.waitForTimeout(200);
+  for (let wheel = 0; wheel < 4; wheel += 1) {
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(100);
+  }
+  // Its outline's sides in sight, off the plot's frame; its ends past the plot's bottom.
+  const zoomedOut = pointsOf(await outline.getAttribute("points"));
+  for (const [x] of zoomedOut) {
+    expect(x).toBeGreaterThan(plotBox.left + 2);
+    expect(x).toBeLessThan(plotBox.right - 2);
+  }
+  expect(zoomedOut[0][1]).toBeGreaterThan(plotBox.bottom);
+  expect(zoomedOut[zoomedOut.length - 1][1]).toBeGreaterThan(plotBox.bottom);
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain.png") });
   await page.keyboard.press("f");
 
-  // Under Stacey's condition: no inner edge, the outline's sides and bottom marked.
+  // Under Stacey's condition: no inner edge, the outline's sides marked.
   await tab(page, "SPECFEM2D");
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
-  await expect(page.locator(".domain .absorbing-edges")).toHaveCount(1);
+  await expect(page.locator(".domain .absorbing-edges")).toHaveCount(2);
   await expect(inner).toHaveCount(0);
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain-stacey.png") });
   // Free edges: the outline alone.
@@ -1283,7 +1305,6 @@ test("the chosen shot's domain as lines: C-PML's inner edge past the receivers, 
   await expect(page.locator(".domain .outline")).toHaveCount(2);
 
   // A click on the other shot chooses it: its own domain, marked chosen.
-  const outline = page.locator(".domain .outline").last();
   const first = await outline.getAttribute("points");
   await tool(page, "Select and move");
   const star = (await page.locator(".section .shot").nth(1).boundingBox())!;

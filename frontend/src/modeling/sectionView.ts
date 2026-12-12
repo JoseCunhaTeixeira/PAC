@@ -24,7 +24,8 @@ export const MARKS_ABOVE_PX = 15;
 const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
 // A view whose scales are within this fraction of the whole's shows the whole: a float's rounding.
 const WHOLE_MARGIN_FRACTION = 1e-9;
-// The first view reaches this fraction of the model's span past a receiver or a shot beyond it.
+// The first view reaches this fraction of the model's span past a receiver or a shot beyond it;
+// the widest, this fraction of the chosen shot's domain past its sides.
 const TAKEN_PAD_FRACTION = 0.02;
 // A drag moving the pointer this far at most (px) is a click; a zoom's box as narrow or as low,
 // no zoom.
@@ -44,6 +45,24 @@ export interface View {
 export function takenSpanM(spanM: readonly [number, number], xsM: readonly number[]): [number, number] {
   const padM = TAKEN_PAD_FRACTION * (spanM[1] - spanM[0]);
   return [Math.min(spanM[0], ...xsM.map((xM) => xM - padM)), Math.max(spanM[1], ...xsM.map((xM) => xM + padM))];
+}
+
+/** The most a view may take in, zoomed out or panned: the section taken in (`takenM` along the
+ * line, `depthM` down; m), widened to the chosen shot's sides (m along the line; null: none known),
+ * whose PML lies around the model, with a fiftieth of its width to spare, as deep as the first
+ * view's shape then holds: the domain's bottom, which follows the velocities, plays no part. */
+export function widestM(
+  takenM: readonly [number, number],
+  depthM: number,
+  domain: { left_m: number; right_m: number } | null,
+): { spanM: [number, number]; depthM: number } {
+  if (!domain) return { spanM: [takenM[0], takenM[1]], depthM };
+  const padM = TAKEN_PAD_FRACTION * (domain.right_m - domain.left_m);
+  const spanM: [number, number] = [
+    Math.min(takenM[0], domain.left_m - padM),
+    Math.max(takenM[1], domain.right_m + padM),
+  ];
+  return { spanM, depthM: (depthM * (spanM[1] - spanM[0])) / (takenM[1] - takenM[0]) };
 }
 
 /** The view filling the plot with the section (`spanM` along the line, `depthM` down), or at
@@ -94,16 +113,18 @@ function showsWhole(view: View, whole: View): boolean {
 /** `view` once the plot's frame changes size (a problem said under the section, a window
  * resized): the whole section fitted to the new frame (`whole`, `plotPx`) where `view` showed it
  * whole in the old one (`before`); else `view` as it was, its scale and its top left kept, held to
- * the section (clampedView). */
+ * the widest it may take in (clampedView: `widest` fitted to the new frame, over `spanM` along the
+ * line and `depthM` down). */
 export function reframedView(
   view: View,
   before: View,
   whole: View,
+  widest: View,
   spanM: readonly [number, number],
   depthM: number,
   plotPx: readonly [number, number],
 ): View {
-  return showsWhole(view, before) ? whole : clampedView(view, whole, spanM, depthM, plotPx);
+  return showsWhole(view, before) ? whole : clampedView(view, widest, spanM, depthM, plotPx);
 }
 
 /** The view a zoom's box asks for (`fromPx` to `toPx`, either corner first: px of the plot's svg,
@@ -149,7 +170,9 @@ export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: numbe
 /** A section's plot: its frame (measured), its view of the section `spanM` along the line and
  * `depthM` deep (along the line, `takenM` where given: takenSpanM's), fitted at first, when the
  * section or the scale changes and when `fitted` (a count of the asks) changes, and kept zoomed
- * when the frame's size changes (reframedView); the wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor: above 1
+ * when the frame's size changes (reframedView); zoomed out and panned as far as the widest it may
+ * take in (`widest` where given: widestM's, a shot's domain around the model), else the section;
+ * the wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor: above 1
  * turned up) where given; `zoomTo` zooming to a box (boxedView's). `sx` and `sz` place a point of
  * the world on the plot, `worldM` a point of the plot in the world. */
 export function useSectionView(
@@ -159,7 +182,13 @@ export function useSectionView(
     fitted = 0,
     onScaleWheel,
     takenM = spanM,
-  }: { fitted?: number; onScaleWheel?: (factor: number) => void; takenM?: readonly [number, number] } = {},
+    widest = { spanM: takenM, depthM },
+  }: {
+    fitted?: number;
+    onScaleWheel?: (factor: number) => void;
+    takenM?: readonly [number, number];
+    widest?: { spanM: readonly [number, number]; depthM: number };
+  } = {},
 ) {
   const svg = useRef<SVGSVGElement>(null);
   const [frame, measuredWidth, measuredHeight] = useContainerWidth<HTMLDivElement>();
@@ -168,6 +197,7 @@ export function useSectionView(
   const [trueScale, setTrueScale] = useState(false);
   const [view, setShownView] = useState<View>(() => fit(takenM, depthM, width, height, false));
   const whole = fit(takenM, depthM, width, height, trueScale);
+  const widestView = fit(widest.spanM, widest.depthM, width, height, trueScale);
   const plotPx = [width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX] as const;
   // What the view was made for: the section, the scale and the asks (`fitting`), and the frame's
   // size; the whole fitted on a new `fitting`, a new size reframing the view (reframedView).
@@ -176,10 +206,12 @@ export function useSectionView(
   if (madeFor.fitting !== fitting || `${madeFor.widthPx} ${madeFor.heightPx}` !== `${width} ${height}`) {
     setMadeFor({ fitting, widthPx: width, heightPx: height });
     const before = fit(takenM, depthM, madeFor.widthPx, madeFor.heightPx, trueScale);
-    setShownView((now) => (madeFor.fitting !== fitting ? whole : reframedView(now, before, whole, takenM, depthM, plotPx)));
+    setShownView((now) =>
+      madeFor.fitting !== fitting ? whole : reframedView(now, before, whole, widestView, widest.spanM, widest.depthM, plotPx),
+    );
   }
-  // Every view a wheel or a drag asks for, held to the section (clampedView); `reset` the whole.
-  const held = (next: View) => clampedView(next, whole, takenM, depthM, plotPx);
+  // Every view a wheel or a drag asks for, held to the widest (clampedView); `reset` the whole.
+  const held = (next: View) => clampedView(next, widestView, widest.spanM, widest.depthM, plotPx);
   // The latest frame's limits, for the wheel's listener and a drag (setView stays one function).
   const holding = useRef(held);
   useEffect(() => {
