@@ -1,8 +1,8 @@
 // Modeling's Visualization: a made line, read from its own folder. Its model (a property, or a
 // soil drawing's soils, over the section as the Computing page draws it), its runs' meshes, its
 // shots as wiggles, and a shot's waves (watched by one SPECFEM2D run, then played from their
-// files). What is shown lives in the address (line, view, shot, the model's property), so a reload
-// or a link shows it again; opened from the menu, it shows what it showed last in the tab.
+// files). What is shown lives in the address (line, view, shot, mesh, the model's property), so a
+// reload or a link shows it again; opened from the menu, it shows what it showed last in the tab.
 
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -57,7 +57,7 @@ export default function ModelingVisualizationPage() {
               label="Line"
           title="The made line shown: a drawing whose records were made"
               value={line ?? ""}
-              onChange={(next) => update({ line: next, shot: null })}
+              onChange={(next) => update({ line: next, shot: null, mesh: null })}
               icon={<FolderIcon size={15} />}
             >
               {made.map((name) => (
@@ -102,7 +102,9 @@ export default function ModelingVisualizationPage() {
                 onShown={(shown) => update({ shown })}
               />
             )}
-            {view === "meshes" && <MeshesPanel key={line} line={line} />}
+            {view === "meshes" && (
+              <MeshesPanel key={line} line={line} run={params.get("mesh")} onRun={(run) => update({ mesh: run })} />
+            )}
             {view === "shots" && (
               <RecordsOnly key={line} profile={line} file={shot} onFile={(file) => update({ shot: file })} kind="shot" />
             )}

@@ -224,15 +224,40 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   await page.reload();
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
 
-  // Its runs' meshes, a shot each: their pictures, and Gmsh's files to download.
+  // Its runs' meshes, one at a time (a run a shot here), chosen or stepped to as the shots are: the
+  // run as it meshed the ground (its own frame, past the line and down to its absorbing layers), its
+  // elements by their Vs, the cavity's slow ones read under the pointer; its C-PML veiled, its
+  // source and stations; the box's tools in the plot's head. Its files stay in the line's folder:
+  // nothing to download.
   await view(page, "Meshes").click();
-  await expect(page.getByRole("heading", { name: "Shot 1", exact: true })).toBeVisible();
-  const meshes = page.locator("img.mesh");
-  await expect(meshes).toHaveCount(2);
-  await expect.poll(() => meshes.first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(100);
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download shot1.msh" }).click()]);
-  expect(file.suggestedFilename()).toBe("shot1.msh");
+  const run = page.getByRole("combobox", { name: "Mesh" });
+  await expect(run).toHaveValue("shot1");
+  await expect(run.locator("option")).toHaveText(["Shot 1", "Shot 2"]);
+  const drawn = await (await request.get(`${API_URL}/modeling/lines/made/meshes/shot1/drawn`)).json();
+  expect(drawn.folded).toBe(false);
+  const card = page.locator(".made-line-card");
+  const mesh = card.getByRole("application", { name: "Shot 1: its run's mesh" });
+  await expect(mesh.locator(".mesh-elements path").first()).toBeAttached();
+  await expect(mesh.locator(".veil")).toHaveCount(1);
+  await expect(mesh.locator(".receiver")).toHaveCount(24);
+  await expect(mesh.locator(".shot")).toHaveCount(1);
+  await expect(card.locator(".colour-bar text.axis")).toHaveText("Vs (m/s)");
+  await expect(card.locator(".plot-head").getByRole("group", { name: "What a drag does" })).toBeVisible();
+  const [startM, endM] = drawn.span_m;
+  const cavityInMesh = await at(mesh, (49 - startM) / (endM - startM), 5 / drawn.depth_m);
+  await page.mouse.move(cavityInMesh.x, cavityInMesh.y);
+  await expect(card.locator(".readout")).toContainText("Vs 120 m/s");
+  await expect(card.locator(".readout")).toContainText("Position 49");
+  await expect(card.getByRole("link")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("meshes.png"), fullPage: true });
+  // The next run's by its arrow, kept in the address; the last one's again by ←.
+  await card.getByRole("button", { name: "Next" }).click();
+  await expect(run).toHaveValue("shot2");
+  await expect(card.getByRole("application", { name: "Shot 2: its run's mesh" })).toBeVisible();
+  await expect(page).toHaveURL(/mesh=shot2/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(run).toHaveValue("shot1");
+  await expect(card.getByRole("application", { name: "Shot 1: its run's mesh" })).toBeVisible();
 
   // Its shots, as a profile's records, named as the Waves tab names them.
   await view(page, "Shots").click();

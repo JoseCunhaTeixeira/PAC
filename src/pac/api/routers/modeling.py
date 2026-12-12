@@ -317,4 +317,4 @@ def _mesh(edited: DrawingAndLine, folder: Path) -> MeshLines:
     side of its shot, unmirrored)."""
     line = located_in(edited.line, folder)
     mesh = shot_mesh_of(drawn_ground(edited.drawing, folder), line, edited.shot)
-    return mesh_lines(mesh, shot_positions_m(line)[edited.shot], line.specfem2d)
+    return mesh_lines(mesh, shot_positions_m(line)[edited.shot], line.specfem2d.absorbing_boundary)

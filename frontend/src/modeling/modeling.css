@@ -2,8 +2,8 @@
    (ComputingPage.tsx): the editor's tool rail, section, model row, panel and problems, the layers'
    and shapes' rows, the points' tables, the line's file, the checks, the wavelet and the Par_file
    entries; the made line's records under the run bar. Visualization's (VisualizationPage.tsx): a
-   made line's section in its card, its soils' legend, its meshes, and a shot's waves played beside
-   its record. The section's lines and symbols take PAC's palettes, which it sets (--axis,
+   made line's section in its card, its soils' legend, its runs' meshes, and a shot's waves played
+   beside its record. The section's lines and symbols take PAC's palettes, which it sets (--axis,
    --section-ink, --section-muted). */
 
 .modeling {
@@ -315,7 +315,8 @@
    whatever the zoom. Neither takes a click. */
 
 .modeling .section .domain,
-.modeling .section .mesh-lines {
+.modeling .section .mesh-lines,
+.modeling .section .absorbing-boundary {
   pointer-events: none;
 }
 
@@ -341,7 +342,8 @@
   stroke-dasharray: 2 4;
 }
 
-.modeling .section .domain .absorbing-edges {
+.modeling .section .domain .absorbing-edges,
+.modeling .section .absorbing-boundary {
   fill: none;
   stroke: var(--section-ink);
   stroke-width: 6;
@@ -1028,22 +1030,13 @@
   color: var(--blue);
 }
 
-/* Each run's mesh, as write_line drew it: whole within the card and the screen (a deep run's
-   picture is taller than wide). */
+/* A run's mesh (MeshesPanel): its elements filled by their Vs, its C-PML's elements veiled toward
+   the page; its edges as the Computing page draws a shot's mesh, and those Stacey's condition
+   absorbs on marked as it marks a domain's. */
 
-.modeling .meshes {
-  display: grid;
-  gap: 16px;
-}
-
-.modeling .mesh {
-  display: block;
-  max-width: 100%;
-  max-height: max(360px, calc(100vh - 220px));
-  width: auto;
-  height: auto;
-  margin: 0 auto;
-  border-radius: var(--radius-sm);
+.modeling .section .run-mesh .veil {
+  fill: var(--surface);
+  fill-opacity: 0.45;
 }
 
 /* A shot's waves: the section and its controls, the record beside them (under them on narrow

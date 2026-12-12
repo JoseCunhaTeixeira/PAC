@@ -62,6 +62,7 @@ from sigpipe.applications.line.modeling import (
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.forward.mesh import MeshedRun, center_values
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import (
     BandWavelet,
@@ -732,7 +733,7 @@ def test_the_mesh_route_answers_each_edge_once_cpml_apart() -> None:
         receiver_depths_m(LINE.receivers),
     )
     mesh = shot_mesh(ground, *places, LINE.source.wavelet, LINE.specfem2d, 1)
-    lines = mesh_lines(mesh, shot_positions_m(LINE)[1], LINE.specfem2d)
+    lines = mesh_lines(mesh, shot_positions_m(LINE)[1], LINE.specfem2d.absorbing_boundary)
     assert reply.json() == lines.model_dump(mode="json")
     assert len(lines.absorbing_edges) and len(lines.plain_edges)
     # Free edges: no C-PML, every edge plain.
@@ -1334,40 +1335,94 @@ def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
     assert reply.status_code == 422 and "above elevation 0" in reply.json()["detail"]
 
 
-def test_a_made_lines_meshes_are_listed_and_served_as_written(modeling_folder: Path) -> None:
+def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
+    modeling_folder: Path,
+) -> None:
     drawing = _new("a")
     _made(drawing)
     meshes = MODELING_DIR / "a" / RECORDS_FOLDER / MESH_FOLDER
 
-    # One ground all along the line: one run makes its three shots.
+    # One ground all along the line: one run makes its three shots, folded (in its own frame, its
+    # shot at 0).
     assert client.get("/modeling/lines/a/meshes").json() == ["all_shots"]
-    picture = client.get("/modeling/lines/a/meshes/all_shots.png")
-    assert picture.status_code == 200 and picture.headers["content-type"] == "image/png"
-    assert picture.content == (meshes / "all_shots.png").read_bytes()
-    gmsh = client.get("/modeling/lines/a/meshes/all_shots.msh")
-    assert gmsh.status_code == 200 and gmsh.content == (meshes / "all_shots.msh").read_bytes()
-    assert gmsh.headers["content-disposition"] == 'attachment; filename="all_shots.msh"'
+    drawn = client.get("/modeling/lines/a/meshes/all_shots/drawn").json()
+    _assert_drawn(drawn, MeshedRun.load(meshes / "all_shots.hdf5"))
+    assert drawn["folded"] is True and drawn["source_position_m"][0] == pytest.approx(0.0)
 
-    # A ground that changes: a run a shot.
+    # A ground that changes: a run a shot, at that shot along the line.
     drawing["drawing"]["shapes"].append(CAVITY)
     _made(drawing)
     assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
+    drawn = client.get("/modeling/lines/a/meshes/shot2/drawn").json()
+    _assert_drawn(drawn, MeshedRun.load(meshes / "shot2.hdf5"))
+    assert drawn["folded"] is False
+    assert drawn["source_position_m"][0] == pytest.approx(shot_positions_m(LINE)[1])
 
-    # A mesh's files alone, none outside the line's folder, no name but one of the folder's own.
+    # A run whose mesh was not kept (its line made before PAC kept them) is said so; none other.
+    (meshes / "shot3.hdf5").unlink()
+    reply = client.get("/modeling/lines/a/meshes/shot3/drawn")
+    assert reply.status_code == 404 and "make the line again" in reply.json()["detail"]
+    assert client.get("/modeling/lines/a/meshes/shot9/drawn").status_code == 404
+
+    # The line's own runs alone, each read from the line's folder: no other file, none outside it,
+    # no name but one of the folder's own. Their files are served none: they lie in the line's
+    # folder, in data/modeling (the page draws each mesh itself).
     (meshes / "notes.txt").write_text("the user's", encoding="utf-8")
-    (meshes / "outside.png").symlink_to(modeling_folder / "layers.yaml")
+    (meshes / "outside.msh").symlink_to(modeling_folder / "layers.yaml")
+    (meshes / "outside.hdf5").symlink_to(modeling_folder / "layers.yaml")
     assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
-    for file in ("notes.txt", "outside.png", "all_shots.png"):
+    assert client.get("/modeling/lines/a/meshes/outside/drawn").status_code == 404
+    assert client.get("/modeling/lines/a/meshes/.shot1/drawn").status_code == 422
+    for file in ("notes.txt", "shot1.msh", "shot1.png", "shot1.hdf5"):
         assert client.get(f"/modeling/lines/a/meshes/{file}").status_code == 404, file
-    assert client.get("/modeling/lines/a/meshes/.shot1.png").status_code == 422
 
     # As a person counts them, by shot and then by depth (write_line's names): numbers as numbers.
     for name in ("shots_10_m_down", "shots_2.5_m_down"):
-        shutil.copy(meshes / "shot1.png", meshes / f"{name}.png")
+        shutil.copy(meshes / "shot1.msh", meshes / f"{name}.msh")
     assert client.get("/modeling/lines/a/meshes").json() == [
         *("shot1", "shot2", "shot3"),
         *("shots_2.5_m_down", "shots_10_m_down"),
     ]
+
+    # Stacey's condition: its absorbing edges marked, no element in absorbing layers.
+    drawing["line"]["specfem2d"]["absorbing_boundary"] = "stacey"
+    _made(drawing)
+    drawn = client.get("/modeling/lines/a/meshes/shot1/drawn").json()
+    _assert_drawn(drawn, MeshedRun.load(meshes / "shot1.hdf5"))
+    assert drawn["absorbing_elements"] == [] and drawn["absorbing_boundary_edges"]
+
+
+def _assert_drawn(drawn: dict[str, Any], run: MeshedRun) -> None:
+    """`drawn` (a run's mesh as the page draws it) is `run`'s, along the line (its shot's position
+    added: 0 for a folded run, in its own frame) and down (depth, its z negated), to the
+    millimetre: its edges as the editor draws a shot's (mesh_lines), each element's corners and Vs
+    at its center GLL point, its absorbing layers' elements (C-PML) or edges (Stacey's), its top
+    (the mesh's surface points), its source and stations, the frame its nodes span."""
+    mesh = run.mesh
+    lines = mesh_lines(mesh, run.shot_position_m, run.absorbing_boundary)
+    assert drawn["lines"] == lines.model_dump(mode="json")
+    assert drawn["element_nodes"] == mesh.element_nodes.tolist()
+    assert drawn["shear_velocities_m_per_s"] == pytest.approx(
+        center_values(mesh.shear_velocities_m_per_s)
+    )
+    cpml = run.absorbing_boundary == "c-pml"
+    assert drawn["absorbing_elements"] == (sorted(mesh.pml_regions[:, 0].tolist()) if cpml else [])
+    stacey = run.absorbing_boundary == "stacey"
+    edges = mesh.absorbing_edges[:, 1:3].tolist() if stacey else []
+    assert drawn["absorbing_boundary_edges"] == edges
+    assert drawn["absorbing_boundary"] == run.absorbing_boundary
+
+    def placed(points_m: np.ndarray) -> np.ndarray:
+        return np.column_stack((points_m[:, 0] + run.shot_position_m, 0.0 - points_m[:, 1]))
+
+    assert drawn["source_position_m"] == pytest.approx(
+        placed(run.source_position_m[None])[0], abs=1e-3
+    )
+    assert drawn["station_positions_m"] == pytest.approx(placed(run.station_positions_m), abs=1e-3)
+    assert drawn["surface_m"] == pytest.approx(placed(mesh.surface_points_m), abs=1e-3)
+    nodes_m = placed(mesh.node_positions_m)
+    assert drawn["span_m"] == pytest.approx([nodes_m[:, 0].min(), nodes_m[:, 0].max()], abs=1e-3)
+    assert drawn["depth_m"] == pytest.approx(nodes_m[:, 1].max(), abs=1e-3)
 
 
 def test_a_shots_waves_are_watched_by_a_job_and_played_frame_by_frame(

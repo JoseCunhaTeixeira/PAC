@@ -28,7 +28,7 @@ const lineAt = (line: string) => `${API}/modeling/lines/${encodeURIComponent(lin
 export const lineUrls = {
   model: (line: string) => `${lineAt(line)}/model`,
   meshes: (line: string) => `${lineAt(line)}/meshes`,
-  mesh: (line: string, file: string) => `${lineAt(line)}/meshes/${encodeURIComponent(file)}`,
+  meshDrawn: (line: string, run: string) => `${lineAt(line)}/meshes/${encodeURIComponent(run)}/drawn`,
   watched: (line: string) => `${lineAt(line)}/wavefields`,
   waves: (line: string, shot: string) => `${lineAt(line)}/wavefields/${encodeURIComponent(shot)}`,
   frame: (line: string, shot: string, frame: number) =>

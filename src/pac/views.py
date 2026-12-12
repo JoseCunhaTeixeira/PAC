@@ -18,7 +18,9 @@ computes, sigpipe computing the rest. The Modeling app's:
   (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
   shot: cheap enough to ask as the ground is drawn.
 - A shot's mesh as lines along the line (mesh_lines): its elements' edges, each once, those only
-  its C-PML's elements hold apart.
+  its C-PML's elements hold apart; a made line's run's mesh as Visualization draws it
+  (run_mesh_view): its lines, each element's Vs, its absorbing layers or edges, its source and
+  stations.
 
 A shot's domain:
 
@@ -51,8 +53,8 @@ from sigpipe.algorithms.grounds.drawing.curves import drawn_curve
 from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
 from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
-from sigpipe.objects.forward.mesh import Mesh, MeshLayout, RunPlan
-from sigpipe.objects.forward.modeling import Specfem2D
+from sigpipe.objects.forward.mesh import Mesh, MeshedRun, MeshLayout, RunPlan, center_values
+from sigpipe.objects.forward.modeling import AbsorbingBoundary, Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
 from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
@@ -66,6 +68,7 @@ from pac.models.modeling import (
     DensityPicture,
     GridPicture,
     MeshLines,
+    RunMesh,
     SectionCurves,
     ShearVelocityPicture,
     ShotDomain,
@@ -353,26 +356,62 @@ def _in_depth(piece: BoundaryCurve) -> np.ndarray:
     return np.vstack((points_m, points_m[:1])) if piece.closed else points_m
 
 
-def mesh_lines(mesh: Mesh, shot_position_m: float, settings: Specfem2D) -> MeshLines:
-    """`mesh` (a shot's run's by `settings`, its r or x from the shot) as lines along the line,
-    its shot at `shot_position_m` (m along it): its nodes (x, depth, to the millimetre) and its
-    elements' edges, each once, an edge absorbing where every element holding it lies in the
-    C-PML (the mesh's pml_regions, under the settings' C-PML), plain where any other holds it."""
+def mesh_lines(
+    mesh: Mesh, shot_position_m: float, absorbing_boundary: AbsorbingBoundary
+) -> MeshLines:
+    """`mesh` (a shot's run's, its r or x from the shot, its edges absorbing as
+    `absorbing_boundary`) as lines along the line, its shot at `shot_position_m` (m along it): its
+    nodes (x, depth, to the millimetre: _placed) and its elements' edges, each once, an edge
+    absorbing where every element holding it lies in the C-PML (the mesh's pml_regions, under
+    C-PML), plain where any other holds it."""
     corners = mesh.element_nodes.astype(np.int64)
     edges = np.sort(np.stack((corners, np.roll(corners, -1, axis=1)), axis=-1), axis=-1)
     in_layers = np.zeros(len(corners), dtype=bool)
-    if settings.absorbing_boundary == "c-pml":
+    if absorbing_boundary == "c-pml":
         in_layers[mesh.pml_regions[:, 0].astype(np.int64)] = True
     found, held = np.unique(edges.reshape(-1, 2), axis=0, return_inverse=True)
     plain = np.zeros(len(found), dtype=bool)
     np.logical_or.at(plain, held.ravel(), np.repeat(~in_layers, corners.shape[1]))
-    nodes_m = mesh.node_positions_m
-    positions_m = np.column_stack((shot_position_m + nodes_m[:, 0], 0.0 - nodes_m[:, 1]))
     return MeshLines(
-        positions_m=np.round(positions_m, 3),
+        positions_m=_placed(mesh.node_positions_m, shot_position_m),
         plain_edges=found[plain],
         absorbing_edges=found[~plain],
     )
+
+
+def run_mesh_view(run: MeshedRun) -> RunMesh:
+    """`run`'s mesh as Visualization draws it (RunMesh): its lines (mesh_lines), each element's
+    Vs at its center GLL point, its absorbing layers' elements (C-PML) or its absorbing edges
+    (Stacey's: the mesh's absorbing_edges' nodes), its top, its source and stations placed as its
+    nodes (_placed), and the frame they span."""
+    mesh = run.mesh
+    lines = mesh_lines(mesh, run.shot_position_m, run.absorbing_boundary)
+    positions_m = lines.positions_m
+    return RunMesh(
+        lines=lines,
+        element_nodes=mesh.element_nodes,
+        shear_velocities_m_per_s=center_values(mesh.shear_velocities_m_per_s),
+        absorbing_elements=np.sort(mesh.pml_regions[:, 0])
+        if run.absorbing_boundary == "c-pml"
+        else np.zeros(0, dtype=np.int64),
+        absorbing_boundary_edges=mesh.absorbing_edges[:, 1:3]
+        if run.absorbing_boundary == "stacey"
+        else np.zeros((0, 2), dtype=np.int64),
+        absorbing_boundary=run.absorbing_boundary,
+        surface_m=_placed(mesh.surface_points_m, run.shot_position_m),
+        source_position_m=tuple(_placed(run.source_position_m[None], run.shot_position_m)[0]),
+        station_positions_m=_placed(run.station_positions_m, run.shot_position_m),
+        folded=run.folded,
+        span_m=(float(positions_m[:, 0].min()), float(positions_m[:, 0].max())),
+        depth_m=float(positions_m[:, 1].max()),
+    )
+
+
+def _placed(points_m: np.ndarray, shot_position_m: float) -> np.ndarray:
+    """`points_m` (n, 2: r or x from a shot, and z, m) along the line, the shot at
+    `shot_position_m` (m along it), and down: x, depth (its z negated), to the millimetre."""
+    placed_m = np.column_stack((shot_position_m + points_m[:, 0], 0.0 - points_m[:, 1]))
+    return np.round(placed_m, 3)
 
 
 def shot_domains(

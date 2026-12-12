@@ -6,6 +6,7 @@ import {
   exaggerated,
   MARGIN_LEFT_PX,
   MARGIN_TOP_PX,
+  placeText,
   takenSpanM,
   TRUE_SCALE_MARGIN_FRACTION,
 } from "./sectionView";
@@ -68,5 +69,12 @@ describe("the first view", () => {
     // All well inside it, or none placed: the model's span.
     expect(takenSpanM([0, 100], [10, 50])).toEqual([0, 100]);
     expect(takenSpanM([0, 100], [])).toEqual([0, 100]);
+  });
+});
+
+describe("the place under the pointer, said", () => {
+  it("is a position along the line, or a folded run's distance from its shot", () => {
+    expect(placeText([12.5, 3.25])).toBe("Position 12.5 m; elevation -3.25 m");
+    expect(placeText([12.5, 3.25], true)).toBe("Distance 12.5 m from the shot; elevation -3.25 m");
   });
 });

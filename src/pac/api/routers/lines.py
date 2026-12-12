@@ -11,10 +11,12 @@ name (as GET /profiles/{profile}/records/{record}/gather takes it):
   sigpipe names and colours them, the grid it paints pictured (its shear and compressional
   velocities and densities), its curves as drawn, its receivers' and shots' positions and depths;
   a ground not drawn (a line made by code) by its frame, its grid there and its boundaries;
-- GET /modeling/lines/{drawing}/meshes: its SPECFEM2D runs' meshes, by name (write_line's:
-  shot<n>, all_shots, shots_<depth>_m_down), as a person counts them (_counted);
-- GET /modeling/lines/{drawing}/meshes/{file}: a mesh's picture (<name>.png) or Gmsh's file
-  (<name>.msh, an attachment), as written;
+- GET /modeling/lines/{drawing}/meshes: its SPECFEM2D runs, by name (write_line's: shot<n>,
+  all_shots, shots_<depth>_m_down; a run each Gmsh's file of its mesh), as a person counts them
+  (_counted);
+- GET /modeling/lines/{drawing}/meshes/{run}/drawn: a run's mesh as Visualization draws it
+  (views' RunMesh, read from the run's own mesh: sigpipe's MeshedRun, <run>.hdf5); its files
+  served none, the line's folder holding them (Gmsh's, <run>.msh, beside it);
 - GET /modeling/lines/{drawing}/wavefields: the shots watched, by their records' names, in the
   shots' order;
 - GET /modeling/lines/{drawing}/wavefields/{record}: the shot's waves without their frames
@@ -26,7 +28,8 @@ A shot is watched by a job, POST /jobs/wavefield (pac.api.routers.jobs): the sho
 a SPECFEM2D run of their own (pac.runners.modeling.run_wavefield), queued behind PAC's other
 jobs, a shot watched before watched again.
 
-A line, a shot, a mesh, a shot's waves or a frame that is not there: 404; a name that is not one
+A line, a shot, a run, a run's mesh (a line made before PAC kept them: made again, it holds
+them), a shot's waves or a frame that is not there: 404; a name that is not one
 of its folder's own: 422. Every file a request names is read inside its line's drawing's folder;
 a line's files that do not read: 422, the reason its detail."""
 
@@ -34,7 +37,6 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
 from sigpipe.applications.line.modeling import (
     MESH_FOLDER,
     DrawnLine,
@@ -45,6 +47,7 @@ from sigpipe.applications.line.modeling import (
     shot_depths_m,
 )
 from sigpipe.figures.style import soil_colors
+from sigpipe.objects.forward.mesh import MeshedRun
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.grounds.drawing import DrawnGround
 from sigpipe.objects.grounds.petro_model import Soil, soil_name
@@ -53,14 +56,22 @@ from pac.api.answers import PathName, answered
 from pac.api.checks import made_line, made_line_folder, shot_of
 from pac.io.drawings import view_file
 from pac.io.paths import MODELING_DIR
-from pac.models.modeling import LineModel, WavefieldAxes, WavefieldFrame
-from pac.views import ground_curves, ground_frame, ground_pictures, section_curves, shown_grid
+from pac.models.modeling import LineModel, RunMesh, WavefieldAxes, WavefieldFrame
+from pac.views import (
+    ground_curves,
+    ground_frame,
+    ground_pictures,
+    run_mesh_view,
+    section_curves,
+    shown_grid,
+)
 
 router = APIRouter(tags=["modeling"])
 
-# What each run's mesh is kept as (write_line): its picture and Gmsh's file.
-_PICTURE_SUFFIX = ".png"
-_MESH_SUFFIXES = (_PICTURE_SUFFIX, ".msh")
+# What each run's mesh is kept as (write_line): the mesh itself (sigpipe's MeshedRun) and Gmsh's
+# file of it.
+_MESH_SUFFIX = ".hdf5"
+_GMSH_SUFFIX = ".msh"
 
 
 @router.get("/modeling/lines/{drawing}/model")
@@ -73,18 +84,23 @@ def line_model(drawing: PathName) -> LineModel:
 def line_meshes(drawing: PathName) -> list[str]:
     folder = made_line_folder(drawing) / MESH_FOLDER
     files = folder.iterdir() if folder.is_dir() else ()
-    names = {path.stem for path in files if path.suffix in _MESH_SUFFIXES and _held(path, drawing)}
+    names = {path.stem for path in files if path.suffix == _GMSH_SUFFIX and _held(path, drawing)}
     return sorted(names, key=_counted)
 
 
-@router.get("/modeling/lines/{drawing}/meshes/{file}")
-def line_mesh_file(drawing: PathName, file: PathName) -> FileResponse:
-    path = made_line_folder(drawing) / MESH_FOLDER / file
-    if path.suffix not in _MESH_SUFFIXES or not _held(path, drawing):
-        raise HTTPException(status_code=404, detail=f"No mesh file {file!r} of line {drawing!r}")
-    if path.suffix == _PICTURE_SUFFIX:
-        return FileResponse(path, media_type="image/png")
-    return FileResponse(path, media_type="application/octet-stream", filename=file)
+@router.get("/modeling/lines/{drawing}/meshes/{run}/drawn")
+def line_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
+    folder = made_line_folder(drawing) / MESH_FOLDER
+    path = folder / f"{run}{_MESH_SUFFIX}"
+    if not _held(path, drawing):
+        if _held(folder / f"{run}{_GMSH_SUFFIX}", drawing):
+            raise HTTPException(
+                status_code=404,
+                detail=f"Line {drawing!r} was made before PAC kept each run's mesh: make the line "
+                f"again to draw run {run!r}",
+            )
+        raise HTTPException(status_code=404, detail=f"No run {run!r} of line {drawing!r}")
+    return answered(lambda: run_mesh_view(MeshedRun.load(path)), refused_status=422)
 
 
 @router.get("/modeling/lines/{drawing}/wavefields")

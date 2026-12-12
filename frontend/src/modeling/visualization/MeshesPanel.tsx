@@ -1,11 +1,27 @@
-// Visualization's meshes: each of the made line's SPECFEM2D runs' mesh, as write_line drew it
-// (its picture) and wrote it (Gmsh's file, downloaded: `gmsh <file>` opens it), named for the
-// shots it makes.
+// Visualization's meshes: the made line's SPECFEM2D runs' meshes, one at a time, each named for
+// the shots its run makes, chosen or stepped to (the arrows, ← and →) as the Shots tab steps its
+// shots. Each drawn from the run's own mesh as the line's making kept it (sigpipe's MeshedRun): its
+// elements filled by their Vs in the ground's colours (as the Model tab paints Vs), their edges, its
+// C-PML's elements veiled or, under Stacey's condition, the edges it absorbs on marked, its top, its
+// source ★ and its stations ▽, over the whole domain the run computes (past the line and down to
+// its absorbing layers); a run of one side of its shot (a ground the same all along) drawn from the
+// shot, at its own distances. The box's tools pan and zoom as the Model tab's; the pointer reads the
+// place and the element's Vs. A line made before PAC kept its runs' meshes says so: made again, it
+// holds them. The run's files (its mesh, a picture, Gmsh's) lie in the line's folder.
 
+import { useMemo } from "react";
 import { MeshIcon } from "../../kit/icons";
-import { Card, Empty, Failed, Loading } from "../../kit/kit";
-import { useJson } from "../../kit/useJson";
+import { Card, Empty, Failed, Loading, PlotBox, PlotHead, SelectField, Stat, type Step, StepArrows } from "../../kit/kit";
+import { num } from "../../kit/numbers";
+import { useArrowKeys } from "../../kit/useArrowKeys";
+import { useJson, useShownUnit } from "../../kit/useJson";
+import { COLOR_MAPS } from "../../plots/colormaps";
 import { lineUrls } from "../api";
+import { shearVelocityColor } from "../colors";
+import { elementFinder, elementsPath, filledPaths, linePaths } from "../meshes";
+import { SectionPlot } from "../SectionPlot";
+import { placeText, useLooked, useSectionView } from "../sectionView";
+import type { SchemaRunMesh as RunMesh } from "../../schema";
 
 /** A run's name (write_line's) said: the shot it makes, every shot (a ground the same all along),
  * or the shots at one depth. */
@@ -17,33 +33,161 @@ function runTitle(name: string): string {
   return down ? `The shots ${down[1]} m down` : name;
 }
 
-export function MeshesPanel({ line }: { line: string }) {
+export function MeshesPanel({
+  line,
+  run,
+  onRun,
+}: {
+  line: string;
+  /** The run whose mesh is shown, by its files' name: the address's (null, or one not the line's:
+   * its first). */
+  run: string | null;
+  onRun: (run: string) => void;
+}) {
   const meshes = useJson<string[]>(lineUrls.meshes(line));
+  const runs = meshes.data ?? [];
+  const index = run ? Math.max(0, runs.indexOf(run)) : 0;
+  const step = (offset: number): Step | null => {
+    const next = runs[index + offset];
+    return next ? { key: next, name: runTitle(next) } : null;
+  };
+  useArrowKeys((direction) => {
+    const next = step(direction);
+    if (next) onRun(next.key);
+  });
   if (meshes.error) return <Failed title="The line's meshes could not be listed">{meshes.error}</Failed>;
   if (!meshes.data) return <Loading what="Listing the line's meshes…" height={360} />;
-  if (meshes.data.length === 0) return <Empty title="The line holds no mesh." />;
+  if (runs.length === 0) return <Empty title="The line holds no mesh." />;
+  const shown = runs[index];
   return (
-    <div className="meshes">
-      {meshes.data.map((name) => (
-        <Card
-          key={name}
-          title={runTitle(name)}
-          icon={<MeshIcon size={17} />}
-          hint="Its SPECFEM2D run's mesh, as Gmsh made it"
-          aside={
-            <a
-              className="button secondary"
-              href={lineUrls.mesh(line, `${name}.msh`)}
-              download
-              data-tip={"Gmsh's file of the mesh\ngmsh <file> opens it"}
-            >
-              Download {name}.msh
-            </a>
-          }
+    <Card className="made-line-card">
+      {/* As the Shots tab counts its shots, the mesh shown chosen beside, or stepped to. */}
+      <div className="records-head">
+        <Stat label="Meshes" value={runs.length} />
+        <SelectField
+          label="Mesh"
+          title="The mesh shown: its SPECFEM2D run's, by the shots the run makes"
+          value={shown}
+          onChange={onRun}
+          icon={<MeshIcon size={15} />}
         >
-          <img className="mesh" src={lineUrls.mesh(line, `${name}.png`)} alt={`${runTitle(name)}: its run's mesh`} />
-        </Card>
-      ))}
+          {runs.map((one) => (
+            <option key={one} value={one}>
+              {runTitle(one)}
+            </option>
+          ))}
+        </SelectField>
+        <StepArrows before={step(-1)} after={step(1)} onSelect={onRun} />
+      </div>
+      <RunMeshPlot line={line} run={shown} />
+    </Card>
+  );
+}
+
+function RunMeshPlot({ line, run }: { line: string; run: string }) {
+  const mesh = useJson<RunMesh>(lineUrls.meshDrawn(line, run));
+  // While the next run's mesh loads, the last one's, faded: its plot keyed by its run (its own
+  // zoom).
+  const drawnRun = useShownUnit(run, mesh.loading);
+  if (mesh.missing) return <Empty title="Its mesh was not kept">{mesh.error}</Empty>;
+  if (mesh.error) return <Failed title="The run's mesh could not be read">{mesh.error}</Failed>;
+  if (!mesh.shown) return <Loading what="Reading the run's mesh…" height={480} />;
+  return (
+    <PlotBox>
+      <div className={mesh.loading ? "stale" : undefined}>
+        <PlotHead title={`${runTitle(drawnRun)} · its SPECFEM2D run's mesh, over the whole domain the run computes`} />
+        <MeshSection key={drawnRun} mesh={mesh.shown} label={`${runTitle(drawnRun)}: its run's mesh`} />
+      </div>
+    </PlotBox>
+  );
+}
+
+/** The least and the greatest of `values`. */
+function range(values: number[]): [number, number] {
+  let [least, greatest] = [Infinity, -Infinity];
+  for (const value of values) [least, greatest] = [Math.min(least, value), Math.max(greatest, value)];
+  return [least, greatest];
+}
+
+function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
+  const plot = useSectionView(mesh.span_m, mesh.depth_m);
+  const { handlers, cursorM, cursor, zoomBox, hint } = useLooked(plot);
+  const { sx, sz, view } = plot;
+  const positionsM = mesh.lines.positions_m;
+  const velocitiesMPerS = mesh.shear_velocities_m_per_s;
+  // The elements filled by their Vs, from the least to the most of the run's; its C-PML's veiled;
+  // its edges: kept in metres while the mesh stays, the view moving them whole.
+  const drawn = useMemo(() => {
+    const [lowMPerS, highMPerS] = range(velocitiesMPerS);
+    return {
+      lowMPerS,
+      highMPerS,
+      fills: filledPaths(positionsM, mesh.element_nodes, (element) =>
+        shearVelocityColor(velocitiesMPerS[element], lowMPerS, highMPerS),
+      ),
+      veil: elementsPath(positionsM, mesh.element_nodes, mesh.absorbing_elements),
+      lines: linePaths(mesh.lines),
+      inLayers: new Set(mesh.absorbing_elements),
+      find: elementFinder(positionsM, mesh.element_nodes),
+    };
+  }, [mesh, positionsM, velocitiesMPerS]);
+  // The edges Stacey's condition absorbs on, marked as the Computing page marks a domain's.
+  const absorbingEdges = mesh.absorbing_boundary_edges
+    .map(([a, b]) => `M${sx(positionsM[a][0])} ${sz(positionsM[a][1])}L${sx(positionsM[b][0])} ${sz(positionsM[b][1])}`)
+    .join("");
+  const element = cursorM ? drawn.find(cursorM) : null;
+  const inMetres = `matrix(${view.xPxPerM} 0 0 ${view.zPxPerM} ${sx(0)} ${sz(0)})`;
+  return (
+    <div className="made-line-plot">
+      <SectionPlot
+        plot={plot}
+        spanM={mesh.span_m}
+        depthM={mesh.depth_m}
+        label={label}
+        positionLabel={mesh.folded ? "Distance from the shot (m)" : undefined}
+        cursor={cursor}
+        zoomBox={zoomBox}
+        under={
+          <g className="run-mesh" transform={inMetres}>
+            <g className="mesh-elements" shapeRendering="crispEdges">
+              {drawn.fills.map(({ color, d }) => (
+                <path key={color} d={d} fill={color} />
+              ))}
+            </g>
+            {drawn.veil && <path d={drawn.veil} className="veil" />}
+          </g>
+        }
+        beneath={
+          <>
+            <g className="mesh-lines" transform={inMetres}>
+              <path d={drawn.lines.absorbing} className="absorbing" />
+              <path d={drawn.lines.plain} className="plain" />
+            </g>
+            {absorbingEdges && <path d={absorbingEdges} className="absorbing-boundary" />}
+          </>
+        }
+        pieces={[]}
+        surfaceM={mesh.surface_m}
+        waterTableM={null}
+        receivers={mesh.station_positions_m.map(([xM, depthM]) => ({ xM, depthM }))}
+        shots={[{ xM: mesh.source_position_m[0], depthM: mesh.source_position_m[1] }]}
+        bar={{ low: drawn.lowMPerS, high: drawn.highMPerS, label: "Vs (m/s)", color: COLOR_MAPS.shear_velocity }}
+        readout={
+          cursorM ? (
+            <>
+              <span>{placeText(cursorM, mesh.folded)}</span>
+              {element !== null && (
+                <span>
+                  Vs {num(velocitiesMPerS[element], 4)} m/s{drawn.inLayers.has(element) ? ", in the C-PML" : ""}
+                </span>
+              )}
+            </>
+          ) : (
+            <span>{hint}</span>
+          )
+        }
+        handlers={handlers}
+      />
     </div>
   );
 }

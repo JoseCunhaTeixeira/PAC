@@ -1270,15 +1270,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/modeling/lines/{drawing}/meshes/{file}": {
+    "/modeling/lines/{drawing}/meshes/{run}/drawn": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Line Mesh File */
-        get: operations["line_mesh_file_modeling_lines__drawing__meshes__file__get"];
+        /** Line Mesh Drawn */
+        get: operations["line_mesh_drawn_modeling_lines__drawing__meshes__run__drawn_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1537,6 +1537,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AbsorbingBoundary: "c-pml" | "stacey" | "none";
         /**
          * Acquisition
          * @description Source/receiver positions with no assumption about their geometry.
@@ -4706,6 +4708,48 @@ export interface components {
             ended?: components["schemas"]["RunEnd"] | null;
         };
         /**
+         * RunMesh
+         * @description A made line's SPECFEM2D run's mesh as Visualization draws it: its `lines` (MeshLines: its
+         *     nodes along the line, or from its shot for a `folded` run, in its own frame, and its edges),
+         *     each element's corners (`element_nodes`, m, 4: indices into lines.positions_m) and Vs at its
+         *     center GLL point (`shear_velocities_m_per_s`), the elements of its absorbing layers
+         *     (`absorbing_elements`: C-PML's, none else) or the edges Stacey's condition absorbs on
+         *     (`absorbing_boundary_edges`, e, 2: nodes; none else), its `absorbing_boundary`, its top
+         *     (`surface_m`: its surface points, x and depth, m, along the line), its source's and stations'
+         *     places (`source_position_m`, `station_positions_m`: x and depth, m) and the frame its nodes
+         *     span (`span_m` along, `depth_m` down from 0).
+         */
+        RunMesh: {
+            lines: components["schemas"]["MeshLines"];
+            /** Element Nodes */
+            element_nodes: number[][];
+            /** Shear Velocities M Per S */
+            shear_velocities_m_per_s: number[];
+            /** Absorbing Elements */
+            absorbing_elements: number[];
+            /** Absorbing Boundary Edges */
+            absorbing_boundary_edges: number[][];
+            absorbing_boundary: components["schemas"]["AbsorbingBoundary"];
+            /** Surface M */
+            surface_m: number[][];
+            /** Source Position M */
+            source_position_m: [
+                number,
+                number
+            ];
+            /** Station Positions M */
+            station_positions_m: number[][];
+            /** Folded */
+            folded: boolean;
+            /** Span M */
+            span_m: [
+                number,
+                number
+            ];
+            /** Depth M */
+            depth_m: number;
+        };
+        /**
          * Sampling
          * @description The chains' effort: each chain's iterations, the first of them burnt in (discarded), and
          *     the chains, compared to judge them.
@@ -5292,12 +5336,8 @@ export interface components {
              */
             geometry: "plane_strain" | "axisymmetric";
             source_type: components["schemas"]["SourceType"];
-            /**
-             * Absorbing Boundary
-             * @default c-pml
-             * @enum {string}
-             */
-            absorbing_boundary: "c-pml" | "stacey" | "none";
+            /** @default c-pml */
+            absorbing_boundary: components["schemas"]["AbsorbingBoundary"];
             /** Bulk Quality Factor */
             bulk_quality_factor?: number | null;
             /**
@@ -5971,6 +6011,7 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type SchemaAbsorbingBoundary = components['schemas']['AbsorbingBoundary'];
 export type SchemaAcquisition = components['schemas']['Acquisition'];
 export type SchemaAgentSettings = components['schemas']['AgentSettings'];
 export type SchemaAgentSettingsRequest = components['schemas']['AgentSettingsRequest'];
@@ -6126,6 +6167,7 @@ export type SchemaRockPhysicsQuantity = components['schemas']['RockPhysicsQuanti
 export type SchemaRunCard = components['schemas']['RunCard'];
 export type SchemaRunEnd = components['schemas']['RunEnd'];
 export type SchemaRunEntry = components['schemas']['RunEntry'];
+export type SchemaRunMesh = components['schemas']['RunMesh'];
 export type SchemaSampling = components['schemas']['Sampling'];
 export type SchemaSave = components['schemas']['Save'];
 export type SchemaSectionCurve = components['schemas']['SectionCurve'];
@@ -8349,13 +8391,13 @@ export interface operations {
             };
         };
     };
-    line_mesh_file_modeling_lines__drawing__meshes__file__get: {
+    line_mesh_drawn_modeling_lines__drawing__meshes__run__drawn_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 drawing: string;
-                file: string;
+                run: string;
             };
             cookie?: never;
         };
@@ -8367,7 +8409,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RunMesh"];
                 };
             };
             /** @description Validation Error */

@@ -428,7 +428,7 @@ def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:
     every = set().union(*sides)
     held = set().union(*(edges for element, edges in enumerate(sides) if element not in layers))
 
-    lines = mesh_lines(mesh, 3.0, PLANE_STRAIN)
+    lines = mesh_lines(mesh, 3.0, PLANE_STRAIN.absorbing_boundary)
 
     # Its nodes along the line from the shot, in depth; each edge once, those the C-PML's
     # elements alone hold apart (an edge between the layers and the rest plain).
@@ -439,7 +439,7 @@ def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:
     assert len(plain) + len(absorbing) == len(every) and set(plain) | set(absorbing) == every
     assert set(plain) == held and absorbing and set(absorbing) == every - held
     # Under Stacey's condition the layers are plain elements: every edge plain.
-    stacey = mesh_lines(mesh, 3.0, STACEY)
+    stacey = mesh_lines(mesh, 3.0, STACEY.absorbing_boundary)
     assert len(stacey.plain_edges) == len(every) and not len(stacey.absorbing_edges)
 
 

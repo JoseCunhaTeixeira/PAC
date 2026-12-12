@@ -47,6 +47,7 @@ import {
   soilName,
   standingDepthM,
 } from "./model";
+import { linePaths } from "./meshes";
 import { SectionPlot } from "./SectionPlot";
 import {
   DRAG_PX,
@@ -160,13 +161,6 @@ function curveSelected(selection: Selection): CurveAt | null {
   if (selection?.kind === "interface") return { kind: "interface", index: selection.index };
   if (selection?.kind === "surface" || selection?.kind === "water_table") return { kind: selection.kind };
   return null;
-}
-
-/** `edges` (each two indices into `positionsM`: x and depth, m) as an SVG path's lines, in m. */
-function edgesPath(positionsM: number[][], edges: number[][]): string {
-  const parts: string[] = [];
-  for (const [a, b] of edges) parts.push(`M${positionsM[a][0]} ${positionsM[a][1]}L${positionsM[b][0]} ${positionsM[b][1]}`);
-  return parts.join("");
 }
 
 export function Section(props: Props) {
@@ -563,10 +557,7 @@ export function Section(props: Props) {
     );
   }, [domain, surfaceM, edges, view]);
   // The mesh's lines in metres, once an answer: the view moves them whole.
-  const meshPaths = useMemo(
-    () => mesh && { plain: edgesPath(mesh.positions_m, mesh.plain_edges), absorbing: edgesPath(mesh.positions_m, mesh.absorbing_edges) },
-    [mesh],
-  );
+  const meshPaths = useMemo(() => mesh && linePaths(mesh), [mesh]);
   // The pieces one sees of the interfaces and the shapes, the selected one chosen.
   const pieces = useMemo(
     () =>

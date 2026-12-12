@@ -9,7 +9,7 @@ from typing import Annotated, Self
 
 from pydantic import Field, StringConstraints, model_validator
 from sigpipe.applications.line.modeling import LineDescription, shot_count
-from sigpipe.objects.forward.modeling import Programs
+from sigpipe.objects.forward.modeling import AbsorbingBoundary, Programs
 from sigpipe.objects.forward.wavelet import AnyWavelet
 from sigpipe.objects.grounds.drawing import Drawing
 from sigpipe.objects.grounds.petro_model import SoilProperties, SoilType
@@ -160,6 +160,31 @@ class MeshLines(Model):
     positions_m: Points
     plain_edges: Annotated[Array, array_schema(2)]
     absorbing_edges: Annotated[Array, array_schema(2)]
+
+
+class RunMesh(Model):
+    """A made line's SPECFEM2D run's mesh as Visualization draws it: its `lines` (MeshLines: its
+    nodes along the line, or from its shot for a `folded` run, in its own frame, and its edges),
+    each element's corners (`element_nodes`, m, 4: indices into lines.positions_m) and Vs at its
+    center GLL point (`shear_velocities_m_per_s`), the elements of its absorbing layers
+    (`absorbing_elements`: C-PML's, none else) or the edges Stacey's condition absorbs on
+    (`absorbing_boundary_edges`, e, 2: nodes; none else), its `absorbing_boundary`, its top
+    (`surface_m`: its surface points, x and depth, m, along the line), its source's and stations'
+    places (`source_position_m`, `station_positions_m`: x and depth, m) and the frame its nodes
+    span (`span_m` along, `depth_m` down from 0)."""
+
+    lines: MeshLines
+    element_nodes: Annotated[Array, array_schema(2)]
+    shear_velocities_m_per_s: Annotated[Float64Array, array_schema(1)]
+    absorbing_elements: Annotated[Array, array_schema(1)]
+    absorbing_boundary_edges: Annotated[Array, array_schema(2)]
+    absorbing_boundary: AbsorbingBoundary
+    surface_m: Points
+    source_position_m: tuple[float, float]
+    station_positions_m: Points
+    folded: bool
+    span_m: tuple[float, float]
+    depth_m: float
 
 
 class DrawingsAndStarts(Model):

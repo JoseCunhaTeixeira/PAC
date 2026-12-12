@@ -1,0 +1,80 @@
+// A SPECFEM2D run's mesh as the sections draw it (the Computing page's domain, the Meshes tab's
+// plots), in m (x along the line and depth): its edges as paths, its elements filled a path a
+// colour, and the element under a point.
+
+import type { SchemaMeshLines as MeshLines } from "../schema";
+
+/** `edges` (each two indices into `positionsM`: x and depth, m) as an SVG path's lines. */
+export function edgesPath(positionsM: number[][], edges: number[][]): string {
+  const parts: string[] = [];
+  for (const [a, b] of edges) parts.push(`M${positionsM[a][0]} ${positionsM[a][1]}L${positionsM[b][0]} ${positionsM[b][1]}`);
+  return parts.join("");
+}
+
+/** `lines`' edges as two paths: those only its C-PML's elements hold, and the others. */
+export function linePaths(lines: MeshLines): { plain: string; absorbing: string } {
+  return { plain: edgesPath(lines.positions_m, lines.plain_edges), absorbing: edgesPath(lines.positions_m, lines.absorbing_edges) };
+}
+
+/** `elements` (indices into `elementNodes`, four nodes each into `positionsM`) as one SVG path's
+ * closed outlines. */
+export function elementsPath(positionsM: number[][], elementNodes: number[][], elements: Iterable<number>): string {
+  const parts: string[] = [];
+  for (const element of elements) {
+    const corners = elementNodes[element].map((node) => `${positionsM[node][0]} ${positionsM[node][1]}`);
+    parts.push(`M${corners.join("L")}Z`);
+  }
+  return parts.join("");
+}
+
+/** Every element filled by its colour (`colorOf` its index): a path a colour, in the order each
+ * colour first comes. */
+export function filledPaths(
+  positionsM: number[][],
+  elementNodes: number[][],
+  colorOf: (element: number) => string,
+): { color: string; d: string }[] {
+  const byColor = new Map<string, number[]>();
+  elementNodes.forEach((_, element) => {
+    const color = colorOf(element);
+    const elements = byColor.get(color);
+    if (elements) elements.push(element);
+    else byColor.set(color, [element]);
+  });
+  return [...byColor].map(([color, elements]) => ({ color, d: elementsPath(positionsM, elementNodes, elements) }));
+}
+
+/** A finder of the element holding a point (x, depth; m), its index, among `elementNodes` (four
+ * nodes each into `positionsM`): null where none holds it. A point on an edge two elements share
+ * is the first's. */
+export function elementFinder(positionsM: number[][], elementNodes: number[][]): (pointM: readonly [number, number]) => number | null {
+  // Each element's box (left, top, right, bottom), looked at before its outline.
+  const boxes = elementNodes.map((nodes) => {
+    const xs = nodes.map((node) => positionsM[node][0]);
+    const zs = nodes.map((node) => positionsM[node][1]);
+    return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+  });
+  return ([xM, zM]) => {
+    for (let element = 0; element < elementNodes.length; element++) {
+      const [left, top, right, bottom] = boxes[element];
+      if (xM < left || xM > right || zM < top || zM > bottom) continue;
+      if (holds(elementNodes[element].map((node) => positionsM[node]), xM, zM)) return element;
+    }
+    return null;
+  };
+}
+
+/** Whether the convex polygon `corners` holds (x, z), on its outline too: the point lies on the
+ * same side of every edge it is not on, the corners turning either way. */
+function holds(corners: number[][], xM: number, zM: number): boolean {
+  let side = 0;
+  for (let i = 0; i < corners.length; i++) {
+    const [ax, az] = corners[i];
+    const [bx, bz] = corners[(i + 1) % corners.length];
+    const turn = Math.sign((bx - ax) * (zM - az) - (bz - az) * (xM - ax));
+    if (turn === 0) continue;
+    if (side === 0) side = turn;
+    else if (turn !== side) return false;
+  }
+  return true;
+}
