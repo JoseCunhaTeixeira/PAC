@@ -519,6 +519,7 @@ test("a made line erased on Visualization: asked on the page, kept or erased, it
   // Asked first: kept.
   await bin.click();
   await expect(page.getByText("Erase binned?")).toBeVisible();
+  await expect(page.locator(".callout", { hasText: "Erase binned?" })).toContainText("Its drawing stays on the Computing page");
   await page.getByRole("button", { name: "Keep it" }).click();
   await expect(page.getByText("Erase binned?")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("binned");
@@ -533,4 +534,21 @@ test("a made line erased on Visualization: asked on the page, kept or erased, it
   expect(existsSync(`${DATA}/modeling/binned/drawing.json`)).toBe(true);
   await page.goto("/modeling");
   await expect(page.getByRole("combobox", { name: "Drawing", exact: true }).getByRole("option", { name: "binned", exact: true })).toHaveCount(1);
+});
+
+test("a line made without a drawing, as a library's, erased with its whole folder: said so when asked", async ({
+  page,
+  request,
+}) => {
+  await makeLine(request, "scripted", () => {});
+  // As a library's line: its folder holds its records and waves alone, no drawing.
+  for (const drawn of ["drawing.json", "line.yaml", "shot_mesh"]) rmSync(`${DATA}/modeling/scripted/${drawn}`, { recursive: true, force: true });
+  await page.goto("/modeling/visualization?line=scripted");
+  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("scripted");
+  await page.getByRole("button", { name: "Erase the line shown" }).click();
+  const asked = page.locator(".callout", { hasText: "Erase scripted?" });
+  await expect(asked).toContainText("It has no drawing: its whole folder leaves data/modeling for good");
+  await asked.getByRole("button", { name: "Erase the line", exact: true }).click();
+  await expect(page.getByRole("option", { name: "scripted", exact: true })).toHaveCount(0);
+  expect(existsSync(`${DATA}/modeling/scripted`)).toBe(false);
 });

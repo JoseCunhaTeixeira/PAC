@@ -18,7 +18,8 @@ import type {
   SchemaWaveletPlot as WaveletPlot,
 } from "../schema";
 
-const DRAWINGS = `${API}/modeling/drawings`;
+/** The drawings, and the files a drawing begins from (DrawingsAndStarts). */
+export const DRAWINGS = `${API}/modeling/drawings`;
 const at = (drawing: string) => `${DRAWINGS}/${encodeURIComponent(drawing)}`;
 
 const lineAt = (line: string) => `${API}/modeling/lines/${encodeURIComponent(line)}`;
@@ -42,6 +43,9 @@ export const api = {
   open: (drawing: string) => fetchJson<DrawingAndLine>(at(drawing)),
   /** The drawing erased with what it made (its line's records, its shots' waves); its runs kept. */
   erase: (drawing: string) => fetchJson<void>(at(drawing), { method: "DELETE" }),
+  /** The made line erased (its records, its shots' waves), its drawing kept; a line without one
+   * with its whole folder. Its runs kept. */
+  eraseLine: (line: string) => fetchJson<void>(lineAt(line), { method: "DELETE" }),
   preview: (drawing: string, edited: DrawingAndLine) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
   checks: (drawing: string, edited: DrawingAndLine) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
   domain: (drawing: string, edited: DrawingAndLine) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),

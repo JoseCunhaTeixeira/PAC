@@ -6,18 +6,19 @@
 
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, fetchJson, messageOf } from "../api";
+import { API, messageOf } from "../api";
 import { useAddress } from "../components/address";
 import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, TrashIcon, WavesIcon } from "../kit/icons";
 import { Callout, Empty, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
 import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
+import { api, DRAWINGS } from "./api";
 import type { Shown } from "./madeLine";
 import { MeshesPanel } from "./visualization/MeshesPanel";
 import { ModelPanel } from "./visualization/ModelPanel";
 import { WavesPanel } from "./visualization/WavesPanel";
 import "./modeling.css";
-import type { SchemaListedProfile as ListedProfile } from "../schema";
+import type { SchemaDrawingsAndStarts as DrawingsAndStarts, SchemaListedProfile as ListedProfile } from "../schema";
 
 type View = "model" | "meshes" | "shots" | "waves";
 
@@ -46,9 +47,12 @@ export default function ModelingVisualizationPage() {
   // The line asked to be erased (asked on the page first), and why its erase was refused.
   const [erasing, setErasing] = useState(false);
   const [notErased, setNotErased] = useState<string | null>(null);
+  // Whether the line shown has a drawing (null: not known yet): one without (a library's) goes
+  // with its whole folder.
+  const drawings = useJson<DrawingsAndStarts>(DRAWINGS);
   const erase = (name: string) => {
     setErasing(false);
-    fetchJson<void>(`${API}/modeling/lines/${encodeURIComponent(name)}`, { method: "DELETE" }).then(
+    api.eraseLine(name).then(
       () => {
         setNotErased(null);
         setErased(name);
@@ -115,8 +119,7 @@ export default function ModelingVisualizationPage() {
               </>
             }
           >
-            Its records and its shots' waves leave data/modeling for good. Its drawing stays on the Computing page, its
-            runs in Processing.
+            {erasedNote(drawings.data ? drawings.data.drawings.includes(line) : null)}
           </Callout>
         )}
         {notErased && <Failed title="The line was not erased">{notErased}</Failed>}
@@ -167,4 +170,14 @@ export default function ModelingVisualizationPage() {
       </Page>
     </div>
   );
+}
+
+/** What erasing the line shown takes away: its records and its shots' waves, its drawing staying
+ * where it has one (`drawn`; null: not known yet); without one, its whole folder. */
+function erasedNote(drawn: boolean | null): string {
+  if (drawn === false)
+    return "It has no drawing: its whole folder leaves data/modeling for good, and only a script can make it again. Its runs stay in Processing.";
+  return drawn
+    ? "Its records and its shots' waves leave data/modeling for good. Its drawing stays on the Computing page, its runs in Processing."
+    : "Its records and its shots' waves leave data/modeling for good. Its runs stay in Processing.";
 }
