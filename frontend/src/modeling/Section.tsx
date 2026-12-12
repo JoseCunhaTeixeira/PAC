@@ -95,6 +95,7 @@ interface Props {
   /** Over the section, at its top: how its mesh is coming (being made, refused and why). */
   meshStatus?: ReactNode;
   tool: Tool;
+  /** What is placed lands on the grid's lines (sectionGrid's). */
   snap: boolean;
   smooth: boolean;
   selection: Selection;
@@ -268,7 +269,9 @@ export function Section(props: Props) {
     a !== null && a.kind === b.kind && (a.kind !== "interface" || (b.kind === "interface" && a.index === b.index));
 
   const edit = (next: DrawingAndLine, step: "new" | "same") => props.onEdit(next, step);
-  const place = (pointM: Point) => snapped(pointM, drawn, snap);
+  // Snapped, what is placed lands on the grid's lines the section draws (finer zoomed in).
+  const gridM = snap ? plot.grid.stepsM : null;
+  const place = (pointM: Point) => snapped(pointM, drawn, gridM);
   // A shot clicked: the chosen one, its domain and its mesh drawn.
   const choose = (shot: number) => {
     if (shot !== drawing.shot) edit({ ...drawing, shot }, "new");
@@ -509,7 +512,7 @@ export function Section(props: Props) {
         // within reach of it).
         const [fromXM, fromDepthM] = drag.placeM;
         const xM = place([fromXM + atM[0] - drag.fromM[0], 0])[0];
-        const depthM = draggedDepthM(fromDepthM, atM[1] - drag.fromM[1], NEAR_PX / view.zPxPerM, now.drawing, snap);
+        const depthM = draggedDepthM(fromDepthM, atM[1] - drag.fromM[1], NEAR_PX / view.zPxPerM, now.drawing, gridM);
         next =
           drag.kind === "receiver"
             ? moveReceiver(now, drag.index, xM, depthM)

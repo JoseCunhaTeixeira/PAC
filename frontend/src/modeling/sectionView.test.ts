@@ -7,6 +7,7 @@ import {
   MARGIN_LEFT_PX,
   MARGIN_TOP_PX,
   placeText,
+  sectionGrid,
   takenSpanM,
   TRUE_SCALE_MARGIN_FRACTION,
 } from "./sectionView";
@@ -75,5 +76,16 @@ describe("the first view", () => {
 describe("the place under the pointer, said", () => {
   it("is a position along the line and an elevation", () => {
     expect(placeText([12.5, 3.25])).toBe("Position 12.5 m; elevation -3.25 m");
+  });
+});
+
+describe("the section's grid, its lines at the axes' ticks", () => {
+  it("is 1, 2 or 5 times a power of ten apart, about 80 px across and 44 px down: finer zoomed in", () => {
+    expect(sectionGrid(WHOLE, ...PLOT_PX).stepsM).toEqual([10, 5]);
+    expect(sectionGrid({ ...WHOLE, xPxPerM: 40, zPxPerM: 40 }, ...PLOT_PX).stepsM).toEqual([2, 1]);
+  });
+
+  it("has no steps on a plot with no room", () => {
+    expect(sectionGrid(WHOLE, 0, PLOT_PX[1]).stepsM).toBeNull();
   });
 });

@@ -168,10 +168,10 @@ const outlined = addShape(drawing, square).drawing;
 const FIRST_INTERFACE = { kind: "interface", index: 0 } as const;
 
 describe("placing", () => {
-  it("a point placed freely is kept to a hundredth of a cell, a snapped one on the cells' grid", () => {
-    expect(snapped([3.14159, 7.77777], drawing.drawing, false)).toEqual([3.14, 7.7775]);
-    expect(snapped([3.14159, 7.77777], drawing.drawing, true)).toEqual([3, 7.75]);
-    expect(snapped([0.7, 0.3], { ...drawing.drawing, cell_m: [0.1, 0.1] }, true)).toEqual([0.7, 0.3]);
+  it("a point placed freely is kept to a hundredth of a cell, a snapped one on the grid's lines", () => {
+    expect(snapped([3.14159, 7.77777], drawing.drawing, null)).toEqual([3.14, 7.7775]);
+    expect(snapped([3.14159, 7.77777], drawing.drawing, [2, 5])).toEqual([4, 10]);
+    expect(snapped([0.7, 0.3], drawing.drawing, [0.1, 0.1])).toEqual([0.7, 0.3]);
   });
 
   it("shapes drawn, moved and reshaped stay on a hundredth of a cell", () => {
@@ -876,12 +876,12 @@ describe("receivers and shots", () => {
 
   it("a drag's depth: none above the surface nor within reach of it, else to a hundredth of a cell", () => {
     const { drawing: drawn } = drawing; // cells 0.25 m down
-    expect(draggedDepthM(0, -2, 0.1, drawn, false)).toBe(0);
-    expect(draggedDepthM(0, 0.08, 0.1, drawn, false)).toBe(0);
-    expect(draggedDepthM(0, 1.23456, 0.1, drawn, false)).toBe(1.235);
-    expect(draggedDepthM(2, -0.5, 0.1, drawn, false)).toBe(1.5);
-    expect(draggedDepthM(2, -1.95, 0.1, drawn, false)).toBe(0); // brought up onto it
-    expect(draggedDepthM(0, 1.3, 0.1, drawn, true)).toBe(1.25); // snapped: on the cells
+    expect(draggedDepthM(0, -2, 0.1, drawn, null)).toBe(0);
+    expect(draggedDepthM(0, 0.08, 0.1, drawn, null)).toBe(0);
+    expect(draggedDepthM(0, 1.23456, 0.1, drawn, null)).toBe(1.235);
+    expect(draggedDepthM(2, -0.5, 0.1, drawn, null)).toBe(1.5);
+    expect(draggedDepthM(2, -1.95, 0.1, drawn, null)).toBe(0); // brought up onto it
+    expect(draggedDepthM(0, 1.3, 0.1, drawn, [2, 0.5])).toBe(1.5); // snapped: on the grid's lines down
   });
 });
 

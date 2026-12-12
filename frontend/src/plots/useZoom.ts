@@ -497,14 +497,21 @@ export function valueRange(
   return lowest <= highest ? [lowest, highest] : null;
 }
 
-/** Round ticks over [`low`, `high`], about `count` of them, each step 1, 2 or 5 times a power of
- * ten, an end within TICK_MARGIN_IN_STEPS of a step on it. */
-export function niceTicks(low: number, high: number, count: number): number[] {
+/** The step of round ticks over [`low`, `high`], about `count` of them: 1, 2 or 5 times a power
+ * of ten; null where the range or the count gives none. */
+export function niceStep(low: number, high: number, count: number): number | null {
   const raw = (high - low) / count;
-  if (!(raw > 0) || !Number.isFinite(raw)) return [low];
+  if (!(raw > 0) || !Number.isFinite(raw)) return null;
   const power = 10 ** Math.floor(Math.log10(raw));
   const mantissa = raw / power;
-  const step = (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
+  return (mantissa < 1.5 ? 1 : mantissa < 3.5 ? 2 : mantissa < 7.5 ? 5 : 10) * power;
+}
+
+/** Round ticks over [`low`, `high`], about `count` of them, `niceStep` apart, an end within
+ * TICK_MARGIN_IN_STEPS of a step on it. */
+export function niceTicks(low: number, high: number, count: number): number[] {
+  const step = niceStep(low, high, count);
+  if (step === null) return [low];
   const ticks: number[] = [];
   for (let t = Math.ceil(low / step - TICK_MARGIN_IN_STEPS) * step; t <= high + step * TICK_MARGIN_IN_STEPS; t += step)
     ticks.push(+t.toFixed(9));

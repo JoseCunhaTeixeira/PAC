@@ -6,7 +6,7 @@
 import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, useEffect, useRef, useState } from "react";
 import { usePlotBox } from "../kit/plotBox";
 import { useContainerWidth } from "../plots/useContainerWidth";
-import { niceTicks, tickDecimals, WHEEL_RATE } from "../plots/useZoom";
+import { niceStep, niceTicks, tickDecimals, WHEEL_RATE } from "../plots/useZoom";
 import { num } from "../kit/numbers";
 import type { Point } from "./model";
 
@@ -123,12 +123,24 @@ export const exaggeration = (view: View) => view.zPxPerM / view.xPxPerM;
 /** Whether `view` stretches the section down or across, beyond TRUE_SCALE_MARGIN_FRACTION. */
 export const exaggerated = (view: View) => Math.abs(exaggeration(view) - 1) > TRUE_SCALE_MARGIN_FRACTION;
 
-/** An axis's ticks from `from` to `to`, `count` of them about (PAC's niceTicks), each written
- * with the decimals that keep them apart (`labels`). */
+/** An axis's ticks from `from` to `to`, `count` of them about (PAC's niceTicks), `step` apart
+ * (null where there is no range), each written with the decimals that keep them apart (`label`). */
 export function axis(from: number, to: number, count: number) {
+  const step = niceStep(from, to, Math.max(count, 1));
   const values = niceTicks(from, to, Math.max(count, 1)).map((value) => (value === 0 ? 0 : value));
-  const decimals = tickDecimals(values.length > 1 ? values[1] - values[0] : 1);
-  return { values, label: (value: number) => (value === 0 ? 0 : value).toFixed(decimals) };
+  const decimals = tickDecimals(step ?? 1);
+  return { values, step, label: (value: number) => (value === 0 ? 0 : value).toFixed(decimals) };
+}
+
+/** The section's grid in `view`, on a plot `plotWidthPx` by `plotHeightPx`: its lines at the axes'
+ * ticks, along the line (`positions`) and down from the section's top (`depths`), about
+ * TICK_ACROSS_PX and TICK_DOWN_PX apart; `stepsM` their steps (m) across and down, where
+ * snapping puts what is placed (null on a plot with no room for them). */
+export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: number) {
+  const positions = axis(view.x0M, view.x0M + plotWidthPx / view.xPxPerM, plotWidthPx / TICK_ACROSS_PX);
+  const depths = axis(Math.max(view.z0M, 0), view.z0M + plotHeightPx / view.zPxPerM, plotHeightPx / TICK_DOWN_PX);
+  const stepsM: Point | null = positions.step !== null && depths.step !== null ? [positions.step, depths.step] : null;
+  return { positions, depths, stepsM };
 }
 
 /** A section's plot: its frame (measured), its view of the section `spanM` along the line and
@@ -213,7 +225,8 @@ export function useSectionView(
     view.x0M + (px - MARGIN_LEFT_PX) / view.xPxPerM,
     view.z0M + (py - MARGIN_TOP_PX) / view.zPxPerM,
   ];
-  return { svg, frame, width, height, view, setView, reset, zoomTo, isWhole, trueScale, setTrueScale, sx, sz, worldM };
+  const grid = sectionGrid(view, Math.max(plotPx[0], 0), Math.max(plotPx[1], 0));
+  return { svg, frame, width, height, view, setView, reset, zoomTo, isWhole, trueScale, setTrueScale, sx, sz, worldM, grid };
 }
 
 export type SectionView = ReturnType<typeof useSectionView>;

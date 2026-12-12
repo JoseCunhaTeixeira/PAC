@@ -257,14 +257,18 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // Vp/Vs above the ratio sigpipe checks: a sign by the field's name, its box as it was, the
   // caution on the sign's hover.
   const ratio = page.getByLabel("Vp/Vs", { exact: true });
-  const ratioBox = await ratio.boundingBox();
-  const ratioPadding = await ratio.evaluate((input) => getComputedStyle(input).paddingRight);
+  // The input's place in its field (px), its size and its padding: the page above may still move.
+  const inField = () =>
+    ratio.evaluate((input) => {
+      const [box, field] = [input.getBoundingClientRect(), input.closest(".field")!.getBoundingClientRect()];
+      return [box.x - field.x, box.y - field.y, box.width, box.height, getComputedStyle(input).paddingRight];
+    });
+  const ratioBox = await inField();
   const kept = await ratio.inputValue();
   await ratio.fill("2.4");
   const ratioSign = page.locator(".field").filter({ has: ratio }).getByRole("img", { name: "Warning" });
   await expect(ratioSign).toBeVisible();
-  expect(await ratio.boundingBox()).toEqual(ratioBox);
-  expect(await ratio.evaluate((input) => getComputedStyle(input).paddingRight)).toBe(ratioPadding);
+  expect(await inField()).toEqual(ratioBox);
   await ratioSign.hover();
   await expect(page.locator(".tip-layer")).toHaveText(/^Above [\d.]+, modes may be misidentified$/);
   await ratio.fill(kept);

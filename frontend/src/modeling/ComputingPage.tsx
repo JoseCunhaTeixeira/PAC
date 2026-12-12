@@ -733,8 +733,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                   type="button"
                   className="icon ghost"
                   aria-pressed={snap}
-                  aria-label="Snap to cells"
-                  data-tip="Snap to the grid's cells (N)"
+                  aria-label="Snap to grid lines"
+                  data-tip="Snap to the grid lines (N)"
                   onClick={() => setSnap(!snap)}
                 >
                   <SnapIcon size={16} />

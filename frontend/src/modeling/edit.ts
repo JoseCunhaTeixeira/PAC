@@ -58,18 +58,17 @@ const RULE: Shots = {
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 const distanceM = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-/** `pointM` on the section's cells when `snap`, else to a hundredth of a cell: what is drawn
- * keeps the figures its cells give it. */
-export function snapped(pointM: Point, drawn: Drawing, snap: boolean): Point {
-  const [acrossM, downM] = drawn.cell_m;
-  const share = snap ? 1 : 100;
-  return [on(pointM[0], acrossM / share), on(pointM[1], downM / share)];
+/** `pointM` on the grid's lines where `gridM` (their steps across and down, m) is given, else to a
+ * hundredth of a cell: what is drawn keeps the figures its cells give it. */
+export function snapped(pointM: Point, drawn: Drawing, gridM: Point | null): Point {
+  const [acrossM, downM] = gridM ?? [drawn.cell_m[0] / 100, drawn.cell_m[1] / 100];
+  return [on(pointM[0], acrossM), on(pointM[1], downM)];
 }
 
 /** `valueM` on the nearest multiple of `stepM`, rid of the binary fractions' noise. */
 const on = (valueM: number, stepM: number) => Number((Math.round(valueM / stepM) * stepM).toPrecision(12));
 /** `pointM` to a hundredth of a cell. */
-const kept = (pointM: Point, drawn: Drawing) => snapped(pointM, drawn, false);
+const kept = (pointM: Point, drawn: Drawing) => snapped(pointM, drawn, null);
 /** A length to a hundredth of the cells' smaller side. */
 const lengthKept = (valueM: number, drawn: Drawing) => on(valueM, Math.min(...drawn.cell_m) / 100);
 
@@ -592,10 +591,11 @@ export function removeShot(drawing: DrawingAndLine, index: number, shotPositions
 
 /** The depth (m below the surface) of a receiver or a shot dragged `byM` (m) down from `fromM`
  * (its depth when the drag began): on the surface where that is above it or within `nearM` (m)
- * of it, else to a hundredth of a cell down (on the cells where `snap`). */
-export function draggedDepthM(fromM: number, byM: number, nearM: number, drawn: Drawing, snap: boolean): number {
+ * of it, else whole steps of the grid's down where `gridM` (its steps across and down, m) is
+ * given, else to a hundredth of a cell down. */
+export function draggedDepthM(fromM: number, byM: number, nearM: number, drawn: Drawing, gridM: Point | null): number {
   const depthM = fromM + byM;
-  return depthM <= nearM ? 0 : on(depthM, drawn.cell_m[1] / (snap ? 1 : 100));
+  return depthM <= nearM ? 0 : on(depthM, gridM?.[1] ?? drawn.cell_m[1] / 100);
 }
 
 /** What can be undone and redone around the drawing now. */

@@ -546,11 +546,17 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   // sign's hover; the sign by the field's name, the options where they were. The line's file says
   // "none".
   const cpml = page.getByRole("button", { name: "C-PML", exact: true });
-  const options = await cpml.boundingBox();
+  // The option's place in its field (px) and its size: the page above may still move.
+  const inField = () =>
+    cpml.evaluate((option) => {
+      const [box, field] = [option.getBoundingClientRect(), option.closest(".field")!.getBoundingClientRect()];
+      return [box.x - field.x, box.y - field.y, box.width, box.height];
+    });
+  const options = await inField();
   await page.getByRole("button", { name: "Free", exact: true }).click();
   const edges = page.locator(".field").filter({ hasText: "Absorbed by" });
   await expect(edges.getByRole("img", { name: "Warning" })).toBeVisible();
-  expect(await cpml.boundingBox()).toEqual(options);
+  expect(await inField()).toEqual(options);
   await edges.getByRole("img", { name: "Warning" }).hover();
   await expect(page.locator(".tip-layer")).toHaveText("Waves reflect off the edges back into the records.");
   await expect(page.getByLabel("Stretch")).toHaveCount(0);
@@ -734,6 +740,45 @@ test("an edit kept by an earlier PAC, of another shape, is never read: the drawi
   await expect(layersOf(page).getByRole("listitem")).toHaveCount(1);
   await expect(page.getByText("This page failed to draw")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+});
+
+test("snapped, a receiver placed stands on a grid line of the section, a finer one zoomed in", async ({ page }) => {
+  await beginDrawing(page, "snapped");
+  await page.getByRole("button", { name: "Snap to grid lines" }).click();
+  await tool(page, "Receivers");
+  // The grid's lines along the line and each receiver's middle, on the page (px).
+  const gridXs = () =>
+    page
+      .locator(".section line.graticule")
+      .evaluateAll((lines) =>
+        lines.filter((line) => line.getAttribute("x1") === line.getAttribute("x2")).map((line) => line.getBoundingClientRect().x),
+      );
+  const middles = () =>
+    page.locator(".section .receiver").evaluateAll((paths) => paths.map((path) => path.getBoundingClientRect().x + path.getBoundingClientRect().width / 2));
+  const onALine = async (xPx: number) => Math.min(...(await gridXs()).map((lineX) => Math.abs(lineX - xPx)));
+  const x = (n: number) => page.getByRole("spinbutton", { name: `Receiver ${n}: x` });
+
+  // Clicked at 43 % of the line: on the line at 40 m.
+  const { x: clickX, y: surface } = await at(page, 0.43, 0);
+  await page.mouse.click(clickX, surface - 9);
+  await expect(page.locator(".section .receiver")).toHaveCount(1);
+  expect(await onALine((await middles())[0])).toBeLessThan(1);
+  await expect(x(1)).toHaveValue("40");
+
+  // Zoomed in about it: a third of the way to the next line, on that line, not a whole view's.
+  await page.mouse.move((await middles())[0], surface);
+  await page.mouse.wheel(0, -600);
+  await page.mouse.wheel(0, -600);
+  await expect.poll(async () => (await gridXs()).length).toBeGreaterThan(2);
+  const [first] = await middles();
+  const lines = (await gridXs()).filter((lineX) => lineX > first + 1).sort((a, b) => a - b);
+  const zoomed = await at(page, 0, 0);
+  await page.mouse.click(lines[0] + (lines[1] - lines[0]) / 3, zoomed.y - 9);
+  await expect(page.locator(".section .receiver")).toHaveCount(2);
+  expect(await onALine((await middles())[1])).toBeLessThan(1);
+  const second = Number(await x(2).inputValue());
+  expect(second).toBeGreaterThan(40);
+  expect(second % 20).not.toBe(0);
 });
 
 test("a drawing erased: asked on the page, kept or erased, its folder gone and none open", async ({ page }) => {

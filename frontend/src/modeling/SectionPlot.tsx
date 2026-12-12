@@ -25,8 +25,6 @@ import {
   plotted,
   RECEIVER_ROW_PX,
   type SectionView,
-  TICK_ACROSS_PX,
-  TICK_DOWN_PX,
   type ZoomBox,
 } from "./sectionView";
 
@@ -118,13 +116,8 @@ export function SectionPlot(props: Props) {
 
   const plotWidthPx = Math.max(width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, 0);
   const plotHeightPx = Math.max(height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX, 0);
-  const leftM = view.x0M;
-  const rightM = view.x0M + plotWidthPx / view.xPxPerM;
-  const topM = view.z0M;
-  const bottomM = view.z0M + plotHeightPx / view.zPxPerM;
   // The positions' ticks along the line, and the depths' (elevations under the section's top).
-  const positionTicks = axis(leftM, rightM, plotWidthPx / TICK_ACROSS_PX);
-  const depthTicks = axis(Math.max(topM, 0), bottomM, plotHeightPx / TICK_DOWN_PX);
+  const { positions: positionTicks, depths: depthTicks } = plot.grid;
   const stretched = exaggerated(view);
   // The water table's ▽ stands on it at the left of the plot: 16 px in from the plot's or the
   // section's edge.
@@ -176,8 +169,8 @@ export function SectionPlot(props: Props) {
                 key={`gx${xM}`}
                 x1={sx(xM)}
                 x2={sx(xM)}
-                y1={sz(Math.max(topM, 0))}
-                y2={sz(bottomM)}
+                y1={Math.max(sz(0), MARGIN_TOP_PX)}
+                y2={MARGIN_TOP_PX + plotHeightPx}
                 className="graticule"
               />
             ))}
