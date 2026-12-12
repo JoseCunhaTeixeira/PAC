@@ -1,10 +1,11 @@
 import { useTheme } from "../../theme";
 import { useState, type ReactNode } from "react";
 import { Plot, PlotBox, PlotHead } from "../../kit/kit";
-import { modeName, VELOCITY_AXES } from "../../plots/modes";
+import { VELOCITY_AXES } from "../../plots/modes";
 import type { Range } from "../../plots/useZoom";
 import { LinePlot, type PlotArea, type PlotRef, type PlotSeries } from "../../plots/LinePlot";
 import { DEPTH_INFORMED_TIP, informedAbove, MODEL_LABELS } from "./format";
+import { fitMarks, type CurveAxis } from "./fit";
 import { num } from "../../kit/numbers";
 import { capitalized } from "../../kit/tips";
 import { vizPalette } from "../../plots/palette";
@@ -204,71 +205,35 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
   );
 }
 
-export type CurveAxis = "frequency" | "wavelength";
-
 export function CurveFitPlot({
-  curve,
+  curves,
   axis,
   modeled,
   aside,
 }: {
-  curve: FitCurve;
+  /** Each curve inverted, in their order. */
+  curves: readonly FitCurve[];
   axis: CurveAxis;
   modeled: string;
   /** On the title's line, at the right: the axis's switch. */
   aside?: ReactNode;
 }) {
   const palette = vizPalette(useTheme());
-  const along = (frequencyHz: number, velocityMPerS: number) => (axis === "frequency" ? frequencyHz : velocityMPerS / frequencyHz);
-  const observed: PlotSeries = {
-    label: `Picked ${modeName(curve.wave_type, curve.mode)}`,
-    color: palette.series,
-    points: curve.observed_frequencies_hz.map((frequencyHz, i) => [
-      along(frequencyHz, curve.observed_velocities_m_per_s[i]),
-      curve.observed_velocities_m_per_s[i],
-    ]),
-    errors: curve.observed_velocity_stds_m_per_s.length ? curve.observed_velocity_stds_m_per_s : undefined,
-    dots: true,
-    line: false,
-  };
-  const predicted: PlotSeries = {
-    label: modeled,
-    color: palette.status.fail,
-    points: curve.predicted_frequencies_hz.map((frequencyHz, i) => [
-      along(frequencyHz, curve.predicted_velocities_m_per_s[i]),
-      curve.predicted_velocities_m_per_s[i],
-    ]),
-    dash: [6, 4],
-    width: 2,
-  };
-  // The kept models' spread, as the saved density figure draws it: up along their 90th percentile,
-  // back along their 10th.
-  const spreadFrequenciesHz = curve.spread_frequencies_hz ?? [];
-  const lowVelocitiesMPerS = curve.spread_low_velocities_m_per_s ?? [];
-  const highVelocitiesMPerS = curve.spread_high_velocities_m_per_s ?? [];
-  const order = spreadFrequenciesHz.map((_, i) => i).sort((a, b) => spreadFrequenciesHz[a] - spreadFrequenciesHz[b]);
-  const areas: PlotArea[] = order.length
-    ? [
-        {
-          color: palette.modeledSoft,
-          polygon: [
-            ...order.map((i): [number, number] => [along(spreadFrequenciesHz[i], highVelocitiesMPerS[i]), highVelocitiesMPerS[i]]),
-            ...[...order].reverse().map((i): [number, number] => [along(spreadFrequenciesHz[i], lowVelocitiesMPerS[i]), lowVelocitiesMPerS[i]]),
-          ],
-        },
-      ]
-    : [];
+  const { series, areas } = fitMarks(curves, axis, { picked: palette.series, modeled: palette.status.fail, spread: palette.modeledSoft });
+  const [first] = curves;
+  // Their velocities' kind, as they share it (a run made by sigpipe can hold both).
+  const velocityAxis = curves.every((curve) => curve.velocity_type === first.velocity_type) ? VELOCITY_AXES[first.velocity_type] : "Velocity (m/s)";
   return (
     <PlotBox>
       <div>
-        <PlotHead title="Picked and modeled curve">{aside}</PlotHead>
+        <PlotHead title={curves.length > 1 ? "Picked and modeled curves" : "Picked and modeled curve"}>{aside}</PlotHead>
         <LinePlot
-          series={[observed, predicted]}
+          series={series}
           areas={areas}
           xLabel={axis === "frequency" ? "Frequency (Hz)" : "Wavelength (m)"}
-          yLabel={VELOCITY_AXES[curve.velocity_type]}
+          yLabel={velocityAxis}
           height={320}
-          resetKey={`${axis}-${curve.mode}`}
+          resetKey={[axis, ...curves.map((curve) => `${curve.velocity_type}-${curve.mode}`)].join(" ")}
           legend={
             <>
               <span>

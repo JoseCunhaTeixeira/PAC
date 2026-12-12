@@ -10,7 +10,8 @@ import { useZoomLink } from "../../plots/useZoom";
 import { VelocitySectionCanvas } from "../../plots/VelocitySectionCanvas";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
-import { CurveFitPlot, SoilColumnView, type CurveAxis } from "./plots";
+import { type CurveAxis } from "./fit";
+import { CurveFitPlot, SoilColumnView } from "./plots";
 import { runFigures, useRunFigures } from "./runFigures";
 import { SavedFigures, SmoothingSwitch } from "./ui";
 import { nearestCell } from "./cells";
@@ -136,9 +137,9 @@ export function PetroPanel({
                 {petroCard?.column && (
                   <div className="viz-plots-2">
                     <SoilColumnView column={petroCard.column} />
-                    {petroCard.curve ? (
+                    {petroCard.curves.length > 0 ? (
                       <CurveFitPlot
-                        curve={petroCard.curve}
+                        curves={petroCard.curves}
                         axis={curveAxis}
                         modeled="modeled (soil column)"
                         aside={

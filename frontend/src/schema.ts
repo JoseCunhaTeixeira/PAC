@@ -2994,7 +2994,8 @@ export interface components {
             /** Bound Fractions */
             bound_fractions: components["schemas"]["BoundFraction"][];
             profile: components["schemas"]["ShearVelocityProfile"] | null;
-            curve: components["schemas"]["FitCurve"] | null;
+            /** Curves */
+            curves: components["schemas"]["FitCurve"][];
             /** Figures */
             figures: {
                 [key: string]: string;
@@ -4100,7 +4101,8 @@ export interface components {
             /** Model */
             model: string | null;
             column: components["schemas"]["SoilColumn"] | null;
-            curve: components["schemas"]["FitCurve"] | null;
+            /** Curves */
+            curves: components["schemas"]["FitCurve"][];
             fit: components["schemas"]["ModelFit"] | null;
             /** Gaps */
             gaps: components["schemas"]["RangeGap"][];

@@ -159,7 +159,7 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
         no_report=column is not None and report is None,
         model=card.name if card is not None else None,
         column=column,
-        curve=_curve(window, curve),
+        curves=_curves(window, curve),
         fit=report.petro.fit if report is not None else None,
         gaps=gaps,
     )
@@ -272,5 +272,6 @@ def _column_sentences(column: SoilColumn) -> list[Sentence]:
     ]
 
 
-def _curve(window: Path, observed: DispersionCurve | None) -> FitCurve | None:
-    return fit_curve(observed, load_modeled_curve(window)) if observed is not None else None
+def _curves(window: Path, observed: DispersionCurve | None) -> tuple[FitCurve, ...]:
+    """Window `window`'s inverted curve (its mode 0's) and the one its soil column gives back."""
+    return (fit_curve(observed, load_modeled_curve(window)),) if observed is not None else ()

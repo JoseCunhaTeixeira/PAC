@@ -380,7 +380,7 @@ class InversionCard(Card):
     fits: tuple[ModelFit, ...]
     bound_fractions: tuple[BoundFraction, ...]  # the most piled first
     profile: ShearVelocityProfile | None
-    curve: FitCurve | None
+    curves: tuple[FitCurve, ...]  # each curve it inverted, in their order; none: not inverted
     # The figures the inversion saved, each its file's name in the window (the run's figures'
     # route serves it).
     figures: dict[FigureName, str]
@@ -402,7 +402,7 @@ class PetroCard(Card):
 
     model: str | None  # the Silex model
     column: SoilColumn | None
-    curve: FitCurve | None
+    curves: tuple[FitCurve, ...]  # its mode 0's, once inverted; none: not inverted
     fit: ModelFit | None
     gaps: tuple[RangeGap, ...]  # how its curve falls outside the model's range
 

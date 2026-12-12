@@ -28,7 +28,8 @@ import { ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
 import { DEPTH_INFORMED_TIP, halfSpaceSeries, MODEL_LABELS, moveWords, parameterLabel } from "./format";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
-import { CurveFitPlot, ShearVelocityProfilePlot, type CurveAxis } from "./plots";
+import { type CurveAxis } from "./fit";
+import { CurveFitPlot, ShearVelocityProfilePlot } from "./plots";
 import { runFigures, useRunFigures } from "./runFigures";
 import { Fold, SavedFigures, SmoothingSwitch } from "./ui";
 import { nearestCell } from "./cells";
@@ -411,10 +412,10 @@ export function InversionPanel({
                     ) : (
                       <Empty title="No model saved." />
                     )}
-                    {inversionCard.curve ? (
+                    {inversionCard.curves.length > 0 ? (
                       <div>
                         <CurveFitPlot
-                          curve={inversionCard.curve}
+                          curves={inversionCard.curves}
                           axis={curveAxis}
                           modeled={`modeled (${modelLabel})`}
                           aside={

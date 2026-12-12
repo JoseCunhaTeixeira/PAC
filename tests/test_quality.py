@@ -70,7 +70,7 @@ from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
 from sigpipe.figures.style import coordination_number_colors, soil_colors
 from sigpipe.objects.acquisition.window import Windowing
-from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionCurves
+from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.dispersion.picking import Box
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
@@ -879,7 +879,7 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
     # What its files hold, as its measured card shows it; what only its report holds, not shown.
     assert card["inverted"] is True and card["no_report"] is True and card["status"] == "none"
     assert measured["no_report"] is False
-    keys = ("title", "settings", "prior", "sampling", "move_acceptance_fractions", "curve")
+    keys = ("title", "settings", "prior", "sampling", "move_acceptance_fractions", "curves")
     for key in keys:
         assert card[key] == measured[key], key
     assert card["figures"] == measured["figures"] and card["figures"]
@@ -928,11 +928,8 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     # Visualization only reads: none of them shown, none made.
     profile = card["profile"]
     assert profile["interface_fractions"] == []
-    assert (
-        card["curve"]["spread_frequencies_hz"]
-        == card["curve"]["spread_low_velocities_m_per_s"]
-        == []
-    )
+    (curve,) = card["curves"]
+    assert curve["spread_frequencies_hz"] == curve["spread_low_velocities_m_per_s"] == []
     # The depth informed is the one it measured, as in the run's own card and section.
     current = client.get(f"/visualization/{run}/inversion/5.5/card").json()
     assert profile["informed_depth_m"] == current["profile"]["informed_depth_m"]
@@ -1115,7 +1112,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert profile["interface_depth_step_m"] == 0.5 and profile["interface_fractions"]
     assert all(0 <= one <= 1 for one in profile["interface_fractions"])
     assert profile["max_half_space_depth_m"] == 5.0 and profile["max_depth_m"] > 0
-    curve = card["curve"]
+    (curve,) = card["curves"]
     assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "phase", 0)
     assert len(curve["observed_frequencies_hz"]) == len(curve["observed_velocities_m_per_s"]) > 0
     assert len(curve["observed_velocity_stds_m_per_s"]) == len(curve["observed_frequencies_hz"])
@@ -1180,15 +1177,12 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
 # from an earlier PAC named, not a server error.
 
 
-def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
-    # A window whose curve is of group velocities (PAC makes no such image; a run made by sigpipe
-    # can hold one), its inversion of both velocity types of its mode: the fit shows the kept
-    # models' spread of its own curve, not the phase velocities'.
+def test_each_curve_an_inversion_inverted_shows_with_its_own_spread(run: str) -> None:
+    # A window inverted of both velocity types of its mode (PAC makes no group velocity image; a
+    # run made by sigpipe can hold one): its fit shows both curves, each with the kept models'
+    # spread of its own kind, not the phase velocities'.
     folder = _copy(run, "group")
     window = PROCESSING_DIR / folder / "xmid_2.50"
-    (picked,) = load_curves(window)
-    group = picked.replace(velocity_type="group")
-    DispersionCurves(curves=(group,)).save(window / CURVES_FILE)
     result = load_result(window)
     assert result is not None
     (observed,), (phase,) = result.observed_curves, result.dispersion_spreads
@@ -1203,16 +1197,70 @@ def test_a_windows_group_curve_shows_its_own_spread(run: str) -> None:
         dispersion_spreads=(phase, slower),
     ).save(window / RESULT_FILE)
 
-    curve = client.get(f"/visualization/{folder}/inversion/2.5/card").json()["curve"]
+    curves = client.get(f"/visualization/{folder}/inversion/2.5/card").json()["curves"]
 
-    assert (curve["wave_type"], curve["velocity_type"], curve["mode"]) == ("rayleigh", "group", 0)
-    known = np.isfinite(slower.low_velocities_m_per_s) & np.isfinite(slower.high_velocities_m_per_s)
-    assert curve["spread_low_velocities_m_per_s"] == pytest.approx(
-        slower.low_velocities_m_per_s[known], abs=1e-3
-    )
-    assert curve["spread_high_velocities_m_per_s"] == pytest.approx(
-        slower.high_velocities_m_per_s[known], abs=1e-3
-    )
+    kinds = [(one["wave_type"], one["velocity_type"], one["mode"]) for one in curves]
+    assert kinds == [("rayleigh", "phase", 0), ("rayleigh", "group", 0)]
+    for curve, spread in zip(curves, (phase, slower), strict=True):
+        reached = spread.reached()
+        assert curve["spread_low_velocities_m_per_s"] == pytest.approx(
+            reached.low_velocities_m_per_s, abs=1e-3
+        )
+        assert curve["spread_high_velocities_m_per_s"] == pytest.approx(
+            reached.high_velocities_m_per_s, abs=1e-3
+        )
+
+
+def test_a_window_inverted_of_several_modes_shows_each_mode_and_its_fit(run: str) -> None:
+    # A window whose inversion inverted modes 0 and 1: its fit shows both picked curves, in their
+    # order, each with the curve its model gives back and the kept models' spread around it.
+    folder = _copy(run, "two-modes")
+    window = PROCESSING_DIR / folder / "xmid_2.50"
+    result = load_result(window)
+    assert result is not None
+    (observed,), (spread,) = result.observed_curves, result.dispersion_spreads
+    faster = 1.5
+    result.replace(
+        observed_curves=(
+            observed,
+            observed.replace(mode=1, velocities_m_per_s=faster * observed.velocities_m_per_s),
+        ),
+        predicted_curves={
+            model: (
+                *curves,
+                *(
+                    curve.replace(mode=1, velocities_m_per_s=faster * curve.velocities_m_per_s)
+                    for curve in curves
+                    if curve.mode == 0
+                ),
+            )
+            for model, curves in result.predicted_curves.items()
+        },
+        dispersion_spreads=(
+            spread,
+            spread.replace(
+                mode=1,
+                low_velocities_m_per_s=faster * spread.low_velocities_m_per_s,
+                median_velocities_m_per_s=faster * spread.median_velocities_m_per_s,
+                high_velocities_m_per_s=faster * spread.high_velocities_m_per_s,
+            ),
+        ),
+    ).save(window / RESULT_FILE)
+
+    curves = client.get(f"/visualization/{folder}/inversion/2.5/card").json()["curves"]
+
+    assert [one["mode"] for one in curves] == [0, 1]
+    fundamental, higher = curves
+    for name in (
+        "observed_velocities_m_per_s",
+        "predicted_velocities_m_per_s",
+        "spread_low_velocities_m_per_s",
+        "spread_high_velocities_m_per_s",
+    ):
+        assert len(higher[name]) == len(fundamental[name]) > 0, name
+        assert higher[name] == pytest.approx(
+            [faster * one for one in fundamental[name]], abs=2e-3
+        ), name
 
 
 def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it(
@@ -1616,7 +1664,8 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     # Its soils' colours, sigpipe's.
     assert column["soil_colors"] == soil_colors(column["soils"])
     assert column["water_table_depth_m"] > 0
-    assert card["curve"]["mode"] == 0 and len(card["curve"]["predicted_frequencies_hz"]) > 0
+    (curve,) = card["curves"]
+    assert curve["mode"] == 0 and len(curve["predicted_frequencies_hz"]) > 0
     # Its fit and its water table against sigpipe's soil limits.
     assert card["measures"] and card["status"] in ("pass", "note")
     # How far its pick was extended to the model's band at each end, in Hz, reported.
@@ -1646,7 +1695,7 @@ def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
     # What its files hold, as its measured card shows it; what only its report holds, not shown.
     assert card["no_report"] is True and card["status"] == "none"
     assert measured["no_report"] is False
-    for key in ("column", "curve", "model", "settings", "gaps"):
+    for key in ("column", "curves", "model", "settings", "gaps"):
         assert card[key] == measured[key], key
     assert card["fit"] is None and card["measures"] == []
     assert _texts(card) and set(_texts(card)) < set(_texts(measured))
@@ -1928,8 +1977,8 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
         assert card["no_report"] is True, stage
     assert cards["records"]["windows"] == ["xmid_2.50", "xmid_5.50", "xmid_8.50"]
     assert _texts(cards["dispersion"])[0].startswith("rayleigh_0 picked by hand: ")
-    assert cards["inversion"]["profile"] and cards["inversion"]["curve"]
-    assert cards["petro"]["column"] and cards["petro"]["curve"]
+    assert cards["inversion"]["profile"] and cards["inversion"]["curves"]
+    assert cards["petro"]["column"] and cards["petro"]["curves"]
 
     measuring = client.post("/jobs/measuring", json={"folder": folder}).json()
     # A measuring takes no stop: asked one, it says so and goes on.

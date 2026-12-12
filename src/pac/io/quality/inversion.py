@@ -26,7 +26,6 @@ from sigpipe.applications.line.inversion import (
     is_inverted,
     load_chains,
     load_result,
-    picked_curve,
 )
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.inversion.chains import DEPTH_SERIES_PREFIX, NOISE_FACTOR, Chains
@@ -306,7 +305,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         fits=measures.fits if measures is not None else (),
         bound_fractions=measures.bound_fractions if measures is not None else (),
         profile=_profile(result, model, measures),
-        curve=_curve(window, result, model),
+        curves=_curves(result, model),
         figures={name: file for name, file in FIGURES.items() if (window / file).exists()},
     )
 
@@ -339,7 +338,7 @@ def _not_inverted(unit: str, title: str) -> InversionCard:
         fits=(),
         bound_fractions=(),
         profile=None,
-        curve=None,
+        curves=(),
         figures={},
     )
 
@@ -478,22 +477,21 @@ def _profile(
     )
 
 
-def _curve(window: Path, result: InversionResult, model: ModelName) -> FitCurve | None:
-    """Window `window`'s picked mode 0 and the curve inversion `result`'s `model` gives back for
-    it, with the kept models' spread of its kind (none for an inversion saved without it)."""
-    observed = picked_curve(window, 0)
-    if observed is None:
-        return None
-    kind = (observed.wave_type, observed.velocity_type, observed.mode)
-    spread = next(
-        (
-            one
-            for one in result.dispersion_spreads
-            if (one.wave_type, one.velocity_type, one.mode) == kind
-        ),
-        None,
+def _curves(result: InversionResult, model: ModelName) -> tuple[FitCurve, ...]:
+    """Each curve inversion `result` inverted, in their order, with the curve its `model` gives
+    back for it and the kept models' spread of its kind (none for an inversion saved without
+    them): what the inversion fit, as its saved figure draws it."""
+    spreads = {
+        (one.wave_type, one.velocity_type, one.mode): one for one in result.dispersion_spreads
+    }
+    return tuple(
+        fit_curve(
+            observed,
+            predicted_curve(result, observed, model),
+            spreads.get((observed.wave_type, observed.velocity_type, observed.mode)),
+        )
+        for observed in result.observed_curves
     )
-    return fit_curve(observed, predicted_curve(result, observed, model), spread)
 
 
 def fit_curve(
