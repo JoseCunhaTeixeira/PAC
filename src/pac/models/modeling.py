@@ -7,7 +7,7 @@ and a frame, the waves a made line keeps, and a shot's run made again for its wa
 from pathlib import Path
 from typing import Annotated, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import AfterValidator, Field, StringConstraints, model_validator
 from sigpipe.applications.line.modeling import LineDescription, shot_count
 from sigpipe.objects.forward.modeling import AbsorbingBoundary, Programs
 from sigpipe.objects.forward.wavelet import AnyWavelet
@@ -28,6 +28,17 @@ Points = Annotated[Array, array_schema(2)]
 FrameGrid = Annotated[Float32Array, array_schema(2, nullable=True)]
 
 
+def surface_only(line: LineDescription) -> LineDescription:
+    """`line` as PAC takes it: its receivers and shots on the surface, the only place PAC puts
+    them (sigpipe puts them at any depth). ValueError where it gives them depths, even of 0."""
+    receivers = line.receivers
+    if line.shots.depths_m is not None or (
+        receivers is not None and receivers.depths_m is not None
+    ):
+        raise ValueError("receivers and shots stand on the surface in PAC: no depths")
+    return line
+
+
 class New(Request):
     """A new drawing: its `name`, and the file of MODELING_DIR it begins from (`start`, relative
     to it; None: blank)."""
@@ -42,7 +53,7 @@ class DrawingAndLine(Request):
     domain and mesh the section draws and whose mesh the checks and the save make."""
 
     drawing: Drawing
-    line: LineDescription
+    line: Annotated[LineDescription, AfterValidator(surface_only)]
     shot: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")

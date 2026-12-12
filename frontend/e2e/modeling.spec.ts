@@ -1157,113 +1157,43 @@ test("the source: a sinusoid, and a file given kept beside the drawing, both plo
   await expect(wavelet).toContainText("80 ms after its onset");
 });
 
-test("a shot and a receiver dragged underground: their depths in the Line tables, a rule's shots placed", async ({
+test("a shot and a receiver dragged down stay on the surface, moved along it only: no depth anywhere", async ({
   page,
 }) => {
-  await beginDrawing(page, "buried");
+  await beginDrawing(page, "on top");
   await placeLine(page, 26, 2, 24);
-  const drawn = await page.evaluate(() => {
-    const frame = document.querySelector("rect.frame")!;
-    return { y: Number(frame.getAttribute("y")), height: Number(frame.getAttribute("height")) };
-  });
-  // The blank section 25 m deep: a pixel down is this deep.
-  const metresPerPx = 25 / drawn.height;
-  const flat = await standing(page);
-  flat.stars.forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
 
-  // The first shot, a rule's (its end shot), dragged 60 px down: the shots placed by hand, the panel
-  // says why, its depth in the table and the line's file.
+  // The first shot, a rule's (its end shot, at 24 m), dragged 60 px down and 30 px on: the shots
+  // placed by hand, that one further along the surface.
   const star = (await page.locator(".section .shot").first().boundingBox())!;
   const [starX, starY] = [star.x + star.width / 2, star.y + star.height / 2];
   await page.mouse.move(starX, starY);
   await page.mouse.down();
-  await page.mouse.move(starX, starY + 60, { steps: 6 });
+  await page.mouse.move(starX + 30, starY + 60, { steps: 6 });
   await page.mouse.up();
   const shots = part(page, /^Shots, /);
   await expect(shots.getByRole("button", { name: "By hand", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(shots).toContainText("Placed by hand to stand underground: a rule's shots stand on the surface.");
-  await expect(shots.getByLabel(/: x$/)).toHaveCount(2);
-  const shotDepth = shots.getByLabel(/: depth$/);
-  await expect.poll(async () => Number(await shotDepth.first().inputValue())).toBeCloseTo(60 * metresPerPx, 1);
-  await expect(shotDepth.nth(1)).toHaveValue("0");
-  const file = await lineFile(page);
-  await expect(file).toHaveValue(
-    /"shots": \{\n\s+"every": null,\n\s+"between": false,\n\s+"end_spacing_count": null,\n\s+"positions_m": \[/,
-  );
-  await expect(file).toHaveValue(/"depths_m": \[\n\s+\d+\.\d+,\n\s+0\n/);
+  await expect.poll(async () => Number(await shots.getByLabel(/: x$/).first().inputValue())).toBeGreaterThan(25);
 
-  // The fifth receiver dragged 40 px down: the row kept, its depth given.
+  // The fifth receiver dragged 40 px straight down: where it was, the row kept.
   const tip = (await page.locator(".section .receiver").nth(4).boundingBox())!;
   const [tipX, tipY] = [tip.x + tip.width / 2, tip.y + tip.height / 2];
   await page.mouse.move(tipX, tipY);
   await page.mouse.down();
   await page.mouse.move(tipX, tipY + 40, { steps: 5 });
   await page.mouse.up();
+
+  // Every mark on the surface; no depth to type, none in the line's file.
+  const placed = await standing(page);
+  [...placed.stars, ...placed.tips].forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
   const receivers = part(page, /^Receivers, /);
-  const receiverDepth = receivers.getByLabel(/: depth$/);
-  await expect.poll(async () => Number(await receiverDepth.nth(4).inputValue())).toBeCloseTo(40 * metresPerPx, 1);
-  await expect(receiverDepth.nth(3)).toHaveValue("0");
-  await expect(file).toHaveValue(/"count": 24,\n\s+"spacing_m": 2,\n\s+"depths_m": \[/);
-
-  // Each stands at its depth below the surface: its mark that far under it.
-  const buried = await standing(page);
-  expect(buried.stars[0].reach - buried.stars[0].surface).toBeCloseTo(60, -0.5);
-  expect(buried.tips[4].reach - buried.tips[4].surface).toBeCloseTo(40, -0.5);
-  expect(Math.abs(buried.tips[3].reach - buried.tips[3].surface)).toBeLessThan(1.5);
+  await expect(receivers.getByLabel(/: x$/).nth(4)).toHaveValue("34");
+  await expect(receivers.getByLabel(/: depth$/)).toHaveCount(0);
+  await expect(shots.getByLabel(/: depth$/)).toHaveCount(0);
+  const file = await lineFile(page);
+  await expect(file).toHaveValue(/"count": 24,\n\s+"spacing_m": 2,\n\s+"depths_m": null/);
+  await expect(file).toHaveValue(/"positions_m": \[[^\]]*\],\n\s+"times_s": null,\n\s+"depths_m": null/);
   await expect(page.locator(".problems")).toHaveCount(0);
-  // The chosen shot's domain drawn about it, buried.
-  await expect(page.locator(".domain .outline")).toHaveCount(2);
-  // The buried receiver's row in view; the shots' table opened again (it closes as a receiver is
-  // chosen).
-  await receiverDepth.nth(4).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath("buried.png") });
-  const shotsTable = shots.locator("details.positions");
-  if (!(await shotsTable.evaluate((details: HTMLDetailsElement) => details.open)))
-    await shotsTable.locator("summary").click();
-  await shots.screenshot({ path: test.info().outputPath("buried-shots.png") });
-
-  // A depth typed: the receiver there; dragged up past the surface, held on it.
-  await receiverDepth.nth(4).fill("1.5");
-  await receiverDepth.nth(4).press("Enter");
-  await expect
-    .poll(async () => {
-      const { tips } = await standing(page);
-      return (tips[4].reach - tips[4].surface) * metresPerPx;
-    })
-    .toBeCloseTo(1.5, 1);
-  const lifted = (await page.locator(".section .receiver").nth(4).boundingBox())!;
-  await page.mouse.move(lifted.x + lifted.width / 2, lifted.y + lifted.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(lifted.x + lifted.width / 2, lifted.y - 80, { steps: 5 });
-  await page.mouse.up();
-  await expect(receiverDepth.nth(4)).toHaveValue("0");
-  await expect(file).toHaveValue(/"spacing_m": 2,\n\s+"depths_m": null/);
-
-  // A surface drawn under them, then lifted: the shot underground keeps its depth below it.
-  await tool(page, "Surface");
-  await click(page, 0, 0.2);
-  await click(page, 1, 0.2);
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".surface-curve")).toHaveCount(1);
-  const lowered = await standing(page);
-  // The surface 5 m down (a fifth of the section's 25 m).
-  expect((lowered.stars[0].surface - flat.stars[0].surface) * metresPerPx).toBeCloseTo(5, 0);
-  expect(lowered.stars[0].reach - lowered.stars[0].surface).toBeCloseTo(60, -0.5);
-  await tab(page, "Ground");
-  const surface = part(page, "Surface");
-  for (const point of [0, 1]) {
-    const depth = surface.getByLabel(/: depth$/).nth(point);
-    await depth.fill("1");
-    await depth.press("Enter");
-  }
-  // The surface 1 m down, the shot raised with it the 4 m it rose.
-  await expect
-    .poll(async () => ((await standing(page)).stars[0].surface - flat.stars[0].surface) * metresPerPx)
-    .toBeCloseTo(1, 0);
-  const raised = await standing(page);
-  expect((lowered.stars[0].reach - raised.stars[0].reach) * metresPerPx).toBeCloseTo(4, 0);
-  expect(raised.stars[0].reach - raised.stars[0].surface).toBeCloseTo(60, -0.5);
-  raised.tips.forEach(({ reach, surface }) => expect(Math.abs(reach - surface)).toBeLessThan(1.5));
 });
 
 test("the chosen shot's domain as lines: C-PML's inner edge past the receivers, Stacey's edges marked, free edges bare", async ({

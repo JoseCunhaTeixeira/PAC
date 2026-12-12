@@ -8,7 +8,6 @@ import {
   type Point,
   type ShapeKind,
   curveDepthM,
-  receiverDepthsM,
   receiverPositionsM,
   surfaceDepthM,
 } from "./model";
@@ -462,17 +461,15 @@ export function parValue(text: string): ParFileEntry[1] {
 /** A Par_file value as it is typed. */
 export const parText = (value: ParFileEntry[1]): string => String(value);
 
-/** The depths (m) as the line holds them: none where all stand on the surface. */
-const held = (depthsM: number[]) => (depthsM.every((depthM) => samePosition(depthM, 0)) ? null : depthsM);
 /** Where `xM` goes among `positionsM` (in order): after those at its x. */
 const placeOf = (positionsM: number[], xM: number) => positionsM.filter((placedM) => placedM <= xM).length;
 
-/** The line's receivers at `positionsM`, each at its depth (`depthsM`, m below the surface): none
+/** The line's receivers at `positionsM`, on the surface (PAC places them nowhere else): none
  * (null) where none is left. */
-function withReceivers(drawing: DrawingAndLine, positionsM: number[], depthsM: number[]): DrawingAndLine {
+function withReceivers(drawing: DrawingAndLine, positionsM: number[]): DrawingAndLine {
   return editLine(drawing, {
     receivers: positionsM.length
-      ? { positions_m: positionsM, count: positionsM.length, spacing_m: receiverSpacingM(positionsM), depths_m: held(depthsM) }
+      ? { positions_m: positionsM, count: positionsM.length, spacing_m: receiverSpacingM(positionsM), depths_m: null }
       : null,
   });
 }
@@ -485,7 +482,6 @@ export function placeRow(drawing: DrawingAndLine, firstM: number, spacingM: numb
   return withReceivers(
     drawing,
     Array.from({ length: count }, (_, i) => firstM + i * spacingM),
-    Array.from({ length: count }, () => 0),
   );
 }
 
@@ -496,34 +492,31 @@ export function addReceiver(drawing: DrawingAndLine, xM: number): DrawingAndLine
   const positionsM = receiverPositionsM(receivers);
   if (positionsM.some((placedM) => samePosition(placedM, xM))) return drawing;
   const place = placeOf(positionsM, xM);
-  return withReceivers(drawing, positionsM.toSpliced(place, 0, xM), receiverDepthsM(receivers).toSpliced(place, 0, 0));
+  return withReceivers(drawing, positionsM.toSpliced(place, 0, xM));
 }
 
-/** Receiver `index` moved to `xM`, kept between its neighbours, and `depthM` (m) below the surface;
- * where it stays at its x, the receivers as they are given (a row kept). */
-export function moveReceiver(drawing: DrawingAndLine, index: number, xM: number, depthM: number): DrawingAndLine {
+/** Receiver `index` moved along the surface to `xM`, kept between its neighbours; where it stays
+ * at its x, the drawing as it is (a row kept). */
+export function moveReceiver(drawing: DrawingAndLine, index: number, xM: number): DrawingAndLine {
   const { receivers } = drawing.line;
   if (receivers === null) return drawing;
   const positionsM = receiverPositionsM(receivers);
   const lowM = index > 0 ? positionsM[index - 1] + GAP_M : -Infinity;
   const highM = index < positionsM.length - 1 ? positionsM[index + 1] - GAP_M : Infinity;
   const toM = clamp(xM, lowM, highM);
-  const depthsM = receiverDepthsM(receivers).with(index, depthM);
-  return samePosition(toM, positionsM[index])
-    ? editLine(drawing, { receivers: { ...receivers, depths_m: held(depthsM) } })
-    : withReceivers(drawing, positionsM.with(index, toM), depthsM);
+  return samePosition(toM, positionsM[index]) ? drawing : withReceivers(drawing, positionsM.with(index, toM));
 }
 
 /** Receiver `index` removed: the last one too, the line then without receivers. */
 export function removeReceiver(drawing: DrawingAndLine, index: number): DrawingAndLine {
   const { receivers } = drawing.line;
   const positionsM = receiverPositionsM(receivers);
-  return withReceivers(drawing, positionsM.toSpliced(index, 1), receiverDepthsM(receivers).toSpliced(index, 1));
+  return withReceivers(drawing, positionsM.toSpliced(index, 1));
 }
 
-/** The line's shots at `positionsM`, each at its depth (`depthsM`, m below the surface): the shots
- * given from now on, no rule (a rule's take no depth), at the trigger error the noise draws. */
-function withShots(drawing: DrawingAndLine, positionsM: number[], depthsM: number[]): DrawingAndLine {
+/** The line's shots at `positionsM`, on the surface (PAC places them nowhere else): the shots given
+ * from now on, no rule, at the trigger error the noise draws. */
+function withShots(drawing: DrawingAndLine, positionsM: number[]): DrawingAndLine {
   return editLine(drawing, {
     shots: {
       every: null,
@@ -531,15 +524,15 @@ function withShots(drawing: DrawingAndLine, positionsM: number[], depthsM: numbe
       end_spacing_count: null,
       positions_m: positionsM,
       times_s: null,
-      depths_m: held(depthsM),
+      depths_m: null,
     },
   });
 }
 
-/** The shots placed by hand from now on, where they stand (`shotPositionsM` and `shotDepthsM`, as
- * the server places a rule's). */
-export const shotsByHand = (drawing: DrawingAndLine, shotPositionsM: number[], shotDepthsM: number[]): DrawingAndLine =>
-  withShots(drawing, shotPositionsM, shotDepthsM);
+/** The shots placed by hand from now on, where they stand (`shotPositionsM`, as the server places
+ * a rule's). */
+export const shotsByHand = (drawing: DrawingAndLine, shotPositionsM: number[]): DrawingAndLine =>
+  withShots(drawing, shotPositionsM);
 
 /** The shots placed by the line's rule, as it begins (one past each end, a spacing out), the
  * first chosen. */
@@ -553,49 +546,32 @@ export function editShotRule(
   return { ...editLine(drawing, { shots: { ...drawing.line.shots, ...changes } }), shot: 0 };
 }
 
-/** A shot placed at `xM` on the surface among the line's shots (at `shotPositionsM` and
- * `shotDepthsM`, as the server places them), in order: the shot chosen kept, the first chosen. */
-export function addShot(drawing: DrawingAndLine, xM: number, shotPositionsM: number[], shotDepthsM: number[]): DrawingAndLine {
+/** A shot placed at `xM` on the surface among the line's shots (at `shotPositionsM`, as the server
+ * places them), in order: the shot chosen kept, the first chosen. */
+export function addShot(drawing: DrawingAndLine, xM: number, shotPositionsM: number[]): DrawingAndLine {
   const place = placeOf(shotPositionsM, xM);
   const shot = shotPositionsM.length && place <= drawing.shot ? drawing.shot + 1 : drawing.shot;
-  return { ...withShots(drawing, shotPositionsM.toSpliced(place, 0, xM), shotDepthsM.toSpliced(place, 0, 0)), shot };
+  return { ...withShots(drawing, shotPositionsM.toSpliced(place, 0, xM)), shot };
 }
 
-/** Shot `index` of the line's (at `shotPositionsM` and `shotDepthsM`) moved to `xM`, kept between
- * its neighbours, and `depthM` (m) below the surface: the shots placed, a rule's too (it can
- * place none underground); where it stays, the drawing as it is. */
-export function moveShot(
-  drawing: DrawingAndLine,
-  index: number,
-  xM: number,
-  depthM: number,
-  shotPositionsM: number[],
-  shotDepthsM: number[],
-): DrawingAndLine {
+/** Shot `index` of the line's (at `shotPositionsM`) moved along the surface to `xM`, kept between
+ * its neighbours: the shots placed, a rule's too; where it stays, the drawing as it is. */
+export function moveShot(drawing: DrawingAndLine, index: number, xM: number, shotPositionsM: number[]): DrawingAndLine {
   const toM = clamp(
     xM,
     index > 0 ? shotPositionsM[index - 1] : -Infinity,
     index < shotPositionsM.length - 1 ? shotPositionsM[index + 1] : Infinity,
   );
-  if (samePosition(toM, shotPositionsM[index]) && samePosition(depthM, shotDepthsM[index])) return drawing;
-  return withShots(drawing, shotPositionsM.with(index, toM), shotDepthsM.with(index, depthM));
+  if (samePosition(toM, shotPositionsM[index])) return drawing;
+  return withShots(drawing, shotPositionsM.with(index, toM));
 }
 
-/** Shot `index` of the line's (at `shotPositionsM` and `shotDepthsM`) removed, the last one too:
- * the shot chosen kept, or where it is the one removed, the one in its place (the last one
- * before it where it was last). */
-export function removeShot(drawing: DrawingAndLine, index: number, shotPositionsM: number[], shotDepthsM: number[]): DrawingAndLine {
+/** Shot `index` of the line's (at `shotPositionsM`) removed, the last one too: the shot chosen
+ * kept, or where it is the one removed, the one in its place (the last one before it where it
+ * was last). */
+export function removeShot(drawing: DrawingAndLine, index: number, shotPositionsM: number[]): DrawingAndLine {
   const shot = index < drawing.shot ? drawing.shot - 1 : Math.min(drawing.shot, Math.max(shotPositionsM.length - 2, 0));
-  return { ...withShots(drawing, shotPositionsM.toSpliced(index, 1), shotDepthsM.toSpliced(index, 1)), shot };
-}
-
-/** The depth (m below the surface) of a receiver or a shot dragged `byM` (m) down from `fromM`
- * (its depth when the drag began): on the surface where that is above it or within `nearM` (m)
- * of it, else whole steps of the grid's down where `gridM` (its steps across and down, m) is
- * given, else to a hundredth of a cell down. */
-export function draggedDepthM(fromM: number, byM: number, nearM: number, drawn: Drawing, gridM: Point | null): number {
-  const depthM = fromM + byM;
-  return depthM <= nearM ? 0 : on(depthM, gridM?.[1] ?? drawn.cell_m[1] / 100);
+  return { ...withShots(drawing, shotPositionsM.toSpliced(index, 1)), shot };
 }
 
 /** What can be undone and redone around the drawing now. */

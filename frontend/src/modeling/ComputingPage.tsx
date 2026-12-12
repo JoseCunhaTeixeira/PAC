@@ -58,7 +58,7 @@ import {
   setCurve,
   undo,
 } from "./edit";
-import { hasSoil, MODEL_FIELDS, receiverPositionsM, shotDepthsM } from "./model";
+import { hasSoil, MODEL_FIELDS, receiverPositionsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
 import { LinePanel } from "./panels/Line";
 import { MakingPanel } from "./panels/Making";
@@ -592,7 +592,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   };
 
   const shotXsM = drawing.line.shots.positions_m ?? preview?.shot_positions_m ?? [];
-  const shotZsM = shotDepthsM(drawing.line.shots, shotXsM);
   // What is selected removed: a point of its, or the whole (a layer goes with its interface).
   const remove = () => {
     if (selection === null || selection.kind === "layer") return;
@@ -611,7 +610,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     } else if (selection.kind === "receiver") {
       edit(removeReceiver(drawing, selection.index));
     } else {
-      edit(removeShot(drawing, selection.index, shotXsM, shotZsM));
+      edit(removeShot(drawing, selection.index, shotXsM));
     }
     setSelection(null);
   };

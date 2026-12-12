@@ -9,7 +9,6 @@ import {
   amend,
   begin,
   cpuWarnings,
-  draggedDepthM,
   editCurve,
   editLayer,
   editShape,
@@ -59,7 +58,6 @@ import {
   kindsAllowed,
   layerAt,
   layerTopsM,
-  receiverDepthsM,
   receiverPositionsM,
   shapeAt,
   soilName,
@@ -746,7 +744,6 @@ describe("receivers and shots", () => {
 
   it("a line begins without receivers: a row placed, or one clicked after another", () => {
     expect(receiverPositionsM(null)).toEqual([]);
-    expect(receiverDepthsM(null)).toEqual([]);
     const first = addReceiver(none, 3);
     expect(first.line.receivers).toEqual({ positions_m: [3], count: 1, spacing_m: null, depths_m: null });
     expect(addReceiver(first, 1).line.receivers).toEqual({ positions_m: [1, 3], count: 2, spacing_m: 2, depths_m: null });
@@ -756,14 +753,14 @@ describe("receivers and shots", () => {
   it("receivers placed in a row from 0 at a spacing are the line's own row, on the surface", () => {
     const row = placeRow(drawing, 0, 1.5, 6);
     expect(row.line.receivers).toEqual({ positions_m: null, count: 6, spacing_m: 1.5, depths_m: null });
-    const shifted = placeRow(moveReceiver(drawing, 1, 2, 3), 3, 1.5, 3);
+    const shifted = placeRow(moveReceiver(drawing, 1, 2.5), 3, 1.5, 3);
     expect(shifted.line.receivers).toEqual({ positions_m: [3, 4.5, 6], count: 3, spacing_m: 1.5, depths_m: null });
   });
 
   it("a receiver added or moved keeps the order, its spacing the median gap", () => {
     const added = addReceiver(drawing, 5);
     expect(added.line.receivers).toEqual({ positions_m: [0, 2, 4, 5, 6], count: 5, spacing_m: 1.5, depths_m: null });
-    const moved = moveReceiver(added, 3, 9, 0);
+    const moved = moveReceiver(added, 3, 9);
     expect(moved.line.receivers?.positions_m?.[3]).toBeLessThan(6);
     expect(moved.line.receivers?.positions_m?.[3]).toBeGreaterThan(5.99);
   });
@@ -774,24 +771,14 @@ describe("receivers and shots", () => {
     expect(removeReceiver(removeReceiver(two, 0), 0).line.receivers).toBeNull();
   });
 
-  it("a receiver moved down takes its depth, the row kept where it stays; the others keep theirs", () => {
-    const buried = moveReceiver(drawing, 1, 2, 1.5);
-    expect(buried.line.receivers).toEqual({ positions_m: null, count: 4, spacing_m: 2, depths_m: [0, 1.5, 0, 0] });
-    const moved = moveReceiver(buried, 2, 5, 3);
-    expect(moved.line.receivers).toEqual({
-      positions_m: [0, 2, 5, 6],
-      count: 4,
-      spacing_m: 2,
-      depths_m: [0, 1.5, 3, 0],
-    });
-    expect(addReceiver(moved, 1).line.receivers?.depths_m).toEqual([0, 0, 1.5, 3, 0]);
-    expect(removeReceiver(moved, 1).line.receivers?.depths_m).toEqual([0, 3, 0]);
-    // All on the surface again: none given.
-    expect(moveReceiver(moveReceiver(moved, 1, 2, 0), 2, 5, 0).line.receivers?.depths_m).toBeNull();
+  it("a receiver moved goes along the surface only, no depth given; where it stays, the drawing as it is", () => {
+    const moved = moveReceiver(drawing, 2, 5);
+    expect(moved.line.receivers).toEqual({ positions_m: [0, 2, 5, 6], count: 4, spacing_m: 2, depths_m: null });
+    expect(moveReceiver(drawing, 1, 2)).toBe(drawing);
   });
 
   it("a shot placed joins those the line has, in order, on the surface: the shots given, no rule", () => {
-    const placed = addShot(drawing, 3, [-2, 8], [0, 0]);
+    const placed = addShot(drawing, 3, [-2, 8]);
     expect(placed.line.shots).toEqual({
       every: null,
       between: false,
@@ -800,18 +787,17 @@ describe("receivers and shots", () => {
       times_s: null,
       depths_m: null,
     });
-    expect(addShot(placed, 5, [-2, 3, 8], [0, 1, 0]).line.shots.depths_m).toEqual([0, 1, 0, 0]);
-    expect(removeShot(placed, 0, [-2, 3, 8], [2, 1, 0]).line.shots.depths_m).toEqual([1, 0]);
+    expect(addShot(placed, 5, [-2, 3, 8]).line.shots).toMatchObject({ positions_m: [-2, 3, 5, 8], depths_m: null });
+    expect(removeShot(placed, 0, [-2, 3, 8]).line.shots).toMatchObject({ positions_m: [3, 8], depths_m: null });
     // The shot chosen stays the same shot; the first placed is chosen.
-    expect(addShot({ ...placed, shot: 1 }, -5, [-2, 3, 8], [0, 0, 0]).shot).toBe(2);
-    expect(addShot({ ...placed, shot: 1 }, 9, [-2, 3, 8], [0, 0, 0]).shot).toBe(1);
-    expect(addShot(drawing, 4, [], []).shot).toBe(0);
+    expect(addShot({ ...placed, shot: 1 }, -5, [-2, 3, 8]).shot).toBe(2);
+    expect(addShot({ ...placed, shot: 1 }, 9, [-2, 3, 8]).shot).toBe(1);
+    expect(addShot(drawing, 4, []).shot).toBe(0);
   });
 
   it("shots by hand begin with none, and the last one is removed too", () => {
     const byHand = shotsByHand(
       { ...drawing, line: { ...drawing.line, shots: { ...drawing.line.shots, end_spacing_count: 3 } } },
-      [],
       [],
     );
     expect(byHand.line.shots).toEqual({
@@ -822,11 +808,11 @@ describe("receivers and shots", () => {
       times_s: null,
       depths_m: null,
     });
-    expect(removeShot(addShot(byHand, 4, [], []), 0, [4], [0]).line.shots.positions_m).toEqual([]);
+    expect(removeShot(addShot(byHand, 4, []), 0, [4]).line.shots.positions_m).toEqual([]);
   });
 
   it("shots switched to the rule start as every empty, at receivers, end spacings 1, the first shot chosen", () => {
-    const placed = { ...addShot(drawing, 3, [-2, 8], [0, 0]), shot: 2 };
+    const placed = { ...addShot(drawing, 3, [-2, 8]), shot: 2 };
     const ruled = shotsByRule(placed);
     expect(ruled.line.shots).toEqual({
       every: null,
@@ -844,44 +830,32 @@ describe("receivers and shots", () => {
   });
 
   it("a shot removed leaves the shot chosen as it was, or the one in its place", () => {
-    const three = { ...addShot(drawing, 3, [1, 2], [0, 0]), shot: 2 };
+    const three = { ...addShot(drawing, 3, [1, 2]), shot: 2 };
     const at = [1, 2, 3];
-    expect(removeShot(three, 0, at, [0, 0, 0]).shot).toBe(1); // the same shot, one place up
-    expect(removeShot(three, 2, at, [0, 0, 0]).shot).toBe(1); // the chosen gone: the one before it, the last
-    expect(removeShot({ ...three, shot: 0 }, 0, at, [0, 0, 0]).shot).toBe(0); // the next in its place
+    expect(removeShot(three, 0, at).shot).toBe(1); // the same shot, one place up
+    expect(removeShot(three, 2, at).shot).toBe(1); // the chosen gone: the one before it, the last
+    expect(removeShot({ ...three, shot: 0 }, 0, at).shot).toBe(0); // the next in its place
   });
 
-  it("a rule's shot moved down turns the rule's shots into their places, each at its depth", () => {
+  it("a rule's shot moved along turns the rule's shots into their places, on the surface", () => {
     const rule: DrawingAndLine = {
       ...drawing,
       line: { ...drawing.line, shots: { ...drawing.line.shots, every: 2, end_spacing_count: 1 } },
     };
     // As the server places them: an end shot each side and one at each second receiver.
-    const buried = moveShot(rule, 1, 2, 2.5, [-3, 2, 9], [0, 0, 0]);
-    expect(buried.line.shots).toEqual({
+    const moved = moveShot(rule, 1, 3, [-3, 2, 9]);
+    expect(moved.line.shots).toEqual({
       every: null,
       between: false,
       end_spacing_count: null,
-      positions_m: [-3, 2, 9],
+      positions_m: [-3, 3, 9],
       times_s: null,
-      depths_m: [0, 2.5, 0],
+      depths_m: null,
     });
     // Not moved: the rule kept.
-    expect(moveShot(rule, 1, 2, 0, [-3, 2, 9], [0, 0, 0])).toBe(rule);
-    // Moved along, kept between its neighbours; all on the surface again, none given.
-    const along = moveShot(buried, 1, 12, 0, [-3, 2, 9], [0, 2.5, 0]);
-    expect(along.line.shots.positions_m).toEqual([-3, 9, 9]);
-    expect(along.line.shots.depths_m).toBeNull();
-  });
-
-  it("a drag's depth: none above the surface nor within reach of it, else to a hundredth of a cell", () => {
-    const { drawing: drawn } = drawing; // cells 0.25 m down
-    expect(draggedDepthM(0, -2, 0.1, drawn, null)).toBe(0);
-    expect(draggedDepthM(0, 0.08, 0.1, drawn, null)).toBe(0);
-    expect(draggedDepthM(0, 1.23456, 0.1, drawn, null)).toBe(1.235);
-    expect(draggedDepthM(2, -0.5, 0.1, drawn, null)).toBe(1.5);
-    expect(draggedDepthM(2, -1.95, 0.1, drawn, null)).toBe(0); // brought up onto it
-    expect(draggedDepthM(0, 1.3, 0.1, drawn, [2, 0.5])).toBe(1.5); // snapped: on the grid's lines down
+    expect(moveShot(rule, 1, 2, [-3, 2, 9])).toBe(rule);
+    // Moved along, kept between its neighbours.
+    expect(moveShot(moved, 1, 12, [-3, 3, 9]).line.shots.positions_m).toEqual([-3, 9, 9]);
   });
 });
 

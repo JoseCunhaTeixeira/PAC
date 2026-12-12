@@ -451,6 +451,38 @@ def test_a_soil_under_anything_elastic_is_refused_with_where_it_lies(modeling_fo
         assert [piece["in_soils"] for piece in reply.json()["water_table_pieces"]] == [in_soils]
 
 
+def test_receivers_and_shots_stand_on_the_surface_in_pac(modeling_folder: Path) -> None:
+    # PAC places them on the surface (sigpipe at any depth): a line giving them depths, even of 0,
+    # is refused at the line on every route the page sends it to, the drawing left as saved and
+    # no line made; a drawing whose saved line gives depths (written by code) opens refused.
+    drawing, started = _new("a"), [job["id"] for job in client.get("/jobs").json()]
+    saved = _files(modeling_folder / "a")
+    line = drawing["line"]
+    by_hand = {"every": None, "between": False, "end_spacing_count": None, "times_s": None}
+    for edited in (
+        drawing
+        | {"line": line | {"receivers": line["receivers"] | {"depths_m": [0.0] * 11 + [1.5]}}},
+        drawing
+        | {"line": line | {"shots": by_hand | {"positions_m": [-1.0, 6.0], "depths_m": [0.0] * 2}}},
+    ):
+        for route in ("preview", "checks", "domain", "mesh", "save"):
+            reply = client.post(f"/modeling/drawings/a/{route}", json=edited)
+            assert reply.status_code == 422, (route, reply.text)
+            assert [error["loc"] for error in reply.json()["detail"]] == [["body", "line"]]
+            assert "on the surface" in reply.text
+        reply = client.post("/jobs/modeling", json={"name": "a"} | edited)
+        assert reply.status_code == 422 and "on the surface" in reply.text
+    assert _files(modeling_folder / "a") == saved
+    assert [job["id"] for job in client.get("/jobs").json()] == started
+
+    description = modeling_folder / "a" / DESCRIPTION_FILE
+    given = yaml.safe_load(description.read_text(encoding="utf-8"))
+    given["shots"] = by_hand | {"positions_m": [-1.0, 6.0], "depths_m": [0.0, 2.0]}
+    description.write_text(yaml.safe_dump(given), encoding="utf-8")
+    reply = client.get("/modeling/drawings/a")
+    assert reply.status_code == 422 and "on the surface" in reply.json()["detail"]
+
+
 def test_a_refused_surface_or_water_table_says_why(modeling_folder: Path) -> None:
     drawing = _new("a")
     drawn = drawing["drawing"]

@@ -1,10 +1,11 @@
 """A drawing's folder (pac.io.drawings): begun blank (one half-space, no line placed) or from a
 line's, a grid's or a section's file (the drawings a line begins from: blank, framed, from_layers,
 over_ground, from_drawing), saved as its drawing with its line's file and its shot's mesh (none
-while its line waits for its receivers or a shot), opened again (its shots' and receivers' depths,
-its wavelet's file named from the folder); its shot's mesh following what is drawn; its line made
-on the drawn ground."""
+while its line waits for its receivers or a shot), opened again (its wavelet's file named from
+the folder; a line placing receivers or shots below the surface refused); its shot's mesh following
+what is drawn; its line made on the drawn ground."""
 
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -188,17 +189,17 @@ def test_a_save_failing_midway_leaves_the_drawing_as_it_was(
     assert {name: (folder / name).read_bytes() for name in _files(folder)} == before
 
 
-def test_a_drawings_depths_and_wavelets_file_are_saved_and_opened_again(tmp_path: Path) -> None:
-    # Half the receivers 1.5 m down, three shots placed, the second 2 m down, straight under a
-    # receiver (meshed and recorded: only one at the shot's point is left out); the wavelet a file
-    # beside the drawing, which its line names by its name.
+def test_a_drawings_shots_by_hand_and_wavelets_file_are_saved_and_opened_again(
+    tmp_path: Path,
+) -> None:
+    # Three shots placed by hand, the second at a receiver (meshed and recorded: only the one at
+    # the shot's point is left out); the wavelet a file beside the drawing, which its line names
+    # by its name.
     folder = tmp_path / "drawing"
     folder.mkdir()
     (folder / "wavelet.txt").write_text(WAVELET_TEXT, encoding="utf-8")
-    receivers = Receivers(count=12, spacing_m=1.0, depths_m=(0.0,) * 6 + (1.5,) * 6)
     line = LINE.replace(
-        receivers=receivers,
-        shots=Shots(positions_m=(-1.0, 6.0, 12.5), depths_m=(0.0, 2.0, 0.0)),
+        shots=Shots(positions_m=(-1.0, 6.0, 12.5)),
         source=ShotSource(wavelet=FileWavelet(path=Path("wavelet.txt"))),
     )
     drawn = from_layers(LAYERS, line)
@@ -207,11 +208,31 @@ def test_a_drawings_depths_and_wavelets_file_are_saved_and_opened_again(tmp_path
 
     opened_drawing, opened = begin(folder, None)
     assert opened_drawing == drawn
-    assert opened.receivers == receivers
-    assert opened.shots.depths_m == (0.0, 2.0, 0.0)
+    assert opened.shots.positions_m == (-1.0, 6.0, 12.5)
     wavelet = opened.source.wavelet
     assert isinstance(wavelet, FileWavelet) and wavelet.path == Path("wavelet.txt")
     assert opened.replace(source=LINE.source) == line.replace(source=LINE.source)
+
+
+def test_a_line_giving_receivers_or_shots_depths_is_refused_at_its_opening(
+    tmp_path: Path,
+) -> None:
+    # PAC places receivers and shots on the surface (sigpipe at any depth): a line written by
+    # code giving them depths, even of 0, opens refused, and no drawing begins from its file.
+    for placed in (
+        {"receivers": Receivers(count=12, spacing_m=1.0, depths_m=(0.0,) * 11 + (1.5,))},
+        {"shots": Shots(positions_m=(-1.0, 6.0), depths_m=(0.0, 0.0))},
+    ):
+        folder = tmp_path / "drawing"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        line = LINE.replace(**placed)
+        save(folder, from_layers(LAYERS, line), line, 0)
+        with pytest.raises(ValueError, match="on the surface"):
+            begin(folder, None)
+        with pytest.raises(ValueError, match="on the surface"):
+            begin(tmp_path / "new", folder / DESCRIPTION_FILE)
+        assert not (tmp_path / "new").exists()
 
 
 def test_a_drawing_begun_from_a_line_names_its_wavelets_file_from_its_folder(

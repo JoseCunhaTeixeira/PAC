@@ -1,14 +1,14 @@
-// The line on the drawn ground: where its receivers and shots stand (x along the line, depth
-// below the surface), its records, source and noise, and its file (JSON, which YAML reads) for
-// every other setting.
+// The line on the drawn ground: where its receivers and shots stand (x along the line, on the
+// surface), its records, source and noise, and its file (JSON, which YAML reads) for every other
+// setting.
 
 import { messageOf } from "../../api";
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
-import { Failed, FieldError, NumberField, NumberInput, SegmentedField, Toggle } from "../../kit/kit";
+import { Failed, NumberField, NumberInput, SegmentedField, Toggle } from "../../kit/kit";
 import { bound } from "../../kit/numbers";
 import { receiverSpacingM } from "../../components/records";
-import { refusedAt, type Refusal, within } from "../api";
+import { refusedAt, type Refusal } from "../api";
 import {
   editLine,
   editShotRule,
@@ -20,7 +20,7 @@ import {
   shotsByHand,
   shotsByRule,
 } from "../edit";
-import { receiverDepthsM, receiverPositionsM, shotDepthsM } from "../model";
+import { receiverPositionsM } from "../model";
 import type { Selection } from "../Section";
 import { Group } from "./Group";
 import { SourceGroup } from "./Source";
@@ -47,9 +47,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
   const line = drawing.line;
   const set = (changes: Partial<LineFile>) => onEdit(editLine(drawing, changes));
   const receiverXsM = receiverPositionsM(line.receivers);
-  const receiverZsM = receiverDepthsM(line.receivers);
   const shotXsM = line.shots.positions_m ?? preview?.shot_positions_m ?? [];
-  const shotZsM = shotDepthsM(line.shots, shotXsM);
   const byHand = line.shots.positions_m != null;
   // The row's fields, set apart from the receivers until placed; they follow the receivers as
   // placed (placed one at a time, their count and their usual spacing), empty while none is.
@@ -68,10 +66,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
 
   return (
     <div className="inspector">
-      <Group
-        title={`Receivers, ${receiverXsM.length}`}
-        note="Place a row, or click with the receiver tool; drag one down to put it underground."
-      >
+      <Group title={`Receivers, ${receiverXsM.length}`} note="Place a row, or click with the receiver tool.">
         {receiverXsM.length === 0 && <p className="note">No receivers: place a row, or click with the receiver tool.</p>}
         <NumberField
           title="The first receiver's place"
@@ -112,11 +107,9 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           <Places
             what="Receiver"
             xsM={receiverXsM}
-            depthsM={receiverZsM}
             chosen={selection?.kind === "receiver" ? selection.index : -1}
-            refusals={within(refusals, ["line", "receivers", "depths_m"])}
             onSelect={(index) => onSelect({ kind: "receiver", index })}
-            onMove={(index, xM, depthM) => onEdit(moveReceiver(drawing, index, xM, depthM))}
+            onMove={(index, xM) => onEdit(moveReceiver(drawing, index, xM))}
             onRemove={(index) => {
               onSelect(null);
               onEdit(removeReceiver(drawing, index));
@@ -136,27 +129,22 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           ]}
           onChange={(how) => {
             onSelect(null);
-            onEdit(how === "hand" ? shotsByHand(drawing, shotXsM, shotZsM) : shotsByRule(drawing));
+            onEdit(how === "hand" ? shotsByHand(drawing, shotXsM) : shotsByRule(drawing));
           }}
         />
         {byHand ? (
           <>
             {shotXsM.length === 0 && <p className="note">No shots: click with the shot tool to place one.</p>}
-            {shotZsM.some((depthM) => depthM > 0) && (
-              <p className="note">Placed by hand to stand underground: a rule's shots stand on the surface.</p>
-            )}
             {shotXsM.length > 0 && (
               <Places
                 what="Shot"
                 xsM={shotXsM}
-                depthsM={shotZsM}
                 chosen={selection?.kind === "shot" ? selection.index : -1}
-                refusals={within(refusals, ["line", "shots", "depths_m"])}
                 onSelect={(index) => onSelect({ kind: "shot", index })}
-                onMove={(index, xM, depthM) => onEdit(moveShot(drawing, index, xM, depthM, shotXsM, shotZsM))}
+                onMove={(index, xM) => onEdit(moveShot(drawing, index, xM, shotXsM))}
                 onRemove={(index) => {
                   onSelect(null);
-                  onEdit(removeShot(drawing, index, shotXsM, shotZsM));
+                  onEdit(removeShot(drawing, index, shotXsM));
                 }}
               />
             )}
@@ -286,19 +274,16 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
   );
 }
 
-/** Where each receiver or shot (`what`) stands: its x along the line and its depth below the
- * surface (m), each edited; the depths' refusals (`refusals`) under the table, by row. */
+/** Where each receiver or shot (`what`) stands: its x along the line (m), each edited. */
 function Places(props: {
   what: "Receiver" | "Shot";
   xsM: number[];
-  depthsM: number[];
   chosen: number;
-  refusals: Refusal[];
   onSelect(index: number): void;
-  onMove(index: number, xM: number, depthM: number): void;
+  onMove(index: number, xM: number): void;
   onRemove(index: number): void;
 }) {
-  const { what, xsM, depthsM, chosen, refusals } = props;
+  const { what, xsM, chosen } = props;
   return (
     <details className="fold positions" open={chosen >= 0}>
       <summary>Where each one stands</summary>
@@ -308,7 +293,6 @@ function Places(props: {
             <tr>
               <th />
               <th scope="col">x (m)</th>
-              <th scope="col">Depth (m)</th>
               <th />
             </tr>
           </thead>
@@ -323,18 +307,7 @@ function Places(props: {
                     unit="m"
                     takenOnLeave
                     value={Number(xM.toFixed(6))}
-                    onChange={(value) => props.onMove(i, value, depthsM[i])}
-                  />
-                </td>
-                <td>
-                  <NumberInput
-                    aria-label={`${what} ${i + 1}: depth`}
-                    title="Below the surface where it stands"
-                    unit="m"
-                    min={0}
-                    takenOnLeave
-                    value={Number(depthsM[i].toFixed(6))}
-                    onChange={(value) => props.onMove(i, xM, value)}
+                    onChange={(value) => props.onMove(i, value)}
                   />
                 </td>
                 <td>
@@ -352,13 +325,6 @@ function Places(props: {
           </tbody>
         </table>
       </div>
-      {xsM.map((_, i) =>
-        refusedAt(refusals, [i]).map((reason) => (
-          <FieldError key={`${i} ${reason}`}>
-            {what} {i + 1}: {reason}
-          </FieldError>
-        )),
-      )}
     </details>
   );
 }

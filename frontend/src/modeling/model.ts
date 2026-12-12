@@ -1,7 +1,7 @@
 // The drawing and what the server answers, as PAC's modeling routes send and take them
 // (pac.api.routers.modeling), each field named as the server names it, its unit in it: x along
-// the line and depth down from the section's top, in metres (a receiver's and a shot's depth from
-// the surface where it stands).
+// the line and depth down from the section's top, in metres (a made line's receivers and shots
+// their depth below the surface where each stands, as sigpipe made them; a drawing's on it).
 
 import { capitalized, type Readout } from "../kit/tips";
 import type {
@@ -12,7 +12,6 @@ import type {
   SchemaReceivers as Receivers,
   SchemaSectionCurve as SectionCurve,
   SchemaShotDomain as ShotDomain,
-  SchemaShots as Shots,
   SchemaSoil as Soil,
   SchemaSoilChoice as SoilChoice,
   SchemaSpecfem2D as Specfem2D,
@@ -55,17 +54,6 @@ export type WaveletKind = Wavelet["kind"];
 export function receiverPositionsM(receivers: Receivers | null): number[] {
   if (receivers === null) return [];
   return receivers.positions_m ?? Array.from({ length: receivers.count ?? 0 }, (_, i) => i * (receivers.spacing_m ?? 0));
-}
-
-/** Each receiver's depth below the surface where it stands (m): those given, or 0 each. */
-export function receiverDepthsM(receivers: Receivers | null): number[] {
-  return receivers?.depths_m ?? receiverPositionsM(receivers).map(() => 0);
-}
-
-/** Each of the shots' depth below the surface where it stands (m), the shots at `positionsM` (as
- * the server places them): those given, or 0 each. */
-export function shotDepthsM(shots: Shots, positionsM: number[]): number[] {
-  return shots.depths_m ?? positionsM.map(() => 0);
 }
 
 /** The depth (m) at `xM` of the curve through `pointsM` (x increasing; an interface, the surface):

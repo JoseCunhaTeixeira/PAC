@@ -15,7 +15,6 @@ import {
   addReceiver,
   addShape,
   addShot,
-  draggedDepthM,
   moveCurveBy,
   moveCurvePoint,
   moveOutlinePoint,
@@ -41,13 +40,11 @@ import {
   drawnWaterTable,
   layerAt,
   type Point,
-  receiverDepthsM,
   receiverPositionsM,
   shapeAt,
   type ShapeKind,
-  shotDepthsM,
   soilName,
-  standingDepthM,
+  surfaceDepthM,
 } from "./model";
 import { linePaths } from "./meshes";
 import { SectionPlot } from "./SectionPlot";
@@ -120,7 +117,7 @@ type Drag =
   | { kind: "outlinePoint"; index: number; point: number; fromM: Point; moved: boolean }
   | { kind: "shape"; index: number; fromM: Point; start: DrawingAndLine; moved: boolean }
   | { kind: "reshape"; index: number; fromM: Point; moved: boolean }
-  | { kind: "receiver" | "shot"; index: number; fromM: Point; placeM: Point; moved: boolean }
+  | { kind: "receiver" | "shot"; index: number; fromM: Point; fromXM: number; moved: boolean }
   | { kind: "drawn"; tool: "circle" | "ellipse" | "rectangle"; fromM: Point; toM: Point };
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
@@ -169,13 +166,11 @@ function curveSelected(selection: Selection): CurveAt | null {
 export function Section(props: Props) {
   const { drawing, preview, picture, domain, mesh, tool, snap, selection } = props;
   const drawn = drawing.drawing;
-  // The receivers and the shots, each its depth below the surface (its z here), and where each
-  // stands: its depth below the section's top.
+  // The receivers and the shots, on the surface (PAC places them nowhere else): where each stands
+  // along the line, and its depth below the section's top there.
   const { receivers, shots } = drawing.line;
   const receiverXsM = useMemo(() => receiverPositionsM(receivers), [receivers]);
-  const receiverZsM = useMemo(() => receiverDepthsM(receivers), [receivers]);
   const shotXsM = useMemo(() => shots.positions_m ?? preview?.shot_positions_m ?? [], [shots, preview]);
-  const shotZsM = useMemo(() => shotDepthsM(shots, shotXsM), [shots, shotXsM]);
   // The first view takes in every receiver and shot.
   const takenM = takenSpanM(drawn.span_m, [...receiverXsM, ...shotXsM]);
   const plot = useSectionView(drawn.span_m, drawn.depth_m, { fitted: props.fitted, takenM });
@@ -196,13 +191,10 @@ export function Section(props: Props) {
   const surfaceM = drawnCurve(drawn.surface, preview?.surface_curve_m ?? null);
   const waterTableM = drawnCurve(drawn.water_table, preview?.water_table_curve_m ?? null);
   const receiverStandingDepthsM = useMemo(
-    () => receiverXsM.map((xM, i) => standingDepthM(surfaceM, xM, receiverZsM[i])),
-    [receiverXsM, receiverZsM, surfaceM],
+    () => receiverXsM.map((xM) => surfaceDepthM(surfaceM, xM)),
+    [receiverXsM, surfaceM],
   );
-  const shotStandingDepthsM = useMemo(
-    () => shotXsM.map((xM, i) => standingDepthM(surfaceM, xM, shotZsM[i])),
-    [shotXsM, shotZsM, surfaceM],
-  );
+  const shotStandingDepthsM = useMemo(() => shotXsM.map((xM) => surfaceDepthM(surfaceM, xM)), [shotXsM, surfaceM]);
   const selectedShape = selection?.kind === "shape" ? drawn.shapes[selection.index] : undefined;
   const chosenCurveAt = curveSelected(selection);
   const chosenCurve =
@@ -233,9 +225,8 @@ export function Section(props: Props) {
     });
     return { index: found, farPx: leastPx };
   };
-  // Where receiver or shot `index` stands: its x and its depth below the surface (m).
-  const placeOf = (kind: "receiver" | "shot", index: number): Point =>
-    kind === "receiver" ? [receiverXsM[index], receiverZsM[index]] : [shotXsM[index], shotZsM[index]];
+  // Where receiver or shot `index` stands along the line (m).
+  const xOf = (kind: "receiver" | "shot", index: number) => (kind === "receiver" ? receiverXsM : shotXsM)[index];
   const handleAt = (px: number, py: number) =>
     shownHandles.find(({ atM }) => Math.hypot(sx(atM[0]) - px, sz(atM[1]) - py) <= NEAR_PX);
   // How far (px) the curve `curveM` passes from (px, py).
@@ -351,17 +342,17 @@ export function Section(props: Props) {
       const { index } = markerAt(kind, px, py);
       if (index >= 0 && removing) {
         edit(
-          kind === "receiver" ? removeReceiver(drawing, index) : removeShot(drawing, index, shotXsM, shotZsM),
+          kind === "receiver" ? removeReceiver(drawing, index) : removeShot(drawing, index, shotXsM),
           "new",
         );
         props.onSelect(null);
       } else if (index >= 0) {
         props.onSelect({ kind, index });
         if (kind === "shot") choose(index);
-        begin(event, { kind, index, fromM: atM, placeM: placeOf(kind, index), moved: false });
+        begin(event, { kind, index, fromM: atM, fromXM: xOf(kind, index), moved: false });
       } else if (!removing) {
         const xM = place(atM)[0];
-        const next = kind === "receiver" ? addReceiver(drawing, xM) : addShot(drawing, xM, shotXsM, shotZsM);
+        const next = kind === "receiver" ? addReceiver(drawing, xM) : addShot(drawing, xM, shotXsM);
         edit(next, "new");
         const placedXsM =
           kind === "receiver" ? receiverPositionsM(next.line.receivers) : (next.line.shots.positions_m ?? []);
@@ -432,7 +423,7 @@ export function Section(props: Props) {
         kind: marked,
         index: marker.index,
         fromM: atM,
-        placeM: placeOf(marked, marker.index),
+        fromXM: xOf(marked, marker.index),
         moved: false,
       });
       return;
@@ -509,15 +500,9 @@ export function Section(props: Props) {
         break;
       case "receiver":
       case "shot": {
-        // Moved as the pointer moves: down to its depth, never above the surface (held on it
-        // within reach of it).
-        const [fromXM, fromDepthM] = drag.placeM;
-        const xM = place([fromXM + atM[0] - drag.fromM[0], 0])[0];
-        const depthM = draggedDepthM(fromDepthM, atM[1] - drag.fromM[1], NEAR_PX / view.zPxPerM, now.drawing, gridM);
-        next =
-          drag.kind === "receiver"
-            ? moveReceiver(now, drag.index, xM, depthM)
-            : moveShot(now, drag.index, xM, depthM, shotXsM, shotZsM);
+        // Moved along the surface as the pointer moves across it (PAC places them on it only).
+        const xM = place([drag.fromXM + atM[0] - drag.fromM[0], 0])[0];
+        next = drag.kind === "receiver" ? moveReceiver(now, drag.index, xM) : moveShot(now, drag.index, xM, shotXsM);
         break;
       }
     }
