@@ -500,9 +500,7 @@ export function WindowsCard({
             <BoxTools />
           </div>
         </Fields>
-        <div style={{ marginTop: 18 }}>
-          <GeometryPlot acquisition={acquisition} windowing={windowing} onCount={onCount} showSources={showSources} unit={unit} />
-        </div>
+        <GeometryPlot acquisition={acquisition} windowing={windowing} onCount={onCount} showSources={showSources} unit={unit} />
       </PlotBox>
     </Card>
   );

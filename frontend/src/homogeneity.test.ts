@@ -85,6 +85,37 @@ describe("the plots' furniture", () => {
   });
 });
 
+describe("every plot", () => {
+  const PLOTS = [
+    "/src/plots/DispersionImageCanvas.tsx",
+    "/src/plots/SpectrumCanvas.tsx",
+    "/src/plots/VelocitySectionCanvas.tsx",
+    "/src/plots/PseudoSectionCanvas.tsx",
+    "/src/plots/PseudoSectionComparisonCanvas.tsx",
+    "/src/plots/PetroSectionCanvas.tsx",
+    "/src/plots/LinePlot.tsx",
+    "/src/plots/LineGather.tsx",
+    "/src/plots/RecordsLine.tsx",
+    "/src/processing/GeometryPlot.tsx",
+    "/src/processing/visualization/ChainPlots.tsx",
+    "/src/processing/visualization/ProfilePlot.tsx",
+    "/src/modeling/SectionPlot.tsx",
+  ];
+
+  it("stands in the kit's Plot: its legend under it on the left, what the pointer reads on the right", () => {
+    for (const plot of PLOTS) expect(SOURCES[plot], plot).toMatch(/<Plot\b/);
+  });
+
+  it("has the same room above and below it, the kit's: no margin of a page's own over its title", () => {
+    expect(holding(SOURCES, /style=\{\{ marginTop: \d+ \}\}[^>]*>\s*<PlotHead\b/)).toEqual([]);
+  });
+
+  it("reads what is under the pointer in its foot: no hover of its own over it", () => {
+    expect(holding(SOURCES, /\bHoverTooltip\b|<TipLines\b|\bhover-tooltip\b/, ["/src/kit/TipLines.tsx"])).toEqual([]);
+    expect(holding(STYLES, /\bhover-tooltip\b/)).toEqual([]);
+  });
+});
+
 describe("what Processing's pages share", () => {
   it("is one computing form, its wrapper in the computing page", () => {
     expect(holding(SOURCES, /ConfigForm\b/)).toEqual([]);

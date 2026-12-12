@@ -271,6 +271,16 @@ function WaveletFigure({ drawing, wavelet }: { drawing: string; wavelet: Wavelet
             height={PLOT_HEIGHT_PX}
             xLabel="Time (ms)"
             yLabel="Amplitude"
+            legend={
+              plot.lead_time_s > 0 ? (
+                <span>
+                  <i className="dashed" style={{ color: muted }} />
+                  Time zero at its peak, {num(plot.lead_time_s * 1_000)} ms after its onset
+                </span>
+              ) : (
+                <span>Time zero at its onset</span>
+              )
+            }
           />
           <LinePlot
             series={[{ label: "Spectrum", color: series, points: shown.spectrum }]}
@@ -281,11 +291,13 @@ function WaveletFigure({ drawing, wavelet }: { drawing: string; wavelet: Wavelet
             height={PLOT_HEIGHT_PX}
             xLabel="Frequency (Hz)"
             yLabel="Amplitude"
+            legend={
+              <span>
+                <i className="area" style={{ background: seriesSoft }} />
+                Band {num(plot.min_frequency_hz)} to {num(plot.max_frequency_hz)} Hz
+              </span>
+            }
           />
-          <figcaption>
-            Its band {num(plot.min_frequency_hz)} to {num(plot.max_frequency_hz)} Hz; its arrivals at{" "}
-            {plot.lead_time_s > 0 ? `its peak, ${num(plot.lead_time_s * 1_000)} ms after its onset` : "its onset"}.
-          </figcaption>
         </>
       )}
     </figure>

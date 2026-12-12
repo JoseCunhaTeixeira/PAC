@@ -99,7 +99,7 @@ test("a soil drawing's soils: each region filled to its curve, the first on top,
   await expect(page.locator(".section .curve.water-table.dry")).toHaveCount(2);
   await expect(page.locator(".section .curve.water-table.dry .ink").first()).toHaveCSS("stroke-dasharray", "8px, 5px");
   await expect(page.locator(".section .curve.water-table:not(.dry) .ink").first()).toHaveCSS("stroke-dasharray", "none");
-  await expect(page.getByLabel("Soils", { exact: true })).toHaveText(/clay.*sand.*Water table.*Water table under the soils/);
+  await expect(page.locator(".section .plot-legend")).toHaveText(/Clay.*Sand.*Water table.*Water table under the soils/);
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-soils.png") });
 });
 
@@ -193,7 +193,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   // Under the pointer the place alone: no part of a drawing holds it.
   const left = await at(section, (36 - 21.5) / 55, 1.5 / 7.5);
   await page.mouse.move(left.x, left.y);
-  await expect(page.locator(".section .readout")).toHaveText(/^Position [\d.]+ m; elevation [-−][\d.]+ m$/);
+  await expect(page.locator(".section .plot-readout")).toHaveText(/^Position [\d.]+ m; Elevation [-−][\d.]+ m$/);
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-columns.png") });
 
   // The plot's tools in the card's head, as Processing's: the zoom draws a box the plot then shows,
@@ -201,7 +201,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   const middle = await at(section, 0.5, 0.5);
   const placeAtMiddle = async () => {
     await page.mouse.move(middle.x, middle.y);
-    return Number(/^Position ([\d.]+) m/.exec((await page.locator(".section .readout").textContent())!)![1]);
+    return Number(/^Position ([\d.]+) m/.exec((await page.locator(".section .plot-readout").textContent())!)![1]);
   };
   const whole = await placeAtMiddle();
   const head = page.locator(".made-line-card .card-head");
@@ -220,7 +220,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   // way back in the head.
   expect(await placeAtMiddle()).toBeCloseTo(21.5 + 0.375 * 55, 0);
   await expect(head.getByRole("button", { name: "Reset zoom" })).toBeVisible();
-  await expect(page.locator(".section .foot").getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
+  await expect(page.locator(".section .plot-foot").getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
   await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Hand", exact: true }).click();
   await page.mouse.move(middle.x, middle.y);
   await page.mouse.down();
@@ -230,6 +230,18 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await head.getByRole("button", { name: "Reset zoom" }).click();
   await expect(head.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
   expect(await placeAtMiddle()).toBeCloseTo(whole, 1);
+
+  // The true scale's switch first among the tools, the vertical exaggeration as shown in it; pressed,
+  // a metre down is drawn as long as a metre across.
+  const scale = head.getByRole("button", { name: /^True scale/ });
+  await expect(head.locator(".box-tools > :first-child")).toHaveClass(/scale-switch/);
+  await expect(scale).toHaveText(/^True scale [\d.]+×$/);
+  await expect(scale).not.toHaveText("True scale 1×");
+  await scale.click();
+  await expect(scale).toHaveAttribute("aria-pressed", "true");
+  await expect(scale).toHaveText("True scale 1×");
+  await scale.click();
+  await expect(scale).toHaveAttribute("aria-pressed", "false");
 });
 
 test("a ground the same all along: one run makes every shot, its mesh laid at the first along the line, every shot on it, your model framed on its deeper domain", async ({
@@ -267,7 +279,7 @@ test("a ground the same all along: one run makes every shot, its mesh laid at th
   // Read along the line, as the Model tab's.
   const middle = await at(mesh, (49 - startM) / (endM - startM), 10 / drawn.depth_m);
   await page.mouse.move(middle.x, middle.y);
-  await expect(card.locator(".readout")).toContainText(/^Position 4\d/);
+  await expect(card.locator(".plot-readout")).toContainText(/^Position 4\d/);
   await expect(mesh.getByText("Position (m)", { exact: true })).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("mesh-shared.png"), fullPage: true });
 });
@@ -302,7 +314,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   // The cavity's middle: x 49 m of the section's 0 to 100, 5 m down of its 25.
   const cavity = await at(section, 49 / 100, 5 / 25);
   await page.mouse.move(cavity.x, cavity.y);
-  await expect(page.locator(".section .readout")).toContainText("cavity, Vs 120 m/s");
+  await expect(page.locator(".section .plot-readout")).toContainText("cavity; Vs 120 m/s");
   await page.screenshot({ path: test.info().outputPath("model-vs.png") });
   await shown.getByRole("button", { name: "Vp" }).click();
   await expect(barLabel(page)).toHaveText("Vp (m/s)");
@@ -336,8 +348,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   const [startM, endM] = drawn.span_m;
   const cavityInMesh = await at(mesh, (49 - startM) / (endM - startM), 5 / drawn.depth_m);
   await page.mouse.move(cavityInMesh.x, cavityInMesh.y);
-  await expect(card.locator(".readout")).toContainText("Vs 120 m/s");
-  await expect(card.locator(".readout")).toContainText("Position 49");
+  await expect(card.locator(".plot-readout")).toContainText("Vs 120 m/s");
+  await expect(card.locator(".plot-readout")).toContainText("Position 49");
   await expect(card.getByRole("link")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("meshes.png"), fullPage: true });
   // The next run's by its arrow, kept in the address; the last one's again by ←.
@@ -368,7 +380,9 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   // A click on a star shows its shot.
   const starX = lineBox.x + 84 + ((74 - 23.25) / (74.75 - 23.25)) * (lineBox.width - 100);
   await page.mouse.move(starX, lineBox.y + 28);
-  await expect(page.locator(".hover-tooltip")).toContainText("2.mseed");
+  await expect(page.locator("figure.plot", { has: line }).locator(".plot-readout")).toHaveText(
+    "2.mseed; Position 74 m; Click to show it",
+  );
   await page.mouse.click(starX, lineBox.y + 28);
   await expect(shotChosen).toHaveValue("2.mseed");
   await expect(page.getByText("2.mseed · shot at 74 m", { exact: true })).toBeVisible();
@@ -378,8 +392,11 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   const [traces, spectrum] = await page.locator(".made-line-views canvas").all().then((all) => all.slice(1));
   const spectrumDrawn = () => spectrum.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
   const spectrumBefore = await spectrumDrawn();
+  // At a point of the traces on the screen: the star's click holds the page where it is a moment
+  // (stayPut), so no scroll brings them up.
   const tracesBox = (await traces.boundingBox())!;
-  await page.mouse.move(tracesBox.x + tracesBox.width / 2, tracesBox.y + tracesBox.height / 2);
+  const screenHeightPx = page.viewportSize()!.height;
+  await page.mouse.move(tracesBox.x + tracesBox.width / 2, Math.min(tracesBox.y + tracesBox.height / 2, screenHeightPx - 20));
   await page.mouse.wheel(0, -300);
   await expect(page.locator(".made-line-views").getByRole("button", { name: "Reset zoom" })).toHaveCount(2);
   await expect.poll(spectrumDrawn).not.toBe(spectrumBefore);

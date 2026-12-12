@@ -4,6 +4,17 @@ import { evenTicks, positionTicks, tickDecimals, type PlotRect, type Range } fro
 // What the plots share beside a line's lanes (lineDraw.ts): a section's margins and its stacked
 // panels, their frames and ticks, a colour bar, the axes' titles.
 
+/** The axes PAC's plots share, as their titles name them (and their readouts read them). */
+export const AXES = {
+  position: "Position (m)",
+  elevation: "Elevation (m)",
+  depth: "Depth (m)",
+  frequency: "Frequency (Hz)",
+  wavelength: "Wavelength (m)",
+  time: "Time (s)",
+  shearVelocity: "Vs (m/s)",
+} as const;
+
 /** The colours of a plot's furniture: its frames' and ticks' lines, the ticks' values, its titles. */
 export interface AxisColours {
   axis: string;

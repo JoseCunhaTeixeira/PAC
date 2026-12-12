@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef } from "react";
-import { HoverTooltip } from "../kit/HoverTooltip";
-import { withUnit } from "../kit/tips";
+import { type ReactNode, useEffect, useMemo, useRef } from "react";
+import { Plot } from "../kit/kit";
+import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { AXES, drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns, type ZoomLink } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaSectionWindow as SectionWindow } from "../schema";
-import { POSITION_MARGIN_M, xmidText } from "../kit/numbers";
+import { POSITION_MARGIN_M } from "../kit/numbers";
 
 const BASE_W = 820; // the drawing's width until its card is measured
 
@@ -34,8 +34,8 @@ export interface InformedOverlay {
 function informedText(one: SectionWindow): string | null {
   if (one.informed_depth_m === null) return null;
   const metres = (value: number) => `${+value.toFixed(2)} m`;
-  if (one.informed_depth_m >= one.max_depth_m - POSITION_MARGIN_M) return `informed to ${metres(one.max_depth_m)} (its bottom)`;
-  return one.informed_depth_m > 0 ? `informed to ${metres(one.informed_depth_m)}` : "not informed";
+  if (one.informed_depth_m >= one.max_depth_m - POSITION_MARGIN_M) return `Informed to ${metres(one.max_depth_m)} (its bottom)`;
+  return one.informed_depth_m > 0 ? `Informed to ${metres(one.informed_depth_m)}` : "Not informed";
 }
 
 /** Below each column's informed elevation, the column veiled down to its floor (the section's
@@ -98,6 +98,7 @@ export function VelocitySectionCanvas({
   marker,
   onPick,
   informed,
+  legend,
 }: {
   positionsM: number[];
   elevationsM: number[];
@@ -123,6 +124,8 @@ export function VelocitySectionCanvas({
   onPick?: (positionM: number) => void;
   // The depth the data inform: below it, the section veiled.
   informed?: InformedOverlay;
+  /** Under the section, on the left. */
+  legend?: ReactNode;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -157,7 +160,9 @@ export function VelocitySectionCanvas({
   const fixedMin = colorRange?.min;
   const fixedMax = colorRange?.max;
 
-  const hover = useMemo(() => {
+  // What the pointer reads: the column's position, the cell's elevation, its value, and how deep
+  // its window's data inform.
+  const readout = useMemo((): Readout | null => {
     if (!hoverPos) return null;
     if (
       hoverPos.x < SECTION_MARGINS.left || hoverPos.x > SECTION_MARGINS.left + PLOT_W ||
@@ -178,16 +183,13 @@ export function VelocitySectionCanvas({
       : undefined;
     const said = column ? informedText(column) : null;
 
-    return {
-      px: hoverPos.x * scale,
-      py: hoverPos.y * scale,
-      tip: {
-        title: xmidText(positionsM[positionIndex]),
-        values: `${elevationsM[elevationIndex].toFixed(2)} m; ${value === null ? "—" : withUnit(colorLabel, formatValue(value))}`,
-        notes: said ? [said] : [],
-      },
-    };
-  }, [hoverPos, positionsM, elevationsM, values, colorLabel, scale, PLOT_H, PLOT_W, formatValue, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, informed]);
+    return [
+      reading(AXES.position, positionsM[positionIndex].toFixed(2)),
+      reading(AXES.elevation, elevationsM[elevationIndex].toFixed(2)),
+      reading(colorLabel, value === null ? "—" : formatValue(value)),
+      ...(said ? [said] : []),
+    ];
+  }, [hoverPos, positionsM, elevationsM, values, colorLabel, PLOT_H, PLOT_W, formatValue, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, informed]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -287,7 +289,7 @@ export function VelocitySectionCanvas({
     const [panel] = sectionPanels(PLOT_W, 1, PLOT_H);
     drawSectionAxes(ctx, panel, [viewMinElevationM, viewMaxElevationM], 6, yOf, { positionsM, view: [viewMinPositionM, viewMaxPositionM], xOf }, palette);
     drawColourBar(ctx, panel, colormap, colorLabel, { side: "right", range: [minValue, minValue + valueSpan], written: formatValue, canvasW: TOTAL_W }, palette);
-    drawAxisTitles(ctx, panel, TOTAL_H, { x: "Position (m)", y: "Elevation (m)" }, palette.title);
+    drawAxisTitles(ctx, panel, TOTAL_H, { x: AXES.position, y: AXES.elevation }, palette.title);
   }, [positionsM, elevationsM, values, colorLabel, colormap, PLOT_H, TOTAL_H, TOTAL_W, PLOT_W, palette, scale, formatValue, fixedMin, fixedMax, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker, informed]);
 
   const click = useClick(
@@ -302,17 +304,18 @@ export function VelocitySectionCanvas({
   );
 
   return (
-    <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
-        onMouseMove={onMouseMove}
-        onMouseLeave={onMouseLeave}
-        onMouseDown={click.onMouseDown}
-        onClick={click.onClick}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {hover && <HoverTooltip x={hover.px} y={hover.py} tip={hover.tip} />}
-    </div>
+    <Plot readout={readout} legend={legend}>
+      <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
+          onMouseMove={onMouseMove}
+          onMouseLeave={onMouseLeave}
+          onMouseDown={click.onMouseDown}
+          onClick={click.onClick}
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }

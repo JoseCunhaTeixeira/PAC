@@ -36,7 +36,7 @@ import {
   WaterTableIcon,
   ZoomIcon,
 } from "../kit/icons";
-import { Badge, Callout, Card, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
+import { Badge, BoxTools, Callout, Card, Failed, Loading, Page, PlotBox, SelectField, Tabs } from "../kit/kit";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { RecordsOnly } from "../plots/Gather";
@@ -714,81 +714,86 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         </nav>
 
         <div className="stage">
-          <Card
-            title={name}
-            icon={<StrataIcon size={17} />}
-            className="section-card"
-            aside={
-              <>
-                <span role="status">
-                  <Badge tone={dirty ? "warn" : "ok"}>{status}</Badge>
-                </span>
-                <button
-                  type="button"
-                  className="icon ghost"
-                  aria-pressed={smooth}
-                  aria-label="Draw smooth"
-                  data-tip="Draw curves smooth or straight"
-                  onClick={() => setSmooth(!smooth)}
-                >
-                  {smooth ? <SmoothIcon size={16} /> : <StraightIcon size={16} />}
-                </button>
-                <button
-                  type="button"
-                  className="icon ghost"
-                  aria-pressed={snap}
-                  aria-label="Snap to grid lines"
-                  data-tip="Snap to the grid lines (N)"
-                  onClick={() => setSnap(!snap)}
-                >
-                  <SnapIcon size={16} />
-                </button>
-                <span className="head-gap" aria-hidden="true" />
-                <button
-                  type="button"
-                  className="icon ghost"
-                  aria-label="Undo"
-                  data-tip="Undo (Ctrl+Z)"
-                  disabled={!history.past.length}
-                  onClick={() => travel(undo(history))}
-                >
-                  <UndoIcon size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="icon ghost"
-                  aria-label="Redo"
-                  data-tip="Redo (Ctrl+Shift+Z)"
-                  disabled={!history.future.length}
-                  onClick={() => travel(redo(history))}
-                >
-                  <RedoIcon size={16} />
-                </button>
-              </>
-            }
-          >
-            <Section
-              drawing={drawing}
-              soils={soils}
-              preview={preview}
-              picture={picture}
-              domain={placed ? domain : null}
-              mesh={meshShown ? (meshAnswer?.mesh ?? null) : null}
-              meshStatus={meshStatus}
-              tool={tool}
-              snap={snap}
-              smooth={smooth}
-              selection={selection}
-              fitted={fitted}
-              onSelect={(next) => {
-                setSelection(next);
-                if (next?.kind === "receiver" || next?.kind === "shot") setTab("line");
-                else if (next) setTab("ground");
-              }}
-              onEdit={edit}
-              onTool={setTool}
-            />
-          </Card>
+          <PlotBox>
+            <Card
+              title={name}
+              icon={<StrataIcon size={17} />}
+              className="section-card"
+              aside={
+                <>
+                  <span role="status">
+                    <Badge tone={dirty ? "warn" : "ok"}>{status}</Badge>
+                  </span>
+                  <button
+                    type="button"
+                    className="icon ghost"
+                    aria-pressed={smooth}
+                    aria-label="Draw smooth"
+                    data-tip="Draw curves smooth or straight"
+                    onClick={() => setSmooth(!smooth)}
+                  >
+                    {smooth ? <SmoothIcon size={16} /> : <StraightIcon size={16} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon ghost"
+                    aria-pressed={snap}
+                    aria-label="Snap to grid lines"
+                    data-tip="Snap to the grid lines (N)"
+                    onClick={() => setSnap(!snap)}
+                  >
+                    <SnapIcon size={16} />
+                  </button>
+                  <span className="head-gap" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="icon ghost"
+                    aria-label="Undo"
+                    data-tip="Undo (Ctrl+Z)"
+                    disabled={!history.past.length}
+                    onClick={() => travel(undo(history))}
+                  >
+                    <UndoIcon size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon ghost"
+                    aria-label="Redo"
+                    data-tip="Redo (Ctrl+Shift+Z)"
+                    disabled={!history.future.length}
+                    onClick={() => travel(redo(history))}
+                  >
+                    <RedoIcon size={16} />
+                  </button>
+                  {/* The section's true scale and its way back to the whole; its view's tools on
+                      the rail. */}
+                  <BoxTools options={null} />
+                </>
+              }
+            >
+              <Section
+                drawing={drawing}
+                soils={soils}
+                preview={preview}
+                picture={picture}
+                domain={placed ? domain : null}
+                mesh={meshShown ? (meshAnswer?.mesh ?? null) : null}
+                meshStatus={meshStatus}
+                tool={tool}
+                snap={snap}
+                smooth={smooth}
+                selection={selection}
+                fitted={fitted}
+                onSelect={(next) => {
+                  setSelection(next);
+                  if (next?.kind === "receiver" || next?.kind === "shot") setTab("line");
+                  else if (next) setTab("ground");
+                }}
+                onEdit={edit}
+                onTool={setTool}
+              />
+            </Card>
+          </PlotBox>
           {(problems.length > 0 || notice) && (
             <div className="problems">
               {notice && (

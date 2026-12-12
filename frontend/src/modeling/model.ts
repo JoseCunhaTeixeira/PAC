@@ -3,6 +3,7 @@
 // the line and depth down from the section's top, in metres (a receiver's and a shot's depth from
 // the surface where it stands).
 
+import { capitalized, type Readout } from "../kit/tips";
 import type {
   SchemaAnyShape as Shape,
   SchemaAnyWavelet as Wavelet,
@@ -20,12 +21,12 @@ import type {
 
 export type Point = [number, number];
 
-/** `material` in a few words: "Vs 300 m/s", or its soil's name (`soil`, sigpipe's) and N: "sand,
- * N 9". */
-export function described(material: Material, soil: string | null): string {
+/** `material` as a plot reads it: "Vs 300 m/s", or its soil's name (`soil`, sigpipe's) and its
+ * N: "Sand", "N 9". */
+export function described(material: Material, soil: string | null): Readout {
   return material.kind === "elastic"
-    ? `Vs ${material.shear_velocity_m_per_s} m/s`
-    : `${soil}, N ${material.coordination_number}`;
+    ? [`Vs ${material.shear_velocity_m_per_s} m/s`]
+    : [capitalized(soil ?? ""), `N ${material.coordination_number}`];
 }
 
 /** A soil's name: its type's, as sigpipe names it (`soils`, GET /modeling/soils; its type while

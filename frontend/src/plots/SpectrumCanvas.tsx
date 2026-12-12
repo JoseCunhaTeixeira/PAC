@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COLOR_MAPS } from "./colormaps";
-import { HoverTooltip } from "../kit/HoverTooltip";
+import { Plot } from "../kit/kit";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { drawAxisTitles, drawColourBar } from "./plotDraw";
+import { AXES, drawAxisTitles, drawColourBar } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { niceTicks, tickDecimals, useZoom, type PlotRect, type Range } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
-import type { Tip } from "../kit/tips";
+import { reading, type Readout } from "../kit/tips";
 import { num } from "../kit/numbers";
 import { alongLine } from "./line";
 import { vizPalette } from "./palette";
@@ -118,7 +118,7 @@ export function SpectrumCanvas({
   spectra,
   receiverPositionsM,
   bandHz: bandHz = null,
-  outside = "cut by the filter",
+  outside = "Cut by the filter",
   extent,
   xZoom = null,
   onXZoom,
@@ -128,7 +128,7 @@ export function SpectrumCanvas({
   receiverPositionsM: number[];
   /** The band dashed, Hz (a filter's cuts, a record's usable band); none, none drawn. */
   bandHz?: [number, number] | null;
-  /** What the hover says outside the band. */
+  /** What the readout says outside the band. */
   outside?: string;
   /** Its whole view along x: the line's, as the gather above it has it; else its traces'. */
   extent?: Range;
@@ -253,12 +253,12 @@ export function SpectrumCanvas({
       ctx.stroke();
       ctx.fillText(positionM.toFixed(xDecimals), xOf(positionM), MARGIN_TOP_PX + PLOT_H + 6);
     }
-    drawAxisTitles(ctx, plot, TOTAL_H, { x: "Position (m)", y: "Frequency (Hz)" }, palette.title);
+    drawAxisTitles(ctx, plot, TOTAL_H, { x: AXES.position, y: AXES.frequency }, palette.title);
   }, [spectra, colour, columns, bandHz, pass, palette, viewMinPositionM, viewMaxPositionM, viewMinFrequencyHz, viewMaxFrequencyHz, TOTAL_W, TOTAL_H, PLOT_W, PLOT_H]);
 
-  // Over the plot: the receiver under the pointer, the frequency, its amplitude there; whether
-  // it lies outside the band.
-  const tip = ((): Tip | null => {
+  // What the pointer reads: the receiver under it, its position, the frequency, its amplitude
+  // there; whether it lies outside the band.
+  const readout = ((): Readout | null => {
     if (!hoverPos) return null;
     const { x, y } = hoverPos;
     if (x < MARGIN_LEFT_PX || x > MARGIN_LEFT_PX + PLOT_W || y < MARGIN_TOP_PX || y > MARGIN_TOP_PX + PLOT_H) return null;
@@ -270,24 +270,27 @@ export function SpectrumCanvas({
     if (!column) return null;
     const value = spectra.amplitudes[column.trace]?.[nearestIndex(spectra.frequencies_hz, frequencyHz)];
     const cut = bandHz !== null && (frequencyHz < bandHz[0] || frequencyHz > bandHz[1]);
-    return {
-      title: `Receiver ${column.trace + 1}`,
-      values: `${num(column.positionM, 4)} m; ${frequencyHz.toFixed(1)} Hz${value !== undefined ? `; ${value.toFixed(2)}` : ""}`,
-      notes: cut ? [outside] : [],
-    };
+    return [
+      `Receiver ${column.trace + 1}`,
+      reading(AXES.position, num(column.positionM, 4)),
+      reading(AXES.frequency, frequencyHz.toFixed(1)),
+      ...(value !== undefined ? [reading("Amplitude", value.toFixed(2))] : []),
+      ...(cut ? [outside] : []),
+    ];
   })();
 
   return (
-    <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ cursor: zoom.cursorAt(hoverPos), touchAction: "none", display: "block", height: TOTAL_H }}
-        onMouseDown={zoom.onMouseDown}
-        onMouseMove={onMouseMove}
-        onMouseLeave={onMouseLeave}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {tip && hoverPos && <HoverTooltip x={hoverPos.x} y={hoverPos.y} tip={tip} />}
-    </div>
+    <Plot readout={readout}>
+      <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ cursor: zoom.cursorAt(hoverPos), touchAction: "none", display: "block", height: TOTAL_H }}
+          onMouseDown={zoom.onMouseDown}
+          onMouseMove={onMouseMove}
+          onMouseLeave={onMouseLeave}
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }

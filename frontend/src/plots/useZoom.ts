@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotBox";
+import { MOVING_CURSOR, TOOL_CURSORS, useBoxReset, usePlotBox, type Tool } from "../kit/plotBox";
 
 // Zoom, shared by every plot. The wheel zooms in and out around the cursor
 // (along one axis over its tick labels). A drag on the plot does what its
@@ -279,18 +279,14 @@ export function useZoom({
   const view = (zoom && clampView(zoom, extent)) ?? extent;
   const zoomed = view !== extent;
 
-  // What the wheel and the box's reset read, always the latest: they are handed over once.
+  // What the wheel reads, always the latest: it is handed over once.
   const latest = useRef({ view, extent, plots, width, height, yDown, setZoom, onZoom, onScaleWheel });
   useEffect(() => {
     latest.current = { view, extent, plots, width, height, yDown, setZoom, onZoom, onScaleWheel };
   });
 
   // While zoomed, the box's "Reset zoom" brings this plot back too.
-  const add = box?.add;
-  useEffect(() => {
-    if (!add || !zoomed) return;
-    return add(() => latest.current.setZoom(null));
-  }, [add, zoomed]);
+  useBoxReset(zoomed, () => setZoom(null));
 
   // While dragging, follow the mouse on the whole window: the rectangle
   // stops at the plot's edges, and a release anywhere ends the drag.

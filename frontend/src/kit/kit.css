@@ -456,6 +456,7 @@
 .box-tools {
   position: relative;
   display: flex;
+  gap: 8px;
 }
 
 /* At the bottom of the head's controls, whose names may stand above them. */
@@ -472,6 +473,18 @@
 /* An icon's button as tall as a word's, beside the head's other switches. */
 .box-tools .segmented button::after {
   content: "\200b";
+}
+
+/* The true scale's switch: its name, then the vertical exaggeration as shown. */
+.box-tools .segmented.scale-switch button {
+  gap: 5px;
+  padding: 3px 10px;
+}
+
+.scale-exaggeration {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
 }
 
 /* A box's own head, when it is no card (a preview): its tools on the right, room under them
@@ -1246,38 +1259,6 @@ details.fold > summary:hover {
   .page {
     padding: 22px 16px 80px;
   }
-}
-
-/* The geometry plot (GeometryPlot.tsx): its legend is Visualization's (.viz-line-legend), the
-   marks' colours its own (the page has no .viz scope). */
-
-.geometry-legend i {
-  font-style: normal;
-}
-
-.geometry-legend i.shot {
-  color: #2a78d6;
-}
-
-.geometry-legend i.receiver {
-  color: var(--text-muted);
-}
-
-/* A window, as the rails' legends' swatches: their size, the series' blue at their mix. */
-.geometry-legend i.window {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: rgba(42, 120, 214, 0.5);
-}
-
-[data-theme="dark"] .geometry-legend i.shot {
-  color: #4f9cf5;
-}
-
-[data-theme="dark"] .geometry-legend i.window {
-  background: rgba(79, 156, 245, 0.5);
 }
 
 /* The run bar's states (RunPanel.tsx). */
@@ -2428,9 +2409,11 @@ button.run-issue.wrong:hover {
 }
 
 /* A plot's title line (PlotHead, the kit's .box-head): its title, and at the right its switches
-   and tools; as tall without them, so that plots side by side start level. */
+   and tools; as tall without them, so that plots side by side start level. Above it, the room
+   every plot has (.plot's). */
 .box-head.plot-head {
   min-height: 32px;
+  margin-top: var(--plot-space);
   margin-bottom: 4px;
 }
 
@@ -2459,34 +2442,86 @@ button.run-issue.wrong:hover {
   color: var(--text-muted);
 }
 
+/* Every plot (kit's Plot): the same room above and below it; under its drawing, its foot: its
+   legend on the left (at most half the width), what the pointer reads on the right, on one line
+   in the rest (nothing moves as it changes). */
+.plot {
+  margin: var(--plot-space) 0;
+  min-width: 0;
+}
+
+.plot-foot {
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 24px;
+  min-height: 20px;
+  margin-top: 6px;
+  font-size: var(--fs-small);
+  line-height: 20px;
+  color: var(--text-muted);
+}
+
+.plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  min-width: 0;
+}
+
+/* A legend's entry: its mark, then its name. The mark a line in the entry's colour (dashed, a
+   dot, or an area's swatch in its own background), or a glyph (a shot's star). */
+.plot-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.plot-legend > span > i {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 2px solid currentColor;
+  font-style: normal;
+}
+
+.plot-legend > span > i.dashed {
+  border-top-style: dashed;
+}
+
+.plot-legend > span > i.dot {
+  width: 7px;
+  height: 7px;
+  border-top: 0;
+  border-radius: 50%;
+}
+
+.plot-legend > span > i.area {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 3px;
+}
+
+.plot-legend > span > i.glyph {
+  width: auto;
+  height: auto;
+  border: none;
+}
+
+.plot-readout {
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The arrows to the unit before and after (StepArrows), on its head's right. */
 .step-arrows {
   margin-left: auto;
   display: inline-flex;
   gap: 4px;
-}
-
-/* Every plot's tooltip (HoverTooltip, the canvases'), as the app's others (.tip-layer). */
-.hover-tooltip {
-  position: absolute;
-  z-index: 10;
-  padding: 8px 11px;
-  border-radius: 9px;
-  background: #0f1728;
-  color: #e7ebf2;
-  font-size: var(--fs-small);
-  font-weight: 450;
-  line-height: 1.45;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 10px 28px rgba(15, 23, 40, 0.3);
-}
-
-[data-theme="dark"] .hover-tooltip {
-  background: #1f2937;
-  border: 1px solid #2d394a;
-}
-
-.hover-tooltip b {
-  font-weight: 650;
 }

@@ -3,14 +3,12 @@ import {
   boxedView,
   clampedView,
   DRAG_PX,
-  exaggerated,
   MARGIN_LEFT_PX,
   MARGIN_TOP_PX,
-  placeText,
+  placeReadout,
   reframedView,
   sectionGrid,
   takenSpanM,
-  TRUE_SCALE_MARGIN_FRACTION,
 } from "./sectionView";
 
 // A section 100 m along the line and 40 m deep, fitted to a plot 1 000 px across and 400 px down.
@@ -76,15 +74,6 @@ describe("a zoom's box", () => {
   });
 });
 
-describe("a section's scale", () => {
-  it("is true where down and across are one within a margin, exaggerated beyond it", () => {
-    // Down a float's rounding past across (as 0.1 + 0.2 is past 0.3): true.
-    expect(exaggerated({ ...WHOLE, zPxPerM: (10 * (0.1 + 0.2)) / 0.3 })).toBe(false);
-    expect(exaggerated({ ...WHOLE, zPxPerM: 10 * (1 + TRUE_SCALE_MARGIN_FRACTION / 2) })).toBe(false);
-    expect(exaggerated({ ...WHOLE, zPxPerM: 10 * (1 + 2 * TRUE_SCALE_MARGIN_FRACTION) })).toBe(true);
-  });
-});
-
 describe("the first view", () => {
   it("takes in every receiver and shot: the model's span, widened past any of them a fiftieth of it", () => {
     // The model 0 to 100 m: the end shots half a spacing past a line from 0 to 46 m.
@@ -96,9 +85,9 @@ describe("the first view", () => {
   });
 });
 
-describe("the place under the pointer, said", () => {
-  it("is a position along the line and an elevation", () => {
-    expect(placeText([12.5, 3.25])).toBe("Position 12.5 m; elevation -3.25 m");
+describe("the place under the pointer, read", () => {
+  it("is a position along the line and an elevation, each named with its unit", () => {
+    expect(placeReadout([12.5, 3.25])).toEqual(["Position 12.5 m", "Elevation -3.25 m"]);
   });
 });
 

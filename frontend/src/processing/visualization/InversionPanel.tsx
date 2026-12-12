@@ -24,7 +24,7 @@ import {
   VelocitySectionCanvas,
   type InformedOverlay,
 } from "../../plots/VelocitySectionCanvas";
-import { ChainLegend, ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
+import { ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
 import { DEPTH_INFORMED_TIP, halfSpaceSeries, MODEL_LABELS, moveWords, parameterLabel } from "./format";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
@@ -42,6 +42,7 @@ import type {
   SchemaModelName as ModelName,
   SchemaOverview as Overview,
 } from "../../schema";
+import { AXES } from "../../plots/plotDraw";
 
 // The seismic inversion stage: the display settings, the selected window's card (how deep its
 // data inform its model, its fit, its chains, what it ran with), its
@@ -172,9 +173,9 @@ function MovesTable({ card }: { card: InversionCard }) {
 
 // The parameters the bounds are watched on when the data chose the layers.
 const BOUND_LABELS: Record<string, string> = {
-  shear_velocity_m_per_s_of_top_layer: "Top Vs [m/s]",
-  shear_velocity_m_per_s_of_half_space: "Half-space Vs [m/s]",
-  depth_m_of_deepest_interface: "Deepest interface [m]",
+  shear_velocity_m_per_s_of_top_layer: "Top Vs (m/s)",
+  shear_velocity_m_per_s_of_half_space: "Half-space Vs (m/s)",
+  depth_m_of_deepest_interface: "Deepest interface (m)",
   layer_count: "Layers",
 };
 
@@ -260,7 +261,7 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
   return (
     <div className={chains.loading ? "stale" : undefined}>
       <PlotBox>
-        <div className="viz-toolbar boxed" style={{ marginTop: 8 }}>
+        <div className="viz-toolbar boxed">
           <SelectField
             label="Parameter"
             title="The parameter whose samples are drawn along each chain"
@@ -273,17 +274,12 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
               </option>
             ))}
           </SelectField>
-          <span className="viz-small muted">
-            <ChainLegend chainCount={traces?.values.length ?? 0} />
-          </span>
           <BoxTools />
         </div>
         {traces && <ChainTracesCanvas traces={traces} prior={marginal ? [marginal.min_value, marginal.max_value] : undefined} />}
       </PlotBox>
       <PlotBox>
-        <div style={{ marginTop: 12 }}>
-          <PlotHead title="Marginals within the priors (dashed: a flat posterior)" />
-        </div>
+        <PlotHead title="Marginals within the priors (dashed: a flat posterior)" />
         <MarginalsGrid marginals={data.marginals} />
       </PlotBox>
     </div>
@@ -343,6 +339,19 @@ export function InversionPanel({
           floor_elevations_m: sectioned.grid.floor_elevations_m,
         }
       : undefined;
+  // Under each section drawing it: the depth the data inform, and the veil below it.
+  const informedLegend = overlay?.windows.some((one) => one.informed_depth_m !== null) ? (
+    <>
+      <span data-tip={DEPTH_INFORMED_TIP}>
+        <i className="dashed" style={{ color: colours.informed, borderTopWidth: 1 }} />
+        Depth informed
+      </span>
+      <span data-tip={DEPTH_INFORMED_TIP}>
+        <i className="area" style={{ background: veiled(colours.veil) }} />
+        Not informed by the data
+      </span>
+    </>
+  ) : null;
   const counts = useJson<ModeCount[]>(`${API}/dispersion/${at(folder)}/modes`);
   const modes = (counts.data ?? []).map(({ mode }) => mode);
   const saved = useRunFigures(folder);
@@ -475,7 +484,7 @@ export function InversionPanel({
                   positionsM={sectioned.grid.positions_m}
                   elevationsM={sectioned.grid.elevations_m}
                   values={sectioned.grid.shear_velocities_m_per_s}
-                  colorLabel="Vs (m/s)"
+                  colorLabel={AXES.shearVelocity}
                   colormap={COLOR_MAPS.shear_velocity}
                   height={200}
                   link={zoomLink}
@@ -483,6 +492,7 @@ export function InversionPanel({
                   marker={xmidM ?? undefined}
                   onPick={pick}
                   informed={overlay}
+                  legend={informedLegend}
                 />
                 <VelocitySectionCanvas
                   positionsM={sectioned.grid.positions_m}
@@ -496,6 +506,7 @@ export function InversionPanel({
                   marker={xmidM ?? undefined}
                   onPick={pick}
                   informed={overlay}
+                  legend={informedLegend}
                 />
                 {sectioned.interface_fractions.some((row) => row.some((value) => value !== null)) ? (
                   <VelocitySectionCanvas
@@ -511,21 +522,10 @@ export function InversionPanel({
                     marker={xmidM ?? undefined}
                     onPick={pick}
                     informed={overlay}
+                    legend={informedLegend}
                   />
                 ) : (
                   <Empty title="Interfaces: invert again to see them." />
-                )}
-                {overlay?.windows.some((one) => one.informed_depth_m !== null) && (
-                  <div className="viz-legend-inline">
-                    <span style={{ color: colours.informed }} data-tip={DEPTH_INFORMED_TIP}>
-                      <i className="dashed" style={{ borderTopWidth: 1 }} />
-                      depth informed
-                    </span>
-                    <span data-tip={DEPTH_INFORMED_TIP}>
-                      <i className="area" style={{ background: veiled(colours.veil) }} />
-                      not informed by the data
-                    </span>
-                  </div>
                 )}
               </>
             ) : section.needsMeasuring ? (

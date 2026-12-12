@@ -13,13 +13,14 @@ import { useEffect, useState } from "react";
 import { softGreys } from "../../plots/colormaps";
 import { StrataIcon } from "../../kit/icons";
 import { Card, Failed, Loading, Segmented } from "../../kit/kit";
+import { capitalized } from "../../kit/tips";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { colored, pictureLevel } from "../colors";
 import { offered, pictured, type Shown } from "../madeLine";
 import { described, drawnWaterTable, layerAt, layerTopsM, shapeAt, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
-import { placeText, plotted, type SectionView, useLooked, useSectionView } from "../sectionView";
+import { placeReadout, plotted, type SectionView, useLooked, useSectionView } from "../sectionView";
 import type { SchemaDrawing as Drawing, SchemaLineModel as LineModel } from "../../schema";
 
 export function ModelPanel({
@@ -47,7 +48,6 @@ export function ModelPanel({
       plots
     >
       <ModelSection model={model.data} shown={picked} />
-      {picked === "soils" && <SoilsLegend model={model.data} />}
     </Card>
   );
 }
@@ -115,19 +115,12 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         }))}
         shots={model.shot_positions_m.map((xM, i) => ({ xM, depthM: standingDepthM(surfaceM, xM, model.shot_depths_m[i]) }))}
         bar={property?.bar ?? null}
+        legend={shown === "soils" && <SoilsLegend model={model} />}
         readout={
-          cursorM ? (
-            <>
-              <span>{placeText(cursorM)}</span>
-              {pointed && (
-                <span>
-                  {pointed.name}, {described(pointed.material, model.soil_names[pointed.name] ?? null)}
-                </span>
-              )}
-            </>
-          ) : (
-            null
-          )
+          cursorM && [
+            ...placeReadout(cursorM),
+            ...(pointed ? [pointed.name, ...described(pointed.material, model.soil_names[pointed.name] ?? null)] : []),
+          ]
         }
         handlers={handlers}
       />
@@ -178,25 +171,25 @@ function SoilFills({ model, drawing, plot }: { model: LineModel; drawing: Drawin
 /** The soils as their layers and shapes are filled, and the water table's line. */
 function SoilsLegend({ model }: { model: LineModel }) {
   return (
-    <div className="viz-legend-inline soils-legend" aria-label="Soils">
+    <>
       {Object.entries(model.soil_colors).map(([soil, color]) => (
         <span key={soil}>
           <i className="area" style={{ background: color }} />
-          {soil}
+          {capitalized(soil)}
         </span>
       ))}
       {model.water_table_curve_m && (
         <span>
-          <i className="water-table" />
+          <i style={{ color: "var(--blue)" }} />
           Water table
         </span>
       )}
       {model.water_table_pieces.some((piece) => !piece.in_soils) && (
         <span>
-          <i className="dashed water-table" />
+          <i className="dashed" style={{ color: "var(--blue)" }} />
           Water table under the soils
         </span>
       )}
-    </div>
+    </>
   );
 }

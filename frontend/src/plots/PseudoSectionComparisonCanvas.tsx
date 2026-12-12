@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef } from "react";
 import { COLOR_MAPS } from "./colormaps";
-import { HoverTooltip } from "../kit/HoverTooltip";
-import { withUnit } from "../kit/tips";
+import { Plot } from "../kit/kit";
+import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { AXES, drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns, type PlotRect } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaComparisonGrids as ComparisonGrids } from "../schema";
-import { xmidText } from "../kit/numbers";
 
 /** The comparison along `mode`'s axis: its values, and the three grids on them. */
 function along(comparison: ComparisonGrids, mode: "frequency" | "wavelength") {
@@ -88,7 +87,9 @@ export function PseudoSectionComparisonCanvas({
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewMinAxisValue, viewMaxAxisValue] = zoom.view.y;
 
-  const hover = useMemo(() => {
+  // What the pointer reads: the column's position, the cell's frequency (or wavelength), and the
+  // value of the panel under it (picked, modeled, or their residual).
+  const readout = useMemo((): Readout | null => {
     if (!hoverPos) return null;
     if (hoverPos.x < SECTION_MARGINS.left || hoverPos.x > SECTION_MARGINS.left + PLOT_W) return null;
 
@@ -131,17 +132,12 @@ export function PseudoSectionComparisonCanvas({
     const axisIndex = nearestIndex(ys, hoveredAxisValue);
     const value = grid[positionIndex]?.[axisIndex] ?? null;
 
-    return {
-      px: hoverPos.x * scale,
-      py: hoverPos.y * scale,
-      tip: {
-        title: xmidText(positionsM[positionIndex]),
-        values: `${ys[axisIndex].toFixed(2)} ${invertY ? "m" : "Hz"}; ${
-          value === null ? "—" : withUnit(label, (writtenPerValue * value).toFixed(1))
-        }`,
-      },
-    };
-  }, [hoverPos, comparison, mode, invertY, velocityLabel, scale, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue]);
+    return [
+      reading(AXES.position, positionsM[positionIndex].toFixed(2)),
+      reading(invertY ? AXES.wavelength : AXES.frequency, ys[axisIndex].toFixed(2)),
+      reading(label, value === null ? "—" : (writtenPerValue * value).toFixed(1)),
+    ];
+  }, [hoverPos, comparison, mode, invertY, velocityLabel, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -270,14 +266,14 @@ export function PseudoSectionComparisonCanvas({
         { side: "right", range: [minValue, minValue + valueSpan], written: (value) => (writtenPerValue * value).toFixed(decimals), canvasW: TOTAL_W },
         palette,
       );
-      drawAxisTitles(ctx, panel, TOTAL_H, { y: invertY ? "Wavelength (m)" : "Frequency (Hz)" }, palette.title);
+      drawAxisTitles(ctx, panel, TOTAL_H, { y: invertY ? AXES.wavelength : AXES.frequency }, palette.title);
     }
 
     const [panel1, panel2, panel3] = panels(PLOT_W);
     drawPanel(ctx, panel1, observed, minVelocityMPerS, maxVelocityMPerS, COLOR_MAPS.phase_velocity, `Picked ${velocityLabel.toLowerCase()}`, 1, 0);
     drawPanel(ctx, panel2, predicted, minVelocityMPerS, maxVelocityMPerS, COLOR_MAPS.phase_velocity, `Modeled ${velocityLabel.toLowerCase()}`, 1, 0);
     drawPanel(ctx, panel3, residual, -residualLimit, residualLimit, COLOR_MAPS.phase_velocity_residual, "Residual (%)", 100, 1);
-    drawAxisTitles(ctx, panel3, TOTAL_H, { x: "Position (m)" }, palette.title);
+    drawAxisTitles(ctx, panel3, TOTAL_H, { x: AXES.position }, palette.title);
   }, [comparison, mode, invertY, velocityLabel, palette, scale, TOTAL_W, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue, marker]);
 
   const click = useClick(
@@ -296,17 +292,18 @@ export function PseudoSectionComparisonCanvas({
   );
 
   return (
-    <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
-        onMouseMove={onMouseMove}
-        onMouseLeave={onMouseLeave}
-        onMouseDown={click.onMouseDown}
-        onClick={click.onClick}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {hover && <HoverTooltip x={hover.px} y={hover.py} tip={hover.tip} />}
-    </div>
+    <Plot readout={readout}>
+      <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
+          onMouseMove={onMouseMove}
+          onMouseLeave={onMouseLeave}
+          onMouseDown={click.onMouseDown}
+          onClick={click.onClick}
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }

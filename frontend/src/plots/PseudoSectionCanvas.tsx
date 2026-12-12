@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef } from "react";
 import { COLOR_MAPS } from "./colormaps";
-import { HoverTooltip } from "../kit/HoverTooltip";
-import { Badge } from "../kit/kit";
+import { Badge, Plot } from "../kit/kit";
+import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { AXES, drawAxisTitles, drawColourBar, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { drawMarker, useClick } from "./sectionPick";
 import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { modeName, WAVE_TYPE } from "./modes";
 import type { SchemaPseudoSection as PseudoSection } from "../schema";
-import { xmidText } from "../kit/numbers";
 
 const BASE_W = 820; // the drawing's width until its card is measured
+// The pseudo-section's values, as its colour bar names them.
+const PHASE_VELOCITY_AXIS = "Phase velocity (m/s)";
 
 /** A mode's pseudo-section's head, alike on every page: its name (rayleigh_0, rayleigh_1…: PAC's
  * lines are of Rayleigh waves), and on how many of the positions it is drawn. */
@@ -88,7 +89,9 @@ export function PseudoSectionCanvas({
   const [viewMinPositionM, viewMaxPositionM] = zoom.view.x;
   const [viewMinAxisValue, viewMaxAxisValue] = zoom.view.y;
 
-  const hover = useMemo(() => {
+  // What the pointer reads: the column's position, the cell's frequency (or wavelength), its
+  // phase velocity.
+  const readout = useMemo((): Readout | null => {
     if (!hoverPos) return null;
     if (
       hoverPos.x < SECTION_MARGINS.left || hoverPos.x > SECTION_MARGINS.left + PLOT_W ||
@@ -99,7 +102,6 @@ export function PseudoSectionCanvas({
 
     const axisValues = mode === "frequency" ? section.frequencies_hz : section.wavelengths_m;
     const velocitiesMPerS = mode === "frequency" ? section.phase_velocities_by_frequency_m_per_s : section.phase_velocities_by_wavelength_m_per_s;
-    const yUnit = mode === "frequency" ? "Hz" : "m";
     const invertY = mode === "wavelength";
     const positionsM = section.positions_m;
 
@@ -112,15 +114,12 @@ export function PseudoSectionCanvas({
     const axisIndex = nearestIndex(axisValues, yValue);
     const value = velocitiesMPerS[positionIndex]?.[axisIndex] ?? null;
 
-    return {
-      px: hoverPos.x * scale,
-      py: hoverPos.y * scale,
-      tip: {
-        title: xmidText(positionsM[positionIndex]),
-        values: `${axisValues[axisIndex].toFixed(2)} ${yUnit}; ${value === null ? "—" : value.toFixed(1)} m/s`,
-      },
-    };
-  }, [hoverPos, section, mode, scale, PLOT_H, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue]);
+    return [
+      reading(AXES.position, positionsM[positionIndex].toFixed(2)),
+      reading(mode === "frequency" ? AXES.frequency : AXES.wavelength, axisValues[axisIndex].toFixed(2)),
+      reading(PHASE_VELOCITY_AXIS, value === null ? "—" : value.toFixed(1)),
+    ];
+  }, [hoverPos, section, mode, PLOT_H, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -138,7 +137,7 @@ export function PseudoSectionCanvas({
 
     const axisValues = mode === "frequency" ? section.frequencies_hz : section.wavelengths_m;
     const velocitiesMPerS = mode === "frequency" ? section.phase_velocities_by_frequency_m_per_s : section.phase_velocities_by_wavelength_m_per_s;
-    const yLabel = mode === "frequency" ? "Frequency (Hz)" : "Wavelength (m)";
+    const yLabel = mode === "frequency" ? AXES.frequency : AXES.wavelength;
     const positionsM = section.positions_m;
     const positionCount = positionsM.length;
     const rowCount = axisValues.length;
@@ -248,11 +247,11 @@ export function PseudoSectionCanvas({
       ctx,
       panel,
       COLOR_MAPS.phase_velocity,
-      "Phase velocity (m/s)",
+      PHASE_VELOCITY_AXIS,
       { side: "right", range: [minVelocityMPerS, minVelocityMPerS + velocitySpanMPerS], written: (velocityMPerS) => velocityMPerS.toFixed(0), canvasW: TOTAL_W },
       palette,
     );
-    drawAxisTitles(ctx, panel, TOTAL_H, { x: "Position (m)", y: yLabel }, palette.title);
+    drawAxisTitles(ctx, panel, TOTAL_H, { x: AXES.position, y: yLabel }, palette.title);
   }, [section, mode, PLOT_H, TOTAL_H, TOTAL_W, PLOT_W, palette, scale, viewMinPositionM, viewMaxPositionM, viewMinAxisValue, viewMaxAxisValue, marker]);
 
   const click = useClick(
@@ -268,17 +267,18 @@ export function PseudoSectionCanvas({
   );
 
   return (
-    <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
-        onMouseMove={onMouseMove}
-        onMouseLeave={onMouseLeave}
-        onMouseDown={click.onMouseDown}
-        onClick={click.onClick}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {hover && <HoverTooltip x={hover.px} y={hover.py} tip={hover.tip} />}
-    </div>
+    <Plot readout={readout}>
+      <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
+          onMouseMove={onMouseMove}
+          onMouseLeave={onMouseLeave}
+          onMouseDown={click.onMouseDown}
+          onClick={click.onClick}
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }

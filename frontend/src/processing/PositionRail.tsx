@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { cellMetres, cellWidth, COUNT_MIN_W } from "../plots/lineDraw";
 import { useContainerWidth } from "../plots/useContainerWidth";
+import { capitalized } from "../kit/tips";
 
 // The windows along the line as a rail of cells across the card, each at its window's middle (a
 // window missing, a gap), a receiver's spacing wide whatever the windows' step (a larger step,
@@ -49,7 +50,7 @@ export function RailLegend({
           {group.items.map(([tone, label]) => (
             <span key={tone}>
               <i className={tone} />
-              {label}
+              {capitalized(label)}
             </span>
           ))}
         </span>

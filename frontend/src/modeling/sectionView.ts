@@ -8,6 +8,8 @@ import { MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotB
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { niceStep, niceTicks, tickDecimals, WHEEL_RATE } from "../plots/useZoom";
 import { num } from "../kit/numbers";
+import { reading, type Readout } from "../kit/tips";
+import { AXES } from "../plots/plotDraw";
 import type { Point } from "./model";
 
 // The plot's margins, as PAC's sections: the elevations on the left, the positions under, the
@@ -23,9 +25,6 @@ const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
 export const TICK_ACROSS_PX = 80, TICK_DOWN_PX = 44;
 // A view whose scales are within this fraction of the whole's shows the whole: a float's rounding.
 const WHOLE_MARGIN_FRACTION = 1e-9;
-// A view whose scale down is within this fraction of its scale across is said at true scale: its
-// exaggeration written to a tenth (1.0×) shows none.
-export const TRUE_SCALE_MARGIN_FRACTION = 0.05;
 // The first view reaches this fraction of the model's span past a receiver or a shot beyond it.
 const TAKEN_PAD_FRACTION = 0.02;
 // A drag moving the pointer this far at most (px) is a click; a zoom's box as narrow or as low,
@@ -136,9 +135,6 @@ export function boxedView(
 
 /** How much `view` stretches the section down, its scale down over its scale across. */
 export const exaggeration = (view: View) => view.zPxPerM / view.xPxPerM;
-
-/** Whether `view` stretches the section down or across, beyond TRUE_SCALE_MARGIN_FRACTION. */
-export const exaggerated = (view: View) => Math.abs(exaggeration(view) - 1) > TRUE_SCALE_MARGIN_FRACTION;
 
 /** An axis's ticks from `from` to `to`, `count` of them about (PAC's niceTicks), `step` apart
  * (null where there is no range), each written with the decimals that keep them apart (`label`). */
@@ -257,9 +253,9 @@ export interface ZoomBox {
 
 /** The section only looked at (Visualization's): a drag does what its box's tool says (kit's
  * BoxTools), the pointer nothing, the hand moving the view, the zoom drawing a box (`zoomBox`,
- * SectionPlot's to draw) the plot then shows; a middle or a Shift drag always moves it. While
- * zoomed, the box's "Reset zoom" brings back the whole section. The point under the pointer
- * (`cursorM`, the world's; null off the plot), for the read-out, and the tool's cursor. */
+ * SectionPlot's to draw) the plot then shows; a middle or a Shift drag always moves it. The point
+ * under the pointer (`cursorM`, the world's; null off the plot), for the read-out, and the tool's
+ * cursor. */
 export function useLooked(plot: SectionView) {
   const box = usePlotBox();
   const tool: Tool = box && box.tool !== "lasso" ? box.tool : "select";
@@ -267,17 +263,6 @@ export function useLooked(plot: SectionView) {
     null,
   );
   const [cursorM, setCursorM] = useState<Point | null>(null);
-  // The latest way back to the whole, handed to the box once while zoomed.
-  const reset = useRef(plot.reset);
-  useEffect(() => {
-    reset.current = plot.reset;
-  });
-  const add = box?.add;
-  const zoomed = !plot.isWhole;
-  useEffect(() => {
-    if (!add || !zoomed) return;
-    return add(() => reset.current());
-  }, [add, zoomed]);
   const at = (event: ReactPointerEvent<SVGSVGElement>): Point => {
     const frame = plot.svg.current!.getBoundingClientRect();
     return [event.clientX - frame.left, event.clientY - frame.top];
@@ -324,8 +309,8 @@ export function plotted(pointsM: number[][], view: View): string {
     .join(" ");
 }
 
-/** Where the pointer is on the section, as the read-out says it: its position along the line and
- * its elevation. */
-export function placeText(pointM: Point): string {
-  return `Position ${num(pointM[0], 4)} m; elevation ${num(-pointM[1], 4)} m`;
+/** Where the pointer is on the section, as its plot reads it: its position along the line and its
+ * elevation, by the axes' names. */
+export function placeReadout(pointM: Point): Readout {
+  return [reading(AXES.position, num(pointM[0], 4)), reading(AXES.elevation, num(-pointM[1], 4))];
 }

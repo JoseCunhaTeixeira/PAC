@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge, Toggle, type BadgeTone } from "../../kit/kit";
+import { capitalized } from "../../kit/tips";
 import {
-  capitalized,
   measured,
   metricLabel,
   metricLimit,

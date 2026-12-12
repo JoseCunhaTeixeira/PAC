@@ -59,13 +59,13 @@ const VIEW_KEY = "pac.visualization.view";
 const COMPUTED_EVERY_MS = 3_000;
 
 // The selected window's shots in the legend, by how it uses them: only the uses it has, and
-// not those it leaves out by the geometry (inside it, out of its reach: grey, said on hover).
+// not those it leaves out by the geometry (inside it, out of its reach: grey, said in the readout).
 const SHOT_KEYS: { uses: Use[]; label: string; hollow?: boolean }[] = [
-  { uses: ["used"], label: "used" },
-  { uses: ["part"], label: "used, some traces left out", hollow: true },
-  { uses: ["excluded"], label: "left out of every window" },
-  { uses: ["failed"], label: "failed to preprocess" },
-  { uses: ["traces"], label: "too few receivers" },
+  { uses: ["used"], label: "Used" },
+  { uses: ["part"], label: "Used, some traces left out", hollow: true },
+  { uses: ["excluded"], label: "Left out of every window" },
+  { uses: ["failed"], label: "Failed to preprocess" },
+  { uses: ["traces"], label: "Too few receivers" },
 ];
 
 function LineLegend({
@@ -91,8 +91,7 @@ function LineLegend({
         }))
       : [{ items: STATUSES.filter((status) => overview.legend[status]).map((status): [LegendTone, string] => [status, overview.legend[status]]) }];
   return (
-    <div className="viz-line-legend">
-      <RailLegend groups={groups} modes={windows && !!overview?.cells.some((cell) => cell.modes.length > 1)}>
+    <RailLegend groups={groups} modes={windows && !!overview?.cells.some((cell) => cell.modes.length > 1)}>
       {windows && uses && (
         <>
           {SHOT_KEYS.filter((key) => key.uses.some((use) => uses.has(use))).map(
@@ -106,7 +105,7 @@ function LineLegend({
             ),
           )}
           <span>
-            <span style={{ color: palette.series }}>▼</span> the window's
+            <span style={{ color: palette.series }}>▼</span> The window's
             receivers
           </span>
         </>
@@ -114,11 +113,10 @@ function LineLegend({
       {!windows && (
         <span>
           <i className="series" />
-          windows using the record
+          Windows using the record
         </span>
       )}
-      </RailLegend>
-    </div>
+    </RailLegend>
   );
 }
 
@@ -430,14 +428,16 @@ export default function VisualizationPage() {
                         : undefined
                     }
                     onWindow={(key) => update({ tab: "dispersion", x: key })}
-                  />
-                  <LineLegend
-                    overview={overview.shown}
-                    windows={!records}
-                    uses={
-                      !records && sources?.shots.length
-                        ? new Set(sources.shots.map((shot) => shot.use))
-                        : null
+                    legend={
+                      <LineLegend
+                        overview={overview.shown}
+                        windows={!records}
+                        uses={
+                          !records && sources?.shots.length
+                            ? new Set(sources.shots.map((shot) => shot.use))
+                            : null
+                        }
+                      />
                     }
                   />
                 </>

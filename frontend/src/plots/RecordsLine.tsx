@@ -3,8 +3,9 @@ import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
 import { CLICK_PX, type Range } from "./useZoom";
 import { drawLaneLabels, drawLineAxis, LANE, nearestOnScreen, receiverPath, starPath, symbolSizes } from "./lineDraw";
-import { TipLines } from "../kit/HoverTooltip";
-import type { Tip } from "../kit/tips";
+import { Plot } from "../kit/kit";
+import { reading, type Readout } from "../kit/tips";
+import { AXES } from "./plotDraw";
 import { num } from "../kit/numbers";
 import { vizPalette } from "./palette";
 import type { SchemaProfile as Profile } from "../schema";
@@ -75,16 +76,21 @@ export function RecordsLine({
     return null;
   }
 
+  // What the pointer reads: the shot under it (its record, shown under the line or shown by a
+  // click) or the receiver, else the position under it along the line.
   const hit = mouse ? hitAt(mouse.x, mouse.y + lift) : null;
-  const tip: Tip | null = !hit
-    ? null
-    : hit.row === "shot"
-      ? {
-          title: shots[hit.index].name,
-          values: `shot at ${num(shots[hit.index].positionM, 4)} m`,
-          notes: [shots[hit.index].name === shown ? "shown under the line" : "click to show it"],
-        }
-      : { title: `Receiver ${hit.index + 1}`, values: `${num(receiverPositionsM[hit.index], 4)} m` };
+  const readout: Readout | null =
+    hit?.row === "shot"
+      ? [
+          shots[hit.index].name,
+          reading(AXES.position, num(shots[hit.index].positionM, 4)),
+          shots[hit.index].name === shown ? "Shown under the line" : "Click to show it",
+        ]
+      : hit?.row === "receiver"
+        ? [`Receiver ${hit.index + 1}`, reading(AXES.position, num(receiverPositionsM[hit.index], 4))]
+        : mouse && mouse.x >= LANE.left && mouse.x <= LANE.left + plotW
+          ? [reading(AXES.position, num(lineStartM + ((mouse.x - LANE.left) / plotW) * (lineEndM - lineStartM), 4))]
+          : null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -181,27 +187,21 @@ export function RecordsLine({
   }
 
   return (
-    <div ref={containerRef} className="records-line">
-      <canvas
-        ref={canvasRef}
-        role="application"
-        aria-label="The line from above"
-        style={{ display: "block", cursor: hit?.row === "shot" ? "pointer" : undefined }}
-        onMouseMove={(e) => setMouse(logical(e))}
-        onMouseLeave={() => setMouse(null)}
-        onMouseDown={(e) => {
-          down.current = { x: e.clientX, y: e.clientY };
-        }}
-        onClick={click}
-      />
-      {tip && mouse && (
-        <div
-          className="hover-tooltip"
-          style={mouse.x > width * 0.6 ? { right: width - mouse.x + 14, top: mouse.y + 14 } : { left: mouse.x + 14, top: mouse.y + 14 }}
-        >
-          <TipLines tip={tip} />
-        </div>
-      )}
-    </div>
+    <Plot readout={readout}>
+      <div ref={containerRef} className="records-line">
+        <canvas
+          ref={canvasRef}
+          role="application"
+          aria-label="The line from above"
+          style={{ display: "block", cursor: hit?.row === "shot" ? "pointer" : undefined }}
+          onMouseMove={(e) => setMouse(logical(e))}
+          onMouseLeave={() => setMouse(null)}
+          onMouseDown={(e) => {
+            down.current = { x: e.clientX, y: e.clientY };
+          }}
+          onClick={click}
+        />
+      </div>
+    </Plot>
   );
 }

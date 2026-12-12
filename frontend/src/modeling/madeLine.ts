@@ -10,6 +10,7 @@ import type {
   SchemaLineModel as LineModel,
   SchemaShearVelocityPicture as ShearVelocityPicture,
 } from "../schema";
+import { AXES } from "../plots/plotDraw";
 
 /** One of the painted grid's properties as a picture (views'): a PNG of grey levels, a pixel a
  * cell, the surface on top, from `start_m` to `end_m` along the line and `depth_m` down, grey
@@ -46,7 +47,7 @@ export function pictured(
   });
   if (shown === "shear_velocity") {
     const picture = model.shear_velocity_picture;
-    return shownAs(picture, COLOR_MAPS.shear_velocity, picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s, "Vs (m/s)");
+    return shownAs(picture, COLOR_MAPS.shear_velocity, picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s, AXES.shearVelocity);
   }
   if (shown === "compressional_velocity") {
     const picture = model.compressional_velocity_picture;

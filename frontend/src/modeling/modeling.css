@@ -136,7 +136,8 @@
   background: var(--border);
 }
 
-.modeling .section-card .card-aside button[aria-pressed="true"] {
+/* A drawing switch on (smooth, snap); the true scale's switch looks as every box's tools. */
+.modeling .section-card .card-aside > button[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent-fg);
 }
@@ -429,44 +430,6 @@
 .modeling .section .shot.chosen {
   stroke: var(--section-ink);
   stroke-width: 1.2;
-}
-
-.modeling .section .foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 28px;
-  padding-top: 6px;
-  font-size: var(--fs-caption);
-  color: var(--text-muted);
-}
-
-.modeling .section .readout {
-  display: flex;
-  gap: 16px;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.modeling .section .readout > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.modeling .section .scale {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.modeling .section .scale button {
-  padding: 3px 9px;
-  font-size: var(--fs-caption);
 }
 
 .modeling .problems {
@@ -979,13 +942,6 @@
 
 .modeling .wavelet {
   margin: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.modeling .wavelet figcaption {
-  font-size: var(--fs-small);
-  color: var(--text-muted);
 }
 
 /* The other Par_file entries: a row each (its name, its value, removed), and a new one's. */
@@ -1025,14 +981,6 @@
   display: flex;
   flex-direction: column;
   height: clamp(380px, calc(100vh - 420px), 720px);
-}
-
-.modeling .soils-legend {
-  margin-top: 10px;
-}
-
-.modeling .soils-legend i.water-table {
-  color: var(--blue);
 }
 
 /* A run's mesh (MeshesPanel): its elements filled by their Vs, its C-PML's elements veiled toward
@@ -1154,13 +1102,5 @@
 
   .modeling .side-body {
     overflow-y: visible;
-  }
-
-  .modeling .section .readout {
-    display: none;
-  }
-
-  .modeling .section .foot {
-    justify-content: flex-end;
   }
 }

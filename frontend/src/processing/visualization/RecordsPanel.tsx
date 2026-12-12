@@ -42,7 +42,7 @@ function RunGather({
   const shown = useShownUnit(name, gather.loading);
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={gather.loading ? "stale" : undefined}>
+      <div className={gather.loading ? "stale" : undefined}>
         <PlotHead title={`${shown} · preprocessed, as the windows used it`}>
           <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
         </PlotHead>
@@ -86,7 +86,7 @@ export function SavedSpectrum({
 }: {
   url: string;
   title: string;
-  /** What the hover says outside the band drawn. */
+  /** What the readout says outside the band drawn. */
   outside: string;
   extent: Range;
   /** Bumped once the run is measured again, which saves a record's spectra: read again. */
@@ -96,16 +96,14 @@ export function SavedSpectrum({
   const shown = useShownUnit(url, spectra.loading);
   if (spectra.needsMeasuring)
     return (
-      <div style={{ marginTop: 16 }}>
-        <MeasureCallout>
-          <strong>{title}</strong>: {spectra.error}
-        </MeasureCallout>
-      </div>
+      <MeasureCallout>
+        <strong>{title}</strong>: {spectra.error}
+      </MeasureCallout>
     );
   if (!spectra.shown) return null;
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={spectra.loading ? "stale" : undefined}>
+      <div className={spectra.loading ? "stale" : undefined}>
         <PlotHead title={title} />
         <SpectrumCanvas
           key={shown}
@@ -176,7 +174,7 @@ export function RecordsPanel({
               <SavedSpectrum
                 url={`${API}/visualization/${encodeURIComponent(folder)}/records/${encodeURIComponent(card.key)}/spectra`}
                 title={`${card.key} · its spectrum, preprocessed`}
-                outside="outside its usable band"
+                outside="Outside its usable band"
                 extent={extent}
                 measured={measured}
               />

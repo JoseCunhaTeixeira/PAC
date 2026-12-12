@@ -146,7 +146,7 @@ export function Gather({
       </PlotBox>
       {spectra.shown && (
         <PlotBox>
-          <div style={{ marginTop: 16 }} className={spectra.loading ? "stale" : undefined}>
+          <div className={spectra.loading ? "stale" : undefined}>
             <PlotHead title={`${spectral} · its spectrum${traces ? `, ${traces}` : ""}`} />
             <SpectrumCanvas
               key={spectral}

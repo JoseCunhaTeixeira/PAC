@@ -338,10 +338,6 @@
 /* The line: the profile plot, and under it the windows' legend (the rails', kit.css's
    .rail-legend). */
 
-.viz-line-legend {
-  margin-top: 8px;
-}
-
 .viz-hint {
   margin: 6px 0 0;
   font-size: var(--fs-caption);
@@ -461,6 +457,11 @@
 }
 
 /* A plot's switches, then its tools on the right, at the switches' foot. */
+/* A toolbar standing as a plot's title line (the chains'): the room above it a PlotHead's. */
+.viz-toolbar.boxed {
+  margin-top: var(--plot-space);
+}
+
 .viz-toolbar.boxed > .box-tools {
   margin-left: auto;
 }
@@ -469,57 +470,6 @@
   margin: 4px 0 0;
   font-size: var(--fs-small);
   color: var(--text-faint);
-}
-
-.viz-legend-inline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-top: 4px;
-  font-size: var(--fs-small);
-  color: var(--text-muted);
-}
-
-/* A legend of two lines, centred under its plot. */
-.viz-legend-rows {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 4px;
-}
-
-.viz-legend-rows .viz-legend-inline {
-  margin-top: 0;
-}
-
-.viz-legend-inline span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.viz-legend-inline i {
-  display: inline-block;
-  width: 16px;
-  height: 0;
-  border-top: 2px solid currentColor;
-}
-
-.viz-legend-inline i.dashed {
-  border-top-style: dashed;
-}
-
-.viz-legend-inline i.dot {
-  width: 7px;
-  height: 7px;
-  border-top: 0;
-  border-radius: 50%;
-}
-
-.viz-legend-inline i.area {
-  height: 9px;
-  border: none;
-  border-radius: 2px;
 }
 
 /* Tables in the details: the kit's (kit.css's .table-wrap), each apart from what is above it. */

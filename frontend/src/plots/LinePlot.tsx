@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
 import { niceTicks, tickDecimals, useZoom, type PlotRect, type Range } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
-import { TipLines } from "../kit/HoverTooltip";
-import { withUnit, type Tip } from "../kit/tips";
+import { Plot } from "../kit/kit";
+import { reading, type Readout } from "../kit/tips";
 import { num } from "../kit/numbers";
 import { alongLine } from "./line";
 
 // One plot of lines, points and shaded areas against two axes, sized to its column: the plots
 // of a selected window's card (its Vs against depth, its curve against the model's). Zooms like
-// every plot of PAC; its hover reads the nearest point.
+// every plot of PAC; its readout gives the nearest point.
 
 export interface PlotSeries {
   label: string;
@@ -22,7 +22,7 @@ export interface PlotSeries {
   line?: boolean;
   dots?: boolean;
   errors?: number[];
-  /** Left out of the hover's read-out (a step drawing's corners). */
+  /** Left out of the readout (a step drawing's corners). */
   quiet?: boolean;
 }
 
@@ -55,6 +55,7 @@ export function LinePlot({
   minWidth = 240,
   depthLink,
   yAxis = true,
+  legend,
 }: {
   series: PlotSeries[];
   areas?: PlotArea[];
@@ -73,6 +74,8 @@ export function LinePlot({
   depthLink?: { y: Range | null; setY: (y: Range | null) => void };
   /** Its y axis drawn (ticks, title); without, a plot beside another sharing it. */
   yAxis?: boolean;
+  /** Under the plot, on the left: what its marks are. */
+  legend?: ReactNode;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -122,7 +125,9 @@ export function LinePlot({
   const [viewMinX, viewMaxX] = zoom.view.x;
   const [viewMinY, viewMaxY] = zoom.view.y;
 
-  const hover = useMemo((): Tip | null => {
+  // What the pointer reads: the nearest point of a series, when one is that near (its name, its
+  // x and its y, a pick's y with its uncertainty), else the place under it.
+  const readout = useMemo((): Readout | null => {
     if (!mouse || mouse.x < marginLeftPx || mouse.x > marginLeftPx + plotW || mouse.y < MARGIN_TOP_PX || mouse.y > MARGIN_TOP_PX + plotH) return null;
     const xOf = (x: number) => marginLeftPx + ((x - viewMinX) / (viewMaxX - viewMinX)) * plotW;
     const yOf = (y: number) =>
@@ -139,12 +144,11 @@ export function LinePlot({
     const x = viewMinX + ((mouse.x - marginLeftPx) / plotW) * (viewMaxX - viewMinX);
     const t = (mouse.y - MARGIN_TOP_PX) / plotH;
     const y = yDown ? viewMinY + t * (viewMaxY - viewMinY) : viewMaxY - t * (viewMaxY - viewMinY);
-    // x; y with their axes' units, a pick's y with its uncertainty: the series nearest named
-    // first, when one is that near.
     const [px, py] = best ? best.point : [x, y];
     const error = best?.error != null ? ` ± ${num(best.error)}` : "";
-    const values = `${withUnit(xLabel, num(px))}; ${withUnit(yLabel, `${num(py)}${error}`)}`;
-    return best ? { title: best.label, values } : { values };
+    const values = [reading(xLabel, num(px)), reading(yLabel, `${num(py)}${error}`)];
+    // The point's series named where the plot has more than one.
+    return best && series.filter((one) => !one.quiet).length > 1 ? [best.label, ...values] : values;
   }, [mouse, series, viewMinX, viewMaxX, viewMinY, viewMaxY, plotW, plotH, yDown, xLabel, yLabel, marginLeftPx]);
 
   useEffect(() => {
@@ -283,26 +287,20 @@ export function LinePlot({
   }, [series, areas, refs, width, height, plotW, plotH, viewMinX, viewMaxX, viewMinY, viewMaxY, yDown, palette, theme, xLabel, yLabel, marginLeftPx, yAxis]);
 
   return (
-    <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", height, cursor: zoom.cursorAt(mouse) }}
-        onMouseMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          setMouse({ x: ((e.clientX - box.left) / box.width) * width, y: ((e.clientY - box.top) / box.height) * height });
-        }}
-        onMouseLeave={() => setMouse(null)}
-        onMouseDown={zoom.onMouseDown}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {hover && mouse && (
-        <div
-          className="hover-tooltip"
-          style={mouse.x > width / 2 ? { right: width - mouse.x + 12, top: mouse.y + 12 } : { left: mouse.x + 12, top: mouse.y + 12 }}
-        >
-          <TipLines tip={hover} />
-        </div>
-      )}
-    </div>
+    <Plot readout={readout} legend={legend}>
+      <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", height, cursor: zoom.cursorAt(mouse) }}
+          onMouseMove={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            setMouse({ x: ((e.clientX - box.left) / box.width) * width, y: ((e.clientY - box.top) / box.height) * height });
+          }}
+          onMouseLeave={() => setMouse(null)}
+          onMouseDown={zoom.onMouseDown}
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }

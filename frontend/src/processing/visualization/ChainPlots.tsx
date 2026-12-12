@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../../theme";
 import { useContainerWidth } from "../../plots/useContainerWidth";
-import { TipLines } from "../../kit/HoverTooltip";
-import type { Tip } from "../../kit/tips";
+import { Plot } from "../../kit/kit";
+import { reading, type Readout } from "../../kit/tips";
 import { evenTicks, tickDecimals, useZoom, type PlotRect } from "../../plots/useZoom";
 import { ZoomSelection } from "../../plots/ZoomOverlay";
 import { num, pct, written } from "../../kit/numbers";
@@ -16,6 +16,8 @@ import type { SchemaChainTraces as ChainTraces, SchemaMarginal as Marginal } fro
 // over it; a flat prior would fill the dashed level).
 
 const MARGIN_LEFT_PX = 56, MARGIN_RIGHT_PX = 10, MARGIN_TOP_PX = 8, MARGIN_BOTTOM_PX = 34;
+// The traces' x axis: the samples the run kept, as numbered along it.
+const SAMPLE_AXIS = "Saved sample";
 
 /** Whole ticks about `count` apart over [`low`, `high`], each a multiple of 1, 2 or 5 times a power of 10. */
 function roundTicks(low: number, high: number, count: number): number[] {
@@ -41,18 +43,15 @@ function useLogical(width: number, height: number) {
   return [mouse, handlers] as const;
 }
 
-export function ChainLegend({ chainCount: chainCount }: { chainCount: number }) {
+/** The chains' colours, under their plots. */
+function ChainLegend({ chainCount }: { chainCount: number }) {
   const palette = vizPalette(useTheme());
-  return (
-    <span className="viz-legend">
-      {Array.from({ length: chainCount }, (_, i) => (
-        <span key={i}>
-          <i style={{ background: palette.chains[i % palette.chains.length] }} />
-          chain {i + 1}
-        </span>
-      ))}
+  return Array.from({ length: chainCount }, (_, i) => (
+    <span key={i}>
+      <i style={{ color: palette.chains[i % palette.chains.length] }} />
+      Chain {i + 1}
     </span>
-  );
+  ));
 }
 
 export function ChainTracesCanvas({
@@ -87,15 +86,16 @@ export function ChainTracesCanvas({
   const [viewMinSample, viewMaxSample] = zoom.view.x;
   const [viewMinValue, viewMaxValue] = zoom.view.y;
 
-  const hover = useMemo(() => {
+  // What the pointer reads: the saved sample under it, and each chain's value there.
+  const readout = useMemo((): Readout | null => {
     if (!mouse || mouse.x < MARGIN_LEFT_PX || mouse.x > MARGIN_LEFT_PX + plotW || mouse.y < MARGIN_TOP_PX || mouse.y > MARGIN_TOP_PX + plotH) return null;
     const sample = viewMinSample + ((mouse.x - MARGIN_LEFT_PX) / plotW) * (viewMaxSample - viewMinSample);
     const k = Math.max(0, Math.min(sampleCount - 1, Math.round(sample / traces.sample_step)));
-    const tip: Tip = {
-      values: `sample ${k * traces.sample_step}`,
-      notes: traces.values.map((chain, i) => `chain ${i + 1}: ${num(chain[k])}`),
-    };
-    return tip;
+    const unit = /\(([^)]*)\)$/.exec(parameterLabel(traces.parameter))?.[1];
+    return [
+      reading(SAMPLE_AXIS, String(k * traces.sample_step)),
+      ...traces.values.map((chain, i) => reading(unit ? `Chain ${i + 1} (${unit})` : `Chain ${i + 1}`, num(chain[k]))),
+    ];
   }, [mouse, plotW, plotH, viewMinSample, viewMaxSample, sampleCount, traces]);
 
   useEffect(() => {
@@ -157,7 +157,7 @@ export function ChainTracesCanvas({
     ctx.fillStyle = axes.title;
     ctx.font = CANVAS_FONT;
     ctx.textBaseline = "bottom";
-    ctx.fillText("Saved sample", MARGIN_LEFT_PX + plotW / 2, height - 1);
+    ctx.fillText(SAMPLE_AXIS, MARGIN_LEFT_PX + plotW / 2, height - 1);
     ctx.save();
     ctx.translate(12, MARGIN_TOP_PX + plotH / 2);
     ctx.rotate(-Math.PI / 2);
@@ -167,23 +167,17 @@ export function ChainTracesCanvas({
   }, [traces, prior, width, height, plotW, plotH, viewMinSample, viewMaxSample, viewMinValue, viewMaxValue, palette, axes]);
 
   return (
-    <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", cursor: zoom.cursorAt(mouse) }}
-        {...handlers}
-        onMouseDown={zoom.onMouseDown}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {hover && mouse && (
-        <div
-          className="hover-tooltip"
-          style={mouse.x > width / 2 ? { right: width - mouse.x + 12, top: mouse.y + 12 } : { left: mouse.x + 12, top: mouse.y + 12 }}
-        >
-          <TipLines tip={hover} />
-        </div>
-      )}
-    </div>
+    <Plot readout={readout} legend={<ChainLegend chainCount={traces.values.length} />}>
+      <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", cursor: zoom.cursorAt(mouse) }}
+          {...handlers}
+          onMouseDown={zoom.onMouseDown}
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }
 
@@ -196,11 +190,13 @@ export function MarginalsGrid({ marginals }: { marginals: Marginal[] }) {
   const columns = Math.max(1, Math.min(marginals.length, Math.floor(width / 190)));
   const cell = Math.floor((width - (columns - 1) * 10) / columns);
   return (
-    <div ref={containerRef} className="viz-plots">
-      {marginals.map((marginal) => (
-        <MarginalCanvas key={marginal.parameter} marginal={marginal} width={cell} />
-      ))}
-    </div>
+    <Plot legend={<ChainLegend chainCount={marginals[0]?.counts.length ?? 0} />}>
+      <div ref={containerRef} className="viz-plots">
+        {marginals.map((marginal) => (
+          <MarginalCanvas key={marginal.parameter} marginal={marginal} width={cell} />
+        ))}
+      </div>
+    </Plot>
   );
 }
 
@@ -234,20 +230,18 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
   const [viewMinValue, viewMaxValue] = zoom.view.x;
   const [viewMinCount, viewMaxCount] = zoom.view.y;
 
-  const hover = useMemo(() => {
+  // What the pointer reads: the bin under it (the parameter's range), the share of the samples in
+  // it, and each chain's count there.
+  const readout = useMemo((): Readout | null => {
     if (!mouse || mouse.x < SMALL_MARGIN_LEFT_PX || mouse.x > SMALL_MARGIN_LEFT_PX + plotW || mouse.y < SMALL_MARGIN_TOP_PX || mouse.y > SMALL_MARGIN_TOP_PX + plotH) return null;
     const x = viewMinValue + ((mouse.x - SMALL_MARGIN_LEFT_PX) / plotW) * (viewMaxValue - viewMinValue);
     const b = Math.max(0, Math.min(bins - 1, Math.floor((x - marginal.min_value) / binW)));
     const binStart = marginal.min_value + b * binW;
-    const tip: Tip = {
-      title: parameterLabel(marginal.parameter, false),
-      values: `${num(binStart)}–${num(binStart + binW)}; ${pct(total ? pooled[b] / total : 0)}`,
-      notes: [
-        `${pooled[b]} of ${total} samples`,
-        marginal.counts.map((chain, i) => `c${i + 1} ${chain[b]}`).join(" · "),
-      ],
-    };
-    return tip;
+    return [
+      reading(parameterLabel(marginal.parameter), `${num(binStart)}–${num(binStart + binW)}`),
+      `${pct(total ? pooled[b] / total : 0)} of the samples (${pooled[b]} of ${total})`,
+      ...marginal.counts.map((chain, i) => `Chain ${i + 1} ${chain[b]}`),
+    ];
   }, [mouse, plotW, plotH, viewMinValue, viewMaxValue, bins, binW, marginal, pooled, total]);
 
   useEffect(() => {
@@ -319,22 +313,16 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
   }, [marginal, pooled, total, bins, binW, chainCount, width, height, plotW, plotH, viewMinValue, viewMaxValue, viewMinCount, viewMaxCount, palette, axes]);
 
   return (
-    <div style={{ position: "relative", width, height }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", cursor: zoom.cursorAt(mouse) }}
-        {...handlers}
-        onMouseDown={zoom.onMouseDown}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {hover && mouse && (
-        <div
-          className="hover-tooltip"
-          style={mouse.x > width / 2 ? { right: width - mouse.x + 12, top: mouse.y + 12 } : { left: mouse.x + 12, top: mouse.y + 12 }}
-        >
-          <TipLines tip={hover} />
-        </div>
-      )}
-    </div>
+    <Plot readout={readout}>
+      <div style={{ position: "relative", width, height }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", cursor: zoom.cursorAt(mouse) }}
+          {...handlers}
+          onMouseDown={zoom.onMouseDown}
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }

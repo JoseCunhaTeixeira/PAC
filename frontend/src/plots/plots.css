@@ -43,11 +43,10 @@
   flex: 0 1 320px;
 }
 
-/* The line from above over a profile's records (RecordsLine), apart from the traces' plot under it. */
+/* The line from above over a profile's records (RecordsLine). */
 .records-line {
   position: relative;
   width: 100%;
-  margin-bottom: 32px;
 }
 
 /* A profile's records' card while the next record loads (one of its plots .stale): the last

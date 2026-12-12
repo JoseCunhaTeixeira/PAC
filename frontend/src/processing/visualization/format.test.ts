@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   afterErasing,
-  capitalized,
   informedAbove,
   listedOrNewest,
   metricLabel,
@@ -109,9 +108,9 @@ describe("a soil column's measures", () => {
 });
 
 describe("an inversion's parameter", () => {
-  it("is named as the figures say it, from sigpipe's series names", () => {
-    expect(parameterLabel("shear_velocity_m_per_s_at_2.5_m")).toBe("Vs at 2.5 m [m/s]");
-    expect(parameterLabel("shear_velocity_m_per_s_of_layer_2")).toBe("Vs2 [m/s]");
+  it("is named as PAC's axes say it (units in parentheses), from sigpipe's series names", () => {
+    expect(parameterLabel("shear_velocity_m_per_s_at_2.5_m")).toBe("Vs at 2.5 m (m/s)");
+    expect(parameterLabel("shear_velocity_m_per_s_of_layer_2")).toBe("Vs2 (m/s)");
     expect(parameterLabel("thickness_m_of_layer_1", false)).toBe("H1");
     expect(parameterLabel("layer_count")).toBe("Layers");
     expect(parameterLabel("noise_factor")).toBe("Noise factor");
@@ -238,11 +237,6 @@ describe("Visualization's words", () => {
     expect(objectTitle("signal")).toBe("Signal");
     expect(objectTitle("signal", "dispersion")).toBe("Stacked correlations");
     expect(objectTitle("unknown_thing")).toBe("Unknown_thing");
-  });
-
-  it("begin a sentence with a capital", () => {
-    expect(capitalized("picked by hand")).toBe("Picked by hand");
-    expect(capitalized("")).toBe("");
   });
 });
 

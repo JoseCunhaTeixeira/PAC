@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { canvasPalette, useTheme } from "../../theme";
 import { useContainerWidth } from "../../plots/useContainerWidth";
 import { CLICK_PX } from "../../plots/useZoom";
@@ -14,8 +14,9 @@ import {
   symbolSizes,
   type CellTone,
 } from "../../plots/lineDraw";
-import { TipLines } from "../../kit/HoverTooltip";
-import type { Tip } from "../../kit/tips";
+import { Plot } from "../../kit/kit";
+import { capitalized, reading, type Readout } from "../../kit/tips";
+import { AXES } from "../../plots/plotDraw";
 import { lineExtent } from "../../plots/line";
 import { vizPalette } from "../../plots/palette";
 import { num, POSITION_MARGIN_M, xmidText } from "../../kit/numbers";
@@ -58,6 +59,7 @@ export function ProfilePlot({
   onSelect,
   onShot,
   onWindow,
+  legend,
 }: {
   card: RunCard;
   /** The stage's cells: windows at their middle, or records at their shot. */
@@ -72,6 +74,8 @@ export function ProfilePlot({
   onSelect: (key: string) => void;
   onShot?: (name: string) => void;
   onWindow?: (key: string) => void;
+  /** Under the line, on the left: what its marks and colours are. */
+  legend?: ReactNode;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
@@ -144,42 +148,44 @@ export function ProfilePlot({
 
   const hit = mouse ? hitAt(mouse.x, mouse.y + lift) : null;
 
-  const tooltip = useMemo((): Tip | null => {
-    if (!hit) return null;
-    // A cell's own lines (the checks'): its name, then a bullet a line.
-    const cellTip = (lines: readonly string[]): Tip => ({ title: lines[0], notes: lines.slice(1) });
+  // What the pointer reads: the shot, the receiver or the window under it (a cell's own lines:
+  // its name, then its checks'), else the position under it along the line.
+  const readout = useMemo((): Readout | null => {
+    if (!hit) {
+      if (!mouse || mouse.x < MARGIN_LEFT_PX || mouse.x > MARGIN_LEFT_PX + plotW) return null;
+      return [reading(AXES.position, num(lineStartM + ((mouse.x - MARGIN_LEFT_PX) / plotW) * (lineEndM - lineStartM), 4))];
+    }
     if (hit.row === "shot") {
       const shot = shots[hit.index];
-      if (mode === "records") {
-        const cell = recordCells.get(shot.name);
-        return cell ? cellTip(cell.hover) : { title: shot.name, values: `${num(shot.positionM, 4)} m` };
-      }
+      const placed = reading(AXES.position, num(shot.positionM, 4));
+      if (mode === "records") return recordCells.get(shot.name)?.hover ?? [shot.name, placed];
       const use = shotUse.get(shot.name);
-      const notes: string[] = [];
-      if (use) notes.push(use.why);
-      else if (selectedWindow) notes.push(`${num(Math.abs(shot.positionM - selectedWindow.xmid_m), 4)} m from the window's middle`);
-      if (onShot) notes.push("click to open its record");
-      return { title: `Shot ${shot.name}`, values: `${num(shot.positionM, 4)} m`, notes };
+      return [
+        `Shot ${shot.name}`,
+        placed,
+        ...(use
+          ? [capitalized(use.why)]
+          : selectedWindow
+            ? [`${num(Math.abs(shot.positionM - selectedWindow.xmid_m), 4)} m from the window's middle`]
+            : []),
+        ...(onShot ? ["Click to open its record"] : []),
+      ];
     }
     if (hit.row === "receiver") {
       const x = card.receiver_positions_m[hit.index];
       const inside = selectedWindow && x >= selectedWindow.first_x_m - POSITION_MARGIN_M && x <= selectedWindow.last_x_m + POSITION_MARGIN_M;
-      return { title: `Receiver ${hit.index + 1}`, values: `${num(x, 4)} m`, notes: inside ? ["in the selected window"] : [] };
+      return [`Receiver ${hit.index + 1}`, reading(AXES.position, num(x, 4)), ...(inside ? ["In the selected window"] : [])];
     }
     const window = card.windows[hit.index];
     if (mode === "records") {
-      return {
-        title: xmidText(window.xmid_m),
-        notes: [
-          stacked.has(window.key) ? "stacks the selected record" : "does not stack it",
-          ...(onWindow ? ["click to open its dispersion"] : []),
-        ],
-      };
+      return [
+        xmidText(window.xmid_m),
+        stacked.has(window.key) ? "Stacks the selected record" : "Does not stack it",
+        ...(onWindow ? ["Click to open its dispersion"] : []),
+      ];
     }
-    const cell = windowCells.find((one) => one.key === window.key);
-    if (!cell) return { title: xmidText(window.xmid_m) };
-    return cellTip(cell.hover);
-  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, card, stacked, windowCells, onShot, onWindow]);
+    return windowCells.find((one) => one.key === window.key)?.hover ?? [xmidText(window.xmid_m)];
+  }, [hit, mouse, plotW, lineStartM, lineEndM, shots, mode, recordCells, shotUse, selectedWindow, card, stacked, windowCells, onShot, onWindow]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -379,29 +385,19 @@ export function ProfilePlot({
 
   const cursor = hit && hit.row !== "receiver" ? "pointer" : undefined;
   return (
-    <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", cursor }}
-        onMouseMove={(e) => setMouse(logical(e))}
-        onMouseLeave={() => setMouse(null)}
-        onMouseDown={(e) => {
-          down.current = { x: e.clientX, y: e.clientY };
-        }}
-        onClick={click}
-      />
-      {tooltip && mouse && (
-        <div
-          className="hover-tooltip"
-          style={
-            mouse.x > width * 0.6
-              ? { right: width - mouse.x + 14, top: mouse.y + 14 }
-              : { left: mouse.x + 14, top: mouse.y + 14 }
-          }
-        >
-          <TipLines tip={tooltip} />
-        </div>
-      )}
-    </div>
+    <Plot readout={readout} legend={legend}>
+      <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", cursor }}
+          onMouseMove={(e) => setMouse(logical(e))}
+          onMouseLeave={() => setMouse(null)}
+          onMouseDown={(e) => {
+            down.current = { x: e.clientX, y: e.clientY };
+          }}
+          onClick={click}
+        />
+      </div>
+    </Plot>
   );
 }

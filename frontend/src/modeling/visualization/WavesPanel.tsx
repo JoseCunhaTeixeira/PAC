@@ -17,7 +17,7 @@ import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { drawnWaterTable, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
-import { placeText, useLooked, useSectionView } from "../sectionView";
+import { placeReadout, useLooked, useSectionView } from "../sectionView";
 import {
   type Component,
   type Frame,
@@ -286,16 +286,7 @@ function Playing({
                 },
               ]}
               bar={{ low: -1 / gain, high: 1 / gain, label: BAR_LABELS[component], color: COLOR_MAPS.wave_amplitude }}
-              readout={
-                cursorM ? (
-                  <>
-                    <span>{placeText(cursorM)}</span>
-                    {pointed !== null && <span>{`Motion ${num(pointed, 2)}`}</span>}
-                  </>
-                ) : (
-                  null
-                )
-              }
+              readout={cursorM && [...placeReadout(cursorM), ...(pointed === null ? [] : [`Motion ${num(pointed, 2)}`])]}
               handlers={handlers}
             />
           </div>

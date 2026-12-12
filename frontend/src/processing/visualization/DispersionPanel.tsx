@@ -57,7 +57,7 @@ function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
   if (!stacks) return null;
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={gathers.loading ? "stale" : undefined}>
+      <div className={gathers.loading ? "stale" : undefined}>
         {stacks.map((stack, i) => (
           <Fragment key={`${shown}/${stack.name}`}>
             <PlotHead title={stackTitle(stack.source_position_m)}>
@@ -75,7 +75,7 @@ function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
             <SavedSpectrum
               url={`${API}/visualization/${at(folder)}/dispersion/${xmidM}/spectra?stack=${i}`}
               title={stackTitle(stack.source_position_m, "Their spectrum")}
-              outside="outside the band"
+              outside="Outside the band"
               extent={extent}
             />
           </Fragment>
@@ -107,14 +107,14 @@ function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
   const segmentCount = data.ratios.length;
   return (
     <PlotBox>
-      <div style={{ marginTop: 16 }} className={selection.loading ? "stale" : undefined}>
+      <div className={selection.loading ? "stale" : undefined}>
         <PlotHead title={`fk selection · ${num(kept.length + keptFlipped.length)} of ${num(segmentCount)} segments kept`} />
         <LinePlot
           key={shown}
           series={[
-            { label: "left out", color: palette.use.inside, points: leftOut, line: false, dots: true },
-            { label: "kept", color: palette.series, points: kept, line: false, dots: true },
-            { label: "kept, flipped", color: palette.chains[1], points: keptFlipped, line: false, dots: true },
+            { label: "Left out", color: palette.use.inside, points: leftOut, line: false, dots: true },
+            { label: "Kept", color: palette.series, points: kept, line: false, dots: true },
+            { label: "Kept, flipped", color: palette.chains[1], points: keptFlipped, line: false, dots: true },
           ]}
           areas={[
             {
@@ -136,27 +136,29 @@ function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
           xRange={[0, segmentCount + 1]}
           yRange={[-1.05, 1.05]}
           height={260}
+          legend={
+            <>
+              <span>
+                <i className="dot" style={{ background: palette.series }} />
+                Kept
+              </span>
+              {keptFlipped.length > 0 && (
+                <span>
+                  <i className="dot" style={{ background: palette.chains[1] }} />
+                  Kept, flipped
+                </span>
+              )}
+              <span>
+                <i className="dot" style={{ background: palette.use.inside }} />
+                Left out
+              </span>
+              <span>
+                <i className="dashed" style={{ color: palette.limit, borderTopWidth: 1 }} />
+                Threshold ±{threshold}
+              </span>
+            </>
+          }
         />
-        <div className="viz-legend-inline">
-          <span style={{ color: palette.series }}>
-            <i className="dot" style={{ background: palette.series }} />
-            kept
-          </span>
-          {keptFlipped.length > 0 && (
-            <span style={{ color: palette.chains[1] }}>
-              <i className="dot" style={{ background: palette.chains[1] }} />
-              kept, flipped
-            </span>
-          )}
-          <span>
-            <i className="dot" style={{ background: palette.use.inside }} />
-            left out
-          </span>
-          <span>
-            <i className="dashed" style={{ borderTopWidth: 1 }} />
-            ±{threshold}, the threshold
-          </span>
-        </div>
       </div>
     </PlotBox>
   );
@@ -238,7 +240,7 @@ export function DispersionPanel({
             }
           >
             <PlotBox>
-              <div style={{ marginTop: 16 }} className={imageLoading ? "stale" : undefined}>
+              <div className={imageLoading ? "stale" : undefined}>
                 <PlotHead
                   title="Dispersion image"
                 />

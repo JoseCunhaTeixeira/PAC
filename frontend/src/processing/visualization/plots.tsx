@@ -1,17 +1,19 @@
 import { useTheme } from "../../theme";
 import { useState, type ReactNode } from "react";
-import { PlotBox, PlotHead } from "../../kit/kit";
+import { Plot, PlotBox, PlotHead } from "../../kit/kit";
 import { modeName, VELOCITY_AXES } from "../../plots/modes";
 import type { Range } from "../../plots/useZoom";
 import { LinePlot, type PlotArea, type PlotRef, type PlotSeries } from "../../plots/LinePlot";
 import { DEPTH_INFORMED_TIP, informedAbove, MODEL_LABELS } from "./format";
 import { num } from "../../kit/numbers";
+import { capitalized } from "../../kit/tips";
 import { vizPalette } from "../../plots/palette";
 import type {
   SchemaFitCurve as FitCurve,
   SchemaShearVelocityProfile as ShearVelocityProfile,
   SchemaSoilColumn as SoilColumn,
 } from "../../schema";
+import { AXES } from "../../plots/plotDraw";
 
 // The plots of a selected window's card: its model's Vs against depth, with the depth its data
 // inform; its picked curve against the one its model gives back; its soil column.
@@ -77,13 +79,13 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
     refs.push({
       axis: "y",
       at: informedDepthM,
-      label: informedDepthM > 0 ? `informed to ${num(informedDepthM)} m` : "not informed",
+      label: informedDepthM > 0 ? `Informed to ${num(informedDepthM)} m` : "Not informed",
       color: palette.warn,
     });
   }
   const series: PlotSeries[] = [
     {
-      label: MODEL_LABELS[profile.model] ?? profile.model,
+      label: capitalized(MODEL_LABELS[profile.model] ?? profile.model),
       color: palette.series,
       points: steps(profile.top_depths_m, profile.shear_velocities_m_per_s, bottomDepthM),
       width: 2.2,
@@ -108,99 +110,95 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
     <PlotBox>
       <div>
         <PlotHead title="Vs profile" />
-        <div className="viz-profile-pair">
-          <LinePlot
-            series={series}
-            areas={areas}
-            refs={refs}
-            xLabel="Vs (m/s)"
-            yLabel="Depth (m)"
-            yDown
-            height={320}
-            xRange={[Math.max(0, minShearVelocityMPerS - (maxShearVelocityMPerS - minShearVelocityMPerS) * 0.08), maxShearVelocityMPerS + (maxShearVelocityMPerS - minShearVelocityMPerS) * 0.08]}
-            yRange={[0, bottomDepthM * 1.04]}
-            resetKey={profile}
-            depthLink={depthLink}
-          />
-          {uncertain.length > 0 && (
-            <LinePlot
-              series={[{ label: "uncertainty", color: uncertaintyColour, points: uncertain, width: 1.8 }]}
-              areas={veils}
-              refs={unlabelled}
-              xLabel="Uncertainty (%)"
-              yLabel="Depth (m)"
-              yDown
-              height={320}
-              xRange={[0, maxUncertaintyPercent * 1.08]}
-              yRange={[0, bottomDepthM * 1.04]}
-              resetKey={profile}
-              minWidth={90}
-              depthLink={depthLink}
-              yAxis={false}
-            />
-          )}
-          {boundaries.length > 0 && (
-            <LinePlot
-              series={[{ label: "interfaces", color: interfaceColour, points: boundaries, width: 1.6 }]}
-              areas={veils}
-              refs={unlabelled}
-              xLabel="Interfaces (%)"
-              yLabel="Depth (m)"
-              yDown
-              height={320}
-              xRange={[0, maxInterfacePercent * 1.08]}
-              yRange={[0, bottomDepthM * 1.04]}
-              resetKey={profile}
-              minWidth={90}
-              depthLink={depthLink}
-              yAxis={false}
-            />
-          )}
-        </div>
-        {/* Two lines: the models, then what is read from them. */}
-        <div className="viz-legend-rows">
-          <div className="viz-legend-inline">
-            <span style={{ color: palette.series }}>
-              <i />
-              {MODEL_LABELS[profile.model] ?? profile.model}
-            </span>
-            {depthsM.length > 0 && (
+        <Plot
+          legend={
+            <>
               <span>
-                <i className="area" style={{ background: palette.seriesSoft }} />
-                10–90 % of the models
+                <i style={{ color: palette.series }} />
+                {capitalized(MODEL_LABELS[profile.model] ?? profile.model)}
               </span>
-            )}
-          </div>
-          <div className="viz-legend-inline">
+              {depthsM.length > 0 && (
+                <span>
+                  <i className="area" style={{ background: palette.seriesSoft }} />
+                  10–90 % of the models
+                </span>
+              )}
+              {uncertain.length > 0 && (
+                <span data-tip="U = (P90 − P10) / (2 P50) of the kept models">
+                  <i style={{ color: uncertaintyColour }} />
+                  Uncertainty
+                </span>
+              )}
+              {boundaries.length > 0 && (
+                <span
+                  data-tip={
+                    "The share of the kept models placing a layer boundary in each " +
+                    `${profile.interface_depth_step_m} m\nA peak: where they agree one lies; low and flat: anywhere`
+                  }
+                >
+                  <i style={{ color: interfaceColour }} />
+                  Interfaces
+                </span>
+              )}
+              {veiled && (
+                <span data-tip={DEPTH_INFORMED_TIP}>
+                  <i className="area" style={{ background: palette.selected, outline: `1px solid ${palette.faint}` }} />
+                  Not informed by the data
+                </span>
+              )}
+            </>
+          }
+        >
+          <div className="viz-profile-pair">
+            <LinePlot
+              series={series}
+              areas={areas}
+              refs={refs}
+              xLabel={AXES.shearVelocity}
+              yLabel="Depth (m)"
+              yDown
+              height={320}
+              xRange={[Math.max(0, minShearVelocityMPerS - (maxShearVelocityMPerS - minShearVelocityMPerS) * 0.08), maxShearVelocityMPerS + (maxShearVelocityMPerS - minShearVelocityMPerS) * 0.08]}
+              yRange={[0, bottomDepthM * 1.04]}
+              resetKey={profile}
+              depthLink={depthLink}
+            />
             {uncertain.length > 0 && (
-              <span
-                style={{ color: uncertaintyColour }}
-                data-tip="U = (P90 − P10) / (2 P50) of the kept models"
-              >
-                <i />
-                uncertainty
-              </span>
+              <LinePlot
+                series={[{ label: "Uncertainty", color: uncertaintyColour, points: uncertain, width: 1.8 }]}
+                areas={veils}
+                refs={unlabelled}
+                xLabel="Uncertainty (%)"
+                yLabel="Depth (m)"
+                yDown
+                height={320}
+                xRange={[0, maxUncertaintyPercent * 1.08]}
+                yRange={[0, bottomDepthM * 1.04]}
+                resetKey={profile}
+                minWidth={90}
+                depthLink={depthLink}
+                yAxis={false}
+              />
             )}
             {boundaries.length > 0 && (
-              <span
-                style={{ color: interfaceColour }}
-                data-tip={
-                  "The share of the kept models placing a layer boundary in each " +
-                  `${profile.interface_depth_step_m} m\nA peak: where they agree one lies; low and flat: anywhere`
-                }
-              >
-                <i />
-                interfaces
-              </span>
-            )}
-            {veiled && (
-              <span data-tip={DEPTH_INFORMED_TIP}>
-                <i className="area" style={{ background: palette.selected, outline: `1px solid ${palette.faint}` }} />
-                not informed by the data
-              </span>
+              <LinePlot
+                series={[{ label: "Interfaces", color: interfaceColour, points: boundaries, width: 1.6 }]}
+                areas={veils}
+                refs={unlabelled}
+                xLabel="Interfaces (%)"
+                yLabel="Depth (m)"
+                yDown
+                height={320}
+                xRange={[0, maxInterfacePercent * 1.08]}
+                yRange={[0, bottomDepthM * 1.04]}
+                resetKey={profile}
+                minWidth={90}
+                depthLink={depthLink}
+                yAxis={false}
+              />
             )}
           </div>
-        </div>
+        </Plot>
       </div>
     </PlotBox>
   );
@@ -271,25 +269,25 @@ export function CurveFitPlot({
           yLabel={VELOCITY_AXES[curve.velocity_type]}
           height={320}
           resetKey={`${axis}-${curve.mode}`}
-        />
-        {/* Two lines: the picks, then the models. */}
-        <div className="viz-legend-rows">
-          <div className="viz-legend-inline">
-            <span style={{ color: palette.series }}>● picked, ± its uncertainty</span>
-          </div>
-          <div className="viz-legend-inline">
-            <span style={{ color: palette.status.fail }}>
-              <i className="dashed" />
-              {modeled}
-            </span>
-            {areas.length > 0 && (
+          legend={
+            <>
               <span>
-                <i className="area" style={{ background: palette.modeledSoft }} />
-                10–90 % of the models
+                <i className="dot" style={{ background: palette.series }} />
+                Picked, ± its uncertainty
               </span>
-            )}
-          </div>
-        </div>
+              <span>
+                <i className="dashed" style={{ color: palette.status.fail }} />
+                {capitalized(modeled)}
+              </span>
+              {areas.length > 0 && (
+                <span>
+                  <i className="area" style={{ background: palette.modeledSoft }} />
+                  10–90 % of the models
+                </span>
+              )}
+            </>
+          }
+        />
       </div>
     </PlotBox>
   );

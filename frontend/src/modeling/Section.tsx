@@ -53,7 +53,7 @@ import { linePaths } from "./meshes";
 import { SectionPlot } from "./SectionPlot";
 import {
   DRAG_PX,
-  placeText,
+  placeReadout,
   plotted,
   RECEIVER_ROW_PX,
   takenSpanM,
@@ -69,6 +69,7 @@ import type {
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
 import { samePosition } from "../kit/numbers";
+import { AXES } from "../plots/plotDraw";
 
 export type Tool = "pan" | "zoom" | "select" | "point" | "interface" | ShapeKind | CurveName | "receivers" | "shots";
 
@@ -712,23 +713,20 @@ export function Section(props: Props) {
       }))}
       bar={
         grid && grid.min_shear_velocity_m_per_s !== null && grid.max_shear_velocity_m_per_s !== null
-          ? { low: grid.min_shear_velocity_m_per_s, high: grid.max_shear_velocity_m_per_s, label: "Vs (m/s)", color: COLOR_MAPS.shear_velocity }
+          ? { low: grid.min_shear_velocity_m_per_s, high: grid.max_shear_velocity_m_per_s, label: AXES.shearVelocity, color: COLOR_MAPS.shear_velocity }
           : null
       }
+      legend={hint(tool, draftM.length)}
       readout={
-        cursorM ? (
-          <>
-            <span>{placeText(cursorM)}</span>
-            {partHere && (
-              <span>
-                {partHere.name},{" "}
-                {described(partHere.material, partHere.material.kind === "soil" ? soilName(partHere.material, props.soils) : null)}
-              </span>
-            )}
-          </>
-        ) : (
-          <span>{hint(tool, draftM.length)}</span>
-        )
+        cursorM && [
+          ...placeReadout(cursorM),
+          ...(partHere
+            ? [
+                partHere.name,
+                ...described(partHere.material, partHere.material.kind === "soil" ? soilName(partHere.material, props.soils) : null),
+              ]
+            : []),
+        ]
       }
       handlers={{
         onPointerDown: down,
@@ -741,6 +739,8 @@ export function Section(props: Props) {
   );
 }
 
+/** How to draw with `tool` (`drafted` points so far), under the section at its legend's place:
+ * nothing for the view's tools. */
 function hint(tool: Tool, drafted: number): string {
   switch (tool) {
     case "pan":

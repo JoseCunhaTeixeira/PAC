@@ -1,10 +1,11 @@
-import { useCallback, useId, useMemo, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { DRAG_TOOLS } from "./dragTools";
 import { AlertCircleIcon, AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, InfoIcon } from "./icons";
-import { boundsOf, tipOf, useNumberDraft, WrongNumbers } from "./numbers";
+import { boundsOf, num, tipOf, useNumberDraft, WrongNumbers } from "./numbers";
 import { PageArt, type ArtKind } from "./PageArt";
 import { usePageTitle } from "./pageTitle";
-import { PlotBoxContext, usePlotBox, usePlotBoxState, type DragTool } from "./plotBox";
+import { PlotBoxContext, type SectionScale, usePlotBox, usePlotBoxState, type DragTool } from "./plotBox";
+import type { Readout } from "./tips";
 import "./kit.css";
 
 // PAC's page kit: a page and its header, cards, fields, a segmented control, callouts, stat tiles,
@@ -153,19 +154,42 @@ export function PlotBox({
   return <PlotBoxContext.Provider value={box}>{children}</PlotBoxContext.Provider>;
 }
 
-/** The tools of the box it is in: what a drag does in all its plots and, under them while one
- * is zoomed, the way back to their full views. */
-export function BoxTools({ options = DRAG_TOOLS }: { options?: SegmentOption<DragTool>[] }) {
+/** The tools of the box it is in: the true scale's switch of its x–z sections, what a drag does
+ * in all its plots (`options`; null where a page's rail holds them) and, under them while one is
+ * zoomed, the way back to their full views. */
+export function BoxTools({ options = DRAG_TOOLS }: { options?: SegmentOption<DragTool>[] | null }) {
   const box = usePlotBox();
   if (!box) return null;
   return (
     <div className="box-tools">
-      <Segmented size="sm" label="What a drag does" value={box.tool} onChange={box.setTool} options={options} />
+      {box.scales.length > 0 && <ScaleSwitch scales={box.scales} />}
+      {options && <Segmented size="sm" label="What a drag does" value={box.tool} onChange={box.setTool} options={options} />}
       {box.zoomed && (
         <button type="button" className="box-reset" onClick={box.reset}>
           Reset zoom
         </button>
       )}
+    </div>
+  );
+}
+
+/** The true scale's switch of a box's x–z sections, one for all: pressed, a metre down is drawn
+ * as long as a metre across; beside its name, the vertical exaggeration as shown (the first
+ * section's). */
+function ScaleSwitch({ scales }: { scales: readonly SectionScale[] }) {
+  const trueScale = scales.every((scale) => scale.trueScale);
+  return (
+    <div className="segmented sm scale-switch">
+      <button
+        type="button"
+        aria-pressed={trueScale}
+        className={trueScale ? "active" : ""}
+        data-tip="Vertical exaggeration"
+        onClick={() => scales.forEach((scale) => scale.setTrueScale(!trueScale))}
+      >
+        True scale{" "}
+        <span className="scale-exaggeration">{`${num(scales[0].exaggeration, 2)}×`}</span>
+      </button>
     </div>
   );
 }
@@ -702,6 +726,55 @@ export function PlotHead({ title, children }: { title?: ReactNode; children?: Re
         <BoxTools />
       </span>
     </div>
+  );
+}
+
+/** Where a plot drawn as one panel of a larger one (a profile beside its uncertainty, the chains'
+ * small multiples) sends what the pointer reads: to the larger plot's foot. */
+const PlotFootContext = createContext<((panel: string, readout: Readout | null) => void) | null>(null);
+
+/** A plot as every plot of PAC stands, the same room above and below each: its drawing
+ * (`children`), then its foot: its legend on the left, what the pointer reads on the right
+ * (`readout`'s parts joined by "; "; empty off the plot, its line kept, so nothing moves). A plot
+ * inside another is one of its panels: it has no foot of its own, what it reads shows in the
+ * other's. */
+export function Plot({
+  legend,
+  readout = null,
+  className = "",
+  children,
+}: {
+  legend?: ReactNode;
+  readout?: Readout | null;
+  className?: string;
+  children: ReactNode;
+}) {
+  const outer = useContext(PlotFootContext);
+  const panel = useId();
+  useEffect(() => {
+    if (!outer) return;
+    outer(panel, readout);
+    return () => outer(panel, null);
+  }, [outer, panel, readout]);
+  // What the panel under the pointer reads; a panel the pointer leaves clears only its own.
+  const [read, setRead] = useState<{ panel: string; readout: Readout } | null>(null);
+  const report = useCallback(
+    (from: string, next: Readout | null) =>
+      setRead((current) => (next ? { panel: from, readout: next } : current?.panel === from ? null : current)),
+    [],
+  );
+  if (outer) return <>{children}</>;
+  const shown = readout ?? read?.readout ?? null;
+  return (
+    <figure className={`plot ${className}`.trim()}>
+      <PlotFootContext.Provider value={report}>{children}</PlotFootContext.Provider>
+      <figcaption className="plot-foot">
+        <div className="plot-legend">{legend}</div>
+        <output className="plot-readout" aria-live="off">
+          {shown?.join("; ")}
+        </output>
+      </figcaption>
+    </figure>
   );
 }
 

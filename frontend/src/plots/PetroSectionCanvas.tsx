@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
-import { HoverTooltip } from "../kit/HoverTooltip";
-import { roundHalfToEven, xmidText } from "../kit/numbers";
+import { Plot } from "../kit/kit";
+import { roundHalfToEven } from "../kit/numbers";
+import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { drawAxisTitles, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import { AXES, drawAxisTitles, drawSectionAxes, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, visibleCells, type PlotRect } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
@@ -20,7 +21,9 @@ function coordinationNumberText(coordinationNumber: number | null): string {
   return Number.isInteger(coordinationNumber) ? String(coordinationNumber) : coordinationNumber.toFixed(1);
 }
 
-const PANEL_GAP = 40, LEGEND_ITEM_H = 18;
+const PANEL_GAP = 40;
+// The water table's dashed line, on the sections and in their legend.
+const WATER_TABLE_COLOUR = "darkblue";
 const PLOT_H = 170;
 const BASE_W = 830; // the drawing's width until its card is measured
 // The two panels share their axes: a zoom in one zooms both. Each has its
@@ -84,7 +87,8 @@ export function PetroSectionCanvas({
     [section.soil_names],
   );
 
-  const hover = useMemo(() => {
+  // What the pointer reads: the column's position, the cell's elevation, and its soil or its N.
+  const readout = useMemo((): Readout | null => {
     if (!hoverPos) return null;
     if (hoverPos.x < SECTION_MARGINS.left || hoverPos.x > SECTION_MARGINS.left + PLOT_W) return null;
 
@@ -110,20 +114,14 @@ export function PetroSectionCanvas({
     const positionIndex = nearestIndex(positionsM, positionM);
     const elevationIndex = nearestIndex(elevationsM, elevationM);
 
-    const value =
+    return [
+      reading(AXES.position, positionsM[positionIndex].toFixed(2)),
+      reading(AXES.elevation, elevationsM[elevationIndex].toFixed(2)),
       panel === "soil"
-        ? `${section.soil_names[positionIndex]?.[elevationIndex] || "—"}`
-        : `N ${coordinationNumberText(section.coordination_numbers[positionIndex]?.[elevationIndex] ?? null)}`;
-
-    return {
-      px: hoverPos.x * scale,
-      py: hoverPos.y * scale,
-      tip: {
-        title: xmidText(positionsM[positionIndex]),
-        values: `${elevationsM[elevationIndex].toFixed(2)} m; ${value}`,
-      },
-    };
-  }, [hoverPos, section, scale, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM]);
+        ? section.soil_names[positionIndex]?.[elevationIndex] || "—"
+        : `N ${coordinationNumberText(section.coordination_numbers[positionIndex]?.[elevationIndex] ?? null)}`,
+    ];
+  }, [hoverPos, section, PLOT_W, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -213,7 +211,7 @@ export function PetroSectionCanvas({
         positionsUnder ? { positionsM, view: [viewMinPositionM, viewMaxPositionM], xOf } : null,
         palette,
       );
-      drawAxisTitles(ctx!, panel, TOTAL_H, { y: "Elevation (m)" }, palette.title);
+      drawAxisTitles(ctx!, panel, TOTAL_H, { y: AXES.elevation }, palette.title);
 
       return { yOf, top };
     }
@@ -228,7 +226,7 @@ export function PetroSectionCanvas({
       ctx!.beginPath();
       ctx!.rect(SECTION_MARGINS.left, top, PLOT_W, PLOT_H);
       ctx!.clip();
-      ctx!.strokeStyle = "darkblue";
+      ctx!.strokeStyle = WATER_TABLE_COLOUR;
       ctx!.lineWidth = 1.5;
       ctx!.setLineDash([5, 4]);
       ctx!.beginPath();
@@ -241,24 +239,6 @@ export function PetroSectionCanvas({
       }
       ctx!.stroke();
       ctx!.restore();
-    }
-
-    function drawWaterTableLegend(top: number, afterCount: number) {
-      const legendX = SECTION_MARGINS.left + PLOT_W + 16;
-      const y = top + 8 + afterCount * LEGEND_ITEM_H;
-      ctx!.save();
-      ctx!.strokeStyle = "darkblue";
-      ctx!.lineWidth = 1.5;
-      ctx!.setLineDash([5, 4]);
-      ctx!.beginPath();
-      ctx!.moveTo(legendX, y);
-      ctx!.lineTo(legendX + 12, y);
-      ctx!.stroke();
-      ctx!.restore();
-      ctx!.fillStyle = palette.title;
-      ctx!.textAlign = "left";
-      ctx!.textBaseline = "middle";
-      ctx!.fillText("Water table", legendX + 18, y);
     }
 
     const [panel1, panel2] = panels(PLOT_W);
@@ -276,38 +256,33 @@ export function PetroSectionCanvas({
       for (const top of [top1, top2]) drawMarker(ctx, xOf(marker), top, top + PLOT_H);
     }
 
-    drawAxisTitles(ctx, panel2, TOTAL_H, { x: "Position (m)" }, palette.title);
+    drawAxisTitles(ctx, panel2, TOTAL_H, { x: AXES.position }, palette.title);
 
-    // Categorical legends: swatch + label, stacked vertically.
-    function drawLegend(top: number, items: { color: string; label: string }[]) {
-      const legendX = SECTION_MARGINS.left + PLOT_W + 16;
-      ctx!.textAlign = "left";
-      ctx!.textBaseline = "middle";
-      items.forEach((item, i) => {
-        const y = top + 8 + i * LEGEND_ITEM_H;
-        ctx!.fillStyle = item.color;
-        ctx!.fillRect(legendX, y - 6, 12, 12);
-        ctx!.strokeStyle = palette.axis;
-        ctx!.strokeRect(legendX, y - 6, 12, 12);
-        ctx!.fillStyle = palette.title;
-        ctx!.fillText(item.label, legendX + 18, y);
-      });
-    }
-
-    const soilItems = Object.entries(soilColors).map(([soil, color]) => ({ color, label: soil }));
-    drawLegend(top1, soilItems);
-    drawWaterTableLegend(top1, soilItems.length);
-
-    // Object.entries on numeric-like keys always iterates ascending
-    // regardless of insertion order, so coordinationNumberColors' entries come out lowest N
-    // first -- reversed here so the legend reads highest-N-at-top,
-    // lowest-N-at-bottom (drawLegend draws top-to-bottom in array order).
-    const coordinationNumberItems = Object.entries(coordinationNumberColors)
-      .map(([coordinationNumber, color]) => ({ color, label: `N = ${coordinationNumber}` }))
-      .reverse();
-    drawLegend(top2, coordinationNumberItems);
-    drawWaterTableLegend(top2, coordinationNumberItems.length);
   }, [section, soilNames, soilColors, palette, scale, TOTAL_W, PLOT_W, coordinationNumberColors, viewMinPositionM, viewMaxPositionM, viewMinElevationM, viewMaxElevationM, marker]);
+
+  // Under the sections: each soil's colour, each N's (the highest first), and the water table.
+  const legend = (
+    <>
+      {Object.entries(soilColors).map(([soil, color]) => (
+        <span key={soil}>
+          <i className="area" style={{ background: color }} />
+          {soil}
+        </span>
+      ))}
+      {Object.entries(coordinationNumberColors)
+        .reverse()
+        .map(([coordinationNumber, color]) => (
+          <span key={`n${coordinationNumber}`}>
+            <i className="area" style={{ background: color }} />
+            N = {coordinationNumber}
+          </span>
+        ))}
+      <span>
+        <i className="dashed" style={{ color: WATER_TABLE_COLOUR }} />
+        Water table
+      </span>
+    </>
+  );
 
   const click = useClick(
     TOTAL_W,
@@ -325,17 +300,18 @@ export function PetroSectionCanvas({
   );
 
   return (
-    <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
-        onMouseMove={onMouseMove}
-        onMouseLeave={onMouseLeave}
-        onMouseDown={click.onMouseDown}
-        onClick={click.onClick}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {hover && <HoverTooltip x={hover.px} y={hover.py} tip={hover.tip} />}
-    </div>
+    <Plot readout={readout} legend={legend}>
+      <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", cursor: zoom.cursorAt(hoverPos) }}
+          onMouseMove={onMouseMove}
+          onMouseLeave={onMouseLeave}
+          onMouseDown={click.onMouseDown}
+          onClick={click.onClick}
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }

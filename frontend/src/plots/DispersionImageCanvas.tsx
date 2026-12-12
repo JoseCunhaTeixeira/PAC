@@ -3,13 +3,13 @@ import { COLOR_MAPS } from "./colormaps";
 import { dispersionHeatmap } from "./dispersionHeatmap";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { drawAxisTitles, drawColourBar } from "./plotDraw";
+import { AXES, drawAxisTitles, drawColourBar } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { CLICK_PX, evenTicks, tickDecimals, useZoom, visibleCells, type PlotRect } from "./useZoom";
 import { TOOL_CURSORS, type DragTool } from "../kit/plotBox";
 import { ZoomSelection } from "./ZoomOverlay";
-import { HoverTooltip } from "../kit/HoverTooltip";
-import type { Tip } from "../kit/tips";
+import { Plot } from "../kit/kit";
+import { reading, type Readout } from "../kit/tips";
 import { modeName, VELOCITY_AXES } from "./modes";
 import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as WindowPicks } from "../schema";
 
@@ -55,6 +55,8 @@ export function DispersionImageCanvas({
   // The pointer: the zoom's cursor, and what the image holds under it.
   const { pos: hoverPos, onMouseMove: onHoverMove, onMouseLeave: onHoverLeave } = useCanvasHover(scale);
 
+  // The velocities' axis, as its title names it.
+  const velocityAxis = VELOCITY_AXES[image.velocity_type];
   const minFrequencyHz = image.frequencies_hz[0], maxFrequencyHz = image.frequencies_hz[image.frequencies_hz.length - 1];
   const minVelocityMPerS = image.velocities_m_per_s[0], maxVelocityMPerS = image.velocities_m_per_s[image.velocities_m_per_s.length - 1];
 
@@ -284,7 +286,7 @@ export function DispersionImageCanvas({
       ctx.fillText(frequencyHz.toFixed(frequencyDecimals), x, MARGIN_TOP_PX + PLOT_H + 6);
     }
 
-    drawAxisTitles(ctx, PLOTS[0], TOTAL_H, { x: "Frequency (Hz)", y: VELOCITY_AXES[image.velocity_type] }, palette.title);
+    drawAxisTitles(ctx, PLOTS[0], TOTAL_H, { x: AXES.frequency, y: velocityAxis }, palette.title);
   }
 
   useEffect(() => {
@@ -343,16 +345,25 @@ export function DispersionImageCanvas({
     draw();
   }
 
-  // The amplitude as drawn at (f, v): a share of its frequency's peak ("; 0.87"), or nothing.
-  const amplitudeAt = (frequencyHz: number, velocityMPerS: number): string => {
+  // What the image reads at (f, v): the frequency, the velocity (with its pick's ± where given),
+  // the amplitude as drawn (a share of its frequency's peak, where there is one) and the
+  // wavelength.
+  const values = (frequencyHz: number, velocityMPerS: number, velocityStdMPerS: number | null = null): string[] => {
     const column = image.energies[nearestIndex(image.frequencies_hz, frequencyHz)] ?? [];
     const peak = column.reduce((most, value) => Math.max(most, value), 0);
     const value = column[nearestIndex(image.velocities_m_per_s, velocityMPerS)];
-    return peak > 0 && value !== undefined ? `; ${(value / peak).toFixed(2)}` : "";
+    const wavelengthM = velocityMPerS / frequencyHz;
+    return [
+      reading(AXES.frequency, frequencyHz.toFixed(1)),
+      reading(velocityAxis, `${velocityMPerS.toFixed(0)}${velocityStdMPerS !== null ? ` ± ${velocityStdMPerS.toFixed(0)}` : ""}`),
+      ...(peak > 0 && value !== undefined ? [reading("Amplitude", (value / peak).toFixed(2))] : []),
+      reading(AXES.wavelength, `${+wavelengthM.toFixed(wavelengthM < 10 ? 2 : 1)}`),
+    ];
   };
 
-  // Over a λ line: how the checks define it, with its value.
-  const wavelengthTip = ((): Tip | null => {
+  // What the pointer reads on the image: over a λ line, how the checks define it; over a pick,
+  // its curve's; else the image's values there.
+  const readout = ((): Readout | null => {
     if (!hoverPos) return null;
     const { x, y } = hoverPos;
     if (x < MARGIN_LEFT_PX || x > MARGIN_LEFT_PX + PLOT_W || y < MARGIN_TOP_PX || y > MARGIN_TOP_PX + PLOT_H) return null;
@@ -363,31 +374,10 @@ export function DispersionImageCanvas({
       const along = Math.abs(xOf(velocityMPerSAt(y) / wavelengthM) - x);
       return Math.min(across, along) <= 6;
     };
-    const metres = (value: number) => `${+value.toFixed(value < 10 ? 2 : 1)} m`;
-    // The line's point under the pointer: its frequency and velocity, and the wavelength.
-    const onLine = (wavelengthM: number) => {
-      const frequencyHz = frequencyHzAt(x);
-      const velocityMPerS = frequencyHz * wavelengthM;
-      return `${frequencyHz.toFixed(1)} Hz; ${velocityMPerS.toFixed(0)} m/s${amplitudeAt(frequencyHz, velocityMPerS)}; λ ${metres(wavelengthM)}`;
-    };
-    if (picks.min_wavelength_m !== null && near(picks.min_wavelength_m)) {
-      const wavelengthM = picks.min_wavelength_m;
-      return { title: "λmin", values: onLine(wavelengthM), notes: [`2 receiver spacings (${metres(wavelengthM / 2)})`] };
-    }
-    if (picks.max_wavelength_m !== null && near(picks.max_wavelength_m)) {
-      const wavelengthM = picks.max_wavelength_m;
-      return { title: "λmax", values: onLine(wavelengthM), notes: [`3 window lengths (${metres(wavelengthM / 3)})`] };
-    }
-    return null;
-  })();
-
-  // Elsewhere on the image: what is under the pointer, a pick first when one is that near.
-  const dataTip = ((): Tip | null => {
-    if (!hoverPos) return null;
-    const { x, y } = hoverPos;
-    if (x < MARGIN_LEFT_PX || x > MARGIN_LEFT_PX + PLOT_W || y < MARGIN_TOP_PX || y > MARGIN_TOP_PX + PLOT_H) return null;
-    const frequencyHz = frequencyHzAt(x);
-    const velocityMPerS = velocityMPerSAt(y);
+    // A λ line's point under the pointer: its frequency, and the velocity there on the line.
+    const onLine = (wavelengthM: number) => values(frequencyHzAt(x), frequencyHzAt(x) * wavelengthM);
+    if (picks.min_wavelength_m !== null && near(picks.min_wavelength_m)) return ["λmin (2 receiver spacings)", ...onLine(picks.min_wavelength_m)];
+    if (picks.max_wavelength_m !== null && near(picks.max_wavelength_m)) return ["λmax (3 window lengths)", ...onLine(picks.max_wavelength_m)];
     let pick: { label: string; frequencyHz: number; velocityMPerS: number; velocityStdMPerS: number | null; distancePx: number } | null = null;
     for (const curve of picks.curves) {
       for (let k = 0; k < curve.frequencies_hz.length; k++) {
@@ -403,42 +393,35 @@ export function DispersionImageCanvas({
         }
       }
     }
-    if (pick) {
-      const { label, frequencyHz: pickedFrequencyHz, velocityMPerS: pickedVelocityMPerS, velocityStdMPerS } = pick;
-      return {
-        title: label,
-        values: `${pickedFrequencyHz.toFixed(1)} Hz; ${pickedVelocityMPerS.toFixed(0)}${velocityStdMPerS !== null ? ` ± ${velocityStdMPerS.toFixed(0)}` : ""} m/s${amplitudeAt(pickedFrequencyHz, pickedVelocityMPerS)}; λ ${(pickedVelocityMPerS / pickedFrequencyHz).toFixed(1)} m`,
-      };
-    }
-    // x; y; z (the amplitude); the wavelength.
-    return { values: `${frequencyHz.toFixed(1)} Hz; ${velocityMPerS.toFixed(0)} m/s${amplitudeAt(frequencyHz, velocityMPerS)}; λ ${(velocityMPerS / frequencyHz).toFixed(1)} m` };
+    if (pick) return [`Picked ${pick.label}`, ...values(pick.frequencyHz, pick.velocityMPerS, pick.velocityStdMPerS)];
+    return values(frequencyHzAt(x), velocityMPerSAt(y));
   })();
-  const tip = wavelengthTip ?? dataTip;
 
   return (
-    <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
-      <canvas
-        ref={canvasRef}
-        style={{
-          cursor: lasso && !zoom.axisAt(hoverPos) ? TOOL_CURSORS.lasso : zoom.cursorAt(hoverPos),
-          touchAction: "none",
-          display: "block",
-          height: TOTAL_H * scale,
-        }}
-        onMouseDown={lasso ? onMouseDown : zoom.onMouseDown}
-        onMouseMove={lasso ? onMouseMove : onHoverMove}
-        onMouseUp={lasso ? onMouseUp : undefined}
-        onMouseLeave={
-          lasso
-            ? () => {
-                onMouseUp();
-                onHoverLeave();
-              }
-            : onHoverLeave
-        }
-      />
-      <ZoomSelection box={zoom.selection} />
-      {tip && hoverPos && <HoverTooltip x={hoverPos.x * scale} y={hoverPos.y * scale} tip={tip} />}
-    </div>
+    <Plot readout={readout}>
+      <div ref={containerRef} style={{ width: "100%", position: "relative" }}>
+        <canvas
+          ref={canvasRef}
+          style={{
+            cursor: lasso && !zoom.axisAt(hoverPos) ? TOOL_CURSORS.lasso : zoom.cursorAt(hoverPos),
+            touchAction: "none",
+            display: "block",
+            height: TOTAL_H * scale,
+          }}
+          onMouseDown={lasso ? onMouseDown : zoom.onMouseDown}
+          onMouseMove={lasso ? onMouseMove : onHoverMove}
+          onMouseUp={lasso ? onMouseUp : undefined}
+          onMouseLeave={
+            lasso
+              ? () => {
+                  onMouseUp();
+                  onHoverLeave();
+                }
+              : onHoverLeave
+          }
+        />
+        <ZoomSelection box={zoom.selection} />
+      </div>
+    </Plot>
   );
 }

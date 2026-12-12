@@ -43,6 +43,8 @@
   --radius: 14px;
   --radius-sm: 9px;
   --radius-lg: 22px;
+  /* The room above and below every plot (kit's Plot), and between a plot and an info box. */
+  --plot-space: 24px;
 
   --sidebar-w: 264px;
   --page-w: 1280px;

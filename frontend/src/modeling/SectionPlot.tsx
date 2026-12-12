@@ -3,12 +3,15 @@
 // the page paints (the grid's picture, a shot's waves), the interfaces' and shapes' pieces one
 // sees, the surface and the water table; the receivers ▽ and the shots ★ where they stand (on the
 // surface or under it); the elevations on the left, the positions under, a colour bar on the
-// right; a zoom's box being dragged over all; under it a read-out and the scale's switch, and the
-// way back to the whole section where no box's tools give it (kit's BoxTools).
+// right; a zoom's box being dragged over all. It stands as every plot of PAC (kit's Plot): its
+// legend and what the pointer reads under it; its box's tools (kit's BoxTools) give its true
+// scale's switch and the way back to the whole section.
 
 import { type CSSProperties, type ReactNode, type SVGProps, useId, useMemo } from "react";
+import { Plot } from "../kit/kit";
 import { num } from "../kit/numbers";
-import { usePlotBox } from "../kit/plotBox";
+import { useBoxReset, useBoxScale } from "../kit/plotBox";
+import type { Readout } from "../kit/tips";
 import { vizPalette } from "../plots/palette";
 import { canvasPalette, useTheme } from "../theme";
 import { curveDepthM, type DrawnWaterTable } from "./model";
@@ -16,7 +19,6 @@ import {
   axis,
   BAR_GAP_PX,
   BAR_WIDTH_PX,
-  exaggerated,
   exaggeration,
   MARGIN_BOTTOM_PX,
   MARGIN_LEFT_PX,
@@ -85,8 +87,10 @@ interface Props {
   bar?: Bar | null;
   /** A zoom's box being dragged, drawn over all. */
   zoomBox?: ZoomBox | null;
-  /** Under the plot, on the left: what the pointer is over, or how to draw. */
-  readout: ReactNode;
+  /** Under the plot, on the left: what the colours and the marks are, or how to draw. */
+  legend?: ReactNode;
+  /** Under the plot, on the right: what the pointer is over (null off the plot). */
+  readout: Readout | null;
   /** The svg's pointer handlers. */
   handlers?: SVGProps<SVGSVGElement>;
 }
@@ -94,8 +98,10 @@ interface Props {
 export function SectionPlot(props: Props) {
   const { plot, spanM, depthM, pieces, surfaceM, waterTable, chosenCurve = null, receivers, shots, bar } = props;
   const { svg, frame, width, height, view, reset, isWhole, trueScale, setTrueScale, sx, sz } = plot;
-  // In a box, its tools give the way back to the whole section (kit's BoxTools).
-  const boxed = usePlotBox() !== null;
+  // Its box's tools: the way back to the whole section while zoomed, and the true scale's switch
+  // with the vertical exaggeration as shown (to two digits, as the switch writes it).
+  useBoxReset(!isWhole, reset);
+  useBoxScale({ exaggeration: Number(exaggeration(view).toPrecision(2)), trueScale, setTrueScale });
   // The plot's colours, PAC's: its axes', and the symbols' ink and muted grey.
   const theme = useTheme();
   const { axis: axisColor } = canvasPalette(theme);
@@ -118,7 +124,6 @@ export function SectionPlot(props: Props) {
   const plotHeightPx = Math.max(height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX, 0);
   // The positions' ticks along the line, and the depths' (elevations under the section's top).
   const { positions: positionTicks, depths: depthTicks } = plot.grid;
-  const stretched = exaggerated(view);
   // The water table's ▽ stands on it at the left of the plot: 16 px in from the plot's or the
   // section's edge.
   const markPx = Math.max(sx(startM), MARGIN_LEFT_PX) + 16;
@@ -130,8 +135,8 @@ export function SectionPlot(props: Props) {
   // The plot's colours as the page's CSS reads them (modeling.css).
   const colors = { "--axis": axisColor, "--section-ink": ink, "--section-muted": muted } as CSSProperties;
   return (
-    <div className="section" style={colors}>
-      <div className="section-plot" ref={frame}>
+    <Plot className="section" legend={props.legend} readout={props.readout}>
+      <div className="section-plot" ref={frame} style={colors}>
         {props.overlay && <div className="section-overlay">{props.overlay}</div>}
         <svg
           ref={svg}
@@ -301,26 +306,7 @@ export function SectionPlot(props: Props) {
           )}
         </svg>
       </div>
-      <div className="foot">
-        <div className="readout" aria-live="off">
-          {props.readout}
-        </div>
-        <div className="scale">
-          <span>{stretched ? `Vertical exaggeration ${exaggeration(view).toFixed(1)}×` : "True scale"}</span>
-          {(stretched || trueScale) && (
-            <button type="button" className="ghost" onClick={() => setTrueScale(!trueScale)}>
-              {trueScale ? "Fill the view" : "Show at true scale"}
-            </button>
-          )}
-          {/* Zoomed or dragged: back to the whole section, as Processing's plots go back. */}
-          {!isWhole && !boxed && (
-            <button type="button" className="ghost" onClick={reset}>
-              Reset zoom
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+    </Plot>
   );
 }
 

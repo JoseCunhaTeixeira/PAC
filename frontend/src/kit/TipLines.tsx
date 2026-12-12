@@ -1,12 +1,7 @@
 import type { Tip } from "./tips";
 
-export function HoverTooltip({ x, y, tip }: { x: number; y: number; tip: Tip }) {
-  return (
-    <div className="hover-tooltip" style={{ left: x + 10, top: y + 10 }}>
-      <TipLines tip={tip} />
-    </div>
-  );
-}
+// A hover's lines on a page's element (TipLayer's): a plot says what is under the pointer in its
+// own foot (kit's Plot), not in a hover.
 
 // A field's bound on a line of its own ("≥ 0 s", "< 1000 Hz"): the whole line in yellow, without
 // a bullet.

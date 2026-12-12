@@ -1,4 +1,5 @@
 import { num, pct, plural, POSITION_MARGIN_M } from "../../kit/numbers";
+import { capitalized } from "../../kit/tips";
 import type {
   SchemaMeasure as Measure,
   SchemaProfileRuns as ProfileRuns,
@@ -240,15 +241,15 @@ const DEPTH_SERIES_PREFIX = "shear_velocity_m_per_s_at_";
 const LAYER_SHEAR_VELOCITY_PREFIX = "shear_velocity_m_per_s_of_layer_";
 const LAYER_THICKNESS_PREFIX = "thickness_m_of_layer_";
 
-/** An inversion parameter's name (a chains' series) as the figures say it:
- * shear_velocity_m_per_s_of_layer_1 as Vs1, thickness_m_of_layer_1 as H1. */
+/** An inversion parameter's name (a chains' series) as PAC's axes say it, its unit in
+ * parentheses: shear_velocity_m_per_s_of_layer_1 as Vs1 (m/s), thickness_m_of_layer_1 as H1 (m). */
 export function parameterLabel(name: string, unit = true): string {
   // Vs at a depth ("shear_velocity_m_per_s_at_2.5_m"), what the chains are judged on.
   if (name.startsWith(DEPTH_SERIES_PREFIX))
-    return `Vs at ${name.slice(DEPTH_SERIES_PREFIX.length, -"_m".length)} m${unit ? " [m/s]" : ""}`;
+    return `Vs at ${name.slice(DEPTH_SERIES_PREFIX.length, -"_m".length)} m${unit ? " (m/s)" : ""}`;
   if (name.startsWith(LAYER_SHEAR_VELOCITY_PREFIX))
-    return `Vs${name.slice(LAYER_SHEAR_VELOCITY_PREFIX.length)}${unit ? " [m/s]" : ""}`;
-  if (name.startsWith(LAYER_THICKNESS_PREFIX)) return `H${name.slice(LAYER_THICKNESS_PREFIX.length)}${unit ? " [m]" : ""}`;
+    return `Vs${name.slice(LAYER_SHEAR_VELOCITY_PREFIX.length)}${unit ? " (m/s)" : ""}`;
+  if (name.startsWith(LAYER_THICKNESS_PREFIX)) return `H${name.slice(LAYER_THICKNESS_PREFIX.length)}${unit ? " (m)" : ""}`;
   if (name === "layer_count") return "Layers";
   if (name === "noise_factor") return "Noise factor";
   return name;
@@ -359,8 +360,4 @@ export function afterErasing(profiles: ProfileRuns[], folder: string): { profile
   const newest = newestRun(others);
   const shown = others.find((one) => newest !== undefined && one.runs.includes(newest)) ?? others[0];
   return { profile: shown?.profile ?? "", run: newest?.folder ?? RECORDS_ONLY };
-}
-
-export function capitalized(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }

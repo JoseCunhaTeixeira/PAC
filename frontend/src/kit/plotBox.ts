@@ -1,9 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-// The plots of a box (a card) share its tools, on its head's right (kit's BoxTools): what a
-// drag does, for all of them at once, and one reset for those zoomed. A plot outside any box
-// (the line's profile, where a click selects) moves with a drag. Every plot of PAC, in either
-// app, shows each tool by its one cursor.
+// The plots of a box (a card) share its tools, on its head's right (kit's BoxTools): the true
+// scale's switch of its x–z sections, what a drag does, for all of them at once, and one reset
+// for those zoomed. A plot outside any box (the line's profile, where a click selects) moves with
+// a drag. Every plot of PAC, in either app, shows each tool by its one cursor.
 
 /** What a drag does in a plot: nothing (the pointer: it points, and selects where the plot
  * selects), move the view (the hand), or draw a zoom box. */
@@ -23,6 +23,14 @@ export const TOOL_CURSORS: Record<DragTool, string> = {
 /** The cursor while a drag moves the view, whatever the tool. */
 export const MOVING_CURSOR = "grabbing";
 
+/** An x–z section's scale: its vertical exaggeration as shown (1 at true scale), whether it is
+ * shown at true scale, and the change of that. */
+export interface SectionScale {
+  exaggeration: number;
+  trueScale: boolean;
+  setTrueScale: (trueScale: boolean) => void;
+}
+
 export interface PlotBox {
   tool: DragTool;
   setTool: (tool: DragTool) => void;
@@ -31,6 +39,10 @@ export interface PlotBox {
   /** Whether a plot of the box is zoomed, and their way back to their full views. */
   zoomed: boolean;
   reset: () => void;
+  /** Adds an x–z section's scale; returns its removal. */
+  addScale: (scale: SectionScale) => () => void;
+  /** The scales of the box's x–z sections, one switch for all. */
+  scales: readonly SectionScale[];
 }
 
 export const PlotBoxContext = createContext<PlotBox | null>(null);
@@ -54,10 +66,38 @@ export function usePlotBoxState(held?: DragTool, onTool?: (tool: DragTool) => vo
         return next;
       });
   }, []);
+  const [scales, setScales] = useState<readonly SectionScale[]>([]);
+  const addScale = useCallback((scale: SectionScale) => {
+    setScales((was) => [...was, scale]);
+    return () => setScales((was) => was.filter((one) => one !== scale));
+  }, []);
   const tool = held ?? own;
   const setTool = onTool ?? setOwn;
   return useMemo(
-    () => ({ tool, setTool, add, zoomed: resets.size > 0, reset: () => resets.forEach((one) => one()) }),
-    [tool, setTool, add, resets],
+    () => ({ tool, setTool, add, zoomed: resets.size > 0, reset: () => resets.forEach((one) => one()), addScale, scales }),
+    [tool, setTool, add, resets, addScale, scales],
   );
+}
+
+/** While `zoomed`, hands the plot's way back to its whole view (`reset`, the latest) to the box
+ * it is in, for the box's "Reset zoom". */
+export function useBoxReset(zoomed: boolean, reset: () => void): void {
+  const latest = useRef(reset);
+  useEffect(() => {
+    latest.current = reset;
+  });
+  const add = usePlotBox()?.add;
+  useEffect(() => {
+    if (!add || !zoomed) return;
+    return add(() => latest.current());
+  }, [add, zoomed]);
+}
+
+/** Hands an x–z section's scale to the box it is in: its switch then among the box's tools. */
+export function useBoxScale({ exaggeration, trueScale, setTrueScale }: SectionScale): void {
+  const addScale = usePlotBox()?.addScale;
+  useEffect(() => {
+    if (!addScale) return;
+    return addScale({ exaggeration, trueScale, setTrueScale });
+  }, [addScale, exaggeration, trueScale, setTrueScale]);
 }

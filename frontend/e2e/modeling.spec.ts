@@ -1086,15 +1086,16 @@ test("the source: a sinusoid, and a file given kept beside the drawing, both plo
   const wavelet = page.getByLabel("The source's wavelet");
 
   // A sinusoid: its frequency and its cycles, sigpipe's defaults; its band a third of its
-  // frequency either side, its arrivals at its middle.
+  // frequency either side, its time zero at its middle (under the plots, in their legends).
   await page.getByLabel("Function").selectOption("sinusoid");
   await expect(source.getByLabel("Frequency")).toHaveValue("30");
   await expect(source.getByLabel("Cycles")).toHaveValue("3");
-  await expect(wavelet).toContainText(/Its band 20(\.0)? to 40(\.0)? Hz; its arrivals at its peak/);
+  await expect(wavelet).toContainText(/Band 20(\.0)? to 40(\.0)? Hz/);
+  await expect(wavelet).toContainText(/Time zero at its peak/);
   await expect.poll(() => curved(wavelet.locator("canvas").first())).toBeGreaterThan(0.005);
   await source.getByLabel("Cycles").fill("6");
   await source.getByLabel("Cycles").press("Enter");
-  await expect(wavelet).toContainText(/Its band 25(\.0)? to 35(\.0)? Hz/);
+  await expect(wavelet).toContainText(/Band 25(\.0)? to 35(\.0)? Hz/);
   const file = await lineFile(page);
   await expect(file).toHaveValue(/"kind": "sinusoid",\n\s+"frequency_hz": 30,\n\s+"cycle_count": 6/);
   await source.screenshot({ path: test.info().outputPath("source-sinusoid.png") });
@@ -1109,7 +1110,8 @@ test("the source: a sinusoid, and a file given kept beside the drawing, both plo
   expect((await kept).status()).toBe(200);
   await expect(source).toContainText("The line reads wavelet.txt in the drawing's folder, kept from pulse.txt.");
   await expect(page.getByLabel("Function")).toHaveValue("file");
-  await expect(wavelet).toContainText(/Its band 12(\.0)? to 40\.9 Hz; its arrivals at its peak, 80 ms after its onset/);
+  await expect(wavelet).toContainText(/Band 12(\.0)? to 40\.9 Hz/);
+  await expect(wavelet).toContainText("Time zero at its peak, 80 ms after its onset");
   await expect.poll(() => curved(wavelet.locator("canvas").first())).toBeGreaterThan(0.005);
   await expect(file).toHaveValue(/"kind": "file",\n\s+"path": "wavelet.txt"/);
 
@@ -1269,8 +1271,11 @@ test("the chosen shot's domain as lines: C-PML's inner edge past the receivers, 
   expect(Math.min(...outlineXs)).toBeLessThan(Math.min(...innerXs));
   expect(Math.max(...outlineXs)).toBeGreaterThan(Math.max(...innerXs));
 
-  // At true scale, zoomed out: the whole domain in view.
-  await page.getByRole("button", { name: "Show at true scale" }).click();
+  // At true scale (its switch at the head's right, the exaggeration then 1×), zoomed out: the whole
+  // domain in view.
+  const scale = page.locator(".section-card .card-head").getByRole("button", { name: /^True scale/ });
+  await scale.click();
+  await expect(scale).toHaveText("True scale 1×");
   const box = (await page.getByRole("application").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + 60);
   await page.mouse.wheel(0, 900);

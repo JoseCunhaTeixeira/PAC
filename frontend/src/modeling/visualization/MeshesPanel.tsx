@@ -15,6 +15,7 @@ import { useMemo } from "react";
 import { MeshIcon } from "../../kit/icons";
 import { Callout, Card, Empty, Failed, Loading, PlotBox, PlotHead, SelectField, Stat, type Step, StepArrows } from "../../kit/kit";
 import { num } from "../../kit/numbers";
+import { reading } from "../../kit/tips";
 import { useArrowKeys } from "../../kit/useArrowKeys";
 import { useJson, useShownUnit } from "../../kit/useJson";
 import { COLOR_MAPS } from "../../plots/colormaps";
@@ -22,8 +23,9 @@ import { lineUrls } from "../api";
 import { shearVelocityColor } from "../colors";
 import { elementFinder, elementsPath, filledPaths, linePaths } from "../meshes";
 import { SectionPlot } from "../SectionPlot";
-import { placeText, useLooked, useSectionView } from "../sectionView";
+import { placeReadout, useLooked, useSectionView } from "../sectionView";
 import type { SchemaRunMesh as RunMesh } from "../../schema";
+import { AXES } from "../../plots/plotDraw";
 
 /** A run's name (write_line's) said: the shot it makes, every shot (a ground the same all along),
  * or the shots at one depth. */
@@ -198,20 +200,14 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
         waterTable={null}
         receivers={mesh.receiver_positions_m.map(([xM, depthM]) => ({ xM, depthM }))}
         shots={mesh.shot_positions_m.map(([xM, depthM], i) => ({ xM, depthM, chosen: i === 0 }))}
-        bar={{ low: drawn.lowMPerS, high: drawn.highMPerS, label: "Vs (m/s)", color: COLOR_MAPS.shear_velocity }}
+        bar={{ low: drawn.lowMPerS, high: drawn.highMPerS, label: AXES.shearVelocity, color: COLOR_MAPS.shear_velocity }}
         readout={
-          cursorM ? (
-            <>
-              <span>{placeText(cursorM)}</span>
-              {element !== null && (
-                <span>
-                  Vs {num(velocitiesMPerS[element], 4)} m/s{drawn.inLayers.has(element) ? ", in the C-PML" : ""}
-                </span>
-              )}
-            </>
-          ) : (
-            null
-          )
+          cursorM && [
+            ...placeReadout(cursorM),
+            ...(element === null
+              ? []
+              : [reading(AXES.shearVelocity, num(velocitiesMPerS[element], 4)), ...(drawn.inLayers.has(element) ? ["In the C-PML"] : [])]),
+          ]
         }
         handlers={handlers}
       />

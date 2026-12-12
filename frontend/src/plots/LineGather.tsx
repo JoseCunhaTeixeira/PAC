@@ -3,8 +3,9 @@ import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
 import { niceTicks, type PlotRect, type Range, tickDecimals, useZoom } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
-import { TipLines } from "../kit/HoverTooltip";
-import type { Tip } from "../kit/tips";
+import { Plot } from "../kit/kit";
+import { reading, type Readout } from "../kit/tips";
+import { AXES } from "./plotDraw";
 import { num } from "../kit/numbers";
 import { alongLine } from "./line";
 import { vizPalette } from "./palette";
@@ -117,23 +118,26 @@ export function LineGather({
     return best < 0 ? null : best;
   }, [mouse, plotW, plotH, viewMinPositionM, viewMaxPositionM, data]);
 
-  const hover = useMemo((): Tip | null => {
+  // What the pointer reads: the nearest trace (its receiver, its position), the time under the
+  // pointer in the plot, the trace's distance from the shot, and whether the windows leave the
+  // trace out or the muting removes that time.
+  const readout = useMemo((): Readout | null => {
     if (pointed === null || !mouse) return null;
     const positionM = data.positions_m[pointed];
-    const notes: string[] = [];
-    if (data.source_position_m !== null) notes.push(`${num(Math.abs(positionM - data.source_position_m), 4)} m from the shot`);
-    if (excluded.has(pointed)) notes.push("left out of the windows");
-    // In the plot, the time under the pointer, and whether the muting removes it.
-    let timeText = "";
+    const parts = [`Receiver ${pointed + 1}`, reading(AXES.position, num(positionM, 4))];
+    let muted = false;
     if (mouse.y >= MARGIN_TOP_PX) {
       const timeS = viewStartTimeS + ((mouse.y - MARGIN_TOP_PX) / plotH) * (viewEndTimeS - viewStartTimeS);
-      timeText = `; ${num(timeS * 1_000, 4)} ms`;
+      parts.push(reading(AXES.time, num(timeS, 4)));
       if (mute) {
         const [from, to] = kept(mute, pointed);
-        if (timeS < from || timeS > to) notes.push("muted");
+        muted = timeS < from || timeS > to;
       }
     }
-    return { title: `Receiver ${pointed + 1}`, values: `${num(positionM, 4)} m${timeText}`, notes };
+    if (data.source_position_m !== null) parts.push(reading("Offset (m)", num(Math.abs(positionM - data.source_position_m), 4)));
+    if (excluded.has(pointed)) parts.push("Left out of the windows");
+    if (muted) parts.push("Muted");
+    return parts;
   }, [pointed, mouse, plotH, viewStartTimeS, viewEndTimeS, data, excluded, mute]);
 
   useEffect(() => {
@@ -296,48 +300,42 @@ export function LineGather({
     ctx.fillStyle = axes.title;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText("Position (m)", MARGIN_LEFT_PX + plotW / 2, height - 6);
+    ctx.fillText(AXES.position, MARGIN_LEFT_PX + plotW / 2, height - 6);
     ctx.save();
     ctx.translate(18, MARGIN_TOP_PX + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("Time (s)", 0, 0);
+    ctx.fillText(AXES.time, 0, 0);
     ctx.restore();
   }, [data, width, height, plotW, plotH, viewMinPositionM, viewMaxPositionM, viewStartTimeS, viewEndTimeS, samples, excluded, axes, palette, theme, mute, pointed, gain]);
 
   return (
-    <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
-      <canvas
-        ref={canvasRef}
-        style={{ display: "block", height, cursor: zoom.cursorAt(mouse) }}
-        onMouseMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          setMouse({ x: ((e.clientX - box.left) / box.width) * width, y: ((e.clientY - box.top) / box.height) * height });
-        }}
-        onMouseLeave={() => setMouse(null)}
-        onMouseDown={zoom.onMouseDown}
-      />
-      <ZoomSelection box={zoom.selection} />
-      {timeS !== null && timeS >= viewStartTimeS && timeS <= viewEndTimeS && (
-        <div
-          className="gather-time"
-          aria-hidden="true"
-          style={{
-            left: MARGIN_LEFT_PX,
-            width: plotW,
-            top: MARGIN_TOP_PX + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH,
+    <Plot readout={readout}>
+      <div ref={containerRef} style={{ position: "relative", width: "100%" }}>
+        <canvas
+          ref={canvasRef}
+          style={{ display: "block", height, cursor: zoom.cursorAt(mouse) }}
+          onMouseMove={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            setMouse({ x: ((e.clientX - box.left) / box.width) * width, y: ((e.clientY - box.top) / box.height) * height });
           }}
+          onMouseLeave={() => setMouse(null)}
+          onMouseDown={zoom.onMouseDown}
         />
-      )}
-      {hover && mouse && (
-        <div
-          className="hover-tooltip"
-          style={mouse.x > width * 0.6 ? { right: width - mouse.x + 14, top: mouse.y + 14 } : { left: mouse.x + 14, top: mouse.y + 14 }}
-        >
-          <TipLines tip={hover} />
-        </div>
-      )}
-    </div>
+        <ZoomSelection box={zoom.selection} />
+        {timeS !== null && timeS >= viewStartTimeS && timeS <= viewEndTimeS && (
+          <div
+            className="gather-time"
+            aria-hidden="true"
+            style={{
+              left: MARGIN_LEFT_PX,
+              width: plotW,
+              top: MARGIN_TOP_PX + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH,
+            }}
+          />
+        )}
+      </div>
+    </Plot>
   );
 }

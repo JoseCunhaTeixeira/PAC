@@ -22,6 +22,7 @@ import type {
   SchemaPetroGridPlot as PetroGridPlot,
   SchemaRockPhysicsGrid as RockPhysicsGrid,
 } from "../../schema";
+import { AXES } from "../../plots/plotDraw";
 
 // The petrophysical stage: the selected window's card (its soil column, its fit, whether the
 // Silex model covers its curve, its measures), and along the line, the soils and N values, the
@@ -221,7 +222,7 @@ export function PetroPanel({
                   positionsM={shearVelocitySection.positions_m}
                   elevationsM={shearVelocitySection.elevations_m}
                   values={shearVelocitySection.values}
-                  colorLabel="Vs (m/s)"
+                  colorLabel={AXES.shearVelocity}
                   colormap={COLOR_MAPS.shear_velocity}
                   height={180}
                   link={zoomLink}

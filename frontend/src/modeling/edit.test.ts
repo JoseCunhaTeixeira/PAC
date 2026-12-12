@@ -1074,10 +1074,10 @@ describe("a material's label", () => {
   };
   const SAND = { type: "sand", name: "sand", properties: SOIL_PROPERTIES } as const;
 
-  it("reads its velocity, or its soil by sigpipe's name, and its contacts", () => {
-    expect(described(elastic(300), null)).toBe("Vs 300 m/s");
+  it("reads its velocity, or its soil by sigpipe's name and its contacts, a part each", () => {
+    expect(described(elastic(300), null)).toEqual(["Vs 300 m/s"]);
     const sand = { kind: "soil", soil: "sand", coordination_number: 8, non_slipping_fraction: 0.2 } as const;
-    expect(described(sand, soilName(sand, [SAND]))).toBe("sand, N 8");
+    expect(described(sand, soilName(sand, [SAND]))).toEqual(["Sand", "N 8"]);
   });
 
   it("names a soil of its own properties so", () => {

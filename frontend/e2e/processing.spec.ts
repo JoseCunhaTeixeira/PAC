@@ -336,6 +336,10 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(stages.getByRole("tab", { name: /Seismic inversion/ })).toHaveAttribute("aria-selected", "true");
   await expect(stages.getByRole("tab", { name: /Seismic inversion/ })).toContainText("2/3");
   await page.screenshot({ path: test.info().outputPath("visualization.png") });
+  // Each entry of the line's legend begins with a capital, as every text a plot shows.
+  const entries = page.locator(".rail-legend-group > span");
+  await expect(entries.first()).toBeVisible();
+  for (const entry of await entries.allTextContents()) expect(entry).toMatch(/^[^a-z]/);
 
   // Back on the picking page from the menu: the run, and the window last shown.
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();
