@@ -142,6 +142,28 @@
   color: var(--accent-fg);
 }
 
+/* The drawing's foot: the tool's hint on its line, what the pointer reads on the line under it at
+   the right, each on one line, empty or not: the foot two lines always, so that the section keeps
+   its size whatever the tool and wherever the pointer. */
+.modeling .section-card .plot-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.modeling .section-card .plot-legend {
+  display: block;
+  min-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modeling .section-card .plot-readout {
+  flex: none;
+  min-height: 20px;
+}
+
 .modeling .section {
   flex: 1;
   min-height: 0;

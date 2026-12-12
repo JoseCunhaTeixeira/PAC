@@ -753,6 +753,28 @@ test("the tools stand whole, without a scroll bar, on a short screen too", async
   expect(contentPx).toBeLessThanOrEqual(shownPx);
 });
 
+test("the section keeps its size whatever the tool: the tool's hint on its line, what the pointer reads under it", async ({
+  page,
+}) => {
+  await beginDrawing(page, "steady");
+  const section = page.getByRole("application");
+  const height = async () => {
+    // The page laid out again, and the section drawn to its new size, if any.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    return (await section.boundingBox())!.height;
+  };
+  const first = await height();
+  for (const name of ["Hand", "Zoom", "Interface", "Outline", "Circle", "Ellipse", "Rectangle", "Surface", "Receivers", "Shots", "Select and move"]) {
+    await tool(page, name);
+    expect(await height(), name).toBeCloseTo(first, 0);
+  }
+  // Read under the pointer, too.
+  const middle = await at(page, 0.5, 0.5);
+  await page.mouse.move(middle.x, middle.y);
+  await expect(page.locator(".section .plot-readout")).toContainText("Position");
+  expect(await height()).toBeCloseTo(first, 0);
+});
+
 test("snapped, a receiver placed stands on a grid line of the section, a finer one zoomed in, the zoom kept as the section grows", async ({
   page,
 }) => {
