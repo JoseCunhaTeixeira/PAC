@@ -1,15 +1,16 @@
 """A drawing's records made, as PAC's modeling job makes them: sigpipe's read_description of
 the drawing's saved line, model_line (each shot SPECFEM2D's, `workers` runs at once, their progress
-told, stopped at will) and write_line, into the drawing's folder as its RECORDS_FOLDER, a
-synthetic profile that PAC's processing pages list, read and process as any (pac.io.profiles).
-The records made before are replaced once the new ones are made, written beside them in a hidden
-scratch folder of the drawing's, so that a failed or stopped making leaves them as they were; the
-shots' waves watched from them (WAVEFIELDS_FOLDER) go with them. A shot's waves watched, as PAC's
-wavefield job runs them (run_wavefield). And what this machine offers the making (machine)."""
+told, stopped at will; each run's waves handed over once the runs are made) and write_line, into
+the drawing's folder as its RECORDS_FOLDER, a synthetic profile that PAC's processing pages list,
+read and process as any (pac.io.profiles), each run's waves kept with them (WAVEFIELDS_FOLDER),
+viewed as the page plays its shots' (views' run_waves_view). The records and waves made before
+are replaced once the new ones are made, written beside them in a hidden scratch folder of the
+drawing's, so that a failed or stopped making leaves them as they were. A shot's run made again
+alone for its waves, for a line made before PAC kept them, as PAC's wavefield job runs it
+(run_wavefield). And what this machine offers the making (machine)."""
 
 import logging
 import os
-import shutil
 import tempfile
 import threading
 from pathlib import Path
@@ -17,23 +18,37 @@ from pathlib import Path
 from sigpipe.algorithms.forward.waveform.fullwave.programs import describe, find_programs
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
+    LineDescription,
     described_ground,
     model_line,
     read_description,
     read_line_files,
     receiver_positions_m,
-    shot_wavefield,
+    run_name,
+    shot_positions_m,
+    shot_run_waves,
     write_line,
 )
+from sigpipe.objects.forward.mesh import MeshedRun
+from sigpipe.objects.forward.wavefield import Wavefield
 
-from pac.io.drawings import RECORDS_FOLDER, WAVEFIELDS_FOLDER, shot_index, view_file
+from pac.io.drawings import (
+    RECORDS_FOLDER,
+    WAVEFIELDS_FOLDER,
+    keep_shot_runs,
+    run_waves_file,
+    shot_index,
+)
 from pac.io.paths import MODELING_DIR
 from pac.models.jobs import WindowError
 from pac.models.modeling import Machine
 from pac.runners.computing import ProgressCallback
-from pac.views import VIEW_FRAME_COUNT, ground_frame, wavefield_view
+from pac.views import VIEW_FRAME_COUNT, ground_frame, run_waves_view
 
 logger = logging.getLogger(__name__)
+
+# The frame a line's model is shown in: its span along the line and its depth (m).
+type Frame = tuple[tuple[float, float], float]
 
 
 def run_modeling(
@@ -44,63 +59,94 @@ def run_modeling(
 ) -> list[WindowError]:
     """The records of drawing `drawing` (its saved line) made, `workers` SPECFEM2D runs at once,
     `on_progress` told the runs done of their total, and written into the drawing's folder as its
-    RECORDS_FOLDER, in place of the records made there before, whose waves (WAVEFIELDS_FOLDER) go;
-    no window's error of its own. Stopped once `stop` is set, nothing written; model_line's errors
-    (ValueError where the physics refuses the line, ProgramsMissing where SPECFEM2D is found
-    nowhere)."""
+    RECORDS_FOLDER, each run's waves (VIEW_FRAME_COUNT frames) kept with them (WAVEFIELDS_FOLDER:
+    _keep_run_waves, keep_shot_runs), in place of the records and waves made there before; no
+    window's error of its own. Stopped once `stop` is set, nothing written; ground_frame's errors
+    (before any run) and model_line's (ValueError where the physics refuses the line,
+    ProgramsMissing where SPECFEM2D is found nowhere)."""
     folder = MODELING_DIR / drawing
+    description = read_description(folder / DESCRIPTION_FILE)
+    frame = _frame(description)
     logger.info("Making the records of drawing %s, %d workers", drawing, workers)
-    line = model_line(
-        read_description(folder / DESCRIPTION_FILE),
-        workers,
-        on_progress=None
-        if on_progress is None
-        else lambda done, total: on_progress(done, total, None),
-        stop=stop,
-    )
     with tempfile.TemporaryDirectory(dir=folder, prefix=".modeling-") as scratch:
         made, replaced = Path(scratch) / "made", Path(scratch) / "replaced"
-        write_line(line, made)
-        if (folder / RECORDS_FOLDER).exists():
-            (folder / RECORDS_FOLDER).rename(replaced)
-        made.rename(folder / RECORDS_FOLDER)
-    shutil.rmtree(folder / WAVEFIELDS_FOLDER, ignore_errors=True)  # the records' before
+        line = model_line(
+            description,
+            workers,
+            on_progress=None
+            if on_progress is None
+            else lambda done, total: on_progress(done, total, None),
+            stop=stop,
+            frame_count=VIEW_FRAME_COUNT,
+            on_waves=lambda run, waves: _keep_run_waves(made, description, frame, run, waves),
+        )
+        records = [one.record for one in line.drew.shots]
+        keep_shot_runs(
+            made,
+            {
+                records[index]: run_name(run, description)
+                for run in line.meshes
+                for index in run.shot_indices
+            },
+        )
+        write_line(line, made / RECORDS_FOLDER)
+        replaced.mkdir()
+        # The waves out first and in last: records never beside waves not theirs.
+        for name in (WAVEFIELDS_FOLDER, RECORDS_FOLDER):
+            if (folder / name).exists():
+                (folder / name).rename(replaced / name)
+        for name in (RECORDS_FOLDER, WAVEFIELDS_FOLDER):
+            (made / name).rename(folder / name)
     logger.info("Made the records of drawing %s: %d records", drawing, len(line.records))
     return []
 
 
 def run_wavefield(line: str, shot: str, stop: threading.Event | None = None) -> list[WindowError]:
-    """The waves of shot `shot` (its record's file name) of the line made in drawing `line`'s
-    folder, from the line's own files (its RECORDS_FOLDER's, sigpipe's read_line_files): the run
-    that makes the shot's record, dumping VIEW_FRAME_COUNT frames over the section (sigpipe's
-    shot_wavefield; the record it gives again not kept: the line's own is shown), viewed as the
-    page plays them in the frame it shows the line's model in (views' ground_frame and
-    wavefield_view) and kept as the shot's view (drawings.view_file), written whole or not at all
-    (sigpipe's Wavefield.save) in place of the one watched before; no window's error of its own.
-    Stopped once `stop` is set, nothing written; a ValueError for a shot the line does not hold or
-    a frame refused (ground_frame's, before the run), and shot_wavefield's errors (ValueError where
-    the physics refuses the run, ProgramsMissing where SPECFEM2D is found nowhere)."""
+    """The run that makes shot `shot` (its record's file name) of the line made in drawing `line`'s
+    folder made again alone for its waves, from the line's own files (its RECORDS_FOLDER's,
+    sigpipe's read_line_files; shot_run_waves, VIEW_FRAME_COUNT frames), kept for every shot it
+    makes (_keep_run_waves, keep_shot_runs) in place of its waves kept before: for a line made
+    before PAC kept them; no window's error of its own. Stopped once `stop` is set, nothing
+    written; a ValueError for a shot the line does not hold or a frame refused (ground_frame's,
+    before the run), and shot_run_waves' errors (ValueError where the physics refuses the run,
+    ProgramsMissing where SPECFEM2D is found nowhere)."""
     folder = MODELING_DIR / line
     description, drawn = read_line_files(folder / RECORDS_FOLDER)
     index = shot_index(drawn, shot)
-    positions_m = receiver_positions_m(description.receivers)
-    span_m, depth_m = ground_frame(
-        described_ground(description), (*positions_m, *(one.position_m for one in drawn.shots))
-    )
-    logger.info("Watching shot %s of line %s", shot, line)
-    wavefield, _ = shot_wavefield(description, index, VIEW_FRAME_COUNT, stop)
-    view = wavefield_view(wavefield, span_m, depth_m)
-    path = view_file(folder, shot)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    view.save(path)
+    frame = _frame(description)
+    logger.info("Making the run of shot %s of line %s again for its waves", shot, line)
+    run, waves = shot_run_waves(description, index, VIEW_FRAME_COUNT, stop)
+    _keep_run_waves(folder, description, frame, run, waves)
+    name = run_name(run, description)
+    records = [drawn.shots[one].record for one in run.shot_indices]
+    keep_shot_runs(folder, dict.fromkeys(records, name))
     logger.info(
-        "Watched shot %s of line %s: %d frames of %d points",
-        shot,
-        line,
-        view.times_s.size,
-        view.positions_m.size * view.elevations_m.size,
+        "Made run %s of line %s again, its waves kept for %s", name, line, ", ".join(records)
     )
     return []
+
+
+def _frame(description: LineDescription) -> Frame:
+    """The frame the line `description` describes is shown in: views' ground_frame of its ground,
+    its receivers and its shots."""
+    return ground_frame(
+        described_ground(description),
+        (*receiver_positions_m(description.receivers), *shot_positions_m(description)),
+    )
+
+
+def _keep_run_waves(
+    folder: Path, description: LineDescription, frame: Frame, run: MeshedRun, waves: Wavefield
+) -> None:
+    """`run`'s `waves` (sigpipe's, from its shot), a run of the line `description` describes, kept
+    in drawing folder `folder` as its view (run_waves_file, by sigpipe's run_name), the page
+    playing its shots' in the line's `frame` (views' run_waves_view), written whole or not at
+    all."""
+    path = run_waves_file(folder, run_name(run, description))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    positions_m = shot_positions_m(description)
+    shots_m = [positions_m[index] for index in run.shot_indices]
+    run_waves_view(waves, shots_m, *frame).save(path)
 
 
 def machine() -> Machine:

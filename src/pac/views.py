@@ -2,8 +2,8 @@
 computes, sigpipe computing the rest. The Modeling app's:
 
 - A source's wavelet as a display plots it (wavelet_plot): in time and its amplitude spectrum.
-- A shot's waves as a display plays them (wavefield_view): over the frame they are shown in,
-  thinned, scaled to a percentile.
+- A run's waves as a display plays its shots' (run_waves_view): over what its shots show of the
+  frame they are shown in, thinned, scaled to a percentile.
 - A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a
   ground's grid as a picture of each of its properties (ground_pictures): a drawn ground's own, or
   one not drawn sampled over the frame it is shown in.
@@ -84,7 +84,7 @@ FADED_LEVEL = 0.01
 # apart (finer where its samples last longer).
 SPECTRUM_PAST_TOP_RATIO = 1.25
 FREQUENCY_RESOLUTION_HZ = 0.1
-# A wavefield's view holds at most this many grid points and frames.
+# A shot's waves are shown with at most this many grid points over the frame, and frames.
 VIEW_POINT_COUNT = 20_000
 VIEW_FRAME_COUNT = 60
 # ...scaled to this percentile of its motion's size, its louder points beyond 1 (a point source's
@@ -135,49 +135,60 @@ def wavelet_plot(wavelet: Wavelet) -> WaveletPlot:
     )
 
 
-def wavefield_view(
-    wavefield: Wavefield,
+def run_waves_view(
+    run_waves: Wavefield,
+    shot_positions_m: Sequence[float],
     span_m: tuple[float, float],
     depth_m: float,
     max_point_count: int = VIEW_POINT_COUNT,
     max_frame_count: int = VIEW_FRAME_COUNT,
 ) -> Wavefield:
-    """`wavefield` as a display plays it in the frame it is shown in (`span_m` along the line,
-    `depth_m` down from elevation 0: ground_frame's): its grid points over the frame, each edge's
-    nearest one past it kept (its cell straddles the edge: _covering), thinned to at most
-    `max_point_count` (every k-th row and column, the same k along and down: its spacing kept
-    equal), and `max_frame_count` frames (every j-th, from the first), its amplitudes divided by
-    the VIEW_CLIP_PERCENTILE-th percentile of either motion's size over what it shows (1 then, its
-    louder points beyond it; none where it is still), NaN above the surface kept. ValueError for a
-    count under 1."""
+    """A run's waves (`run_waves`: along the line from its shot, at their times from its start:
+    sigpipe's run_wavefield) as a display plays those of its shots (at `shot_positions_m`, m along
+    the line; sigpipe's shot_waves places each) in the frame they are shown in (`span_m` along the
+    line, `depth_m` down from elevation 0: ground_frame's): its grid points over what any of its
+    shots shows of the frame (from the frame's start less the farthest shot's position to its end
+    less the nearest's), each edge's nearest one past it kept (its cell straddles the edge:
+    _covering), thinned as one shot's over the frame would be to at most `max_point_count` (every
+    k-th row and column, the same k along and down: its spacing kept equal), and `max_frame_count`
+    frames (every j-th, from the first), its amplitudes divided by the VIEW_CLIP_PERCENTILE-th
+    percentile of either motion's size over what it shows (1 then, its louder points beyond it;
+    none where it is still), NaN above the surface kept. ValueError for a count under 1, or no
+    shot."""
     if max_point_count < 1 or max_frame_count < 1:
         raise ValueError(
             "max_point_count and max_frame_count must be 1 at least, got "
             f"{max_point_count} and {max_frame_count}"
         )
-    rows = _covering(0.0 - wavefield.elevations_m, 0.0, depth_m)
-    columns = _covering(wavefield.positions_m, *span_m)
-    positions_m, elevations_m = wavefield.positions_m[columns], wavefield.elevations_m[rows]
+    if not shot_positions_m:
+        raise ValueError("shot_positions_m must hold one shot at least: a run makes one")
+    rows = _covering(0.0 - run_waves.elevations_m, 0.0, depth_m)
+    columns = _covering(
+        run_waves.positions_m,
+        span_m[0] - max(shot_positions_m),
+        span_m[1] - min(shot_positions_m),
+    )
+    one_shot = _covering(
+        run_waves.positions_m, span_m[0] - shot_positions_m[0], span_m[1] - shot_positions_m[0]
+    )
+    row_count, column_count = rows.stop - rows.start, one_shot.stop - one_shot.start
     stride = 1
-    while (
-        math.ceil(elevations_m.size / stride) * math.ceil(positions_m.size / stride)
-        > max_point_count
-    ):
+    while math.ceil(row_count / stride) * math.ceil(column_count / stride) > max_point_count:
         stride += 1
-    frame_stride = math.ceil(wavefield.times_s.size / max_frame_count)
+    frame_stride = math.ceil(run_waves.times_s.size / max_frame_count)
     vertical, horizontal = (
         amplitudes[::frame_stride, rows, columns][:, ::stride, ::stride]
-        for amplitudes in (wavefield.vertical_amplitudes, wavefield.horizontal_amplitudes)
+        for amplitudes in (run_waves.vertical_amplitudes, run_waves.horizontal_amplitudes)
     )
     level = float(np.nanpercentile(np.abs((vertical, horizontal)), VIEW_CLIP_PERCENTILE))
     scale = 1 / level if level > 0 else 1.0
     return Wavefield(
-        positions_m=positions_m[::stride],
-        elevations_m=elevations_m[::stride],
-        times_s=wavefield.times_s[::frame_stride],
+        positions_m=run_waves.positions_m[columns][::stride],
+        elevations_m=run_waves.elevations_m[rows][::stride],
+        times_s=run_waves.times_s[::frame_stride],
         vertical_amplitudes=vertical * scale,
         horizontal_amplitudes=horizontal * scale,
-        quantity=wavefield.quantity,
+        quantity=run_waves.quantity,
     )
 
 

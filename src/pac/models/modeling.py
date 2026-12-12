@@ -1,8 +1,8 @@
 """The Modeling app's bodies (PAC's Request: a field they do not know refused) and answers. The
 Computing page's: a drawing, as the page holds it and as it is made into its line; the drawings
 listed; a drawing as the page draws it, and its chosen shot's mesh; and what the machine offers
-the making. The Visualization page's: a made line's model, and a shot's waves watched, without
-their frames and a frame."""
+the making. The Visualization page's: a made line's model, a shot's waves without their frames
+and a frame, the waves a made line keeps, and a shot's run made again for its waves."""
 
 from pathlib import Path
 from typing import Annotated, Self
@@ -66,8 +66,8 @@ class ModelingRequest(DrawingAndLine):
 
 
 class WavefieldRequest(Request):
-    """The waves of a made line's shot watched: the line's drawing, and the shot by its record's
-    file name."""
+    """A made line's shot's run made again for its waves (a line made before PAC kept them): the
+    line's drawing, and the shot by its record's file name."""
 
     drawing: FolderName
     record: FolderName
@@ -261,10 +261,10 @@ class LineModel(DrawnSection):
 
 
 class WavefieldAxes(Model):
-    """A shot's waves watched, as the page plays them (views' wavefield_view), without their
-    frames: its grid's `positions_m` (its columns, m along the line, increasing) and
-    `elevations_m` (its rows, m, from the top down), and its frames' `times_s` (s in the shot's
-    record) and `frame_count`."""
+    """A shot's waves, its run's as the page plays them (views' run_waves_view) placed at the shot
+    (sigpipe's shot_waves), without their frames: its grid's `positions_m` (its columns, m along
+    the line, increasing) and `elevations_m` (its rows, m, from the top down), and its frames'
+    `times_s` (s in the shot's record) and `frame_count`."""
 
     positions_m: Float64Array
     elevations_m: Float64Array
@@ -273,7 +273,7 @@ class WavefieldAxes(Model):
 
 
 class WavefieldFrame(Model):
-    """A frame of a shot's waves watched: its `time_s` (s in the shot's record) and the ground's
+    """A frame of a shot's waves: its `time_s` (s in the shot's record) and the ground's
     motion on the view's grid, `vertical_amplitudes` (downward positive) and
     `horizontal_amplitudes` (toward the line's increasing positions), each (rows, columns), scaled
     as the view is (its clip level 1, its louder points beyond), null above the surface."""
@@ -281,6 +281,14 @@ class WavefieldFrame(Model):
     time_s: float
     vertical_amplitudes: FrameGrid
     horizontal_amplitudes: FrameGrid
+
+
+class KeptWaves(Model):
+    """The waves a made line keeps (its drawing's WAVEFIELDS_FOLDER): by each shot's record (its
+    file's name), the run whose waves are its (sigpipe's run_name: the name of its view's file, as
+    of its mesh's). A shot it does not name has none kept."""
+
+    runs: dict[str, str]
 
 
 class Machine(Model):

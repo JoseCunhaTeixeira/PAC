@@ -3,8 +3,8 @@ in frequency (wavelet_plot), a drawn section's grid as a picture of its shear ve
 (drawn_grid_picture) and a ground's as a picture of each of its properties (ground_pictures), a
 drawing's curves as drawn and what one sees of them (section_curves), a ground not drawn's frame
 (ground_frame, a drawing framed by itself), its grid there (shown_grid) and its boundaries as
-curves (ground_curves), a shot's waves as a display plays them in that frame (wavefield_view),
-where each of a line's shots' runs meshes
+curves (ground_curves), a run's waves as a display plays its shots' in that frame
+(run_waves_view), where each of a line's shots' runs meshes
 the ground (shot_domains), from its run's layout, without Gmsh: the outline and the absorbing
 layers' inner edges of the mesh the run makes (under Stacey's condition the outline), an
 axisymmetric shot's and one of a ground the same all along covering both sides, and the
@@ -55,11 +55,11 @@ from pac.views import (
     ground_pictures,
     half_space_top,
     mesh_lines,
+    run_waves_view,
     section_curves,
     shot_domains,
     shown_grid,
     thinned_profile,
-    wavefield_view,
     wavelet_plot,
 )
 
@@ -287,11 +287,12 @@ def test_a_drawings_curves_are_drawn_whole_and_as_one_sees_them() -> None:
     assert surface_m is not None and surface_m[0].tolist() == [0.0, 1.0]
 
 
-def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() -> None:
-    # 7 frames of 30 rows by 50 columns, the air above row 2 NaN, its loudest -4 in the last
-    # frame's horizontal motion (a source's near field): at most 200 points (every third row and
-    # column: 10 by 17) and 3 frames (every third), divided by VIEW_CLIP_PERCENTILE's percentile
-    # of their motion's size, the loudest then beyond 1.
+def test_a_runs_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() -> None:
+    # A run's 7 frames of 30 rows by 50 columns, its one shot at 0 m (its waves along the line
+    # from it as along the line), the air above row 2 NaN, its loudest -4 in the last frame's
+    # horizontal motion (a source's near field): at most 200 points (every third row and column:
+    # 10 by 17) and 3 frames (every third), divided by VIEW_CLIP_PERCENTILE's percentile of their
+    # motion's size, the loudest then beyond 1.
     generator = np.random.default_rng(5)
     vertical, horizontal = generator.uniform(-1.0, 1.0, (2, 7, 30, 50)).astype(np.float32)
     vertical[:, :2] = np.nan
@@ -308,7 +309,7 @@ def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_sh
 
     # Its frame past its every point: all of it shown.
     frame_m = ((-10.0, 60.0), 20.0)
-    view = wavefield_view(wavefield, *frame_m, max_point_count=200, max_frame_count=3)
+    view = run_waves_view(wavefield, (0.0,), *frame_m, max_point_count=200, max_frame_count=3)
 
     np.testing.assert_array_equal(view.positions_m, np.arange(0.0, 50.0, 3.0))
     np.testing.assert_array_equal(view.elevations_m, -np.arange(0.0, 30.0, 3.0) / 2)
@@ -321,21 +322,25 @@ def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_sh
     np.testing.assert_allclose(view.horizontal_amplitudes, shown[1] / level, rtol=1e-6)
     assert np.nanmin(view.horizontal_amplitudes) == pytest.approx(-4.0 / level)
     assert np.isnan(view.vertical_amplitudes[:, 0]).all()  # the air kept
-    whole = wavefield_view(wavefield, *frame_m)  # within the counts: scaled alone
+    whole = run_waves_view(wavefield, (0.0,), *frame_m)  # within the counts: scaled alone
     level = float(np.nanpercentile(np.abs((vertical, horizontal)), VIEW_CLIP_PERCENTILE))
     assert whole.times_s.size == 7 and whole.positions_m.size == 50
     np.testing.assert_allclose(whole.vertical_amplitudes, vertical / level, rtol=1e-6)
     with pytest.raises(ValueError, match="1 at least"):
-        wavefield_view(wavefield, *frame_m, max_frame_count=0)
+        run_waves_view(wavefield, (0.0,), *frame_m, max_frame_count=0)
+    with pytest.raises(ValueError, match="one shot at least"):
+        run_waves_view(wavefield, (), *frame_m)
 
 
-def test_a_wavefields_view_shows_its_frame_and_the_points_just_past_its_edges() -> None:
-    # Waves over a run's section far wider and deeper than the frame they are shown in (20.5 to
-    # 40.5 m, 10.2 m down): its columns from 20 to 41 m, its rows down to 11 m, each edge's
-    # nearest point past it kept (its cell straddles the edge), scaled to what they show.
+def test_a_runs_view_shows_what_its_shots_show_of_the_frame_and_the_points_just_past() -> None:
+    # A run's waves from its shot over its section, far wider and deeper than the frame they are
+    # shown in (20.5 to 40.5 m, 10.2 m down), its shots at 25 and 35 m: what either shows of the
+    # frame, its columns from 20.5 - 35 to 40.5 - 25 m from the shot (-15 to 16 m), its rows down
+    # to 11 m, each edge's nearest point past it kept (its cell straddles the edge), scaled to
+    # what they show.
     amplitudes = np.arange(5 * 51 * 101, dtype=np.float32).reshape(5, 51, 101)
     wavefield = Wavefield(
-        positions_m=np.arange(101.0),
+        positions_m=np.arange(-50.0, 51.0),
         elevations_m=-np.arange(51.0),
         times_s=np.arange(5) / 10,
         vertical_amplitudes=amplitudes,
@@ -343,16 +348,17 @@ def test_a_wavefields_view_shows_its_frame_and_the_points_just_past_its_edges() 
         quantity="displacement",
     )
 
-    view = wavefield_view(wavefield, (20.5, 40.5), 10.2)
+    view = run_waves_view(wavefield, (25.0, 35.0), (20.5, 40.5), 10.2)
 
-    np.testing.assert_array_equal(view.positions_m, np.arange(20.0, 42.0))
+    np.testing.assert_array_equal(view.positions_m, np.arange(-15.0, 17.0))
     np.testing.assert_array_equal(view.elevations_m, -np.arange(12.0))
-    shown = amplitudes[:, :12, 20:42]
+    shown = amplitudes[:, :12, 35:67]
     level = float(np.nanpercentile(np.abs((shown, -shown)), VIEW_CLIP_PERCENTILE))
     np.testing.assert_allclose(view.vertical_amplitudes, shown / level, rtol=1e-6)
-    # Thinned within the frame alone: 22 by 12 points to at most 60, every third (8 by 4).
-    thinned = wavefield_view(wavefield, (20.5, 40.5), 10.2, max_point_count=60)
-    np.testing.assert_array_equal(thinned.positions_m, np.arange(20.0, 42.0, 3.0))
+    # Thinned as one shot's waves over the frame would be (22 by 12 points to at most 60: every
+    # third), what both show with them: 11 by 4.
+    thinned = run_waves_view(wavefield, (25.0, 35.0), (20.5, 40.5), 10.2, max_point_count=60)
+    np.testing.assert_array_equal(thinned.positions_m, np.arange(-15.0, 17.0, 3.0))
     np.testing.assert_array_equal(thinned.elevations_m, -np.arange(0.0, 12.0, 3.0))
 
 

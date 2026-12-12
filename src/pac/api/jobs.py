@@ -91,9 +91,10 @@ class JobManager:
         )
 
     def submit_wavefield(self, line: str, shot: str) -> Job:
-        """Watch shot `shot` (its record's file name) of the line made in drawing `line`: one
-        SPECFEM2D run, its waves kept with the line; no progress told (sigpipe tells none);
-        stopped, nothing kept."""
+        """Make the run of shot `shot` (its record's file name) of the line made in drawing `line`
+        again for its waves (a line made before PAC kept them): one SPECFEM2D run, its waves kept
+        with the line for every shot it makes; no progress told (sigpipe tells none); stopped,
+        nothing kept."""
         job = self._new_job("wavefield", f"{line}/{shot}")
         stop = self._stops[job.id]
         return self._launch(job, lambda: run_wavefield(line, shot, stop))

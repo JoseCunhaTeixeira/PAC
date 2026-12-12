@@ -1,38 +1,24 @@
 """PAC's backend as the end-to-end tests serve it (playwright.config.ts): pac.api.main's app on
 the port given, SPECFEM2D's runs stood in for as PAC's own tests stand in for them
-(tests/modeling.py: the stub's seismograms for a line's making, its dumps for a shot's waves), all
-else PAC's own: a line made and a shot's waves watched by PAC's jobs, into PAC's files, read by
-PAC's routes. Its records folder holds PAC's tests' two small profiles (tests/synthetic.py: shots
-and noise), which Processing's pages compute, pick and invert."""
+(tests/modeling.py's stub_simulate: the stub's seismograms, and its dumps for the runs' waves),
+all else PAC's own: a line made with its waves, and a shot's run made again for its waves, by
+PAC's jobs, into PAC's files, read by PAC's routes. Its records folder holds PAC's tests' two
+small profiles (tests/synthetic.py: shots and noise), which Processing's pages compute, pick and
+invert."""
 
 import os
 import sys
-import threading
 from pathlib import Path
 
-import numpy as np
 import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' stand-ins
 
-from sigpipe.algorithms.forward.waveform.fullwave import runs, shots, wavefields
-from sigpipe.running.tasks import ProgressCallback, threaded
-from tests.modeling import stub_frames, stub_seismograms
+from sigpipe.algorithms.forward.waveform.fullwave import shots
+from tests.modeling import stub_simulate
 from tests.synthetic import write_profiles
 
-
-def simulate(
-    given: list[runs.Run],
-    workers: int = 1,
-    on_progress: ProgressCallback | None = None,
-    stop: threading.Event | None = None,
-) -> list[np.ndarray]:
-    """The stub's seismograms of the runs `given`, as runs.simulate gives SPECFEM2D's."""
-    return threaded(stub_seismograms, given, workers, on_progress, stop)
-
-
-shots.simulate = simulate
-wavefields.simulate_frames = stub_frames
+shots.simulate = stub_simulate
 
 # Not in the processes a processing job starts, which import this module again.
 if __name__ == "__main__":

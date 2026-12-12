@@ -1,22 +1,21 @@
 """PAC's tests read and write their own folders: two field profiles (tests/synthetic.py's) in a
 temporary records folder, runs in a temporary processing folder, the Modeling app's drawings in
 a temporary modeling folder. Set before any pac module reads them. SPECFEM2D is stood in for
-where a test asks (specfem_runs: the stub's seismograms; specfem_frames: the stub's dumps of a
-shot's waves), and found nowhere where a test asks (nowhere)."""
+where a test asks (specfem_runs: the stub's runs, tests/modeling.py's stub_simulate), and found
+nowhere where a test asks (nowhere)."""
 
 import atexit
 import os
 import shutil
 import tempfile
-import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import matplotlib
 import numpy as np
 import pytest
-from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots, wavefields
-from sigpipe.running.tasks import ProgressCallback, threaded
+from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
 
 _ROOT = Path(tempfile.mkdtemp(prefix="pac-tests-"))
 # Removed when the session ends: every session writes about 120 MB there.
@@ -32,7 +31,7 @@ os.environ["PAC_MODELING_DIR"] = str(_ROOT / "modeling")
 (_ROOT / "records").mkdir()
 (_ROOT / "processing").mkdir()
 
-from .modeling import stub_frames, stub_seismograms  # noqa: E402
+from .modeling import stub_simulate  # noqa: E402
 from .synthetic import write_profiles  # noqa: E402
 
 write_profiles(_ROOT / "records")
@@ -89,32 +88,12 @@ def nowhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def specfem_runs(monkeypatch: pytest.MonkeyPatch) -> list[runs.Run]:
-    """The runs asked of SPECFEM2D, the stub's seismograms standing for its."""
+    """The runs asked of SPECFEM2D, the stub making them in its place (stub_simulate)."""
     asked: list[runs.Run] = []
 
-    def simulate(
-        given: list[runs.Run],
-        workers: int = 1,
-        on_progress: ProgressCallback | None = None,
-        stop: threading.Event | None = None,
-    ) -> list[np.ndarray]:
+    def simulate(given: list[runs.Run], *args: Any, **kwargs: Any) -> list[np.ndarray]:  # noqa: ANN401
         asked.extend(given)
-        return threaded(stub_seismograms, given, workers, on_progress, stop)
+        return stub_simulate(given, *args, **kwargs)
 
     monkeypatch.setattr(shots, "simulate", simulate)
-    return asked
-
-
-@pytest.fixture
-def specfem_frames(monkeypatch: pytest.MonkeyPatch) -> list[runs.Run]:
-    """The runs dumping a shot's waves asked of SPECFEM2D, the stub's dumps standing for its."""
-    asked: list[runs.Run] = []
-
-    def simulate_frames(
-        run: runs.Run, stop: threading.Event | None = None
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        asked.append(run)
-        return stub_frames(run, stop)
-
-    monkeypatch.setattr(wavefields, "simulate_frames", simulate_frames)
     return asked

@@ -3,14 +3,16 @@ JSON), its line's description (sigpipe's DESCRIPTION_FILE: the line on that draw
 source's wavelet file where one is given (sigpipe's WAVELET_FILE and its file's suffix:
 keep_wavelet), the chosen shot's mesh (SHOT_MESH_FOLDER: a folder for the shot holding its SPECFEM2D
 mesh and model files), the records the Modeling app's job makes of its line (RECORDS_FOLDER:
-sigpipe's write_line's folder, a synthetic profile, pac.runners.modeling) and the shots' waves
-watched from them (WAVEFIELDS_FOLDER: a folder a shot, named by its record's stem, holding its
-view as VIEW_FILE: view_file). A drawing begins blank (one half-space, its line placing
-nothing yet), or from a line's, a grid's or a section's file (STARTS), named relative to its
-folder (the drawings a line begins from: blank, framed, from_layers, over_ground, from_drawing);
-it is opened and saved, the files its line names named relative to the folder."""
+sigpipe's write_line's folder, a synthetic profile, pac.runners.modeling) and the waves of its
+runs kept with them (WAVEFIELDS_FOLDER: each run's view, run_waves_file; which run's each shot's
+are, SHOT_RUNS_FILE: kept_waves, keep_shot_runs). A drawing begins blank (one half-space, its
+line placing nothing yet), or from a line's, a grid's or a section's file (STARTS), named
+relative to its folder (the drawings a line begins from: blank, framed, from_layers,
+over_ground, from_drawing); it is opened and saved, the files its line names named relative to
+the folder."""
 
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 from sigpipe.algorithms.forward.waveform.fullwave.checks import shot_mesh
@@ -47,17 +49,19 @@ from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocityModel
 from sigpipe.objects.model import replacing, save_yaml
 
+from pac.models.modeling import KeptWaves
 from pac.presets import new_line
 
 DRAWING_FILE = GROUND_FILES["drawing"]
 # The chosen shot's mesh, checked before the line is made (the line's records keep each run's own
 # mesh in sigpipe's MESH_FOLDER).
 SHOT_MESH_FOLDER = "shot_mesh"
-# The records made of the drawing's line, a synthetic profile; the shots' waves watched from them,
-# a folder a shot holding their view (views' wavefield_view).
+# The records made of the drawing's line, a synthetic profile; the waves of its runs kept with
+# them: each run's view (views' run_waves_view), named as its mesh (sigpipe's run_name), and
+# which run's each shot's waves are (KeptWaves).
 RECORDS_FOLDER = "records"
 WAVEFIELDS_FOLDER = "wavefields"
-VIEW_FILE = "view.hdf5"
+SHOT_RUNS_FILE = "shots.json"
 # A blank drawing: its span (m along the line), depth (m) and cells (m across and down), and its
 # one layer, the half-space, its name and its ground.
 BLANK_SPAN_M = (0.0, 100.0)
@@ -214,11 +218,26 @@ def shot_index(drawn: DrawnLine, shot: str) -> int:
     return records.index(shot)
 
 
-def view_file(folder: Path, shot: str) -> Path:
-    """Where the view of the waves of shot `shot` (its record's file name) of the line made in
-    drawing folder `folder` is kept: in WAVEFIELDS_FOLDER, a folder named by the record's stem, as
-    VIEW_FILE."""
-    return folder / WAVEFIELDS_FOLDER / Path(shot).stem / VIEW_FILE
+def run_waves_file(folder: Path, run: str) -> Path:
+    """Where the view of the waves of run `run` (its name: sigpipe's run_name) of the line made in
+    drawing folder `folder` is kept: in WAVEFIELDS_FOLDER, named as the run's mesh."""
+    return folder / WAVEFIELDS_FOLDER / f"{run}.hdf5"
+
+
+def kept_waves(folder: Path) -> dict[str, str]:
+    """The waves the line made in drawing folder `folder` keeps, by each shot's record its run's
+    (SHOT_RUNS_FILE's KeptWaves): none where it keeps none (a line made before PAC kept them)."""
+    path = folder / WAVEFIELDS_FOLDER / SHOT_RUNS_FILE
+    return KeptWaves.load(path).runs if path.is_file() else {}
+
+
+def keep_shot_runs(folder: Path, runs: Mapping[str, str]) -> None:
+    """The waves the line made in drawing folder `folder` keeps, `runs` (by each shot's record, its
+    run's) added to those kept (kept_waves), written whole or not at all (SHOT_RUNS_FILE): once
+    the runs' views are (run_waves_file)."""
+    path = folder / WAVEFIELDS_FOLDER / SHOT_RUNS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    KeptWaves(runs=kept_waves(folder) | dict(runs)).save(path)
 
 
 def _on_drawing(line: LineDescription) -> LineDescription:

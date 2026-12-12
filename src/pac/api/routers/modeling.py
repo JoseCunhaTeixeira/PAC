@@ -15,9 +15,9 @@ Its routes:
   field profile of its name (its records would be a profile of that name too);
 - GET /modeling/drawings/{drawing}: the DrawingAndLine;
 - DELETE /modeling/drawings/{drawing}: the drawing erased (pac.io.erasing) with what it made (its
-  line's records, its shots' waves) and the files it keeps, its runs kept in the processing folder:
-  204; 409 while a job queued or running makes its line, computes its records or watches a shot's
-  waves (works_on);
+  line's records and their waves) and the files it keeps, its runs kept in the processing folder:
+  204; 409 while a job queued or running makes its line, computes its records or makes a shot's
+  run again for its waves (works_on);
 - POST /modeling/drawings/{drawing}/preview, /checks, /domain, /mesh and /save, the page's
   DrawingAndLine: its Preview; its checks (the grid's, and the shot's mesh's); its shot's domain
   (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); its
@@ -179,7 +179,7 @@ def delete_drawing(drawing: PathName) -> None:
 
 def works_on(job: Job, drawing: str) -> bool:
     """Whether `job` makes drawing `drawing`'s line, computes its records (the profile named as
-    the drawing) or watches one of its shots' waves (<drawing>/<shot>)."""
+    the drawing) or makes one of its shots' runs again for its waves (<drawing>/<shot>)."""
     if job.kind == "wavefield":
         return job.target.partition("/")[0] == drawing
     return job.kind in ("modeling", "processing") and job.target == drawing

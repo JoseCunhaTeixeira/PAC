@@ -5,7 +5,7 @@ import type { SchemaJob as Job } from "../schema";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
 // mode, a run measured on Processing's Visualization, a line's making on the Computing page, a
-// shot's waves watched on Modeling's Visualization)
+// shot's run made again for its waves on Modeling's Visualization)
 // and the agent's conversations still answering, with the answers each has given.
 // Asked every few seconds.
 

@@ -1,22 +1,22 @@
 """The Modeling app's tests' helpers: a column of elastic layers written as tuples at a position
 along a line (layered), and a column's layers back as tuples (layers_of); a stand-in for
-SPECFEM2D's seismograms (stub_seismograms, which conftest's specfem_runs puts in its place) and
-for a shot's run dumping its waves (stub_frames, conftest's specfem_frames'); stand-ins for
-SPECFEM2D's programs, and for a Docker that does not answer (as sigpipe's own tests'
-specfem2d_fakes writes them: sh scripts, so that they run on a PATH holding nothing else); and a
-wavelet's file as a person gives one (WAVELET_TEXT)."""
+SPECFEM2D's runs (stub_simulate: their seismograms, stub_seismograms, and their dumps,
+stub_dumps), which conftest's specfem_runs and the end-to-end tests' backend put in sigpipe's
+place; stand-ins for SPECFEM2D's programs, and for a Docker that does not answer (as sigpipe's
+own tests' specfem2d_fakes writes them: sh scripts, so that they run on a PATH holding nothing
+else); and a wavelet's file as a person gives one (WAVELET_TEXT)."""
 
 import io
 import json
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import numpy as np
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.grounds.velocity_model import VelocityModel
-from sigpipe.running.tasks import check
+from sigpipe.running.tasks import ProgressCallback, check, threaded
 
 # A column's thicknesses, shear and compressional velocities and densities.
 type Layers = tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...], tuple[float, ...]]
@@ -74,15 +74,11 @@ STUB_WAVE_VELOCITY_M_PER_S = 50.0
 STUB_RING_WIDTH_M = 2.0
 
 
-def stub_frames(
-    run: runs.Run, stop: threading.Event | None = None
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """A stand-in for the dumps of `run`, a shot's run dumping its waves (sigpipe's
-    runs.simulate_frames): its mesh's nodes, and at each of its frames a ring of upward motion
+def stub_dumps(run: runs.Run) -> tuple[np.ndarray, np.ndarray]:
+    """A stand-in for the dumps of `run`, a run dumping its waves (sigpipe's runs.simulate hands
+    them to its on_frames): its mesh's nodes, and at each of its frames a ring of upward motion
     STUB_RING_WIDTH_M wide leaving the source at STUB_WAVE_VELOCITY_M_PER_S, at the frame's time
-    from the run's start; and its seismograms, the stub's (stub_seismograms). Stopped where `stop`
-    is set (sigpipe's Stopped)."""
-    check(stop)
+    from the run's start."""
     points_m = np.loadtxt(io.StringIO(run.files["DATA/nodes_coords_file"].decode()), skiprows=1)
     rows = run.files["DATA/SOURCE"].decode().splitlines()
     source = dict(row.split(" = ") for row in rows)
@@ -90,8 +86,26 @@ def stub_frames(
     times_s = (np.array(run.frame_steps) - 1) * run.time_step_s
     off_ring_m = distances_m[None, :] - STUB_WAVE_VELOCITY_M_PER_S * times_s[:, None]
     rings = np.exp(-((off_ring_m / STUB_RING_WIDTH_M) ** 2))
-    frames = np.stack((np.zeros_like(rings), rings), axis=-1).astype(np.float32)
-    return points_m, frames, stub_seismograms(run)
+    return points_m, np.stack((np.zeros_like(rings), rings), axis=-1).astype(np.float32)
+
+
+def stub_simulate(
+    given: list[runs.Run],
+    workers: int = 1,
+    on_progress: ProgressCallback | None = None,
+    stop: threading.Event | None = None,
+    on_frames: Callable[[int, np.ndarray, np.ndarray], None] | None = None,
+) -> list[np.ndarray]:
+    """A stand-in for sigpipe's runs.simulate: the stub's seismograms of the runs `given`
+    (stub_seismograms, `workers` at once, their progress told, stopped at will), and the dumps of
+    those dumping their waves handed to `on_frames` once they are made, in their order, the stop
+    heard between them (stub_dumps), as SPECFEM2D's."""
+    seismograms = threaded(stub_seismograms, given, workers, on_progress, stop)
+    for index, run in enumerate(given):
+        if on_frames is not None and run.frame_steps:
+            check(stop)
+            on_frames(index, *stub_dumps(run))
+    return seismograms
 
 
 # The install command's record of a build of the tested release, for the CPU.

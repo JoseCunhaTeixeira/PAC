@@ -1,7 +1,8 @@
 // The Modeling app's routes (pac.api.routers.modeling): the Computing page's, each a promise of
 // its answer, a refusal PAC's Refused, and what a refusal says, where in the drawing; a drawing's
 // line made by a PAC job (RunPanel starts it, a modeling job). Visualization's, where a made
-// line's files are read (lineUrls); a shot's waves watched by a PAC job (a wavefield job).
+// line's files are read (lineUrls); a shot's run made again for its waves by a PAC job (a wavefield
+// job), for a line made before PAC kept them.
 
 import { API, fetchJson, Refused, sent } from "../api";
 import type {
@@ -22,14 +23,14 @@ const at = (drawing: string) => `${DRAWINGS}/${encodeURIComponent(drawing)}`;
 
 const lineAt = (line: string) => `${API}/modeling/lines/${encodeURIComponent(line)}`;
 
-/** A made line's routes: its model, its runs' meshes (a mesh's files by name: `<name>.png`, its
- * picture, and `<name>.msh`, Gmsh's), its shots watched, a shot's waves and each of their frames
- * (`shot` a record's file name, as the gather route takes it). */
+/** A made line's routes: its model, its runs' meshes (each drawn from its run's mesh), the shots
+ * whose waves it keeps, a shot's waves and each of their frames (`shot` a record's file name, as
+ * the gather route takes it). */
 export const lineUrls = {
   model: (line: string) => `${lineAt(line)}/model`,
   meshes: (line: string) => `${lineAt(line)}/meshes`,
   meshDrawn: (line: string, run: string) => `${lineAt(line)}/meshes/${encodeURIComponent(run)}/drawn`,
-  watched: (line: string) => `${lineAt(line)}/wavefields`,
+  withWaves: (line: string) => `${lineAt(line)}/wavefields`,
   waves: (line: string, shot: string) => `${lineAt(line)}/wavefields/${encodeURIComponent(shot)}`,
   frame: (line: string, shot: string, frame: number) =>
     `${lineAt(line)}/wavefields/${encodeURIComponent(shot)}/frames/${frame}`,

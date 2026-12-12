@@ -1,8 +1,8 @@
 """The Modeling app's Visualization page: the lines made of the drawings (a drawing's records,
 made by its job into its RECORDS_FOLDER, sigpipe's write_line's folder: the synthetic profiles of
 GET /profiles), each shown from its own files alone (sigpipe's read_line_files and
-described_ground), never from its drawing as it is edited since; and a shot's waves, watched on
-demand.
+described_ground), never from its drawing as it is edited since; and a shot's waves, its run's
+kept at the line's making.
 
 Its routes, `{drawing}` the drawing whose line was made and `{record}` a shot's record's file
 name (as GET /profiles/{profile}/records/{record}/gather takes it):
@@ -17,26 +17,28 @@ name (as GET /profiles/{profile}/records/{record}/gather takes it):
 - GET /modeling/lines/{drawing}/meshes/{run}/drawn: a run's mesh as Visualization draws it
   (views' RunMesh, read from the run's own mesh: sigpipe's MeshedRun, <run>.hdf5); its files
   served none, the line's folder holding them (Gmsh's, <run>.msh, beside it);
-- GET /modeling/lines/{drawing}/wavefields: the shots watched, by their records' names, in the
-  shots' order;
+- GET /modeling/lines/{drawing}/wavefields: the shots whose waves are kept, by their records'
+  names, in the shots' order;
 - GET /modeling/lines/{drawing}/wavefields/{record}: the shot's waves without their frames
-  (WavefieldAxes);
+  (WavefieldAxes): its run's view (views' run_waves_view, kept at the making) placed at the shot
+  (sigpipe's shot_waves: its position along the line, its time in its record);
 - GET /modeling/lines/{drawing}/wavefields/{record}/frames/{frame}: one of their frames, from 0
   (WavefieldFrame): the whole view is too much for one answer.
 
-A shot is watched by a job, POST /jobs/wavefield (pac.api.routers.jobs): the shot's waves made by
-a SPECFEM2D run of their own (pac.runners.modeling.run_wavefield), queued behind PAC's other
-jobs, a shot watched before watched again.
+A line made before PAC kept its runs' waves gets a shot's by a job, POST /jobs/wavefield
+(pac.api.routers.jobs): the shot's run made again alone (pac.runners.modeling.run_wavefield),
+queued behind PAC's other jobs, its waves those of every shot it makes.
 
-A line, a shot, a run, a run's mesh (a line made before PAC kept them: made again, it holds
-them), a shot's waves or a frame that is not there: 404; a name that is not one
-of its folder's own: 422. Every file a request names is read inside its line's drawing's folder;
-a line's files that do not read: 422, the reason its detail."""
+A line, a shot, a run, a run's mesh or a shot's waves (a line made before PAC kept them: made
+again, it holds them), or a frame that is not there: 404; a name that is not one of its folder's
+own: 422. Every file a request names is read inside its line's drawing's folder; a line's files
+that do not read: 422, the reason its detail."""
 
 import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from sigpipe.algorithms.forward.waveform.fullwave.wavefields import shot_waves
 from sigpipe.applications.line.modeling import (
     MESH_FOLDER,
     DrawnLine,
@@ -54,7 +56,7 @@ from sigpipe.objects.grounds.petro_model import Soil, soil_name
 
 from pac.api.answers import PathName, answered
 from pac.api.checks import made_line, made_line_folder, shot_of
-from pac.io.drawings import view_file
+from pac.io.drawings import kept_waves, run_waves_file
 from pac.io.paths import MODELING_DIR
 from pac.models.modeling import LineModel, RunMesh, WavefieldAxes, WavefieldFrame
 from pac.views import (
@@ -104,17 +106,19 @@ def line_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
 
 
 @router.get("/modeling/lines/{drawing}/wavefields")
-def watched_shots(drawing: PathName) -> list[str]:
+def shots_with_waves(drawing: PathName) -> list[str]:
     _, drawn = made_line(drawing)
+    folder = MODELING_DIR / drawing
+    runs = _kept_waves(drawing)
     return [
         one.record
         for one in drawn.shots
-        if _held(view_file(MODELING_DIR / drawing, one.record), drawing)
+        if one.record in runs and _held(run_waves_file(folder, runs[one.record]), drawing)
     ]
 
 
 @router.get("/modeling/lines/{drawing}/wavefields/{record}")
-def shot_waves(drawing: PathName, record: PathName) -> WavefieldAxes:
+def shot_waves_axes(drawing: PathName, record: PathName) -> WavefieldAxes:
     view = _view(drawing, record)
     return WavefieldAxes(
         positions_m=view.positions_m,
@@ -153,19 +157,33 @@ def _held(path: Path, drawing: str) -> bool:
     return path.is_file() and path.resolve().is_relative_to((MODELING_DIR / drawing).resolve())
 
 
+def _kept_waves(drawing: str) -> dict[str, str]:
+    """The waves the line made in drawing `drawing`'s folder keeps (drawings' kept_waves); 422
+    where their list does not read, the reason its detail."""
+    return answered(lambda: kept_waves(MODELING_DIR / drawing), refused_status=422)
+
+
 def _view(drawing: str, record: str) -> Wavefield:
-    """The view of the waves of shot `record` (its record's file name) of the line made in drawing
-    `drawing`'s folder, read from its file at each request (2 ms at the view's caps); 404 where the
-    line drew no such shot, or where its waves are not watched."""
-    shot_of(made_line(drawing)[1], record)
-    path = view_file(MODELING_DIR / drawing, record)
-    if not _held(path, drawing):
+    """The waves of shot `record` (its record's file name) of the line made in drawing `drawing`'s
+    folder: its run's view, read from its file at each request (2 ms at the view's caps), placed
+    at the shot (sigpipe's shot_waves: at its position along the line, at its time in its record
+    less the wavelet's lead); 404 where the line drew no such shot, or keeps no waves of it."""
+    description, drawn = made_line(drawing)
+    shot = drawn.shots[shot_of(drawn, record)]
+    folder = MODELING_DIR / drawing
+    run = _kept_waves(drawing).get(record)
+    path = None if run is None else run_waves_file(folder, run)
+    if path is None or not _held(path, drawing):
         raise HTTPException(
             status_code=404,
-            detail=f"The waves of shot {record!r} of line {drawing!r} are not watched: Watch runs "
-            "them",
+            detail=f"No waves of shot {record!r} of line {drawing!r} are kept: the line was made "
+            "before PAC kept them, its shot's run made again gives them",
         )
-    return answered(lambda: Wavefield.load(path), refused_status=422)
+    wavelet = description.source.wavelet
+    return answered(
+        lambda: shot_waves(Wavefield.load(path), shot.position_m, shot.time_s, wavelet),
+        refused_status=422,
+    )
 
 
 def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:

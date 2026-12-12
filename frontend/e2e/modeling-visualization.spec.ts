@@ -1,11 +1,11 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA } from "../playwright.config";
 
-// Modeling's Visualization. Lines made and a shot's waves watched by PAC's own jobs, SPECFEM2D's
-// runs stood in for (e2e/backend.py): the line's model, meshes, records and waves as PAC's routes
-// give them, the waves played from their frames. Answered here: a watch to stop (the stand-in's
-// run ends too soon).
+// Modeling's Visualization. Lines made with their waves, and a shot's run made again for its
+// waves, by PAC's own jobs, SPECFEM2D's runs stood in for (e2e/backend.py): the line's model,
+// meshes, records and waves as PAC's routes give them, the waves played from their frames.
+// Answered here: a rerun to stop (the stand-in's run ends too soon).
 
 // A drawing as PAC's routes give it: its interfaces, its layers (the half-space last) and the
 // shapes over them, the top one first.
@@ -182,7 +182,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   expect(await placeAtMiddle()).toBeCloseTo(whole, 1);
 });
 
-test("a line made, its model, meshes and records; a shot's waves watched and played; a watch stopped", async ({
+test("a line made, its model, meshes, records and waves played; a line made before its waves, a shot rerun, a rerun stopped", async ({
   page,
   request,
 }) => {
@@ -300,9 +300,9 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   await page.keyboard.press("ArrowLeft");
   await expect(shotChosen).toHaveValue("1.mseed");
 
-  // A shot's waves: none watched yet; Watch runs them, then they play from their frames, the
+  // A shot's waves, kept when the line was made: played from their frames with no run, the
   // first fetched first, the others in order, each once.
-  const frames: number[] = [];
+  let frames: number[] = [];
   page.on("request", (asked) => {
     const frame = /\/modeling\/lines\/made\/wavefields\/1\.mseed\/frames\/(\d+)$/.exec(asked.url());
     if (frame) frames.push(Number(frame[1]));
@@ -310,13 +310,10 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   await view(page, "Waves").click();
   const shot = page.getByRole("combobox", { name: "Shot" });
   await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed"]);
-  await expect(page.getByText("1.mseed's waves are not watched yet")).toBeVisible();
-  await page.getByRole("button", { name: "Watch", exact: true }).click();
-  await expect(page.locator(".run-bar")).toContainText(/Done in/, { timeout: 30_000 });
-  await expect(shot.locator("option")).toHaveText(["1.mseed · watched", "2.mseed"]);
   const axes = await (await request.get(`${API_URL}/modeling/lines/made/wavefields/1.mseed`)).json();
   const canvas = page.locator("canvas.waves-frame");
   await expect(canvas).toBeVisible();
+  await expect(page.locator(".run-bar")).toHaveCount(0);
   await expect.poll(() => frames.length, { timeout: 30_000 }).toBe(axes.frame_count);
   expect(frames).toEqual(axes.times_s.map((_: number, i: number) => i));
   await expect(page.getByText(/frames fetched/)).toHaveCount(0);
@@ -362,12 +359,27 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
   await page.getByRole("group", { name: "Component" }).getByRole("button", { name: "Vertical" }).click();
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("waves-panel.png") });
 
-  // The other shot watched by a job answered here, running until stopped: its progress not
-  // measured, its stop keeping the waves watched before.
+  // A line made before PAC kept its waves: none played, each shot marked; the shot's run made
+  // again gives them (a run a shot here: its own alone), played as those kept at the making.
+  rmSync(`${DATA}/modeling/made/wavefields`, { recursive: true });
+  frames = [];
+  await page.reload();
+  await expect(shot.locator("option")).toHaveText(["1.mseed · no waves", "2.mseed · no waves"]);
+  await expect(page.locator(".made-line-card")).toContainText("This line was made before PAC kept its waves: rerun 1.mseed");
+  await expect(page.locator(".run-bar")).toContainText("1.mseed's SPECFEM2D run made again, alone, for its waves");
+  await page.screenshot({ path: test.info().outputPath("made-before-waves.png") });
+  await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
+  await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"], { timeout: 30_000 });
+  await expect(canvas).toBeVisible();
+  await expect(page.locator(".run-bar")).toHaveCount(0);
+  await expect.poll(() => frames.length, { timeout: 30_000 }).toBe(axes.frame_count);
+
+  // The other shot rerun by a job answered here, running until stopped: its progress not
+  // measured, its stop keeping nothing.
   let posted = false;
   let state: "running" | "stopping" | "stopped" = "running";
   const job = () => ({
-    id: "e2e-watch",
+    id: "e2e-rerun",
     kind: "wavefield",
     target: "made/2.mseed",
     state: state === "stopped" ? "stopped" : "running",
@@ -382,29 +394,29 @@ test("a line made, its model, meshes and records; a shot's waves watched and pla
     posted = true;
     return route.fulfill({ status: 202, json: job() });
   });
-  await page.route("**/jobs/e2e-watch", (route) => route.fulfill({ json: job() }));
+  await page.route("**/jobs/e2e-rerun", (route) => route.fulfill({ json: job() }));
   // PAC's jobs, this one among them once posted.
   await page.route("**/jobs", async (route) => {
     const response = await route.fetch();
     const jobs = await response.json();
     return route.fulfill({ response, json: posted ? [...jobs, job()] : jobs });
   });
-  await page.route("**/jobs/e2e-watch/stop", (route) => {
+  await page.route("**/jobs/e2e-rerun/stop", (route) => {
     state = "stopping";
     setTimeout(() => (state = "stopped"), 1_500);
     return route.fulfill({ json: job() });
   });
   await shot.selectOption("2.mseed");
-  await expect(page.getByText("2.mseed's waves are not watched yet")).toBeVisible();
-  await page.getByRole("button", { name: "Watch", exact: true }).click();
+  await expect(page.locator(".made-line-card")).toContainText("This line was made before PAC kept its waves: rerun 2.mseed");
+  await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
   await expect(page.getByLabel("Progress, not measured")).toBeVisible();
-  await expect(page.locator(".run-bar")).toContainText("Watching 2.mseed: SPECFEM2D's run reports no progress");
+  await expect(page.locator(".run-bar")).toContainText("Rerunning 2.mseed: SPECFEM2D's run reports no progress");
   // The shot's card says so, from the job's target.
-  await expect(page.locator(".made-line-card")).toContainText("Watching 2.mseed: its waves play here once");
-  await page.screenshot({ path: test.info().outputPath("watching.png"), animations: "disabled" });
+  await expect(page.locator(".made-line-card")).toContainText("Rerunning 2.mseed: its waves play here once");
+  await page.screenshot({ path: test.info().outputPath("rerunning.png"), animations: "disabled" });
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(page.locator(".run-bar")).toContainText("Stopped: the waves as they were before", { timeout: 10_000 });
-  await expect(page.getByText("2.mseed's waves are not watched yet")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Watch again", exact: true })).toBeEnabled();
-  await expect(shot.locator("option")).toHaveText(["1.mseed · watched", "2.mseed"]);
+  await expect(page.locator(".run-bar")).toContainText("Stopped: nothing kept", { timeout: 10_000 });
+  await expect(page.locator(".made-line-card")).toContainText("This line was made before PAC kept its waves: rerun 2.mseed");
+  await expect(page.getByRole("button", { name: "Rerun this shot again", exact: true })).toBeEnabled();
+  await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"]);
 });

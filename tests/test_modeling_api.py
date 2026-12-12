@@ -9,10 +9,11 @@ every file a request names read inside the modeling folder alone; its records ma
 synthetic profile that PAC's pages read and compute as any, nothing written into the records folder,
 no drawing begun under a field profile's name; the machine, SPECFEM2D missing too; and the soils.
 The Visualization page's (pac.api.routers.lines): a made line's model from its own files (an elastic
-and a soil drawing's), its runs' meshes listed and served (none outside its folder), a shot's waves
-watched by a PAC job, kept with the line and played frame by frame (a stopped watch leaving nothing,
-the waves gone with the records made again), and what is not there 404. SPECFEM2D's seismograms and
-dumps are the stub's (specfem_runs, specfem_frames)."""
+and a soil drawing's), its runs' meshes listed and served (none outside its folder), its runs'
+waves kept at its making and each shot's played from its run's frame by frame (replaced with the
+records made again), a line made before PAC kept them given a shot's by its run made again by a
+PAC job (stopped, leaving what was kept), and what is not there 404. SPECFEM2D's seismograms and
+dumps are the stub's (specfem_runs)."""
 
 import copy
 import os
@@ -29,7 +30,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots, wavefields
+from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
 from sigpipe.algorithms.forward.waveform.fullwave.checks import (
     line_cost_check,
     mesh_checks,
@@ -85,11 +86,12 @@ from pac.io.drawings import (
     DRAWING_FILE,
     RECORDS_FOLDER,
     SHOT_MESH_FOLDER,
-    VIEW_FILE,
+    SHOT_RUNS_FILE,
     WAVEFIELDS_FOLDER,
-    view_file,
+    run_waves_file,
 )
 from pac.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
+from pac.models.modeling import KeptWaves
 from pac.presets import new_line
 from pac.runners import modeling
 from pac.views import (
@@ -965,15 +967,20 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     card = client.get(f"/runs/{run['run']}").json()
     assert (card["profile"], card["record_kind"]) == ("a", listed["a"]) == ("a", "synthetic")
 
-    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).mkdir()  # a shot's waves saved from the records
+    assert _kept("a") == dict.fromkeys(records, "all_shots")  # one run, its waves kept
     drawing["drawing"]["shapes"].append(CAVITY)  # a ground that changes: a run a shot
     again = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
     assert again["state"] == "succeeded" and again["completed"] == again["total"] == 3, again
-    # The records made before replaced by the new ones, their waves gone, nothing else left.
+    # The records made before replaced by the new ones, their waves by theirs, nothing else left.
     made = described_ground(read_description(profile / DESCRIPTION_FILE))
     assert isinstance(made, DrawnGround) and made.drawing.shapes[0].name == "cavity"
     assert client.get(f"/profiles/a/records/{records[2]}/gather").status_code == 200
-    assert not (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).exists() and _scratch() == []
+    runs_kept = {record: f"shot{number}" for number, record in enumerate(records, 1)}
+    assert _kept("a") == runs_kept and _scratch() == []
+    assert sorted(path.name for path in (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).iterdir()) == [
+        *(f"{run}.hdf5" for run in runs_kept.values()),
+        SHOT_RUNS_FILE,
+    ]
     shutil.rmtree(profile)  # its records gone: its run's none
     assert client.get(f"/runs/{run['run']}").json()["record_kind"] is None
 
@@ -992,11 +999,13 @@ def test_a_stopped_making_leaves_the_records_made_before(monkeypatch: pytest.Mon
     began = threading.Event()
     monkeypatch.setattr(modeling, "model_line", _held(began))
     drawing = _new("a")
-    # The drawing's records made before, as write_line wrote them, and a shot's waves of them.
+    # The drawing's records made before, as write_line wrote them, and their runs' waves.
     made = MODELING_DIR / "a" / RECORDS_FOLDER
     made.mkdir()
     (made / DESCRIPTION_FILE).write_text("the line made before", encoding="utf-8")
-    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).mkdir()
+    waves = MODELING_DIR / "a" / WAVEFIELDS_FOLDER
+    waves.mkdir()
+    (waves / SHOT_RUNS_FILE).write_text("their waves", encoding="utf-8")
     job = client.post("/jobs/modeling", json={"name": "a"} | drawing).json()
     assert began.wait(10)
     assert client.get(f"/jobs/{job['id']}").json()["state"] == "running"
@@ -1008,7 +1017,9 @@ def test_a_stopped_making_leaves_the_records_made_before(monkeypatch: pytest.Mon
     assert job["state"] == "stopped" and not job["stopping"]
     assert [path.name for path in made.iterdir()] == [DESCRIPTION_FILE]
     assert (made / DESCRIPTION_FILE).read_text(encoding="utf-8") == "the line made before"
-    assert (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).is_dir() and _scratch() == []
+    assert [path.name for path in waves.iterdir()] == [SHOT_RUNS_FILE]
+    assert (waves / SHOT_RUNS_FILE).read_text(encoding="utf-8") == "their waves"
+    assert _scratch() == []
 
 
 def test_a_failed_making_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1111,7 +1122,7 @@ def test_a_drawing_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch)
     request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     running = client.post("/jobs/processing", json=request).json()
     assert began.wait(10)
-    # Behind it: its line made again, its records computed, a shot's waves watched.
+    # Behind it: its line made again, its records computed, a shot's run made again for its waves.
     queued = [
         client.post("/jobs/modeling", json={"name": "a"} | drawing).json(),
         client.post("/jobs/processing", json=request | {"profile": "a"}).json(),
@@ -1190,11 +1201,21 @@ def _made(drawing: dict[str, Any]) -> list[str]:
     return [record["name"] for record in client.get("/profiles/a").json()["records"]]
 
 
-def _watched(shot: str) -> dict[str, Any]:
-    """Shot `shot` of line a watched (its job ended)."""
+def _rerun(shot: str) -> dict[str, Any]:
+    """Shot `shot`'s run of line a made again for its waves (its job ended)."""
     reply = client.post("/jobs/wavefield", json={"drawing": "a", "record": shot})
     assert reply.status_code == 202, reply.text
     return _ended(reply.json())
+
+
+def _kept(line: str) -> dict[str, str]:
+    """The waves line `line` keeps: by each shot's record, its run's."""
+    return KeptWaves.load(MODELING_DIR / line / WAVEFIELDS_FOLDER / SHOT_RUNS_FILE).runs
+
+
+def _made_before_waves(line: str) -> None:
+    """Made line `line` as a line made before PAC kept its runs' waves: none kept."""
+    shutil.rmtree(MODELING_DIR / line / WAVEFIELDS_FOLDER)
 
 
 def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
@@ -1425,74 +1446,119 @@ def _assert_drawn(drawn: dict[str, Any], run: MeshedRun) -> None:
     assert drawn["depth_m"] == pytest.approx(nodes_m[:, 1].max(), abs=1e-3)
 
 
-def test_a_shots_waves_are_watched_by_a_job_and_played_frame_by_frame(
-    specfem_frames: list[runs.Run],
+def test_a_lines_making_keeps_its_runs_waves_each_shot_played_from_its_runs(
+    specfem_runs: list[runs.Run],
 ) -> None:
+    # A ground the same all along: one run makes the line's three shots (all_shots), dumping its
+    # waves as it makes them; its waves kept once, each shot's read from them at its place and
+    # its time in its record (sigpipe's shot_waves), frame by frame.
     drawing = _new("a")
-    drawing["drawing"]["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]]}  # air above it
-    shot = _made(drawing)[1]
-    assert client.get("/modeling/lines/a/wavefields").json() == []
+    drawing["line"]["noise"]["clean"] = False  # each shot at the time given in its record
+    drawing["line"]["shots"]["times_s"] = [0.0, 0.01, 0.025]
+    records = _made(drawing)
 
-    reply = client.post("/jobs/wavefield", json={"drawing": "a", "record": shot})
-
-    assert reply.status_code == 202, reply.text
-    assert (reply.json()["kind"], reply.json()["target"]) == ("wavefield", f"a/{shot}")
-    job = _ended(reply.json())
-    assert job["state"] == "succeeded" and len(specfem_frames) == 1, job
-    # Its view kept with the line, whole: alone in its shot's folder.
-    path = view_file(MODELING_DIR / "a", shot)
-    assert path.parent.parent == MODELING_DIR / "a" / WAVEFIELDS_FOLDER
-    assert [one.name for one in path.parent.iterdir()] == [VIEW_FILE]
-    view = Wavefield.load(path)
-    assert client.get("/modeling/lines/a/wavefields").json() == [shot]
-    # Its grid and times, then one frame at a time, null above the surface.
-    assert client.get(f"/modeling/lines/a/wavefields/{shot}").json() == {
-        "positions_m": view.positions_m.tolist(),
-        "elevations_m": view.elevations_m.tolist(),
-        "times_s": view.times_s.tolist(),
-        "frame_count": VIEW_FRAME_COUNT,
-    }
-    frame = client.get(f"/modeling/lines/a/wavefields/{shot}/frames/7").json()
-    assert frame["time_s"] == view.times_s[7]
-    for name in ("vertical_amplitudes", "horizontal_amplitudes"):
-        amplitudes = np.array(frame[name], dtype=float)  # null: NaN
-        np.testing.assert_array_equal(amplitudes, getattr(view, name)[7])
-    vertical = np.array(frame["vertical_amplitudes"], dtype=float)
-    assert None in frame["vertical_amplitudes"][0] and np.nanmax(np.abs(vertical)) > 0  # a ring
+    assert [len(run.frame_steps) for run in specfem_runs] == [VIEW_FRAME_COUNT]
+    folder = MODELING_DIR / "a" / WAVEFIELDS_FOLDER
+    assert sorted(path.name for path in folder.iterdir()) == ["all_shots.hdf5", SHOT_RUNS_FILE]
+    assert _kept("a") == dict.fromkeys(records, "all_shots")
+    assert client.get("/modeling/lines/a/wavefields").json() == records
+    view = Wavefield.load(run_waves_file(MODELING_DIR / "a", "all_shots"))
+    description, drawn = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
+    lead_s = description.source.wavelet.lead_time_s
+    assert len({shot.time_s for shot in drawn.shots}) == 3  # each shot at its time in its record
+    for shot in drawn.shots:
+        axes = client.get(f"/modeling/lines/a/wavefields/{shot.record}").json()
+        assert axes["positions_m"] == pytest.approx(view.positions_m + shot.position_m, abs=1e-9)
+        assert axes["elevations_m"] == pytest.approx(view.elevations_m, abs=1e-9)
+        assert axes["times_s"] == pytest.approx(view.times_s + shot.time_s - lead_s, abs=1e-12)
+        assert axes["frame_count"] == VIEW_FRAME_COUNT
+        frame = client.get(f"/modeling/lines/a/wavefields/{shot.record}/frames/7").json()
+        assert frame["time_s"] == pytest.approx(axes["times_s"][7], abs=1e-12)
+        for name in ("vertical_amplitudes", "horizontal_amplitudes"):
+            amplitudes = np.array(frame[name], dtype=float)  # null: NaN
+            np.testing.assert_array_equal(amplitudes, getattr(view, name)[7])
     for outside in (-1, VIEW_FRAME_COUNT):
-        reply = client.get(f"/modeling/lines/a/wavefields/{shot}/frames/{outside}")
+        reply = client.get(f"/modeling/lines/a/wavefields/{records[0]}/frames/{outside}")
         assert reply.status_code == 404, outside
 
-    # Watched again on this request alone: run again, its view in place of the one before.
-    assert _watched(shot)["state"] == "succeeded" and len(specfem_frames) == 2
-    assert [one.name for one in path.parent.iterdir()] == [VIEW_FILE]
+
+def test_a_ground_that_changes_keeps_each_shots_runs_waves_the_air_above_null() -> None:
+    drawing = _new("a")
+    drawing["drawing"]["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]]}  # air above it
+
+    records = _made(drawing)
+
+    # A run each shot, named as its mesh, its waves its shot's.
+    assert _kept("a") == {record: f"shot{number}" for number, record in enumerate(records, 1)}
+    assert sorted(_kept("a").values()) == client.get("/modeling/lines/a/meshes").json()
+    frame = client.get(f"/modeling/lines/a/wavefields/{records[1]}/frames/7").json()
+    vertical = np.array(frame["vertical_amplitudes"], dtype=float)
+    assert None in frame["vertical_amplitudes"][0] and np.nanmax(np.abs(vertical)) > 0  # a ring
 
 
-@pytest.mark.usefixtures("specfem_frames")
+def test_a_line_made_before_pac_kept_its_waves_gets_a_shots_by_its_run_made_again(
+    specfem_runs: list[runs.Run],
+) -> None:
+    first, second, third = _made(_new("a"))
+    _made_before_waves("a")
+    specfem_runs.clear()
+    assert client.get("/modeling/lines/a/wavefields").json() == []
+    reply = client.get(f"/modeling/lines/a/wavefields/{second}")
+    assert reply.status_code == 404 and "made before PAC kept" in reply.json()["detail"]
+
+    reply = client.post("/jobs/wavefield", json={"drawing": "a", "record": second})
+
+    assert reply.status_code == 202, reply.text
+    assert (reply.json()["kind"], reply.json()["target"]) == ("wavefield", f"a/{second}")
+    job = _ended(reply.json())
+    assert job["state"] == "succeeded" and job["errors"] == [], job
+    # Its run alone (one SPECFEM2D run), the one that makes the three shots: each one's waves.
+    assert [len(run.frame_steps) for run in specfem_runs] == [VIEW_FRAME_COUNT]
+    assert _kept("a") == dict.fromkeys((first, second, third), "all_shots")
+    assert client.get("/modeling/lines/a/wavefields").json() == [first, second, third]
+    assert client.get(f"/modeling/lines/a/wavefields/{third}/frames/0").status_code == 200
+
+    # A ground that changes: a run a shot, the shot's alone made again.
+    drawing = _new("b")
+    drawing["drawing"]["shapes"].append(CAVITY)
+    _ended(client.post("/jobs/modeling", json={"name": "b"} | drawing).json())
+    _made_before_waves("b")
+    records = [record["name"] for record in client.get("/profiles/b").json()["records"]]
+    reply = client.post("/jobs/wavefield", json={"drawing": "b", "record": records[1]})
+    assert _ended(reply.json())["state"] == "succeeded"
+    assert _kept("b") == {records[1]: "shot2"}
+    assert client.get("/modeling/lines/b/wavefields").json() == [records[1]]
+
+
 def test_a_shots_waves_are_kept_over_the_frame_the_lines_model_is_shown_in() -> None:
     # A line over a ground not drawn, its runs' sections far past its line and deeper: a shot's
     # waves kept over its model's frame (-10.5 to 22.5 m, 10.5 m down), each edge's nearest point
     # past it with them.
     shot = _made(_new("a"))[1]
     _not_drawn("a")
+    _made_before_waves("a")
 
-    assert _watched(shot)["state"] == "succeeded"
+    assert _rerun(shot)["state"] == "succeeded"
 
-    view = Wavefield.load(view_file(MODELING_DIR / "a", shot))
-    spacing_m = float(view.positions_m[1] - view.positions_m[0])  # along as down
-    assert -10.5 - spacing_m < view.positions_m[0] <= -10.5
-    assert 22.5 - spacing_m < view.positions_m[-1] < 22.5 + spacing_m
-    assert view.elevations_m[0] == pytest.approx(0.0)
-    assert -10.5 - spacing_m < view.elevations_m[-1] < -10.5 + spacing_m
+    axes = client.get(f"/modeling/lines/a/wavefields/{shot}").json()
+    positions_m, elevations_m = axes["positions_m"], axes["elevations_m"]
+    spacing_m = positions_m[1] - positions_m[0]  # along as down
+    assert -10.5 - spacing_m < positions_m[0] <= -10.5
+    assert 22.5 - spacing_m < positions_m[-1] < 22.5 + spacing_m
+    assert elevations_m[0] == pytest.approx(0.0)
+    assert -10.5 - spacing_m < elevations_m[-1] < -10.5 + spacing_m
 
 
-@pytest.mark.usefixtures("specfem_frames")
-def test_a_stopped_watch_leaves_the_waves_watched_before(monkeypatch: pytest.MonkeyPatch) -> None:
-    first, second, _ = _made(_new("a"))
-    assert _watched(first)["state"] == "succeeded"
-    kept = view_file(MODELING_DIR / "a", first).read_bytes()
+def test_a_stopped_run_made_again_leaves_the_waves_kept_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drawing = _new("a")
+    drawing["drawing"]["shapes"].append(CAVITY)  # a run a shot
+    first, second, third = _made(drawing)
+    kept = run_waves_file(MODELING_DIR / "a", "shot1").read_bytes()
+    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / "shot2.hdf5").unlink()  # its waves to make again
     began = threading.Event()
-    monkeypatch.setattr(wavefields, "simulate_frames", _held(began))
+    monkeypatch.setattr(shots, "simulate", _held(began))
 
     for shot in (first, second):
         began.clear()
@@ -1501,24 +1567,9 @@ def test_a_stopped_watch_leaves_the_waves_watched_before(monkeypatch: pytest.Mon
         client.post(f"/jobs/{job['id']}/stop")
         assert _ended(job)["state"] == "stopped", shot
 
-    assert view_file(MODELING_DIR / "a", first).read_bytes() == kept
-    assert [one.name for one in (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).iterdir()] == [
-        Path(first).stem
-    ]
-    assert client.get("/modeling/lines/a/wavefields").json() == [first]
-
-
-@pytest.mark.usefixtures("specfem_frames")
-def test_the_waves_watched_go_with_the_records_made_again() -> None:
-    drawing = _new("a")
-    shot = _made(drawing)[0]
-    assert _watched(shot)["state"] == "succeeded"
-
-    _made(drawing)
-
-    assert not (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).exists() and _scratch() == []
-    assert client.get("/modeling/lines/a/wavefields").json() == []
-    assert client.get(f"/modeling/lines/a/wavefields/{shot}").status_code == 404
+    assert run_waves_file(MODELING_DIR / "a", "shot1").read_bytes() == kept
+    assert not run_waves_file(MODELING_DIR / "a", "shot2").exists()
+    assert client.get("/modeling/lines/a/wavefields").json() == [first, third]
 
 
 def test_a_line_a_shot_or_waves_that_are_not_there_are_404() -> None:
@@ -1527,19 +1578,31 @@ def test_a_line_a_shot_or_waves_that_are_not_there_are_404() -> None:
     for line in ("a", "nowhere"):
         for route in (*routes, "wavefields/1.mseed/frames/0"):
             assert client.get(f"/modeling/lines/{line}/{route}").status_code == 404, (line, route)
-        watched = {"drawing": line, "record": "1.mseed"}
-        assert client.post("/jobs/wavefield", json=watched).status_code == 404
+        rerun = {"drawing": line, "record": "1.mseed"}
+        assert client.post("/jobs/wavefield", json=rerun).status_code == 404
     shot = _made(drawing)[0]
     # No shot of the line's, even one named as a record but for its suffix.
     for other in ("9.mseed", f"{Path(shot).stem}.other"):
-        watched = {"drawing": "a", "record": other}
-        assert client.post("/jobs/wavefield", json=watched).status_code == 404, other
+        rerun = {"drawing": "a", "record": other}
+        assert client.post("/jobs/wavefield", json=rerun).status_code == 404, other
         assert client.get(f"/modeling/lines/a/wavefields/{other}").status_code == 404, other
-    # Its waves not watched.
+    # Its waves not kept: a line made before PAC kept them, or its run's view gone.
+    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / "all_shots.hdf5").unlink()
     for route in (f"wavefields/{shot}", f"wavefields/{shot}/frames/0"):
         assert client.get(f"/modeling/lines/a/{route}").status_code == 404, route
+    assert client.get("/modeling/lines/a/wavefields").json() == []
     # A name not of its folder's own refused.
     assert client.get("/modeling/lines/.a/model").status_code == 422
+
+
+def test_a_lines_waves_whose_list_does_not_read_are_422_the_reason_said() -> None:
+    shot = _made(_new("a"))[0]
+    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / SHOT_RUNS_FILE).write_text('{"runs": [1]}')
+
+    for route in ("wavefields", f"wavefields/{shot}", f"wavefields/{shot}/frames/0"):
+        reply = client.get(f"/modeling/lines/a/{route}")
+        assert reply.status_code == 422, route
+        assert "runs" in reply.json()["detail"], route
 
 
 NUMBER = {"type": "number"}

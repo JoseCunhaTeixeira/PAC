@@ -1,7 +1,8 @@
-// Visualization's waves: a shot of the made line picked (those watched marked), its waves over the
-// section played from their files, frame by frame, its record's wiggles beside them, a line across
-// them at the frame's time. A shot's waves are watched once, by a SPECFEM2D run of their own (a
-// PAC job, Watch's), then played with no run; watched again only on Watch.
+// Visualization's waves: a shot of the made line picked, its waves over the section played from
+// the files the line's making kept (each run's, every shot it makes placed at its own place and
+// time), frame by frame, its record's wiggles beside them, a line across them at the frame's time.
+// A line made before PAC kept them gets a shot's by its SPECFEM2D run made again alone (a PAC job,
+// "Rerun this shot"), the line's records kept as they are; the shots without waves marked.
 
 import { useEffect, useRef, useState } from "react";
 import { API, messageOf, fetchJson } from "../../api";
@@ -57,87 +58,85 @@ export function WavesPanel({
   onShot(shot: string): void;
 }) {
   const model = useJson<LineModel>(lineUrls.model(line));
-  // Counted once a watch has ended: the shots watched read again, their waves played afresh.
-  const [watches, setWatches] = useState(0);
-  const watched = useJson<string[]>(lineUrls.watched(line), watches);
+  // Counted once a rerun has ended: the shots with waves listed again, their waves played afresh.
+  const [reruns, setReruns] = useState(0);
+  const withWaves = useJson<string[]>(lineUrls.withWaves(line), reruns);
   const machine = useJson<Machine>(`${API}/machine`);
-  // While a watch runs (the run bar's: this page's or another's, found or started), the shot it
-  // watches: its job's target, <line>/<shot>.
+  // While a rerun runs (the run bar's: this page's or another's, found or started), the shot it
+  // makes again: its job's target, <line>/<shot>.
   const [running, setRunning] = useState(false);
-  const [watching, setWatching] = useState<string | null>(null);
-  const watch = (job: Job) => setWatching(job.target);
+  const [rerunning, setRerunning] = useState<string | null>(null);
+  const rerun = (job: Job) => setRerunning(job.target);
   if (model.error) return <Failed title="The line's model could not be read">{model.error}</Failed>;
   if (!model.data) return <Loading what="Reading the line's model…" height={560} />;
   const records = model.data.shot_records;
   const picked = shot !== null && records.includes(shot) ? shot : records[0];
   const index = records.indexOf(picked);
-  const held = watched.shown ?? [];
+  const held = withWaves.shown ?? [];
   return (
     <>
       <Card
         title="Its waves"
         icon={<WavesIcon size={17} />}
-        hint="A shot's waves over the section, from a SPECFEM2D run of their own"
+        hint="A shot's waves over the section, kept when the line was made"
         aside={
           <SelectField label="Shot" title="The shot whose waves are shown, by its record" value={picked} onChange={onShot} icon={<PulseIcon size={15} />}>
             {records.map((record) => (
               <option key={record} value={record}>
-                {held.includes(record) ? `${record} · watched` : record}
+                {!withWaves.shown || held.includes(record) ? record : `${record} · no waves`}
               </option>
             ))}
           </SelectField>
         }
         className="made-line-card"
       >
-        {watched.error ? (
-          <Failed title="The shots watched could not be listed">{watched.error}</Failed>
-        ) : !watched.shown ? (
-          <Loading what="Listing the shots watched…" height={480} />
+        {withWaves.error ? (
+          <Failed title="The shots with waves could not be listed">{withWaves.error}</Failed>
+        ) : !withWaves.shown ? (
+          <Loading what="Listing the shots with waves…" height={480} />
         ) : held.includes(picked) ? (
-          <Player key={`${picked} ${watches}`} line={line} shot={picked} index={index} model={model.data} />
-        ) : running && watching === `${line}/${picked}` ? (
-          <Empty title={`Watching ${picked}: its waves play here once SPECFEM2D's run ends.`} />
+          <Player key={`${picked} ${reruns}`} line={line} shot={picked} index={index} model={model.data} />
+        ) : running && rerunning === `${line}/${picked}` ? (
+          <Empty title={`Rerunning ${picked}: its waves play here once SPECFEM2D's run ends.`} />
         ) : (
           <Empty
-            title={`${picked}'s waves are not watched yet: Watch runs SPECFEM2D for this shot once, then they play from their files.`}
+            title={`This line was made before PAC kept its waves: rerun ${picked} to see them. One SPECFEM2D run, the line's records kept as they are.`}
           />
         )}
       </Card>
-      <RunPanel
-        key={picked}
-        config={{ drawing: line, record: picked }}
-        kind="wavefield"
-        target={`${line}/${picked}`}
-        missing={machine.data && machine.data.specfem2d === null ? ["SPECFEM2D"] : []}
-        summary={
-          <span>
-            <b>{picked}</b>'s waves: a SPECFEM2D run of their own
-            {held.includes(picked) && ", those watched replaced once it ends"}
-          </span>
-        }
-        uncounted={(job: Job) => {
-          const [jobLine, jobShot] = job.target.split("/");
-          return (
-            <>
-              Watching <b>{jobShot}</b>
-              {jobLine !== line && ` of ${jobLine}`}: SPECFEM2D's run reports no progress
-            </>
-          );
-        }}
-        whole={{
-          stop: "The waves watched before stay as they were; only this run's are dropped",
-          stopped: "the waves as they were before",
-        }}
-        onRunning={setRunning}
-        onFound={watch}
-        onStarted={watch}
-        onDone={() => setWatches((count) => count + 1)}
-      />
+      {withWaves.shown && !held.includes(picked) && (
+        <RunPanel
+          key={picked}
+          config={{ drawing: line, record: picked }}
+          kind="wavefield"
+          target={`${line}/${picked}`}
+          missing={machine.data && machine.data.specfem2d === null ? ["SPECFEM2D"] : []}
+          summary={
+            <span>
+              <b>{picked}</b>'s SPECFEM2D run made again, alone, for its waves: the line's records stay as they are
+            </span>
+          }
+          uncounted={(job: Job) => {
+            const [jobLine, jobShot] = job.target.split("/");
+            return (
+              <>
+                Rerunning <b>{jobShot}</b>
+                {jobLine !== line && ` of ${jobLine}`}: SPECFEM2D's run reports no progress
+              </>
+            );
+          }}
+          whole={{ stop: "Nothing of this run is kept: the shot stays without its waves", stopped: "nothing kept" }}
+          onRunning={setRunning}
+          onFound={rerun}
+          onStarted={rerun}
+          onDone={() => setReruns((count) => count + 1)}
+        />
+      )}
     </>
   );
 }
 
-/** A shot's waves watched, read (their axes), then played. */
+/** A shot's waves, read (their axes), then played. */
 function Player({ line, shot, index, model }: { line: string; shot: string; index: number; model: LineModel }) {
   const axes = useJson<WavefieldAxes>(lineUrls.waves(line, shot));
   if (axes.error) return <Failed title={`${shot}'s waves could not be read`}>{axes.error}</Failed>;

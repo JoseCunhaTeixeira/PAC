@@ -864,7 +864,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         target={name}
         missing={missing}
         whole={{
-          stop: "The line made before stays as it was, its records and wave fields; only what this making made is dropped",
+          stop: "The line made before stays as it was, its records and their waves; only what this making made is dropped",
           stopped: "the line as it was before",
         }}
         // What was sent is saved: the server saves the drawing before it makes its line.
@@ -878,7 +878,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
           <>
             {shotCount !== undefined && (
               <span>
-                <b>{plural(shotCount, "shot")}</b> to make
+                <b>{plural(shotCount, "shot")}</b> to make, with their waves
               </span>
             )}
             <WorkersField workers={workers} setWorkers={setWorkers} tip="SPECFEM2D runs at once, a core each" />

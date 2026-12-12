@@ -1,6 +1,6 @@
 // A made line as Modeling's Visualization reads it (pac.api.routers.lines): its model, from the
 // line's own files (data/modeling/<drawing>/records/, never the drawing as edited since), and a
-// shot's waves watched, a frame at a time; what the page shows of them.
+// shot's waves, a frame at a time; what the page shows of them.
 
 import { COLOR_MAPS } from "../plots/colormaps";
 import type { Bar } from "./SectionPlot";

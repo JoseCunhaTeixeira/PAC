@@ -36,7 +36,7 @@ const JOB_WORDS: Record<JobKind, { label: string; running: string; items: string
   petro_inversion: { label: "Invert", running: "Inverting", items: "windows", item: "window", done: "inverted" },
   measuring: { label: "Measure", running: "Measuring", items: "windows", item: "window", done: "measured" },
   modeling: { label: "Make the line", running: "Making", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
-  wavefield: { label: "Watch", running: "Watching", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
+  wavefield: { label: "Rerun this shot", running: "Rerunning", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
 };
 
 /** A page's job: its kind, a computing page's of its processing mode (its jobs alone are its

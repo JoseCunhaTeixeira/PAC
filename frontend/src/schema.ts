@@ -300,7 +300,8 @@ export interface paths {
         put?: never;
         /**
          * Start Wavefield
-         * @description The waves of the made line's shot watched (one of the shots the line drew).
+         * @description The run of the made line's shot (one of the shots the line drew) made again for its
+         *     waves.
          */
         post: operations["start_wavefield_jobs_wavefield_post"];
         delete?: never;
@@ -1294,8 +1295,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Watched Shots */
-        get: operations["watched_shots_modeling_lines__drawing__wavefields_get"];
+        /** Shots With Waves */
+        get: operations["shots_with_waves_modeling_lines__drawing__wavefields_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1311,8 +1312,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Shot Waves */
-        get: operations["shot_waves_modeling_lines__drawing__wavefields__record__get"];
+        /** Shot Waves Axes */
+        get: operations["shot_waves_axes_modeling_lines__drawing__wavefields__record__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2760,7 +2761,8 @@ export interface components {
          *     acquisitions share their receivers, as a line's do; its source and each receiver stand at
          *     their places' depths below the ground's surface (ValueError for a place above it); a receiver
          *     at the source's point is left out of its record. Its runs take the workers, tell the progress
-         *     and hear the stop its caller set (sigpipe.running.tasks.running).
+         *     and hear the stop its caller set (sigpipe.running.tasks.running). The runs' waves, which
+         *     full_wave_shots hands over where asked, are not a step's: it returns its records.
          */
         FullWaveShots: {
             /**
@@ -5681,10 +5683,10 @@ export interface components {
         WaveType: "rayleigh" | "love";
         /**
          * WavefieldAxes
-         * @description A shot's waves watched, as the page plays them (views' wavefield_view), without their
-         *     frames: its grid's `positions_m` (its columns, m along the line, increasing) and
-         *     `elevations_m` (its rows, m, from the top down), and its frames' `times_s` (s in the shot's
-         *     record) and `frame_count`.
+         * @description A shot's waves, its run's as the page plays them (views' run_waves_view) placed at the shot
+         *     (sigpipe's shot_waves), without their frames: its grid's `positions_m` (its columns, m along
+         *     the line, increasing) and `elevations_m` (its rows, m, from the top down), and its frames'
+         *     `times_s` (s in the shot's record) and `frame_count`.
          */
         WavefieldAxes: {
             /** Positions M */
@@ -5698,7 +5700,7 @@ export interface components {
         };
         /**
          * WavefieldFrame
-         * @description A frame of a shot's waves watched: its `time_s` (s in the shot's record) and the ground's
+         * @description A frame of a shot's waves: its `time_s` (s in the shot's record) and the ground's
          *     motion on the view's grid, `vertical_amplitudes` (downward positive) and
          *     `horizontal_amplitudes` (toward the line's increasing positions), each (rows, columns), scaled
          *     as the view is (its clip level 1, its louder points beyond), null above the surface.
@@ -5713,8 +5715,8 @@ export interface components {
         };
         /**
          * WavefieldRequest
-         * @description The waves of a made line's shot watched: the line's drawing, and the shot by its record's
-         *     file name.
+         * @description A made line's shot's run made again for its waves (a line made before PAC kept them): the
+         *     line's drawing, and the shot by its record's file name.
          */
         WavefieldRequest: {
             drawing: components["schemas"]["FolderName"];
@@ -8423,7 +8425,7 @@ export interface operations {
             };
         };
     };
-    watched_shots_modeling_lines__drawing__wavefields_get: {
+    shots_with_waves_modeling_lines__drawing__wavefields_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -8454,7 +8456,7 @@ export interface operations {
             };
         };
     };
-    shot_waves_modeling_lines__drawing__wavefields__record__get: {
+    shot_waves_axes_modeling_lines__drawing__wavefields__record__get: {
         parameters: {
             query?: never;
             header?: never;

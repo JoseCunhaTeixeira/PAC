@@ -2,7 +2,7 @@
 runs on, checked before it is queued: pac.api.checks), queued behind the one running, followed
 and stopped by its id. A processing job processes a profile, an inversion or a petrophysical
 inversion inverts a run's windows, a measuring measures a run again, a modeling makes a drawing's
-line and a wavefield watches a made line's shot."""
+line and a wavefield makes a made line's shot's run again for its waves."""
 
 from fastapi import APIRouter, HTTPException
 
@@ -96,6 +96,7 @@ def start_modeling(request: ModelingRequest) -> Job:
 
 @router.post("/jobs/wavefield", status_code=202)
 def start_wavefield(request: WavefieldRequest) -> Job:
-    """The waves of the made line's shot watched (one of the shots the line drew)."""
+    """The run of the made line's shot (one of the shots the line drew) made again for its
+    waves."""
     shot_of(made_line(request.drawing)[1], request.record)
     return job_manager.submit_wavefield(request.drawing, request.record)
