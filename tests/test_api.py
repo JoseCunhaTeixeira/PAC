@@ -746,6 +746,45 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     assert client.post(f"/dispersion/{folder}/windows/9.5/picks/auto").status_code == 404
 
 
+def _mode_0(window: Path, labels: dict[str, Any]) -> DispersionCurve:
+    """Window folder `window`'s mode 0 made from the run's labels `labels`."""
+    curves = mode_curves(load_image(window), labels[window.name], Picking().wavelength_step_m)
+    return next(curve for curve in curves if curve.mode == 0)
+
+
+def test_auto_pick_keeps_wavelengths_up_to_the_reach_asked(run: str) -> None:
+    # A copy of the run, not to change the others' windows.
+    folder = f"{run}-reach"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    window = PROCESSING_DIR / folder / "xmid_5.50"
+    folders = [PROCESSING_DIR / folder / f"xmid_{xmid_m:.2f}" for xmid_m in (2.5, 5.5, 8.5)]
+    anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
+    anchors[window.name] = {}
+    # The page starts from sigpipe's rules: two window lengths of wavelength at most.
+    assert client.get("/dispersion/defaults").json() == LineRules().model_dump(mode="json")
+    assert LineRules().max_wavelength_in_window_lengths == 2.0
+
+    # As the page asks it: only the rule changed.
+    asked = {"max_wavelength_in_window_lengths": None}
+    auto = client.post(f"/dispersion/{folder}/windows/5.5/picks/auto", json=asked).json()
+
+    unlimited = LineRules(max_wavelength_in_window_lengths=None)
+    expected = _mode_0(window, label_run(folders, unlimited, anchors))
+    within = _mode_0(window, label_run(folders, LineRules(), anchors))
+    (mode_0,) = [one for one in auto["curves"] if one["mode"] == 0]
+    assert mode_0["frequencies_hz"] == pytest.approx(expected.frequencies_hz.tolist(), abs=1e-3)
+    assert min(mode_0["frequencies_hz"]) < within.frequencies_hz.min()  # longer waves kept
+    # The rules it was picked by, in the window's history.
+    (change,) = [one for one in read_changes(window) if one.how == "auto" and one.mode == 0]
+    assert change.inputs["modes"] == unlimited.model_dump(mode="json")
+    # A reach of nothing is refused, as sigpipe refuses it.
+    refused = client.post(
+        f"/dispersion/{folder}/windows/5.5/picks/auto", json={"max_wavelength_in_window_lengths": 0}
+    )
+    assert refused.status_code == 422
+    assert "max_wavelength_in_window_lengths" in refused.text
+
+
 def test_the_inversion_form_starts_from_sigpipes_defaults() -> None:
     defaults = client.get("/inversion/defaults").json()
 

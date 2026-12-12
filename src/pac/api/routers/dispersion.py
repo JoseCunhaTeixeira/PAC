@@ -1,7 +1,7 @@
 """The Dispersion picking page's routes: a run's windows (by their middles), the modes picked
 along it and what each window holds picked, a mode's pseudo-section; a window's image and its
-picks, a curve picked in it (with the lasso, a box or automatically) and a mode's curve
-deleted."""
+picks, a curve picked in it (with the lasso, a box or automatically, by sigpipe's line rules, the
+page starting from their defaults) and a mode's curve deleted."""
 
 from collections.abc import Callable
 
@@ -12,7 +12,7 @@ from sigpipe.algorithms.dispersion.resolution import (
     min_resolvable_wavelength,
 )
 from sigpipe.objects.dispersion.dispersion import DispersionImage
-from sigpipe.objects.dispersion.picking import Box
+from sigpipe.objects.dispersion.picking import Box, LineRules
 from sigpipe.objects.dispersion.sections import PseudoSection
 
 from pac.api.answers import answered
@@ -38,6 +38,12 @@ def _picks(run: str, xmid_m: float, change: Callable[[], object] | None = None) 
         )
 
     return answered(read)
+
+
+@router.get("/dispersion/defaults")
+def get_defaults() -> LineRules:
+    """The rules Auto-pick starts from: sigpipe's."""
+    return LineRules()
 
 
 @router.get("/dispersion/{run:path}/windows")
@@ -93,9 +99,11 @@ def pick_box(run: str, xmid_m: float, bounds: Box) -> WindowPicks:
 
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/auto")
-def pick_auto(run: str, xmid_m: float) -> WindowPicks:
-    """The window's modes picked automatically from the line's labels, replacing its mode 0."""
-    return _picks(run, xmid_m, lambda: io.auto_pick(run, xmid_m))
+def pick_auto(run: str, xmid_m: float, rules: LineRules | None = None) -> WindowPicks:
+    """The window's modes picked automatically from the line's labels by sigpipe's `rules` (none
+    given: their defaults), replacing its mode 0; a rule sigpipe refuses refused (a 422 naming
+    it)."""
+    return _picks(run, xmid_m, lambda: io.auto_pick(run, xmid_m, rules or LineRules()))
 
 
 @router.delete("/dispersion/{run:path}/windows/{xmid_m}/picks/{mode}")

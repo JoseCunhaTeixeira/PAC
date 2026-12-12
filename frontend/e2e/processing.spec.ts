@@ -166,15 +166,29 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await rail.first().click();
   await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
 
+  // Auto-pick keeps wavelengths up to sigpipe's two window lengths until set otherwise; a wrong
+  // reach holds it back, an empty one is any.
+  const autoPick = page.getByRole("button", { name: "Auto-pick modes" });
+  const reach = page.getByRole("spinbutton", { name: "Longest wavelength Auto-pick keeps" });
+  await expect(reach).toHaveValue("2");
+  await reach.fill("0");
+  await expect(autoPick).toBeDisabled();
+  await reach.fill("");
+  await expect(autoPick).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath("auto-pick.png"), fullPage: true });
+
   // The automatic picking finding no mode (its answer stood in for): said under its button, the
-  // window to be picked by hand.
+  // window to be picked by hand; asked with the reach set.
   const noMode = (url: URL) => url.pathname.endsWith("/picks/auto");
-  await page.route(noMode, (route) =>
-    route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "No mode." }) }),
-  );
-  await page.getByRole("button", { name: "Auto-pick modes" }).click();
+  let asked: unknown = null;
+  await page.route(noMode, (route) => {
+    asked = route.request().postDataJSON();
+    return route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "No mode." }) });
+  });
+  await autoPick.click();
   const failed = page.locator(".callout", { hasText: "Auto-pick found no mode in this window" });
   await expect(failed).toContainText("Lasso the mode on the image to pick its curve by hand.");
+  expect(asked).toEqual({ max_wavelength_in_window_lengths: null });
   await page.unroute(noMode);
 
   // A curve lassoed on the first window.

@@ -16,7 +16,20 @@ import {
   StrataIcon,
   TrashIcon,
 } from "../kit/icons";
-import { Badge, BoxTools, Callout, Card, Empty, Failed, Loading, Page, PlotBox, Segmented, StepArrows } from "../kit/kit";
+import {
+  Badge,
+  BoxTools,
+  Callout,
+  Card,
+  Empty,
+  Failed,
+  Loading,
+  NumberInput,
+  Page,
+  PlotBox,
+  Segmented,
+  StepArrows,
+} from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import type { DragTool } from "../kit/plotBox";
 import { RunSelect } from "./RunSelect";
@@ -42,8 +55,13 @@ import {
 import { useStoredState } from "../kit/stored";
 import { railItems, useReceivers, useRun, useStageStates, xmidKey } from "./railStates";
 import { modeName, WAVE_TYPE } from "../plots/modes";
-import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as WindowPicks } from "../schema";
-import { plural, xmidText } from "../kit/numbers";
+import type {
+  SchemaDispersionImage as DispersionImage,
+  SchemaLineRules as LineRules,
+  SchemaWindowPicks as WindowPicks,
+} from "../schema";
+import { plural, useWrongCount, xmidText } from "../kit/numbers";
+import { useJson } from "../kit/useJson";
 
 // The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
 // its measures against their limits, or by hand).
@@ -62,6 +80,58 @@ const CURVE_TONES: [RailTone, string][] = [
 // How a curve was picked, its badge.
 const PICKED = { auto: "Automatic", hand: "By hand" } as const;
 
+
+// The longest wavelength Auto-pick keeps, as set on the page (NaN: no limit), kept for the tab.
+const REACH_KEY = "pac.picking.reach";
+
+/** Auto-pick, apart from the lasso's steps and wrapped with its "or": the window's modes picked
+ * from the line's labels, up to the longest wavelength set beside it (sigpipe's until changed);
+ * waiting while that field is wrong. */
+function AutoPick({
+  disabled,
+  picking,
+  onPick,
+}: {
+  disabled: boolean;
+  picking: boolean;
+  onPick: (rules: Partial<LineRules>) => void;
+}) {
+  const defaults = useJson<LineRules>(`${API}/dispersion/defaults`).data;
+  const [kept, setKept] = useStoredState<number | null>(REACH_KEY, null);
+  const reach = kept ?? (defaults ? (defaults.max_wavelength_in_window_lengths ?? Number.NaN) : null);
+  const wrong = useWrongCount() > 0;
+  // Only what was changed: sigpipe's defaults for the rest.
+  const rules = kept === null ? {} : { max_wavelength_in_window_lengths: Number.isNaN(kept) ? null : kept };
+  return (
+    <span className="pick-auto">
+      or
+      <button
+        type="button"
+        className="tinted"
+        onClick={() => onPick(rules)}
+        disabled={disabled || picking || wrong}
+        data-tip={`Labels the modes along the whole line, as PACo does: replaces this window's ${modeName(WAVE_TYPE, 0)}, keeps the modes you picked, adds ${modeName(WAVE_TYPE, 1)} and ${modeName(WAVE_TYPE, 2)} where the image holds them`}
+      >
+        <SparklesIcon size={14} /> {picking ? "Picking…" : "Auto-pick modes"}
+      </button>
+      {reach !== null && (
+        <label className="pick-reach">
+          λ ≤
+          <NumberInput
+            value={reach}
+            onChange={setKept}
+            gt={0}
+            optional="any"
+            unit="window lengths"
+            title="Longest wavelength Auto-pick keeps; empty: any"
+            aria-label="Longest wavelength Auto-pick keeps"
+          />
+          window lengths
+        </label>
+      )}
+    </span>
+  );
+}
 
 export default function DispersionPickingPage() {
   // The run and the window: the address's, shared with the inversion pages.
@@ -161,14 +231,17 @@ export default function DispersionPickingPage() {
   }
 
   // The window's modes picked automatically, as the agent picks them: the run's windows
-  // labelled together, its mode 0 replaced, its other modes picked by hand kept.
-  function handleAutoPick() {
+  // labelled together by `rules` (sigpipe's defaults for what they leave out), its mode 0
+  // replaced, its other modes picked by hand kept.
+  function handleAutoPick(rules: Partial<LineRules>) {
     if (!current) return;
     const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
     setAutoPicking(true);
     setActionError(null);
     fetchJson<WindowPicks>(`${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/auto`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rules),
     })
       .then((data) => {
         pickedAt(here);
@@ -371,19 +444,7 @@ export default function DispersionPickingPage() {
                   >
                     Clear lasso
                   </button>
-                  {/* Apart from the lasso's steps, and wrapped with its "or". */}
-                  <span className="pick-auto">
-                    or
-                    <button
-                      type="button"
-                      className="tinted"
-                      onClick={handleAutoPick}
-                      disabled={!current || autoPicking}
-                      data-tip={`Labels the modes along the whole line, as PACo does: replaces this window's ${modeName(WAVE_TYPE, 0)}, keeps the modes you picked, adds ${modeName(WAVE_TYPE, 1)} and ${modeName(WAVE_TYPE, 2)} where the image holds them`}
-                    >
-                      <SparklesIcon size={14} /> {autoPicking ? "Picking…" : "Auto-pick modes"}
-                    </button>
-                  </span>
+                  <AutoPick disabled={!current} picking={autoPicking} onPick={handleAutoPick} />
                 </div>
                 {/* Under the button that failed: nothing above it moves. */}
                 {failedHere && (

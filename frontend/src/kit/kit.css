@@ -1950,6 +1950,24 @@ button.rail-cell:active {
   color: var(--text-faint);
 }
 
+/* Auto-pick's longest wavelength, beside its button, worded as the lasso's steps. */
+.pick-reach {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pick-reach input {
+  /* Up to four characters ("any", "2.5") beside the browser's arrows. */
+  width: calc(4ch + 38px);
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
 .pick-step {
   display: inline-flex;
   align-items: center;

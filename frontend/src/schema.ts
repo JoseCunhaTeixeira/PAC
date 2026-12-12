@@ -358,6 +358,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dispersion/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Defaults
+         * @description The rules Auto-pick starts from: sigpipe's.
+         */
+        get: operations["get_defaults_dispersion_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dispersion/{run}/windows": {
         parameters: {
             query?: never;
@@ -518,7 +538,9 @@ export interface paths {
         put?: never;
         /**
          * Pick Auto
-         * @description The window's modes picked automatically from the line's labels, replacing its mode 0.
+         * @description The window's modes picked automatically from the line's labels by sigpipe's `rules` (none
+         *     given: their defaults), replacing its mode 0; a rule sigpipe refuses refused (a 422 naming
+         *     it).
          */
         post: operations["pick_auto_dispersion__run__windows__xmid_m__picks_auto_post"];
         delete?: never;
@@ -3414,6 +3436,187 @@ export interface components {
             windows: components["schemas"]["Pipeline"];
         };
         /**
+         * LineRules
+         * @description How the ridges are found and labelled: in units of the image (its noise floor, its
+         *     receivers' spacing and aperture) and of velocity ratios, the same on every line.
+         */
+        LineRules: {
+            /**
+             * Min Strength
+             * @description A peak's least height, from the floor (0) to 1.
+             * @default 0.1
+             */
+            min_strength: number;
+            /**
+             * Min Fraction
+             * @description A peak's least height over its column's highest.
+             * @default 0.25
+             */
+            min_fraction: number;
+            /**
+             * Min Velocity M Per S
+             * @description m/s: under it, artefacts.
+             * @default 30
+             */
+            min_velocity_m_per_s: number;
+            /**
+             * Min Wavelength In Spacings
+             * @description Shortest wavelength, in receiver spacings: λmin, under it the ridge may be its alias.
+             * @default 2
+             */
+            min_wavelength_in_spacings: number;
+            /**
+             * Max Wavelength In Window Lengths
+             * @description Longest wavelength kept, in window lengths; null: no limit (the points past 3 are beyond the window's reach).
+             * @default 2
+             */
+            max_wavelength_in_window_lengths: number | null;
+            /**
+             * Split
+             * @description A peak within this |Δ ln v| of a stronger one: its lobe.
+             * @default 0.08
+             */
+            split: number;
+            /**
+             * Link
+             * @description Largest |Δ ln v| between a ridge's neighbouring points.
+             * @default 0.04
+             */
+            link: number;
+            /**
+             * Link Slope
+             * @description ... or |d ln v / d ln f| between them, if larger.
+             * @default 2
+             */
+            link_slope: number;
+            /**
+             * Bridge
+             * @description Neighbouring columns' peaks, the later slower, are one ridge however steep when the image stays this fraction of the stronger's height between them (a lobe).
+             * @default 0.5
+             */
+            bridge: number;
+            /**
+             * Max Frequency Gap Hz
+             * @description Widest gap a ridge is followed over.
+             * @default 2
+             */
+            max_frequency_gap_hz: number;
+            /**
+             * Knee
+             * @description A segment is split where its log-log slope changes this much (two ridges met: a mode's steep branch running into another's flat one; one mode's pieces join).
+             * @default 1.5
+             */
+            knee: number;
+            /**
+             * Knee Span
+             * @description The ln f each side of a point its slopes are measured over.
+             * @default 0.1
+             */
+            knee_span: number;
+            /**
+             * Min Point Count
+             * @description Fewest points of a segment.
+             * @default 5
+             */
+            min_point_count: number;
+            /**
+             * Constant Rise
+             * @description A segment rising this steeply with f (log-log): artefact.
+             * @default 0.8
+             */
+            constant_rise: number;
+            /**
+             * Mode Count
+             * @description Modes labelled: mode 0 up to mode <mode_count - 1>.
+             * @default 3
+             */
+            mode_count: number;
+            /**
+             * Max Segment Count
+             * @description Strongest segments labelled a window.
+             * @default 8
+             */
+            max_segment_count: number;
+            /**
+             * State Count
+             * @description Labellings kept a window.
+             * @default 64
+             */
+            state_count: number;
+            /**
+             * Label Cost
+             * @description Each segment given a mode.
+             * @default 1
+             */
+            label_cost: number;
+            /**
+             * Unexplained Cost
+             * @description Each unit of height left unlabelled.
+             * @default 1
+             */
+            unexplained_cost: number;
+            /**
+             * Missing Lower Cost
+             * @description Each point of a higher mode with no slower mode under it (one faded there).
+             * @default 0.1
+             */
+            missing_lower_cost: number;
+            /**
+             * Below Cutoff Cost
+             * @description Each point of a higher mode under the lowest frequency of the mode below it, or without it: a mode starts above the one below, mode 0 from the lowest frequencies.
+             * @default 1
+             */
+            below_cutoff_cost: number;
+            /**
+             * Lateral Cost
+             * @description Each shared point of one ridge labelled differently.
+             * @default 1
+             */
+            lateral_cost: number;
+            /**
+             * Jump Cost
+             * @description Each shared point of one mode on two different ridges.
+             * @default 1
+             */
+            jump_cost: number;
+            /**
+             * Match
+             * @description Median |Δ ln v| of two neighbours' segments: one ridge.
+             * @default 0.1
+             */
+            match: number;
+            /**
+             * Jumped
+             * @description Median |Δ ln v| of two neighbours' segments: two ridges.
+             * @default 0.25
+             */
+            jumped: number;
+            /**
+             * Join Rise
+             * @description A mode's next piece starts at most this much faster (ln): a small bump.
+             * @default 0.15
+             */
+            join_rise: number;
+            /**
+             * Join Fall
+             * @description ... and at most this much slower (ln) than the last ended.
+             * @default 0.3
+             */
+            join_fall: number;
+            /**
+             * Min Shared Point Count
+             * @description Points two segments share to be compared.
+             * @default 3
+             */
+            min_shared_point_count: number;
+            /**
+             * Overlap Fraction
+             * @description Two segments of a window overlap (two modes) when they share this fraction of the shorter's points; less, they may be pieces of one.
+             * @default 0.25
+             */
+            overlap_fraction: number;
+        };
+        /**
          * LineSection
          * @description A line's shear velocities on a grid (`grid`, smoothed along the line), its `windows`' columns,
          *     and what the data inform on it: down to where in each column, the fraction of the kept models
@@ -6101,6 +6304,7 @@ export type SchemaLineGround = components['schemas']['LineGround'];
 export type SchemaLineModel = components['schemas']['LineModel'];
 export type SchemaLineNoise = components['schemas']['LineNoise'];
 export type SchemaLineProcessing = components['schemas']['LineProcessing'];
+export type SchemaLineRules = components['schemas']['LineRules'];
 export type SchemaLineSection = components['schemas']['LineSection'];
 export type SchemaLineWindow = components['schemas']['LineWindow'];
 export type SchemaLinearAcquisition = components['schemas']['LinearAcquisition'];
@@ -6792,6 +6996,26 @@ export interface operations {
             };
         };
     };
+    get_defaults_dispersion_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineRules"];
+                };
+            };
+        };
+    };
     get_windows_dispersion__run__windows_get: {
         parameters: {
             query?: never;
@@ -7063,7 +7287,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LineRules"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
