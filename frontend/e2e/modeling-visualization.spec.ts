@@ -193,10 +193,15 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await expect(page.locator(".section line.graticule")).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Shown" }).getByRole("button")).toHaveText(["Vs", "Vp", "Density"]);
   await expect(barLabel(page)).toHaveText("Vs (m/s)");
-  // Under the pointer the place alone: no part of a drawing holds it.
+  // Under the pointer its place and the shown property's value there, the left column's top
+  // layer's; no part of a drawing named.
   const left = await at(section, (36 - 21.5) / 55, 1.5 / 7.5);
   await page.mouse.move(left.x, left.y);
-  await expect(page.locator(".section .plot-readout")).toHaveText(/^Position [\d.]+ m; Elevation [-−][\d.]+ m$/);
+  await expect(page.locator(".section .plot-readout")).toHaveText(/^Position [\d.]+ m; Elevation [-−][\d.]+ m; Vs 200 m\/s$/);
+  await page.getByRole("group", { name: "Shown" }).getByRole("button", { name: "Density" }).click();
+  await page.mouse.move(left.x, left.y + 1);
+  await expect(page.locator(".section .plot-readout")).toHaveText(/; Density 1800 kg\/m³$/);
+  await page.getByRole("group", { name: "Shown" }).getByRole("button", { name: "Vs" }).click();
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-columns.png") });
 
   // The plot's tools in the card's head, as Processing's: the zoom draws a box the plot then shows,
@@ -321,11 +326,20 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await page.mouse.move(cavity.x, cavity.y);
   await expect(page.locator(".section .plot-readout")).toContainText("cavity; Vs 120 m/s");
   await page.screenshot({ path: test.info().outputPath("model-vs.png") });
+  // Off the cavity, the half-space's.
+  const halfSpace = await at(section, 20 / 100, 15 / 25);
+  await page.mouse.move(halfSpace.x, halfSpace.y);
+  await expect(page.locator(".section .plot-readout")).toContainText("half-space; Vs 400 m/s");
+  // The value of the property shown.
   await shown.getByRole("button", { name: "Vp" }).click();
   await expect(barLabel(page)).toHaveText("Vp (m/s)");
   await expect(page).toHaveURL(/shown=compressional_velocity/);
+  await page.mouse.move(cavity.x, cavity.y);
+  await expect(page.locator(".section .plot-readout")).toContainText("cavity; Vp 300 m/s");
   await shown.getByRole("button", { name: "Density" }).click();
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
+  await page.mouse.move(cavity.x, cavity.y + 1);
+  await expect(page.locator(".section .plot-readout")).toContainText("cavity; Density 1700 kg/m³");
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-density.png") });
   await expectPlotHeads(page.locator(".made-line-card"));
   // Its colour bar as every plot's: small, above the section at its right, clear of the receivers.

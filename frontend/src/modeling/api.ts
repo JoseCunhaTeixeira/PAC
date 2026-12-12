@@ -134,7 +134,7 @@ const SHORT_NAMES: Record<string, string> = {
   compressional_velocity_m_per_s: "Vp",
   density_kg_per_m3: "ρ",
   coordination_number: "N",
-  non_slipping_fraction: "Fixed",
+  non_slipping_fraction: "Non-slipping fraction",
 };
 
 /** A part's refusal (its place within the part) in its row's words: its reason after the name of

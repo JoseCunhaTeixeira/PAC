@@ -76,7 +76,7 @@ it("words a part's refusal by its row's names for its values, its material's bar
   expect(rowWorded({ place: ["material", "density_kg_per_m3"], reason: "must be positive" })).toBe("ρ: must be positive");
   expect(rowWorded({ place: ["material", "shear_velocity_m_per_s"], reason: "must be positive" })).toBe("Vs: must be positive");
   expect(rowWorded({ place: ["material", "non_slipping_fraction"], reason: "must lie within 0 and 1" })).toBe(
-    "Fixed: must lie within 0 and 1",
+    "Non-slipping fraction: must lie within 0 and 1",
   );
   expect(rowWorded({ place: ["material"], reason: "Vp must be above Vs·√2" })).toBe("Vp must be above Vs·√2");
   expect(rowWorded({ place: ["points_m", 2], reason: "lies outside the model" })).toBe("points_m, 2: lies outside the model");

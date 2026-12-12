@@ -40,14 +40,11 @@ Processing's:
   trace, scaled to its largest value.
 - A shear velocity profile thinned to the points a view draws (thinned_profile)."""
 
-import base64
-import io
 import itertools
 import math
 from collections.abc import Sequence
 
 import numpy as np
-from matplotlib.image import imsave
 from scipy.signal import resample_poly
 from sigpipe.algorithms.forward.waveform.fullwave.runs import run_places
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_layout, shot_runs
@@ -206,9 +203,10 @@ def drawn_grid_picture(drawing: Drawing, cells: np.ndarray) -> ShearVelocityPict
     """The grid of `drawing` (`cells`: its painted cells, (3, positions, elevations):
     shear and compressional velocities and density) as a picture of its shear velocities
     (_pictured)."""
-    picture, (least, greatest) = _pictured(cells[0], drawing.span_m[0], drawing.cell_m)
+    picture, values, (least, greatest) = _pictured(cells[0], drawing.span_m[0], drawing.cell_m)
     return ShearVelocityPicture(
         **picture.model_dump(),
+        shear_velocities_m_per_s=values,
         min_shear_velocity_m_per_s=least,
         max_shear_velocity_m_per_s=greatest,
     )
@@ -221,30 +219,35 @@ def ground_pictures(
     and down, as a picture of each of its properties (_pictured): its shear and compressional
     velocities and, where it holds them, its densities (None: it holds none)."""
     start_m = float(grid.positions_m[0])
-    shear, (least_shear, greatest_shear) = _pictured(grid.shear_velocities_m_per_s, start_m, cell_m)
+    shear, shears, (least_shear, greatest_shear) = _pictured(
+        grid.shear_velocities_m_per_s, start_m, cell_m
+    )
     # A ground's grid holds them: a drawing's cells, and ground_grid samples them.
     assert grid.compressional_velocities_m_per_s is not None
-    compressional, (least_compressional, greatest_compressional) = _pictured(
+    compressional, compressionals, (least_compressional, greatest_compressional) = _pictured(
         grid.compressional_velocities_m_per_s, start_m, cell_m
     )
     densities = None
     if grid.densities_kg_per_m3 is not None:
-        density, (least_density, greatest_density) = _pictured(
+        density, values, (least_density, greatest_density) = _pictured(
             grid.densities_kg_per_m3, start_m, cell_m
         )
         densities = DensityPicture(
             **density.model_dump(),
+            densities_kg_per_m3=values,
             min_density_kg_per_m3=least_density,
             max_density_kg_per_m3=greatest_density,
         )
     return (
         ShearVelocityPicture(
             **shear.model_dump(),
+            shear_velocities_m_per_s=shears,
             min_shear_velocity_m_per_s=least_shear,
             max_shear_velocity_m_per_s=greatest_shear,
         ),
         CompressionalVelocityPicture(
             **compressional.model_dump(),
+            compressional_velocities_m_per_s=compressionals,
             min_compressional_velocity_m_per_s=least_compressional,
             max_compressional_velocity_m_per_s=greatest_compressional,
         ),
@@ -254,33 +257,28 @@ def ground_pictures(
 
 def _pictured(
     values: np.ndarray, start_m: float, cell_m: tuple[float, float]
-) -> tuple[GridPicture, tuple[float | None, float | None]]:
+) -> tuple[GridPicture, np.ndarray, tuple[float | None, float | None]]:
     """`values` (positions, elevations: one property of a grid whose first column stands at
     `start_m` (m along the line), its cells `cell_m` (m) across and down from elevation 0) as a
-    picture, a pixel a cell, grey from the least (black) to the greatest (white), all black where
-    they are one (within PICTURE_MARGIN_FRACTION), transparent where a cell holds none; and their
-    least and greatest (None: no cell holds one)."""
+    display paints them, a pixel a cell: where they lie (GridPicture), the values a row a depth
+    from the surface down (NaN where a cell holds none), and their least and greatest (None: no
+    cell holds one; the least twice where they differ within PICTURE_MARGIN_FRACTION, a float's
+    noise: one value)."""
     by_depth = values.T  # a row a depth, from the surface down
     held = np.isfinite(by_depth)
-    grey = np.zeros(by_depth.shape, dtype=np.uint8)
     least = greatest = None
     if held.any():
         least, greatest = float(by_depth[held].min()), float(by_depth[held].max())
-        if not math.isclose(least, greatest, rel_tol=PICTURE_MARGIN_FRACTION):
-            grey[held] = np.round(255 * (by_depth[held] - least) / (greatest - least))
-    buffer = io.BytesIO()
-    imsave(
-        buffer, np.dstack((grey, grey, grey, np.where(held, 255, 0).astype(np.uint8))), format="png"
-    )
+        if math.isclose(least, greatest, rel_tol=PICTURE_MARGIN_FRACTION):
+            greatest = least
     across_m, down_m = cell_m
     position_count, elevation_count = values.shape
     picture = GridPicture(
-        png="data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
         start_m=start_m - across_m / 2,
         end_m=start_m + across_m * (position_count - 1) + across_m / 2,
         depth_m=elevation_count * down_m,
     )
-    return picture, (least, greatest)
+    return picture, by_depth, (least, greatest)
 
 
 def section_curves(drawing: Drawing) -> SectionCurves:

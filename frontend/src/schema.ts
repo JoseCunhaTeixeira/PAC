@@ -2105,14 +2105,14 @@ export interface components {
          * @description The grid's compressional velocities (m/s) pictured.
          */
         CompressionalVelocityPicture: {
-            /** Png */
-            png: string;
             /** Start M */
             start_m: number;
             /** End M */
             end_m: number;
             /** Depth M */
             depth_m: number;
+            /** Compressional Velocities M Per S */
+            compressional_velocities_m_per_s: (number | null)[][];
             /** Min Compressional Velocity M Per S */
             min_compressional_velocity_m_per_s: number | null;
             /** Max Compressional Velocity M Per S */
@@ -2212,14 +2212,14 @@ export interface components {
          * @description The grid's densities (kg/m³) pictured.
          */
         DensityPicture: {
-            /** Png */
-            png: string;
             /** Start M */
             start_m: number;
             /** End M */
             end_m: number;
             /** Depth M */
             depth_m: number;
+            /** Densities Kg Per M3 */
+            densities_kg_per_m3: (number | null)[][];
             /** Min Density Kg Per M3 */
             min_density_kg_per_m3: number | null;
             /** Max Density Kg Per M3 */
@@ -5205,14 +5205,14 @@ export interface components {
          * @description The grid's shear velocities (m/s) pictured.
          */
         ShearVelocityPicture: {
-            /** Png */
-            png: string;
             /** Start M */
             start_m: number;
             /** End M */
             end_m: number;
             /** Depth M */
             depth_m: number;
+            /** Shear Velocities M Per S */
+            shear_velocities_m_per_s: (number | null)[][];
             /** Min Shear Velocity M Per S */
             min_shear_velocity_m_per_s: number | null;
             /** Max Shear Velocity M Per S */

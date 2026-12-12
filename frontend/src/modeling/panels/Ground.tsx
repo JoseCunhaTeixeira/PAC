@@ -476,9 +476,9 @@ function SoilValues({
           onChange={(number) => onChange({ ...material, coordination_number: number })}
         />
       </Value>
-      <Value label="Fixed">
+      <Value label="Non-slipping fraction">
         <NumberInput
-          aria-label="Non-slipping"
+          aria-label="Non-slipping fraction"
           title="Share of grain contacts that do not slip"
           min={0}
           max={1}

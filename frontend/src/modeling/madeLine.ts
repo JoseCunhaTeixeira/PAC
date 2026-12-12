@@ -10,13 +10,14 @@ import type {
   SchemaLineModel as LineModel,
   SchemaShearVelocityPicture as ShearVelocityPicture,
 } from "../schema";
-import { AXES } from "../plots/plotDraw";
 
-/** One of the painted grid's properties as a picture (views'): a PNG of grey levels, a pixel a
- * cell, the surface on top, from `start_m` to `end_m` along the line and `depth_m` down, grey
- * from the property's least (black) to its greatest (white), transparent where a cell holds
- * none. */
+/** One of the painted grid's properties as a picture (views'): where its values lie, from
+ * `start_m` to `end_m` along the line and `depth_m` down, its kind its values and their least and
+ * greatest. */
 export type GridPicture = ShearVelocityPicture | CompressionalVelocityPicture | DensityPicture;
+/** A picture's values: a row a depth from the surface down, a column a position along the line,
+ * null where a cell holds none. */
+export type PictureValues = readonly (readonly (number | null)[])[];
 /** A colour map: a colour for each place from 0 to 1. */
 type ColorMap = (fraction: number) => [number, number, number];
 
@@ -34,31 +35,71 @@ export function offered(model: LineModel): { value: Shown; label: string }[] {
   ];
 }
 
-/** `shown`'s picture, its colour map (its quantity's, COLOR_MAPS) and its colour bar (none where
- * no cell holds the property); null for the soils, or densities the grid does not hold. */
+/** `shown`'s picture, its values, its colour map (its quantity's, COLOR_MAPS), its colour bar (none
+ * where no cell holds the property) and how the pointer's readout names its value (`name`,
+ * `unit`); null for the soils, or densities the grid does not hold. */
 export function pictured(
   model: LineModel,
   shown: Shown,
-): { picture: GridPicture; color: ColorMap; bar: Bar | null } | null {
-  const shownAs = (picture: GridPicture, color: ColorMap, low: number | null, high: number | null, label: string) => ({
+): { picture: GridPicture; values: PictureValues; color: ColorMap; bar: Bar | null; name: string; unit: string } | null {
+  const shownAs = (
+    picture: GridPicture,
+    values: PictureValues,
+    color: ColorMap,
+    [low, high]: [number | null, number | null],
+    [name, unit]: [string, string],
+  ) => ({
     picture,
+    values,
     color,
-    bar: low !== null && high !== null ? { low, high, label, color } : null,
+    bar: low !== null && high !== null ? { low, high, label: `${name} (${unit})`, color } : null,
+    name,
+    unit,
   });
   if (shown === "shear_velocity") {
     const picture = model.shear_velocity_picture;
-    return shownAs(picture, COLOR_MAPS.shear_velocity, picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s, AXES.shearVelocity);
+    return shownAs(
+      picture,
+      picture.shear_velocities_m_per_s,
+      COLOR_MAPS.shear_velocity,
+      [picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s],
+      ["Vs", "m/s"],
+    );
   }
   if (shown === "compressional_velocity") {
     const picture = model.compressional_velocity_picture;
     return shownAs(
       picture,
+      picture.compressional_velocities_m_per_s,
       COLOR_MAPS.compressional_velocity,
-      picture.min_compressional_velocity_m_per_s,
-      picture.max_compressional_velocity_m_per_s,
-      "Vp (m/s)",
+      [picture.min_compressional_velocity_m_per_s, picture.max_compressional_velocity_m_per_s],
+      ["Vp", "m/s"],
     );
   }
   const picture = shown === "density" ? model.density_picture : null;
-  return picture && shownAs(picture, COLOR_MAPS.density, picture.min_density_kg_per_m3, picture.max_density_kg_per_m3, "Density (kg/m³)");
+  return (
+    picture &&
+    shownAs(
+      picture,
+      picture.densities_kg_per_m3,
+      COLOR_MAPS.density,
+      [picture.min_density_kg_per_m3, picture.max_density_kg_per_m3],
+      ["Density", "kg/m³"],
+    )
+  );
+}
+
+/** The value of `values` (`picture`'s) in the cell holding the point `pointM` (m along the line,
+ * m down from elevation 0); null off the grid, or where its cell holds none. */
+export function valueAt(
+  picture: Pick<GridPicture, "start_m" | "end_m" | "depth_m">,
+  values: PictureValues,
+  [xM, depthM]: [number, number],
+): number | null {
+  const rows = values.length;
+  const columns = rows > 0 ? values[0].length : 0;
+  const column = Math.floor(((xM - picture.start_m) / (picture.end_m - picture.start_m)) * columns);
+  const row = Math.floor((depthM / picture.depth_m) * rows);
+  if (column < 0 || column >= columns || row < 0 || row >= rows) return null;
+  return values[row][column];
 }

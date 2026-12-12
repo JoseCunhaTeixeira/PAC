@@ -668,7 +668,9 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   const type = layers.getByLabel("Soil type");
   await type.selectOption("clay");
   await expect(layers.getByLabel("N", { exact: true })).toHaveValue("9");
-  await expect(layers.getByLabel("Non-slipping")).toHaveValue("0.3");
+  await expect(layers.getByLabel("Non-slipping fraction", { exact: true })).toHaveValue("0.3");
+  // Each value named by its parameter.
+  await expect(layers.locator("label.value > span")).toHaveText(["N", "Non-slipping fraction"]);
   await layers.locator("details.part-grains > summary").click();
   await expect(layers.getByLabel("Porosity")).toHaveValue("0.38");
   await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");

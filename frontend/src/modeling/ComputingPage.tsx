@@ -42,7 +42,7 @@ import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
 import { api, type Named, type Refusal, refusalsOf, said, worded } from "./api";
-import { colored } from "./colors";
+import { painted } from "./colors";
 import {
   amend,
   begin,
@@ -517,9 +517,15 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         asked.current = null;
         try {
           const found = await api.preview(name, next);
-          const painted = await colored(found.shear_velocity_picture.png, COLOR_MAPS.shear_velocity);
+          const grid = found.shear_velocity_picture;
+          const paintedHref = painted(
+            grid.shear_velocities_m_per_s,
+            grid.min_shear_velocity_m_per_s,
+            grid.max_shear_velocity_m_per_s,
+            COLOR_MAPS.shear_velocity,
+          );
           setPreview(found);
-          setPicture(painted);
+          setPicture(paintedHref);
           setRefusals([]);
         } catch (failure) {
           setRefusals(refusalsOf(failure));

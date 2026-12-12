@@ -108,14 +108,17 @@ class WaveletPlot(Model):
     lead_time_s: float
 
 
-class GridPicture(Model):
-    """One of a drawing's grid's properties as a display draws it: a PNG (`png`, a data URL), a
-    pixel a cell, the surface on top, grey from the property's least (black) to its greatest
-    (white) and transparent where a cell holds none, over `start_m` to `end_m` (m along the line)
-    and down to `depth_m` (m). Its kinds say which property, and its least and greatest (None: no
-    cell holds one)."""
+# A grid's property as a display paints it, a cell a pixel: a row a depth from the surface down, a
+# column a position along the line; null where a cell holds none (NaN: above the surface).
+PictureGrid = Annotated[Float64Array, array_schema(2, nullable=True)]
 
-    png: str
+
+class GridPicture(Model):
+    """One of a ground's grid's properties as a display paints it and reads it under the pointer:
+    its values (its kinds', PictureGrid), over `start_m` to `end_m` (m along the line) and down to
+    `depth_m` (m). Its kinds say which property, its values and their least and greatest (None:
+    no cell holds one; one where they differ by a float's noise alone)."""
+
     start_m: float
     end_m: float
     depth_m: float
@@ -124,6 +127,7 @@ class GridPicture(Model):
 class ShearVelocityPicture(GridPicture):
     """The grid's shear velocities (m/s) pictured."""
 
+    shear_velocities_m_per_s: PictureGrid
     min_shear_velocity_m_per_s: float | None
     max_shear_velocity_m_per_s: float | None
 
@@ -131,6 +135,7 @@ class ShearVelocityPicture(GridPicture):
 class CompressionalVelocityPicture(GridPicture):
     """The grid's compressional velocities (m/s) pictured."""
 
+    compressional_velocities_m_per_s: PictureGrid
     min_compressional_velocity_m_per_s: float | None
     max_compressional_velocity_m_per_s: float | None
 
@@ -138,6 +143,7 @@ class CompressionalVelocityPicture(GridPicture):
 class DensityPicture(GridPicture):
     """The grid's densities (kg/m³) pictured."""
 
+    densities_kg_per_m3: PictureGrid
     min_density_kg_per_m3: float | None
     max_density_kg_per_m3: float | None
 

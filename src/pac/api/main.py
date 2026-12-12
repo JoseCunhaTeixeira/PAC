@@ -23,6 +23,7 @@ matplotlib.use("Agg")
 import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sigpipe.running.workers import one_thread_each
 
@@ -89,6 +90,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Answers compressed for a browser that takes them so: a made line's model holds each cell's
+# values (megabytes of JSON, tens of kilobytes compressed); figures and streams as they are.
+app.add_middleware(GZipMiddleware, compresslevel=6)
 
 app.include_router(profiles.router)
 app.include_router(presets.router)

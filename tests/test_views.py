@@ -13,13 +13,10 @@ half-space's top the deepest boundary at each x (half_space_top); and a shot's m
 as a person sees it (gather_view), and a shear velocity profile thinned to the points a view
 draws (thinned_profile)."""
 
-import base64
-import io
 from pathlib import Path
 
 import numpy as np
 import pytest
-from matplotlib.image import imread
 from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
 from sigpipe.algorithms.grounds.drawing.curves import axes
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
@@ -171,13 +168,6 @@ SECTION = Drawing(
 )
 
 
-def _pixels(png: str) -> tuple[np.ndarray, np.ndarray]:
-    """A picture's grey (0 to 255) and opacity (0 or 255), a row a depth from the surface down."""
-    data = base64.b64decode(png.removeprefix("data:image/png;base64,"))
-    grey, _, _, opacity = np.moveaxis(np.round(255 * imread(io.BytesIO(data), format="png")), -1, 0)
-    return grey, opacity
-
-
 def test_a_drawings_grid_is_a_picture_of_its_shear_velocities() -> None:
     positions_m, elevations_m = axes(SECTION)
     across_m, down_m = SECTION.cell_m
@@ -190,19 +180,21 @@ def test_a_drawings_grid_is_a_picture_of_its_shear_velocities() -> None:
     )
     assert picture.depth_m == elevations_m.size * down_m
     assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (100, 450)
-    grey, opacity = _pixels(picture.png)
-    assert grey.shape == (elevations_m.size, positions_m.size) and (opacity == 255).all()
+    # Its values, a row a depth from the surface down, a column a position: what a page paints
+    # and reads under the pointer.
+    values = picture.shear_velocities_m_per_s
+    assert values.shape == (elevations_m.size, positions_m.size) and np.isfinite(values).all()
     cavity_column = int(np.argmin(np.abs(positions_m - 5.0)))
-    assert grey[0, 0] == round(255 * 50 / 350)  # 150 m/s between the 100 and the 450
-    assert grey[round(1.5 / down_m), cavity_column] == 0
-    assert grey[-1, 0] == 255
+    assert values[0, 0] == pytest.approx(150.0)
+    assert values[round(1.5 / down_m), cavity_column] == pytest.approx(100.0)
+    assert values[-1, 0] == pytest.approx(450.0)
 
 
-def test_the_air_above_the_surface_and_the_cells_holding_nothing_are_transparent() -> None:
+def test_the_air_above_the_surface_and_the_cells_holding_nothing_hold_no_value() -> None:
     down_m = SECTION.cell_m[1]
     hill = SECTION.replace(surface=SectionCurve(points_m=((0.0, 1.0), (10.0, 0.5))))
-    _, opacity = _pixels(drawn_grid_picture(hill, painted(hill, None)).png)
-    assert opacity[0, 0] == 0 and opacity[round(1.0 / down_m), 0] == 255  # air above the surface
+    values = drawn_grid_picture(hill, painted(hill, None)).shear_velocities_m_per_s
+    assert np.isnan(values[0, 0]) and np.isfinite(values[round(1.0 / down_m), 0])  # air above
 
     # The cavity's cells alone hold ground (as a background holding none would leave the rest).
     cells = painted(SECTION, None)
@@ -210,33 +202,32 @@ def test_the_air_above_the_surface_and_the_cells_holding_nothing_are_transparent
     picture = drawn_grid_picture(SECTION, cells)
     positions_m, _ = axes(SECTION)
     cavity_column = int(np.argmin(np.abs(positions_m - 5.0)))
-    _, opacity = _pixels(picture.png)
-    assert opacity[0, 0] == 0 and opacity[round(1.5 / down_m), cavity_column] == 255
+    values = picture.shear_velocities_m_per_s
+    assert np.isnan(values[0, 0])
+    assert values[round(1.5 / down_m), cavity_column] == pytest.approx(100)
     assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (100, 100)
-    grey, _ = _pixels(picture.png)
-    assert grey[round(1.5 / down_m), cavity_column] == 0  # the one velocity: black
 
 
 def test_a_grid_that_holds_nothing_has_no_range() -> None:
     picture = drawn_grid_picture(SECTION, np.full_like(painted(SECTION, None), np.nan))
 
     assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (None, None)
-    _, opacity = _pixels(picture.png)
-    assert not opacity.any()
+    assert np.isnan(picture.shear_velocities_m_per_s).all()
 
 
-def test_a_grid_whose_velocities_differ_by_a_floats_noise_is_one_grey() -> None:
+def test_a_grid_whose_velocities_differ_by_a_floats_noise_holds_one() -> None:
     cells = painted(SECTION, None)
     cells[0] = 300.0
-    # One cell a float's rounding off the others (as 0.1 + 0.2 is off 0.3): one velocity, black.
+    # One cell a float's rounding off the others (as 0.1 + 0.2 is off 0.3): one velocity, its
+    # least its greatest.
     cells[0, 0, 0] = 300.0 * (0.1 + 0.2) / 0.3
-    grey, _ = _pixels(drawn_grid_picture(SECTION, cells).png)
-    assert not grey.any()
+    picture = drawn_grid_picture(SECTION, cells)
+    assert picture.min_shear_velocity_m_per_s == picture.max_shear_velocity_m_per_s == 300.0
 
-    # A margin and more off them: the greatest, white.
+    # A margin and more off them: its greatest.
     cells[0, 0, 0] = 300.0 * (1 + 2 * PICTURE_MARGIN_FRACTION)
-    grey, _ = _pixels(drawn_grid_picture(SECTION, cells).png)
-    assert grey[0, 0] == 255 and grey.sum() == 255
+    picture = drawn_grid_picture(SECTION, cells)
+    assert picture.max_shear_velocity_m_per_s == cells[0, 0, 0]
 
 
 def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
@@ -258,10 +249,10 @@ def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
         compressional.max_compressional_velocity_m_per_s,
     ) == (200, 900)
     assert (density.min_density_kg_per_m3, density.max_density_kg_per_m3) == (1_500, 2_000)
-    grey, opacity = _pixels(compressional.png)
-    assert grey[0, 0] == round(255 * 100 / 700) and (opacity == 255).all()  # 300 m/s
-    grey, _ = _pixels(density.png)
-    assert grey[0, 0] == round(255 * 300 / 500) and grey[-1, 0] == 255  # 1_800 kg/m³, then 2_000
+    assert compressional.compressional_velocities_m_per_s[0, 0] == pytest.approx(300.0)
+    assert np.isfinite(compressional.compressional_velocities_m_per_s).all()
+    assert density.densities_kg_per_m3[0, 0] == pytest.approx(1_800.0)
+    assert density.densities_kg_per_m3[-1, 0] == pytest.approx(2_000.0)
 
     # A grid that holds no densities: none pictured.
     unknown = ground.grid.replace(densities_kg_per_m3=None)
@@ -602,8 +593,8 @@ def test_a_ground_not_drawn_is_pictured_over_its_frame() -> None:
     ) == (400, 1_900)
     assert density is not None
     assert (density.min_density_kg_per_m3, density.max_density_kg_per_m3) == (1_700, 2_100)
-    grey, opacity = _pixels(shear.png)
-    assert grey.shape == (VIEW_ELEVATION_COUNT, VIEW_POSITION_COUNT) and (opacity == 255).all()
+    values = shear.shear_velocities_m_per_s
+    assert values.shape == (VIEW_ELEVATION_COUNT, VIEW_POSITION_COUNT) and np.isfinite(values).all()
 
 
 def test_a_ground_not_drawn_is_drawn_as_its_boundaries() -> None:

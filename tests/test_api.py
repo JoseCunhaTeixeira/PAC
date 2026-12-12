@@ -233,6 +233,20 @@ def test_no_route_but_the_chats_runs_on_the_event_loop() -> None:
     assert on_the_loop == []
 
 
+def test_answers_come_compressed_to_a_browser_that_takes_them_so() -> None:
+    # A made line's model holds each cell's values (megabytes of JSON): sent compressed, as every
+    # answer of more than a few hundred bytes; a figure (a PNG, compressed already) as it is.
+    answer = client.get("/openapi.json", headers={"Accept-Encoding": "gzip"})
+
+    assert answer.status_code == 200
+    assert answer.headers["content-encoding"] == "gzip"
+    assert answer.json()["paths"]
+    assert (
+        "content-encoding"
+        not in client.get("/openapi.json", headers={"Accept-Encoding": "identity"}).headers
+    )
+
+
 # A profile in a request is one of the profiles': a name reaching out of their folders, as
 # "../records" (the records folder itself), is refused as an unknown profile is; in a route's
 # path, its separators route it nowhere.

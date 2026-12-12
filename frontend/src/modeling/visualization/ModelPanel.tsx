@@ -9,15 +9,16 @@
 // is framed by its line and its deepest change, its boundaries drawn as pieces (a fault's line
 // among them), the place alone under the pointer: no part of a drawing holds it.
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { softGreys } from "../../plots/colormaps";
 import { Card, Failed, Loading, Segmented } from "../../kit/kit";
 import { capitalized } from "../../kit/tips";
+import { num } from "../../kit/numbers";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
-import { colored, pictureLevel } from "../colors";
-import { offered, pictured, type Shown } from "../madeLine";
-import { described, drawnWaterTable, layerAt, layerTopsM, shapeAt, standingDepthM } from "../model";
+import { painted, pictureLevel } from "../colors";
+import { offered, pictured, type Shown, valueAt } from "../madeLine";
+import { drawnWaterTable, layerAt, layerTopsM, shapeAt, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeReadout, plotted, type SectionView, useLooked, useSectionView } from "../sectionView";
 import type { SchemaDrawing as Drawing, SchemaLineModel as LineModel } from "../../schema";
@@ -44,29 +45,23 @@ export function ModelPanel({
   );
 }
 
-/** `png` (a picture of grey levels) in `color`'s colours (colored): the last one painted while
- * the next is. */
-function useColored(png: string, color: (fraction: number) => [number, number, number]): string | null {
-  const [painted, setPainted] = useState<string | null>(null);
-  useEffect(() => {
-    let current = true;
-    void colored(png, color).then((href) => current && setPainted(href));
-    return () => {
-      current = false;
-    };
-  }, [png, color]);
-  return painted;
-}
-
 function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const { drawing } = model;
   const plot = useSectionView(model.span_m, model.depth_m);
   const { handlers, cursorM, cursor, zoomBox } = useLooked(plot);
   const { sx, sz, view } = plot;
   const property = pictured(model, shown);
-  // The property in its colour map; under the soils, the ground's Vs in soft greys.
-  const picture = property?.picture ?? model.shear_velocity_picture;
-  const href = useColored(picture.png, property?.color ?? softGreys);
+  // The property in its colour map, its value read under the pointer; under the soils, the
+  // ground's Vs in soft greys.
+  const shear = model.shear_velocity_picture;
+  const picture = property?.picture ?? shear;
+  const values = property?.values ?? shear.shear_velocities_m_per_s;
+  const [least, greatest] = property?.bar
+    ? [property.bar.low, property.bar.high]
+    : [shear.min_shear_velocity_m_per_s, shear.max_shear_velocity_m_per_s];
+  const color = property?.color ?? softGreys;
+  const href = useMemo(() => painted(values, least, greatest, color), [values, least, greatest, color]);
+  const value = property && cursorM ? valueAt(picture, values, cursorM) : null;
   const surfaceM = model.surface_curve_m;
   // The part of the drawing under the pointer, under the surface: the first shape holding it, else
   // its layer.
@@ -84,7 +79,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         zoomBox={zoomBox}
         under={
           <>
-            {href && (
+            {
               <image
                 href={href}
                 x={sx(picture.start_m)}
@@ -94,7 +89,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
                 preserveAspectRatio="none"
                 className="picture"
               />
-            )}
+            }
             {!property && drawing && <SoilFills model={model} drawing={drawing} plot={plot} />}
           </>
         }
@@ -111,7 +106,9 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         readout={
           cursorM && [
             ...placeReadout(cursorM),
-            ...(pointed ? [pointed.name, ...described(pointed.material, model.soil_names[pointed.name] ?? null)] : []),
+            ...(pointed ? [pointed.name] : []),
+            ...(pointed && model.soil_names[pointed.name] ? [capitalized(model.soil_names[pointed.name])] : []),
+            ...(property && value !== null ? [`${property.name} ${num(value)} ${property.unit}`] : []),
           ]
         }
         handlers={handlers}
