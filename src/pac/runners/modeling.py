@@ -17,9 +17,11 @@ from pathlib import Path
 from sigpipe.algorithms.forward.waveform.fullwave.programs import describe, find_programs
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
+    described_ground,
     model_line,
     read_description,
     read_line_files,
+    receiver_positions_m,
     shot_wavefield,
     write_line,
 )
@@ -29,7 +31,7 @@ from pac.io.paths import MODELING_DIR
 from pac.models.jobs import WindowError
 from pac.models.modeling import Machine
 from pac.runners.computing import ProgressCallback
-from pac.views import VIEW_FRAME_COUNT, wavefield_view
+from pac.views import VIEW_FRAME_COUNT, ground_frame, wavefield_view
 
 logger = logging.getLogger(__name__)
 
@@ -72,17 +74,22 @@ def run_wavefield(line: str, shot: str, stop: threading.Event | None = None) -> 
     folder, from the line's own files (its RECORDS_FOLDER's, sigpipe's read_line_files): the run
     that makes the shot's record, dumping VIEW_FRAME_COUNT frames over the section (sigpipe's
     shot_wavefield; the record it gives again not kept: the line's own is shown), viewed as the
-    page plays them (views' wavefield_view) and kept as the shot's view (drawings.view_file),
-    written whole or not at all (sigpipe's Wavefield.save) in place of the one watched before; no
-    window's error of its own. Stopped once `stop` is set, nothing written; a ValueError for a
-    shot the line does not hold, and shot_wavefield's errors (ValueError where the physics refuses
-    the run, ProgramsMissing where SPECFEM2D is found nowhere)."""
+    page plays them in the frame it shows the line's model in (views' ground_frame and
+    wavefield_view) and kept as the shot's view (drawings.view_file), written whole or not at all
+    (sigpipe's Wavefield.save) in place of the one watched before; no window's error of its own.
+    Stopped once `stop` is set, nothing written; a ValueError for a shot the line does not hold or
+    a frame refused (ground_frame's, before the run), and shot_wavefield's errors (ValueError where
+    the physics refuses the run, ProgramsMissing where SPECFEM2D is found nowhere)."""
     folder = MODELING_DIR / line
     description, drawn = read_line_files(folder / RECORDS_FOLDER)
     index = shot_index(drawn, shot)
+    positions_m = receiver_positions_m(description.receivers)
+    span_m, depth_m = ground_frame(
+        described_ground(description), (*positions_m, *(one.position_m for one in drawn.shots))
+    )
     logger.info("Watching shot %s of line %s", shot, line)
     wavefield, _ = shot_wavefield(description, index, VIEW_FRAME_COUNT, stop)
-    view = wavefield_view(wavefield)
+    view = wavefield_view(wavefield, span_m, depth_m)
     path = view_file(folder, shot)
     path.parent.mkdir(parents=True, exist_ok=True)
     view.save(path)

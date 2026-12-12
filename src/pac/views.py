@@ -2,16 +2,18 @@
 computes, sigpipe computing the rest. The Modeling app's:
 
 - A source's wavelet as a display plots it (wavelet_plot): in time and its amplitude spectrum.
-- A shot's waves as a display plays them (wavefield_view): thinned, scaled to a percentile.
+- A shot's waves as a display plays them (wavefield_view): over the frame they are shown in,
+  thinned, scaled to a percentile.
 - A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a
   ground's grid as a picture of each of its properties (ground_pictures): a drawn ground's own, or
   one not drawn sampled over the frame it is shown in.
 - The curves of a drawing as a page draws them (section_curves): each interface's and shape's as
   drawn and what one sees of them, its surface's, its water table's.
-- A ground not drawn (a line made by code: a column, a changing ground, a grid's or a section's
-  file) as Visualization shows it: its frame (ground_frame: over its line, down past its deepest
-  change), its grid there (shown_grid: sigpipe's ground_grid, VIEW_POSITION_COUNT columns and
-  VIEW_ELEVATION_COUNT rows), its boundaries as curves (ground_curves: sigpipe's boundaries).
+- The frame a line's ground is shown in (ground_frame: a drawing's own; a ground not drawn's over
+  its line, down past its deepest change); a ground not drawn (a line made by code: a column, a
+  changing ground, a grid's or a section's file) on a grid there (shown_grid: sigpipe's
+  ground_grid, VIEW_POSITION_COUNT columns and VIEW_ELEVATION_COUNT rows) and its boundaries as
+  curves (ground_curves: sigpipe's boundaries).
 - Where each of a line's shots' runs meshes the ground (shot_domains), from its run's layout
   (sigpipe's shots.run_layout, mesh.mesh_layout: no Gmsh, no run), placed along the line at the
   shot: cheap enough to ask as the ground is drawn.
@@ -54,7 +56,7 @@ from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import Wavelet, wavelet_at
 from sigpipe.objects.grounds.boundaries import VERTEX_TOLERANCE_M, Boundaries, BoundaryCurve
-from sigpipe.objects.grounds.drawing import Drawing, ModeledGround
+from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, ModeledGround
 from sigpipe.objects.grounds.velocity_model import VelocityGrid, VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.records.stream import Stream
@@ -132,33 +134,43 @@ def wavelet_plot(wavelet: Wavelet) -> WaveletPlot:
 
 def wavefield_view(
     wavefield: Wavefield,
+    span_m: tuple[float, float],
+    depth_m: float,
     max_point_count: int = VIEW_POINT_COUNT,
     max_frame_count: int = VIEW_FRAME_COUNT,
 ) -> Wavefield:
-    """`wavefield` as a display plays it: thinned to at most `max_point_count` grid points (every
-    k-th row and column, the same k along and down: its spacing kept equal) and `max_frame_count`
-    frames (every j-th, from the first), its amplitudes divided by the VIEW_CLIP_PERCENTILE-th
-    percentile of either motion's size over what it shows (1 then, its louder points beyond it;
-    none where it is still), NaN above the surface kept. ValueError for a count under 1."""
+    """`wavefield` as a display plays it in the frame it is shown in (`span_m` along the line,
+    `depth_m` down from elevation 0: ground_frame's): its grid points over the frame, each edge's
+    nearest one past it kept (its cell straddles the edge: _covering), thinned to at most
+    `max_point_count` (every k-th row and column, the same k along and down: its spacing kept
+    equal), and `max_frame_count` frames (every j-th, from the first), its amplitudes divided by
+    the VIEW_CLIP_PERCENTILE-th percentile of either motion's size over what it shows (1 then, its
+    louder points beyond it; none where it is still), NaN above the surface kept. ValueError for a
+    count under 1."""
     if max_point_count < 1 or max_frame_count < 1:
         raise ValueError(
             "max_point_count and max_frame_count must be 1 at least, got "
             f"{max_point_count} and {max_frame_count}"
         )
-    row_count, column_count = wavefield.elevations_m.size, wavefield.positions_m.size
+    rows = _covering(0.0 - wavefield.elevations_m, 0.0, depth_m)
+    columns = _covering(wavefield.positions_m, *span_m)
+    positions_m, elevations_m = wavefield.positions_m[columns], wavefield.elevations_m[rows]
     stride = 1
-    while math.ceil(row_count / stride) * math.ceil(column_count / stride) > max_point_count:
+    while (
+        math.ceil(elevations_m.size / stride) * math.ceil(positions_m.size / stride)
+        > max_point_count
+    ):
         stride += 1
     frame_stride = math.ceil(wavefield.times_s.size / max_frame_count)
     vertical, horizontal = (
-        amplitudes[::frame_stride, ::stride, ::stride]
+        amplitudes[::frame_stride, rows, columns][:, ::stride, ::stride]
         for amplitudes in (wavefield.vertical_amplitudes, wavefield.horizontal_amplitudes)
     )
     level = float(np.nanpercentile(np.abs((vertical, horizontal)), VIEW_CLIP_PERCENTILE))
     scale = 1 / level if level > 0 else 1.0
     return Wavefield(
-        positions_m=wavefield.positions_m[::stride],
-        elevations_m=wavefield.elevations_m[::stride],
+        positions_m=positions_m[::stride],
+        elevations_m=elevations_m[::stride],
         times_s=wavefield.times_s[::frame_stride],
         vertical_amplitudes=vertical * scale,
         horizontal_amplitudes=horizontal * scale,
@@ -268,13 +280,15 @@ def section_curves(drawing: Drawing) -> SectionCurves:
 def ground_frame(
     ground: ModeledGround, positions_m: Sequence[float]
 ) -> tuple[tuple[float, float], float]:
-    """The frame a ground not drawn is shown in (a drawing's is its own): along the line, from the
-    first to the last of `positions_m` (m: its line's receivers and shots) and of the span the
-    ground changes within, FRAME_MARGIN_FRACTION of their distance past each; down from elevation
-    0, as a drawing's, to DEEPEST_CHANGE_DEPTH_RATIO times the depth of its deepest change
-    (sigpipe's boundaries'), or to half the frame's length where it changes nowhere under
-    elevation 0. ValueError for a ground whose surface rises above elevation 0, where every
-    section PAC draws begins."""
+    """The frame a line's ground is shown in, its span along the line and its depth (m) down from
+    elevation 0: a drawing's own; a ground not drawn's from the first to the last of
+    `positions_m` (m: its line's receivers and shots) and of the span the ground changes within,
+    FRAME_MARGIN_FRACTION of their distance past each, down to DEEPEST_CHANGE_DEPTH_RATIO times
+    the depth of its deepest change (sigpipe's boundaries'), or to half the frame's length where
+    it changes nowhere under elevation 0. ValueError for a ground whose surface rises above
+    elevation 0, where every section PAC draws begins."""
+    if isinstance(ground, DrawnGround):
+        return ground.drawing.span_m, ground.drawing.depth_m
     ends_m = [*positions_m, *(ground.span_m or ())]
     margin_m = FRAME_MARGIN_FRACTION * (max(ends_m) - min(ends_m))
     span_m = (min(ends_m) - margin_m, max(ends_m) + margin_m)
@@ -323,6 +337,14 @@ def ground_curves(
         surface_curve_m=_in_depth(bounds.surface),
         water_table_curve_m=None,
     )
+
+
+def _covering(values: np.ndarray, low: float, high: float) -> slice:
+    """The indices of `values` (increasing) that cover `low` to `high`: those between them and the
+    nearest past each end (its cell straddles it), as far as `values` reach."""
+    start = int(np.searchsorted(values, low, side="right")) - 1
+    end = int(np.searchsorted(values, high, side="left")) + 1
+    return slice(max(start, 0), min(end, values.size))
 
 
 def _in_depth(piece: BoundaryCurve) -> np.ndarray:

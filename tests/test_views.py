@@ -2,8 +2,9 @@
 in frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
 (drawn_grid_picture) and a ground's as a picture of each of its properties (ground_pictures), a
 drawing's curves as drawn and what one sees of them (section_curves), a ground not drawn's frame
-(ground_frame), its grid there (shown_grid) and its boundaries as curves (ground_curves), a
-shot's waves as a display plays them (wavefield_view), where each of a line's shots' runs meshes
+(ground_frame, a drawing framed by itself), its grid there (shown_grid) and its boundaries as
+curves (ground_curves), a shot's waves as a display plays them in that frame (wavefield_view),
+where each of a line's shots' runs meshes
 the ground (shot_domains), from its run's layout, without Gmsh: the outline and the absorbing
 layers' inner edges of the mesh the run makes (under Stacey's condition the outline), an
 axisymmetric shot's and one of a ground the same all along covering both sides, and the
@@ -305,7 +306,9 @@ def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_sh
         quantity="displacement",
     )
 
-    view = wavefield_view(wavefield, max_point_count=200, max_frame_count=3)
+    # Its frame past its every point: all of it shown.
+    frame_m = ((-10.0, 60.0), 20.0)
+    view = wavefield_view(wavefield, *frame_m, max_point_count=200, max_frame_count=3)
 
     np.testing.assert_array_equal(view.positions_m, np.arange(0.0, 50.0, 3.0))
     np.testing.assert_array_equal(view.elevations_m, -np.arange(0.0, 30.0, 3.0) / 2)
@@ -318,12 +321,39 @@ def test_a_wavefields_view_is_thinned_and_scaled_to_the_percentile_of_what_it_sh
     np.testing.assert_allclose(view.horizontal_amplitudes, shown[1] / level, rtol=1e-6)
     assert np.nanmin(view.horizontal_amplitudes) == pytest.approx(-4.0 / level)
     assert np.isnan(view.vertical_amplitudes[:, 0]).all()  # the air kept
-    whole = wavefield_view(wavefield)  # within the counts: scaled alone
+    whole = wavefield_view(wavefield, *frame_m)  # within the counts: scaled alone
     level = float(np.nanpercentile(np.abs((vertical, horizontal)), VIEW_CLIP_PERCENTILE))
     assert whole.times_s.size == 7 and whole.positions_m.size == 50
     np.testing.assert_allclose(whole.vertical_amplitudes, vertical / level, rtol=1e-6)
     with pytest.raises(ValueError, match="1 at least"):
-        wavefield_view(wavefield, max_frame_count=0)
+        wavefield_view(wavefield, *frame_m, max_frame_count=0)
+
+
+def test_a_wavefields_view_shows_its_frame_and_the_points_just_past_its_edges() -> None:
+    # Waves over a run's section far wider and deeper than the frame they are shown in (20.5 to
+    # 40.5 m, 10.2 m down): its columns from 20 to 41 m, its rows down to 11 m, each edge's
+    # nearest point past it kept (its cell straddles the edge), scaled to what they show.
+    amplitudes = np.arange(5 * 51 * 101, dtype=np.float32).reshape(5, 51, 101)
+    wavefield = Wavefield(
+        positions_m=np.arange(101.0),
+        elevations_m=-np.arange(51.0),
+        times_s=np.arange(5) / 10,
+        vertical_amplitudes=amplitudes,
+        horizontal_amplitudes=-amplitudes,
+        quantity="displacement",
+    )
+
+    view = wavefield_view(wavefield, (20.5, 40.5), 10.2)
+
+    np.testing.assert_array_equal(view.positions_m, np.arange(20.0, 42.0))
+    np.testing.assert_array_equal(view.elevations_m, -np.arange(12.0))
+    shown = amplitudes[:, :12, 20:42]
+    level = float(np.nanpercentile(np.abs((shown, -shown)), VIEW_CLIP_PERCENTILE))
+    np.testing.assert_allclose(view.vertical_amplitudes, shown / level, rtol=1e-6)
+    # Thinned within the frame alone: 22 by 12 points to at most 60, every third (8 by 4).
+    thinned = wavefield_view(wavefield, (20.5, 40.5), 10.2, max_point_count=60)
+    np.testing.assert_array_equal(thinned.positions_m, np.arange(20.0, 42.0, 3.0))
+    np.testing.assert_array_equal(thinned.elevations_m, -np.arange(0.0, 12.0, 3.0))
 
 
 # Two columns of three layers, a soft and a stiff one, and a fault between them at x = 10 m.
@@ -446,6 +476,12 @@ def test_a_changing_grounds_shots_domains_are_their_sections_its_half_spaces_top
         shot_domains(
             FAULT, shots_m, [0.0, 0.0], RECEIVERS_M, ON_THE_SURFACE_M, WAVELET, AXISYMMETRIC
         )
+
+
+def test_a_drawn_ground_is_framed_by_its_drawing() -> None:
+    # Its span and depth, wherever its line's receivers and shots stand.
+    ground = drawn_ground(SECTION, Path())
+    assert ground_frame(ground, (-5.0, *RECEIVERS_M, 40.0)) == (SECTION.span_m, SECTION.depth_m)
 
 
 def test_a_ground_not_drawn_is_framed_by_its_line_and_its_deepest_change() -> None:

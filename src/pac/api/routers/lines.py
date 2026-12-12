@@ -162,13 +162,12 @@ def _model(description: LineDescription, drawn: DrawnLine) -> LineModel:
     receivers = description.receivers
     positions_m = receiver_positions_m(receivers)
     shots_m = tuple(one.position_m for one in drawn.shots)
+    span_m, depth_m = ground_frame(ground, (*positions_m, *shots_m))
     if isinstance(ground, DrawnGround):
         drawing = ground.drawing
-        span_m, depth_m = drawing.span_m, drawing.depth_m
         curves, grid, cell_m = section_curves(drawing), ground.grid, drawing.cell_m
     else:
         drawing = None
-        span_m, depth_m = ground_frame(ground, (*positions_m, *shots_m))
         curves = ground_curves(ground, span_m, depth_m)
         grid, cell_m = shown_grid(ground, span_m, depth_m)
     soil_names = {

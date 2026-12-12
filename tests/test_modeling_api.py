@@ -1286,17 +1286,22 @@ def test_a_soil_lines_model_holds_its_soils_and_its_water_table() -> None:
     )
 
 
-def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
-    _made(_new("a"))
-    # The line's ground two columns and a fault between them at x 4 m, as a line made by code:
-    # its stiff side's interfaces 3 and 7 m down.
+def _not_drawn(line: str) -> LineGround:
+    """Made line `line`'s ground made two columns and a fault between them at x 4 m, as a line
+    made by code holds one (a changing ground): its stiff side's interfaces 3 and 7 m down."""
     stiff = layered((3.0, 4.0, 1_000.0), (300.0, 450.0, 900.0), (700.0, 1_000.0, 1_900.0), (1_800.0, 1_900.0, 2_100.0))  # fmt: skip
     fault = LineGround(
         change=LateralChange.FAULT, left=LAYERS, right=stiff, change_start_m=4.0, change_end_m=4.0
     )
-    folder = MODELING_DIR / "a" / RECORDS_FOLDER
+    folder = MODELING_DIR / line / RECORDS_FOLDER
     description, _ = read_line_files(folder)
     save_yaml(description.replace(ground=ChangingGround(ground=fault)), folder / DESCRIPTION_FILE)
+    return fault
+
+
+def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
+    _made(_new("a"))
+    fault = _not_drawn("a")
 
     reply = client.get("/modeling/lines/a/model")
 
@@ -1322,6 +1327,8 @@ def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
 
     # A ground risen above elevation 0, where the section begins: refused, saying why.
     risen = LAYERS.replace(position=Coordinate(x_m=0.0, y_m=0.0, z_m=2.0))
+    folder = MODELING_DIR / "a" / RECORDS_FOLDER
+    description, _ = read_line_files(folder)
     save_yaml(description.replace(ground=ColumnGround(column=risen)), folder / DESCRIPTION_FILE)
     reply = client.get("/modeling/lines/a/model")
     assert reply.status_code == 422 and "above elevation 0" in reply.json()["detail"]
@@ -1404,6 +1411,24 @@ def test_a_shots_waves_are_watched_by_a_job_and_played_frame_by_frame(
     # Watched again on this request alone: run again, its view in place of the one before.
     assert _watched(shot)["state"] == "succeeded" and len(specfem_frames) == 2
     assert [one.name for one in path.parent.iterdir()] == [VIEW_FILE]
+
+
+@pytest.mark.usefixtures("specfem_frames")
+def test_a_shots_waves_are_kept_over_the_frame_the_lines_model_is_shown_in() -> None:
+    # A line over a ground not drawn, its runs' sections far past its line and deeper: a shot's
+    # waves kept over its model's frame (-10.5 to 22.5 m, 10.5 m down), each edge's nearest point
+    # past it with them.
+    shot = _made(_new("a"))[1]
+    _not_drawn("a")
+
+    assert _watched(shot)["state"] == "succeeded"
+
+    view = Wavefield.load(view_file(MODELING_DIR / "a", shot))
+    spacing_m = float(view.positions_m[1] - view.positions_m[0])  # along as down
+    assert -10.5 - spacing_m < view.positions_m[0] <= -10.5
+    assert 22.5 - spacing_m < view.positions_m[-1] < 22.5 + spacing_m
+    assert view.elevations_m[0] == pytest.approx(0.0)
+    assert -10.5 - spacing_m < view.elevations_m[-1] < -10.5 + spacing_m
 
 
 @pytest.mark.usefixtures("specfem_frames")
