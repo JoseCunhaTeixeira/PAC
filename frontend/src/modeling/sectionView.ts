@@ -1,9 +1,10 @@
 // A section's view, as the Computing page edits it and Modeling's Visualization shows a made line
 // (SectionPlot draws it): the plot's margins, the world (m along the line and down) fitted to the
-// plot or at true scale, zoomed with the wheel about the cursor and panned by a drag, and where
-// a point of the world is on the plot.
+// plot or at true scale, zoomed with the wheel about the cursor or to a box, panned by a drag, and
+// where a point of the world is on the plot.
 
 import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, useEffect, useRef, useState } from "react";
+import { usePlotBox } from "../kit/plotBox";
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { niceTicks, tickDecimals, WHEEL_RATE } from "../plots/useZoom";
 import { num } from "../kit/numbers";
@@ -27,6 +28,15 @@ const WHOLE_MARGIN_FRACTION = 1e-9;
 export const TRUE_SCALE_MARGIN_FRACTION = 0.05;
 // The first view reaches this fraction of the model's span past a receiver or a shot beyond it.
 const TAKEN_PAD_FRACTION = 0.02;
+// A drag moving the pointer this far at most (px) is a click; a zoom's box as narrow or as low,
+// no zoom.
+export const DRAG_PX = 3;
+
+/** What a drag does in a section only looked at, said under it: the hand's, the zoom's. */
+export const LOOK_HINTS = {
+  pan: "Drag to move the view; the wheel zooms.",
+  zoom: "Drag a box to zoom into it; the wheel zooms too.",
+} as const;
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */
@@ -81,6 +91,32 @@ export function clampedView(
   };
 }
 
+/** The view a zoom's box asks for (`fromPx` to `toPx`, either corner first: px of the plot's svg,
+ * in `view`): the box filling the plot (`plotPx`: its width and height), or at true scale
+ * (`trueScale`) its middle at the plot's, as much across as down; null for a box too small to see
+ * (DRAG_PX across or down at most). */
+export function boxedView(
+  view: View,
+  fromPx: readonly [number, number],
+  toPx: readonly [number, number],
+  plotPx: readonly [number, number],
+  trueScale: boolean,
+): View | null {
+  const [leftPx, rightPx] = [Math.min(fromPx[0], toPx[0]), Math.max(fromPx[0], toPx[0])];
+  const [topPx, bottomPx] = [Math.min(fromPx[1], toPx[1]), Math.max(fromPx[1], toPx[1])];
+  if (rightPx - leftPx <= DRAG_PX || bottomPx - topPx <= DRAG_PX) return null;
+  const [leftM, rightM] = [leftPx, rightPx].map((px) => view.x0M + (px - MARGIN_LEFT_PX) / view.xPxPerM);
+  const [topM, bottomM] = [topPx, bottomPx].map((px) => view.z0M + (px - MARGIN_TOP_PX) / view.zPxPerM);
+  let [xPxPerM, zPxPerM] = [plotPx[0] / (rightM - leftM), plotPx[1] / (bottomM - topM)];
+  if (trueScale) xPxPerM = zPxPerM = Math.min(xPxPerM, zPxPerM);
+  return {
+    xPxPerM,
+    zPxPerM,
+    x0M: (leftM + rightM) / 2 - plotPx[0] / 2 / xPxPerM,
+    z0M: (topM + bottomM) / 2 - plotPx[1] / 2 / zPxPerM,
+  };
+}
+
 /** How much `view` stretches the section down, its scale down over its scale across. */
 export const exaggeration = (view: View) => view.zPxPerM / view.xPxPerM;
 
@@ -99,8 +135,8 @@ export function axis(from: number, to: number, count: number) {
  * `depthM` deep (along the line, `takenM` where given: takenSpanM's), fitted at first, when the
  * frame, the section or the scale changes and when `fitted` (a count of the asks) changes; the
  * wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor: above 1
- * turned up) where given. `sx` and `sz` place a point of the world on the plot, `worldM` a point
- * of the plot in the world. */
+ * turned up) where given; `zoomTo` zooming to a box (boxedView's). `sx` and `sz` place a point of
+ * the world on the plot, `worldM` a point of the plot in the world. */
 export function useSectionView(
   spanM: readonly [number, number],
   depthM: number,
@@ -137,6 +173,10 @@ export function useSectionView(
     [],
   );
   const reset = () => setShownView(whole);
+  const zoomTo = (fromPx: Point, toPx: Point) => {
+    const boxed = boxedView(view, fromPx, toPx, plotPx, trueScale);
+    if (boxed) setView(boxed);
+  };
   const isWhole =
     Math.abs(view.xPxPerM - whole.xPxPerM) <= WHOLE_MARGIN_FRACTION * whole.xPxPerM &&
     Math.abs(view.zPxPerM - whole.zPxPerM) <= WHOLE_MARGIN_FRACTION * whole.zPxPerM;
@@ -173,38 +213,73 @@ export function useSectionView(
     view.x0M + (px - MARGIN_LEFT_PX) / view.xPxPerM,
     view.z0M + (py - MARGIN_TOP_PX) / view.zPxPerM,
   ];
-  return { svg, frame, width, height, view, setView, reset, isWhole, trueScale, setTrueScale, sx, sz, worldM };
+  return { svg, frame, width, height, view, setView, reset, zoomTo, isWhole, trueScale, setTrueScale, sx, sz, worldM };
 }
 
 export type SectionView = ReturnType<typeof useSectionView>;
 
-/** The section only looked at: a drag pans it, and the point under the pointer (`cursorM`, the
- * world's; null off the plot), for the read-out. */
-export function usePanned(plot: SectionView) {
-  const [panned, setPanned] = useState<{ fromPx: Point; view: View } | null>(null);
+/** A zoom's box being dragged: from where it began to the pointer (px of the plot's svg). */
+export interface ZoomBox {
+  fromPx: Point;
+  toPx: Point;
+}
+
+/** The section only looked at (Visualization's): a drag does what its box's tool says (kit's
+ * BoxTools), the hand moving the view, the zoom drawing a box (`zoomBox`, SectionPlot's to draw)
+ * the plot then shows; a middle or a Shift drag always moves it. While zoomed, the box's "Reset
+ * zoom" brings back the whole section. The point under the pointer (`cursorM`, the world's; null
+ * off the plot) and what a drag does (`hint`), for the read-out. */
+export function useLooked(plot: SectionView) {
+  const box = usePlotBox();
+  const tool = box?.tool === "zoom" ? "zoom" : "pan";
+  const [drag, setDrag] = useState<({ kind: "pan"; view: View } | { kind: "box"; toPx: Point }) & { fromPx: Point } | null>(
+    null,
+  );
   const [cursorM, setCursorM] = useState<Point | null>(null);
+  // The latest way back to the whole, handed to the box once while zoomed.
+  const reset = useRef(plot.reset);
+  useEffect(() => {
+    reset.current = plot.reset;
+  });
+  const add = box?.add;
+  const zoomed = !plot.isWhole;
+  useEffect(() => {
+    if (!add || !zoomed) return;
+    return add(() => reset.current());
+  }, [add, zoomed]);
+  const at = (event: ReactPointerEvent<SVGSVGElement>): Point => {
+    const frame = plot.svg.current!.getBoundingClientRect();
+    return [event.clientX - frame.left, event.clientY - frame.top];
+  };
   const handlers: SVGProps<SVGSVGElement> = {
     onPointerDown: (event: ReactPointerEvent<SVGSVGElement>) => {
       if (event.button !== 0 && event.button !== 1) return;
       plot.svg.current!.setPointerCapture(event.pointerId);
-      setPanned({ fromPx: [event.clientX, event.clientY], view: plot.view });
+      if (event.button === 1 || event.shiftKey || tool === "pan")
+        setDrag({ kind: "pan", fromPx: [event.clientX, event.clientY], view: plot.view });
+      else setDrag({ kind: "box", fromPx: at(event), toPx: at(event) });
     },
     onPointerMove: (event: ReactPointerEvent<SVGSVGElement>) => {
-      const box = plot.svg.current!.getBoundingClientRect();
-      setCursorM(plot.worldM(event.clientX - box.left, event.clientY - box.top));
-      if (!panned) return;
-      const [dxPx, dyPx] = [event.clientX - panned.fromPx[0], event.clientY - panned.fromPx[1]];
+      const pointPx = at(event);
+      setCursorM(plot.worldM(...pointPx));
+      if (drag?.kind === "box") setDrag({ ...drag, toPx: pointPx });
+      if (drag?.kind !== "pan") return;
+      const [dxPx, dyPx] = [event.clientX - drag.fromPx[0], event.clientY - drag.fromPx[1]];
       plot.setView({
-        ...panned.view,
-        x0M: panned.view.x0M - dxPx / panned.view.xPxPerM,
-        z0M: panned.view.z0M - dyPx / panned.view.zPxPerM,
+        ...drag.view,
+        x0M: drag.view.x0M - dxPx / drag.view.xPxPerM,
+        z0M: drag.view.z0M - dyPx / drag.view.zPxPerM,
       });
     },
-    onPointerUp: () => setPanned(null),
-    onPointerCancel: () => setPanned(null),
+    onPointerUp: () => {
+      if (drag?.kind === "box") plot.zoomTo(drag.fromPx, drag.toPx);
+      setDrag(null);
+    },
+    onPointerCancel: () => setDrag(null),
     onPointerLeave: () => setCursorM(null),
   };
-  return { handlers, cursorM, cursor: panned ? "grabbing" : "grab" };
+  const cursor = drag?.kind === "pan" ? "grabbing" : tool === "zoom" ? "zoom-in" : "grab";
+  return { handlers, cursorM, cursor, zoomBox: drag?.kind === "box" ? drag : null, hint: LOOK_HINTS[tool] };
 }
 
 /** `pointsM` (x, depth; m) as an SVG shape's points in `view`. */

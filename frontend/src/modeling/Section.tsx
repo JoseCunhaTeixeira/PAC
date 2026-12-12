@@ -49,10 +49,8 @@ import {
 } from "./model";
 import { SectionPlot } from "./SectionPlot";
 import {
-  MARGIN_BOTTOM_PX,
-  MARGIN_LEFT_PX,
-  MARGIN_RIGHT_PX,
-  MARGIN_TOP_PX,
+  DRAG_PX,
+  LOOK_HINTS,
   placeText,
   plotted,
   RECEIVER_ROW_PX,
@@ -107,8 +105,6 @@ interface Props {
 // How near a handle, a marker or a curve is to be picked: a receiver's ▽ above its tip (the
 // plot's RECEIVER_ROW_PX), a shot's ★ about its middle, where each stands.
 const NEAR_PX = 8;
-// A drag begins past this.
-const DRAG_PX = 3;
 // The tools that draw by clicking points, ended with Enter (a double click too).
 const BY_POINTS: Tool[] = ["interface", "outline", "surface", "water_table"];
 
@@ -186,7 +182,7 @@ export function Section(props: Props) {
   // The first view takes in every receiver and shot.
   const takenM = takenSpanM(drawn.span_m, [...receiverXsM, ...shotXsM]);
   const plot = useSectionView(drawn.span_m, drawn.depth_m, { fitted: props.fitted, takenM });
-  const { svg, view, setView, sx, sz, worldM, width, height, trueScale } = plot;
+  const { svg, view, setView, sx, sz, worldM } = plot;
   const [drag, setDrag] = useState<Drag | null>(null);
   // The points drawn so far with the tool in hand: dropped with it.
   const [draft, setDraft] = useState<{ tool: Tool; pointsM: Point[] }>({ tool, pointsM: [] });
@@ -550,22 +546,8 @@ export function Section(props: Props) {
       props.onSelect({ kind: "shape", index: made.index });
       props.onTool("select");
     }
-    if (drag?.kind === "box") zoomTo(drag.fromPx, drag.toPx);
+    if (drag?.kind === "box") plot.zoomTo(drag.fromPx, drag.toPx);
     setDrag(null);
-  };
-
-  // The zoom's box (px, either corner first) filling the plot; at true scale, its middle at the
-  // plot's, as much across as down. A box too small to see is no zoom.
-  const zoomTo = (fromPx: Point, toPx: Point) => {
-    const [leftPx, rightPx] = [Math.min(fromPx[0], toPx[0]), Math.max(fromPx[0], toPx[0])];
-    const [topPx, bottomPx] = [Math.min(fromPx[1], toPx[1]), Math.max(fromPx[1], toPx[1])];
-    if (rightPx - leftPx <= DRAG_PX || bottomPx - topPx <= DRAG_PX) return;
-    const [plotWidthPx, plotHeightPx] = [width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, height - MARGIN_TOP_PX - MARGIN_BOTTOM_PX];
-    const [[leftM, topM], [rightM, bottomM]] = [worldM(leftPx, topPx), worldM(rightPx, bottomPx)];
-    let [xPxPerM, zPxPerM] = [plotWidthPx / (rightM - leftM), plotHeightPx / (bottomM - topM)];
-    if (trueScale) xPxPerM = zPxPerM = Math.min(xPxPerM, zPxPerM);
-    const [middleXM, middleZM] = [(leftM + rightM) / 2, (topM + bottomM) / 2];
-    setView({ xPxPerM, zPxPerM, x0M: middleXM - plotWidthPx / 2 / xPxPerM, z0M: middleZM - plotHeightPx / 2 / zPxPerM });
   };
 
   // The domain as lines, as the view draws them, kept while the view and the server's answers stay.
@@ -627,6 +609,7 @@ export function Section(props: Props) {
       depthM={drawn.depth_m}
       label="The section: draw on it with the tools"
       cursor={cursorStyle}
+      zoomBox={drag?.kind === "box" ? drag : null}
       overlay={props.meshStatus}
       under={
         grid && (
@@ -714,15 +697,6 @@ export function Section(props: Props) {
             </g>
           )}
           {drawnDraft && <ShapeDraft drag={drawnDraft} sx={sx} sz={sz} />}
-          {drag?.kind === "box" && (
-            <rect
-              x={Math.min(drag.fromPx[0], drag.toPx[0])}
-              y={Math.min(drag.fromPx[1], drag.toPx[1])}
-              width={Math.abs(drag.toPx[0] - drag.fromPx[0])}
-              height={Math.abs(drag.toPx[1] - drag.fromPx[1])}
-              className="zoom-box"
-            />
-          )}
         </>
       }
       pieces={pieces}
@@ -773,9 +747,8 @@ export function Section(props: Props) {
 function hint(tool: Tool, drafted: number): string {
   switch (tool) {
     case "pan":
-      return "Drag to move the view; the wheel zooms.";
     case "zoom":
-      return "Drag a box to zoom into it; the wheel zooms too.";
+      return LOOK_HINTS[tool];
     case "select":
       return "Click a part to select it, drag it to move it.";
     case "point":

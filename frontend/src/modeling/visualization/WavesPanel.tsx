@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { API, messageOf, fetchJson } from "../../api";
 import { COLOR_MAPS } from "../../plots/colormaps";
 import { PauseIcon, PlayIcon, PulseIcon, WavesIcon } from "../../kit/icons";
-import { Card, Empty, Failed, Loading, Segmented, SelectField } from "../../kit/kit";
+import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, SelectField } from "../../kit/kit";
 import { RunPanel } from "../../components/RunPanel";
 import { num } from "../../kit/numbers";
 import { Gather } from "../../plots/Gather";
@@ -16,7 +16,7 @@ import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
-import { placeText, usePanned, useSectionView } from "../sectionView";
+import { placeText, useLooked, useSectionView } from "../sectionView";
 import {
   type Component,
   type Frame,
@@ -199,7 +199,7 @@ function Playing({
   const plot = useSectionView(model.span_m, model.depth_m, {
     onScaleWheel: (factor) => setGain((now) => Math.min(MAX_GAIN, Math.max(MIN_GAIN, now * factor))),
   });
-  const { handlers, cursorM, cursor } = usePanned(plot);
+  const { handlers, cursorM, cursor, zoomBox, hint } = useLooked(plot);
   const { sx, sz, view } = plot;
 
   // Played: the next frame once fetched, at the speed's pace (a frame arriving leaves it be);
@@ -253,52 +253,56 @@ function Playing({
   return (
     <div className="waves-stage">
       <div className="waves-view">
-        <div className="made-line-plot">
-          <SectionPlot
-            plot={plot}
-            spanM={model.span_m}
-            depthM={model.depth_m}
-            label={`${shot}'s waves`}
-            cursor={cursor}
-            underIn="view"
-            under={
-              <foreignObject
-                x={sx(leftM)}
-                y={sz(topM)}
-                width={Math.max((rightM - leftM) * view.xPxPerM, 0)}
-                height={Math.max((bottomM - topM) * view.zPxPerM, 0)}
-              >
-                <canvas ref={canvas} width={columns} height={rows} className="waves-frame" />
-              </foreignObject>
-            }
-            pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
-            surfaceM={surfaceM}
-            waterTableM={model.water_table_curve_m}
-            receivers={model.receiver_positions_m.map((xM, i) => ({
-              xM,
-              depthM: standingDepthM(surfaceM, xM, model.receiver_depths_m[i]),
-              leftOut: leftOut.includes(i),
-            }))}
-            shots={[
-              {
-                xM: model.shot_positions_m[index],
-                depthM: standingDepthM(surfaceM, model.shot_positions_m[index], model.shot_depths_m[index]),
-              },
-            ]}
-            bar={{ low: -1 / gain, high: 1 / gain, label: BAR_LABELS[component], color: COLOR_MAPS.wave_amplitude }}
-            readout={
-              cursorM ? (
-                <>
-                  <span>{placeText(cursorM)}</span>
-                  {pointed !== null && <span>{`Motion ${num(pointed, 2)}`}</span>}
-                </>
-              ) : (
-                <span>Drag to pan, scroll to zoom, Ctrl+scroll to scale the motion.</span>
-              )
-            }
-            handlers={handlers}
-          />
-        </div>
+        <PlotBox>
+          <PlotHead title={`${shot} · its waves`} />
+          <div className="made-line-plot">
+            <SectionPlot
+              plot={plot}
+              spanM={model.span_m}
+              depthM={model.depth_m}
+              label={`${shot}'s waves`}
+              cursor={cursor}
+              zoomBox={zoomBox}
+              underIn="view"
+              under={
+                <foreignObject
+                  x={sx(leftM)}
+                  y={sz(topM)}
+                  width={Math.max((rightM - leftM) * view.xPxPerM, 0)}
+                  height={Math.max((bottomM - topM) * view.zPxPerM, 0)}
+                >
+                  <canvas ref={canvas} width={columns} height={rows} className="waves-frame" />
+                </foreignObject>
+              }
+              pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
+              surfaceM={surfaceM}
+              waterTableM={model.water_table_curve_m}
+              receivers={model.receiver_positions_m.map((xM, i) => ({
+                xM,
+                depthM: standingDepthM(surfaceM, xM, model.receiver_depths_m[i]),
+                leftOut: leftOut.includes(i),
+              }))}
+              shots={[
+                {
+                  xM: model.shot_positions_m[index],
+                  depthM: standingDepthM(surfaceM, model.shot_positions_m[index], model.shot_depths_m[index]),
+                },
+              ]}
+              bar={{ low: -1 / gain, high: 1 / gain, label: BAR_LABELS[component], color: COLOR_MAPS.wave_amplitude }}
+              readout={
+                cursorM ? (
+                  <>
+                    <span>{placeText(cursorM)}</span>
+                    {pointed !== null && <span>{`Motion ${num(pointed, 2)}`}</span>}
+                  </>
+                ) : (
+                  <span>{`${hint} Ctrl and the wheel scale the motion.`}</span>
+                )
+              }
+              handlers={handlers}
+            />
+          </div>
+        </PlotBox>
         <div className="waves-controls">
           <button
             type="button"

@@ -148,6 +148,38 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await page.mouse.move(left.x, left.y);
   await expect(page.locator(".section .readout")).toHaveText(/^Position [\d.]+ m; elevation [-−][\d.]+ m$/);
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-columns.png") });
+
+  // The plot's tools in the card's head, as Processing's: the zoom draws a box the plot then shows,
+  // the way back beside them while zoomed; the hand then moves the view.
+  const middle = await at(section, 0.5, 0.5);
+  const placeAtMiddle = async () => {
+    await page.mouse.move(middle.x, middle.y);
+    return Number(/^Position ([\d.]+) m/.exec((await page.locator(".section .readout").textContent())!)![1]);
+  };
+  const whole = await placeAtMiddle();
+  const head = page.locator(".made-line-card .card-head");
+  await head.getByRole("group", { name: "What a drag does" }).locator('[data-tip^="Zoom"]').click();
+  const [from, to] = [await at(section, 0.25, 0.25), await at(section, 0.5, 0.75)];
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await expect(page.locator(".section .zoom-box")).toHaveCount(1);
+  await page.mouse.up();
+  await expect(page.locator(".section .zoom-box")).toHaveCount(0);
+  // The box's middle (3/8 of the way: 42.1 m along) now the plot's: the section no longer whole, its
+  // way back in the head.
+  expect(await placeAtMiddle()).toBeCloseTo(21.5 + 0.375 * 55, 0);
+  await expect(head.getByRole("button", { name: "Reset zoom" })).toBeVisible();
+  await expect(page.locator(".section .foot").getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
+  await head.getByRole("group", { name: "What a drag does" }).locator('[data-tip^="Hand"]').click();
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x - 80, middle.y, { steps: 4 });
+  await page.mouse.up();
+  expect(await placeAtMiddle()).toBeGreaterThan(21.5 + 0.375 * 55 + 1);
+  await head.getByRole("button", { name: "Reset zoom" }).click();
+  await expect(head.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
+  expect(await placeAtMiddle()).toBeCloseTo(whole, 1);
 });
 
 test("a line made, its model, meshes and records; a shot's waves watched and played; a watch stopped", async ({

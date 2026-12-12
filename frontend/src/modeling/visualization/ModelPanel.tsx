@@ -19,7 +19,7 @@ import { colored, pictureLevel } from "../colors";
 import { offered, pictured, type Shown } from "../madeLine";
 import { described, layerAt, layerTopsM, shapeAt, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
-import { placeText, plotted, type SectionView, usePanned, useSectionView } from "../sectionView";
+import { placeText, plotted, type SectionView, useLooked, useSectionView } from "../sectionView";
 import type { SchemaDrawing as Drawing, SchemaLineModel as LineModel } from "../../schema";
 
 export function ModelPanel({
@@ -44,6 +44,7 @@ export function ModelPanel({
       hint="The ground its records were made over, read from the line's own files"
       aside={<Segmented label="Shown" value={picked} options={choices} onChange={onShown} />}
       className="made-line-card"
+      plots
     >
       <ModelSection model={model.data} shown={picked} />
       {picked === "soils" && <SoilsLegend model={model.data} />}
@@ -68,7 +69,7 @@ function useColored(png: string, color: (fraction: number) => [number, number, n
 function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const { drawing } = model;
   const plot = useSectionView(model.span_m, model.depth_m);
-  const { handlers, cursorM, cursor } = usePanned(plot);
+  const { handlers, cursorM, cursor, zoomBox, hint } = useLooked(plot);
   const { sx, sz, view } = plot;
   const property = pictured(model, shown);
   // The property in its colour map; under the soils, the ground's Vs in soft greys.
@@ -88,6 +89,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         depthM={model.depth_m}
         label="The made line's model"
         cursor={cursor}
+        zoomBox={zoomBox}
         under={
           <>
             {href && (
@@ -124,7 +126,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
               )}
             </>
           ) : (
-            <span>Drag to pan, scroll to zoom.</span>
+            <span>{hint}</span>
           )
         }
         handlers={handlers}

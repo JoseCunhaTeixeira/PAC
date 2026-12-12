@@ -3,10 +3,12 @@
 // the page paints (the grid's picture, a shot's waves), the interfaces' and shapes' pieces one
 // sees, the surface and the water table; the receivers ▽ and the shots ★ where they stand (on the
 // surface or under it); the elevations on the left, the positions under, a colour bar on the
-// right; under it a read-out and the scale's switch.
+// right; a zoom's box being dragged over all; under it a read-out and the scale's switch, and the
+// way back to the whole section where no box's tools give it (kit's BoxTools).
 
 import { type CSSProperties, type ReactNode, type SVGProps, useId, useMemo } from "react";
 import { num } from "../kit/numbers";
+import { usePlotBox } from "../kit/plotBox";
 import { vizPalette } from "../plots/palette";
 import { canvasPalette, useTheme } from "../theme";
 import { curveDepthM } from "./model";
@@ -25,6 +27,7 @@ import {
   type SectionView,
   TICK_ACROSS_PX,
   TICK_DOWN_PX,
+  type ZoomBox,
 } from "./sectionView";
 
 /** A piece one sees of an interface or a shape's outline (x, depth; m), as sigpipe cuts them: a
@@ -79,6 +82,8 @@ interface Props {
   receivers: Standing[];
   shots: Standing[];
   bar?: Bar | null;
+  /** A zoom's box being dragged, drawn over all. */
+  zoomBox?: ZoomBox | null;
   /** Under the plot, on the left: what the pointer is over, or how to draw. */
   readout: ReactNode;
   /** The svg's pointer handlers. */
@@ -88,6 +93,8 @@ interface Props {
 export function SectionPlot(props: Props) {
   const { plot, spanM, depthM, pieces, surfaceM, waterTableM, chosenCurve = null, receivers, shots, bar } = props;
   const { svg, frame, width, height, view, reset, isWhole, trueScale, setTrueScale, sx, sz } = plot;
+  // In a box, its tools give the way back to the whole section (kit's BoxTools).
+  const boxed = usePlotBox() !== null;
   // The plot's colours, PAC's: its axes', and the symbols' ink and muted grey.
   const theme = useTheme();
   const { axis: axisColor } = canvasPalette(theme);
@@ -283,6 +290,15 @@ export function SectionPlot(props: Props) {
               right={width}
             />
           )}
+          {props.zoomBox && (
+            <rect
+              x={Math.min(props.zoomBox.fromPx[0], props.zoomBox.toPx[0])}
+              y={Math.min(props.zoomBox.fromPx[1], props.zoomBox.toPx[1])}
+              width={Math.abs(props.zoomBox.toPx[0] - props.zoomBox.fromPx[0])}
+              height={Math.abs(props.zoomBox.toPx[1] - props.zoomBox.fromPx[1])}
+              className="zoom-box"
+            />
+          )}
         </svg>
       </div>
       <div className="foot">
@@ -297,7 +313,7 @@ export function SectionPlot(props: Props) {
             </button>
           )}
           {/* Zoomed or dragged: back to the whole section, as Processing's plots go back. */}
-          {!isWhole && (
+          {!isWhole && !boxed && (
             <button type="button" className="ghost" onClick={reset}>
               Reset zoom
             </button>
