@@ -1,27 +1,19 @@
-import { HandIcon, LassoIcon, ZoomIcon } from "./icons";
+import { HandIcon, LassoIcon, SelectIcon, ZoomIcon } from "./icons";
 import type { SegmentOption } from "./kit";
 import type { DragTool } from "./plotBox";
 
-// What a drag can do in a box's plots, said by an icon and a hover (kit's BoxTools).
+// What a drag can do in a box's plots, each a bare icon (no hover) named for a screen reader
+// (kit's BoxTools).
 
-const ZOOM: SegmentOption<DragTool> = {
-  value: "zoom",
-  label: <ZoomIcon size={14} />,
-  title: "Zoom\nDrag a box to zoom in; the wheel zooms too",
-};
+const SELECT: SegmentOption<DragTool> = { value: "select", label: <SelectIcon size={14} />, name: "Select" };
+const HAND: SegmentOption<DragTool> = { value: "pan", label: <HandIcon size={14} />, name: "Hand" };
+const ZOOM: SegmentOption<DragTool> = { value: "zoom", label: <ZoomIcon size={14} />, name: "Zoom" };
 
-const HAND: SegmentOption<DragTool> = {
-  value: "pan",
-  label: <HandIcon size={14} />,
-  title: "Hand\nDrag to move the view; the wheel, or a drag along an axis, zooms",
-};
+/** Every plot's tools: the pointer, the default, the hand and the zoom box. */
+export const DRAG_TOOLS = [SELECT, HAND, ZOOM];
 
-/** Every plot's tools: the hand, the default, and the zoom box. */
-export const DRAG_TOOLS = [HAND, ZOOM];
-
-/** The picking's: the lasso first, its default. */
+/** The picking's: its lasso first (the page's default). */
 export const PICK_TOOLS: SegmentOption<DragTool>[] = [
-  { value: "lasso", label: <LassoIcon size={14} />, title: "Lasso\nDraw around a mode: the picker follows its ridge" },
-  HAND,
-  ZOOM,
+  { value: "lasso", label: <LassoIcon size={14} />, name: "Lasso" },
+  ...DRAG_TOOLS,
 ];

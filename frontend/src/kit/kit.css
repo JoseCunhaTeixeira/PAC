@@ -463,7 +463,9 @@
   align-self: flex-end;
 }
 
+/* No gap: the icon alone in its button, centred (the gap would follow the line's height below). */
 .box-tools .segmented.sm button {
+  gap: 0;
   padding: 3px 8px;
 }
 

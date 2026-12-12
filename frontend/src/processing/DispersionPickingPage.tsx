@@ -373,13 +373,6 @@ export default function DispersionPickingPage() {
               <Card
                 icon={<ImageIcon size={17} />}
                 title={xmidText(shown.xmidM)}
-                hint={
-                  dragMode === "lasso"
-                    ? "Lasso a mode: the picker follows its ridge."
-                    : dragMode === "zoom"
-                      ? "Drag a box to zoom; the wheel zooms too."
-                      : "Drag to move; the wheel zooms."
-                }
                 aside={
                   <>
                     <BoxTools options={PICK_TOOLS} />

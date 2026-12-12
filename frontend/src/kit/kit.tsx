@@ -483,6 +483,8 @@ export function SelectField({
 export interface SegmentOption<T extends string> {
   value: T;
   label: ReactNode;
+  /** Its name, where its label is an icon (for a screen reader; no hover). */
+  name?: string;
   title?: string;
   /** Not offered with the other settings (an axisymmetric run's Stacey). */
   disabled?: boolean;
@@ -511,6 +513,7 @@ export function Segmented<T extends string>({
           key={option.value}
           type="button"
           data-tip={option.title}
+          aria-label={option.name}
           aria-pressed={value === option.value}
           disabled={option.disabled}
           className={value === option.value ? "active" : ""}

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
+import { expectCursors, expectTools, TOOLS } from "./plotTools";
 
 // Processing's pages on the backend's small stored profiles (e2e/backend.py: "shots", 12
 // receivers and a shot at each end; "noise", passive): a profile opened by its address, a run
@@ -135,6 +136,44 @@ test("a job running, found by a tab opened afresh on its computing page with no 
   await expect(page.getByRole("button", { name: "Computing…" })).toBeDisabled();
 });
 
+test("a plot's tools: the pointer chosen, dragging nothing; the hand moving the view; the zoom; bare icons, PAC's cursors", async ({
+  page,
+}) => {
+  await page.goto(`/active?profile=${PROFILE}`);
+  const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "MASW windows" }) });
+  const tools = card.getByRole("group", { name: "What a drag does" });
+  await expectTools(tools, TOOLS, "Select");
+  const plot = card.locator(".geometry canvas");
+  await expectCursors(page, tools, plot);
+  // Zoomed in by the wheel, the way back beside the tools: the pointer's drag moves nothing drawn,
+  // the hand's moves the view.
+  const box = (await plot.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, -400);
+  await expect(card.getByRole("button", { name: "Reset zoom" })).toBeVisible();
+  // What the plot draws with the pointer where a drag ends (its hover drawn too), before and after
+  // the drag.
+  const [from, to] = [box.x + box.width / 2, box.x + box.width / 2 - 120];
+  const y = box.y + box.height / 2;
+  const drawnAtEnd = async () => {
+    await page.mouse.move(to, y);
+    return plot.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+  };
+  const drag = async () => {
+    await page.mouse.move(from, y);
+    await page.mouse.down();
+    await page.mouse.move(to, y, { steps: 4 });
+    await page.mouse.up();
+  };
+  await tools.getByRole("button", { name: "Select", exact: true }).click();
+  const zoomed = await drawnAtEnd();
+  await drag();
+  expect(await drawnAtEnd()).toBe(zoomed);
+  await tools.getByRole("button", { name: "Hand", exact: true }).click();
+  await drag();
+  expect(await drawnAtEnd()).not.toBe(zoomed);
+});
+
 test("a run computed on the Active page, its next links carrying it", async ({ page }) => {
   await page.goto(`/active?profile=${PROFILE}`);
   await expect(profileField(page)).toHaveValue(PROFILE);
@@ -165,6 +204,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(rail).toHaveCount(3);
   await rail.first().click();
   await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
+  await expectTools(page.locator(".pick-grid").getByRole("group", { name: "What a drag does" }), ["Lasso", ...TOOLS], "Lasso");
 
   // Auto-pick keeps wavelengths up to sigpipe's two window lengths until set otherwise; a wrong
   // reach holds it back, an empty one is any.

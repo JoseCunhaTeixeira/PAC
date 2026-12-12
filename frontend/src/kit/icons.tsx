@@ -8,14 +8,14 @@ const base = {
   strokeLinejoin: "round" as const,
 };
 
-/** The hand tool: a drag moves the view. */
+/** The hand tool: a drag moves the view. Its drawing centred in its square. */
 export function HandIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
-      <path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V10" />
-      <path d="M10 9.5V4a1.5 1.5 0 0 1 3 0v6" />
-      <path d="M13 9.5V5a1.5 1.5 0 0 1 3 0v6" />
-      <path d="M16 10.5V8a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1.2a6 6 0 0 1-4.6-2.2L3.5 15.3a1.5 1.5 0 0 1 2.3-1.9L7 15" />
+      <path d="M7.9 11V5.5a1.5 1.5 0 0 1 3 0V10" />
+      <path d="M10.9 9.5V4a1.5 1.5 0 0 1 3 0v6" />
+      <path d="M13.9 9.5V5a1.5 1.5 0 0 1 3 0v6" />
+      <path d="M16.9 10.5V8a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1.2a6 6 0 0 1-4.6-2.2L4.4 15.3a1.5 1.5 0 0 1 2.3-1.9L7.9 15" />
     </svg>
   );
 }
@@ -510,11 +510,11 @@ export function LockIcon({ size = 18 }: IconProps) {
 // above at their size.
 const tool = { ...base, strokeWidth: 1.5 };
 
-/** Select and move: the pointer. */
+/** Select and move: the pointer, its drawing centred in its square. */
 export function SelectIcon({ size = 20 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" {...tool}>
-      <path d="M5 3v13l3.5-3.5L11 18l2-1-2.5-5.5H15z" fill="currentColor" stroke="none" />
+      <path d="M5 2.5v13l3.5-3.5L11 17.5l2-1-2.5-5.5H15z" fill="currentColor" stroke="none" />
     </svg>
   );
 }

@@ -69,7 +69,7 @@ function useColored(png: string, color: (fraction: number) => [number, number, n
 function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const { drawing } = model;
   const plot = useSectionView(model.span_m, model.depth_m);
-  const { handlers, cursorM, cursor, zoomBox, hint } = useLooked(plot);
+  const { handlers, cursorM, cursor, zoomBox } = useLooked(plot);
   const { sx, sz, view } = plot;
   const property = pictured(model, shown);
   // The property in its colour map; under the soils, the ground's Vs in soft greys.
@@ -126,7 +126,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
               )}
             </>
           ) : (
-            <span>{hint}</span>
+            null
           )
         }
         handlers={handlers}

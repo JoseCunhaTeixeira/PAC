@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { usePlotBox, type Tool } from "../kit/plotBox";
+import { MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotBox";
 
 // Zoom, shared by every plot. The wheel zooms in and out around the cursor
 // (along one axis over its tick labels). A drag on the plot does what its
-// box's tools say (kit's BoxTools, on its head): with the hand, the default,
-// it moves the view; with the zoom, it draws a rectangle, and
-// releasing it zooms both axes to it, or one axis for a drag that is nearly
-// horizontal or vertical. Along an axis's tick labels, a drag zooms that axis,
-// whatever the tool. Shift+drag always moves. Ctrl and the wheel change the plot's own scale,
-// where it has one (a gather's traces, reset beside its normalization), the view kept. The
-// box's "Reset zoom" goes back
-// to its plots' full views (no double-click, on any plot). The zoom is held in
+// box's tools say (kit's BoxTools, on its head): with the pointer, the default,
+// nothing (the plot's own click selects); with the hand, it moves the view; with
+// the zoom, it draws a rectangle, and releasing it zooms both axes to it, or one
+// axis for a drag that is nearly horizontal or vertical. Along an axis's tick
+// labels, a drag zooms that axis, whatever the tool. Shift+drag, or a drag of the
+// middle button, always moves. Ctrl and the wheel change the plot's own scale,
+// where it has one (a gather's traces, reset beside its normalization), the view
+// kept. The box's "Reset zoom" goes back to its plots' full views (no
+// double-click, on any plot). The zoom is held in
 // data units, so it survives a resize, and new data keeps it where it still
 // fits.
 
@@ -88,7 +89,7 @@ interface Point {
 
 interface Drag {
   el: Element;
-  kind: Tool;
+  kind: "pan" | "zoom";
   plot: PlotRect;
   region: Region;
   start: Point;
@@ -260,7 +261,7 @@ export function useZoom({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selection, setSelection] = useState<SelectionBox | null>(null);
   const box = usePlotBox();
-  const tool: Tool = given ?? (box?.tool === "zoom" ? "zoom" : "pan");
+  const tool: Tool = given ?? (box ? (box.tool === "lasso" ? "select" : box.tool) : "pan");
 
   // New data (the next position, a new model...) keeps the zoom where it
   // still lies within the data, clamps it where it doesn't, and resets it
@@ -363,7 +364,7 @@ export function useZoom({
   }, [drag]);
 
   function onMouseDown(e: React.MouseEvent<Element>) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.button !== 1) return;
     const el = e.currentTarget;
     const box = el.getBoundingClientRect();
     const start = {
@@ -372,10 +373,12 @@ export function useZoom({
     };
     const hit = regionAt(plots, start.x, start.y);
     if (!hit) return;
+    // Along an axis's tick labels, a zoom of that axis whatever the tool; Shift or the middle
+    // button always moves; the pointer drags nothing.
+    const kind = e.shiftKey || e.button === 1 ? "pan" : hit.region !== "plot" ? "zoom" : tool;
+    if (kind === "select") return;
     // No text selection while dragging across the page.
     e.preventDefault();
-    // Along an axis's tick labels, a zoom of that axis whatever the tool; Shift always moves.
-    const kind: Tool = e.shiftKey ? "pan" : hit.region !== "plot" ? "zoom" : tool;
     setDrag({ el, kind, ...hit, start, view, extent, yDown, width, height, setZoom, onZoom });
   }
 
@@ -430,16 +433,15 @@ export function useZoom({
     return region === "x" || region === "y" ? region : null;
   }
 
-  /** The cursor at a hover position (logical pixels): a hand or a crosshair on
-   * a plot, as its tool, a resize arrow on an axis strip, and the drag's all
-   * along a drag. */
+  /** The cursor at a hover position (logical pixels): its tool's on a plot (kit/plotBox's, as
+   * every plot's), a resize arrow on an axis strip, and the drag's all along a drag. */
   function cursorAt(pos: Point | null): string | undefined {
     const region = drag?.region ?? (pos ? regionAt(plots, pos.x, pos.y)?.region : undefined);
     if (!region) return undefined;
-    if (drag?.kind === "pan") return "grabbing";
+    if (drag?.kind === "pan") return MOVING_CURSOR;
     if (region === "x") return "ew-resize";
     if (region === "y") return "ns-resize";
-    return tool === "pan" ? "grab" : "crosshair";
+    return TOOL_CURSORS[tool];
   }
 
   return {

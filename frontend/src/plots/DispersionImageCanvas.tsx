@@ -6,7 +6,7 @@ import { nearestIndex, useCanvasHover } from "./useCanvasHover";
 import { drawAxisTitles, drawColourBar } from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { CLICK_PX, evenTicks, tickDecimals, useZoom, visibleCells, type PlotRect } from "./useZoom";
-import type { DragTool } from "../kit/plotBox";
+import { TOOL_CURSORS, type DragTool } from "../kit/plotBox";
 import { ZoomSelection } from "./ZoomOverlay";
 import { HoverTooltip } from "../kit/HoverTooltip";
 import type { Tip } from "../kit/tips";
@@ -420,7 +420,7 @@ export function DispersionImageCanvas({
       <canvas
         ref={canvasRef}
         style={{
-          cursor: lasso && !zoom.axisAt(hoverPos) ? "crosshair" : zoom.cursorAt(hoverPos),
+          cursor: lasso && !zoom.axisAt(hoverPos) ? TOOL_CURSORS.lasso : zoom.cursorAt(hoverPos),
           touchAction: "none",
           display: "block",
           height: TOTAL_H * scale,

@@ -4,7 +4,7 @@
 // where a point of the world is on the plot.
 
 import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, useEffect, useRef, useState } from "react";
-import { usePlotBox } from "../kit/plotBox";
+import { MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotBox";
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { niceStep, niceTicks, tickDecimals, WHEEL_RATE } from "../plots/useZoom";
 import { num } from "../kit/numbers";
@@ -31,12 +31,6 @@ const TAKEN_PAD_FRACTION = 0.02;
 // A drag moving the pointer this far at most (px) is a click; a zoom's box as narrow or as low,
 // no zoom.
 export const DRAG_PX = 3;
-
-/** What a drag does in a section only looked at, said under it: the hand's, the zoom's. */
-export const LOOK_HINTS = {
-  pan: "Drag to move the view; the wheel zooms.",
-  zoom: "Drag a box to zoom into it; the wheel zooms too.",
-} as const;
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */
@@ -262,13 +256,13 @@ export interface ZoomBox {
 }
 
 /** The section only looked at (Visualization's): a drag does what its box's tool says (kit's
- * BoxTools), the hand moving the view, the zoom drawing a box (`zoomBox`, SectionPlot's to draw)
- * the plot then shows; a middle or a Shift drag always moves it. While zoomed, the box's "Reset
- * zoom" brings back the whole section. The point under the pointer (`cursorM`, the world's; null
- * off the plot) and what a drag does (`hint`), for the read-out. */
+ * BoxTools), the pointer nothing, the hand moving the view, the zoom drawing a box (`zoomBox`,
+ * SectionPlot's to draw) the plot then shows; a middle or a Shift drag always moves it. While
+ * zoomed, the box's "Reset zoom" brings back the whole section. The point under the pointer
+ * (`cursorM`, the world's; null off the plot), for the read-out, and the tool's cursor. */
 export function useLooked(plot: SectionView) {
   const box = usePlotBox();
-  const tool = box?.tool === "zoom" ? "zoom" : "pan";
+  const tool: Tool = box && box.tool !== "lasso" ? box.tool : "select";
   const [drag, setDrag] = useState<({ kind: "pan"; view: View } | { kind: "box"; toPx: Point }) & { fromPx: Point } | null>(
     null,
   );
@@ -291,9 +285,10 @@ export function useLooked(plot: SectionView) {
   const handlers: SVGProps<SVGSVGElement> = {
     onPointerDown: (event: ReactPointerEvent<SVGSVGElement>) => {
       if (event.button !== 0 && event.button !== 1) return;
+      const moves = event.button === 1 || event.shiftKey || tool === "pan";
+      if (!moves && tool !== "zoom") return;
       plot.svg.current!.setPointerCapture(event.pointerId);
-      if (event.button === 1 || event.shiftKey || tool === "pan")
-        setDrag({ kind: "pan", fromPx: [event.clientX, event.clientY], view: plot.view });
+      if (moves) setDrag({ kind: "pan", fromPx: [event.clientX, event.clientY], view: plot.view });
       else setDrag({ kind: "box", fromPx: at(event), toPx: at(event) });
     },
     onPointerMove: (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -315,8 +310,8 @@ export function useLooked(plot: SectionView) {
     onPointerCancel: () => setDrag(null),
     onPointerLeave: () => setCursorM(null),
   };
-  const cursor = drag?.kind === "pan" ? "grabbing" : tool === "zoom" ? "zoom-in" : "grab";
-  return { handlers, cursorM, cursor, zoomBox: drag?.kind === "box" ? drag : null, hint: LOOK_HINTS[tool] };
+  const cursor = drag?.kind === "pan" ? MOVING_CURSOR : TOOL_CURSORS[tool];
+  return { handlers, cursorM, cursor, zoomBox: drag?.kind === "box" ? drag : null };
 }
 
 /** `pointsM` (x, depth; m) as an SVG shape's points in `view`. */

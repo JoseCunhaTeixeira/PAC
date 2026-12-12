@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA } from "../playwright.config";
+import { expectCursors, expectTools, TOOLS } from "./plotTools";
 
 // Modeling's Visualization. Lines made with their waves, and a shot's run made again for its
 // waves, by PAC's own jobs, SPECFEM2D's runs stood in for (e2e/backend.py): the line's model,
@@ -134,13 +135,13 @@ test("the receivers stand above the whole section's top, and stay in the plot's 
 
   // Zoomed into the ground, then moved down until the surface is 20 px above the plot's box.
   const head = page.locator(".made-line-card .card-head");
-  await head.getByRole("group", { name: "What a drag does" }).locator('[data-tip^="Zoom"]').click();
+  await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Zoom", exact: true }).click();
   const [from, to] = [await at(section, 0.35, 0.3), await at(section, 0.65, 0.7)];
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 4 });
   await page.mouse.up();
-  await head.getByRole("group", { name: "What a drag does" }).locator('[data-tip^="Hand"]').click();
+  await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Hand", exact: true }).click();
   const surfaceY = async () => Number(await page.locator(".section line.surface").getAttribute("y1"));
   const middle = await at(section, 0.5, 0.5);
   await page.mouse.move(middle.x, middle.y);
@@ -204,7 +205,10 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   };
   const whole = await placeAtMiddle();
   const head = page.locator(".made-line-card .card-head");
-  await head.getByRole("group", { name: "What a drag does" }).locator('[data-tip^="Zoom"]').click();
+  // The pointer chosen at first, as on every plot; each tool's cursor PAC's.
+  await expectTools(head.getByRole("group", { name: "What a drag does" }), TOOLS, "Select");
+  await expectCursors(page, head.getByRole("group", { name: "What a drag does" }), section);
+  await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Zoom", exact: true }).click();
   const [from, to] = [await at(section, 0.25, 0.25), await at(section, 0.5, 0.75)];
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -217,7 +221,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   expect(await placeAtMiddle()).toBeCloseTo(21.5 + 0.375 * 55, 0);
   await expect(head.getByRole("button", { name: "Reset zoom" })).toBeVisible();
   await expect(page.locator(".section .foot").getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
-  await head.getByRole("group", { name: "What a drag does" }).locator('[data-tip^="Hand"]').click();
+  await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Hand", exact: true }).click();
   await page.mouse.move(middle.x, middle.y);
   await page.mouse.down();
   await page.mouse.move(middle.x - 80, middle.y, { steps: 4 });

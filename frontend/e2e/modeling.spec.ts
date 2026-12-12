@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { CURSORS, expectBare, expectCursors } from "./plotTools";
 import { API_URL } from "../playwright.config";
 
 // Where a fraction (fx across, fz down) of the fitted section lies on the page: the plot's
@@ -1378,4 +1379,12 @@ test("a line being made, found by a tab opened afresh with no drawing chosen: it
   await expect(tab.getByRole("combobox", { name: "Drawing", exact: true })).toHaveValue("found");
   await expect(tab.locator(".run-bar")).toContainText("1 / 2 SPECFEM2D runs");
   await expect(tab.getByRole("button", { name: "Making…" })).toBeDisabled();
+});
+
+test("the section's view tools on the rail, bare icons as every plot's; PAC's cursors over the section", async ({ page }) => {
+  await beginDrawing(page, "view-tools");
+  const rail = page.getByRole("toolbar", { name: "Tools" });
+  const viewTools = ["Select and move", "Hand", "Zoom"];
+  await expectBare(rail.getByRole("button", { name: /^(Select and move|Hand|Zoom)$/ }));
+  await expectCursors(page, rail, page.getByRole("application", { name: "The section: draw on it with the tools" }), viewTools, CURSORS);
 });

@@ -2,13 +2,26 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 
 // The plots of a box (a card) share its tools, on its head's right (kit's BoxTools): what a
 // drag does, for all of them at once, and one reset for those zoomed. A plot outside any box
-// (the line's profile, where a click selects) moves with a drag.
+// (the line's profile, where a click selects) moves with a drag. Every plot of PAC, in either
+// app, shows each tool by its one cursor.
 
-/** What a drag does in a plot: draw a zoom box, or move the view (the hand tool). */
-export type Tool = "zoom" | "pan";
+/** What a drag does in a plot: nothing (the pointer: it points, and selects where the plot
+ * selects), move the view (the hand), or draw a zoom box. */
+export type Tool = "select" | "pan" | "zoom";
 
 /** What a drag does in a box: a plot's tools, or the picking's lasso. */
 export type DragTool = Tool | "lasso";
+
+/** Each tool's cursor over a plot. */
+export const TOOL_CURSORS: Record<DragTool, string> = {
+  select: "default",
+  pan: "grab",
+  zoom: "zoom-in",
+  lasso: "crosshair",
+};
+
+/** The cursor while a drag moves the view, whatever the tool. */
+export const MOVING_CURSOR = "grabbing";
 
 export interface PlotBox {
   tool: DragTool;
@@ -27,10 +40,10 @@ export function usePlotBox(): PlotBox | null {
   return useContext(PlotBoxContext);
 }
 
-/** A box's state: its tool, the hand at first, or the page's (`held`, changed by `onTool`),
+/** A box's state: its tool, the pointer at first, or the page's (`held`, changed by `onTool`),
  * and its zoomed plots. */
 export function usePlotBoxState(held?: DragTool, onTool?: (tool: DragTool) => void): PlotBox {
-  const [own, setOwn] = useState<DragTool>("pan");
+  const [own, setOwn] = useState<DragTool>("select");
   const [resets, setResets] = useState<ReadonlySet<() => void>>(() => new Set());
   const add = useCallback((reset: () => void) => {
     setResets((was) => new Set(was).add(reset));

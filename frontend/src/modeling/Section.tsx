@@ -6,6 +6,7 @@
 // tools.
 
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
 import { COLOR_MAPS } from "../plots/colormaps";
 import {
   addCurvePoint,
@@ -52,7 +53,6 @@ import { linePaths } from "./meshes";
 import { SectionPlot } from "./SectionPlot";
 import {
   DRAG_PX,
-  LOOK_HINTS,
   placeText,
   plotted,
   RECEIVER_ROW_PX,
@@ -588,18 +588,15 @@ export function Section(props: Props) {
   const partHere = shapeHere >= 0 ? drawn.shapes[shapeHere] : layerHere >= 0 ? drawn.layers[layerHere] : null;
   const grid = preview?.shear_velocity_picture;
   const drawnDraft = drag?.kind === "drawn" ? drag : null;
+  // The view's tools by every plot's cursors (kit/plotBox's); the drawing's, its own.
   const cursorStyle =
     drag?.kind === "pan"
-      ? "grabbing"
-      : tool === "pan"
-        ? "grab"
-        : tool === "zoom"
-          ? "zoom-in"
-          : tool === "select"
-            ? "default"
-            : tool === "point"
-              ? "copy"
-              : "crosshair";
+      ? MOVING_CURSOR
+      : tool === "pan" || tool === "zoom" || tool === "select"
+        ? TOOL_CURSORS[tool]
+        : tool === "point"
+          ? "copy"
+          : "crosshair";
   const surfacePoints = surfaceM && plotted(surfaceM, view);
 
   return (
@@ -748,7 +745,7 @@ function hint(tool: Tool, drafted: number): string {
   switch (tool) {
     case "pan":
     case "zoom":
-      return LOOK_HINTS[tool];
+      return "";
     case "select":
       return "Click a part to select it, drag it to move it.";
     case "point":

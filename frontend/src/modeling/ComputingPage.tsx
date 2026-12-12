@@ -79,14 +79,15 @@ import type {
 import { plural } from "../kit/numbers";
 
 // The tools down the rail, in their groups: each its name, what it does (on hover, after its key)
-// where its name does not say it, its key and its icon.
+// where its name does not say it, its key and its icon. The view's tools (the pointer, the hand,
+// the zoom) bare, as on every plot: no hover.
 const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: ReactNode }[][] = [
   [
-    { tool: "pan", label: "Hand", tip: "Drag to move; the wheel zooms", key: "h", icon: <HandIcon /> },
-    { tool: "zoom", label: "Zoom", tip: "Drag a box to zoom in", key: "z", icon: <ZoomIcon /> },
+    { tool: "pan", label: "Hand", key: "h", icon: <HandIcon /> },
+    { tool: "zoom", label: "Zoom", key: "z", icon: <ZoomIcon /> },
   ],
   [
-    { tool: "select", label: "Select and move", tip: "Click to select, drag to move", key: "v", icon: <SelectIcon /> },
+    { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
     { tool: "point", label: "Add points", tip: "Add to the selected curve; right-click removes", key: "p", icon: <AddPointIcon /> },
   ],
   [
@@ -105,6 +106,9 @@ const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: React
     { tool: "shots", label: "Shots", tip: "Click to place, drag to move, right-click to remove", key: "s", icon: <ShotsIcon /> },
   ],
 ];
+
+/** The view's tools, bare on the rail as on every plot. */
+const VIEW_TOOLS: Tool[] = ["select", "pan", "zoom"];
 
 type Tab = "ground" | "line" | "making";
 const TABS: [Tab, string][] = [
@@ -680,13 +684,13 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                   type="button"
                   aria-pressed={tool === one.tool}
                   aria-label={one.label}
-                  data-tip={[
-                    `${one.label} (${one.key.toUpperCase()})`,
-                    one.tip,
-                    offered(one.tool) ? undefined : notOffered(one.tool),
-                  ]
-                    .filter(Boolean)
-                    .join("\n")}
+                  data-tip={
+                    VIEW_TOOLS.includes(one.tool)
+                      ? undefined
+                      : [`${one.label} (${one.key.toUpperCase()})`, one.tip, offered(one.tool) ? undefined : notOffered(one.tool)]
+                          .filter(Boolean)
+                          .join("\n")
+                  }
                   data-tip-place="right"
                   disabled={!offered(one.tool)}
                   onClick={() => setTool(one.tool)}

@@ -127,7 +127,7 @@ function range(values: number[]): [number, number] {
 
 function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
   const plot = useSectionView(mesh.span_m, mesh.depth_m);
-  const { handlers, cursorM, cursor, zoomBox, hint } = useLooked(plot);
+  const { handlers, cursorM, cursor, zoomBox } = useLooked(plot);
   const { sx, sz, view } = plot;
   const positionsM = mesh.lines.positions_m;
   const velocitiesMPerS = mesh.shear_velocities_m_per_s;
@@ -210,7 +210,7 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
               )}
             </>
           ) : (
-            <span>{hint}</span>
+            null
           )
         }
         handlers={handlers}

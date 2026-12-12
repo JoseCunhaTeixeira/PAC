@@ -196,7 +196,7 @@ function Playing({
   const plot = useSectionView(model.span_m, model.depth_m, {
     onScaleWheel: (factor) => setGain((now) => Math.min(MAX_GAIN, Math.max(MIN_GAIN, now * factor))),
   });
-  const { handlers, cursorM, cursor, zoomBox, hint } = useLooked(plot);
+  const { handlers, cursorM, cursor, zoomBox } = useLooked(plot);
   const { sx, sz, view } = plot;
 
   // Played: the next frame once fetched, at the speed's pace (a frame arriving leaves it be);
@@ -293,7 +293,7 @@ function Playing({
                     {pointed !== null && <span>{`Motion ${num(pointed, 2)}`}</span>}
                   </>
                 ) : (
-                  <span>{`${hint} Ctrl and the wheel scale the motion.`}</span>
+                  null
                 )
               }
               handlers={handlers}
