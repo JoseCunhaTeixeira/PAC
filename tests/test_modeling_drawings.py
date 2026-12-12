@@ -38,7 +38,13 @@ from sigpipe.applications.line.modeling import (
 from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.forward.mesh import Mesh
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet
-from sigpipe.objects.grounds.drawing import DrawingFile, DrawnGround, Outline, SectionCurve
+from sigpipe.objects.grounds.drawing import (
+    DRAWING_CELL_M,
+    DrawingFile,
+    DrawnGround,
+    Outline,
+    SectionCurve,
+)
 from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
 from sigpipe.objects.model import save_yaml
@@ -96,7 +102,8 @@ def test_a_new_drawing_is_one_half_space_and_no_line_placed(tmp_path: Path) -> N
     drawn, line = begin(tmp_path / "new", None)
 
     assert drawn == blank() and framed(line) == drawn  # nothing placed to frame
-    assert (drawn.span_m, drawn.depth_m, drawn.cell_m) == ((0.0, 100.0), 25.0, (0.5, 0.25))
+    # On sigpipe's cells, which the page does not show: the mesh follows the interfaces.
+    assert (drawn.span_m, drawn.depth_m, drawn.cell_m) == ((0.0, 100.0), 25.0, DRAWING_CELL_M)
     assert drawn.interfaces == () and drawn.shapes == () and drawn.background is None
     assert [(layer.name, layer.material) for layer in drawn.layers] == [
         ("half-space", BLANK_GROUND)
@@ -128,12 +135,11 @@ def test_a_line_begun_from_a_column_draws_its_bases_as_interfaces(tmp_path: Path
             (450.0, 900.0, 2_000.0),
         )
     ]
-    # Around the line (its receivers and shots and a tenth of its 11 m past them, on cells of
-    # half a spacing by a quarter), as deep as 1.5 times its deepest base (more than half its
-    # length).
+    # Around the line (its receivers and shots and a tenth of its 11 m past them, on sigpipe's
+    # cells), as deep as 1.5 times its deepest base (more than half its length).
     shots_m = shot_positions_m(LINE)
     assert (start_m, end_m) == pytest.approx((min(shots_m) - 1.1, max(shots_m) + 1.1))
-    assert drawn.cell_m == (0.5, 0.25) and drawn.depth_m == pytest.approx(1.5 * 5.5)
+    assert drawn.cell_m == DRAWING_CELL_M and drawn.depth_m == pytest.approx(1.5 * 5.5)
 
 
 def test_a_drawing_without_receivers_saves_without_a_mesh(tmp_path: Path) -> None:
@@ -404,7 +410,7 @@ def test_a_drawing_framed_around_a_line_fills_every_cell(tmp_path: Path) -> None
     grid = drawn_ground(drawn, tmp_path).grid
     assert not np.isnan(grid.shear_velocities_m_per_s).any() and len(drawn.layers) == 1
     assert drawn.span_m == pytest.approx((-6.0 - 2.3, 29.0 + 2.3))
-    assert drawn.cell_m == (0.5, 0.25) and drawn.depth_m == pytest.approx(11.5)
+    assert drawn.cell_m == DRAWING_CELL_M and drawn.depth_m == pytest.approx(11.5)
 
 
 def test_layers_drawn_give_their_columns(tmp_path: Path) -> None:

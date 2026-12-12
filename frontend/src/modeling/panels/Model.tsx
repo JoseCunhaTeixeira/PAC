@@ -1,7 +1,6 @@
-// The model, above the panel's tabs: where the drawn section stands along the line, how deep it
-// goes below its top, and the cells its picture is painted in (they paint the picture alone; the
-// mesh and the truth follow the curves themselves), each group of fields with its unit kept on one
-// line; what the server refused of them under it.
+// The model, above the panel's tabs: where the drawn section stands along the line and how deep it
+// goes below its top, each group of fields with its unit kept on one line; what the server refused
+// of them under it. Its cells are sigpipe's, shown nowhere: the mesh follows the interfaces.
 
 import { NumberInput } from "../../kit/kit";
 import { type Refusal, within } from "../api";
@@ -11,7 +10,7 @@ import { Value } from "./Group";
 import type { SchemaDrawingAndLine as DrawingAndLine } from "../../schema";
 
 // The word each of the model's fields' refusals is said after.
-const WORDS: Record<(typeof MODEL_FIELDS)[number], string> = { span_m: "Its span", depth_m: "Its depth", cell_m: "Its cells" };
+const WORDS: Record<(typeof MODEL_FIELDS)[number], string> = { span_m: "Its span", depth_m: "Its depth" };
 
 export function ModelFields({
   drawing,
@@ -22,12 +21,11 @@ export function ModelFields({
   refusals: Refusal[];
   onEdit(next: DrawingAndLine): void;
 }) {
-  const { span_m: spanM, depth_m: depthM, cell_m: cellM } = drawing.drawing;
+  const { span_m: spanM, depth_m: depthM } = drawing.drawing;
   const set = (changes: Partial<DrawingAndLine["drawing"]>) => onEdit(editDrawing(drawing, changes));
   const refusedOf = (place: string) => within(refusals, ["drawing", place]);
   const invalid = (place: string) => (refusedOf(place).length ? "invalid" : undefined);
   const listed = MODEL_FIELDS.flatMap((place) => refusedOf(place).map((refusal) => `${WORDS[place]}: ${refusal.reason}`));
-  const cellsTip = "For the picture only: the mesh follows the curves";
   return (
     <section className="model-row" aria-label="The model">
       <h3>Model</h3>
@@ -70,35 +68,6 @@ export function ModelFields({
               className={invalid("depth_m")}
               value={depthM}
               onChange={(value) => set({ depth_m: value })}
-            />
-          </Value>
-          <span className="unit">m</span>
-        </span>
-        <span className="model-group">
-          <Value label="cells">
-            <NumberInput
-              aria-label="The cells across"
-              title={`Each cell's width\n${cellsTip}`}
-              unit="m"
-              gt={0}
-              step={0.05}
-              takenOnLeave
-              className={invalid("cell_m")}
-              value={cellM[0]}
-              onChange={(value) => set({ cell_m: [value, cellM[1]] })}
-            />
-          </Value>
-          <Value label="×">
-            <NumberInput
-              aria-label="The cells down"
-              title={`Each cell's height\n${cellsTip}`}
-              unit="m"
-              gt={0}
-              step={0.05}
-              takenOnLeave
-              className={invalid("cell_m")}
-              value={cellM[1]}
-              onChange={(value) => set({ cell_m: [cellM[0], value] })}
             />
           </Value>
           <span className="unit">m</span>

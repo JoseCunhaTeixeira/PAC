@@ -35,8 +35,8 @@ export function soilName(soil: Soil, soils: readonly SoilChoice[] | null): strin
   return soils?.find((one) => one.type === soil.soil)?.name ?? soil.soil;
 }
 
-/** The drawing's fields that frame the model: its span, its depth, its picture's cells. */
-export const MODEL_FIELDS = ["span_m", "depth_m", "cell_m"] as const;
+/** The drawing's fields that frame the model: its span and its depth. */
+export const MODEL_FIELDS = ["span_m", "depth_m"] as const;
 
 export type ShapeKind = Shape["kind"];
 

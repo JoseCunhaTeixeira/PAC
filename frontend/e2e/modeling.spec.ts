@@ -90,6 +90,16 @@ const curved = (canvas: Locator) =>
   });
 
 const tool = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+
+/** `target` scrolled into view, the pointer off the panel (what scrolls under it is hovered,
+ * then its tip hidden by the scroll), then hovered once the scroll's event is out (a frame
+ * later). */
+async function hoverInView(page: Page, target: Locator) {
+  await page.mouse.move(0, 0);
+  await target.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await target.hover();
+}
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
 
 /** The panel's part titled `title`. */
@@ -269,17 +279,27 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(interfaceRow).toContainText("Interface 1");
   await expect(interfaceRow.getByLabel("Smooth")).toBeChecked();
   await expect(layers.locator("li.part").first().getByRole("textbox")).toHaveValue("layer");
-  await expect(page.locator(".section g.curve")).toHaveCount(1);
+  // Of the half-space's material, the layer hides the interface under it (one material either
+  // side): slower, it shows it.
+  const seen = page.locator(".section g.curve:not(.whole)");
+  await expect(seen).toHaveCount(0);
+  const layerVs = layers.getByRole("spinbutton", { name: "Vs", exact: true }).first();
+  await layerVs.fill("300");
+  await layerVs.press("Enter");
+  await expect(seen).toHaveCount(1);
 
   // ✂ splits the layer at its middle where it is thickest: an interface over the drawn one, the
   // lower half named after the layer; that interface's ✕ merges the two back.
   await layers.getByRole("button", { name: "Split layer", exact: true }).click();
   await expect(layers.getByRole("listitem")).toHaveCount(5);
   await expect(layers.locator("li.part").nth(1).getByRole("textbox")).toHaveValue("layer 2");
-  await expect(page.locator(".section g.curve")).toHaveCount(2);
+  // The new interface between the halves, of one material, hidden.
+  await expect(layers.locator("li.interface-row")).toHaveCount(2);
+  await expect(seen).toHaveCount(1);
   await layers.getByRole("button", { name: "Remove interface 1", exact: true }).click();
   await expect(layers.getByRole("listitem")).toHaveCount(3);
-  await expect(page.locator(".section g.curve")).toHaveCount(1);
+  await expect(layers.locator("li.interface-row")).toHaveCount(1);
+  await expect(seen).toHaveCount(1);
 
   // A drag on a layer not selected pans the view (zoomed in: the whole section is held in place),
   // the layer selected, its row marked.
@@ -308,7 +328,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.mouse.move(edge.x, edge.y, { steps: 4 });
   await page.mouse.up();
   await expect(shapes.getByRole("listitem")).toHaveCount(1);
-  await expect(page.locator(".section g.curve")).toHaveCount(3);
+  await expect(seen).toHaveCount(3);
   const vs = shapes.getByLabel("Vs", { exact: true });
   await vs.fill("150");
   await vs.press("Enter");
@@ -408,9 +428,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(lineCost).toHaveClass(/fails/);
   await expect(lineCost).toContainText("free-form; not in rows: The ground has a closed boundary");
   const meshing = page.locator(".field").filter({ hasText: "Its elements" });
-  // Scrolled to before the hover, whose own scrolling would hide the tip.
-  await meshing.getByRole("img", { name: "Warning" }).scrollIntoViewIfNeeded();
-  await meshing.getByRole("img", { name: "Warning" }).hover();
+  await hoverInView(page, meshing.getByRole("img", { name: "Warning" }));
   await expect(page.locator(".tip-layer")).toContainText("Long to run");
   await expect(page.locator(".tip-layer")).toContainText(`on one core, ${runCount} runs as long as this shot's, free-form`);
   await checks.last().scrollIntoViewIfNeeded();
@@ -541,15 +559,10 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(page.getByLabel("Stretch")).toBeVisible();
   // A CPU build: no run to warn of; each choice's hover says what it is, in a few words.
   await expect(page.getByRole("img", { name: "Warning" })).toHaveCount(0);
-  // The panel keeps the Line panel's scroll: the label is scrolled to before the hover, whose own
-  // scrolling would hide the tip.
-  const meshed = page.getByText("Each shot meshed", { exact: true });
-  await meshed.scrollIntoViewIfNeeded();
-  await meshed.hover();
+  // The panel keeps the Line panel's scroll.
+  await hoverInView(page, page.getByText("Each shot meshed", { exact: true }));
   await expect(page.getByRole("tooltip")).toHaveText("A section, or the ground spun round the shot");
-  const by = page.locator(".field-label").filter({ hasText: /^Absorbed by$/ });
-  await by.scrollIntoViewIfNeeded();
-  await by.hover();
+  await hoverInView(page, page.locator(".field-label").filter({ hasText: /^Absorbed by$/ }));
   await expect(page.getByRole("tooltip")).toHaveText("What absorbs the waves at the edges");
   await page.screenshot({ path: test.info().outputPath("specfem2d-settings.png") });
   // Stacey's condition: C-PML's fields gone.
@@ -614,8 +627,7 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   // with it.
   await expect(sign).toHaveCount(1);
   await expect(said).toHaveCount(0);
-  await sign.scrollIntoViewIfNeeded();
-  await sign.hover();
+  await hoverInView(page, sign);
   await expect(said).toHaveText("These runs use the CPU: the GPU runs only plane strain without C-PML.");
   await page.screenshot({ path: test.info().outputPath("gpu.png") });
   await page.getByRole("heading", { name: "Source mechanism", exact: true }).hover();
@@ -627,8 +639,7 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   await expect(sign).toHaveCount(0);
   await page.getByRole("button", { name: "Free", exact: true }).click();
   await expect(sign).toHaveCount(1);
-  await sign.scrollIntoViewIfNeeded();
-  await sign.hover();
+  await hoverInView(page, sign);
   await expect(page.locator(".tip-layer")).toContainText("Waves reflect off the edges");
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   // Axisymmetric (Stacey's turned C-PML: it takes no Stacey): a sign at each choice.
@@ -650,6 +661,60 @@ test("SPECFEM2D not found: what sigpipe says, the line not made", async ({ page 
   await expect(page.getByRole("button", { name: "Make the line" })).toBeDisabled();
   await tab(page, "SPECFEM2D");
   await expect(page.getByText("SPECFEM2D is not found: install it with sigpipe's command.")).toBeVisible();
+});
+
+test("the model's row asks where the model stands and how deep alone: no cells, the mesh follows the interfaces", async ({
+  page,
+}) => {
+  await beginDrawing(page, "model-row");
+  const row = page.getByRole("region", { name: "The model" });
+  for (const name of ["The model from x", "The model to x", "The model's depth"]) {
+    await expect(row.getByRole("spinbutton", { name })).toBeVisible();
+  }
+  await expect(row.getByRole("spinbutton")).toHaveCount(3);
+});
+
+test("a selected interface, layer or shape shows its whole line, dashed where hidden: an interface between parts of one material reached through its layer", async ({
+  page,
+}) => {
+  await beginDrawing(page, "whole-lines");
+  const layers = layersOf(page);
+  const [seen, whole] = [page.locator(".section g.curve:not(.whole)"), page.locator(".section g.curve.whole")];
+  // An interface across the half-space: the layer over it of the half-space's material, the
+  // interface between them hidden; selected as drawn, its whole line dashed.
+  await tool(page, "Interface");
+  await click(page, 0.02, 0.3);
+  await click(page, 0.5, 0.45);
+  await click(page, 0.98, 0.35);
+  await page.keyboard.press("Enter");
+  await expect(layers.getByRole("listitem")).toHaveCount(3);
+  await expect(seen).toHaveCount(0);
+  await expect(whole).toHaveCount(1);
+  expect(await whole.locator(".ink").evaluate((ink) => getComputedStyle(ink).strokeDasharray)).not.toBe("none");
+  await page.keyboard.press("Escape");
+  await expect(whole).toHaveCount(0);
+
+  // The layer selected: its base dashed, a click on it selecting the interface.
+  await tool(page, "Select and move");
+  await click(page, 0.5, 0.1);
+  await expect(layers.locator("li.part.chosen").getByRole("textbox")).toHaveValue("layer");
+  await expect(whole).toHaveCount(1);
+  await click(page, 0.5, 0.45);
+  await expect(layers.locator("li.interface-row.chosen")).toContainText("Interface 1");
+  await expect(page.locator(".section .handle")).toHaveCount(3);
+
+  // A shape selected: its outline whole under what one sees of it.
+  await tool(page, "Circle");
+  const centre = await at(page, 0.3, 0.75);
+  const edge = await at(page, 0.35, 0.75);
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(edge.x, edge.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(seen).toHaveCount(1);
+  await expect(whole).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(whole).toHaveCount(0);
 });
 
 test("a drawing named as a field profile: refused, none begun", async ({ page }) => {

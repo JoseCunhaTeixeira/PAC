@@ -30,7 +30,6 @@ from sigpipe.applications.line.modeling import (
     read_description,
     receiver_depths_m,
     receiver_positions_m,
-    receiver_spacing_m,
     shot_count,
     shot_depths_m,
     shot_positions_m,
@@ -62,11 +61,10 @@ SHOT_MESH_FOLDER = "shot_mesh"
 RECORDS_FOLDER = "records"
 WAVEFIELDS_FOLDER = "wavefields"
 SHOT_RUNS_FILE = "shots.json"
-# A blank drawing: its span (m along the line), depth (m) and cells (m across and down), and its
-# one layer, the half-space, its name and its ground.
+# A blank drawing: its span (m along the line) and depth (m), and its one layer, the half-space,
+# its name and its ground.
 BLANK_SPAN_M = (0.0, 100.0)
 BLANK_DEPTH_M = 25.0
-BLANK_CELL_M = (0.5, 0.25)
 HALF_SPACE = "half-space"
 BLANK_GROUND = Elastic(
     shear_velocity_m_per_s=400.0, compressional_velocity_m_per_s=800.0, density_kg_per_m3=2_000.0
@@ -260,30 +258,27 @@ def _named_in(line: LineDescription, folder: Path) -> LineDescription:
 
 def blank() -> Drawing:
     """A new drawing: one layer, the half-space (HALF_SPACE, BLANK_GROUND's values), over
-    BLANK_SPAN_M, BLANK_DEPTH_M deep, on cells of BLANK_CELL_M."""
+    BLANK_SPAN_M, BLANK_DEPTH_M deep, on sigpipe's cells (the page shows none: the mesh follows
+    the interfaces)."""
     return Drawing(
         span_m=BLANK_SPAN_M,
         depth_m=BLANK_DEPTH_M,
-        cell_m=BLANK_CELL_M,
         layers=(Layer(name=HALF_SPACE, material=BLANK_GROUND),),
     )
 
 
 def framed(line: LineDescription) -> Drawing:
     """blank's drawing around `line` where its receivers are placed: over its receivers and shots
-    and a tenth of its length past them, half its length deep, on cells of half a spacing across
-    and a quarter down; blank's where they are not."""
+    and a tenth of its length past them, half its length deep; blank's where they are not."""
     receivers = line.receivers
     if receivers is None:
         return blank()
     placed_m = (*receiver_positions_m(receivers), *shot_positions_m(line))
     first_m, *_, last_m = receiver_positions_m(receivers)
     length_m = last_m - first_m
-    spacing_m = receiver_spacing_m(receivers)
     return blank().replace(
         span_m=(min(placed_m) - length_m / 10, max(placed_m) + length_m / 10),
         depth_m=length_m / 2,
-        cell_m=(spacing_m / 2, spacing_m / 4),
     )
 
 

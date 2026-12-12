@@ -164,6 +164,18 @@ function curveSelected(selection: Selection): CurveAt | null {
   return null;
 }
 
+/** What `selection` shows whole, dashed where one does not see it: the interface selected, or a
+ * layer's top and base (the interfaces over and under it, of `interfaceCount`); the shape
+ * selected (null: none). */
+function shownWhole(selection: Selection, interfaceCount: number): { interfaces: number[]; shape: number | null } {
+  if (selection?.kind === "interface") return { interfaces: [selection.index], shape: null };
+  if (selection?.kind === "layer") {
+    const bounds = [selection.index - 1, selection.index];
+    return { interfaces: bounds.filter((index) => index >= 0 && index < interfaceCount), shape: null };
+  }
+  return { interfaces: [], shape: selection?.kind === "shape" ? selection.index : null };
+}
+
 export function Section(props: Props) {
   const { drawing, preview, picture, domain, mesh, tool, snap, selection } = props;
   const drawn = drawing.drawing;
@@ -198,6 +210,7 @@ export function Section(props: Props) {
     [receiverXsM, surfaceM],
   );
   const shotStandingDepthsM = useMemo(() => shotXsM.map((xM) => surfaceDepthM(surfaceM, xM)), [shotXsM, surfaceM]);
+  const whole = useMemo(() => shownWhole(selection, drawn.interfaces.length), [selection, drawn.interfaces.length]);
   const selectedShape = selection?.kind === "shape" ? drawn.shapes[selection.index] : undefined;
   const chosenCurveAt = curveSelected(selection);
   const chosenCurve =
@@ -244,17 +257,17 @@ export function Section(props: Props) {
     return leastPx;
   };
   // The curve within reach of (px, py), the nearest: the water table, the surface, an interface
-  // where one sees it.
+  // where one sees it, or anywhere along it where the selection shows it whole.
   const curveAt = (px: number, py: number): CurveAt | null => {
     const near: [CurveAt, number][] = [
       ...(waterTableM ? [[{ kind: "water_table" }, distanceToCurve(waterTableM, px, py)] as [CurveAt, number]] : []),
       ...(surfaceM ? [[{ kind: "surface" }, distanceToCurve(surfaceM, px, py)] as [CurveAt, number]] : []),
-      ...(answered ? preview.interface_pieces_m : []).map(
-        (piecesM, index): [CurveAt, number] => [
-          { kind: "interface", index },
-          Math.min(...piecesM.map((pieceM) => distanceToCurve(pieceM, px, py))),
-        ],
-      ),
+      ...(answered ? preview.interface_pieces_m : []).map((piecesM, index): [CurveAt, number] => [
+        { kind: "interface", index },
+        interfaceCurvesM && whole.interfaces.includes(index)
+          ? distanceToCurve(interfaceCurvesM[index], px, py)
+          : Math.min(...piecesM.map((pieceM) => distanceToCurve(pieceM, px, py))),
+      ]),
     ];
     const [found, farPx] = near.reduce((nearest, one) => (one[1] < nearest[1] ? one : nearest), [null as CurveAt | null, Infinity]);
     return farPx <= NEAR_PX ? found : null;
@@ -553,20 +566,29 @@ export function Section(props: Props) {
   }, [domain, surfaceM, edges, belowM, view]);
   // The mesh's lines in metres, once an answer: the view moves them whole.
   const meshPaths = useMemo(() => mesh && linePaths(mesh), [mesh]);
-  // The pieces one sees of the interfaces and the shapes, the selected one chosen.
+  // The pieces one sees of the interfaces and the shapes, those the selection shows whole chosen;
+  // its lines whole, an outline closed.
   const pieces = useMemo(
     () =>
       answered
         ? [
             ...preview.interface_pieces_m.flatMap((piecesM, i) =>
-              piecesM.map((pointsM) => ({ pointsM, chosen: selection?.kind === "interface" && selection.index === i })),
+              piecesM.map((pointsM) => ({ pointsM, chosen: whole.interfaces.includes(i) })),
             ),
-            ...preview.shape_pieces_m.flatMap((piecesM, i) =>
-              piecesM.map((pointsM) => ({ pointsM, chosen: selection?.kind === "shape" && selection.index === i })),
-            ),
+            ...preview.shape_pieces_m.flatMap((piecesM, i) => piecesM.map((pointsM) => ({ pointsM, chosen: whole.shape === i }))),
           ]
         : [],
-    [answered, preview, selection],
+    [answered, preview, whole],
+  );
+  const wholesM = useMemo(
+    () =>
+      answered
+        ? [
+            ...whole.interfaces.map((index) => preview.interface_curves_m[index]),
+            ...(whole.shape === null ? [] : [[...preview.shape_curves_m[whole.shape], preview.shape_curves_m[whole.shape][0]]]),
+          ]
+        : [],
+    [answered, preview, whole],
   );
   // The water table in the server's pieces, in the soils or under them.
   const waterTable = useMemo(
@@ -693,6 +715,7 @@ export function Section(props: Props) {
         </>
       }
       pieces={pieces}
+      wholesM={wholesM}
       surfaceM={surfaceM}
       waterTable={waterTable}
       chosenCurve={selection?.kind === "surface" || selection?.kind === "water_table" ? selection.kind : null}

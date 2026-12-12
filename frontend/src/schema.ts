@@ -2384,13 +2384,13 @@ export interface components {
         /**
          * Drawing
          * @description A drawn section: the model over `span_m` (m along the line, its start and end) and
-         *     `depth_m` deep, its picture on cells of `cell_m` (m across and down); its `surface` (None: the
-         *     model's top), a cell above its bottom at least; its `interfaces`, top first, each in the model
-         *     (over its span, a cell above its bottom at least), and its `layers`, one more than its
-         *     interfaces, the last the half-space; or, in place of interfaces and layers, a `background` (a
-         *     grid's or a section's file, its path relative to the drawing's folder); its `shapes` over
-         *     them, the first on top; and its `water_table` (None: none). Each layer and shape has a name of
-         *     its own.
+         *     `depth_m` deep, its picture on cells of `cell_m` (m across and down; DRAWING_CELL_M unless
+         *     told); its `surface` (None: the model's top), a cell above its bottom at least; its
+         *     `interfaces`, top first, each in the model (over its span, a cell above its bottom at least),
+         *     and its `layers`, one more than its interfaces, the last the half-space; or, in place of
+         *     interfaces and layers, a `background` (a grid's or a section's file, its path relative to the
+         *     drawing's folder); its `shapes` over them, the first on top; and its `water_table` (None:
+         *     none). Each layer and shape has a name of its own.
          */
         Drawing: {
             /** Span M */
@@ -2400,7 +2400,13 @@ export interface components {
             ];
             /** Depth M */
             depth_m: number;
-            /** Cell M */
+            /**
+             * Cell M
+             * @default [
+             *       0.1,
+             *       0.1
+             *     ]
+             */
             cell_m: [
                 number,
                 number

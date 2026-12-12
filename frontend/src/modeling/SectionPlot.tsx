@@ -31,6 +31,8 @@ import {
 
 // The section's top this near the box's top (px) is at it: half a pixel, under any change one sees.
 const TOP_MARGIN_PX = 0.5;
+// No line shown whole.
+const NONE: number[][][] = [];
 
 /** A piece one sees of an interface or a shape's outline (x, depth; m), as sigpipe cuts them: a
  * whole outline ends at its first point. */
@@ -79,6 +81,9 @@ interface Props {
   /** Over the plot, at its top left: a word on what is drawn (a mesh being made). */
   overlay?: ReactNode;
   pieces: DrawnPiece[];
+  /** The selection's lines whole (m), dashed under what one sees of them (none: nothing selected
+   * shows one). */
+  wholesM?: number[][][];
   /** The surface and the water table as drawn (null: none; the surface is then the section's
    * top), and which of them is chosen. */
   surfaceM: number[][] | null;
@@ -98,7 +103,7 @@ interface Props {
 }
 
 export function SectionPlot(props: Props) {
-  const { plot, spanM, depthM, pieces, surfaceM, waterTable, chosenCurve = null, receivers, shots, bar } = props;
+  const { plot, spanM, depthM, pieces, wholesM = NONE, surfaceM, waterTable, chosenCurve = null, receivers, shots, bar } = props;
   const { svg, frame, width, height, view, reset, isWhole, trueScale, setTrueScale, sx, sz } = plot;
   // Its box's tools: the way back to the whole section while zoomed, and the true scale's switch
   // with the vertical exaggeration as shown (to two digits, as the switch writes it).
@@ -116,10 +121,11 @@ export function SectionPlot(props: Props) {
   const drawn = useMemo(
     () => ({
       pieces: pieces.map((piece) => plotted(piece.pointsM, view)),
+      wholes: wholesM.map((lineM) => plotted(lineM, view)),
       surface: surfaceM && plotted(surfaceM, view),
       waterTable: (waterTable?.pieces ?? []).map((piece) => ({ points: plotted(piece.points_m, view), inSoils: piece.in_soils })),
     }),
-    [pieces, surfaceM, waterTable, view],
+    [pieces, wholesM, surfaceM, waterTable, view],
   );
 
   const plotWidthPx = Math.max(width - MARGIN_LEFT_PX - MARGIN_RIGHT_PX, 0);
@@ -203,6 +209,12 @@ export function SectionPlot(props: Props) {
               className="frame"
             />
             {props.beneath}
+            {drawn.wholes.map((points, i) => (
+              <g key={i} className="curve whole">
+                <polyline points={points} className="halo" />
+                <polyline points={points} className="ink" />
+              </g>
+            ))}
             {drawn.pieces.map((points, i) => (
               <g key={i} className={pieces[i].chosen ? "curve chosen" : "curve"}>
                 <polyline points={points} className="halo" />
