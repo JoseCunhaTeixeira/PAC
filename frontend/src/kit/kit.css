@@ -605,85 +605,32 @@ button.box-reset:hover {
   color: var(--text-faint);
 }
 
-/* A caution on a field's value (a high Vp/Vs): a sign at its box's right end, left of its unit,
-   and its text under the field on a click, as a hover's tip says it. A quiet button, not the
-   global red one: `button.` outweighs `button:hover`. */
-button.field-warning {
-  position: absolute;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  color: var(--warn);
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  box-shadow: none;
-  cursor: pointer;
-}
-
-button.field-warning:hover,
-button.field-warning[aria-expanded="true"] {
-  color: var(--warn);
-  background: var(--warn-soft);
-}
-
-.field-control:has(.field-warning) input {
-  padding-right: 34px;
-}
-
-.field-control:has(.field-unit) button.field-warning {
-  right: 40px;
-}
-
-.field-control:has(.field-unit):has(.field-warning) input {
-  padding-right: 72px;
-}
-
-/* A caution on a choice (SegmentedField): its sign after the options, in their box, quiet as
-   a field's: `.segmented button` would make it an option. */
-.segmented button.field-warning {
-  position: static;
-  display: grid;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  color: var(--warn);
-  border-radius: 6px;
-}
-
-.segmented button.field-warning:hover,
-.segmented button.field-warning[aria-expanded="true"] {
-  color: var(--warn);
-  background: var(--warn-soft);
-}
-
-.field:has(.field-warning-text) {
+/* A caution on a field's value (a high Vp/Vs): a sign at the right end of its name, its text on
+   hover. It stands over the name's row, so nothing in the field's box moves when it comes. */
+.field:has(> .field-warning) {
   position: relative;
 }
 
-.field-warning-text {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
-  width: max-content;
-  max-width: 320px;
-  padding: 8px 11px;
-  border-radius: 9px;
-  font-size: var(--fs-small);
-  font-weight: 450;
-  line-height: 1.45;
-  color: #e7ebf2;
-  background: #0f1728;
-  box-shadow: 0 10px 28px rgba(15, 23, 40, 0.3);
+.field:has(> .field-warning) > .field-label {
+  padding-right: 24px;
 }
 
-[data-theme="dark"] .field-warning-text {
-  background: #1f2937;
-  border: 1px solid #2d394a;
+.field-warning {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--warn);
+  border-radius: 6px;
+  cursor: help;
+}
+
+.field-warning:hover,
+.field-warning:focus-visible {
+  background: var(--warn-soft);
 }
 
 .field-note {

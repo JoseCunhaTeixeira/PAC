@@ -399,9 +399,11 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(lineCost).toHaveClass(/fails/);
   await expect(lineCost).toContainText("free-form; not in rows: The ground has a closed boundary");
   const meshing = page.locator(".field").filter({ hasText: "Its elements" });
-  await meshing.getByRole("button", { name: "Warning" }).click();
-  await expect(meshing.getByRole("note")).toContainText("Long to run");
-  await expect(meshing.getByRole("note")).toContainText(`on one core, ${runCount} runs as long as this shot's, free-form`);
+  // Scrolled to before the hover, whose own scrolling would hide the tip.
+  await meshing.getByRole("img", { name: "Warning" }).scrollIntoViewIfNeeded();
+  await meshing.getByRole("img", { name: "Warning" }).hover();
+  await expect(page.locator(".tip-layer")).toContainText("Long to run");
+  await expect(page.locator(".tip-layer")).toContainText(`on one core, ${runCount} runs as long as this shot's, free-form`);
   await checks.last().scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("checks.png") });
   // In rows, the checks refuse the circle and name the free-form mesh; free-form again for the line.
@@ -524,7 +526,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(page.getByLabel("Standard linear solids")).toHaveValue("3");
   await expect(page.getByLabel("Stretch")).toBeVisible();
   // A CPU build: no run to warn of; each choice's hover says what it is, in a few words.
-  await expect(page.getByRole("button", { name: "Warning" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Warning" })).toHaveCount(0);
   // The panel keeps the Line panel's scroll: the label is scrolled to before the hover, whose own
   // scrolling would hide the tip.
   const meshed = page.getByText("Each shot meshed", { exact: true });
@@ -541,12 +543,16 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(page.getByLabel("Stretch")).toHaveCount(0);
   await expect(page.getByLabel("Damping")).toHaveCount(0);
   // Free edges: no absorbing condition, the waves reflected back into the records, said on its
-  // sign; the line's file says "none".
+  // sign's hover; the sign by the field's name, the options where they were. The line's file says
+  // "none".
+  const cpml = page.getByRole("button", { name: "C-PML", exact: true });
+  const options = await cpml.boundingBox();
   await page.getByRole("button", { name: "Free", exact: true }).click();
   const edges = page.locator(".field").filter({ hasText: "Absorbed by" });
-  await edges.getByRole("button", { name: "Warning" }).click();
-  await expect(edges.getByRole("note")).toHaveText("Waves reflect off the edges back into the records.");
-  await page.keyboard.press("Escape");
+  await expect(edges.getByRole("img", { name: "Warning" })).toBeVisible();
+  expect(await cpml.boundingBox()).toEqual(options);
+  await edges.getByRole("img", { name: "Warning" }).hover();
+  await expect(page.locator(".tip-layer")).toHaveText("Waves reflect off the edges back into the records.");
   await expect(page.getByLabel("Stretch")).toHaveCount(0);
   await tab(page, "Line");
   await expect(await lineFile(page)).toHaveValue(/"absorbing_boundary": "none"/);
@@ -581,21 +587,18 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   });
   await beginDrawing(page, "gpu");
   await tab(page, "SPECFEM2D");
-  const sign = page.getByRole("button", { name: "Warning" });
-  const said = page.getByRole("note").filter({ hasText: "These runs use the CPU" });
+  const sign = page.getByRole("img", { name: "Warning" });
+  const said = page.locator(".tip-layer").filter({ hasText: "These runs use the CPU" });
 
-  // C-PML in plane strain: a sign at the boundaries' choice only, its text on a click, until
-  // Escape or a click elsewhere.
+  // C-PML in plane strain: a sign at the boundaries' choice only, its text on its hover, gone
+  // with it.
   await expect(sign).toHaveCount(1);
   await expect(said).toHaveCount(0);
-  await sign.click();
+  await sign.scrollIntoViewIfNeeded();
+  await sign.hover();
   await expect(said).toHaveText("These runs use the CPU: the GPU runs only plane strain without C-PML.");
   await page.screenshot({ path: test.info().outputPath("gpu.png") });
-  await page.keyboard.press("Escape");
-  await expect(said).toHaveCount(0);
-  await sign.click();
-  await expect(said).toHaveCount(1);
-  await page.getByRole("heading", { name: "Source mechanism", exact: true }).click();
+  await page.getByRole("heading", { name: "Source mechanism", exact: true }).hover();
   await expect(said).toHaveCount(0);
 
   // Stacey's condition in plane strain: the GPU's own runs, no sign; free edges too, their own
@@ -604,9 +607,9 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   await expect(sign).toHaveCount(0);
   await page.getByRole("button", { name: "Free", exact: true }).click();
   await expect(sign).toHaveCount(1);
-  await sign.click();
-  await expect(page.getByRole("note")).toContainText("Waves reflect off the edges");
-  await page.keyboard.press("Escape");
+  await sign.scrollIntoViewIfNeeded();
+  await sign.hover();
+  await expect(page.locator(".tip-layer")).toContainText("Waves reflect off the edges");
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   // Axisymmetric (Stacey's turned C-PML: it takes no Stacey): a sign at each choice.
   await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();

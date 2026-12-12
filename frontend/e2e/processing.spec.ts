@@ -254,6 +254,21 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(page).toHaveURL(new RegExp(`/seismic-inversion\\?run=${encodeURIComponent(run)}`));
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
   await page.getByRole("group", { name: "Layers" }).getByRole("button", { name: "Fixed" }).click();
+  // Vp/Vs above the ratio sigpipe checks: a sign by the field's name, its box as it was, the
+  // caution on the sign's hover.
+  const ratio = page.getByLabel("Vp/Vs", { exact: true });
+  const ratioBox = await ratio.boundingBox();
+  const ratioPadding = await ratio.evaluate((input) => getComputedStyle(input).paddingRight);
+  const kept = await ratio.inputValue();
+  await ratio.fill("2.4");
+  const ratioSign = page.locator(".field").filter({ has: ratio }).getByRole("img", { name: "Warning" });
+  await expect(ratioSign).toBeVisible();
+  expect(await ratio.boundingBox()).toEqual(ratioBox);
+  expect(await ratio.evaluate((input) => getComputedStyle(input).paddingRight)).toBe(ratioPadding);
+  await ratioSign.hover();
+  await expect(page.locator(".tip-layer")).toHaveText(/^Above [\d.]+, modes may be misidentified$/);
+  await ratio.fill(kept);
+  await expect(ratioSign).toHaveCount(0);
   // A count is a whole number: a fraction refused in its field, as the server would refuse it.
   for (const count of ["Iterations", "Burn-in", "Chains"]) {
     const field = page.getByLabel(count, { exact: true });

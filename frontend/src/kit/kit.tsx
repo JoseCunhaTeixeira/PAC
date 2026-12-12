@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
+import { useCallback, useId, useMemo, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { DRAG_TOOLS } from "./dragTools";
-import { TooltipLines } from "./HoverTooltip";
 import { AlertCircleIcon, AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, InfoIcon } from "./icons";
 import { boundsOf, tipOf, useNumberDraft, WrongNumbers } from "./numbers";
 import { PageArt, type ArtKind } from "./PageArt";
@@ -285,7 +284,7 @@ export function NumberField({
   /** A count (samples, steps, an order): a fraction is wrong. */
   whole?: boolean;
   /** A caution the value calls for (a high Vp/Vs), written as a hover's tip (its first line the
-   * title): a sign in the box, its text on a click. */
+   * title): a sign by the field's name, its text on hover (WarningSign). */
   warning?: string;
   /** Taken once the field is left or Enter pressed, not as it is typed (see useNumberDraft). */
   takenOnLeave?: boolean;
@@ -297,15 +296,15 @@ export function NumberField({
   // What the field means, then its bounds, a side a line ("≥ 0 s", "≤ 2.999 s"); right by what
   // is hovered: over its name, under its box.
   const tip = tipOf(title, boundsOf({ min, max, gt, lt }, unit));
-  const { field, sign, text } = useWarning<HTMLLabelElement>(warning);
   // The input named by its label alone, not by the sign or the texts the label also holds.
   const named = useId();
   const refused = issue ?? error ?? null;
   return (
-    <label className="field" ref={field}>
+    <label className="field">
       <span className="field-label" id={named} data-tip={tip} data-tip-place="above">
         {label}
       </span>
+      <WarningSign warning={warning} />
       <span className="field-control" data-tip={tip}>
         <input
           {...input}
@@ -316,9 +315,7 @@ export function NumberField({
           aria-invalid={refused ? true : undefined}
         />
         {unit && <span className="field-unit">{unit}</span>}
-        {sign}
       </span>
-      {text}
       {refused && <FieldError>{refused}</FieldError>}
       {hint && !refused && <span className="field-hint">{hint}</span>}
     </label>
@@ -326,47 +323,15 @@ export function NumberField({
 }
 
 /** A caution a field's value calls for (`warning`, written as a hover's tip: its first line the
- * title), one way for every field: a sign in the field's box (`sign`), its text under the field
- * (`text`) from a click on the sign until a click elsewhere or Escape, gone with the caution;
- * `field` the field's element, a click inside it leaving the text open. */
-function useWarning<E extends HTMLElement>(warning: string | undefined) {
-  const [warned, setWarned] = useState(false);
-  if (warned && !warning) setWarned(false);
-  const field = useRef<E>(null);
-  useEffect(() => {
-    if (!warned) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      const away =
-        event instanceof KeyboardEvent
-          ? event.key === "Escape"
-          : !(event.target instanceof Node && field.current?.contains(event.target));
-      if (away) setWarned(false);
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [warned]);
-  const sign = warning && (
-    <button
-      type="button"
-      className="field-warning"
-      aria-label="Warning"
-      aria-expanded={warned}
-      data-tip="Click for the warning"
-      onClick={() => setWarned(!warned)}
-    >
+ * title), one way for every field: a sign at the right end of the field's name, its text on hover
+ * and on a keyboard's focus (TipLayer). It stands over the name's row: nothing in the field's box
+ * moves when it comes or goes. */
+function WarningSign({ warning }: { warning: string | undefined }) {
+  return warning ? (
+    <span className="field-warning" role="img" aria-label="Warning" tabIndex={0} data-tip={warning}>
       <AlertIcon size={15} />
-    </button>
-  );
-  const text = warning && warned && (
-    <span className="field-warning-text" role="note">
-      <TooltipLines lines={warning.split("\n")} />
     </span>
-  );
-  return { field, sign, text };
+  ) : null;
 }
 
 /** Why a field's value is wrong, or was refused, under it. */
@@ -604,8 +569,7 @@ export function Tabs<T extends string>({
 }
 
 /** A choice of a few under its name, as a field: `title` what it means, on hover; `warning` a
- * caution the value calls for, a sign after the options and its text on a click (as
- * NumberField's). */
+ * caution the value calls for, a sign by its name and its text on hover (as NumberField's). */
 export function SegmentedField<T extends string>({
   label,
   value,
@@ -622,14 +586,13 @@ export function SegmentedField<T extends string>({
   title: string;
   warning?: string;
 }) {
-  const { field, sign, text } = useWarning<HTMLDivElement>(warning);
   return (
-    <div className="field" ref={field}>
+    <div className="field">
       <span className="field-label" data-tip={title} data-tip-place="above">
         {label}
       </span>
-      <Segmented label={label} value={value} options={options} onChange={onChange} after={sign} />
-      {text}
+      <WarningSign warning={warning} />
+      <Segmented label={label} value={value} options={options} onChange={onChange} />
     </div>
   );
 }
