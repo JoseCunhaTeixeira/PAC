@@ -54,10 +54,12 @@ COPY src ./src
 COPY data/records ./data_demo_records
 RUN mkdir -p data/records data/processing data/modeling data/settings data/silex_models
 RUN uv sync --locked --no-dev
-# Copied into sigpipe by its command where a silex checkout is given; without one, PAC lists the
-# models a site imports alone.
+# Copied by sigpipe's command into the folder SIGPIPE_SILEX_MODELS names where a silex checkout is
+# given; without one, that folder is empty and PAC lists the models a site imports alone.
+ENV SIGPIPE_SILEX_MODELS=/opt/sigpipe/silex
 RUN --mount=type=bind,from=silex,target=/silex \
-    if [ -d /silex/models ]; then .venv/bin/python -m sigpipe.silex bundle /silex; fi
+    mkdir -p "${SIGPIPE_SILEX_MODELS}" \
+    && if [ -d /silex/models ]; then .venv/bin/python -m sigpipe.silex bundle /silex; fi
 
 FROM ${RUN_BASE} AS runtime
 # What SPECFEM2D's programs (gfortran's runtime) and Gmsh's library (OpenGL and its GLU, X's
@@ -80,6 +82,7 @@ RUN getent passwd "${APP_UID}" | cut -d: -f1 | xargs -r userdel --remove \
 
 COPY --from=builder /opt/python /opt/python
 COPY --from=specfem2d / /opt/specfem2d
+COPY --from=builder /opt/sigpipe /opt/sigpipe
 WORKDIR /app
 COPY --from=builder --chown=app:app /app /app
 # WORKDIR above creates /app as root before the COPY runs, so --chown only
@@ -88,9 +91,11 @@ COPY --from=builder --chown=app:app /app /app
 # runtime, which needs the cwd itself to be writable by `app`.
 RUN chown app:app /app
 COPY --chown=app:app docker-entrypoint.sh ./docker-entrypoint.sh
-# SPECFEM2D found where SIGPIPE_SPECFEM2D names its bin. The app user has no home: SPECFEM2D's
-# runs and Matplotlib's cache in /tmp.
+# SPECFEM2D found where SIGPIPE_SPECFEM2D names its bin, the Silex models where
+# SIGPIPE_SILEX_MODELS names their folder. The app user has no home: SPECFEM2D's runs and
+# Matplotlib's cache in /tmp.
 ENV PATH="/app/.venv/bin:$PATH" SIGPIPE_SPECFEM2D=/opt/specfem2d/bin \
+    SIGPIPE_SILEX_MODELS=/opt/sigpipe/silex \
     SIGPIPE_SPECFEM2D_CACHE=/tmp/sigpipe/specfem2d MPLCONFIGDIR=/tmp/matplotlib
 # SPECFEM2D's license and source, the commit built named by its install's record
 # (/opt/specfem2d/sigpipe-specfem2d.json).

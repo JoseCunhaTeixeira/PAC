@@ -40,7 +40,7 @@ If a version number is printed, you're good to go. On Windows and macOS, keep th
 Both options give you the exact same app at http://localhost:5173.
 
 ### Option 1: Run the published docker images (recommended, no clone needed)
-A backend image and a frontend image are built and published to GitHub Container Registry on every push to `main` ([`ghcr.io/josecunhateixeira/pac-backend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-backend), [`ghcr.io/josecunhateixeira/pac-frontend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-frontend)). Docker downloads and runs them for you — no source code needed. (Every commit is also tagged `sha-<short-sha>`, to pin a version.)
+A backend image and a frontend image are built and published to GitHub Container Registry on every push to `main`, the backend's once it starts and lists its Silex model ([`ghcr.io/josecunhateixeira/pac-backend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-backend), [`ghcr.io/josecunhateixeira/pac-frontend`](https://github.com/JoseCunhaTeixeira/PAC/pkgs/container/pac-frontend)). Docker downloads and runs them for you — no source code needed. (Every commit is also tagged `sha-<short-sha>`, to pin a version.)
 
 **Step 1 — Create a folder for PAC.** Pick any location you like (home folder, Documents, …). Inside it, PAC needs five data subfolders: `data/records` (where you'll put your seismic records), `data/processing` (where PAC writes its results), `data/modeling` (where the Modeling app keeps its drawings and the records it makes of them), `data/settings` (where the agent keeps its settings) and `data/silex_models` (where PAC keeps the Silex models you import).
 
@@ -355,12 +355,12 @@ You need [Git](https://git-scm.com/downloads), Python 3.14, [uv](https://docs.as
 git clone https://github.com/JoseCunhaTeixeira/PAC.git
 cd PAC
 uv sync                                              # PAC, its dev tools, its agent (PACo) and sigpipe, both from GitHub
-uv run python -m sigpipe.silex bundle /path/to/your/silex   # the Silex model sigpipe bundles, from a silex checkout
+uv run python -m sigpipe.silex bundle /path/to/your/silex   # the Silex model sigpipe bundles, from a silex checkout, once on this machine
 uv run uvicorn pac.api.main:app --host 127.0.0.1 --port 8000
 ```
 and the web app with `npm install && npm run dev` in `frontend/`. A clone that kept your data in `data/input` and `data/output` moves it once: [Moving to PAC's new folder names (once)](#moving-to-pacs-new-folder-names-once). On Linux, `uv sync` takes torch from PyTorch's CPU index (`[tool.uv.sources]` in `pyproject.toml`): PAC runs sigpipe's Silex model on the CPU (it sets `KERAS_TORCH_DEVICE=cpu` where it is not set), and PyPI's CUDA build would add 4 GB of libraries nobody uses.
 
-sigpipe's git holds no copy of the Silex model it bundles: its command copies it from a silex checkout (`git clone https://github.com/JoseCunhaTeixeira/silex.git`) into the environment, once, and again when `uv sync` updates sigpipe. Without it the Petrophysical inversion page lists the models you import, and the tests stop at once, saying how to get it.
+sigpipe's git holds no copy of the Silex model it bundles: its command copies it from a silex checkout (`git clone https://github.com/JoseCunhaTeixeira/silex.git`) into `~/.local/share/sigpipe/silex`, once on a machine, where sigpipe finds it whatever `uv sync` reinstalls. Without it the Petrophysical inversion page lists the models you import, and the tests stop at once, saying how to get it.
 
 The Modeling app makes its lines with SPECFEM2D, which sigpipe's command builds, by default its tested release (v8.1.0; the command's options in sigpipe's README):
 ```sh
