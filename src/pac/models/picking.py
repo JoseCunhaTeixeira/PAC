@@ -13,14 +13,15 @@ from pac.models.request import Request
 class WindowPicks(Model):
     """A window's picks, beside its image: sigpipe's curves as saved, who picked each (by its
     mode: automatically, "auto", or by hand, "hand"), and where the checks' flags start: under
-    min_wavelength_m (twice the smallest spacing) the aliasing zone, over max_wavelength_m (two
-    window lengths) beyond the window's reach. Both along the ground, and undefined for an unknown
-    geometry."""
+    min_wavelength_m (twice the smallest spacing) the aliasing zone, over max_wavelength_m
+    (max_wavelength_in_window_lengths window lengths, sigpipe's reach) beyond the window's reach.
+    Both along the ground, and undefined for an unknown geometry."""
 
     curves: list[DispersionCurve]
     picked_by: dict[int, Origin]
     min_wavelength_m: float | None
     max_wavelength_m: float | None
+    max_wavelength_in_window_lengths: float
 
 
 class LassoPickRequest(Request):

@@ -497,10 +497,11 @@ def test_a_box_bound_that_bounds_nothing_is_refused_naming_it(run: str) -> None:
 
 def test_the_picks_replace_their_modes_curve(run: str) -> None:
     picks = client.get(f"/dispersion/{run}/windows/2.5/picks").json()
-    # Where the checks' flags start: two spacings, and two window lengths (6 receivers 1 m
-    # apart, 5 m long).
+    # Where the checks' flags start: two spacings, and three window lengths (6 receivers 1 m
+    # apart, 5 m long), sigpipe's reach.
     assert picks["curves"] == []
-    assert (picks["min_wavelength_m"], picks["max_wavelength_m"]) == (2.0, 10.0)
+    assert (picks["min_wavelength_m"], picks["max_wavelength_m"]) == (2.0, 15.0)
+    assert picks["max_wavelength_in_window_lengths"] == 3.0
 
     box = {
         "min_frequency_hz": 10,
@@ -597,7 +598,13 @@ def test_a_windows_picks_answer_with_sigpipes_curves_and_who_picked_each(run: st
     # The window's picks, as a pick answers and as they are read again: sigpipe's curves as
     # saved, by value; who picked each, by its mode; where the checks' flags start.
     assert client.get(f"/dispersion/{folder}/windows/2.5/picks").json() == picked
-    assert set(picked) == {"curves", "picked_by", "min_wavelength_m", "max_wavelength_m"}
+    assert set(picked) == {
+        "curves",
+        "picked_by",
+        "min_wavelength_m",
+        "max_wavelength_m",
+        "max_wavelength_in_window_lengths",
+    }
     curves = [DispersionCurve.model_validate(one) for one in picked["curves"]]
     assert curves == list(load_curves(PROCESSING_DIR / folder / "xmid_2.50"))
     (curve,) = curves
@@ -774,9 +781,9 @@ def test_auto_pick_keeps_wavelengths_up_to_the_reach_asked(run: str) -> None:
     folders = [PROCESSING_DIR / folder / f"xmid_{xmid_m:.2f}" for xmid_m in (2.5, 5.5, 8.5)]
     anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
     anchors[window.name] = {}
-    # The page starts from sigpipe's rules: two window lengths of wavelength at most.
+    # The page starts from sigpipe's rules: three window lengths of wavelength at most.
     assert client.get("/dispersion/defaults").json() == LineRules().model_dump(mode="json")
-    assert LineRules().max_wavelength_in_window_lengths == 2.0
+    assert LineRules().max_wavelength_in_window_lengths == 3.0
 
     # As the page asks it: only the rule changed.
     asked = {"max_wavelength_in_window_lengths": None}

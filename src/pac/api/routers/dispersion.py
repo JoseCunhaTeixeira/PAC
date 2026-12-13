@@ -12,7 +12,11 @@ from sigpipe.algorithms.dispersion.resolution import (
     min_resolvable_wavelength,
 )
 from sigpipe.objects.dispersion.dispersion import DispersionImage
-from sigpipe.objects.dispersion.picking import Box, LineRules
+from sigpipe.objects.dispersion.picking import (
+    REACHED_WAVELENGTH_IN_WINDOW_LENGTHS,
+    Box,
+    LineRules,
+)
 from sigpipe.objects.dispersion.sections import PseudoSection
 
 from pac.api.answers import answered
@@ -35,6 +39,7 @@ def _picks(run: str, xmid_m: float, change: Callable[[], object] | None = None) 
             picked_by=io.picked_by(run, xmid_m),
             min_wavelength_m=min_resolvable_wavelength(image.acquisition),
             max_wavelength_m=longest_reached_wavelength(image.acquisition),
+            max_wavelength_in_window_lengths=REACHED_WAVELENGTH_IN_WINDOW_LENGTHS,
         )
 
     return answered(read)

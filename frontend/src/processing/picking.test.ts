@@ -43,6 +43,7 @@ const picksOf = (modes: number[]): WindowPicks => ({
   picked_by: Object.fromEntries(modes.map((mode) => [mode, "hand"])),
   min_wavelength_m: 2,
   max_wavelength_m: 15,
+  max_wavelength_in_window_lengths: 3,
 });
 const FIRST: LoadedWindow = { folder: "line/run_1", xmidM: 2.5, image: IMAGE, picks: picksOf([]) };
 
