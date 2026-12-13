@@ -2345,6 +2345,17 @@ input[type="number"][aria-invalid="true"].invalid:not(:disabled):focus {
   animation: issue-in 0.16s ease-out;
 }
 
+/* What the server refused with no field of its own: each reason as a field's issue, one under the
+   other. */
+.refusals {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .run-issue {
   display: inline-flex;
   align-items: center;

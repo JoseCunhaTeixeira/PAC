@@ -5,6 +5,7 @@
 // job), for a line made before PAC kept them.
 
 import { API, fetchJson, Refused, sent } from "../api";
+import { MODEL_FIELDS } from "./model";
 import type {
   SchemaAnyWavelet as Wavelet,
   SchemaCheck as Check,
@@ -89,6 +90,9 @@ export interface Named {
   shapes: readonly { name: string }[];
 }
 
+/** The names `drawing`'s refusals' places read. */
+export const namedIn = (drawing: DrawingAndLine): Named => ({ layers: drawing.drawing.layers, shapes: drawing.drawing.shapes });
+
 /** `path` within a layer or a shape from `at` on (its fields, past its kind): a material's
  * reasons past its kind, at the field or, its own, at "material". */
 function withinPart(path: Place, at: number): Place {
@@ -160,7 +164,7 @@ export function said(error: unknown, named?: Named): string[] {
 /** The reasons at `place` or within it, their places from it on. */
 export function within(refusals: Refusal[], place: Place): Refusal[] {
   return refusals
-    .filter((refusal) => place.every((part, i) => refusal.place[i] === part))
+    .filter((refusal) => isWithin(refusal, place))
     .map((refusal) => ({ ...refusal, place: refusal.place.slice(place.length) }));
 }
 
@@ -168,4 +172,45 @@ export function within(refusals: Refusal[], place: Place): Refusal[] {
  * its reason". */
 export function refusedAt(refusals: Refusal[], place: Place): string[] {
   return within(refusals, place).map((refusal) => worded(refusal));
+}
+
+/** Whether `refusal` is at `place` or within it. */
+export function isWithin(refusal: Refusal, place: Place): boolean {
+  return place.every((part, i) => refusal.place[i] === part);
+}
+
+/** What the server refuses of a drawing and its line as it stands, each reason once at a place:
+ * the preview's (the ground's own, at no place, at the drawing); the chosen shot's domain's that
+ * the preview does not say (its own at SPECFEM2D's settings); the cells left with no ground
+ * (`empty`, the preview's), at the drawing. Not the receivers' while the line waits for its two
+ * (`twoReceivers` false): the run bar says it needs them. */
+export function standingRefusals({
+  preview,
+  domain,
+  empty,
+  twoReceivers,
+}: {
+  preview: Refusal[];
+  domain: Refusal[];
+  empty: string | null;
+  twoReceivers: boolean;
+}): Refusal[] {
+  const placed = (at: Place) => (refusal: Refusal) => (refusal.place.length ? refusal : { ...refusal, place: at });
+  const previewed = preview.map(placed(["drawing"]));
+  const said = new Set(previewed.map((refusal) => refusal.reason));
+  return [
+    ...previewed,
+    ...domain.filter((refusal) => !said.has(refusal.reason)).map(placed(["line", "specfem2d"])),
+    ...(empty ? [{ place: ["drawing"], reason: empty }] : []),
+  ].filter((refusal) => twoReceivers || !isWithin(refusal, ["line", "receivers"]));
+}
+
+/** Where the Computing page says a refusal at `place`: the model's fields' above the tabs, the
+ * others in the tab of their field (the ground's, its quality factor's too; the line's;
+ * SPECFEM2D's settings'). */
+export function shownIn(place: Place): "model" | "ground" | "line" | "making" {
+  const [whole, part] = place;
+  if (whole === "drawing") return (MODEL_FIELDS as readonly unknown[]).includes(part) ? "model" : "ground";
+  if (whole !== "line" || part === "quality_factor") return "ground";
+  return part === "specfem2d" ? "making" : "line";
 }

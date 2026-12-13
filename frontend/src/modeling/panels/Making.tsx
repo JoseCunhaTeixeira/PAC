@@ -2,7 +2,7 @@
 // a shot's meshes. The line is made by PAC's job, from the page's run bar.
 
 import { AlertIcon, CheckIcon, CpuIcon } from "../../kit/icons";
-import { Card, Fields, SelectField } from "../../kit/kit";
+import { Card, Failed, Fields, SelectField } from "../../kit/kit";
 import { num } from "../../kit/numbers";
 import { editLine, lineCostWarning } from "../edit";
 import type { Refusal } from "../api";
@@ -22,7 +22,9 @@ interface Props {
   machine: Machine | null;
   checks: Check[] | null;
   checking: boolean;
-  /** What the server refused, each reason at its place (api.refusalsOf). */
+  /** Why the drawing could not be checked, said under the button (null: nothing failed). */
+  checkFailure: string | null;
+  /** What the server refused of SPECFEM2D's settings, each reason at its place (api.refusalsOf). */
   refusals: Refusal[];
   onEdit(next: DrawingAndLine, step?: "new" | "same"): void;
   onCheck(): void;
@@ -35,6 +37,7 @@ export function MakingPanel({
   machine,
   checks,
   checking,
+  checkFailure,
   refusals,
   onEdit,
   onCheck,
@@ -76,6 +79,8 @@ export function MakingPanel({
         <button type="button" className="secondary" onClick={onCheck} disabled={checking}>
           {checking ? "Checking…" : "Run the checks"}
         </button>
+        {/* Under the button that failed: nothing above it moves. */}
+        {checkFailure !== null && <Failed title="The drawing could not be checked">{checkFailure}</Failed>}
         {checks && (
           <ul className="checks">
             {checks.map((check) => (

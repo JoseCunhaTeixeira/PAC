@@ -2,7 +2,7 @@
 // goes below its top, each group of fields with its unit kept on one line; what the server refused
 // of them under it. Its cells are sigpipe's, shown nowhere: the mesh follows the interfaces.
 
-import { NumberInput } from "../../kit/kit";
+import { NumberInput, Refusals } from "../../kit/kit";
 import { type Refusal, within } from "../api";
 import { editDrawing } from "../edit";
 import { MODEL_FIELDS } from "../model";
@@ -73,13 +73,7 @@ export function ModelFields({
           <span className="unit">m</span>
         </span>
       </div>
-      {listed.length > 0 && (
-        <ul className="part-refusals" role="alert">
-          {listed.map((reason) => (
-            <li key={reason}>{reason}</li>
-          ))}
-        </ul>
-      )}
+      <Refusals reasons={listed} />
     </section>
   );
 }

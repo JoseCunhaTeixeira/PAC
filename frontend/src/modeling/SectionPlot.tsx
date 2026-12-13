@@ -85,10 +85,6 @@ interface Props {
   above?: ReactNode;
   /** Over the plot, at its top left: a word on what is drawn (a mesh being made). */
   overlay?: ReactNode;
-  /** Over the plot, at its bottom left: what the page asks or says (a question, the line
-   * refused and why, what failed), the plot keeping its size and its foot in view (none:
-   * nothing). */
-  messages?: ReactNode;
   pieces: DrawnPiece[];
   /** The selection's lines whole (m), dashed under what one sees of them (none: nothing selected
    * shows one). */
@@ -155,7 +151,6 @@ export function SectionPlot(props: Props) {
     <Plot className="section" legend={props.legend} readout={props.readout} style={colors}>
       <div className="section-plot" ref={frame}>
         {props.overlay && <div className="section-overlay">{props.overlay}</div>}
-        {props.messages && <div className="problems">{props.messages}</div>}
         <svg
           ref={svg}
           width={width}

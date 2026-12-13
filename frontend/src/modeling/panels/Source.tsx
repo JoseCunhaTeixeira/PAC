@@ -3,13 +3,13 @@
 // amplitude spectrum.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Failed, FieldError, NumberField, SelectField } from "../../kit/kit";
+import { Failed, FieldError, NumberField, Refusals, SelectField } from "../../kit/kit";
 import type { Bounds } from "../../kit/numbers";
 import { vizPalette } from "../../plots/palette";
 import { num } from "../../kit/numbers";
 import { LinePlot } from "../../plots/LinePlot";
 import { useTheme } from "../../theme";
-import { api, refusalsOf, refusedAt, type Refusal, said } from "../api";
+import { api, isWithin, refusalsOf, refusedAt, type Refusal, said } from "../api";
 import type { WaveletKind } from "../model";
 import { Group } from "./Group";
 import type {
@@ -98,6 +98,13 @@ export function SourceGroup({
     api.wavelets().then(setBegun, () => setBegun([]));
   }, []);
   const kind = fileChosen ? "file" : wavelet.kind;
+  // What the server refuses of the source with no field shown to say it (its wavelet's own), under
+  // its fields.
+  const shownFields = kind === "file" ? [] : KINDS[wavelet.kind].parameters.map(([field]) => field);
+  const unsaid = refusedAt(
+    refusals.filter((refusal) => !shownFields.some((field) => isWithin(refusal, ["line", "source", "wavelet", wavelet.kind, field]))),
+    ["line", "source"],
+  );
   const choose = (chosen: WaveletKind) => {
     setFileChosen(chosen === "file" && wavelet.kind !== "file");
     if (chosen === "file") return;
@@ -151,6 +158,7 @@ export function SourceGroup({
           />
         ))
       )}
+      <Refusals reasons={unsaid} />
       {!fileChosen && <WaveletFigure drawing={drawing} wavelet={wavelet} />}
     </Group>
   );

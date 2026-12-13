@@ -56,6 +56,7 @@ export function RunPanel({
   target,
   summary,
   missing = [],
+  refused,
   onFound,
   onStarted,
   whole,
@@ -74,6 +75,10 @@ export function RunPanel({
   summary?: ReactNode;
   /** What the run still needs: the button waits for it. */
   missing?: string[];
+  /** The values the server refused, each said on the page (on its field, or atop its tab):
+   * counted with the values to fix; `show` opens where the first is said (its tab) when no wrong
+   * value is on the page. */
+  refused?: { count: number; show(): void };
   /** The job found back on the page (its kind's running, or the last one the page started):
    * the page shows what it runs on (`job.target`). */
   onFound?: (job: Job) => void;
@@ -175,7 +180,7 @@ export function RunPanel({
   }, [running]);
   // The page's wrong number fields (left empty, beyond their bounds), and a number left empty
   // anywhere in the settings (NaN, which JSON would send as null): the run waits for them.
-  const wrong = Math.max(useWrongCount(), unfilled(config) ? 1 : 0);
+  const wrong = Math.max(useWrongCount(), unfilled(config) ? 1 : 0) + (refused?.count ?? 0);
   const blocked = missing.length > 0 || wrong > 0;
   const percent = job && job.total > 0 ? Math.round((job.completed / job.total) * 100) : 0;
   const failed = job?.errors.length ?? 0;
@@ -282,7 +287,7 @@ export function RunPanel({
             <button
               type="button"
               className="run-issue wrong"
-              onClick={toFirstWrong}
+              onClick={(event) => toFirstWrong(event, refused?.show)}
               data-moves-page
               data-tip="Go to the first"
             >
@@ -357,13 +362,24 @@ function listed(items: string[]): string {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
-/** Brings the page's first wrong number field into view, ready to be typed. */
-function toFirstWrong(event: MouseEvent<HTMLElement>) {
-  const first = event.currentTarget
-    .closest(".page")
-    ?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
-  first?.scrollIntoView({ block: "center", behavior: "smooth" });
-  first?.focus({ preventScroll: true });
+/** Brings the page's first wrong value into view, its field ready to be typed: a wrong field, or
+ * what the server refused with no field of its own. None on the page: `show` opens where the
+ * first refused is said, brought into view once drawn. */
+function toFirstWrong(event: MouseEvent<HTMLElement>, show?: () => void) {
+  const page = event.currentTarget.closest(".page");
+  const first = () => page?.querySelector<HTMLElement>('input[aria-invalid="true"], .refusals');
+  const brought = (found: HTMLElement) => {
+    found.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (found instanceof HTMLInputElement) found.focus({ preventScroll: true });
+  };
+  const found = first();
+  if (found) return brought(found);
+  if (!show) return;
+  show();
+  requestAnimationFrame(() => {
+    const drawn = first();
+    if (drawn) brought(drawn);
+  });
 }
 
 /** Whether a number anywhere in `value` is NaN: a field left empty. */

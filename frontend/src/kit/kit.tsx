@@ -398,6 +398,22 @@ export function FieldError({ children }: { children: ReactNode }) {
   );
 }
 
+/** The server's reasons for refusing what has no field of its own (a part, a whole), each shown
+ * as a field's issue, one under the other; nothing where there are none. */
+export function Refusals({ reasons }: { reasons: readonly string[] }) {
+  if (reasons.length === 0) return null;
+  return (
+    <ul className="refusals" role="alert">
+      {reasons.map((reason) => (
+        <li key={reason} className="field-error">
+          <AlertCircleIcon size={13} />
+          {reason}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** A text typed freely, in a table or a line (TextField in a card): taken once the field is left
  * or Enter pressed, its spaces trimmed (left empty, or Escape pressed, the text put back). */
 export function TextInput({

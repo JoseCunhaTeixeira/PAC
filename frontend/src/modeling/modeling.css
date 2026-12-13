@@ -1,5 +1,5 @@
 /* The Modeling app's pages, what PAC's kit does not give, on its theme. The Computing page's
-   (ComputingPage.tsx): the editor's tool rail, section, model row, panel and problems, the layers'
+   (ComputingPage.tsx): the editor's tool rail, section, model row and panel, the refusals, the layers'
    and shapes' rows, the points' tables, the line's file, the checks, the wavelet and the Par_file
    entries; the made line's records under the run bar. Visualization's (VisualizationPage.tsx): a
    made line's section in its card, its soils' legend, its runs' meshes, and a shot's waves played
@@ -111,7 +111,7 @@
   border-top: 1px solid var(--border);
 }
 
-/* The stage: the section's card, the problems under it. */
+/* The stage: the section's card. */
 
 .modeling .stage {
   display: flex;
@@ -500,35 +500,6 @@
   stroke-width: 1.2;
 }
 
-/* What the page asks or says over the drawing, at its bottom left inside the axes (a question,
-   what failed, the line refused and why): the section keeps its size, its foot in view. */
-.modeling .problems {
-  position: absolute;
-  left: 70px;
-  bottom: 54px;
-  z-index: 2;
-  width: min(460px, calc(100% - 94px));
-  max-height: calc(100% - 106px);
-  overflow-y: auto;
-  display: grid;
-  gap: 8px;
-}
-
-.modeling .problems > .callout {
-  flex-wrap: wrap;
-  align-items: flex-start;
-  margin: 0;
-  box-shadow: var(--shadow-md);
-}
-
-/* A question's buttons under its words, at the right: the words whole beside the icon. */
-.modeling .problems .callout-action {
-  display: flex;
-  flex-basis: 100%;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 /* The panel: its tabs (the ground, the line, SPECFEM2D), each part a card, scrolled under them. */
 
 .modeling .side-panel {
@@ -598,6 +569,7 @@
 .modeling .fields > details,
 .modeling .fields > .callout,
 .modeling .fields > .field-error,
+.modeling .fields > .refusals,
 .modeling .fields > .field:has(> .segmented),
 .modeling .fields > .points,
 .modeling .fields > .wavelet,
@@ -854,13 +826,10 @@
   margin-top: 4px;
 }
 
-.modeling .part-refusals {
+/* A part's refusals across its row. */
+.modeling .part-body > .refusals,
+.modeling .interface-row > .refusals {
   grid-column: 1 / -1;
-  margin: 0;
-  padding-left: 18px;
-  font-size: var(--fs-caption);
-  font-weight: 600;
-  color: var(--danger-text);
 }
 
 /* The model, above the panel's tabs: its span and depth on one line, its cells on the next. */
@@ -909,7 +878,7 @@
   color: var(--text-muted);
 }
 
-.modeling .model-row .part-refusals {
+.modeling .model-row > .refusals {
   grid-column: 2;
 }
 

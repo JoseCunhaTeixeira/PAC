@@ -148,6 +148,33 @@ const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: t
 const part = (page: Page, title: string | RegExp) =>
   page.locator(".group", { has: page.getByRole("heading", { name: title, exact: typeof title === "string" }) });
 
+/** What the server refuses with no field of its own, atop the open tab. */
+const tabRefusals = (page: Page) => page.locator(".side-body .inspector > .refusals");
+
+/** Nothing the server refuses: no reason on the panel, nothing to fix on the run bar. */
+async function expectNothingRefused(page: Page) {
+  await expect(page.locator(".modeling .refusals")).toHaveCount(0);
+  await expect(page.locator(".run-issue.wrong")).toHaveCount(0);
+}
+
+/** `asked`, the page's question, under its toolbar and above the editor, as Processing asks: its
+ * title on one line, its buttons at its right; the section (`plot`) as large as `before`. */
+async function expectAskedOnThePage(page: Page, asked: Locator, plot: Locator, before: { width: number; height: number }) {
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  const [toolbar, question, editor, now] = [
+    await box(page.locator(".page-toolbar")),
+    await box(asked),
+    await box(page.locator(".modeling-editor")),
+    await box(plot),
+  ];
+  expect(question.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+  expect(question.y + question.height).toBeLessThanOrEqual(editor.y);
+  expect([now.width, now.height]).toEqual([before.width, before.height]);
+  const [title, action] = [await box(asked.locator(".callout-title")), await box(asked.locator(".callout-action"))];
+  expect(title.height).toBeLessThanOrEqual(24);
+  expect(action.x).toBeGreaterThan(title.x + title.width);
+}
+
 /** The line's file (every setting, as JSON), opened. */
 async function lineFile(page: Page) {
   const file = page.getByLabel("The line's file", { exact: true });
@@ -418,7 +445,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.keyboard.press("Control+Shift+z");
   await expect(receivers).toHaveCount(25);
   await expect(page.getByText("Unsaved changes")).toBeVisible();
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   await page.keyboard.press("f");
   await page.screenshot({ path: test.info().outputPath("drawn.png") });
 
@@ -481,10 +508,16 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   const refused = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/checks"));
   await checkButton.click();
   await refused;
-  await expect(page.getByText("The drawing could not be checked")).toBeVisible();
-  await expect(page.locator(".problems")).toContainText("Set Meshing to Free-form");
-  await page.getByRole("button", { name: "Dismiss" }).click();
+  // What failed under the button that failed, its reason with it; nothing over the drawing.
+  const failure = page.locator(".callout.error", { hasText: "The drawing could not be checked" });
+  await expect(failure).toContainText("Set Meshing to Free-form");
+  const [buttonBox, failureBox] = [(await checkButton.boundingBox())!, (await failure.boundingBox())!];
+  expect(failureBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height);
+  expect(failureBox.y - (buttonBox.y + buttonBox.height)).toBeLessThan(24);
+  await expect(page.locator(".section-card .callout")).toHaveCount(0);
+  // Free-form again for the line: the failure gone with the edit.
   await page.getByRole("button", { name: "Free-form" }).click();
+  await expect(failure).toHaveCount(0);
 
   // The line made by a PAC job, the drawing saved with it: the job followed in the run bar, then
   // the made line's records.
@@ -826,7 +859,7 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   answer();
 
   // Its type, N and non-slipping share asked, the type's grains and pores folded under them, its
-  // values its rock physics'; refused without a water table.
+  // values its rock physics'; the line waiting for a water table, said by the run bar alone.
   const type = layers.getByLabel("Soil type");
   await type.selectOption("clay");
   await expect(layers.getByLabel("N", { exact: true })).toHaveValue("9");
@@ -836,7 +869,7 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await layers.locator("details.part-grains > summary").click();
   await expect(layers.getByLabel("Porosity")).toHaveValue("0.38");
   await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
-  await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
+  await expectNothingRefused(page);
   // Coloured as its type, sigpipe's clay, before the water table is drawn: its swatch, its fill on
   // the section, the section's legend; the line waits for the water table.
   await expect(swatch).toHaveCSS("background-color", "rgb(100, 37, 45)");
@@ -852,7 +885,7 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await layers.getByLabel("Porosity").press("Enter");
   await expect(type).toHaveValue("own");
   await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
-  await expect(page.locator(".problems > *")).toHaveCount(1);
+  await expectNothingRefused(page);
   // An own soil: sigpipe's first colour for them.
   await expect(swatch).toHaveCSS("background-color", "rgb(87, 6, 154)");
   await expect(fills).toHaveAttribute("fill", "#57069A");
@@ -865,7 +898,7 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   // Elastic again: the layer's own values back, its Vs on the section, no soil in its legend.
   await layers.getByLabel("What it is made of").selectOption("elastic");
   await expect(vs).toHaveValue("400");
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   await expect(fills).toHaveCount(0);
   await expect(page.locator(".section .plot-legend")).toHaveText("");
 
@@ -875,17 +908,19 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   const given = await vp.inputValue();
   await vp.fill("500");
   await vp.press("Enter");
-  const refusal = layers.locator(".part-refusals");
+  const refusal = layers.locator(".refusals");
   await expect(refusal).toHaveText(
     "Vp/Vs must be above √2. Got Vp 500 and Vs 400 m/s.",
   );
+  await expect(tabRefusals(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "1 value to fix" })).toBeVisible();
   await expect(vp).toHaveClass(/invalid/);
   await expect(vp).toHaveAttribute("data-tip", /Vp\/Vs 1\.25, Poisson's ratio -0\.39/);
   await page.screenshot({ path: test.info().outputPath("vp-refused.png"), animations: "disabled" });
   await vp.fill(given);
   await vp.press("Enter");
   await expect(refusal).toHaveCount(0);
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
 });
 
 test("a drawing left with changes not saved: asked on the page, kept or left", async ({ page }) => {
@@ -897,17 +932,13 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await vs.press("Enter");
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
   const asked = page.locator(".callout", { hasText: "unsaved has unsaved changes" });
-  // Asked over the drawing: the section where it was, as large.
+  // Asked under the toolbar, the section as large.
   const plot = page.locator(".section-plot");
-  const before = await plot.boundingBox();
+  const before = (await plot.boundingBox())!;
   // Kept: the drawing and its change stay.
   await drawing.selectOption("");
   await expect(asked).toBeVisible();
-  expect(await plot.boundingBox()).toEqual(before);
-  // Its words whole beside its icon, its buttons under them.
-  const [title, keep] = [(await asked.locator(".callout-title").boundingBox())!, (await asked.getByRole("button", { name: "Keep editing" }).boundingBox())!];
-  expect(title.height).toBeLessThanOrEqual(24);
-  expect(keep.y).toBeGreaterThan(title.y + title.height);
+  await expectAskedOnThePage(page, asked, plot, before);
   await page.screenshot({ path: test.info().outputPath("unsaved.png") });
   await asked.getByRole("button", { name: "Keep editing" }).click();
   await expect(asked).toHaveCount(0);
@@ -1087,12 +1118,13 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
   const onALine = async (xPx: number) => Math.min(...(await gridXs()).map((lineX) => Math.abs(lineX - xPx)));
   const x = (n: number) => page.getByRole("spinbutton", { name: `Receiver ${n}: x` });
 
-  // Clicked at 43 % of the line: on the line at 40 m. A line of one receiver is refused, said over
-  // the section.
+  // Clicked at 43 % of the line: on the line at 40 m. A line of one receiver waits for a second,
+  // said by the run bar alone.
   const { x: clickX, y: surface } = await at(page, 0.43, 0);
   await page.mouse.click(clickX, surface - 9);
   await expect(page.locator(".section .receiver")).toHaveCount(1);
-  await expect(page.locator(".problems")).toBeVisible();
+  await expect(page.locator(".run-issue").first()).toContainText("Needs two receivers");
+  await expectNothingRefused(page);
   expect(await onALine((await middles())[0])).toBeLessThan(1);
   await expect(x(1)).toHaveValue("40");
 
@@ -1109,7 +1141,7 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
   const shortFoot = await foot();
   await page.mouse.click(lines[0] + (lines[1] - lines[0]) / 3, zoomed.y - 9);
   await expect(page.locator(".section .receiver")).toHaveCount(2);
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   // A taller window: the section drawn taller, its zoom kept.
   await page.setViewportSize({ width: 1_440, height: 1_000 });
   await expect.poll(foot).toBeGreaterThan(shortFoot + 1);
@@ -1125,13 +1157,13 @@ test("a drawing erased: asked on the page, kept or erased, its folder gone and n
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
   const erase = page.getByRole("button", { name: "Erase erased", exact: true });
   const asked = page.locator(".callout", { hasText: "Erase erased?" });
-  // Asked over the drawing: the section where it was, as large.
+  // Asked under the toolbar, the section as large.
   const plot = page.locator(".section-plot");
-  const before = await plot.boundingBox();
+  const before = (await plot.boundingBox())!;
   // Kept: the drawing stays open.
   await erase.click();
   await expect(asked).toContainText("This permanently erases the drawing, its records and its waves from data/modeling.");
-  expect(await plot.boundingBox()).toEqual(before);
+  await expectAskedOnThePage(page, asked, plot, before);
   await asked.getByRole("button", { name: "Keep it" }).click();
   await expect(asked).toHaveCount(0);
   await expect(drawing).toHaveValue("erased");
@@ -1203,7 +1235,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   });
   expect(Math.max(...rows)).toBeGreaterThan(10);
   expect(Math.min(...rows)).toBeGreaterThan(0);
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   await page.screenshot({ path: test.info().outputPath("surface.png") });
 
   // Its part of the Ground panel: the four points, smooth.
@@ -1289,7 +1321,8 @@ test("the water table: the soils' only, blue under the surface, its refusals sai
   await expect(waterPart).toHaveCount(0);
   // A soil chosen: it needs one; the tool and the part offer themselves.
   await made.selectOption("soil");
-  await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
+  await expect(page.locator(".run-issue").first()).toContainText("a water table");
+  await expectNothingRefused(page);
   await expect(waterTool).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(waterPart).toContainText("None drawn. A soil needs one.");
@@ -1310,7 +1343,7 @@ test("the water table: the soils' only, blue under the surface, its refusals sai
     await click(page, fx, fz);
   await page.keyboard.press("Enter");
   await expect(page.locator(".water-table")).toHaveCount(1);
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   // The soil still coloured as its type over the grid it now has, the water table in the legend.
   await expect(page.locator(".section .parts > g > polygon")).toHaveCount(1);
   await expect(page.locator(".section .plot-legend")).toContainText("Water table");
@@ -1329,23 +1362,32 @@ test("the water table: the soils' only, blue under the surface, its refusals sai
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("surface-and-water-table.png") });
   await page.screenshot({ path: test.info().outputPath("water.png") });
 
-  // A point typed where the water table is steeper than 1 in 4: the server's reason under the section,
-  // nothing else changed; undone, the drawing is whole again.
+  // A point typed where the water table is steeper than 1 in 4: the server's reason atop the
+  // ground's tab, counted on the run bar, nothing over the drawing; from another tab, the run bar's
+  // button opens it, in view. Undone, the drawing is whole again.
   const points = waterPart.getByLabel(/: x$/);
   await expect(points).toHaveCount(3);
   await points.nth(1).fill("1.5");
   await points.nth(1).press("Enter");
-  await expect(page.locator(".problems")).toContainText("The steepest allowed is 1 in 4");
+  await expect(tabRefusals(page)).toContainText("The steepest allowed is 1 in 4");
+  const toFix = page.getByRole("button", { name: "1 value to fix" });
+  await expect(toFix).toBeVisible();
+  await expect(page.locator(".section-card .callout")).toHaveCount(0);
+  await tab(page, "Line");
+  await expect(tabRefusals(page)).toHaveCount(0);
+  await toFix.click();
+  await expect(page.getByRole("tab", { name: "Ground", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(tabRefusals(page)).toBeInViewport();
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("Control+z");
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
 
   // A soil made elastic again: the water table is the soils' only, the part stays to remove it.
   await made.selectOption("elastic");
-  await expect(page.locator(".problems")).toContainText("The water table is only for soils");
+  await expect(tabRefusals(page)).toContainText("The water table is only for soils");
   await expect(waterTool).toBeDisabled();
   await waterPart.getByRole("button", { name: "Remove the water table" }).click();
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   await expect(page.locator(".water-table")).toHaveCount(0);
   await expect(page.locator(".water-mark")).toHaveCount(0);
   await expect(waterPart).toHaveCount(0);
@@ -1375,7 +1417,7 @@ test("soils lie on top, elastic below: no soil offered under elastic, the water 
   await page.keyboard.press("Enter");
   await expect(page.locator(".water-table.dry")).toHaveCount(1);
   await expect(page.locator(".water-table.dry .ink")).toHaveCSS("stroke-dasharray", "8px, 5px");
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   // Each part filled as its row's swatch: the soil in its type's colour, the elastic half in its Vs.
   const fills = page.locator(".section .parts > g > polygon");
   await expect(fills).toHaveCount(2);
@@ -1450,7 +1492,7 @@ test("the source: a sinusoid, and a file given kept beside the drawing, both plo
     "The times in the wavelet file mine.csv must increase. Got 0.002 s then 0.001 s.",
   );
   await expect(source).toContainText("The line reads wavelet.txt in the drawing's folder");
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   await source.screenshot({ path: test.info().outputPath("source-file.png") });
 
   // Saved and opened again: the file the line names.
@@ -1498,7 +1540,7 @@ test("a shot and a receiver dragged down stay on the surface, moved along it onl
   const file = await lineFile(page);
   await expect(file).toHaveValue(/"count": 24,\n\s+"spacing_m": 2,\n\s+"depths_m": null/);
   await expect(file).toHaveValue(/"positions_m": \[[^\]]*\],\n\s+"times_s": null,\n\s+"depths_m": null/);
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
 });
 
 test("the chosen shot's domain around the model, open below: C-PML's layers hatched beside its frame, its sides in view zoomed out; Stacey's and free edges on the frame's sides", async ({
@@ -1509,13 +1551,13 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
   // said, no domain drawn.
   await expect(page.getByText("Needs two receivers and a shot")).toBeVisible();
   await page.waitForTimeout(1_000); // a domain would be asked by now
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   await expect(page.locator(".domain")).toHaveCount(0);
   await expect(page.locator(".domain-mark")).toHaveCount(0); // none named in the legend
   const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
   await placeLine(page, 26, 2, 24);
   await answered;
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   await expect(page.locator(".domain .outline")).toHaveCount(2); // its halo and its ink
   const bands = page.locator(".domain .band");
   await expect(bands).toHaveCount(2); // a side each
@@ -1619,7 +1661,7 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
   const secondXs = xs(pointsOf(await outline.getAttribute("points")));
   expect(Math.min(...secondXs)).toBeCloseTo(Math.min(...firstXs), 0);
   expect(Math.max(...secondXs)).toBeCloseTo(Math.max(...firstXs), 0);
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
 });
 
 test("a shot's run spun about it, reaching past the model, shows the ground it carries there, faded and named", async ({ page }) => {
@@ -1661,7 +1703,7 @@ test("a shot's run spun about it, reaching past the model, shows the ground it c
   await page.getByRole("button", { name: "As a section (plane strain)" }).click();
   await expect(past).toHaveCount(0);
   await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers"]);
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
 });
 
 test("a ground that changes along the line greys the spun mesh, said why on hover, the line back in plane strain in the edit's step", async ({
@@ -1709,7 +1751,7 @@ test("a ground that changes along the line greys the spun mesh, said why on hove
   await expect(spun).toBeEnabled();
   await tab(page, "Ground");
   await expect(shapesOf(page).getByRole("listitem")).toHaveCount(0);
-  await expect(page.locator(".problems")).toHaveCount(0);
+  await expectNothingRefused(page);
   expect(domains.length).toBeGreaterThan(0);
   expect(domains.every((status) => status === 200), String(domains)).toBe(true);
 });
@@ -1805,7 +1847,7 @@ test("the section's view tools on the rail, bare icons as every plot's; PAC's cu
   await expectPlotHeads(page.locator(".stage"));
 });
 
-test("the drawing as large as the window allows, down to the run bar; its legend whole in its card; what the page says over it, the section keeping its size", async ({
+test("the drawing as large as the window allows, down to the run bar; its legend whole in its card; nothing said over it, the section keeping its size", async ({
   page,
 }) => {
   await beginDrawing(page, "room");
@@ -1884,8 +1926,8 @@ test("the drawing as large as the window allows, down to the run bar; its legend
   }
   await page.mouse.move(1, 1);
 
-  // A receiver taken away: the line refused, said over the drawing. The section keeps its size;
-  // its foot, uncovered, reads as before.
+  // A receiver taken away: the line waits for a second, said by the run bar; nothing over the
+  // drawing, which keeps its size and place; its foot, uncovered, reads as before.
   await page.setViewportSize({ width: 1_440, height: 900 });
   await page.evaluate(() => window.scrollTo(0, 0));
   const before = await box(plot);
@@ -1893,20 +1935,13 @@ test("the drawing as large as the window allows, down to the run bar; its legend
   const spot = await box(page.locator(".section .receiver").first());
   await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2, { button: "right" });
   await expect(page.locator(".section .receiver")).toHaveCount(1);
-  const problems = page.locator(".problems");
-  await expect(problems).toBeVisible();
+  await expect(page.locator(".run-issue").first()).toContainText("Needs two receivers");
+  await expect(card.locator(".callout")).toHaveCount(0);
   expect(await box(plot)).toEqual(before);
-  const [problemsBox, plotBox] = [await box(problems), await box(plot)];
-  expect(problemsBox.y + problemsBox.height).toBeLessThanOrEqual(plotBox.y + plotBox.height);
   const footBox = await box(foot);
   for (const x of [footBox.x + 2, footBox.x + footBox.width - 2]) {
     const there = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".plot-foot") != null, [x, footBox.y + footBox.height / 2]);
     expect(there).toBe(true);
   }
   await page.screenshot({ path: test.info().outputPath("refused.png") });
-  // Its icon beside its words, in the box.
-  const [warning, icon] = [problems.locator(".callout").last(), problems.locator(".callout").last().locator(".callout-icon svg")];
-  const [warningBox, iconBox] = [await box(warning), await box(icon)];
-  expect(iconBox.x).toBeGreaterThanOrEqual(warningBox.x + 10);
-  expect(iconBox.y).toBeGreaterThanOrEqual(warningBox.y + 8);
 });

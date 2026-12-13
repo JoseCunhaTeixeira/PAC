@@ -5,10 +5,10 @@
 import { messageOf } from "../../api";
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
-import { Failed, NumberField, NumberInput, SegmentedField, Toggle } from "../../kit/kit";
+import { Failed, NumberField, NumberInput, Refusals, SegmentedField, Toggle } from "../../kit/kit";
 import { bound } from "../../kit/numbers";
 import { receiverSpacingM } from "../../components/records";
-import { refusedAt, type Refusal } from "../api";
+import { isWithin, type Place, refusedAt, type Refusal } from "../api";
 import {
   editLine,
   editShotRule,
@@ -50,11 +50,12 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
   const shotXsM = line.shots.positions_m ?? preview?.shot_positions_m ?? [];
   const byHand = line.shots.positions_m != null;
   // The row's fields, set apart from the receivers until placed; they follow the receivers as
-  // placed (placed one at a time, their count and their usual spacing), empty while none is.
+  // placed (placed one at a time, their count and their usual spacing once a row's two are),
+  // empty while none is.
   const placed = {
     firstM: receiverXsM[0] ?? drawing.drawing.span_m[0],
     spacingM: line.receivers?.spacing_m ?? receiverSpacingM(receiverXsM) ?? Number.NaN,
-    count: receiverXsM.length || Number.NaN,
+    count: receiverXsM.length >= 2 ? receiverXsM.length : Number.NaN,
   };
   const [row, setRow] = useState(placed);
   const [rowOf, setRowOf] = useState(line.receivers);
@@ -63,9 +64,16 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
     setRow(placed);
   }
   const rowGiven = Number.isFinite(row.firstM) && row.spacingM > 0 && Number.isInteger(row.count) && row.count >= 2;
+  // What the server refuses with no field of the panel to say it (the line's own, its receivers'),
+  // atop it.
+  const atop = refusedAt(
+    refusals.filter((refusal) => !saidOnAField(line, refusal)),
+    ["line"],
+  );
 
   return (
     <div className="inspector">
+      <Refusals reasons={atop} />
       <Group title={`Receivers, ${receiverXsM.length}`} note="Place a row, or click with the receiver tool.">
         {receiverXsM.length === 0 && <p className="note">No receivers yet.</p>}
         <NumberField
@@ -272,6 +280,17 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
       <LineFileText line={line} onChange={(next) => onEdit({ ...drawing, line: next })} />
     </div>
   );
+}
+
+/** Whether a field of the panel says `refusal` (each what is within its place): its shots' rule's,
+ * where a rule places them; its source's (SourceGroup says all of its own). */
+function saidOnAField(line: LineFile, refusal: Refusal): boolean {
+  const rule: Place[] = [
+    ["line", "shots", "every"],
+    ["line", "shots", "end_spacing_count"],
+  ];
+  const places: Place[] = [...(line.shots.positions_m == null ? rule : []), ["line", "source"]];
+  return places.some((place) => isWithin(refusal, place));
 }
 
 /** Where each receiver or shot (`what`) stands: its x along the line (m), each edited. Folded

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Refused } from "../api";
-import { refusalsOf, refusedAt, rowWorded, said, within } from "./api";
+import { refusalsOf, refusedAt, rowWorded, said, shownIn, standingRefusals, within } from "./api";
 
 const REFUSAL = new Refused(422, [
   {
@@ -80,4 +80,37 @@ it("words a part's refusal by its row's names for its values, its material's bar
   );
   expect(rowWorded({ place: ["material"], reason: "Vp must be above Vs·√2" })).toBe("Vp must be above Vs·√2");
   expect(rowWorded({ place: ["points_m", 2], reason: "lies outside the model" })).toBe("points_m, 2: lies outside the model");
+});
+
+it("says each standing refusal once, at a place: the ground's at the drawing, the shot's domain's own at SPECFEM2D's settings, cells with no ground at the drawing", () => {
+  const steep = { place: [], reason: "The water table is too steep at x = 1.5 m." };
+  const vp = { place: ["drawing", "layers", 0, "material"], reason: "Vp/Vs must be above √2." };
+  const spun = { place: [], reason: "An axisymmetric line needs the same ground all along." };
+  expect(
+    standingRefusals({ preview: [steep, vp], domain: [steep, spun], empty: "3 cells hold no ground.", twoReceivers: true }),
+  ).toEqual([
+    { place: ["drawing"], reason: steep.reason },
+    vp,
+    { place: ["line", "specfem2d"], reason: spun.reason },
+    { place: ["drawing"], reason: "3 cells hold no ground." },
+  ]);
+});
+
+it("leaves the receivers' refusals to the run bar while the line waits for its two receivers", () => {
+  const few = { place: ["line", "receivers"], reason: "positions_m needs at least two receivers. Got [40.0]." };
+  const quality = { place: ["line", "quality_factor"], reason: "Input should be greater than 0" };
+  expect(standingRefusals({ preview: [few, quality], domain: [], empty: null, twoReceivers: false })).toEqual([quality]);
+  expect(standingRefusals({ preview: [few, quality], domain: [], empty: null, twoReceivers: true })).toEqual([few, quality]);
+});
+
+it("says a refusal where its field stands: the model's above the tabs, else in the ground's, the line's or SPECFEM2D's tab", () => {
+  expect(shownIn(["drawing", "span_m"])).toBe("model");
+  expect(shownIn(["drawing", "depth_m"])).toBe("model");
+  expect(shownIn(["drawing"])).toBe("ground");
+  expect(shownIn(["drawing", "layers", 0, "material"])).toBe("ground");
+  expect(shownIn(["line", "quality_factor"])).toBe("ground");
+  expect(shownIn(["line"])).toBe("line");
+  expect(shownIn(["line", "shots", "every"])).toBe("line");
+  expect(shownIn(["line", "specfem2d"])).toBe("making");
+  expect(shownIn(["line", "specfem2d", "time_step_s"])).toBe("making");
 });

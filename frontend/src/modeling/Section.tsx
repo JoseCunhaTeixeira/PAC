@@ -107,8 +107,6 @@ interface Props {
   mesh: MeshLines | null;
   /** Over the section, at its top: how its mesh is coming (being made, refused and why). */
   meshStatus?: ReactNode;
-  /** Over the section, at its bottom left: what the page asks or says (none: nothing). */
-  messages?: ReactNode;
   tool: Tool;
   /** What is placed lands on the grid's lines (sectionGrid's). */
   snap: boolean;
@@ -665,7 +663,6 @@ export function Section(props: Props) {
       cursor={cursorStyle}
       zoomBox={drag?.kind === "box" ? drag : null}
       overlay={props.meshStatus}
-      messages={props.messages}
       past={
         grid &&
         pastM.length > 0 && (

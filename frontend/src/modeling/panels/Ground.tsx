@@ -5,10 +5,10 @@
 
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, CrossIcon, ScissorsIcon, OutlineIcon } from "../../kit/icons";
-import { Card, Empty, Failed, Fields, NumberField, NumberInput, TextInput, Toggle } from "../../kit/kit";
+import { Card, Empty, Fields, NumberField, NumberInput, Refusals, TextInput, Toggle } from "../../kit/kit";
 import { bound, type Bounds } from "../../kit/numbers";
 import { COORDINATION_NUMBER_TIP } from "../../plots/PetroSectionCanvas";
-import { refusedAt, type Refusal, rowWorded, within } from "../api";
+import { isWithin, namedIn, type Place, refusedAt, type Refusal, rowWorded, within, worded } from "../api";
 import { shearVelocityColor } from "../colors";
 import {
   editInterface,
@@ -83,8 +83,12 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
   const chosenPoint = (kind: "interface" | "shape", index: number) =>
     selection !== null && selection.kind === kind && selection.index === index ? selection.point : undefined;
   const last = drawn.layers.length - 1;
+  // What the server refuses with no part or field of the panel to say it (the ground's own, its
+  // cells with no ground), atop it.
+  const atop = refusals.filter((refusal) => !saidOnAPart(drawing, refusal)).map((refusal) => worded(refusal, namedIn(drawing)));
   return (
-    <>
+    <div className="inspector">
+      <Refusals reasons={atop} />
       <Card
         title="Layers"
         hint="Top first. The half-space is last."
@@ -237,7 +241,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
           onChange={(qualityFactor) => onEdit(withQualityFactor(drawing, bound(qualityFactor)))}
         />
       </Group>
-    </>
+    </div>
   );
 
   function order(from: number, to: number) {
@@ -310,16 +314,26 @@ function PartRow(props: {
         </div>
         <MaterialValues material={material} refusals={refusals} soils={props.soils} onChange={setMaterial} />
         {props.children}
-        {listed.length > 0 && (
-          <ul className="part-refusals" role="alert">
-            {listed.map((error) => (
-              <li key={error}>{error}</li>
-            ))}
-          </ul>
-        )}
+        <Refusals reasons={listed} />
       </div>
     </li>
   );
+}
+
+/** Whether a part or a field of the panel says `refusal` (each what is within its place): a layer's
+ * and an interface's row (none over a background), a shape's, the surface's and the water table's
+ * where drawn, the quality factor's. */
+function saidOnAPart(drawing: DrawingAndLine, refusal: Refusal): boolean {
+  const drawn = drawing.drawing;
+  const places: Place[] = [
+    ...(drawn.background
+      ? []
+      : drawn.layers.flatMap((_, i): Place[] => [["drawing", "layers", i], ...(i > 0 ? [["drawing", "interfaces", i - 1]] : [])])),
+    ...drawn.shapes.map((_, i): Place => ["drawing", "shapes", i]),
+    ...(["surface", "water_table"] as const).filter((name) => drawn[name] != null).map((name): Place => ["drawing", name]),
+    ["line", "quality_factor"],
+  ];
+  return places.some((place) => isWithin(refusal, place));
 }
 
 /** The class marking a value the server refused (at `place` within its part). */
@@ -569,13 +583,7 @@ function InterfaceRow(props: {
           <CrossIcon size={14} />
         </button>
       </span>
-      {listed.length > 0 && (
-        <ul className="part-refusals" role="alert">
-          {listed.map((error) => (
-            <li key={error}>{error}</li>
-          ))}
-        </ul>
-      )}
+      <Refusals reasons={listed} />
     </li>
   );
 }
@@ -813,15 +821,7 @@ function InterfaceFields(props: {
             onChange={(points_m) => onEdit(editInterface(drawing, at, { points_m }))}
             onRemove={(point) => onEdit(removeInterfacePoint(drawing, at, point))}
           />
-          {refused.length > 0 && (
-            <Failed title={`The ${title.toLowerCase()} is not valid`}>
-              <ul>
-                {refused.map((error) => (
-                  <li key={error}>{error}</li>
-                ))}
-              </ul>
-            </Failed>
-          )}
+          <Refusals reasons={refused} />
           <button type="button" className="danger" onClick={() => onEdit(setInterface(drawing, name, null))}>
             Remove the {title.toLowerCase()}
           </button>

@@ -7,9 +7,9 @@
 
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
-import { FieldError, NumberField, SegmentedField, TextField } from "../../kit/kit";
+import { FieldError, NumberField, Refusals, SegmentedField, TextField } from "../../kit/kit";
 import { bound } from "../../kit/numbers";
-import { refusedAt, type Refusal } from "../api";
+import { isWithin, refusedAt, type Refusal } from "../api";
 import { cpuWarnings, parText, parValue, withGeometry } from "../edit";
 import { Group } from "./Group";
 import type {
@@ -55,8 +55,22 @@ export function SpecfemSettings({
   const warnings = cpuWarnings(settings, machine);
   // An option an axisymmetric run leaves out: greyed, `why` on hover.
   const notSpun = (why: string) => (axisymmetric ? { disabled: true, title: why } : {});
+  // What the server refuses of the settings with no field shown to say it (theirs as a whole, the
+  // chosen shot's domain's), atop them; the fields shown: C-PML's under C-PML, attenuation's with
+  // a Q; the other entries' under theirs.
+  const fields: (keyof Specfem2D)[] = [
+    "points_per_wavelength",
+    "time_step_s",
+    ...(pml ? (["pml_element_count", "max_pml_stretching", "pml_damping"] as const) : []),
+    ...(qualityFactor !== null ? (["bulk_quality_factor", "standard_linear_solid_count"] as const) : []),
+  ];
+  const unsaid = refusedAt(
+    refusals.filter((refusal) => !fields.some((field) => isWithin(refusal, ["line", "specfem2d", field]))),
+    ["line", "specfem2d"],
+  ).filter((reason) => !reason.startsWith(REFUSED_ENTRY));
   return (
     <>
+      <Refusals reasons={unsaid} />
       <Group title="The mesh">
         <SegmentedField<Specfem2D["geometry"]>
           label="Each shot meshed"
