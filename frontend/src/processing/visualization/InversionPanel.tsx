@@ -77,7 +77,7 @@ function ModelTable({ card }: { card: InversionCard }) {
       <ul className="viz-step-lines viz-model-facts">
         <li>
           {card.sampling?.chain_count} chains
-          {card.chain_sample_count > 0 && `, ${written(card.chain_sample_count)} samples each kept`}
+          {card.chain_sample_count > 0 && `, ${written(card.chain_sample_count)} samples kept per chain`}
         </li>
         {card.acceptance_fractions.length > 0 && (
           <li>Moves accepted by each chain: {card.acceptance_fractions.map((acceptanceFraction) => pct(acceptanceFraction)).join(" · ")}</li>
@@ -93,7 +93,7 @@ function ModelTable({ card }: { card: InversionCard }) {
                 <th className="num" data-tip={"Prior\nThe range the chains could sample"}>Prior</th>
                 <th className="num" data-tip={"Median\nOf every chain's models"}>Median</th>
                 <th className="num" data-tip={"10–90 %\nWhere 80 % of the models lie"}>10–90 %</th>
-                <th className="num" data-tip={"R-hat\nHow well the chains agree: 1 when they agree"}>R-hat</th>
+                <th className="num" data-tip={"R-hat\n1 when the chains agree"}>R-hat</th>
                 <th className="num" data-tip={"Effective samples\nThe independent samples the chains hold"}>Effective samples</th>
                 <th className="num" data-tip={"Lag-1 autocorrelation\nHow much each sample repeats the one before it"}>Lag-1 autocorrelation</th>
                 <th className="num" data-tip={"Step\nThe sampler's typical move"}>Step</th>
@@ -225,7 +225,7 @@ function FitsTable({ card }: { card: InversionCard }) {
                 {bands.length === 3 ? BAND_LABELS[i] : `Band ${i + 1}`}
               </th>
             ))}
-            <th className="num" data-tip="Picks the model has no fundamental mode at">Missing</th>
+            <th className="num" data-tip="Picks with no modeled fundamental mode">Missing</th>
           </tr>
         </thead>
         <tbody>
@@ -254,7 +254,7 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
   const data = chains.shown;
   if (chains.needsMeasuring) return <MeasureCallout>{chains.error}</MeasureCallout>;
   if (chains.missing) return <Empty title={chains.error} />;
-  if (chains.error) return <Failed title="The window's chains could not be read">{chains.error}</Failed>;
+  if (chains.error) return <Failed title="The chains could not be read">{chains.error}</Failed>;
   if (!data) return <Loading what="Reading the window's chains…" height={200} />;
   const traces = data.traces.find((one) => one.parameter === parameter) ?? data.traces[0];
   const marginal = data.marginals.find((one) => one.parameter === traces?.parameter);
@@ -264,7 +264,7 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
         <PlotHead title="Samples along each chain">
           <SelectField
             label="Parameter"
-            title="The parameter whose samples are drawn along each chain"
+            title="Parameter plotted along the chains"
             value={traces?.parameter ?? ""}
             onChange={setParameter}
           >
@@ -370,7 +370,7 @@ export function InversionPanel({
     <>
       {!inverted ? (
         <Card className="viz-section">
-          <Empty title="No window inverted yet: invert them in Seismic inversion." />
+          <Empty title="No inversion yet. Invert in Seismic inversion." />
         </Card>
       ) : (
         <>
@@ -460,7 +460,7 @@ export function InversionPanel({
                     optional="auto"
                     gt={0}
                     step={10}
-                    title={"The lowest Vs the section's colours span\nEmpty: the section's lowest"}
+                    title={"Lowest Vs on the color scale\nEmpty means the section's lowest"}
                     onChange={setVsMinMPerS}
                   />
                   <NumberField
@@ -470,7 +470,7 @@ export function InversionPanel({
                     optional="auto"
                     gt={bound(vsMinMPerS) ?? 0}
                     step={10}
-                    title={"The highest Vs the section's colours span\nEmpty: the section's highest"}
+                    title={"Highest Vs on the color scale\nEmpty means the section's highest"}
                     onChange={setVsMaxMPerS}
                   />
                 </div>
@@ -622,7 +622,7 @@ function ComparedSection({
       ) : comparison.missing ? (
         <Empty title={comparison.error} />
       ) : comparison.error ? (
-        <Failed title="The picked and modeled pseudo-sections could not be read">{comparison.error}</Failed>
+        <Failed title="The pseudo-sections could not be read">{comparison.error}</Failed>
       ) : (
         <Loading what="Reading the picked and modeled pseudo-sections…" height={420} />
       )}

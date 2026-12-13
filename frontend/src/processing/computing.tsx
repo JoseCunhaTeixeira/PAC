@@ -121,8 +121,8 @@ export function ComputingPage({
     >
       {profileList.data && profiles.length === 0 && (
         <Callout tone="warn" title="No profile found">
-          Put each field profile's records in its own folder of data/records, or make a synthetic
-          line in the <Link to="/modeling">Modeling app</Link>.
+          Put each field profile's records in its own folder of data/records. Or make a synthetic
+          profile in the <Link to="/modeling">Modeling app</Link>.
         </Callout>
       )}
       {profileList.error && <Failed title="The profiles could not be listed">{profileList.error}</Failed>}
@@ -132,11 +132,11 @@ export function ComputingPage({
       )}
       {read.loading && <Loading what="Reading the profile…" height={160} />}
       {missingSources && (
-        <Failed title="No shot positions">This mode needs source_positions.yaml in the profile's folder.</Failed>
+        <Failed title="No shot positions">Add source_positions.yaml to the profile's folder.</Failed>
       )}
       {acquisition && acquisition.records.length === 0 && (
         <Callout tone="warn" title="Empty profile">
-          The folder holds no record.
+          The folder has no records.
         </Callout>
       )}
       {acquisition && acquisition.records.length > 0 && !missingSources && (
@@ -247,7 +247,7 @@ function ComputingForm({
           unit={shots ? undefined : "records"}
         />
 
-        <Card step={2} title="Preprocessing" hint={`Applied to each ${shots ? "shot" : "record"} first.`}>
+        <Card step={2} title="Preprocessing" hint={`Applied first to each ${shots ? "shot" : "record"}`}>
           <div className="rows">
             {shift && muting && (
               <MutingRow
@@ -272,8 +272,8 @@ function ComputingForm({
             title="Interferometry"
             hint={
               slicing
-                ? "Short segments, cleaned, correlated, then stacked into virtual shots."
-                : "Each shot correlated with its nearest receiver, then stacked into a virtual shot."
+                ? "Segments cleaned, correlated, then stacked into virtual shots"
+                : "Shots correlated with the nearest receiver, then stacked"
             }
           >
             <div className="rows">
@@ -290,7 +290,7 @@ function ComputingForm({
               {normalization && <NormalizationRow normalization={normalization} setNormalization={setStage("normalization")} />}
               <StackingRow
                 title="Correlation stacking"
-                hint={`How the ${slicing ? "segments'" : "shots'"} correlations add up.`}
+                hint={`How the ${slicing ? "segments'" : "shots'"} correlations add up`}
                 stacking={stacking}
                 setStacking={setStage("stacking")}
               />
@@ -301,14 +301,14 @@ function ComputingForm({
         <Card
           step={stacking ? 4 : 3}
           title="Dispersion image"
-          hint={stacking ? "The stacked virtual shot's dispersion image." : "Each shot's dispersion image, then their stack."}
+          hint={stacking ? "The stacked virtual shot's dispersion image" : "Each shot's dispersion image, then their stack"}
         >
           <div className="rows">
             {dispersion && <DispersionRows dispersion={dispersion} setDispersion={setStage("dispersion")} nyquist={nyquist} kept={keptBand} />}
             {imageStacking && (
               <StackingRow
                 title="Dispersion image stacking"
-                hint={"How the shots' dispersion images add up\nLinear: every shot counts\nRoot: what most shots share"}
+                hint={"How shots' dispersion images add up\nLinear: every shot counts\nRoot: what most shots share"}
                 stacking={imageStacking}
                 setStacking={setStage("imageStacking")}
                 images
@@ -451,7 +451,7 @@ export function WindowsCard({
       <PlotBox>
         <Fields>
           <NumberField
-            title="The receivers each window holds: longer, its image reaches lower frequencies and blurs more along the line"
+            title="Receivers in each window"
             label="Length"
             unit="receivers"
             value={windowing.receiver_count}
@@ -462,7 +462,7 @@ export function WindowsCard({
             hint={Number.isFinite(windowing.receiver_count) ? `${+((windowing.receiver_count - 1) * spacingM).toFixed(2)} m` : undefined}
           />
           <NumberField
-            title="The receivers from one window to the next: how densely the windows cover the line"
+            title="Receivers from one window to the next"
             label="Step"
             unit="receivers"
             value={windowing.receiver_step}
@@ -477,7 +477,7 @@ export function WindowsCard({
             <>
               <NumberField
                 label="Nearest shot"
-                title="From the window's middle"
+                title="From the window's center"
                 unit="m"
                 value={windowing.min_distance_m ?? Number.NaN}
                 optional="0"
@@ -486,7 +486,7 @@ export function WindowsCard({
               />
               <NumberField
                 label="Farthest shot"
-                title="From the window's middle"
+                title="From the window's center"
                 unit="m"
                 value={windowing.max_distance_m ?? Number.NaN}
                 optional="∞"
@@ -535,7 +535,7 @@ export function MutingRow({
       ? "none in the files' headers"
       : saidTriggerTimesS.length === 1
         ? `${saidTriggerTimesS[0]} s in ${where}`
-        : `${saidTriggerTimesS.join(", ")} s in ${where}: each its own`;
+        : `${saidTriggerTimesS.join(", ")} s in ${where}, differing per file`;
   // The limits: the records' data, once moved by the trigger, end first at `data`; the trigger
   // leaves the pulse at the shot (the signal width, one sample at least), a window starts
   // before the data's end.
@@ -551,8 +551,8 @@ export function MutingRow({
       title="Signal muting"
       hint={
         trigger
-          ? "The trigger's time shift, then a time window, or arrivals between two velocities."
-          : "Keeps a time window, or arrivals between two velocities."
+          ? "Trigger shift, then a time or velocity window"
+          : "Keeps a time or velocity window"
       }
       control={
         <Segmented
@@ -583,7 +583,7 @@ export function MutingRow({
           <Fields min={100} fit>
             {trigger && (
               <NumberField
-                title="When each shot fired after its record began: its traces are shifted back by it"
+                title="Time between record start and shot"
                 label="Trigger delay"
                 unit="s"
                 value={trigger.triggerTimeS ?? Number.NaN}
@@ -597,7 +597,7 @@ export function MutingRow({
               />
             )}
             <NumberField
-              title="Each trace kept from this time on: what comes before is muted"
+              title="Start of the kept time window"
               label="From"
               unit="s"
               value={muting.min_time_s ?? Number.NaN}
@@ -608,7 +608,7 @@ export function MutingRow({
               step={0.1}
             />
             <NumberField
-              title="Each trace kept up to this time: what comes after is muted"
+              title="End of the kept time window"
               label="To"
               unit="s"
               value={muting.max_time_s ?? Number.NaN}
@@ -618,9 +618,9 @@ export function MutingRow({
               max={recordDurationS}
               step={0.1}
             />
-            <NumberField title="The slowest waves kept: what reaches a trace later than its offset over this velocity, past the signal width, is muted" label="Slowest" unit="m/s" value={muting.min_velocity_m_per_s ?? Number.NaN} optional="none" onChange={(newMinVelocityMPerS) => setMuting({ ...muting, min_velocity_m_per_s: newMinVelocityMPerS })} min={0} />
+            <NumberField title="Arrivals slower than this are muted" label="Slowest" unit="m/s" value={muting.min_velocity_m_per_s ?? Number.NaN} optional="none" onChange={(newMinVelocityMPerS) => setMuting({ ...muting, min_velocity_m_per_s: newMinVelocityMPerS })} min={0} />
             <NumberField
-              title="The fastest waves kept: what reaches a trace before its offset over this velocity is muted"
+              title="Arrivals faster than this are muted"
               label="Fastest"
               unit="m/s"
               value={muting.max_velocity_m_per_s ?? Number.NaN}
@@ -630,7 +630,7 @@ export function MutingRow({
             />
             {/* Empty: one sample (the least, the default). */}
             <NumberField
-              title="How long each trace is kept after the slowest waves arrive"
+              title="Time kept after the slowest arrival"
               label="Signal width"
               unit="s"
               value={muting.pulse_duration_s != null && !sameTime(muting.pulse_duration_s, sampleDurationS) ? muting.pulse_duration_s : Number.NaN}
@@ -641,7 +641,7 @@ export function MutingRow({
               step={0.01}
             />
             <NumberField
-              title="The samples over which the mute fades in and out, rather than cutting"
+              title="Samples over which the mute fades"
               label="Taper"
               unit="samples"
               value={muting.taper_sample_count ? muting.taper_sample_count : Number.NaN}
@@ -763,7 +763,7 @@ export function FilteringRow({
     <Row
       icon={<FilterIcon size={16} />}
       title="Spectral filtering"
-      hint="A band-pass before the dispersion images."
+      hint="A band-pass before the dispersion images"
       control={
         <Segmented
           size="sm"
@@ -779,10 +779,10 @@ export function FilteringRow({
     >
       {filtering.step === "FilterIIR" && (
         <Fields>
-          <NumberField title="The lowest frequency kept: below it the band-pass filter removes the signal" label="Low cut" unit="Hz" value={filtering.min_frequency_hz} onChange={(minFrequencyHz) => setFiltering({ ...filtering, min_frequency_hz: minFrequencyHz })} min={0} max={nyquist} step={5} />
+          <NumberField title="The lowest frequency kept" label="Low cut" unit="Hz" value={filtering.min_frequency_hz} onChange={(minFrequencyHz) => setFiltering({ ...filtering, min_frequency_hz: minFrequencyHz })} min={0} max={nyquist} step={5} />
           {/* Below Nyquist, strictly: the filter's design refuses it. */}
           <NumberField
-            title="The highest frequency kept: above it the band-pass filter removes the signal"
+            title="The highest frequency kept"
             label="High cut"
             unit="Hz"
             value={filtering.max_frequency_hz ?? Number.NaN}
@@ -792,7 +792,7 @@ export function FilteringRow({
             lt={nyquist}
             step={5}
           />
-          <NumberField title="The band-pass filter's order: higher, steeper edges and longer ringing" label="Order" value={filtering.order} onChange={(order) => setFiltering({ ...filtering, order })} min={4} step={1} whole />
+          <NumberField title="Order of the band-pass filter" label="Order" value={filtering.order} onChange={(order) => setFiltering({ ...filtering, order })} min={4} step={1} whole />
         </Fields>
       )}
       {/* As the muting's record: shown only with a filter on. */}
@@ -816,10 +816,10 @@ function SlicingRow({
   const data = shortestRecord(acquisition);
   const segment = bound(slicing.segment_duration_s);
   return (
-    <Row icon={<ClockIcon size={16} />} title="Slicing" hint="The segments each record is cut into.">
+    <Row icon={<ClockIcon size={16} />} title="Slicing" hint="Cuts each record into segments">
       <Fields>
         <NumberField
-          title="How long each noise segment is: each is correlated apart, then the correlations stacked"
+          title="Length of each noise segment"
           label="Segment"
           unit="s"
           value={slicing.segment_duration_s}
@@ -829,7 +829,7 @@ function SlicingRow({
           step={0.05}
         />
         <NumberField
-          title="How far one segment starts after the last: less than a segment, they overlap"
+          title="Time between segment starts"
           label="Step"
           unit="s"
           value={slicing.segment_step_s ?? Number.NaN}
@@ -851,11 +851,11 @@ function SelectionRow({ selection, setSelection }: { selection: SelectionState; 
     <Row
       icon={<SlidersIcon size={16} />}
       title="Segment selection"
-      hint="Keeps the segments whose energy travels along the line (FK, always on); a window with a trace left out is refused."
+      hint="Keeps segments whose energy travels along the line"
     >
       <Fields>
         <NumberField
-          title="How much of a segment's f-k energy must run one way along the line for it to be kept: 0 keeps all, 1 only waves running one way"
+          title="Minimum share of one-way FK energy"
           label="Threshold"
           value={selection.threshold}
           onChange={(threshold) => setSelection({ ...selection, threshold })}
@@ -865,7 +865,7 @@ function SelectionRow({ selection, setSelection }: { selection: SelectionState; 
         />
         {/* The band's velocities: empty, the band open on that side (0, ∞). */}
         <NumberField
-          title="The slowest waves the f-k selection weighs"
+          title="Slowest velocity in the FK selection"
           label="Slowest"
           unit="m/s"
           value={selection.min_velocity_m_per_s ?? Number.NaN}
@@ -874,7 +874,7 @@ function SelectionRow({ selection, setSelection }: { selection: SelectionState; 
           min={0}
         />
         <NumberField
-          title="The fastest waves the f-k selection weighs"
+          title="Fastest velocity in the FK selection"
           label="Fastest"
           unit="m/s"
           value={selection.max_velocity_m_per_s ?? Number.NaN}
@@ -905,7 +905,7 @@ function WhiteningRow({
     <Row
       icon={<SpectrumIcon size={16} />}
       title="Spectral whitening"
-      hint="Flattens each segment's spectrum."
+      hint="Flattens each segment's spectrum"
       control={
         <Segmented
           size="sm"
@@ -947,7 +947,7 @@ function WhiteningRow({
           />
           {/* Narrower than the band, when there is one (its "To" says otherwise). */}
           <NumberField
-            title="The width over which the whitened band fades at each edge"
+            title="Fade width at each band edge"
             label="Taper"
             unit="Hz"
             value={whitening.taper_bandwidth_hz}
@@ -975,7 +975,7 @@ function NormalizationRow({
     <Row
       icon={<PulseIcon size={16} />}
       title="Temporal normalization"
-      hint="Evens out loud and quiet moments."
+      hint="Evens out loud and quiet moments"
       control={
         <Segmented
           size="sm"
@@ -1028,12 +1028,12 @@ export function StackingRow({
     >
       {stacking.step === "StackPhaseWeighted" && (
         <Fields>
-          <NumberField title="How strongly the stack favours samples whose phases agree across the traces: 0 is a plain mean" label="Power ν" value={stacking.coherence_power} onChange={(coherencePower) => setStacking({ ...stacking, coherence_power: coherencePower })} min={0} whole />
+          <NumberField title={"Power of the phase coherence\n0 is a plain mean"} label="Power ν" value={stacking.coherence_power} onChange={(coherencePower) => setStacking({ ...stacking, coherence_power: coherencePower })} min={0} whole />
         </Fields>
       )}
       {stacking.step === root && (
         <Fields>
-          <NumberField title="The root taken of each value before stacking, raised back after: higher, the coherent signal stands out more" label="Root n" value={stacking.root_order} onChange={(rootOrder) => setStacking({ ...stacking, root_order: rootOrder })} min={1} whole />
+          <NumberField title="Order of the root taken before stacking" label="Root n" value={stacking.root_order} onChange={(rootOrder) => setStacking({ ...stacking, root_order: rootOrder })} min={1} whole />
         </Fields>
       )}
     </Row>
@@ -1081,7 +1081,7 @@ export function DispersionRows({
             onChange={(maxVelocityMPerS) => setDispersion({ ...dispersion, max_velocity_m_per_s: maxVelocityMPerS })}
             gt={dispersion.min_velocity_m_per_s}
           />
-          <NumberField title="How many velocities the image is computed at, between its lowest and highest" label="Steps" value={dispersion.velocity_count} onChange={(velocityCount) => setDispersion({ ...dispersion, velocity_count: velocityCount })} min={1_000} whole />
+          <NumberField title="Number of velocities in the image" label="Steps" value={dispersion.velocity_count} onChange={(velocityCount) => setDispersion({ ...dispersion, velocity_count: velocityCount })} min={1_000} whole />
         </Fields>
       </Row>
     </>

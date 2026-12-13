@@ -170,7 +170,7 @@ export function ProfilePlot({
       const use = shotUse.get(shot.name);
       const notes: string[] = [];
       if (use) notes.push(use.why);
-      else if (selectedWindow) notes.push(`${num(Math.abs(shot.positionM - selectedWindow.xmid_m), 4)} m from the window's middle`);
+      else if (selectedWindow) notes.push(`${num(Math.abs(shot.positionM - selectedWindow.xmid_m), 4)} m from the window's center`);
       if (onShot) notes.push("click to open its record");
       return { title: `Shot ${shot.name}`, values: `${num(shot.positionM, 4)} m`, notes };
     }

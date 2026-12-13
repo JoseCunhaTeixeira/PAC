@@ -299,7 +299,7 @@ function SettingsForm({
         )}
         {answering && (
           <Callout tone="warn" title="An answer is running">
-            Let it finish, or stop it, to change the settings. Saving new settings clears the conversations.
+            Let it finish or stop it to change settings. Saving clears the conversations.
           </Callout>
         )}
         {error && <Failed title="The settings were not saved">{error}</Failed>}

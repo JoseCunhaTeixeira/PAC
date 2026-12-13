@@ -112,7 +112,7 @@ def values_of(given: AgentSettingsRequest) -> dict[str, str]:
     )
     values[KEY] = "" if key == NO_KEY else key
     if any("\n" in value for value in values.values()):
-        raise ValueError("A setting holds a line break.")
+        raise ValueError("A setting has a line break. Remove it.")
     return values
 
 

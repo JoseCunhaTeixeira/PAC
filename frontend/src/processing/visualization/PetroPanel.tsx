@@ -112,7 +112,7 @@ export function PetroPanel({
     <>
       {!inverted ? (
         <Card className="viz-section">
-          <Empty title="No window of this run has a soil column yet: invert it in the Petrophysical inversion page." />
+          <Empty title="No soil column yet. Invert in Petrophysical inversion." />
         </Card>
       ) : (
         <>

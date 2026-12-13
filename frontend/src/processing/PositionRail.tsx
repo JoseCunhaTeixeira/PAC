@@ -57,7 +57,7 @@ export function RailLegend({
       ))}
       {modes && (
         <span className="rail-legend-group">
-          <span data-tip="How many modes were picked in a window, when > 1">
+          <span data-tip="Modes picked in a window, when > 1">
             <i className="count">2</i>
             {"> 1 mode picked"}
           </span>

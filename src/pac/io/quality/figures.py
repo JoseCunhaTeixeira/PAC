@@ -24,10 +24,10 @@ def unit_folder(folder: str, xmid_m: float | None = None, record: str | None = N
         return run_folder
     found = next((one for one in run_manifest(folder).records if one.name == record), None)
     if found is None:
-        raise ValueError(f"No record {record} in folder={folder}")
+        raise ValueError(f"Run {folder} has no record {record}.")
     path = run_folder / found.folder
     if not path.is_dir():
-        raise ValueError(f"No folder {path.name} in folder={folder}")
+        raise ValueError(f"Run {folder} has no folder {path.name}.")
     return path
 
 
@@ -63,5 +63,5 @@ def run_figure_path(
     path = unit_folder(folder, xmid_m, record) / name
     inverted = xmid_m is not None and name in FIGURES.values() and path.is_file()
     if not inverted and name not in run_figures(folder, xmid_m, record):
-        raise ValueError(f"No figure {name} for folder={folder}")
+        raise ValueError(f"Run {folder} has no figure {name}.")
     return path

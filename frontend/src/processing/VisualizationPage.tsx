@@ -327,7 +327,7 @@ export default function VisualizationPage() {
                   type="button"
                   className="icon danger toolbar-icon"
                   aria-label="Erase the run shown"
-                  data-tip={"Erase the run shown\nIts windows and all they hold leave data/processing"}
+                  data-tip={"Erase the run shown\nIts windows and results are erased"}
                   onClick={() => setErasing(true)}
                 >
                   <TrashIcon size={16} />
@@ -352,14 +352,14 @@ export default function VisualizationPage() {
               </>
             }
           >
-            Its windows, with their picks, inversions and figures, leave data/processing for good.
+            This permanently erases the run's windows, picks, inversions and figures from data/processing.
           </Callout>
         )}
         {notErased && <Failed title="The run was not erased">{notErased}</Failed>}
         {runs.error && <Failed title="The runs could not be listed">{runs.error}</Failed>}
         {runs.loading && <Loading what="Listing the runs…" height={160} />}
         {runs.data && profiles.length === 0 && (
-          <Empty title="No profile and no run yet: a field profile's records in data/records, or a synthetic line made in the Modeling app." />
+          <Empty title="No profile yet. Add records to data/records, or make a line in Modeling." />
         )}
         {runs.data && folder === RECORDS_ONLY && profile && (
           <Steady reset={profile}>
@@ -371,7 +371,7 @@ export default function VisualizationPage() {
           </Steady>
         )}
 
-        {starting && <Empty title={`Run ${folder} is starting: its windows show here as they finish.`} />}
+        {starting && <Empty title={`Run ${folder} is starting. Its windows show here as they finish.`} />}
         {folder !== RECORDS_ONLY && card.error && (
           <Failed title="The run's card could not be read">{card.error}</Failed>
         )}

@@ -31,7 +31,7 @@ def window_sources(folder: str, xmid_m: float) -> WindowSources:
     unit = unit_folder.name
     window = read_window(unit_folder)
     if window is None:
-        raise ValueError(f"No {WINDOW_FILE} for folder={folder}, xmid={xmid_m}")
+        raise ValueError(f"Run {folder} has no {WINDOW_FILE} for xmid {xmid_m} m.")
     manifest = run_manifest(folder)
     line = line_geometry(manifest)
     first_x_m, last_x_m = window_ends(window, xmid_m, line.receiver_positions_m)
@@ -67,7 +67,7 @@ def _shots(
         if x_m is None:
             continue
         distance_m = abs(x_m - window.xmid_m)
-        away = f"{number(distance_m, 4)} m from its middle"
+        away = f"{number(distance_m, 4)} m from its center"
         if record.name in stacked:
             own = (
                 window.receiver_indices_by_record[stacked[record.name]]
@@ -77,8 +77,9 @@ def _shots(
             given = len(own) if own is not None else width
             dropped = sorted(set(window.receiver_indices) - set(own or ()))
             if own is not None and dropped:
-                why = f"used with {given} of its {width} receivers, {away}: " + _traces_text(
-                    dropped, line
+                why = (
+                    f"used with {given} of the window's {width} receivers, {away}: "
+                    + _traces_text(dropped, line)
                 )
                 shots.append(
                     Shot(name=record.name, x_m=x_m, use="part", why=why, receiver_count=given)
@@ -109,7 +110,7 @@ def _shots(
                     name=record.name,
                     x_m=x_m,
                     use="near",
-                    why=f"{away}: within the {number(near_m, 4)} m kept clear",
+                    why=f"{away}, too near (within {number(near_m, 4)} m)",
                 )
             )
         elif distance_m >= far_m - POSITION_MARGIN_M:
@@ -118,7 +119,7 @@ def _shots(
                     name=record.name,
                     x_m=x_m,
                     use="far",
-                    why=f"{away}: beyond the farthest shot used, {number(far_m, 4)} m",
+                    why=f"{away}, too far (beyond {number(far_m, 4)} m)",
                 )
             )
         else:
@@ -127,7 +128,7 @@ def _shots(
                     name=record.name,
                     x_m=x_m,
                     use="traces",
-                    why=f"{away}, but its traces left out leave the window too few receivers",
+                    why=f"{away}, but its left-out traces leave the window too few receivers",
                 )
             )
     return tuple(sorted(shots, key=lambda shot: shot.x_m))
@@ -145,7 +146,7 @@ def _sentences(
                 text="Its dispersion image stacks the cross-correlations of "
                 f"{plural(len(window.records), 'record')}.",
             ),
-            Sentence(mark="info", text="On a passive line, every record serves every window."),
+            Sentence(mark="info", text="In a passive profile, every record serves every window."),
         )
     used = [shot for shot in shots if shot.use in ("used", "part")]
     what = "correlation gathers" if manifest.processing.mode == "passive-active" else "images"
@@ -161,8 +162,9 @@ def _sentences(
         said.append(
             Sentence(
                 mark="info",
-                text=f"Its dispersion image stacks the {what} of {plural(len(used), 'shot')}, "
-                f"{span(min(distances_m), max(distances_m), 'm', digits=4)} from its middle, {sides}.",
+                text=f"Its dispersion image stacks the {what} of {plural(len(used), 'shot')}. "
+                f"They lie {span(min(distances_m), max(distances_m), 'm', digits=4)} from its "
+                f"center, {sides}.",
             )
         )
     part = [shot for shot in used if shot.use == "part"]
@@ -171,8 +173,8 @@ def _sentences(
         said.append(
             Sentence(
                 mark="info",
-                text=f"{plural(len(part), 'shot')} {gives} only some of its "
-                f"{len(window.receiver_indices)} receivers: their bad traces left out.",
+                text=f"{plural(len(part), 'shot')} {gives} only some of the window's "
+                f"{len(window.receiver_indices)} receivers. Their bad traces are left out.",
             )
         )
     near_m, far_m = shot_distances(manifest.processing.windowing, window)

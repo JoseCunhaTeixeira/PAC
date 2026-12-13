@@ -30,14 +30,14 @@ const RECORD_WORDS = {
     many: "Records",
     one: "Record",
     title: "The record shown, by its file",
-    none: "The profile's folder holds no record.",
+    none: "The profile's folder has no records.",
     traces: "as recorded",
   },
   shot: {
     many: "Shots",
     one: "Shot",
     title: "The shot shown, by its record",
-    none: "The line holds no shot.",
+    none: "The line has no shots.",
     traces: null,
   },
 };
@@ -121,7 +121,7 @@ export function Gather({
     [data],
   );
   const extent = lineExtent ?? recordExtent;
-  if (gather.error) return <Failed title="The record's traces could not be read">{gather.error}</Failed>;
+  if (gather.error) return <Failed title="The traces could not be read">{gather.error}</Failed>;
   if (!data) return <Loading what="Reading the record's traces…" height={440} />;
   const shotAt = data.source_position_m !== null ? ` · shot at ${num(data.source_position_m, 4)} m` : "";
   const traces = RECORD_WORDS[kind].traces;
@@ -228,7 +228,7 @@ export function RecordsOnly({
   onFile: (file: string) => void;
 }) {
   const { read, files, line, extent } = useProfileRecords(profile);
-  if (read.error) return <Failed title="The profile's records could not be listed">{read.error}</Failed>;
+  if (read.error) return <Failed title="The records could not be listed">{read.error}</Failed>;
   if (!read.data) return <Loading what="Listing the profile's records…" height={200} />;
   if (files.length === 0) return <Empty title={RECORD_WORDS[kind].none} />;
   const shown = file !== null && files.includes(file) ? file : files[0];

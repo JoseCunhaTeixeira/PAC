@@ -88,5 +88,5 @@ def _record(profile: str, record: str) -> tuple[Record, Stream]:
     except ValueError as exc:
         raise HTTPException(
             status_code=404,
-            detail=f"Profile '{profile}': sigpipe cannot load record {record} ({exc}).",
+            detail=f"Profile '{profile}': record {record} cannot be loaded ({exc}).",
         ) from exc

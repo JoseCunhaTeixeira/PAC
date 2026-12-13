@@ -48,7 +48,7 @@ def test_a_synthetic_profile_is_found_in_its_drawings_folder_named_as_the_drawin
 def test_a_name_both_hold_is_refused_its_records_none(modeling_folder: Path) -> None:
     _synthetic(modeling_folder, "shots")
     assert record_kinds()["shots"] is None
-    said = "both a field profile and a drawing's synthetic records: rename one"
+    said = "exists as a field profile and as a drawing's synthetic records. Rename one of them."
     with pytest.raises(ValueError, match=said):
         profile_folder("shots")
     reply = client.get("/profiles/shots")

@@ -205,7 +205,7 @@ def auto_pick(folder: str, xmid_m: float, rules: LineRules) -> tuple[DispersionC
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
     labels, curves = automatic_picks(folders, anchors, {window.name}, rules)[window.name]
     if not curves:
-        raise NoCurveFound(f"The automatic picking found no mode at {xmid_text(xmid_m)}.")
+        raise NoCurveFound(f"Auto-pick found no mode at {xmid_text(xmid_m)}.")
     if any(curve.mode == 0 for curve in curves):
         hand.discard(0)
     with writing(run_folder):

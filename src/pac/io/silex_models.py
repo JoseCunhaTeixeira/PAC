@@ -66,14 +66,16 @@ def import_model(archive: bytes) -> SilexModel:
             with zipfile.ZipFile(BytesIO(archive)) as zipped:
                 zipped.extractall(unzipped)
         except zipfile.BadZipFile as error:
-            raise ValueError("The upload is not a zip of a Silex model's folder.") from error
+            raise ValueError(
+                "The upload is not a zip file. Zip the Silex model's folder and upload it again."
+            ) from error
         folder = _zipped_folder(unzipped)
         card = check_silex_model(folder)
         with _IMPORTING:
             if taken := _folders().get(card.name):
                 raise NameTaken(
-                    f"A Silex model is named {card.name!r} already ({taken[0]}): name this one "
-                    f"otherwise in its {CARD_FILE}."
+                    f"A Silex model named {card.name!r} already exists ({taken[0]}). Rename this "
+                    f"one in its {CARD_FILE}."
                 )
             folder.rename(SILEX_MODELS_DIR / card.name)
     return SilexModel(source="imported", card=card)

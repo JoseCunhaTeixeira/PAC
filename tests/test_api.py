@@ -206,7 +206,7 @@ def test_a_record_that_does_not_read_is_answered_as_a_missing_one() -> None:
         assert (
             answers[0]
             .json()["detail"]
-            .startswith("Profile 'uneven': sigpipe cannot load record 1.mseed (")
+            .startswith("Profile 'uneven': record 1.mseed cannot be loaded (")
         )
     finally:
         shutil.rmtree(folder)
@@ -955,7 +955,7 @@ def test_a_pick_during_an_inversion_leaves_no_model_of_the_older_curve(run: str)
     assert job["state"] == "succeeded"
     (error,) = job["errors"]
     assert (error["xmid_m"], error["error_type"]) == (5.5, "CurvesChanged")
-    assert error["message"] == "its curves changed while it was inverted"
+    assert error["message"] == "The window's curves changed during its inversion. Invert it again."
     # Its two picks recorded, and no inversion: none was kept of the older curve.
     assert [change.stage for change in read_changes(window)][earlier:] == ["picking", "picking"]
     card = client.get(f"/visualization/{folder}/inversion/5.5/card").json()

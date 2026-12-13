@@ -24,14 +24,14 @@ WORDS: dict[PartState, str] = {
 # The measures whose limit is information: a unit beyond it stays within its limits, a warning
 # said apart, in these words.
 INFORMATION: dict[str, str] = {
-    "band_at_min_frequency": "coherent band at the lowest frequency",
-    "band_at_max_frequency": "coherent band at the highest frequency",
+    "band_at_min_frequency": "coherent band reaches the lowest frequency",
+    "band_at_max_frequency": "coherent band reaches the highest frequency",
     "band_fraction_of_usable": "coherent band narrower than the usable band",
-    "competing_ridges": "second ridge",
-    "aliased_fraction": "points in the aliasing zone",
+    "competing_ridges": "competing ridges",
+    "aliased_fraction": "aliased points",
     "beyond_reach_fraction": "points beyond the window's reach",
     "trend": "inverse dispersion",
-    "trigger_error_s": "trigger off",
+    "trigger_error_s": "trigger error",
     "acceptance": "moves accepted out of range",
 }
 

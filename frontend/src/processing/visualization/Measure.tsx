@@ -55,7 +55,7 @@ export function MeasureProvider({
       },
       (why) => {
         setJob(null);
-        setError(`PAC no longer knows this measuring (${why}). Measure again.`);
+        setError(`PAC lost track of this job (${why}). Measure again.`);
       },
     );
   }, [job, onMeasured]);

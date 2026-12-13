@@ -187,7 +187,7 @@ test("PAC writes in its own fonts, the same on every computer: the page in Inter
 
 test("an unknown address says so, and leads home", async ({ page }) => {
   await page.goto("/no-such-page");
-  await expect(page.getByText("No page at this address.")).toBeVisible();
+  await expect(page.getByText("No page at this address")).toBeVisible();
   await page.getByRole("link", { name: "Open the home page" }).click();
   await expect(page).toHaveURL(/\/$/);
 });

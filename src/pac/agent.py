@@ -49,11 +49,11 @@ logger = logging.getLogger(__name__)
 # settings, its owner's alone.
 CONVERSATIONS_DIR = SETTINGS_DIR / "conversations"
 # Why the settings cannot change now.
-ANSWERING = "An answer is running: let it finish, or stop it, then change the settings."
+ANSWERING = "An answer is running. Let it finish or stop it to change settings."
 # Conversations kept at once: a new one past this closes the oldest idle one.
 MAX_SESSIONS = 8
 # What a stopped answer says, in the conversation.
-STOPPED = "Stopped. What had finished is kept; the rest is as it was."
+STOPPED = "Stopped. What had finished is kept. Nothing else changed."
 
 
 # How long the check of the model's API waits (a server's, or a provider's), in seconds, as the
@@ -142,7 +142,7 @@ def _settings() -> ModelSettings:
         return ModelSettings()  # pyright: ignore[reportCallIssue]  # from the environment
     except ValidationError as error:
         raise AgentUnavailable(
-            f"The agent has no model yet: choose one in its settings ({missing(error)})."
+            f"The agent has no model yet. Choose one in its settings ({missing(error)})."
         ) from error
 
 
@@ -180,7 +180,7 @@ class Session:
     def ask(self, text: str) -> None:
         with self._lock:
             if self.closed:
-                raise AgentUnavailable("This conversation has ended: start a new one.")
+                raise AgentUnavailable("This conversation has ended. Start a new one.")
             if self.busy:
                 raise SessionBusy("The agent is still answering the last message.")
             self.busy = True

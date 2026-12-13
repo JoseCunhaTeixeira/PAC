@@ -185,7 +185,7 @@ export function GeometryPlot({
       const stacking = windows.filter((w) => w.source_positions_m.some((positionM) => same(positionM, shot.positionM))).length;
       return {
         title: `Shot ${shot.name}`,
-        values: `${shot.positionM.toFixed(2)} m${sloped ? `; elevation ${shot.elevationM.toFixed(2)} m` : ""}`,
+        values: `${shot.positionM.toFixed(2)} m${sloped ? `, elevation ${shot.elevationM.toFixed(2)} m` : ""}`,
         notes: [`stacked by ${stacking} of the ${windows.length} windows`],
       };
     }
@@ -193,7 +193,7 @@ export function GeometryPlot({
       const using = windows.filter((w) => hit.index >= w.start_index && hit.index <= w.end_index).length;
       return {
         title: `Receiver ${hit.index + 1}`,
-        values: `${receiverPositionsM[hit.index].toFixed(2)} m${sloped ? `; elevation ${receiverPoints[hit.index][1].toFixed(2)} m` : ""}`,
+        values: `${receiverPositionsM[hit.index].toFixed(2)} m${sloped ? `, elevation ${receiverPoints[hit.index][1].toFixed(2)} m` : ""}`,
         notes: [`in ${using} of the ${windows.length} windows`],
       };
     }

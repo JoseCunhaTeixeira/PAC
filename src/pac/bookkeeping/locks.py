@@ -38,8 +38,8 @@ class RunBeingComputed(RunBusy):
 
     def __init__(self, run_folder: Path) -> None:
         super().__init__(
-            f"Run {run_folder.parent.name}/{run_folder.name} is being computed: a pick, a measure "
-            "or an inversion on it waits for the run's end."
+            f"Run {run_folder.parent.name}/{run_folder.name} is being computed. Pick, measure or "
+            "invert when it ends."
         )
 
 
@@ -82,8 +82,8 @@ def run_lock(
                     lock.seek(0)
                     holder = lock.read().strip() or "another writer"
                     raise RunBusy(
-                        f"Run {run_folder.name} is being written by {holder}: try again when "
-                        "it ends."
+                        f"Run {run_folder.name} is being written by {holder}. Try again when it "
+                        "ends."
                     ) from None
                 time.sleep(_POLL_S)
         holding[key] = 1

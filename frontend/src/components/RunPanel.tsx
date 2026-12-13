@@ -193,7 +193,7 @@ export function RunPanel({
               <div className="progress unknown" aria-label="Queued, not started">
                 <span />
               </div>
-              <span>Queued behind the job running</span>
+              <span>Queued behind the running job</span>
             </>
           ) : running && uncounted ? (
             <>
@@ -315,7 +315,7 @@ export function RunPanel({
 
       {error && (
         <div className="run-error">
-          <Failed title={job ? "The job could not be followed or stopped" : "The job could not be started"}>{error}</Failed>
+          <Failed title={job ? "Cannot follow or stop the job" : "Cannot start the job"}>{error}</Failed>
         </div>
       )}
 
@@ -327,7 +327,7 @@ export function RunPanel({
           {job.errors.map((e, i) => (
             <details key={i} className="fold">
               <summary>
-                xmid {e.xmid_m} m: {e.error_type}: {e.message}
+                xmid {e.xmid_m} m, {e.error_type}: {e.message}
               </summary>
               <pre>{e.traceback}</pre>
             </details>

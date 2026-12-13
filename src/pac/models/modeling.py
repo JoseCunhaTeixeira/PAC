@@ -61,10 +61,11 @@ class DrawingAndLine(Request):
         if count := shot_count(self.line):
             if not self.shot < count:
                 raise ValueError(
-                    f"shot must be one of the line's {count} shots (from 0), got {self.shot}"
+                    f"shot must be one of the line's {count} shots, numbered from 0. "
+                    f"Got {self.shot}."
                 )
         elif self.shot:
-            raise ValueError(f"shot must be 0 while the line has no shot, got {self.shot}")
+            raise ValueError(f"shot must be 0 while the line has no shot. Got {self.shot}.")
         return self
 
 

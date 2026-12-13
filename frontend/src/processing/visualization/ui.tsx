@@ -226,7 +226,7 @@ function MetricTable({ metrics, title }: { metrics: Measure[]; title?: string })
         </colgroup>
         <thead>
           <tr>
-            <th>{title ?? "Measure"}</th>
+            <th>{title ?? "Check"}</th>
             <th className="num">Value</th>
             <th className="num">Limit</th>
           </tr>
@@ -263,7 +263,7 @@ export function MeasureTables({
   stacks?: StackMeasures[];
   stage?: StageKey;
 }) {
-  const title = (of: string) => (of ? objectTitle(of, stage) : "Measure");
+  const title = (of: string) => (of ? objectTitle(of, stage) : "Check");
   const tables = [
     ...byObject(measures).map(([of, metrics]): [string, Measure[]] => [title(of), metrics]),
     ...stacks.flatMap((stack) =>
@@ -275,7 +275,7 @@ export function MeasureTables({
   ];
   if (tables.length === 0) return null;
   return (
-    <Fold title="Measures and limits">
+    <Fold title="Checks">
       <div className="viz-measure-tables">
         {tables.map(([name, metrics], i) => (
           <MetricTable key={`${i} ${name}`} metrics={metrics} title={tables.length > 1 ? name : undefined} />
@@ -292,7 +292,7 @@ export function SmoothingSwitch({ on, onChange }: { on: boolean; onChange: (on: 
       label="Lateral smoothing"
       checked={on}
       onChange={onChange}
-      title={"Lateral smoothing\nThe section smoothed along the line: each window's values the median of its and its neighbours', then blurred"}
+      title={"Lateral smoothing\nEach window takes the median with its neighbors, then a blur"}
     />
   );
 }

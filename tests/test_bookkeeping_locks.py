@@ -42,7 +42,7 @@ def test_one_writer_holds_a_run_exclusively(tmp_path: Path) -> None:
 
     assert isinstance(refused, RunBusy) and isinstance(other, RunBusy)
     assert str(refused) == (
-        f"Run {tmp_path.name} is being written by upgrade_runs.py: try again when it ends."
+        f"Run {tmp_path.name} is being written by upgrade_runs.py. Try again when it ends."
     )
     # Released: free again, the holder's name gone.
     assert _in_thread(_hold(tmp_path, "PAC", shared=True)) is None

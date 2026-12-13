@@ -366,9 +366,9 @@ def test_a_runs_view_is_thinned_and_scaled_to_the_percentile_of_what_it_shows() 
     level = float(np.nanpercentile(np.abs((vertical, horizontal)), VIEW_CLIP_PERCENTILE))
     assert whole.times_s.size == 7 and whole.positions_m.size == 50
     np.testing.assert_allclose(whole.vertical_amplitudes, vertical / level, rtol=1e-6)
-    with pytest.raises(ValueError, match="1 at least"):
+    with pytest.raises(ValueError, match="must be at least 1"):
         run_waves_view(wavefield, (0.0,), *frame_m, max_frame_count=0)
-    with pytest.raises(ValueError, match="one shot at least"):
+    with pytest.raises(ValueError, match="at least one shot"):
         run_waves_view(wavefield, (), *frame_m)
 
 
@@ -803,7 +803,7 @@ def test_a_gather_without_samples_has_an_empty_view() -> None:
 
 
 def test_a_gather_view_keeping_no_sample_is_refused() -> None:
-    with pytest.raises(ValueError, match=r"max_sample_count \(0\) must be at least 1"):
+    with pytest.raises(ValueError, match=r"max_sample_count must be at least 1\. Got 0\."):
         gather_view(_stream(), max_sample_count=0, per_trace=True)
 
 
@@ -871,7 +871,7 @@ def test_a_profile_whose_last_point_is_one_in_n_has_it_once() -> None:
 
 
 def test_a_profile_keeping_no_point_is_refused() -> None:
-    with pytest.raises(ValueError, match=r"max_point_count \(0\) must be at least 1"):
+    with pytest.raises(ValueError, match=r"max_point_count must be at least 1\. Got 0\."):
         thinned_profile(_column(3), _spread(3), max_point_count=0)
 
 

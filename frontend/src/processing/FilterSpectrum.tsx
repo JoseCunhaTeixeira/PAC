@@ -43,7 +43,7 @@ export function FilterSpectrum({ acquisition, filtering }: { acquisition: Profil
           </select>
         </label>
       </PlotHead>
-      {error && <Failed title="The record's spectra could not be read">{error}</Failed>}
+      {error && <Failed title="The spectra could not be read">{error}</Failed>}
       {!spectra && loaded.loading && <Loading what="Reading the record's spectra…" height={336} />}
       {spectra && (
         <SpectrumCanvas

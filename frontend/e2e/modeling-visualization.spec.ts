@@ -549,7 +549,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   frames = [];
   await expect(shot.locator("option")).toHaveText(["1.mseed · no waves", "2.mseed · no waves"]);
   await expect(page.locator(".made-line-card")).toContainText("No waves for 1.mseed. Rerun it.");
-  await expect(page.locator(".run-bar")).toContainText("1.mseed run again for its waves; the records stay as they are");
+  await expect(page.locator(".run-bar")).toContainText("Run 1.mseed again for its waves. The records do not change.");
   await page.screenshot({ path: test.info().outputPath("made-before-waves.png") });
   await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
   await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"], { timeout: 30_000 });

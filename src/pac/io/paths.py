@@ -37,10 +37,12 @@ class RenamedVariable(RuntimeError):
 
 if renamed := [name for name in RENAMED_VARIABLES if name in os.environ]:
     raise RenamedVariable(
-        "PAC does not start: "
+        "PAC does not start. "
         + ", ".join(f"{name} is now {RENAMED_VARIABLES[name]}" for name in renamed)
-        + ": rename them where they are set (a docker compose file, the environment), then start "
-        "PAC again."
+        + (
+            ". Rename them where they are set (a docker compose file or the environment). Then "
+            "start PAC again."
+        )
     )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -75,7 +77,7 @@ class FileUnreadable(Exception):
 
     def __init__(self, what: str) -> None:
         super().__init__(
-            f"{what} does not read: a run from an earlier PAC, which must be converted"
+            f"{what} cannot be read. This run is from an earlier PAC and must be converted."
         )
 
 
@@ -105,4 +107,4 @@ def window_path(folder: str, xmid_m: float) -> Path:
     for name in window_folders(run_folder):
         if abs(xmid_of(name) - xmid_m) <= XMID_MARGIN_M:
             return run_folder / name
-    raise ValueError(f"Run {folder} has no window at {xmid_m:g} m")
+    raise ValueError(f"Run {folder} has no window at {xmid_m:g} m.")

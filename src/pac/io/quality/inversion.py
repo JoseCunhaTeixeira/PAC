@@ -146,7 +146,7 @@ def inversion_overview(folder: str) -> Overview:
         informed_depths_m.append(informed_depth_m)
         hover.append(
             f"Informed to {number(informed_depth_m)} m"
-            + (", its bottom" if measures.informed_depth_m is None else "")
+            + (", the whole model" if measures.informed_depth_m is None else "")
         )
         normalized_rms_by_band = [
             band.normalized_rms
@@ -168,10 +168,7 @@ def inversion_overview(folder: str) -> Overview:
         )
     said = [plural(len(cells), "window"), *states.counts()]
     if informed_depths_m:
-        said.append(
-            f"informed from {number(min(informed_depths_m))} to {number(max(informed_depths_m))} "
-            "m deep"
-        )
+        said.append(f"informed to {span(min(informed_depths_m), max(informed_depths_m), 'm')}")
     return Overview(
         summary=" · ".join(said),
         legend=states.legend(),
@@ -315,7 +312,7 @@ def inversion_chains(folder: str, xmid_m: float) -> Chains:
     trace and marginal per chain."""
     window = window_path(folder, xmid_m)
     if not is_inverted(window):
-        raise ValueError(f"No inversion for folder={folder}, xmid={xmid_m}")
+        raise ValueError(f"Run {folder} has no inversion for xmid {xmid_m} m.")
     chains = load_chains(window)
     if chains is None:
         raise NeedsMeasuring
@@ -371,7 +368,7 @@ def _depth_sentences(report: ModelReport) -> list[Sentence]:
     return [
         Sentence(
             mark="pass" if enough else "warn",
-            text=f"The data inform it down to {number(informed_depth_m)} m of the "
+            text=f"The data inform the model down to {number(informed_depth_m)} m of the "
             f"{number(bottom_depth_m)} m modeled.",
         )
     ]
@@ -392,7 +389,9 @@ def fit_sentence(who: str, fits: Sequence[Measure]) -> Sentence:
         return Sentence(mark="pass", text=f"{who} fits its curve: misfit {value:.2f}{at}{allowed}.")
     band = worst.name.removeprefix("normalized_rms_")
     where = f" at the {band} wavelengths" if len(fits) > 1 else ""
-    return Sentence(mark="warn", text=f"{who} misfits its curve: {value:.2f}{where}{allowed}.")
+    return Sentence(
+        mark="warn", text=f"{who} does not fit its curve: misfit {value:.2f}{where}{allowed}."
+    )
 
 
 def _fit_sentences(report: ModelReport, model: ModelName) -> list[Sentence]:
@@ -440,7 +439,7 @@ def _convergence_sentence(report: ModelReport) -> Sentence:
     if any(not one.passed for one in report.measures if one.name == "sample_count_per_chain"):
         return Sentence(
             mark="warn",
-            text=f"The chains hold too few samples each to tell whether they agree{at}.",
+            text=f"Each chain holds too few samples to tell whether the chains agree{at}.",
         )
     return Sentence(mark="warn", text=f"The chains disagree{at}.")
 

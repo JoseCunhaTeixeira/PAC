@@ -41,7 +41,7 @@ import { plural } from "./kit/numbers";
 const CHECK_S = 60;
 // What a conversation cleared under the page says: the settings changed elsewhere.
 const CLEARED =
-  "The agent's settings changed: the conversations were cleared. Your next message starts a new one.";
+  "Settings changed. The conversations were cleared. Your next message starts a new one.";
 
 // The conversation this tab shows, to find it again when the page comes back.
 const SESSION_KEY = "pac.agent.session";
@@ -543,7 +543,7 @@ export default function ChatPage() {
         ))}
         {closed && (
           <p className="chat-note">
-            This conversation has ended: your next message starts a new one.
+            This conversation has ended. Your next message starts a new one.
           </p>
         )}
         {error && <div className="chat-error">{error}</div>}
@@ -728,7 +728,7 @@ function TurnView({
         <div className="chat-answer" data-kind="answer">
           <Markdown text={turn.answer} />
           {turn.tokens && (
-            <p className="chat-tokens" data-tip="The model's tokens for this answer: read (cached: from its provider's cache) and written">
+            <p className="chat-tokens" data-tip={"Tokens in (read) and out (written)\nCached: from the provider's cache"}>
               {tokensSaid(turn.tokens)}
             </p>
           )}

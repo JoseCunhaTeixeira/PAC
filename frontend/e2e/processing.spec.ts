@@ -300,8 +300,8 @@ test("curves lassoed window after window, each on the window shown; inverted, th
     return route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "No mode." }) });
   });
   await autoPick.click();
-  const failed = page.locator(".callout", { hasText: "Auto-pick found no mode in this window" });
-  await expect(failed).toContainText("Lasso the mode on the image to pick its curve by hand.");
+  const failed = page.locator(".callout", { hasText: "Auto-pick found no mode" });
+  await expect(failed).toContainText("Lasso a mode on the image to pick it by hand.");
   expect(asked).toEqual({ max_wavelength_in_window_lengths: null });
   await page.unroute(noMode);
 
@@ -525,7 +525,9 @@ test("a run erased on Visualization: asked on the page, kept or erased, gone fro
   await expect(picked).toHaveValue(run);
   // Kept: the run stays shown.
   await erase.click();
-  await expect(asked).toContainText("leave data/processing for good");
+  await expect(asked).toContainText(
+    "permanently erases the run's windows, picks, inversions and figures from data/processing",
+  );
   await page.screenshot({ path: test.info().outputPath("erase-run.png") });
   await asked.getByRole("button", { name: "Keep it" }).click();
   await expect(asked).toHaveCount(0);

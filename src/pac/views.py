@@ -166,11 +166,11 @@ def run_waves_view(
     shot."""
     if max_point_count < 1 or max_frame_count < 1:
         raise ValueError(
-            "max_point_count and max_frame_count must be 1 at least, got "
-            f"{max_point_count} and {max_frame_count}"
+            "max_point_count and max_frame_count must be at least 1. Got "
+            f"{max_point_count} and {max_frame_count}."
         )
     if not shot_positions_m:
-        raise ValueError("shot_positions_m must hold one shot at least: a run makes one")
+        raise ValueError("shot_positions_m must hold at least one shot. A run makes one.")
     rows = _covering(0.0 - run_waves.elevations_m, 0.0, depth_m)
     columns = _covering(
         run_waves.positions_m,
@@ -649,7 +649,7 @@ def gather_view(stream: Stream, max_sample_count: int, per_trace: bool) -> Strea
     (`per_trace`) or the gather by its largest; a trace without signal stays flat, and a NaN
     sample (a dead or gapped trace's) is no signal: 0."""
     if max_sample_count < 1:
-        raise ValueError(f"max_sample_count ({max_sample_count}) must be at least 1")
+        raise ValueError(f"max_sample_count must be at least 1. Got {max_sample_count}.")
     stride = max(1, -(-stream.sample_count // max_sample_count))
     amplitudes = np.nan_to_num(stream.amplitudes)
     kept = amplitudes if stride == 1 else resample_poly(amplitudes, 1, stride, axis=1)
@@ -675,7 +675,7 @@ def thinned_profile(
     in n, n the least that keeps at most `max_point_count` of them, and the last point too (the
     half-space's top, the deepest depth)."""
     if max_point_count < 1:
-        raise ValueError(f"max_point_count ({max_point_count}) must be at least 1")
+        raise ValueError(f"max_point_count must be at least 1. Got {max_point_count}.")
     layers = _thinned(model.layer_count, max_point_count)
     depths = _thinned(spread.depths_m.size, max_point_count)
     return ThinnedProfile(

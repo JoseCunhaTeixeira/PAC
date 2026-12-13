@@ -108,7 +108,7 @@ class JobManager:
             if job is None:
                 return None
             if job.kind in UNSTOPPABLE_KINDS:
-                raise TakesNoStop(f"A {job.kind} job takes no stop: it ends as it began.")
+                raise TakesNoStop(f"A {job.kind} job cannot be stopped. It runs to its end.")
             if job.state in ENDED_STATES:
                 return job
             self._jobs[job_id] = job.replace(stopping=True)

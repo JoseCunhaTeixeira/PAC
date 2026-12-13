@@ -25,8 +25,8 @@ import type {
 
 /** The stage along the line in a line. */
 export function StageHead({ overview, error }: { overview: Overview | null; error: string | null }) {
-  if (error) return <Failed title="The stage along the line could not be read">{error}</Failed>;
-  if (!overview) return <Loading what="Reading the stage along the line…" height={54} />;
+  if (error) return <Failed title="The overview could not be read">{error}</Failed>;
+  if (!overview) return <Loading what="Reading the overview…" height={54} />;
   return (
     <div className="viz-stage-head">
       <p className="viz-summary">{overview.summary}</p>

@@ -146,7 +146,7 @@ PRIOR = {
 SAMPLING = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
 # What a view answers where only the run's Measure saves what it reads: a line's product not saved
 # since its windows changed, a window's chains or a record's spectra saved before they were.
-NOT_SAVED = {"detail": "Not saved: the run's Measure saves it.", "needs_measuring": True}
+NOT_SAVED = {"detail": "Not saved yet. Measure the run to save it.", "needs_measuring": True}
 # The line's views, each read from one of the line's products.
 LINE_ROUTES = (
     "/dispersion/{folder}/pseudo_sections/0",
@@ -387,7 +387,7 @@ def test_a_window_says_which_shots_it_stacks(run: str) -> None:
         ("2.mseed", "used", 6),
     ]
     assert _texts(sources) == [
-        "Its dispersion image stacks the images of 2 shots, 7.5 m from its middle, "
+        "Its dispersion image stacks the images of 2 shots. They lie 7.5 m from its center, "
         "1 on its left, 1 on its right."
     ]
 
@@ -413,7 +413,7 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
         "left out of every window",
     )
     assert shots["2.mseed"]["use"] == "far"
-    assert shots["2.mseed"]["why"] == "10.5 m from its middle: beyond the farthest shot used, 10 m"
+    assert shots["2.mseed"]["why"] == "10.5 m from its center, too far (beyond 10 m)"
     # Each reason in full, in its sentence: no hover to say it again.
     assert _texts(sources) == ["Shots not used: 1 farther than 10 m, 1 left out of every window."]
     assert sources["sentences"][0]["detail"] == ""
@@ -490,7 +490,7 @@ def test_a_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(run: 
     shots = {one["name"]: one for one in sources["shots"]}
     assert shots["1.mseed"]["use"] == "used"
     assert shots["2.mseed"]["use"] == "far"
-    assert shots["2.mseed"]["why"] == "10.5 m from its middle: beyond the farthest shot used, 6 m"
+    assert shots["2.mseed"]["why"] == "10.5 m from its center, too far (beyond 6 m)"
     assert _texts(sources)[-1] == "Shots not used: 1 farther than 6 m."
     # The run's card: the ranges told window by window, and no one reach drawn; a choice that is
     # not the preset's, the workflow's.
@@ -498,7 +498,7 @@ def test_a_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(run: 
     reach = settings["reach"]
     assert (reach["value"], reach["origin"]) == ("window by window", "workflow")
     assert reach["details"] == [
-        "from each window's middle",
+        "from each window's center",
         "1 of 3 windows with a range of its own",
         "the others any distance",
     ]
@@ -520,7 +520,7 @@ def test_windows_whose_shot_ranges_differ_by_a_floats_noise_hold_one(run: str) -
     card = client.get(f"/runs/{folder}").json()
 
     reach = next(one for one in card["settings"] if one["key"] == "reach")
-    assert (reach["value"], reach["details"]) == ("up to 6 m", ["from each window's middle"])
+    assert (reach["value"], reach["details"]) == ("up to 6 m", ["from each window's center"])
     assert card["reach_m"] == [0.0, 6.0]
 
 
@@ -543,12 +543,12 @@ def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
         ["1 left out"],
         None,
     )
-    assert records["why"] == "left out: 1.mseed; 1 trace of 1 record left out"
+    assert records["why"] == "left out: 1.mseed. 1 trace of 1 record left out"
     assert [one["status"] for one in overview["cells"]] == ["fail", "pass"]
     assert overview["legend"]["fail"] == "not used"
     assert overview["summary"] == "2 records · 1 within limits · 1 not used · 1 trace left out"
     assert (left["status"], _texts(left)[0]) == ("fail", "Left out of every window.")
-    assert _texts(kept)[0] == "Its trace at 3 m left out of the windows."
+    assert _texts(kept)[0] == "Left out of the windows: its trace at 3 m."
     assert kept["excluded_traces"] == [3]
 
 
@@ -595,7 +595,7 @@ def test_a_passive_window_stacks_every_record() -> None:
     sources = client.get(f"/visualization/{job['run']}/sources/{xmid_m}").json()
 
     assert sources["passive"] is True and sources["shots"] == []
-    assert _texts(sources)[1] == "On a passive line, every record serves every window."
+    assert _texts(sources)[1] == "In a passive profile, every record serves every window."
     # Its stacked correlations' spectra, as the job saved them: each trace's, 0 to 1.
     spectra = client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/spectra").json()
     assert len(spectra["amplitudes"]) == len(spectra["positions_m"]) > 1
@@ -788,24 +788,20 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
 
     assert any(text.startswith("rayleigh_0 picked automatically: ") for text in texts)
     assert any(
-        text.startswith("Also picked with the line's labels: rayleigh_1 (11 points")
-        for text in texts
+        text.startswith("Also picked automatically: rayleigh_1 (11 points") for text in texts
     )
     assert (
-        f"Labelled with the line's other windows: rayleigh_0 at 8{DASH}50 Hz (margin 12.5), "
+        f"Modes labeled along the line: rayleigh_0 at 8{DASH}50 Hz (margin 12.5), "
         f"rayleigh_1 at "
         f"30{DASH}50 Hz (margin 0.4)." in texts
     )
-    assert any(text.startswith("rayleigh_1: a label the images leave open") for text in texts)
+    assert any(text.startswith("rayleigh_1: the images leave the label open") for text in texts)
 
     # Mode 1 changed by hand: the user's, no label of the line's said for it.
     mark_edited(window, wave_type="rayleigh", mode=mode_1.mode)
     texts = _texts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
     assert any(text.startswith("Also picked by hand: rayleigh_1") for text in texts)
-    assert (
-        f"Labelled with the line's other windows: rayleigh_0 at 8{DASH}50 Hz (margin 12.5)."
-        in texts
-    )
+    assert f"Modes labeled along the line: rayleigh_0 at 8{DASH}50 Hz (margin 12.5)." in texts
     assert not any("leave open" in text for text in texts)
 
 
@@ -826,10 +822,7 @@ def test_a_label_without_its_band_is_said_not_recorded_never_read_from_zero(run:
     texts = _texts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
 
     # Said as it is: no band recorded, none made up for it (not 0 to 50 Hz).
-    assert (
-        "Labelled with the line's other windows: rayleigh_0 with no band recorded (margin 3)."
-        in texts
-    )
+    assert "Modes labeled along the line: rayleigh_0 with no band recorded (margin 3)." in texts
     assert not any(f"0{DASH}50 Hz" in text for text in texts)
 
 
@@ -1060,14 +1053,19 @@ def test_the_cards_say_what_their_reports_judged_at_their_own_limits(run: str) -
     # Each verdict the report's, said with the limit it was judged at.
     marks = {one["text"]: one["mark"] for one in inversion["sentences"]}
     (fit,) = (text for text in marks if text.startswith("The median of the ensemble"))
-    assert fit.startswith("The median of the ensemble misfits its curve: ")
+    assert fit.startswith("The median of the ensemble does not fit its curve: misfit ")
     assert fit.endswith(" wavelengths, 0.01 allowed.") and marks[fit] == "warn"
-    (chains,) = (text for text in marks if text.startswith("The chains"))
-    assert chains.startswith("The chains hold too few samples each to tell whether they agree")
+    (chains,) = (text for text in marks if text.startswith("Each chain"))
+    assert chains.startswith("Each chain holds too few samples to tell whether the chains agree")
     (depth,) = (text for text in marks if text.startswith("The data inform"))
-    assert depth.startswith("The data inform it down to 0.5 m of the ") and marks[depth] == "pass"
+    assert (
+        depth.startswith("The data inform the model down to 0.5 m of the ")
+        and marks[depth] == "pass"
+    )
     (fit,) = (text for text in petro if text.startswith("The soil column"))
-    assert fit.startswith("The soil column misfits its curve: ") and fit.endswith(", 0.01 allowed.")
+    assert fit.startswith("The soil column does not fit its curve: misfit ") and fit.endswith(
+        ", 0.01 allowed."
+    )
     assert records["track"]["limit"] == 50.0
 
 
@@ -1369,7 +1367,7 @@ def _result_before(run: str, suffix: str) -> str:
 
 
 # What PAC says of a run from an earlier PAC: to be converted, by no file a person cannot get.
-EARLIER = "does not read: a run from an earlier PAC, which must be converted"
+EARLIER = "cannot be read. This run is from an earlier PAC and must be converted."
 
 
 def test_a_model_from_before_answers_409_saying_it_must_be_converted(run: str) -> None:
@@ -1478,10 +1476,7 @@ def test_a_run_being_computed_is_listed_its_finished_windows_read_a_pick_measure
     assert (entry["being_computed"], entry["ended"]) == (True, None)
     listed = next(one for one in profiles["shots"]["runs"] if one["folder"] == run)
     assert (listed["being_computed"], listed["ended"]) == (False, "completed")
-    waits = (
-        f"Run {folder} is being computed: a pick, a measure or an inversion on it waits for the "
-        "run's end."
-    )
+    waits = f"Run {folder} is being computed. Pick, measure or invert when it ends."
     for answer in takers:
         assert answer.status_code == 409, answer.url
         assert answer.json()["detail"] == waits
@@ -1647,7 +1642,7 @@ def test_measuring_a_run_from_before_says_it_must_be_converted(run: str) -> None
 def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> None:
     overview = client.get(f"/visualization/{run}/petro/overview").json()
 
-    assert overview["summary"].startswith(f"3 windows · soil model {BUNDLED_MODEL} · ")
+    assert overview["summary"].startswith(f"3 windows · Silex model {BUNDLED_MODEL} · ")
     cells = {one["x_m"]: one for one in overview["cells"]}
     assert cells[8.5]["status"] == "none" and cells[2.5]["value"] > 0
 
@@ -1719,7 +1714,7 @@ def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> 
     assert measured_status(warned) == "pass"
     assert state_lines("pass", warned) == [
         "Within limits",
-        "Warning: coherent band at the highest frequency, second ridge",
+        "Warning: coherent band reaches the highest frequency, competing ridges",
     ]
     # A ridge at the velocity range's top: beyond a limit.
     assert measured_status([*warned, measure("ridge_at_max_velocity_fraction", 0.5, 0.2)]) == "note"
@@ -1985,7 +1980,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
     refused = client.post(f"/jobs/{measuring['id']}/stop")
     job = _wait(measuring)
 
-    assert refused.status_code == 409 and "takes no stop" in refused.json()["detail"]
+    assert refused.status_code == 409 and "cannot be stopped" in refused.json()["detail"]
     assert job["kind"] == "measuring" and job["state"] == "succeeded"
     # Every report written again as the run's jobs wrote it.
     assert _reports(folder) == made
@@ -2027,7 +2022,7 @@ def test_a_run_inverted_with_an_imported_model_names_it_and_is_measured_with_it(
     assert comparison is not None and comparison.card is not None
     assert comparison.card.name == "site_a"
     summary = client.get(f"/visualization/{folder}/petro/overview").json()["summary"]
-    assert summary.startswith("3 windows · soil model site_a · ")
+    assert summary.startswith("3 windows · Silex model site_a · ")
     card = client.get(f"/visualization/{folder}/petro/2.5/card").json()
     assert card["model"] == "site_a" and card["settings"][0]["value"] == "site_a"
     # Measured again with it, the model the run's configuration names; without it, saying so.
@@ -2158,7 +2153,7 @@ def test_a_run_saved_before_its_line_says_so_until_it_is_measured(run: str) -> N
     assert card["unsaved"] == [
         "pseudo-sections",
         "velocity section",
-        "picked against modeled curves",
+        "comparison of picked and modeled curves",
         "soil sections",
         "soil columns' fit",
     ]

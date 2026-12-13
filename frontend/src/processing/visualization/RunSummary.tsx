@@ -65,8 +65,7 @@ export function RunSummary({ card }: { card: RunCard }) {
       </div>
       {card.being_computed && (
         <Callout>
-          Being computed: its windows show here as they finish. A pick, a measure or an inversion on it waits for
-          its end.
+          Being computed. Its windows show here as they finish. Picking, measuring and inversion wait for its end.
         </Callout>
       )}
       {ended && <Callout tone={card.ended === "failed" ? "error" : "warn"}>{ended}</Callout>}

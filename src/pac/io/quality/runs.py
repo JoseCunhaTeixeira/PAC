@@ -66,7 +66,7 @@ ALL_RECORDS = "every record, none left out"
 PRODUCT_NAMES: dict[type[LineProduct], str] = {
     PseudoSections: "pseudo-sections",
     InversionSection: "velocity section",
-    InversionComparisons: "picked against modeled curves",
+    InversionComparisons: "comparison of picked and modeled curves",
     PetroSections: "soil sections",
     PetroComparison: "soil columns' fit",
 }
@@ -186,7 +186,8 @@ def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting,
     reasons = [sized[1]]
     if stepped[1] != DEFAULT:
         reasons.append(
-            f"one every {receivers(receiver_step, receiver_spacing_m, length=False)}: {stepped[1]}"
+            f"One window every {receivers(receiver_step, receiver_spacing_m, length=False)}, "
+            f"{stepped[1]}"
         )
     if missing > 0:
         reasons.append(f"{plural(missing, 'position')} {_unlisted(manifest, computed)}")
@@ -199,7 +200,7 @@ def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting,
                 f"every {receivers(receiver_step, receiver_spacing_m, length=False)}",
                 plural(len(manifest.windows), "window"),
             ),
-            why="; ".join(reasons),
+            why=". ".join(reasons),
             origin=stepped[0] if sized[0] == "default" else sized[0],
         ),
         _records(manifest),
@@ -254,7 +255,7 @@ def _records(manifest: RunManifest) -> Setting:
     if excluded:
         said.append(f"left out: {', '.join(excluded)}")
     if failed:
-        said.append(f"failed to preprocess: {', '.join(failed)}")
+        said.append(f"Failed to preprocess: {', '.join(failed)}")
     if traces:
         count = sum(len(one) for one in traces.values())
         said.append(f"{plural(count, 'trace')} of {plural(len(traces), 'record')} left out")
@@ -265,7 +266,7 @@ def _records(manifest: RunManifest) -> Setting:
         label="Records",
         value=f"{used} of {total}",
         details=(f"{left} left out" if left else "all used",),
-        why="; ".join(said) or ALL_RECORDS,
+        why=". ".join(said) or ALL_RECORDS,
         origin=None if excluded or traces else "default",
     )
 
@@ -288,11 +289,11 @@ def _reach(
     where, why = maker if own else line_origin
     reach_m = _reach_m(manifest)
     if reach_m is not None:
-        value, details = shots_used(*reach_m), ("from each window's middle",)
+        value, details = shots_used(*reach_m), ("from each window's center",)
     else:
         value = "window by window"
         details = (
-            "from each window's middle",
+            "from each window's center",
             f"{own} of {plural(total, 'window')} with a range of its own",
             *([f"the others {shots_used(*shot_distances(windowing))}"] if own < total else []),
         )

@@ -109,7 +109,7 @@ function AutoPick({
         className="tinted"
         onClick={() => onPick(rules)}
         disabled={disabled || picking || wrong}
-        data-tip={`Labels the modes along the whole line, as PACo does: replaces this window's ${modeName(WAVE_TYPE, 0)}, keeps the modes you picked, adds ${modeName(WAVE_TYPE, 1)} and ${modeName(WAVE_TYPE, 2)} where the image holds them`}
+        data-tip={`Pick the modes along the line\nReplaces ${modeName(WAVE_TYPE, 0)}, keeps your picks, adds ${modeName(WAVE_TYPE, 1)} and ${modeName(WAVE_TYPE, 2)} if found`}
       >
         <SparklesIcon size={14} /> {picking ? "Picking…" : "Auto-pick modes"}
       </button>
@@ -122,7 +122,7 @@ function AutoPick({
             gt={0}
             optional="any"
             unit="window lengths"
-            title="Longest wavelength Auto-pick keeps; empty: any"
+            title={"Longest wavelength to pick\nEmpty means any"}
             aria-label="Longest wavelength Auto-pick keeps"
           />
           window lengths
@@ -249,7 +249,7 @@ export default function DispersionPickingPage() {
       .catch((err: unknown) => {
         // No mode found: said beside the image, to be picked by hand.
         if (err instanceof Refused && err.status === 422) setAutoFailed((failed) => new Set(failed).add(`${here.folder}|${here.xmidM}`));
-        else setActionError({ title: "The window's curves were not picked automatically", reason: messageOf(err) });
+        else setActionError({ title: "Auto-pick failed", reason: messageOf(err) });
       })
       .finally(() => setAutoPicking(false));
   }
@@ -324,7 +324,7 @@ export default function DispersionPickingPage() {
       art="picking"
       actions={<RunSelect folder={folder} onChange={chooseRun} />}
     >
-      {run.error && <Failed title="The run's windows and picks could not be read">{run.error}</Failed>}
+      {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {actionError && <Failed title={actionError.title}>{actionError.reason}</Failed>}
       {run.windows.data && xmidsM.length === 0 && (
         <Callout tone="warn">This run has no window.</Callout>
@@ -362,7 +362,7 @@ export default function DispersionPickingPage() {
             )}
           </Card>
 
-          {loadError && <Failed title="The window's image and picks could not be read">{loadError}</Failed>}
+          {loadError && <Failed title="Image and picks could not be read">{loadError}</Failed>}
           {at === null && <Empty icon={<CrosshairIcon size={22} />} title="Choose a window" />}
           {at !== null && shown === null && !loadError && <Loading what="Reading the window…" height={480} />}
 
@@ -400,7 +400,7 @@ export default function DispersionPickingPage() {
                   <ArrowRightIcon size={14} />
                   <label
                     className={`pick-step${pendingPolygon && mode !== null ? " done" : pendingPolygon ? " current" : ""}`}
-                    data-tip={`Its mode, a number\n0 for ${modeName(WAVE_TYPE, 0)}, the fundamental mode, 1 for ${modeName(WAVE_TYPE, 1)}, the next…`}
+                    data-tip={`Mode number\n0 is ${modeName(WAVE_TYPE, 0)}, the fundamental mode. 1 is ${modeName(WAVE_TYPE, 1)}, the next`}
                   >
                     <i>
                       {pendingPolygon && mode !== null ? (
@@ -437,8 +437,8 @@ export default function DispersionPickingPage() {
                 </div>
                 {/* Under the button that failed: nothing above it moves. */}
                 {failedHere && (
-                  <Callout tone="warn" title="Auto-pick found no mode in this window">
-                    Lasso the mode on the image to pick its curve by hand.
+                  <Callout tone="warn" title="Auto-pick found no mode">
+                    Lasso a mode on the image to pick it by hand.
                   </Callout>
                 )}
               </Card>
@@ -519,7 +519,7 @@ export default function DispersionPickingPage() {
                         ),
                       )
                     }
-                    notSaved="Not saved yet: your next pick saves it, as Measure does on the run's card in Visualization."
+                    notSaved="Not saved yet. Your next pick saves it."
                   />
                 ))}
               </div>

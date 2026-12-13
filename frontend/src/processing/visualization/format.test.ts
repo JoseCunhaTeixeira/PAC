@@ -55,7 +55,7 @@ describe("a measure", () => {
     expect(metricLabel("stack_count")).toBe("Stacks");
     expect(metricLabel("fk_segments")).toBe("Segments judged");
     expect(metricLabel("normalized_rms_short")).toBe("Misfit, short wavelengths");
-    expect(metricLabel("normalized_rms_layered")).toBe("Misfit of the layered median");
+    expect(metricLabel("normalized_rms_layered")).toBe("Layered median misfit");
   });
 
   it("titles a window's stack, or what of it a table measures, by its virtual shot", () => {
@@ -99,9 +99,9 @@ describe("a soil column's measures", () => {
     const extension = (name: string, value: number | null) =>
       measure({ name, kind: "number", value, threshold: null, bound: null, unit: "Hz", of: "soil" });
 
-    expect(metricLabel("low_frequency_extension_hz")).toBe("Pick extended at low frequencies");
-    expect(metricLabel("high_frequency_extension_hz")).toBe("Pick extended at high frequencies");
-    expect(metricTip("low_frequency_extension_hz")).toMatch(/^How far the pick was extended .* lowest frequency/);
+    expect(metricLabel("low_frequency_extension_hz")).toBe("Low-frequency extension");
+    expect(metricLabel("high_frequency_extension_hz")).toBe("High-frequency extension");
+    expect(metricTip("low_frequency_extension_hz")).toMatch(/^Pick extension down to the model's lowest frequency\n/);
     expect(metricValue(extension("high_frequency_extension_hz", 3))).toBe("3 Hz");
     expect(metricValue(extension("low_frequency_extension_hz", null))).toBe("not measured");
   });
@@ -173,17 +173,17 @@ describe("a run in a selector", () => {
     expect(runLabel({ ...run, ended: "stopped" })).toMatch(/ · 3 windows of 24 receivers · stopped$/);
     expect(runLabel({ ...run, ended: "failed" })).toMatch(/ · failed$/);
     // Its end never written, nothing computing it: its process killed.
-    expect(runLabel({ ...run, ended: null })).toMatch(/ · 3 windows of 24 receivers · ended without a word$/);
+    expect(runLabel({ ...run, ended: null })).toMatch(/ · 3 windows of 24 receivers · ended unexpectedly$/);
   });
 
   it("says how a run that did not complete ended, its finished windows kept", () => {
     expect(runEnded("completed", null)).toBeNull();
-    expect(runEnded("stopped", null)).toBe("Stopped before its end: the windows that finished are kept.");
+    expect(runEnded("stopped", null)).toBe("Stopped before its end. The windows that finished are kept.");
     expect(runEnded("failed", "MemoryError: out of memory")).toBe(
-      "Failed (MemoryError: out of memory): the windows that finished are kept.",
+      "Failed (MemoryError: out of memory). The windows that finished are kept.",
     );
     expect(runEnded(null, null)).toBe(
-      "Ended without a word, its process killed before it said how: the windows that finished are kept.",
+      "Ended unexpectedly. Its process was killed. The windows that finished are kept.",
     );
   });
 

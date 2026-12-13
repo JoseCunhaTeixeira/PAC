@@ -45,6 +45,6 @@ describe("a window's cell on an inversion's rail", () => {
   it("holds the modes of its curves to invert, as the picking page's cell its picked ones; none where it cannot be inverted", () => {
     for (const state of [undefined, cell("pass")])
       expect(invertedCell(2.5, state, null, ["Not inverted"], [0, 1]).modes).toEqual([0, 1]);
-    expect(invertedCell(2.5, cell("pass"), "No curve of the modes chosen", ["Not inverted"], [0, 1]).modes).toBeUndefined();
+    expect(invertedCell(2.5, cell("pass"), "No curve for the chosen modes", ["Not inverted"], [0, 1]).modes).toBeUndefined();
   });
 });

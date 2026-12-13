@@ -78,7 +78,7 @@ function settingsOf(defaults: InversionDefaults): InversionSettings {
   };
 }
 const DROP_TIP =
-  "How much slower a layer may be than the one above\n0: Vs only increases with depth";
+  "Max Vs drop from the layer above\n0 means Vs only increases with depth";
 const RATIO_TIP = "Vp over Vs in every layer";
 
 export default function InversionPage() {
@@ -158,7 +158,7 @@ export default function InversionPage() {
     return invertedCell(
       xmidM,
       state,
-      xmidIndex(eligible, xmidM) >= 0 ? null : "No curve of the modes chosen",
+      xmidIndex(eligible, xmidM) >= 0 ? null : "No curve for the chosen modes",
       [picked.map((mode) => modeName(WAVE_TYPE, mode)).join(", "), "Not inverted"],
       picked.filter((mode) => selectedModes.includes(mode)),
     );
@@ -248,8 +248,8 @@ export default function InversionPage() {
         <RunSelect folder={folder} onChange={setFolder} disabled={running} />
       }
     >
-      {defaultsLoad.error && <Failed title="sigpipe's inversion defaults could not be read">{defaultsLoad.error}</Failed>}
-      {run.error && <Failed title="The run's windows and picks could not be read">{run.error}</Failed>}
+      {defaultsLoad.error && <Failed title="Inversion defaults could not be read">{defaultsLoad.error}</Failed>}
+      {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.modes.data && allModes.length === 0 && (
         <Callout tone="warn" title="No curve picked in this run">
           <Link to={`/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick its curves first.</Link>
@@ -282,7 +282,7 @@ export default function InversionPage() {
                           <small>{window_count} windows</small>
                         </>
                       }
-                      title={`${modeName(WAVE_TYPE, mode)}\nIts curves inverted, in the ${window_count} windows that picked it`}
+                      title={`${modeName(WAVE_TYPE, mode)}\nInvert its curves in ${window_count} windows`}
                       checked={selectedModes.includes(mode)}
                       onChange={() => toggleMode(mode)}
                     />
@@ -303,7 +303,7 @@ export default function InversionPage() {
                           className="secondary icon"
                           aria-label="Add a layer"
                           data-tip={
-                            "Add a layer\nA copy of the one above the half-space"
+                            "Add a layer\nCopies the layer above the half-space"
                           }
                           disabled={!defaults}
                           onClick={() =>
@@ -325,12 +325,12 @@ export default function InversionPage() {
                           value: "free",
                           label: "By the data",
                           title:
-                            "By the data\nThe inversion finds how many layers, their thickness and Vs",
+                            "By the data\nThe inversion finds the layers' number, thickness and Vs",
                         },
                         {
                           value: "fixed",
                           label: "Fixed",
-                          title: "Fixed\nYou set the layers: each one's range or value",
+                          title: "Fixed\nYou set each layer's range or value",
                         },
                       ]}
                     />
@@ -348,7 +348,7 @@ export default function InversionPage() {
                       min={1}
                       step={10}
                       title={
-                        "Lowest Vs of any layer\nEmpty: half the slowest pick"
+                        "Lowest Vs of any layer\nEmpty means half the slowest pick"
                       }
                       onChange={(value) => setFree({ min_shear_velocity_m_per_s: value })}
                     />
@@ -361,7 +361,7 @@ export default function InversionPage() {
                       gt={free.min_shear_velocity_m_per_s ?? Number.NaN}
                       step={10}
                       title={
-                        "Highest Vs of any layer\nEmpty: 3 × the fastest pick"
+                        "Highest Vs of any layer\nEmpty means 3 × the fastest pick"
                       }
                       onChange={(value) => setFree({ max_shear_velocity_m_per_s: value })}
                     />
@@ -373,7 +373,7 @@ export default function InversionPage() {
                       min={0.1}
                       step={0.5}
                       title={
-                        "Deepest top of the half-space\nEmpty: half the longest wavelength picked"
+                        "Deepest top of the half-space\nEmpty means half the longest picked wavelength"
                       }
                       onChange={(value) => setFree({ max_depth_m: value })}
                     />
@@ -402,7 +402,7 @@ export default function InversionPage() {
               <Card
                 step={3}
                 title="Sampling"
-                hint="The Markov chains' length and number."
+                hint="Length and number of the chains."
               >
                 {sampling && (
                   <Fields min={130}>
@@ -419,7 +419,7 @@ export default function InversionPage() {
                     />
                     <NumberField
                       label="Burn-in"
-                      title="Dropped at each chain's start; left empty, a quarter of the iterations"
+                      title={"Dropped at each chain's start\nEmpty means a quarter of the iterations"}
                       optional="a quarter"
                       value={sampling.burn_in_count ?? Number.NaN}
                       min={1}
@@ -465,7 +465,7 @@ export default function InversionPage() {
                   workers={workerCount}
                   setWorkers={setWorkerCount}
                   most={chainCount || undefined}
-                  tip="Chains run in parallel, across the windows"
+                  tip="Chains run in parallel"
                 />
               </>
             }

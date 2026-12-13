@@ -15,7 +15,7 @@ from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from pac.io.paths import FileUnreadable, run_path
 from pac.models.visualization import LineGeometry
 
-NOT_SAVED = "Not saved: the run's Measure saves it."
+NOT_SAVED = "Not saved yet. Measure the run to save it."
 
 
 class NeedsMeasuring(Exception):

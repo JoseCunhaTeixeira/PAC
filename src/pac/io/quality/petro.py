@@ -52,10 +52,10 @@ from pac.models.visualization import (
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
 # How a curve falls outside a model's range, in words.
 GAPS: dict[RangeGap, str] = {
-    "starts_late": "starts above {start_hz:g} Hz",
-    "ends_early": "ends below {end_hz:g} Hz",
-    "too_slow": "is slower than {slowest_m_per_s:.0f} m/s",
-    "too_fast": "is faster than {fastest_m_per_s:.0f} m/s",
+    "starts_late": "starting above {start_hz:g} Hz",
+    "ends_early": "ending below {end_hz:g} Hz",
+    "too_slow": "slower than {slowest_m_per_s:.0f} m/s",
+    "too_fast": "faster than {fastest_m_per_s:.0f} m/s",
 }
 
 
@@ -115,7 +115,7 @@ def petro_overview(folder: str) -> Overview:
     inverted = sum(state != "none" for state in states.found)
     said = [
         plural(len(cells), "window"),
-        *([f"soil model {card.name}"] if card is not None and inverted else []),
+        *([f"Silex model {card.name}"] if card is not None and inverted else []),
         *states.counts(),
     ]
     return Overview(
@@ -236,7 +236,8 @@ def _coverage(card: SilexCard, curve: DispersionCurve, gaps: tuple[RangeGap, ...
         )
     return Sentence(
         mark="warn",
-        text=f"Its curve {_gaps_text(card, gaps)}: outside the range {card.name} was trained on.",
+        text=f"Its curve, {_gaps_text(card, gaps)}, is outside the range "
+        f"{card.name} was trained on.",
     )
 
 

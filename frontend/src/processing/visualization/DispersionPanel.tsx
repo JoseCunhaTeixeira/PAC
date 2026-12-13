@@ -108,7 +108,7 @@ function WindowSelection({ folder, xmidM }: { folder: string; xmidM: number }) {
   return (
     <PlotBox>
       <div className={selection.loading ? "stale" : undefined}>
-        <PlotHead title={`fk selection · ${num(kept.length + keptFlipped.length)} of ${num(segmentCount)} segments kept`} />
+        <PlotHead title={`FK selection · ${num(kept.length + keptFlipped.length)} of ${num(segmentCount)} segments kept`} />
         <LinePlot
           key={shown}
           series={[
@@ -249,7 +249,7 @@ export function DispersionPanel({
                 ) : image.missing ? (
                   <Empty title="No dispersion image for this window." />
                 ) : image.error || picks.error ? (
-                  <Failed title="The window's dispersion image could not be read">{image.error ?? picks.error}</Failed>
+                  <Failed title="The dispersion image could not be read">{image.error ?? picks.error}</Failed>
                 ) : (
                   <Loading what="Reading the window's dispersion image…" height={300} />
                 )}
@@ -295,7 +295,7 @@ export function DispersionPanel({
             ))}
           </div>
         ) : counts.error ? (
-          <Failed title="The run's picked modes could not be read">{counts.error}</Failed>
+          <Failed title="The picked modes could not be read">{counts.error}</Failed>
         ) : counts.data ? (
           <Empty title="No curve picked." />
         ) : (

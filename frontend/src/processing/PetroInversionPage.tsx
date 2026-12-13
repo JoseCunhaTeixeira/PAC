@@ -109,14 +109,14 @@ export default function PetroInversionPage() {
     <Page
       icon={<OutcropIcon size={24} />}
       title="Petrophysical inversion"
-      subtitle="Invert the fundamental mode into soil types"
+      subtitle="Invert the fundamental mode into soil columns"
       art="petro"
       actions={
         <RunSelect folder={folder} onChange={setFolder} disabled={running} />
       }
     >
-      {modelsLoad.error && <Failed title="The Silex models could not be listed">{modelsLoad.error}</Failed>}
-      {run.error && <Failed title="The run's windows and picks could not be read">{run.error}</Failed>}
+      {modelsLoad.error && <Failed title="Silex models could not be listed">{modelsLoad.error}</Failed>}
+      {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.windows.data && run.picked.data && eligible.length === 0 && (
         <Callout tone="warn" title="No fundamental mode picked in this run">
           <Link to={`/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick {modeName(WAVE_TYPE, 0)} first.</Link>
@@ -142,7 +142,7 @@ export default function PetroInversionPage() {
               <Card
                 step={2}
                 title="Silex model"
-                hint="The deep-learning model: sigpipe's, or your site's own, imported as a zip of its folder (network.keras, card.json and vocabulary.json)."
+                hint={"The trained network\nFrom sigpipe, or one you import"}
               >
                 <div className="field-with-action">
                   {modelsLoad.loading ? (
@@ -152,11 +152,11 @@ export default function PetroInversionPage() {
                   ) : (
                     <div style={{ maxWidth: 360, flex: 1 }}>
                       <SelectField
-                        title="The site's trained model the petro inversion runs"
+                        title="The Silex model to run"
                         value={modelName}
                         onChange={setModelName}
                         icon={<CpuIcon size={15} />}
-                        hint="Each model is trained for one site: every new site needs its own training and model."
+                        hint="Each model is trained for one site."
                       >
                         <option value="">Choose a model…</option>
                         {models.map(({ card }) => (
@@ -171,7 +171,7 @@ export default function PetroInversionPage() {
                     type="button"
                     className="secondary"
                     disabled={importing}
-                    data-tip={"A site's own Silex model\nThe zip of its folder: network.keras, card.json and vocabulary.json\nsigpipe checks it; PAC keeps it with its data, under its card's name"}
+                    data-tip={"Import a Silex model\nZip of its folder: network.keras, card.json, vocabulary.json\nListed under the name in card.json"}
                     onClick={() => modelFile.current?.click()}
                   >
                     {importing ? "Importing…" : "Import a model"}

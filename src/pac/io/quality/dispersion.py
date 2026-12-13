@@ -287,8 +287,9 @@ def _picks(
         said.append(
             Sentence(
                 mark="info",
-                text=f"Its wavelengths from {number(shortest_wavelength_m)} to "
-                f"{number(longest_wavelength_m)} m: λmax / 2 = {number(longest_wavelength_m / 2)} m.",
+                text=f"Its wavelengths go from {number(shortest_wavelength_m)} to "
+                f"{number(longest_wavelength_m)} m (λmax / 2 = "
+                f"{number(longest_wavelength_m / 2)} m).",
             )
         )
     if mode_0 is not None and mode_0.min_wavelength_m is not None:
@@ -301,7 +302,7 @@ def _picks(
         )
     grouped: dict[str, list[DispersionCurve]] = {}
     for one in others:
-        how = "by hand" if origins.get(one.mode) == "hand" else "with the line's labels"
+        how = "by hand" if origins.get(one.mode) == "hand" else "automatically"
         grouped.setdefault(how, []).append(one)
     for how, modes in grouped.items():
         said.append(
@@ -361,17 +362,17 @@ def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:
     sentences = [
         Sentence(
             mark="info",
-            text="Labelled with the line's other windows: " + ", ".join(parts) + ".",
-            detail="Each mode's margin: how much worse the line's next best labelling, giving one "
-            "of its pieces another mode, is.",
+            text="Modes labeled along the line: " + ", ".join(parts) + ".",
+            detail="Margin: how much worse the next best labeling is\n"
+            "It gives one piece of the line another mode",
         )
     ]
     if open_:
         sentences.append(
             Sentence(
                 mark="warn",
-                text=f"{', '.join(open_)}: a label the images leave open (margin under "
-                f"{number(OPEN_MARGIN)}); a person relabels it in Dispersion picking.",
+                text=f"{', '.join(open_)}: the images leave the label open (margin under "
+                f"{number(OPEN_MARGIN)}). Relabel by hand in Dispersion picking.",
             )
         )
     return sentences
@@ -382,7 +383,7 @@ def window_selection(folder: str, xmid_m: float) -> Selection:
     selection on); a ValueError else."""
     found = load_selection(window_path(folder, xmid_m))
     if found is None:
-        raise ValueError(f"No fk selection saved for folder={folder}, xmid={xmid_m}")
+        raise ValueError(f"Run {folder} has no saved FK selection for xmid {xmid_m} m.")
     return found
 
 
@@ -393,7 +394,7 @@ def window_spectra(folder: str, xmid_m: float, stack: int = 0) -> TraceSpectra:
     stacks = window_stacks(window_path(folder, xmid_m))
     path = spectra_files(stacks[stack])[0] if 0 <= stack < len(stacks) else None
     if path is None or not path.exists():
-        raise ValueError(f"No spectra saved for stack {stack} of window xmid={xmid_m} in {folder}")
+        raise ValueError(f"Run {folder} has no saved spectra for stack {stack} at xmid {xmid_m} m.")
     return TraceSpectra.load(path)
 
 
@@ -405,5 +406,5 @@ def window_gathers(folder: str, xmid_m: float, norm: str = "trace") -> list[Reco
     window: a ValueError."""
     paths = window_stacks(window_path(folder, xmid_m))
     if not paths:
-        raise ValueError(f"No stacked correlations for folder={folder}, xmid={xmid_m}")
+        raise ValueError(f"Run {folder} has no stacked correlations for xmid {xmid_m} m.")
     return [gather_of(Stream.load(path), path.name, norm) for path in paths]

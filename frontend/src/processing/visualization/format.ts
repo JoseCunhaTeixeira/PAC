@@ -17,139 +17,139 @@ import type {
 const METRICS: Record<string, [string, string]> = {
   // A record's signal
   dead_traces: ["Dead traces", "Traces with almost no signal"],
-  clipped_traces: ["Clipped traces", "Traces cut at the recorder's largest value"],
-  nan_traces: ["Traces with NaN samples", "Traces holding samples that are not numbers"],
+  clipped_traces: ["Clipped traces", "Traces cut at the recorder's maximum"],
+  nan_traces: ["NaN traces", "Traces with not-a-number samples"],
   rms_outliers: [
-    "Traces too weak or too loud",
-    "Amplitude off the decay with distance from the shot\nReported only: the receivers are judged over the whole line",
+    "Amplitude outliers",
+    "Amplitude off the decay with distance\nReported only. Receivers are judged over the whole line",
   ],
   snr_db: [
     "Median SNR",
-    "The surface waves against the noise after them\nThe median over the traces the waves reach\nIn the band the dispersion images use",
+    "Surface waves against the noise after them\nMedian over the traces they reach, in the band the images use",
   ],
-  usable_band_hz: ["Usable band width", "The frequencies where the surface waves stand clearly over the noise"],
+  usable_band_hz: ["Usable band width", "Frequencies where waves stand over the noise"],
   lateral_coherence: [
-    "Coherence of neighbouring traces",
-    "How alike neighbouring traces are where the surface waves arrive\nTheir median correlation: 1 when identical",
+    "Trace coherence",
+    "How alike neighboring traces are\nMedian correlation, 1 when identical",
   ],
   trigger_error_s: [
     "Trigger error",
-    "The shot time read from the first breaks, against the record's time zero\nJudged on a muted record only: its mute starts at time zero",
+    "Shot time from the first breaks\nAgainst time zero. Judged on muted records only",
   ],
   trigger_scatter_s: [
-    "Scatter of the first breaks",
-    "How far the first breaks stray from a straight line\nLarge when the delay differs from trace to trace",
+    "First-break scatter",
+    "Distance of first breaks from a straight line\nLarge if the delay varies between traces",
   ],
-  pulse_s: ["Shot pulse length", "How long the shot's energy lasts after its first break\nOn the traces nearest the shot"],
+  pulse_s: ["Shot pulse length", "How long the shot's energy lasts\nAfter the first break, on the nearest traces"],
   spectral_outliers: [
-    "Traces with an unusual spectrum",
-    "A spectrum unlike their neighbours': a gain, a response or a dead band of their own\nReported only: the receivers are judged over the whole line",
+    "Spectrum outliers",
+    "Spectrum unlike that of neighboring traces\nReported only. Receivers are judged over the whole line",
   ],
   // A dispersion image
-  coherent_columns: ["Coherent frequencies", "The share of the image's frequencies whose peak stands over the background"],
+  coherent_columns: ["Coherent frequencies", "Share of frequencies peaking over the background"],
   ridge_at_min_velocity_fraction: [
-    "Peaks at the lowest velocity",
-    "The share of the coherent frequencies peaking at the image's lowest velocity\nIts velocities may start too high",
+    "Lowest-velocity peaks",
+    "Coherent frequencies peaking at the lowest velocity\nThe velocities may start too high",
   ],
   ridge_at_max_velocity_fraction: [
-    "Peaks at the highest velocity",
-    "The share of the coherent frequencies peaking at the image's highest velocity\nIts velocities may stop too low",
+    "Highest-velocity peaks",
+    "Coherent frequencies peaking at the highest velocity\nThe velocities may stop too low",
   ],
   band_at_min_frequency: [
-    "Coherent band at the lowest frequency",
-    "The coherent band reaches the image's lowest frequency\nIt may go on below it",
+    "Band at lowest frequency",
+    "Coherent band reaches the lowest frequency\nIt may go on below it",
   ],
   band_at_max_frequency: [
-    "Coherent band at the highest frequency",
-    "The coherent band reaches the image's highest frequency\nIt may go on above it",
+    "Band at highest frequency",
+    "Coherent band reaches the highest frequency\nIt may go on above it",
   ],
   competing_ridges: [
-    "Frequencies with a second ridge",
-    "The share of the coherent frequencies with a second peak of similar strength\nA higher mode or another wave",
+    "Competing ridges",
+    "Coherent frequencies with a similar second peak\nA higher mode or another wave",
   ],
-  background: ["Background level", "The image away from its ridge, against the ridge's peak\n0 when clean, 1 as strong as the ridge"],
-  stripes: ["Background stripes", "How much that level jumps from a frequency to the next\n0 when even"],
+  background: ["Background level", "Image level away from the ridge\n0 when clean, 1 when as strong as the ridge"],
+  stripes: ["Background stripes", "How much the level jumps between frequencies\n0 when even"],
   band_fraction_of_usable: [
-    "Coherent band / usable band",
-    "The coherent band's width over the records' usable band, within the image's frequencies",
+    "Coherent / usable band",
+    "Coherent band width over the usable band\nWithin the image's frequencies",
   ],
   // A passive window's segments, by its FK selection
-  fk_segments: ["Segments judged", "The window's noise segments the FK selection judged"],
+  fk_segments: ["Segments judged", "Noise segments the FK selection judged"],
   stack_count: [
     "Stacks",
-    "The window's stacked correlations: one, or two where its shots are not at the same distances on its two sides (each on its own virtual shot)",
+    "Stacked correlations in the window\nTwo when shots sit at different distances on each side",
   ],
-  fk_kept: ["Segments kept", "The share of the segments the FK selection kept"],
-  fk_flipped: ["Segments flipped", "Segments whose waves travel the other way, turned before stacking"],
+  fk_kept: ["Segments kept", "Share of segments the FK selection kept"],
+  fk_flipped: ["Segments flipped", "Segments turned before stacking\nTheir waves travel the other way"],
   // A curve
-  sharpness: ["Sharpness", "How narrow the ridge is, against a plane wave's through the window\n1 when as narrow"],
-  prominence: ["Prominence", "How much the ridge stands over the rest of its frequency, against a plane wave's"],
-  on_data_fraction: ["Points on the ridge's top", "The share of the picked points at their frequency's brightest value, within 10 %"],
+  sharpness: ["Sharpness", "How narrow the ridge is\nAgainst a plane wave's, 1 when as narrow"],
+  prominence: ["Prominence", "How much the ridge stands out\nAt its frequency, against a plane wave"],
+  on_data_fraction: ["On-ridge points", "Points at their frequency's peak, within 10 %"],
   constant_wavelength_fraction: [
-    "Points at constant wavelength",
-    "The share of the points where velocity grows like frequency\nA wavelength set by the window, not by the ground",
+    "Constant-wavelength points",
+    "Points where velocity grows like frequency\nSet by the window, not by the ground",
   ],
-  point_count: ["Points picked", "The points of the pick kept on its ridge"],
+  point_count: ["Points picked", "Pick points kept on the ridge"],
   aliased_fraction: [
-    "Points in the aliasing zone",
-    "The share of the curve's points at wavelengths under twice the receiver spacing",
+    "Aliased points",
+    "Points at wavelengths under twice the receiver spacing",
   ],
   beyond_reach_fraction: [
-    "Points beyond the window's reach",
-    "The share of the curve's points at wavelengths over two window lengths",
+    "Points beyond reach",
+    "Points at wavelengths over two window lengths",
   ],
-  curve_points: ["Points of the curve", "The pick resampled by wavelength: what the inversion fits"],
-  wavelength_ratio: ["Longest / shortest wavelength", "How wide a range of wavelengths the curve spans"],
-  max_jump: ["Largest step", "The largest velocity step from a point to the next, relative\nA jump to another mode"],
-  air_wave_fraction: ["Points at the air wave's speed", "The share of the points near 340 m/s: the air wave, not the ground"],
-  trend: ["Normal dispersion", "The rank correlation of velocity with wavelength\nAbove 0 when velocity grows with wavelength"],
-  uncertainty: ["Median uncertainty", "The points' velocity uncertainty over their velocity, the median"],
+  curve_points: ["Curve points", "Pick resampled by wavelength\nWhat the inversion fits"],
+  wavelength_ratio: ["Wavelength ratio", "Longest over shortest wavelength of the curve"],
+  max_jump: ["Largest step", "Largest relative velocity step between points\nA jump to another mode"],
+  air_wave_fraction: ["Air-wave points", "Points near the air wave's 340 m/s"],
+  trend: ["Normal dispersion", "Rank correlation of velocity with wavelength\nAbove 0 if velocity grows with wavelength"],
+  uncertainty: ["Median uncertainty", "Median of velocity uncertainty over velocity"],
   near_offset_m: [
     "Nearest shot",
-    "The distance from the window's receivers to its nearest shot\nNearer than half the longest wavelength, the long wavelengths may read slow (near field)",
+    "Distance from the window to its nearest shot\nUnder half the longest wavelength, long wavelengths may read slow (near field)",
   ],
   // A seismic model
-  normalized_rms_short: ["Misfit, short wavelengths", "The model's curve against the picked points at the shortest wavelengths\nIn uncertainties: under 1 within them"],
-  normalized_rms_middle: ["Misfit, middle wavelengths", "The model's curve against the picked points at the middle wavelengths\nIn uncertainties: under 1 within them"],
-  normalized_rms_long: ["Misfit, long wavelengths", "The model's curve against the picked points at the longest wavelengths\nIn uncertainties: under 1 within them"],
-  residual_short: ["Residual, short wavelengths", "(modeled − picked) / modeled, the median over those points"],
-  residual_middle: ["Residual, middle wavelengths", "(modeled − picked) / modeled, the median over those points"],
-  residual_long: ["Residual, long wavelengths", "(modeled − picked) / modeled, the median over those points"],
-  normalized_rms_layered: ["Misfit of the layered median", "The layered median's curve against every picked point"],
-  rhat: ["Chains' agreement (R-hat)", "How well the chains agree on Vs at the depths watched: 1 when they agree\nThe worst over those depths"],
-  acceptance: ["Moves accepted", "The share of the moves the chains accepted, the median"],
-  ess: ["Effective samples", "The independent samples the chains hold, the fewest over the depths watched"],
+  normalized_rms_short: ["Misfit, short wavelengths", "Model curve against the picks, shortest wavelengths\nIn uncertainties. Under 1 is within them"],
+  normalized_rms_middle: ["Misfit, middle wavelengths", "Model curve against the picks, middle wavelengths\nIn uncertainties. Under 1 is within them"],
+  normalized_rms_long: ["Misfit, long wavelengths", "Model curve against the picks, longest wavelengths\nIn uncertainties. Under 1 is within them"],
+  residual_short: ["Residual, short wavelengths", "Median of (modeled − picked) / modeled"],
+  residual_middle: ["Residual, middle wavelengths", "Median of (modeled − picked) / modeled"],
+  residual_long: ["Residual, long wavelengths", "Median of (modeled − picked) / modeled"],
+  normalized_rms_layered: ["Layered median misfit", "Layered median's curve against all picks"],
+  rhat: ["Chain agreement (R-hat)", "How well the chains agree on Vs\n1 when they agree, at the worst depth watched"],
+  acceptance: ["Moves accepted", "Median share of moves the chains accepted"],
+  ess: ["Effective samples", "Independent samples the chains hold\nThe fewest over the depths watched"],
   autocorrelation: [
     "Lag-1 autocorrelation",
-    "How much each sample repeats the one before it, the most over the depths watched",
+    "How much each sample repeats the one before\nThe most over the depths watched",
   ],
-  sample_count_per_chain: ["Samples per chain", "The models each chain keeps after its burn-in"],
+  sample_count_per_chain: ["Samples per chain", "Models each chain keeps after burn-in"],
   at_bound: [
     "Samples at a bound",
-    "The share of a parameter's samples at the edge of its allowed range, the most over the parameters",
+    "Samples at the edge of a parameter's range\nThe most over the parameters",
   ],
   informed_depth_m: ["Depth informed", ""],
   contrast: [
-    "Least contrast between layers",
-    "The smallest Vs difference between adjacent layers of the layered median, over their mean",
+    "Least layer contrast",
+    "Smallest Vs difference between adjacent layers\nOver their mean, in the layered median",
   ],
   // A soil column
-  water_table_depth_m: ["Water table", "The depth to water in the soil column"],
+  water_table_depth_m: ["Water table", "Depth to water in the soil column"],
   low_frequency_extension_hz: [
-    "Pick extended at low frequencies",
-    "How far the pick was extended by a straight line down to the Silex model's lowest frequency\nThe model takes a curve over its whole band",
+    "Low-frequency extension",
+    "Pick extension down to the model's lowest frequency\nA straight line, as the model needs its whole band",
   ],
   high_frequency_extension_hz: [
-    "Pick extended at high frequencies",
-    "How far the pick was extended by a straight line up to the Silex model's highest frequency\nThe model takes a curve over its whole band",
+    "High-frequency extension",
+    "Pick extension up to the model's highest frequency\nA straight line, as the model needs its whole band",
   ],
 };
 // The inversion's models, as the figures name them.
 /** What the depth informed is, as its hovers say it (sigpipe's informed_depth_m). */
 export const DEPTH_INFORMED_TIP =
-  "From the surface down to where the models' Vs uncertainty goes over 25 %\n" +
-  "The jumps at the layers' interfaces aside\n" +
-  "Deeper, veiled: the data no longer constrain Vs";
+  "Down to where Vs uncertainty passes 25 %\n" +
+  "Jumps at layer interfaces are ignored\n" +
+  "Deeper, the model is veiled. The data no longer constrain Vs";
 
 /** Whether the data inform a model only down to above its bottom (`bottomDepthM`, m): its depth
  * informed (`informedDepthM`, m; null: the whole model) shallower by more than POSITION_MARGIN_M. */
@@ -261,7 +261,7 @@ const MOVES: Record<string, [string, string]> = {
   birth: ["Birth", "A layer added"],
   death: ["Death", "A layer removed"],
   interface: ["Interface", "An interface's own move"],
-  relocate: ["Relocate", "An interface drawn anew between its neighbours"],
+  relocate: ["Relocate", "An interface redrawn between its neighbors"],
   shear_velocity: ["Vs", "A layer's own Vs"],
   noise_factor: ["Noise factor", "The factor on the picks' uncertainties"],
   shift: ["Shift", "Every Vs together"],
@@ -303,7 +303,7 @@ export function runDate(iso: string): string {
  * or ended without a word (its end never written, nothing computing it: its process killed). */
 export function runState(beingComputed: boolean, ended: RunEnd | null | undefined): string | null {
   if (beingComputed) return "being computed";
-  return ended === "completed" ? null : (ended ?? "ended without a word");
+  return ended === "completed" ? null : (ended ?? "ended unexpectedly");
 }
 
 /** A run in a selector: when, how many windows, its state where it did not complete (runState);
@@ -326,8 +326,8 @@ export function runEnded(ended: RunEnd | null, error: string | null | undefined)
       ? `Failed${error ? ` (${error})` : ""}`
       : ended === "stopped"
         ? "Stopped before its end"
-        : "Ended without a word, its process killed before it said how";
-  return `${how}: the windows that finished are kept.`;
+        : "Ended unexpectedly. Its process was killed";
+  return `${how}. The windows that finished are kept.`;
 }
 
 /** The newest run of `profiles`, a run to convert never; undefined without one. */

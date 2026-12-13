@@ -1181,7 +1181,7 @@ def test_a_field_profile_named_as_a_drawing_since_is_left_as_it_is_and_the_name_
         assert [path.name for path in (RECORDS_DIR / "a").iterdir()] == ["1.dat"]
         assert (MODELING_DIR / "a" / RECORDS_FOLDER / DESCRIPTION_FILE).is_file()
         reply = client.get("/profiles/a")
-        assert reply.status_code == 404 and "rename one" in reply.json()["detail"]
+        assert reply.status_code == 404 and "Rename one of them." in reply.json()["detail"]
     finally:
         shutil.rmtree(RECORDS_DIR / "a")
 

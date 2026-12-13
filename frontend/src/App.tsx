@@ -75,7 +75,7 @@ const NAV: Record<AppName, NavGroup[]> = {
       ],
     },
     {
-      label: "Analyse",
+      label: "Analyze",
       items: [
         { to: "/dispersion-picking", label: "Dispersion picking", icon: <CrosshairIcon /> },
         { to: "/seismic-inversion", label: "Seismic inversion", icon: <DepthIcon /> },
@@ -103,13 +103,13 @@ const APPS: { app: AppName; label: string; tip: string; icon: ReactNode }[] = [
   {
     app: "processing",
     label: "Processing",
-    tip: "Processing\nRecords to shear-wave velocity, a field profile's or a synthetic one's",
+    tip: "Processing\nField or synthetic records to Vs",
     icon: <PulseIcon size={15} />,
   },
   {
     app: "modeling",
     label: "Modeling",
-    tip: "Modeling\nA synthetic line drawn, its records made by SPECFEM2D; its model, meshes and waves seen",
+    tip: "Modeling\nDraw a ground, make synthetic records",
     icon: <StrataIcon size={15} />,
   },
 ];
@@ -136,7 +136,7 @@ function useNarrowWindow(): boolean {
 function NoPage() {
   return (
     <Page title="No page">
-      <Empty title="No page at this address.">
+      <Empty title="No page at this address">
         <Link to="/">Open the home page</Link>
       </Empty>
     </Page>

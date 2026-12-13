@@ -119,10 +119,10 @@ def record_gather(folder: str, name: str, norm: str = "trace") -> RecordGather:
     manifest = run_manifest(folder)
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
-        raise ValueError(f"No preprocessed record {name} in folder={folder}")
+        raise ValueError(f"Run {folder} has no preprocessed record {name}.")
     path = run_folder / record.folder / STREAM_FILE
     if not path.exists():
-        raise ValueError(f"No preprocessed file for record {name} in folder={folder}")
+        raise ValueError(f"Run {folder} has no preprocessed file for record {name}.")
     stream = Stream.load(path)
     return gather_of(
         stream,
@@ -171,7 +171,7 @@ def record_spectra(folder: str, name: str) -> TraceSpectra:
     manifest = run_manifest(folder)
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None or record.status != "succeeded":
-        raise ValueError(f"No preprocessed record {name} in folder={folder}")
+        raise ValueError(f"Run {folder} has no preprocessed record {name}.")
     found = _spectra_in(run_folder / record.folder)
     if found is None:
         raise NeedsMeasuring
@@ -183,7 +183,7 @@ def record_card(folder: str, name: str) -> RecordCard:
     manifest = run_manifest(folder)
     record = next((one for one in manifest.records if one.name == name), None)
     if record is None:
-        raise ValueError(f"No record {name} in folder={folder}")
+        raise ValueError(f"Run {folder} has no record {name}.")
     report = _report(run_folder, manifest, name)
     metrics = report.measures if report is not None else ()
     source_positions_m = line_geometry(manifest).source_positions_m
@@ -211,7 +211,10 @@ def record_card(folder: str, name: str) -> RecordCard:
         )
     elif record.status == "succeeded" and not left_out:
         said.append(
-            Sentence(mark="info", text="Used by no window: its shot is beyond the shots used.")
+            Sentence(
+                mark="info",
+                text="Used by no window. Its shot is outside every window's shot range.",
+            )
         )
     x_m = source_positions_m.get(name)
     status: Status = "fail" if record.status == "failed" or left_out else measured_status(metrics)
@@ -248,5 +251,6 @@ def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Sentence:
     )
     return Sentence(
         mark="info",
-        text=f"Its {'trace' if len(traces) == 1 else 'traces'} at {where} left out of the windows.",
+        text=f"Left out of the windows: its {'trace' if len(traces) == 1 else 'traces'} "
+        f"at {where}.",
     )

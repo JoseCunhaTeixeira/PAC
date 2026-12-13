@@ -53,8 +53,8 @@ def profile_folder(name: str) -> Path:
             return MODELING_DIR / name / RECORDS_FOLDER
         case None:
             raise ValueError(
-                f"Profile '{name}' is both a field profile and a drawing's synthetic records: "
-                "rename one, the field profile's folder or the drawing's."
+                f"Profile '{name}' exists as a field profile and as a drawing's synthetic records. "
+                "Rename one of them."
             )
 
 
