@@ -889,6 +889,46 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
 });
 
+test("a shot chosen, on the section or among the checks, changes only the view: the drawing stays saved, no step to undo, left unasked", async ({
+  page,
+  request,
+}) => {
+  // A drawing saved with its line (four receivers, a shot a spacing past each end), opened afresh.
+  const name = "chosen";
+  const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
+  expect(begun.status(), await begun.text()).toBe(201);
+  const { drawing, line } = await begun.json();
+  line.receivers = { positions_m: [40, 42, 44, 46], spacing_m: 2 };
+  line.shots = { ...line.shots, positions_m: null, end_spacing_count: 1 };
+  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
+  expect(saved.status(), await saved.text()).toBe(204);
+  await page.goto("/modeling");
+  await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  const status = page.getByText("Saved", { exact: true });
+  const undoButton = page.getByRole("button", { name: "Undo" });
+  const domain = page.locator(".section .domain");
+  await expect(status).toBeVisible();
+  await expect(undoButton).toBeDisabled();
+  await expect(domain).toHaveAttribute("aria-label", "Shot 1's domain, as SPECFEM2D meshes it");
+  // Chosen on the section: its domain drawn, the drawing as saved.
+  await page.locator(".section .shot").nth(1).click();
+  await expect(domain).toHaveAttribute("aria-label", "Shot 2's domain, as SPECFEM2D meshes it");
+  await expect(status).toBeVisible();
+  await expect(undoButton).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  // Chosen among the checks: the same.
+  await tab(page, "SPECFEM2D");
+  await page.getByRole("combobox", { name: "Meshes of shot" }).selectOption("0");
+  await expect(domain).toHaveAttribute("aria-label", "Shot 1's domain, as SPECFEM2D meshes it");
+  await expect(status).toBeVisible();
+  await expect(undoButton).toBeDisabled();
+  // Left without being asked.
+  await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption("");
+  await expect(page.locator(".callout", { hasText: "has unsaved changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
+});
+
 test("an edit kept by an earlier PAC, of another shape, is never read: the drawing opens as saved", async ({
   page,
   request,

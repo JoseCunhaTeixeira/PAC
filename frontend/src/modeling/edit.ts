@@ -605,3 +605,8 @@ export function redo<T>(history: History<T>): History<T> {
   if (!history.future.length) return history;
   return { past: [...history.past, history.present], present: history.future[0], future: history.future.slice(1) };
 }
+
+/** Whether `drawing` holds an edit `saved` does not: its ground or its line changed. The shot
+ * chosen is a view, saved with the next edit. */
+export const unsaved = (drawing: DrawingAndLine, saved: DrawingAndLine): boolean =>
+  drawing.drawing !== saved.drawing || drawing.line !== saved.line;

@@ -55,6 +55,7 @@ import {
   removeShot,
   setInterface,
   undo,
+  unsaved,
 } from "./edit";
 import { hasSoil, MODEL_FIELDS, receiverPositionsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
@@ -138,10 +139,11 @@ interface Opened {
 }
 
 /** The drawing `found` (the server's, as saved) as the tab last left it: its edit kept, where it
- * edited this one. */
+ * edited this one's ground or line (a shot chosen alone is no edit). */
 function keptEdit(name: string, found: DrawingAndLine): DrawingAndLine {
   const kept = readStored<{ name: string; drawing: DrawingAndLine }>(EDIT_KEY);
-  return kept && kept.name === name && JSON.stringify(kept.drawing) !== JSON.stringify(found) ? kept.drawing : found;
+  const edited = (drawing: DrawingAndLine) => JSON.stringify([drawing.drawing, drawing.line]);
+  return kept && kept.name === name && edited(kept.drawing) !== edited(found) ? kept.drawing : found;
 }
 
 export default function ComputingPage() {
@@ -178,7 +180,7 @@ export default function ComputingPage() {
     };
   }, [name, opened?.name, setName]);
 
-  const dirty = open !== null && open.history.present !== open.saved;
+  const dirty = open !== null && unsaved(open.history.present, open.saved);
   // The drawing open saved as edited, from the page's head.
   const [saving, setSaving] = useState(false);
   const save = async () => {
@@ -463,7 +465,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const [made, setMade] = useState(0);
   const madeLine = useJson<Profile>(`${API}/profiles/${encodeURIComponent(name)}`, made);
   const [recordShown, setRecordShown] = useState<string | null>(null);
-  const dirty = drawing !== saved;
+  const dirty = unsaved(drawing, saved);
   const named = namedIn(drawing);
   // Only soils read the water table: its tool is offered where a layer or a shape is one. Over a
   // background, its ground stands in for the layers: no interface is drawn.

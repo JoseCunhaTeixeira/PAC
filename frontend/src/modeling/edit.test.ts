@@ -44,6 +44,7 @@ import {
   splitLayer,
   undo,
   uniqueName,
+  unsaved,
   withGeometry,
   withQualityFactor,
 } from "./edit";
@@ -977,6 +978,13 @@ describe("history", () => {
     expect(record(undo(undone), addInterfacePoint(drawing, FIRST_INTERFACE, [5, 3])).future).toEqual([]); // an edit drops what was undone
     expect(record(undone, undone.present)).toBe(undone); // the same drawing is no step
     expect(undo(first)).toBe(first);
+  });
+
+  it("a shot chosen is no change to save: the ground or the line edited is", () => {
+    expect(unsaved(drawing, drawing)).toBe(false);
+    expect(unsaved({ ...drawing, shot: 1 }, drawing)).toBe(false);
+    expect(unsaved(addInterfacePoint(drawing, FIRST_INTERFACE, [4, 3]), drawing)).toBe(true);
+    expect(unsaved(editShotRule(drawing, { end_spacing_count: 2 }), drawing)).toBe(true);
   });
 });
 

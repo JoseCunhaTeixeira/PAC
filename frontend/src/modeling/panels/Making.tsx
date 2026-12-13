@@ -22,7 +22,7 @@ interface Props {
   checking: boolean;
   /** What the server refused, each reason at its place (api.refusalsOf). */
   refusals: Refusal[];
-  onEdit(next: DrawingAndLine): void;
+  onEdit(next: DrawingAndLine, step?: "new" | "same"): void;
   onCheck(): void;
 }
 
@@ -50,7 +50,7 @@ export function MakingPanel({ drawing, preview, machine, checks, checking, refus
               label="Meshes of shot"
           title="The shot whose meshes are checked"
               value={String(drawing.shot)}
-              onChange={(shot) => onEdit({ ...drawing, shot: Number(shot) })}
+              onChange={(shot) => onEdit({ ...drawing, shot: Number(shot) }, "same")}
             >
               {shotXsM.map((xM, i) => (
                 <option key={i} value={i}>

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from sigpipe.algorithms.forward.waveform.fullwave.shots import run_mesh, shot_runs
+from sigpipe.algorithms.forward.waveform.fullwave.shots import meshed_runs, run_mesh, shot_runs
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
 from sigpipe.algorithms.grounds.drawing.interfaces import axes
 from sigpipe.algorithms.grounds.drawing.picture import painted
@@ -24,7 +24,7 @@ from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
 from sigpipe.objects.acquisition.acquisition import LinearAcquisition
 from sigpipe.objects.coordinate import Coordinate
-from sigpipe.objects.forward.mesh import Mesh
+from sigpipe.objects.forward.mesh import Mesh, center_values
 from sigpipe.objects.forward.modeling import Specfem2D
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.forward.wavelet import BandWavelet, FileWavelet, Ricker, Wavelet
@@ -59,6 +59,7 @@ from pac.views import (
     ground_pictures,
     half_space_top,
     mesh_lines,
+    run_mesh_view,
     run_waves_view,
     section_interfaces,
     shot_domains,
@@ -474,7 +475,7 @@ def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:
     every = set().union(*sides)
     held = set().union(*(edges for element, edges in enumerate(sides) if element not in layers))
 
-    lines = mesh_lines(mesh, 3.0, PLANE_STRAIN.absorbing_boundary, mirrored=False)
+    lines = mesh_lines(mesh, 3.0, PLANE_STRAIN.absorbing_boundary)
 
     # Its nodes along the line from the shot, in depth; each edge once, those the C-PML's
     # elements alone hold apart (an edge between the layers and the rest plain).
@@ -485,8 +486,53 @@ def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:
     assert len(plain) + len(absorbing) == len(every) and set(plain) | set(absorbing) == every
     assert set(plain) == held and absorbing and set(absorbing) == every - held
     # Under Stacey's condition the layers are plain elements: every edge plain.
-    stacey = mesh_lines(mesh, 3.0, STACEY.absorbing_boundary, mirrored=False)
+    stacey = mesh_lines(mesh, 3.0, STACEY.absorbing_boundary)
     assert len(stacey.plain_edges) == len(every) and not len(stacey.absorbing_edges)
+
+
+def test_a_spun_runs_mesh_is_drawn_both_sides_of_its_shot_the_lines_receivers_on_it() -> None:
+    # SOFT spun about a shot at 14 m past 12 receivers (0 to 11 m), all on its near side: its run,
+    # one side of the shot (r from 0), drawn as the Computing page draws it, with that side's mirror
+    # across the shot, the receivers on it.
+    plans, run_rows = shot_runs(
+        SOFT, [14.0], [0.0], np.array(RECEIVERS_M), np.zeros(12), AXISYMMETRIC
+    )
+    (run,) = meshed_runs(plans, run_rows, WAVELET, AXISYMMETRIC)
+    mesh = run.mesh
+    node_count, element_count = len(mesh.node_positions_m), len(mesh.element_nodes)
+
+    drawn = run_mesh_view(run, [14.0], RECEIVERS_M, ON_THE_SURFACE_M, ((0.0, 20.0), 10.0))
+
+    # The side, then its mirror across the shot: nodes, elements (each counterclockwise, as a
+    # Mesh's: the mirror's corners turned back) and their Vs, the C-PML's.
+    r_m, z_m = mesh.node_positions_m.T
+    side_m = np.column_stack((14.0 + r_m, -z_m))
+    mirror_m = np.column_stack((14.0 - r_m, -z_m))
+    np.testing.assert_allclose(drawn.lines.positions_m, np.vstack((side_m, mirror_m)), atol=5e-4)
+    np.testing.assert_array_equal(
+        drawn.element_nodes,
+        np.vstack((mesh.element_nodes, mesh.element_nodes[:, [1, 0, 3, 2]] + node_count)),
+    )
+    corners_m = np.asarray(drawn.lines.positions_m)[np.asarray(drawn.element_nodes)]
+    x_m, up_m = corners_m[..., 0], -corners_m[..., 1]
+    turns_m2 = (x_m * np.roll(up_m, -1, axis=1) - np.roll(x_m, -1, axis=1) * up_m).sum(axis=1)
+    assert (turns_m2 > 0).all()
+    np.testing.assert_allclose(
+        drawn.shear_velocities_m_per_s, np.tile(center_values(mesh.shear_velocities_m_per_s), 2)
+    )
+    layers = np.sort(mesh.pml_regions[:, 0])
+    np.testing.assert_array_equal(
+        drawn.absorbing_elements, np.concatenate((layers, layers + element_count))
+    )
+    # Its span and its top either side of the shot, the receivers where they stand, on it.
+    reach_m = float(r_m.max())
+    assert drawn.span_m == pytest.approx((14.0 - reach_m, 14.0 + reach_m), abs=1e-3)
+    top_m = np.asarray(drawn.surface_m)
+    assert (top_m[0, 0], top_m[-1, 0]) == pytest.approx((14.0 - reach_m, 14.0 + reach_m), abs=1e-3)
+    np.testing.assert_allclose(
+        drawn.receiver_positions_m, np.column_stack((RECEIVERS_M, ON_THE_SURFACE_M)), atol=1e-3
+    )
+    assert np.asarray(drawn.shot_positions_m)[0] == pytest.approx((14.0, 0.0), abs=1e-3)
 
 
 def test_a_changing_grounds_shots_domains_are_their_sections_its_half_spaces_top_the_deepest_boundary() -> (

@@ -849,9 +849,7 @@ def test_the_mesh_route_answers_each_edge_once_cpml_apart() -> None:
         receiver_depths_m(LINE.receivers),
     )
     mesh = shot_mesh(ground, *places, LINE.source.wavelet, LINE.specfem2d, 1)
-    lines = mesh_lines(
-        mesh, shot_positions_m(LINE)[1], LINE.specfem2d.absorbing_boundary, mirrored=False
-    )
+    lines = mesh_lines(mesh, shot_positions_m(LINE)[1], LINE.specfem2d.absorbing_boundary)
     assert reply.json() == lines.model_dump(mode="json")
     assert len(lines.absorbing_edges) and len(lines.plain_edges)
     # Free edges: no C-PML, every edge plain.
@@ -1617,23 +1615,32 @@ def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
 def _assert_drawn(drawn: dict[str, Any], run: MeshedRun, model: dict[str, Any]) -> None:
     """`drawn` (a run's mesh as the page draws it) is `run`'s, on the line whose `model` the Model
     tab draws: laid along the line at its shot (a folded run's, the same at each shot it makes, at
-    the first) and down (depth, its z negated), to the millimetre: its edges as the editor draws a
-    shot's (mesh_lines), each element's corners and Vs at its center GLL point, its absorbing
-    layers' elements (C-PML) or edges (Stacey's), its top (the mesh's surface points), the shots
-    it makes where they stand (its source the first), the line's receivers where they stand, the
-    frame its nodes span and the Model tab's frame."""
+    the first) and down (depth, its z negated), an axisymmetric run's side then that side's mirror
+    across the shot, to the millimetre: its edges as the editor draws a shot's (mesh_lines), each
+    element's corners and Vs at its center GLL point, its absorbing layers' elements (C-PML) or
+    edges (Stacey's), its top (the mesh's surface points), the shots it makes where they stand (its
+    source the first), the line's receivers where they stand, the frame its nodes span and the
+    Model tab's frame."""
     mesh = run.mesh
+    sides = (1.0, -1.0) if mesh.axisymmetric else (1.0,)  # r along the line, then the other way
+    node_count, element_count = len(mesh.node_positions_m), len(mesh.element_nodes)
     shots_m = [model["shot_positions_m"][i] for i in run.shot_indices]
     laid_m = shots_m[0] if run.folded else run.shot_position_m
-    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary, mirrored=False)
+    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary)
     assert drawn["lines"] == lines.model_dump(mode="json")
-    assert drawn["element_nodes"] == mesh.element_nodes.tolist()
+    elements = mesh.element_nodes.tolist()
+    if mesh.axisymmetric:  # the mirror's, counterclockwise across the shot
+        elements += (mesh.element_nodes[:, [1, 0, 3, 2]] + node_count).tolist()
+    assert drawn["element_nodes"] == elements
     assert drawn["shear_velocities_m_per_s"] == pytest.approx(
-        center_values(mesh.shear_velocities_m_per_s)
+        np.tile(center_values(mesh.shear_velocities_m_per_s), len(sides))
     )
     cpml = run.absorbing_boundary == "c-pml"
-    assert drawn["absorbing_elements"] == (sorted(mesh.pml_regions[:, 0].tolist()) if cpml else [])
-    stacey = run.absorbing_boundary == "stacey"
+    layers = sorted(mesh.pml_regions[:, 0].tolist()) if cpml else []
+    assert drawn["absorbing_elements"] == [
+        element + side * element_count for side in range(len(sides)) for element in layers
+    ]
+    stacey = run.absorbing_boundary == "stacey"  # a section's: no Stacey's condition spun
     edges = mesh.absorbing_edges[:, 1:3].tolist() if stacey else []
     assert drawn["absorbing_boundary_edges"] == edges
     assert drawn["absorbing_boundary"] == run.absorbing_boundary
@@ -1653,8 +1660,11 @@ def _assert_drawn(drawn: dict[str, Any], run: MeshedRun, model: dict[str, Any]) 
     )
     for station_m in () if run.folded else placed(run.station_positions_m):
         assert np.abs(receivers_m - station_m).max(axis=1).min() < 1e-3, station_m
-    assert drawn["surface_m"] == pytest.approx(placed(mesh.surface_points_m), abs=1e-3)
-    nodes_m = placed(mesh.node_positions_m)
+    surface_m = mesh.surface_points_m
+    if mesh.axisymmetric:  # the mirror's from its end to the axis, then the side's
+        surface_m = np.vstack((surface_m[:0:-1] * [-1.0, 1.0], surface_m))
+    assert drawn["surface_m"] == pytest.approx(placed(surface_m), abs=1e-3)
+    nodes_m = placed(np.vstack([mesh.node_positions_m * [side, 1.0] for side in sides]))
     assert drawn["span_m"] == pytest.approx([nodes_m[:, 0].min(), nodes_m[:, 0].max()], abs=1e-3)
     assert drawn["depth_m"] == pytest.approx(nodes_m[:, 1].max(), abs=1e-3)
     assert drawn["ground_span_m"] == pytest.approx(model["span_m"], abs=1e-3)

@@ -21,7 +21,8 @@ computes, sigpipe computing the rest. The Modeling app's:
 - A shot's mesh as lines along the line (mesh_lines): its elements' edges, each once, those only
   its C-PML's elements hold apart; a made line's run's mesh as Visualization draws it
   (run_mesh_view): its lines, each element's Vs, its absorbing layers or edges, its source and
-  stations.
+  stations. Both draw an axisymmetric run's side with its mirror across the shot (_drawn_mesh),
+  as the run spins it.
 
 A shot's domain:
 
@@ -447,19 +448,50 @@ def _in_depth(piece: Boundary) -> np.ndarray:
     return np.vstack((points_m, points_m[:1])) if piece.closed else points_m
 
 
+def _drawn_mesh(mesh: Mesh) -> Mesh:
+    """`mesh` as drawn along its line: an axisymmetric run's side (r from 0) with its mirror across
+    the axis, as the run spins it about its shot (a section: x either way, no axis); a section's
+    as it is. The mirror's nodes, elements (corners turned back counterclockwise, xi reversed:
+    their values along it), layers and absorbing edges (a right edge its left) after the side's;
+    its top from the mirror's end to the side's."""
+    if not mesh.axisymmetric:
+        return mesh
+    node_count, element_count = len(mesh.node_positions_m), len(mesh.element_nodes)
+    across = np.array([-1.0, 1.0])
+    mirrored_edges = mesh.absorbing_edges + np.array([element_count, node_count, node_count, 0])
+    mirrored_edges[:, 3] = np.where(mesh.absorbing_edges[:, 3] == 2, 4, mesh.absorbing_edges[:, 3])
+
+    def both(values: np.ndarray) -> np.ndarray:  # [element][eta][xi]: the mirror's xi reversed
+        return np.concatenate((values, values[:, :, ::-1]))
+
+    return mesh.replace(
+        node_positions_m=np.vstack((mesh.node_positions_m, mesh.node_positions_m * across)),
+        element_nodes=np.vstack(
+            (mesh.element_nodes, mesh.element_nodes[:, [1, 0, 3, 2]] + node_count)
+        ),
+        densities_kg_per_m3=both(mesh.densities_kg_per_m3),
+        compressional_velocities_m_per_s=both(mesh.compressional_velocities_m_per_s),
+        shear_velocities_m_per_s=both(mesh.shear_velocities_m_per_s),
+        axial_edges=mesh.axial_edges[:0],
+        pml_regions=np.vstack((mesh.pml_regions, mesh.pml_regions + np.array([element_count, 0]))),
+        absorbing_edges=np.vstack((mesh.absorbing_edges, mirrored_edges)),
+        surface_points_m=np.vstack((mesh.surface_points_m[:0:-1] * across, mesh.surface_points_m)),
+        axisymmetric=False,
+    )
+
+
 def mesh_lines(
     mesh: Mesh,
     shot_position_m: float,
     absorbing_boundary: AbsorbingBoundary,
-    *,
-    mirrored: bool,
 ) -> MeshLines:
     """`mesh` (a shot's run's, its r or x from the shot, its edges absorbing as
-    `absorbing_boundary`) as lines along the line, its shot at `shot_position_m` (m along it): its
-    nodes (x, depth, to the millimetre: _placed) and its elements' edges, each once, an edge
-    absorbing where every element holding it lies in the C-PML (the mesh's pml_regions, under
-    C-PML), plain where any other holds it. `mirrored` (an axisymmetric run's, r from 0, spun
-    about its shot): with its mirror across the shot, its nodes and edges after the mesh's own."""
+    `absorbing_boundary`) as lines along the line (_drawn_mesh: an axisymmetric run's either side
+    of its shot), its shot at `shot_position_m` (m along it): its nodes (x, depth, to the
+    millimetre: _placed) and its elements' edges, each once, an edge absorbing where every element
+    holding it lies in the C-PML (the mesh's pml_regions, under C-PML), plain where any other
+    holds it."""
+    mesh = _drawn_mesh(mesh)
     corners = mesh.element_nodes.astype(np.int64)
     edges = np.sort(np.stack((corners, np.roll(corners, -1, axis=1)), axis=-1), axis=-1)
     in_layers = np.zeros(len(corners), dtype=bool)
@@ -468,16 +500,10 @@ def mesh_lines(
     found, held = np.unique(edges.reshape(-1, 2), axis=0, return_inverse=True)
     plain = np.zeros(len(found), dtype=bool)
     np.logical_or.at(plain, held.ravel(), np.repeat(~in_layers, corners.shape[1]))
-    nodes_m, plain_edges, absorbing_edges = mesh.node_positions_m, found[plain], found[~plain]
-    if mirrored:
-        count = len(nodes_m)
-        nodes_m = np.vstack((nodes_m, nodes_m * np.array([-1.0, 1.0])))
-        plain_edges = np.vstack((plain_edges, plain_edges + count))
-        absorbing_edges = np.vstack((absorbing_edges, absorbing_edges + count))
     return MeshLines(
-        positions_m=_placed(nodes_m, shot_position_m),
-        plain_edges=plain_edges,
-        absorbing_edges=absorbing_edges,
+        positions_m=_placed(mesh.node_positions_m, shot_position_m),
+        plain_edges=found[plain],
+        absorbing_edges=found[~plain],
     )
 
 
@@ -492,14 +518,15 @@ def run_mesh_view(
     `shot_positions_m` and receivers at `receiver_positions_m` (m along it) and
     `receiver_depths_m` (m below its surface there), its ground shown in `frame` (ground_frame's):
     laid at its shot, a folded run (in its own frame, the same at each shot it makes) at the first
-    it makes. Its lines (mesh_lines), each element's Vs at its center GLL point, its absorbing
-    layers' elements (C-PML) or its absorbing edges (Stacey's: the mesh's absorbing_edges' nodes),
-    its top, the shots it makes at its source's elevation, the line's receivers where it places its
-    stations (sigpipe's run_places), each placed as its nodes (_placed), and the frame they span."""
-    mesh = run.mesh
+    it makes, an axisymmetric run's either side of it (_drawn_mesh). Its lines (mesh_lines), each
+    element's Vs at its center GLL point, its absorbing layers' elements (C-PML) or its absorbing
+    edges (Stacey's: the mesh's absorbing_edges' nodes), its top, the shots it makes at its
+    source's elevation, the line's receivers where it places its stations (sigpipe's run_places),
+    each placed as its nodes (_placed), and the frame they span."""
+    mesh = _drawn_mesh(run.mesh)
     shots_m = np.asarray(shot_positions_m, dtype=float)[list(run.shot_indices)]
     laid_m = float(shots_m[0]) if run.folded else run.shot_position_m
-    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary, mirrored=False)
+    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary)
     positions_m = lines.positions_m
     sources_m = np.column_stack((shots_m - laid_m, np.full(len(shots_m), run.source_position_m[1])))
     _, stations_m = run_places(  # the source's place aside: the line's receivers on its mesh

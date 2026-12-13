@@ -254,7 +254,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await expect(scale).toHaveAttribute("aria-pressed", "false");
 });
 
-test("a ground the same all along spun about its shots: one run makes every shot, its mesh laid at the first along the line, every shot on it, your model framed on its deeper domain", async ({
+test("a ground the same all along spun about its shots: one run makes every shot, its mesh laid at the first along the line, either side of it, every shot on it, your model framed on its deeper domain", async ({
   page,
   request,
 }) => {
@@ -280,9 +280,10 @@ test("a ground the same all along spun about its shots: one run makes every shot
   await expect(mesh.locator(".shot.chosen")).toHaveCount(1);
   await expect(mesh.locator(".receiver")).toHaveCount(24);
   // Your model's frame (the drawing's, 0 to 100 m and 25 m down) dashed on the domain the run
-  // computes, its axis at the first shot, which holds every shot and goes deeper: why, said.
+  // computes, spun about the first shot and drawn either side of it as the Computing page draws it,
+  // which holds every shot and goes deeper: why, said.
   const [startM, endM] = drawn.span_m;
-  expect([Math.abs(startM - 24) < 0.001, endM > 74, drawn.depth_m > 25]).toEqual([true, true, true]);
+  expect([Math.abs((startM + endM) / 2 - 24) < 0.001, startM < 0, endM > 74, drawn.depth_m > 25]).toEqual([true, true, true, true]);
   expect([drawn.ground_span_m, drawn.ground_depth_m]).toEqual([[0, 100], 25]);
   await expect(mesh.locator(".ground-frame")).toHaveCount(1);
   // One short info box under it.

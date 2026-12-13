@@ -291,9 +291,9 @@ export function Section(props: Props) {
   // Snapped, what is placed lands on the grid's lines the section draws (finer zoomed in).
   const gridM = snap ? plot.grid.stepsM : null;
   const place = (pointM: Point) => snapped(pointM, drawn, gridM);
-  // A shot clicked: the chosen one, its domain and its mesh drawn.
+  // A shot clicked: the chosen one, its domain and its mesh drawn; a view, no step to undo.
   const choose = (shot: number) => {
-    if (shot !== drawing.shot) edit({ ...drawing, shot }, "new");
+    if (shot !== drawing.shot) edit({ ...drawing, shot }, "same");
   };
 
   const finish = (pointsM: Point[]) => {
