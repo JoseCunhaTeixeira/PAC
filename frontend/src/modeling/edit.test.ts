@@ -544,6 +544,28 @@ describe("where a point lies", () => {
     expect(layerAt([interfacesM[0], [[0, 1]]], null, [0, 5])).toBe(2);
   });
 
+  it("an interface's depth found among its points by halves, a few of them read: the section's layers painted at once on every edit", () => {
+    // An interface as sigpipe draws one at 0.5 m cells: a point every 5 cm along 80 m.
+    const pointsM = Array.from({ length: 1_601 }, (_, i) => [i * 0.05, 2 + Math.sin(i / 100)]);
+    let reads = 0;
+    const counted = new Proxy(pointsM, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    for (const xM of [-1, 0, 0.05, 0.075, 40.01, 79.99, 80, 81]) {
+      const i = Math.min(Math.max(Math.ceil(xM / 0.05 - 1e-9), 1), 1_600);
+      const [[x0M, depth0M], [x1M, depth1M]] = [pointsM[i - 1], pointsM[i]];
+      const expectedM = xM <= 0 ? pointsM[0][1] : xM >= 80 ? pointsM[1_600][1] : depth0M + ((xM - x0M) * (depth1M - depth0M)) / (x1M - x0M);
+      reads = 0;
+      expect(interfaceDepthM(counted, xM)).toBeCloseTo(expectedM, 12);
+      expect(reads).toBeLessThanOrEqual(2 * Math.ceil(Math.log2(pointsM.length)) + 4);
+    }
+    // Two points at one x (a step): its depth there the first's, as before.
+    expect(interfaceDepthM([[0, 1], [5, 2], [5, 6], [10, 6]], 5)).toBe(2);
+  });
+
   it("each layer's top, as it is painted: the surface, then each interface no higher than the one over it", () => {
     // The second interface drawn from 5 m down at x = 0 to 15 m at x = 100, the first flat at 10 m:
     // it lies on the first until they cross at x = 50.

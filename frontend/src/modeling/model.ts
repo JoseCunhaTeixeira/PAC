@@ -66,15 +66,20 @@ export function receiverPositionsM(receivers: Receivers | null): number[] {
 }
 
 /** The depth (m) at `xM` of the interface through `pointsM` (x increasing; a layer's base, the
- * surface): straight between its points, flat past its ends. */
+ * surface): straight between its points, flat past its ends. Its segment found by halves: the
+ * first point at or past `xM`, the one before it. */
 export function interfaceDepthM(pointsM: number[][], xM: number): number {
   if (xM <= pointsM[0][0]) return pointsM[0][1];
-  for (let i = 1; i < pointsM.length; i++) {
-    const [x0M, depth0M] = pointsM[i - 1];
-    const [x1M, depth1M] = pointsM[i];
-    if (xM <= x1M) return depth0M + ((xM - x0M) * (depth1M - depth0M)) / (x1M - x0M);
+  let [low, high] = [1, pointsM.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (pointsM[middle][0] < xM) low = middle + 1;
+    else high = middle;
   }
-  return pointsM[pointsM.length - 1][1];
+  if (low === pointsM.length) return pointsM[pointsM.length - 1][1];
+  const [x0M, depth0M] = pointsM[low - 1];
+  const [x1M, depth1M] = pointsM[low];
+  return depth0M + ((xM - x0M) * (depth1M - depth0M)) / (x1M - x0M);
 }
 
 /** The surface's depth (m) at `xM`, as drawn (`surfaceM`; null: none, the section's top). */
