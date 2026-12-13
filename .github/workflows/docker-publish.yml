@@ -1,8 +1,12 @@
 name: Publish Docker images
 
+# Each image built; the backend's then started and checked (it answers, and lists the Silex model
+# it holds), so that an image that does not start is never published. Pushed from main only: a
+# pull request's images are built and checked alone.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 env:
@@ -17,11 +21,6 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/metadata-action@v5
         id: meta
         with:
@@ -40,14 +39,42 @@ jobs:
       # on, for the CPU, and the Silex model. No CUDA image is published: a clone builds one
       # (docker-compose.cuda.yml).
       - uses: docker/build-push-action@v6
+        id: build
         with:
           context: .
           file: ./Dockerfile
           build-contexts: silex=silex
-          push: true
+          load: true
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      # The image built, started as a user starts it: it answers within two minutes, and the
+      # petro page lists the Grand Est model in it.
+      - name: Check
+        run: |
+          docker run -d --name pac -p 8000:8000 "${{ steps.build.outputs.imageid }}"
+          for _ in $(seq 60); do
+            curl -fsS http://localhost:8000/health > /dev/null && break
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/petro_inversion/models > models.json || { docker logs pac; exit 1; }
+          python3 - models.json <<'EOF'
+          import json, sys
+          bundled = [model["card"]["name"] for model in json.load(open(sys.argv[1])) if model["source"] == "bundled"]
+          print("Bundled Silex models:", ", ".join(bundled) or "none")
+          if "grand_est_15-50hz_193-415mps" not in bundled:
+              sys.exit("The image holds no Grand Est Silex model.")
+          EOF
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The image checked, pushed under each of its tags.
+      - if: github.event_name != 'pull_request'
+        name: Push
+        run: docker push --all-tags ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-backend
 
   frontend:
     runs-on: ubuntu-latest
@@ -56,7 +83,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/login-action@v3
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -72,7 +100,7 @@ jobs:
         with:
           context: ./frontend
           file: ./frontend/Dockerfile
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
           provenance: false
           build-args: |
             VITE_API_URL=http://localhost:8000
