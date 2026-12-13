@@ -146,6 +146,16 @@ export function MoonIcon({ size = 18 }: IconProps) {
   );
 }
 
+/** The sidebar's button: a window, its left column the sidebar. */
+export function SidebarIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </svg>
+  );
+}
+
 export function SendIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base}>

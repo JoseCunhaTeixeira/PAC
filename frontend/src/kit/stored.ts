@@ -41,12 +41,12 @@ function storage(kept: Kept): Storage {
   return kept === "local" ? localStorage : sessionStorage;
 }
 
-/** useState, kept in this tab's session storage under `key`. */
-export function useStoredState<T>(key: string, initial: T) {
-  const [value, setValue] = useState<T>(() => readStored<T>(key) ?? initial);
+/** useState, kept under `key` in this tab's session storage, or for every visit (`local`). */
+export function useStoredState<T>(key: string, initial: T, kept: Kept = "session") {
+  const [value, setValue] = useState<T>(() => readStored<T>(key, kept) ?? initial);
   useEffect(() => {
-    writeStored(key, value);
-  }, [key, value]);
+    writeStored(key, value, kept);
+  }, [key, value, kept]);
   return [value, setValue] as const;
 }
 

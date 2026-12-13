@@ -90,6 +90,53 @@ test("the theme chosen comes back on a new visit", async ({ page }) => {
   await expect(html).toHaveAttribute("data-theme", "light");
 });
 
+test("the sidebar collapses to its icons and expands, as chosen on every visit; a narrow window shows its icons alone", async ({
+  page,
+}) => {
+  const menuOf = (visit: Page) => ({
+    menu: sidebar(visit),
+    active: sidebar(visit).getByRole("link", { name: "Active", exact: true }),
+  });
+  await page.goto("/active");
+  const { menu, active } = menuOf(page);
+  await expect(menu).toHaveCSS("width", "264px");
+  await expect(active).not.toHaveAttribute("data-tip");
+  await menu.screenshot({ path: test.info().outputPath("expanded-sidebar.png") });
+
+  // Collapsed: the icons alone, each page named on its hover; the button where it was, under the
+  // pointer, to expand again.
+  const toggle = menu.getByRole("button", { name: /sidebar$/ });
+  const expanded = (await toggle.boundingBox())!;
+  await menu.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(menu).toHaveCSS("width", "72px");
+  const collapsed = (await toggle.boundingBox())!;
+  expect(Math.abs(collapsed.y - expanded.y)).toBeLessThan(1);
+  expect(Math.abs(collapsed.x + collapsed.width / 2 - (expanded.x + expanded.width / 2))).toBeLessThan(4);
+  await expect(active.locator("span")).toBeHidden();
+  await active.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Active");
+  await page.screenshot({ path: test.info().outputPath("collapsed-hover.png"), clip: { x: 0, y: 240, width: 320, height: 120 } });
+  await page.mouse.move(700, 450);
+  await menu.screenshot({ path: test.info().outputPath("collapsed-sidebar.png") });
+
+  // Kept on a new visit (another tab), and expanded there again.
+  const visit = await page.context().newPage();
+  await visit.goto("/active");
+  const again = menuOf(visit);
+  await expect(again.menu).toHaveCSS("width", "72px");
+  await again.menu.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(again.menu).toHaveCSS("width", "264px");
+  await expect(again.active.locator("span")).toBeVisible();
+  await expect(again.active).not.toHaveAttribute("data-tip");
+
+  // A narrow window: the icons alone, nothing to expand.
+  await visit.setViewportSize({ width: 800, height: 900 });
+  await expect(again.menu).toHaveCSS("width", "72px");
+  await expect(again.active).toHaveAttribute("data-tip", "Active");
+  await expect(again.menu.getByRole("button", { name: /sidebar$/ })).toHaveCount(0);
+  await again.menu.screenshot({ path: test.info().outputPath("narrow-sidebar.png") });
+});
+
 test("each page's browser tab names its app, the home page's and the AI agent's none", async ({ page }) => {
   // Both apps have a Visualization: their tabs differ by the app.
   for (const [path, title] of [

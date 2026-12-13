@@ -431,8 +431,8 @@ th {
   opacity: 1;
 }
 
-/* Work running on the page: a small spinner at the row's end (over the icon, when the menu is
-   narrow). */
+/* Work running on the page: a small spinner at the row's end (over the icon, when the menu shows
+   its icons alone). */
 .sidebar-running {
   flex: none;
   width: 11px;
@@ -459,16 +459,42 @@ th {
   background: var(--accent);
 }
 
+/* The sidebar's foot: its button (its icon under the pages' icons), PAC's version, the theme's
+   switch at the end. */
 .sidebar-footer {
   margin-top: 16px;
-  padding: 12px 0 0 10px;
+  padding: 12px 0 0 4px;
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   font-size: var(--fs-caption);
   color: var(--text-faint);
+}
+
+.sidebar-footer > span {
+  flex: 1;
+}
+
+/* The sidebar's button, collapsing or expanding it: as tall as the theme's switch, so that it
+   stays under the pointer in both widths. */
+.sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  box-shadow: none;
+}
+
+.sidebar-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 /* The theme's switch, and the apps' atop the sidebar (App.tsx), made alike. */
@@ -537,46 +563,51 @@ th {
   margin: 0;
 }
 
-@media (max-width: 900px) {
-  :root {
-    --sidebar-w: 72px;
-  }
+/* The sidebar's icons alone (App.tsx: as chosen, or in a narrow window), each page named on its
+   hover: the switches stacked, the sidebar's button at the foot's bottom. */
+.sidebar.collapsed {
+  --sidebar-w: 72px;
+}
 
-  .sidebar-brand div,
-  .sidebar-link span,
-  .app-switch span,
-  .sidebar-group-label,
-  .sidebar-footer > span {
-    display: none;
-  }
+.sidebar.collapsed .sidebar-brand div,
+.sidebar.collapsed .sidebar-link span,
+.sidebar.collapsed .app-switch span,
+.sidebar.collapsed .sidebar-group-label,
+.sidebar.collapsed .sidebar-footer > span {
+  display: none;
+}
 
-  .app-switch {
-    grid-template-columns: 1fr;
-    border-radius: 16px;
-  }
+.sidebar.collapsed .app-switch {
+  grid-template-columns: 1fr;
+  border-radius: 16px;
+}
 
-  .sidebar-link {
-    justify-content: center;
-  }
+.sidebar.collapsed .theme-switch {
+  flex-direction: column;
+  border-radius: 16px;
+}
 
-  .sidebar-running {
-    position: absolute;
-    top: 5px;
-    right: 8px;
-    width: 9px;
-    height: 9px;
-  }
+.sidebar.collapsed .sidebar-link {
+  justify-content: center;
+}
 
-  .sidebar-news {
-    position: absolute;
-    top: 5px;
-    right: 8px;
-    width: 8px;
-    height: 8px;
-  }
+.sidebar.collapsed .sidebar-link .sidebar-running {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  width: 9px;
+  height: 9px;
+}
 
-  .sidebar-footer {
-    justify-content: center;
-    padding-left: 0;
-  }
+.sidebar.collapsed .sidebar-link .sidebar-news {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+}
+
+.sidebar.collapsed .sidebar-footer {
+  flex-direction: column-reverse;
+  padding-left: 0;
 }

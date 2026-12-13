@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Routes, Route, NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import HomePage from "./HomePage";
 import ActiveComputingPage from "./processing/ActiveComputingPage";
@@ -33,6 +33,7 @@ import {
   PassiveActiveIcon,
   PassiveIcon,
   PulseIcon,
+  SidebarIcon,
   SparklesIcon,
   StrataIcon,
   SunIcon,
@@ -115,6 +116,21 @@ const APPS: { app: AppName; label: string; tip: string; icon: ReactNode }[] = [
 
 // Each app's last page, which the switch opens.
 const LAST_PAGES_KEY = "pac.apps.last_pages";
+// Whether the sidebar shows its icons alone, kept for every visit.
+const SIDEBAR_COLLAPSED_KEY = "pac.sidebar.collapsed";
+// A window too narrow for the sidebar's names: its icons alone, whatever was chosen.
+const NARROW_WINDOW = window.matchMedia("(max-width: 900px)");
+
+/** Whether the window is too narrow for the sidebar's names, followed as it resizes. */
+function useNarrowWindow(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      NARROW_WINDOW.addEventListener("change", changed);
+      return () => NARROW_WINDOW.removeEventListener("change", changed);
+    },
+    () => NARROW_WINDOW.matches,
+  );
+}
 
 // An address no page answers: said, and the way home.
 function NoPage() {
@@ -142,6 +158,10 @@ export default function App() {
   const page = location.pathname + location.search;
   const [lastPages, setLastPages] = useStoredState<Partial<Record<AppName, string>>>(LAST_PAGES_KEY, {});
   if (lastPages[app] !== page) setLastPages({ ...lastPages, [app]: page });
+  const [collapsed, setCollapsed] = useStoredState(SIDEBAR_COLLAPSED_KEY, false, "local");
+  const narrow = useNarrowWindow();
+  // The sidebar's icons alone, each page named on its hover: as chosen, or in a narrow window.
+  const iconsOnly = collapsed || narrow;
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
   // What runs, beside each page in the menu.
   const running = useRunning();
@@ -169,7 +189,7 @@ export default function App() {
     <ThemeContext.Provider value={theme}>
       <SettingsPopupContext.Provider value={popup}>
       <div className="app">
-        <aside className="sidebar">
+        <aside className={iconsOnly ? "sidebar collapsed" : "sidebar"}>
           <Link to="/" className="sidebar-brand">
             <img src={theme === "dark" ? logoDeepWaveDark : logoDeepWaveLight} alt="DeepWave logo" />
             <div>
@@ -220,6 +240,8 @@ export default function App() {
                         className={({ isActive }) =>
                           "sidebar-link" + (isActive ? " active" : "") + (told ? " news" : "")
                         }
+                        aria-label={iconsOnly ? item.label : undefined}
+                        data-tip={iconsOnly ? item.label : undefined}
                       >
                         {item.icon}
                         <span>{item.label}</span>
@@ -240,6 +262,17 @@ export default function App() {
           </nav>
 
           <div className="sidebar-footer">
+            {!narrow && (
+              <button
+                type="button"
+                className="sidebar-toggle"
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                data-tip={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                onClick={() => setCollapsed(!collapsed)}
+              >
+                <SidebarIcon size={16} />
+              </button>
+            )}
             <span>v{packageJson.version}</span>
             <div className="theme-switch" role="group" aria-label="Theme">
               <button
