@@ -503,9 +503,12 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.mouse.move(margin.x + 20, 500);
   await page.mouse.wheel(0, -5_000);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-  const [cardBox, barBox] = [(await page.locator(".section-card").boundingBox())!, (await page.locator(".run-bar").boundingBox())!];
-  expect(barBox.height).toBeGreaterThan(90);
-  expect(barBox.y - (cardBox.y + cardBox.height)).toBeCloseTo(16, 0);
+  // Measured once the page has taken the bar's height (its observer's, at the next frame).
+  await expect(async () => {
+    const [cardBox, barBox] = [(await page.locator(".section-card").boundingBox())!, (await page.locator(".run-bar").boundingBox())!];
+    expect(barBox.height).toBeGreaterThan(90);
+    expect(barBox.y - (cardBox.y + cardBox.height)).toBeCloseTo(16, 0);
+  }).toPass();
   await page.setViewportSize(viewport);
   // Its records under the line from above, as every profile's: the record's traces the canvas
   // after the line's.
@@ -1812,14 +1815,16 @@ test("the drawing as large as the window allows, down to the run bar; its legend
   const rail = page.getByRole("toolbar", { name: "Tools" });
   const box = async (locator: Locator) => (await locator.boundingBox())!;
   // Between the section's card and the run bar the page's gap alone (16 px), the bar whole in the
-  // window.
-  const expectDownToTheBar = async (said: string) => {
-    const [cardBox, barBox] = [await box(card), await box(bar)];
-    const gap = barBox.y - (cardBox.y + cardBox.height);
-    expect(gap, said).toBeGreaterThanOrEqual(0);
-    expect(gap, said).toBeLessThanOrEqual(17);
-    expect(barBox.y + barBox.height, said).toBeLessThanOrEqual(page.viewportSize()!.height);
-  };
+  // window: measured once the page has taken the bar's height as the window left it (its
+  // observer's, at the next frame).
+  const expectDownToTheBar = (said: string) =>
+    expect(async () => {
+      const [cardBox, barBox] = [await box(card), await box(bar)];
+      const gap = barBox.y - (cardBox.y + cardBox.height);
+      expect(gap, said).toBeGreaterThanOrEqual(0);
+      expect(gap, said).toBeLessThanOrEqual(17);
+      expect(barBox.y + barBox.height, said).toBeLessThanOrEqual(page.viewportSize()!.height);
+    }).toPass();
   // Wide, the page at its top: the editor down to the run bar; under the section two lines, kept
   // empty or not: its legend's, what the pointer reads.
   await page.setViewportSize({ width: 1_440, height: 900 });
