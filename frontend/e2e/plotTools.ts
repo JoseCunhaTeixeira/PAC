@@ -161,28 +161,44 @@ export async function expectLegendsWhole(scope: Locator) {
 
 /** Brings `target` to the window's middle with the wheel, as a person scrolls: a scroll by script
  * would be undone by the page holding what was last pressed in place (components/stayPut.ts). The
- * wheel turns over the page's margin (over a plot it zooms); `target`'s box once the page is
- * still. */
+ * wheel turns over the page's margin (over a plot it zooms); `target`'s box once it stands there,
+ * or as near as the page goes, the page still. */
 export async function wheelToMiddle(page: Page, target: Locator) {
   const margin = (await page.locator(".page").first().boundingBox())!;
   const middlePx = page.viewportSize()!.height / 2;
-  const box = (await target.boundingBox())!;
+  const scroll = () =>
+    page.evaluate(() => ({ topPx: window.scrollY, mostPx: document.documentElement.scrollHeight - window.innerHeight }));
   await page.mouse.move(margin.x + 20, middlePx);
-  await page.mouse.wheel(0, box.y + box.height / 2 - middlePx);
-  let last = "";
-  await expect
-    .poll(
-      async () => {
-        const now = JSON.stringify(await target.boundingBox());
-        const still = now === last;
-        last = now;
-        return still;
-      },
-      { intervals: [100] },
-    )
-    .toBe(true);
+  // Wheeled again while the target is off the middle and the page can go further its way (what
+  // stands above it may grow meanwhile); after each wheel, the page once moved and still (a slow
+  // runner starts a wheel's scroll late: the page stands still before it moves).
+  for (let wheel = 0; wheel < WHEELS; wheel += 1) {
+    const box = (await target.boundingBox())!;
+    const offsetPx = box.y + box.height / 2 - middlePx;
+    const before = await scroll();
+    const roomPx = offsetPx > 0 ? before.mostPx - before.topPx : before.topPx;
+    if (Math.abs(offsetPx) < 1 || roomPx < 1) break;
+    await page.mouse.wheel(0, offsetPx);
+    let lastPx = Number.NaN;
+    await expect
+      .poll(
+        async () => {
+          const { topPx } = await scroll();
+          const still = Math.abs(topPx - lastPx) < SCROLL_MARGIN_PX;
+          lastPx = topPx;
+          return still && Math.abs(topPx - before.topPx) >= SCROLL_MARGIN_PX;
+        },
+        { intervals: [100] },
+      )
+      .toBe(true);
+  }
   return (await target.boundingBox())!;
 }
+
+// The wheels wheelToMiddle gives at most, and two scroll positions this near (px) one: the
+// browser's rounding of a fractional scroll.
+const WHEELS = 3;
+const SCROLL_MARGIN_PX = 0.5;
 
 /** Every colour bar of Modeling's sections (svg) in `scope` as every plot's (plotDraw's frame):
  * horizontal and small, above its plot's frame at its right, its values and title above the
