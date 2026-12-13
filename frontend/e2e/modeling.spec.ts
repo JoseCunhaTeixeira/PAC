@@ -929,6 +929,38 @@ test("a shot chosen, on the section or among the checks, changes only the view: 
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
 });
 
+test("a receiver or a shot removed from its positions leaves them open; one chosen on the section opens them", async ({
+  page,
+}) => {
+  await beginDrawing(page, "positions");
+  await placeLine(page, 10, 2, 6);
+  const receivers = part(page, /^Receivers, /);
+  const positions = receivers.locator("details.positions");
+  await expect(positions).not.toHaveAttribute("open");
+  // Opened by hand: a receiver removed with none chosen, then one chosen by its field.
+  await positions.locator("summary").click();
+  await receivers.getByRole("button", { name: "Remove receiver 2" }).click();
+  await expect(page.locator(".section .receiver")).toHaveCount(5);
+  await expect(positions).toHaveAttribute("open", "");
+  await receivers.getByRole("spinbutton", { name: "Receiver 1: x" }).click();
+  await receivers.getByRole("button", { name: "Remove receiver 1" }).click();
+  await expect(page.locator(".section .receiver")).toHaveCount(4);
+  await expect(positions).toHaveAttribute("open", "");
+  // Folded by hand, a receiver chosen on the section opens them.
+  await positions.locator("summary").click();
+  await expect(positions).not.toHaveAttribute("open");
+  await page.locator(".section .receiver").nth(2).click();
+  await expect(positions).toHaveAttribute("open", "");
+  // The shots' positions, placed by hand: the same.
+  const shots = part(page, /^Shots, /);
+  await shots.getByRole("button", { name: "By hand", exact: true }).click();
+  const shotPositions = shots.locator("details.positions");
+  await shotPositions.locator("summary").click();
+  await shots.getByRole("button", { name: "Remove shot 1" }).click();
+  await expect(page.locator(".section .shot")).toHaveCount(1);
+  await expect(shotPositions).toHaveAttribute("open", "");
+});
+
 test("an edit kept by an earlier PAC, of another shape, is never read: the drawing opens as saved", async ({
   page,
   request,

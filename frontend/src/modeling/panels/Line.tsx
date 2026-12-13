@@ -274,7 +274,9 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
   );
 }
 
-/** Where each receiver or shot (`what`) stands: its x along the line (m), each edited. */
+/** Where each receiver or shot (`what`) stands: its x along the line (m), each edited. Folded
+ * until opened by hand or by one of them chosen (on the section, or by its field); only a hand
+ * folds it again, never a removal. */
 function Places(props: {
   what: "Receiver" | "Shot";
   xsM: number[];
@@ -284,8 +286,14 @@ function Places(props: {
   onRemove(index: number): void;
 }) {
   const { what, xsM, chosen } = props;
+  const [open, setOpen] = useState(chosen >= 0);
+  const [chosenBefore, setChosenBefore] = useState(chosen);
+  if (chosen !== chosenBefore) {
+    setChosenBefore(chosen);
+    if (chosen >= 0) setOpen(true);
+  }
   return (
-    <details className="fold positions" open={chosen >= 0}>
+    <details className="fold positions" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Positions</summary>
       <div className="places">
         <table className="points">
