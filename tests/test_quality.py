@@ -1820,6 +1820,26 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     assert (card["band"].origin, card["image_stacking"].origin) == ("default", "default")
 
 
+def test_a_records_own_trigger_and_mute_are_said_record_by_record(run: str) -> None:
+    # The workflow's run: its first record shifted and muted by steps of its own.
+    manifest = run_manifest(run)
+    sent = LineProcessing.model_validate(processing("active"))
+    detrends, saving = sent.records.steps[:2], sent.records.steps[2:]
+    muting = Mute(min_velocity_m_per_s=100.0)
+    own = sent.records.replace(steps=(Shift(trigger_time_s=0.02), *detrends, muting, *saving))
+    names = [record.name for record in manifest.records]
+    ran = manifest.replace(
+        processing=sent.replace(record_steps={names[0]: own}),
+        versions={**manifest.versions, "PACo": "0.1.0"},
+    )
+
+    card = {one.key: one for one in processing_settings(ran, computed=False)}
+
+    assert (card["trigger"].value, card["mute"].value) == ("record by record", "record by record")
+    assert card["mute"].details == (f"1 of {len(names)} records with its own",)
+    assert (card["mute"].origin, card["band"].origin) == ("workflow", "default")
+
+
 def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
     manifest = run_manifest(run)
     sent = LineProcessing.model_validate(processing("passive"))

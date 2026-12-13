@@ -154,8 +154,9 @@ def run_card(folder: str) -> RunCard:
 def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting, ...]:
     """The run's settings in plain words, in the order its records went through them, each with
     where it comes from: its windows (some to come where it is `computed`), the records used, the
-    shots the windows stack, then each stage of its steps in its order (PAC's pages'); a stage its
-    mode's preset leaves out and the run too is not said."""
+    shots the windows stack, then each stage of its steps in its order (PAC's pages'), said record
+    by record where records have their own; a stage its mode's preset leaves out and the run too is
+    not said."""
     processing = manifest.processing
     default = preset(processing.mode)
     ran = (processing.records, processing.windows)
@@ -210,6 +211,10 @@ def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting,
             _reach(manifest, windowing_origin("min_distance_m", "max_distance_m"), maker)
         )
     for key in STAGES:
+        own = _own_stage(manifest, key, maker)
+        if own is not None:
+            settings.append(own)
+            continue
         step, preset_step = stage_step(ran, key), stage_step(preset_steps, key)
         found = step_words(key, ran)
         # A stage the preset leaves out and the run too.
@@ -223,6 +228,31 @@ def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting,
             )
         )
     return tuple(settings)
+
+
+def _own_stage(manifest: RunManifest, key: str, maker: tuple[SetBy, str]) -> Setting | None:
+    """Stage `key` where records have steps of their own unlike the records' (a workflow's shot's
+    trigger and mute): said record by record, how many hold their own (set by the run's maker);
+    None where none does."""
+    processing = manifest.processing
+    general = stage_step((processing.records,), key)
+    names = [record.name for record in manifest.records]
+    own = [
+        name
+        for name in names
+        if not _same_step(stage_step((processing.steps_of(name),), key), general)
+    ]
+    if not own:
+        return None
+    where, why = maker
+    return Setting(
+        key=key,
+        label=STAGES[key][0],
+        value="record by record",
+        details=(f"{len(own)} of {plural(len(names), 'record')} with its own",),
+        why=why,
+        origin=where,
+    )
 
 
 def _unlisted(manifest: RunManifest, computed: bool) -> str:

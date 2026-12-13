@@ -3457,8 +3457,9 @@ export interface components {
         /**
          * LineProcessing
          * @description A line's processing: in `mode`, its windows along the line (`windowing`), each record's
-         *     steps (`records`, run once on the whole record, the run's folder its own) and each window's
-         *     (`windows`, on its records cut to its receivers). Written and read as YAML.
+         *     steps (`records`, run once on the whole record, the run's folder its own; a record named in
+         *     `record_steps` its own instead, by its file's name: a shot's own trigger and mute) and each
+         *     window's (`windows`, on its records cut to its receivers). Written and read as YAML.
          */
         LineProcessing: {
             mode: components["schemas"]["ProcessingMode"];
@@ -3470,6 +3471,10 @@ export interface components {
              */
             windowing: components["schemas"]["Windowing"];
             records: components["schemas"]["Pipeline"];
+            /** Record Steps */
+            record_steps?: {
+                [key: string]: components["schemas"]["Pipeline"];
+            };
             windows: components["schemas"]["Pipeline"];
         };
         /**
