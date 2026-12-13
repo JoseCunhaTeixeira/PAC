@@ -194,6 +194,14 @@
   font-family: inherit;
 }
 
+/* A grid's cells (GridCells): its canvas stretched over the grid's rectangle; a picture's cells
+   each a sharp square, a wave's frame blended. */
+.modeling .section canvas.cells {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .modeling .section .picture {
   image-rendering: pixelated;
 }
@@ -1066,12 +1074,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
-}
-
-.modeling .section .waves-frame {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 /* Room under them for the scale's reset, which hangs under the component's control. */

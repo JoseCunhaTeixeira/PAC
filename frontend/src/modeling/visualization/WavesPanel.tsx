@@ -6,7 +6,7 @@
 // alone (a PAC job, "Rerun this shot"), the line's records kept as they are; the shots without
 // waves marked.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { API, messageOf, fetchJson } from "../../api";
 import { COLOR_MAPS } from "../../plots/colormaps";
 import { PauseIcon, PlayIcon } from "../../kit/icons";
@@ -19,6 +19,7 @@ import { rescaled } from "../../plots/useZoom";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { drawnWaterTable, standingDepthM } from "../model";
+import { GridCells } from "../GridCells";
 import { SectionPlot } from "../SectionPlot";
 import { placeReadout, useLooked, useSectionView } from "../sectionView";
 import {
@@ -223,15 +224,11 @@ function Playing({
   // The frame shown painted, each grid point a pixel; the last one painted kept while it comes.
   const columns = axes.positions_m.length;
   const rows = axes.elevations_m.length;
-  const canvas = useRef<HTMLCanvasElement>(null);
   const shown = frames.get(frame);
-  useEffect(() => {
-    const context = canvas.current?.getContext("2d");
-    if (!context || !shown) return;
-    const image = context.createImageData(columns, rows);
-    paint(shown[component], gain, image.data);
-    context.putImageData(image, 0, 0);
-  }, [shown, component, gain, columns, rows]);
+  const paintFrame = useMemo(
+    () => (shown ? (pixels: Uint8ClampedArray) => paint(shown[component], gain, pixels) : null),
+    [shown, component, gain],
+  );
 
   // The grid over the section, each point a cell about it (x along the line, depth: the elevation
   // under the section's top at 0).
@@ -266,14 +263,16 @@ function Playing({
             zoomBox={zoomBox}
             underIn="view"
             under={
-              <foreignObject
+              <GridCells
                 x={sx(leftM)}
                 y={sz(topM)}
-                width={Math.max((rightM - leftM) * view.xPxPerM, 0)}
-                height={Math.max((bottomM - topM) * view.zPxPerM, 0)}
-              >
-                <canvas ref={canvas} width={columns} height={rows} className="waves-frame" />
-              </foreignObject>
+                width={(rightM - leftM) * view.xPxPerM}
+                height={(bottomM - topM) * view.zPxPerM}
+                columns={columns}
+                rows={rows}
+                paint={paintFrame}
+                className="waves-frame"
+              />
             }
             pieces={[...model.interface_pieces_m, ...model.shape_pieces_m].flat().map((pointsM) => ({ pointsM }))}
             surfaceM={surfaceM}

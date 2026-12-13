@@ -9,7 +9,6 @@
 import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API } from "../api";
-import { COLOR_MAPS } from "../plots/colormaps";
 import {
   AddPointIcon,
   ArrowRightIcon,
@@ -42,7 +41,6 @@ import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
 import { api, type Named, type Refusal, refusalsOf, said, worded } from "./api";
-import { painted } from "./colors";
 import {
   amend,
   begin,
@@ -443,7 +441,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const [tab, setTab] = useState<Tab>("ground");
   const [fitted, setFitted] = useState(0);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [picture, setPicture] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<Refusal[]>([]);
   const [domain, setDomain] = useState<ShotDomain | null>(null);
   const [domainRefusals, setDomainRefusals] = useState<Refusal[]>([]);
@@ -516,15 +513,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         asked.current = null;
         try {
           const found = await api.preview(name, next);
-          const grid = found.shear_velocity_picture;
-          const paintedHref = painted(
-            grid.shear_velocities_m_per_s,
-            grid.min_shear_velocity_m_per_s,
-            grid.max_shear_velocity_m_per_s,
-            COLOR_MAPS.shear_velocity,
-          );
           setPreview(found);
-          setPicture(paintedHref);
           setRefusals([]);
         } catch (failure) {
           setRefusals(refusalsOf(failure));
@@ -780,7 +769,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 drawing={drawing}
                 soils={soils}
                 preview={preview}
-                picture={picture}
                 domain={placed ? domain : null}
                 mesh={meshShown ? (meshAnswer?.mesh ?? null) : null}
                 meshStatus={meshStatus}

@@ -16,7 +16,8 @@ import { capitalized } from "../../kit/tips";
 import { num } from "../../kit/numbers";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
-import { painted, pictureLevel } from "../colors";
+import { paintValues, pictureLevel } from "../colors";
+import { GridCells } from "../GridCells";
 import { offered, pictured, type Shown, valueAt } from "../madeLine";
 import { drawnWaterTable, layerAt, shapeAt, soilColor, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
@@ -61,7 +62,10 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
     ? [property.bar.low, property.bar.high]
     : [shear.min_shear_velocity_m_per_s, shear.max_shear_velocity_m_per_s];
   const color = property?.color ?? softGreys;
-  const href = useMemo(() => painted(values, least, greatest, color), [values, least, greatest, color]);
+  const paint = useMemo(
+    () => (pixels: Uint8ClampedArray) => paintValues(values, least, greatest, color, pixels),
+    [values, least, greatest, color],
+  );
   const value = property && cursorM ? valueAt(picture, values, cursorM) : null;
   const surfaceM = model.drawn_surface_m;
   // The part of the drawing under the pointer, under the surface: the first shape holding it, else
@@ -80,17 +84,16 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         zoomBox={zoomBox}
         under={
           <>
-            {
-              <image
-                href={href}
-                x={sx(picture.start_m)}
-                y={sz(0)}
-                width={(picture.end_m - picture.start_m) * view.xPxPerM}
-                height={picture.depth_m * view.zPxPerM}
-                preserveAspectRatio="none"
-                className="picture"
-              />
-            }
+            <GridCells
+              x={sx(picture.start_m)}
+              y={sz(0)}
+              width={(picture.end_m - picture.start_m) * view.xPxPerM}
+              height={picture.depth_m * view.zPxPerM}
+              columns={values[0]?.length ?? 0}
+              rows={values.length}
+              paint={paint}
+              className="picture"
+            />
             {!property && drawing && (
               <PartFills
                 drawing={drawing}

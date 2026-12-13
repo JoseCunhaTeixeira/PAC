@@ -9,7 +9,8 @@
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
 import { COLOR_MAPS } from "../plots/colormaps";
-import { shearVelocityColor } from "./colors";
+import { paintValues, shearVelocityColor } from "./colors";
+import { GridCells } from "./GridCells";
 import {
   addInterfacePoint,
   addInterface,
@@ -92,7 +93,6 @@ interface Props {
   /** The soil types, by sigpipe's names (null: not answered yet). */
   soils: readonly SoilChoice[] | null;
   preview: Preview | null;
-  picture: string | null;
   /** The chosen shot's domain (null: none known). */
   domain: ShotDomain | null;
   /** The chosen shot's mesh, where shown and answered. */
@@ -184,7 +184,7 @@ function shownWhole(selection: Selection, interfaceCount: number): { interfaces:
 }
 
 export function Section(props: Props) {
-  const { drawing, preview, picture, domain, mesh, tool, snap, selection } = props;
+  const { drawing, preview, domain, mesh, tool, snap, selection } = props;
   const drawn = drawing.drawing;
   // The receivers and the shots, on the surface (PAC places them nowhere else): where each stands
   // along the line, and its depth below the section's top there.
@@ -610,6 +610,21 @@ export function Section(props: Props) {
   const layerHere = cursorM && shapeHere < 0 ? layerUnder(cursorM) : -1;
   const partHere = shapeHere >= 0 ? drawn.shapes[shapeHere] : layerHere >= 0 ? drawn.layers[layerHere] : null;
   const grid = preview?.shear_velocity_picture;
+  // The grid's Vs painted on its cells, once an answer.
+  const paintGrid = useMemo(
+    () =>
+      grid
+        ? (pixels: Uint8ClampedArray) =>
+            paintValues(
+              grid.shear_velocities_m_per_s,
+              grid.min_shear_velocity_m_per_s,
+              grid.max_shear_velocity_m_per_s,
+              COLOR_MAPS.shear_velocity,
+              pixels,
+            )
+        : null,
+    [grid],
+  );
   const drawnDraft = drag?.kind === "drawn" ? drag : null;
   // The view's tools by every plot's cursors (kit/plotBox's); the drawing's, its own.
   const cursorStyle =
@@ -651,17 +666,16 @@ export function Section(props: Props) {
                   fill={EMPTY_GROUND}
                 />
               ))}
-            {picture && (
-              <image
-                href={picture}
-                x={sx(grid.start_m)}
-                y={sz(0)}
-                width={(grid.end_m - grid.start_m) * view.xPxPerM}
-                height={grid.depth_m * view.zPxPerM}
-                preserveAspectRatio="none"
-                className="picture"
-              />
-            )}
+            <GridCells
+              x={sx(grid.start_m)}
+              y={sz(0)}
+              width={(grid.end_m - grid.start_m) * view.xPxPerM}
+              height={grid.depth_m * view.zPxPerM}
+              columns={grid.shear_velocities_m_per_s[0]?.length ?? 0}
+              rows={grid.shear_velocities_m_per_s.length}
+              paint={paintGrid}
+              className="picture"
+            />
             {soilsShown && (
               <PartFills
                 drawing={drawn}

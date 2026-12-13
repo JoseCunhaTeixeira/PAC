@@ -183,7 +183,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await page.goto("/modeling/visualization?line=made_by_code");
   const section = page.getByRole("application", { name: "The made line's model" });
   await expect(section).toBeVisible();
-  await expect(page.locator(".section image.picture")).toHaveCount(1);
+  await expect(page.locator(".section canvas.picture")).toHaveCount(1);
   await expect(page.locator(".section .receiver")).toHaveCount(24);
   await expect(page.locator(".section .shot")).toHaveCount(2);
   // Each side's interface and the fault's line; no soils to show.
@@ -312,7 +312,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   // Its model: Vs first, then Vp and the densities; the cavity's outline, the receivers and the shots.
   const section = page.getByRole("application", { name: "The made line's model" });
   await expect(section).toBeVisible();
-  await expect(page.locator(".section image.picture")).toHaveCount(1);
+  await expect(page.locator(".section canvas.picture")).toHaveCount(1);
   await expect(page.locator(".section .receiver")).toHaveCount(24);
   await expect(page.locator(".section .shot")).toHaveCount(2);
   await expect(page.locator(".section .interface:not(.drawn-surface):not(.water-table)")).toHaveCount(1);

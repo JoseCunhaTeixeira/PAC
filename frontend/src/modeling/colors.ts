@@ -24,35 +24,30 @@ export function shearVelocityColor(
 }
 
 /** A grid's values (a picture's: a row a depth from the surface down, a column a position, null
- * where a cell holds none) painted a pixel a cell in `color`'s colours (a colour map: `least` at
- * 0, `greatest` at 1, pictureLevel's), transparent where a cell holds none: a data URL. */
-export function painted(
+ * where a cell holds none) painted into `pixels` (RGBA, a pixel a cell, row by row from the top)
+ * in `color`'s colours (a colour map: `least` at 0, `greatest` at 1, pictureLevel's), clear where
+ * a cell holds none. */
+export function paintValues(
   values: readonly (readonly (number | null)[])[],
   least: number | null,
   greatest: number | null,
   color: (fraction: number) => [number, number, number],
-): string {
+  pixels: Uint8ClampedArray,
+): void {
   const levels = Array.from({ length: 256 }, (_, level) => color(level / 255));
-  const rows = values.length;
-  const columns = rows > 0 ? values[0].length : 0;
-  const canvas = document.createElement("canvas");
-  canvas.width = columns;
-  canvas.height = rows;
-  if (rows === 0 || columns === 0) return canvas.toDataURL();
-  const context = canvas.getContext("2d")!;
-  const pixels = context.createImageData(columns, rows);
-  const data = pixels.data;
+  const columns = values.length > 0 ? values[0].length : 0;
   values.forEach((row, r) =>
     row.forEach((value, c) => {
-      if (value === null) return;
-      const [red, green, blue] = levels[Math.round(255 * pictureLevel(value, least, greatest))];
       const i = 4 * (r * columns + c);
-      data[i] = red;
-      data[i + 1] = green;
-      data[i + 2] = blue;
-      data[i + 3] = 255;
+      if (value === null) {
+        pixels.fill(0, i, i + 4);
+        return;
+      }
+      const [red, green, blue] = levels[Math.round(255 * pictureLevel(value, least, greatest))];
+      pixels[i] = red;
+      pixels[i + 1] = green;
+      pixels[i + 2] = blue;
+      pixels[i + 3] = 255;
     }),
   );
-  context.putImageData(pixels, 0, 0);
-  return canvas.toDataURL();
 }

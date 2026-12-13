@@ -48,15 +48,8 @@ const standing = (page: Page) =>
 /** How many rows of the grid's picture are empty above its first held cell, in each column: the cells
  * above the surface (a held cell is opaque). */
 const airRows = (page: Page) =>
-  page.evaluate(async () => {
-    const picture = new Image();
-    picture.src = document.querySelector("image.picture")!.getAttribute("href")!;
-    await picture.decode();
-    const canvas = document.createElement("canvas");
-    [canvas.width, canvas.height] = [picture.width, picture.height];
-    const context = canvas.getContext("2d")!;
-    context.drawImage(picture, 0, 0);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  page.locator("canvas.picture").evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
     return Array.from({ length: canvas.width }, (_, column) => {
       let row = 0;
       while (row < canvas.height && data[(row * canvas.width + column) * 4 + 3] === 0) row++;
@@ -88,6 +81,55 @@ const curved = (canvas: Locator) =>
       if (pixels[i + 3] > 200 && pixels[i + 2] > pixels[i] + 60 && pixels[i + 2] > pixels[i + 1] + 30) blue++;
     return blue / (element.width * element.height);
   });
+
+/** Canvas read-backs as LibreWolf gives them, its guard against fingerprinting: noise in place
+ * of what was painted. The true read kept (`trueRead`) for the test's own eyes. */
+const readBacksAsNoise = (page: Page) =>
+  page.addInitScript(() => {
+    const trueRead = CanvasRenderingContext2D.prototype.getImageData;
+    const [trueEncode, trueBlob] = [HTMLCanvasElement.prototype.toDataURL, HTMLCanvasElement.prototype.toBlob];
+    const noise = (width: number, height: number) => {
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [width, height];
+      const image = new ImageData(Math.max(width, 1), Math.max(height, 1));
+      for (let i = 0; i < image.data.length; i++) image.data[i] = Math.floor(Math.random() * 256);
+      canvas.getContext("2d")!.putImageData(image, 0, 0);
+      return canvas;
+    };
+    Object.assign(window, { trueRead });
+    // Of the area read, its size alone.
+    CanvasRenderingContext2D.prototype.getImageData = function (_left: number, _top: number, width: number, height: number) {
+      return trueRead.call(noise(width, height).getContext("2d")!, 0, 0, width, height);
+    };
+    HTMLCanvasElement.prototype.toDataURL = function (...options: [string?, number?]) {
+      return trueEncode.apply(noise(this.width, this.height), options);
+    };
+    HTMLCanvasElement.prototype.toBlob = function (callback: BlobCallback, ...options: [string?, number?]) {
+      trueBlob.call(noise(this.width, this.height), callback, ...options);
+    };
+  });
+
+/** The colour the screen shows at (x, y) px of the page, its channels (0–255), read from a
+ * screenshot with the true read (`readBacksAsNoise`'s). */
+async function shownAt(page: Page, x: number, y: number): Promise<number[]> {
+  const shot = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } });
+  return page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [image.width, image.height];
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const read = (window as unknown as { trueRead: CanvasRenderingContext2D["getImageData"] }).trueRead;
+    return Array.from(read.call(context, 0, 0, 1, 1).data.slice(0, 3));
+  }, shot.toString("base64"));
+}
+
+/** Two colours alike: every channel within a step of 255 apart, as a screen rounds them. */
+const SAME_COLOUR_STEPS = 2;
+const channelsOf = (css: string) => css.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number);
+const apart = (one: number[], other: number[]) => Math.max(...one.map((channel, i) => Math.abs(channel - other[i])));
 
 const tool = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
@@ -304,7 +346,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   // A drag on a layer not selected pans the view (zoomed in: the whole section is held in place),
   // the layer selected, its row marked.
   await tool(page, "Select and move");
-  const picture = page.locator("image.picture");
+  const picture = page.locator("foreignObject:has(canvas.picture)");
   const from = await at(page, 0.3, 0.9);
   await page.mouse.move(from.x, from.y);
   await page.mouse.wheel(0, -400);
@@ -726,6 +768,17 @@ test("a drawing named as a field profile: refused, none begun", async ({ page })
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
 });
 
+test("the ground in its true colours where the browser gives canvas read-backs as noise (LibreWolf's guard against fingerprinting)", async ({
+  page,
+}) => {
+  await readBacksAsNoise(page);
+  await beginDrawing(page, "read-backs-as-noise");
+  // The half-space alone: the section's middle in its row's swatch's colour.
+  const swatch = channelsOf(await layersOf(page).locator(".swatch").evaluate((element) => getComputedStyle(element).backgroundColor));
+  const middle = await at(page, 0.537, 0.613);
+  await expect.poll(async () => apart(await shownAt(page, middle.x, middle.y), swatch)).toBeLessThanOrEqual(SAME_COLOUR_STEPS);
+});
+
 test("a layer's material on its row: elastic, or a soil that needs the water table", async ({ page }) => {
   await beginDrawing(page, "soil");
   const layers = layersOf(page);
@@ -988,7 +1041,7 @@ test("a drawing erased: asked on the page, kept or erased, its folder gone and n
 
 test("a surface drawn empties the cells above it and lifts the receivers and the shots onto it", async ({ page }) => {
   await beginDrawing(page, "surface");
-  await expect(page.locator("image.picture")).toHaveCount(1);
+  await expect(page.locator("canvas.picture")).toHaveCount(1);
   await placeLine(page, 26, 2, 24);
   await tab(page, "Ground");
 
