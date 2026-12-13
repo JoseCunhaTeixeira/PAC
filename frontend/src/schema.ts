@@ -2403,8 +2403,8 @@ export interface components {
             /**
              * Cell M
              * @default [
-             *       0.1,
-             *       0.1
+             *       0.5,
+             *       0.5
              *     ]
              */
             cell_m: [
