@@ -48,7 +48,7 @@ from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocityModel
 from sigpipe.objects.model import replacing, save_yaml
 
-from pac.models.modeling import KeptWaves, surface_only
+from pac.models.modeling import KeptWaves, as_pac_takes
 from pac.presets import new_line
 
 DRAWING_FILE = GROUND_FILES["drawing"]
@@ -89,13 +89,13 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
     (pac.presets.new_line: nothing placed yet). The line's ground is
     the drawing, DRAWING_FILE beside its file, and its wavelet's file, where it has one, is named
     relative to `folder` (_named_in). ValueError where `folder` holds other files, or where the
-    start or the drawing is refused, a line giving its receivers or shots depths too
-    (surface_only)."""
+    start or the drawing is refused, a line PAC does not take too (as_pac_takes: its receivers or
+    shots given depths, or its runs axisymmetric)."""
     if (folder / DRAWING_FILE).exists():
         if start is not None:
             raise ValueError(f"{folder} already holds a drawing. Open it without a start file.")
         return Drawing.load(folder / DRAWING_FILE), _named_in(
-            surface_only(read_description(folder / DESCRIPTION_FILE)), folder
+            as_pac_takes(read_description(folder / DESCRIPTION_FILE)), folder
         )
     if folder.exists() and any(folder.iterdir()):
         raise ValueError(f"{folder} already has files. Begin the drawing in a new or empty folder.")
@@ -112,7 +112,7 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
             f"{start} cannot start a drawing. Use a line file (.yaml), a grid (.hdf5) or a section "
             "(.json)."
         )
-    given = surface_only(read_description(start))
+    given = as_pac_takes(read_description(start))
     line = _named_in(given, folder)
     match given.ground:
         case ColumnGround(column=column):

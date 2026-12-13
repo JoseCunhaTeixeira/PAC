@@ -28,14 +28,21 @@ Points = Annotated[Array, array_schema(2)]
 FrameGrid = Annotated[Float32Array, array_schema(2, nullable=True)]
 
 
-def surface_only(line: LineDescription) -> LineDescription:
+def as_pac_takes(line: LineDescription) -> LineDescription:
     """`line` as PAC takes it: its receivers and shots on the surface, the only place PAC puts
-    them (sigpipe puts them at any depth). ValueError where it gives them depths, even of 0."""
+    them (sigpipe puts them at any depth), its runs in plane strain, the only geometry PAC runs
+    (sigpipe spins a run about its shot too, by code). ValueError where it gives them depths, even
+    of 0, or is axisymmetric."""
     receivers = line.receivers
     if line.shots.depths_m is not None or (
         receivers is not None and receivers.depths_m is not None
     ):
         raise ValueError("Receivers and shots stand on the surface in PAC. Remove their depths.")
+    if line.specfem2d.geometry != "plane_strain":
+        raise ValueError(
+            "PAC runs plane strain only, not axisymmetric. Set geometry to plane_strain under "
+            "specfem2d in the line file."
+        )
     return line
 
 
@@ -53,7 +60,7 @@ class DrawingAndLine(Request):
     domain and mesh the section draws and whose mesh the checks and the save make."""
 
     drawing: Drawing
-    line: Annotated[LineDescription, AfterValidator(surface_only)]
+    line: Annotated[LineDescription, AfterValidator(as_pac_takes)]
     shot: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")

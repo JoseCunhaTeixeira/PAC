@@ -55,7 +55,6 @@ import {
   removeShape,
   removeShot,
   setInterface,
-  spunWhereAllowed,
   undo,
   unsaved,
 } from "./edit";
@@ -68,7 +67,6 @@ import { Section, type Selection, type Tool } from "./Section";
 import "./modeling.css";
 import type {
   SchemaCheck as Check,
-  SchemaDrawing as Drawing,
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
@@ -119,8 +117,8 @@ const TABS: [Tab, string][] = [
   ["making", "SPECFEM2D"],
 ];
 
-// The chosen shot's domain is asked this long after the drawing's last edit (whether its ground
-// is the same all along the line this long after the ground's), its mesh (while shown) this long.
+// The chosen shot's domain is asked this long after the drawing's last edit, its mesh (while
+// shown) this long.
 const DOMAIN_WAIT_S = 0.25;
 const MESH_WAIT_S = 0.5;
 // What the page keeps for the tab: the drawing open, the edit made to it, the workers.
@@ -457,9 +455,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const [refusals, setRefusals] = useState<Refusal[]>([]);
   const [domain, setDomain] = useState<ShotDomain | null>(null);
   const [domainRefusals, setDomainRefusals] = useState<Refusal[]>([]);
-  // Whether the ground `of` is the same all along the line (sigpipe's unchanged; null, not
-  // known): the server's last answer.
-  const [alongAnswer, setAlongAnswer] = useState<{ of: Drawing; same: boolean | null } | null>(null);
   // Why the drawing could not be checked, said under the button until the next edit or check.
   const [checkFailure, setCheckFailure] = useState<string | null>(null);
   const [machine, setMachine] = useState<Machine | null>(null);
@@ -493,11 +488,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   // whether the line has the two receivers and the shot its shots' domains wait for.
   const shotCount = preview?.shot_positions_m.length;
   const placed = receiverPositionsM(drawing.line.receivers).length >= 2 && !!shotCount;
-  // Whether the line's runs are asked of the server: in plane strain always; spun about its shots
-  // once it said whether its ground changes along the line (the line then back in plane strain;
-  // spun again by its file, refused, said why).
-  const ground = drawing.drawing;
-  const runnable = drawing.line.specfem2d.geometry !== "axisymmetric" || alongAnswer?.of === ground;
 
   // The drawing as edited, kept for the tab: the page left and come back to finds it.
   useEffect(() => writeStored(EDIT_KEY, { name, drawing }), [name, drawing]);
@@ -546,39 +536,10 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     })();
   }, [name, drawing]);
 
-  // Whether the ground is the same all along the line, asked a moment after its last edit (the
-  // answer before kept until then); not known where the server refuses it. A line spun about its
-  // shots on a ground found to change along it: back in plane strain, in the step of the edit
-  // that changed it (undone with it).
+  // The chosen shot's domain, asked a moment after the last edit once the line is placed; the one
+  // before shown until it answers, none where the drawing is refused (said why).
   useEffect(() => {
-    if (alongAnswer?.of === ground) return;
-    let current = true;
-    const timer = window.setTimeout(() => {
-      api.sameAllAlong(name, ground).then(
-        (same) => {
-          if (!current) return;
-          setAlongAnswer({ of: ground, same });
-          if (same) return;
-          onHistory((now) => {
-            if (now.present.drawing !== ground) return now;
-            const allowed = spunWhereAllowed(now.present, false);
-            return allowed === now.present ? now : amend(now, allowed);
-          });
-        },
-        () => current && setAlongAnswer({ of: ground, same: null }),
-      );
-    }, DOMAIN_WAIT_S * 1_000);
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [name, ground, alongAnswer, onHistory]);
-
-  // The chosen shot's domain, asked a moment after the last edit once the line is placed (and
-  // runnable); the one before shown until it answers, none where the drawing is refused (said
-  // why).
-  useEffect(() => {
-    if (!placed || !runnable) return;
+    if (!placed) return;
     let current = true;
     const timer = window.setTimeout(() => {
       api.domain(name, drawing).then(
@@ -598,12 +559,12 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
       current = false;
       window.clearTimeout(timer);
     };
-  }, [name, drawing, placed, runnable]);
+  }, [name, drawing, placed]);
 
   // The chosen shot's mesh, while shown, asked a moment after the last edit (an answer for an
   // earlier drawing dropped); the one before shown until it answers.
   useEffect(() => {
-    if (!meshShown || meshAnswer?.of === drawing || !runnable) return;
+    if (!meshShown || meshAnswer?.of === drawing) return;
     let current = true;
     const timer = window.setTimeout(() => {
       api.mesh(name, drawing).then(
@@ -615,7 +576,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
       current = false;
       window.clearTimeout(timer);
     };
-  }, [meshShown, meshAnswer, name, drawing, runnable]);
+  }, [meshShown, meshAnswer, name, drawing]);
   const meshStatus = !meshShown ? null : meshAnswer?.of !== drawing ? (
     <span className="mesh-status" role="status">
       Meshing…
@@ -880,7 +841,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             {tab === "making" && (
               <MakingPanel
                 drawing={drawing}
-                sameAllAlong={alongAnswer?.same !== false}
                 preview={preview}
                 machine={machine}
                 checks={checks}

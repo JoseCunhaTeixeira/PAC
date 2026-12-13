@@ -1,27 +1,26 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { API_URL, DATA } from "../playwright.config";
+import { API_URL, DATA, PAC } from "../playwright.config";
 import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, TOOLS } from "./plotTools";
 
 // Modeling's Visualization. Lines made with their waves, and a shot's run made again for its
-// waves, by PAC's own jobs, SPECFEM2D's runs stood in for (e2e/backend.py): the line's model,
-// meshes, records and waves as PAC's routes give them, the waves played from their frames.
+// waves, by PAC's own jobs, or a line made by code (e2e/by_code.py), SPECFEM2D's runs stood in for
+// (e2e/backend.py): the line's model, meshes, records and waves as PAC's routes give them, the
+// waves played from their frames.
 // Answered here: a rerun to stop (the stand-in's run ends too soon).
 
 // A drawing as PAC's routes give it: its interfaces, its layers (the half-space last) and the
 // shapes over them, the top one first.
 type Drawing = { span_m: [number, number]; interfaces: object[]; layers: object[]; shapes: object[]; [part: string]: unknown };
-// Its line as PAC's routes give it: SPECFEM2D's settings among the rest.
-type Line = { specfem2d: { geometry: string; [setting: string]: unknown }; [part: string]: unknown };
-
 /** The drawing begun blank (one layer, the half-space, over 0 to 100 m and 25 m down), `drawn`
- * into (its line's settings too), its line placed (24 receivers 2 m apart from x 26 m, an end shot
- * a spacing past each end) and made by PAC's job. */
-async function makeLine(request: APIRequestContext, name: string, drawn: (drawing: Drawing, line: Line) => void) {
+ * into, its line placed (24 receivers 2 m apart from x 26 m, an end shot a spacing past each end)
+ * and made by PAC's job. */
+async function makeLine(request: APIRequestContext, name: string, drawn: (drawing: Drawing) => void) {
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
   const drawing = await begun.json();
-  drawn(drawing.drawing, drawing.line);
+  drawn(drawing.drawing);
   drawing.line.receivers = { positions_m: Array.from({ length: 24 }, (_, i) => 26 + 2 * i), spacing_m: 2 };
   drawing.line.shots = { ...drawing.line.shots, positions_m: null, end_spacing_count: 1 };
   const posted = await request.post(`${API_URL}/jobs/modeling`, { data: { name, ...drawing, workers: 1 } });
@@ -34,6 +33,14 @@ async function makeLine(request: APIRequestContext, name: string, drawn: (drawin
     job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json();
   }
   expect(job.state, job.error ?? "").toBe("succeeded");
+}
+
+/** Line `name` made by code (e2e/by_code.py): the blank drawing's ground, its line placed as
+ * makeLine places it, each shot's run spun about it (sigpipe's axisymmetric runs, which the
+ * Computing page does not make). */
+function makeByCode(name: string) {
+  const script = new URL("by_code.py", import.meta.url).pathname;
+  execFileSync("uv", ["run", "--no-sync", "--project", PAC, "python", script, `${DATA}/modeling`, name], { stdio: "inherit" });
 }
 
 /** Where a fraction (fx across, fz down) of the fitted section lies on the page: on its plot's
@@ -254,16 +261,14 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await expect(scale).toHaveAttribute("aria-pressed", "false");
 });
 
-test("a ground the same all along spun about its shots: one run makes every shot, its mesh laid at the first along the line, either side of it, every shot on it, your model framed on its deeper domain", async ({
+test("a line made by code, spun about its shots on a ground the same all along: one run makes every shot, its mesh laid at the first along the line, either side of it, every shot on it, your model framed on its deeper domain", async ({
   page,
   request,
 }) => {
-  // The blank drawing as begun, its half-space alone: the same all along, so spun about its shots
-  // (axisymmetric) one run makes both shots (24 and 74 m). Named to come after the other lines,
-  // the page's first.
-  await makeLine(request, "uniform", (_, line) => {
-    line.specfem2d.geometry = "axisymmetric";
-  });
+  // The blank drawing's half-space alone, the same all along, each shot's run spun about it by
+  // code: one run makes both shots (24 and 74 m). Named to come after the other lines, the page's
+  // first.
+  makeByCode("uniform");
   await page.goto("/modeling/visualization?line=uniform");
   await view(page, "Meshes").click();
   const run = page.getByRole("combobox", { name: "Mesh" });

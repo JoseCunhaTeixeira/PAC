@@ -16,8 +16,6 @@ import type {
 
 interface Props {
   drawing: DrawingAndLine;
-  /** Whether its ground is the same all along the line (SpecfemSettings'). */
-  sameAllAlong: boolean;
   preview: Preview | null;
   machine: Machine | null;
   checks: Check[] | null;
@@ -32,7 +30,6 @@ interface Props {
 
 export function MakingPanel({
   drawing,
-  sameAllAlong,
   preview,
   machine,
   checks,
@@ -51,7 +48,6 @@ export function MakingPanel({
       </Card>
       <SpecfemSettings
         settings={line.specfem2d}
-        sameAllAlong={sameAllAlong}
         qualityFactor={line.quality_factor}
         machine={machine}
         costWarning={lineCostWarning(checks)}

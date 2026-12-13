@@ -73,9 +73,6 @@ interface Props {
    * domain). */
   under?: ReactNode;
   underIn?: "model" | "view";
-  /** What the page paints past the model's frame, under its line: the ground a shot's run
-   * carries past the model's sides. */
-  past?: ReactNode;
   /** The lines at the ticks what is placed snaps to (the Computing page's section's alone, while
    * snapping is on: the switch shows what it does; a plot read draws none over its picture). */
   graticule?: boolean;
@@ -184,7 +181,6 @@ export function SectionPlot(props: Props) {
           </defs>
 
           <g clipPath="url(#modeling-ground)">
-            {props.past}
             {props.underIn === "view" ? props.under : <g clipPath={`url(#${modelClip})`}>{props.under}</g>}
             {props.graticule && (
               <>

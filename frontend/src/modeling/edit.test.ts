@@ -8,10 +8,9 @@ import {
   addShot,
   amend,
   begin,
-  cpuWarnings,
+  cpuWarning,
   editInterface,
   editLayer,
-  editLine,
   editShape,
   editShotRule,
   lineCostWarning,
@@ -43,11 +42,9 @@ import {
   shotsByRule,
   snapped,
   splitLayer,
-  spunWhereAllowed,
   undo,
   uniqueName,
   unsaved,
-  withGeometry,
   withQualityFactor,
 } from "./edit";
 import { POSITION_MARGIN_M } from "../kit/numbers";
@@ -55,14 +52,12 @@ import {
   interfaceDepthM,
   described,
   drawnInterface,
-  columnParts,
   drawnDomain,
   drawnWaterTable,
   hasSoil,
   kindsAllowed,
   layerAt,
   layerTopsM,
-  pastModelM,
   receiverPositionsM,
   shapeAt,
   soilName,
@@ -144,7 +139,7 @@ const drawing: DrawingAndLine = {
       draw: 0,
     },
     specfem2d: {
-      geometry: "axisymmetric",
+      geometry: "plane_strain",
       absorbing_boundary: "c-pml",
       bulk_quality_factor: null,
       standard_linear_solid_count: 3,
@@ -968,87 +963,6 @@ describe("the chosen shot's domain, as the section draws it", () => {
     expect(drawn.bandsM).toEqual([]);
     expect(drawn.absorbingM).toBeNull();
   });
-
-  it("its run's ground past the model's sides: from where its layers begin to the model", () => {
-    // Its run stops at the model: nothing past it, nor a float's breadth past it.
-    expect(pastModelM(domain, [-15, 25])).toEqual([]);
-    expect(pastModelM(domain, [-15 + POSITION_MARGIN_M / 2, 25 - POSITION_MARGIN_M / 2])).toEqual([]);
-    // Spun about its shot, it reaches past both sides; under Stacey's condition or free edges,
-    // out to its outline.
-    expect(pastModelM(domain, [-10, 20])).toEqual([
-      [-15, -10],
-      [20, 25],
-    ]);
-    expect(pastModelM(plain, [-10, 20])).toEqual([
-      [-20, -10],
-      [20, 30],
-    ]);
-    expect(pastModelM(plain, [-20, 22])).toEqual([[22, 30]]);
-  });
-});
-
-describe("a column's parts, as the section fills them", () => {
-  // Under a surface 1 m down, an interface from 4 m down at x 0 to 6 m at x 8 (flat past its
-  // ends), a model 20 m deep; two rectangles 2 to 3 m down, one from x -1 to 3, one from 5 to 7.
-  const surfaceM = [
-    [0, 1],
-    [10, 1],
-  ];
-  const interfacesM = [
-    [
-      [0, 4],
-      [8, 6],
-    ],
-  ];
-  const shapesM = [
-    [
-      [-1, 2],
-      [3, 2],
-      [3, 3],
-      [-1, 3],
-    ],
-    [
-      [5, 2],
-      [7, 2],
-      [7, 3],
-      [5, 3],
-    ],
-  ];
-
-  it("each layer from its top to the model's bottom, then each shape's stretch across it, the first on top", () => {
-    expect(columnParts(interfacesM, surfaceM, shapesM, 20, 0)).toEqual([
-      { part: "layer", index: 0, topM: 1, bottomM: 20 },
-      { part: "layer", index: 1, topM: 4, bottomM: 20 },
-      { part: "shape", index: 0, topM: 2, bottomM: 3 },
-    ]);
-    expect(columnParts(interfacesM, surfaceM, shapesM, 20, 6)).toEqual([
-      { part: "layer", index: 0, topM: 1, bottomM: 20 },
-      { part: "layer", index: 1, topM: 5.5, bottomM: 20 },
-      { part: "shape", index: 1, topM: 2, bottomM: 3 },
-    ]);
-    // Both across it: the last first, the first painted on top.
-    const both = [shapesM[0], shapesM[0].map(([xM, depthM]) => [xM, depthM + 0.5])];
-    expect(columnParts([], surfaceM, both, 20, 0).map(({ part, index }) => [part, index])).toEqual([
-      ["layer", 0],
-      ["shape", 1],
-      ["shape", 0],
-    ]);
-  });
-
-  it("a shape over the surface cut at it, and one across the model's bottom at it", () => {
-    const high = [
-      [
-        [-1, 0],
-        [1, 0],
-        [1, 25],
-        [-1, 25],
-      ],
-    ];
-    expect(columnParts([], surfaceM, high, 20, 0)).toEqual([
-      { part: "layer", index: 0, topM: 1, bottomM: 20 },
-      { part: "shape", index: 0, topM: 1, bottomM: 20 },
-    ]);
-  });
 });
 
 describe("history", () => {
@@ -1078,36 +992,6 @@ describe("history", () => {
 });
 
 describe("the source and SPECFEM2D's settings", () => {
-  it("gives an axisymmetric run a vertical force, no Stacey edge and a free-form mesh, and leaves plane strain's as they are", () => {
-    const settings: Specfem2D = {
-      ...drawing.line.specfem2d,
-      geometry: "plane_strain",
-      source_type: "explosion",
-      absorbing_boundary: "stacey",
-      meshing: "rows",
-    };
-    expect(withGeometry(settings, "axisymmetric")).toMatchObject({
-      geometry: "axisymmetric",
-      source_type: "vertical",
-      absorbing_boundary: "c-pml",
-      meshing: "free",
-    });
-    // Free edges: an axisymmetric run's too.
-    expect(withGeometry({ ...settings, absorbing_boundary: "none" }, "axisymmetric").absorbing_boundary).toBe("none");
-    expect(withGeometry(settings, "plane_strain")).toEqual(settings);
-  });
-
-  it("puts an axisymmetric line back in plane strain where its ground changes along it, the ground kept", () => {
-    const spun = editLine(drawing, { specfem2d: withGeometry(drawing.line.specfem2d, "axisymmetric") });
-    const back = spunWhereAllowed(spun, false);
-    expect(back.line.specfem2d).toEqual({ ...spun.line.specfem2d, geometry: "plane_strain" });
-    expect(back.drawing).toBe(spun.drawing);
-    expect(back.shot).toBe(spun.shot);
-    // A ground the same all along, or a line in plane strain: the drawing itself.
-    expect(spunWhereAllowed(spun, true)).toBe(spun);
-    expect(spunWhereAllowed(back, false)).toBe(back);
-  });
-
   it("gives the line the ground's quality factor, and an elastic line no bulk one", () => {
     const attenuated: DrawingAndLine = {
       ...drawing,
@@ -1124,7 +1008,7 @@ describe("the source and SPECFEM2D's settings", () => {
     expect(withQualityFactor(attenuated, null).line.receivers).toEqual(drawing.line.receivers);
   });
 
-  it("warns, where this machine's SPECFEM2D is a CUDA build, at each choice that sends the runs to the CPU", () => {
+  it("warns, where this machine's SPECFEM2D is a CUDA build, where C-PML's edges send the runs to the CPU", () => {
     const machine = (cuda: boolean | null): Machine => ({
       core_count: 8,
       specfem2d:
@@ -1133,27 +1017,16 @@ describe("the source and SPECFEM2D's settings", () => {
           : { source: "installed", folder: "/bin", version: "v8.1.0", commit: "dc4b653", cuda, build_name: "v8.1.0" },
       specfem2d_check: "",
     });
-    const settings = (geometry: Specfem2D["geometry"], absorbing_boundary: Specfem2D["absorbing_boundary"]) => ({
-      ...drawing.line.specfem2d,
-      geometry,
-      absorbing_boundary,
-    });
-    // C-PML in plane strain: the edges' choice only.
-    expect(cpuWarnings(settings("plane_strain", "c-pml"), machine(true))).toEqual({ absorbing_boundary: ON_THE_CPU });
-    // Axisymmetric with C-PML: both choices; with free edges, the geometry's alone.
-    expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(true))).toEqual({
-      geometry: ON_THE_CPU,
-      absorbing_boundary: ON_THE_CPU,
-    });
-    expect(cpuWarnings(settings("axisymmetric", "none"), machine(true))).toEqual({ geometry: ON_THE_CPU });
-    // Stacey's edges or free ones in plane strain: the GPU's, nothing to warn of.
-    expect(cpuWarnings(settings("plane_strain", "stacey"), machine(true))).toEqual({});
-    expect(cpuWarnings(settings("plane_strain", "none"), machine(true))).toEqual({});
+    const settings = (absorbing_boundary: Specfem2D["absorbing_boundary"]) => ({ ...drawing.line.specfem2d, absorbing_boundary });
+    expect(cpuWarning(settings("c-pml"), machine(true))).toBe(ON_THE_CPU);
+    // Stacey's edges or free ones: the GPU's, nothing to warn of.
+    expect(cpuWarning(settings("stacey"), machine(true))).toBeUndefined();
+    expect(cpuWarning(settings("none"), machine(true))).toBeUndefined();
     // Without CUDA (a CPU build, none found, the machine not yet known): the CPU is all there is.
-    expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(false))).toEqual({});
-    expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(null))).toEqual({});
-    expect(cpuWarnings(settings("axisymmetric", "c-pml"), null)).toEqual({});
-    expect(ON_THE_CPU).toBe("These runs use the CPU. The GPU runs only plane strain without C-PML.");
+    expect(cpuWarning(settings("c-pml"), machine(false))).toBeUndefined();
+    expect(cpuWarning(settings("c-pml"), machine(null))).toBeUndefined();
+    expect(cpuWarning(settings("c-pml"), null)).toBeUndefined();
+    expect(ON_THE_CPU).toBe("These runs use the CPU. Only runs without C-PML can use the GPU.");
   });
 
   it("warns of a line long to run where its cost's check fails, whichever its meshing", () => {

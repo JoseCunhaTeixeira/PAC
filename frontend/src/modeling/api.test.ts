@@ -85,13 +85,13 @@ it("words a part's refusal by its row's names for its values, its material's bar
 it("says each standing refusal once, at a place: the ground's at the drawing, the shot's domain's own at SPECFEM2D's settings, cells with no ground at the drawing", () => {
   const steep = { place: [], reason: "The water table is too steep at x = 1.5 m." };
   const vp = { place: ["drawing", "layers", 0, "material"], reason: "Vp/Vs must be above √2." };
-  const spun = { place: [], reason: "An axisymmetric line needs the same ground all along." };
+  const own = { place: [], reason: "The source's depth must be 0 or more (m below the surface), got -1.0" };
   expect(
-    standingRefusals({ preview: [steep, vp], domain: [steep, spun], empty: "3 cells hold no ground.", twoReceivers: true }),
+    standingRefusals({ preview: [steep, vp], domain: [steep, own], empty: "3 cells hold no ground.", twoReceivers: true }),
   ).toEqual([
     { place: ["drawing"], reason: steep.reason },
     vp,
-    { place: ["line", "specfem2d"], reason: spun.reason },
+    { place: ["line", "specfem2d"], reason: own.reason },
     { place: ["drawing"], reason: "3 cells hold no ground." },
   ]);
 });

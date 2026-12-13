@@ -3,7 +3,6 @@
 // the line and depth down from the section's top, in metres (a made line's receivers and shots
 // their depth below the surface where each stands, as sigpipe made them; a drawing's on it).
 
-import { POSITION_MARGIN_M } from "../kit/numbers";
 import { capitalized, type Readout } from "../kit/tips";
 import type {
   SchemaAnyShape as Shape,
@@ -140,62 +139,6 @@ export function drawnDomain(
           ])
         : null,
   };
-}
-
-/** Where the run of `domain` computes the ground past the model's sides (`spanM`, m along the
- * line): from where its absorbing layers begin (its outline, under Stacey's condition or free
- * edges) to the model's side, each a stretch along the line, the left one first; none where it
- * stops at the model, within POSITION_MARGIN_M. The ground there is the model's end column's,
- * carried flat (sigpipe's drawing). */
-export function pastModelM(domain: ShotDomain, spanM: readonly [number, number]): [number, number][] {
-  const [startM, endM] = spanM;
-  const pastM: [number, number][] = [];
-  if (domain.absorbing_left_m < startM - POSITION_MARGIN_M) pastM.push([domain.absorbing_left_m, startM]);
-  if (domain.absorbing_right_m > endM + POSITION_MARGIN_M) pastM.push([endM, domain.absorbing_right_m]);
-  return pastM;
-}
-
-/** A part of a column as the section fills it: a layer or a shape (its index among the drawing's)
- * from `topM` to `bottomM` (m below the section's top). */
-export interface ColumnPart {
-  part: "layer" | "shape";
-  index: number;
-  topM: number;
-  bottomM: number;
-}
-
-/** The parts of the column at `xM` (m along the line) as the section fills them (PartFills), in
- * the order they are painted: each layer from its top (layerTopsM, under the surface `surfaceM`
- * and the interfaces `drawnInterfacesM`, each as drawn) to the model's bottom (`depthM`), the
- * deeper over; then each shape (`drawnShapesM`, its outline as drawn) across the column, even-odd
- * as shapeAt reads it, under the surface and over the model's bottom, the last first. */
-export function columnParts(
-  drawnInterfacesM: number[][][],
-  surfaceM: number[][] | null,
-  drawnShapesM: number[][][],
-  depthM: number,
-  xM: number,
-): ColumnPart[] {
-  const layers = layerTopsM(drawnInterfacesM, surfaceM, [xM, xM]).map(
-    (topM, index): ColumnPart => ({ part: "layer", index, topM: topM[0][1], bottomM: depthM }),
-  );
-  const surfaceDepth = surfaceDepthM(surfaceM, xM);
-  const shapes = drawnShapesM.flatMap((outlineM, index) => {
-    const crossingsM: number[] = [];
-    for (let i = 0, j = outlineM.length - 1; i < outlineM.length; j = i++) {
-      const [xiM, ziM] = outlineM[i];
-      const [xjM, zjM] = outlineM[j];
-      if (xiM > xM !== xjM > xM) crossingsM.push(ziM + ((xM - xiM) * (zjM - ziM)) / (xjM - xiM));
-    }
-    crossingsM.sort((one, other) => one - other);
-    const stretches: ColumnPart[] = [];
-    for (let k = 0; k + 1 < crossingsM.length; k += 2) {
-      const [topM, bottomM] = [Math.max(crossingsM[k], surfaceDepth), Math.min(crossingsM[k + 1], depthM)];
-      if (bottomM > topM) stretches.push({ part: "shape", index, topM, bottomM });
-    }
-    return stretches;
-  });
-  return [...layers, ...shapes.reverse()];
 }
 
 /** The layer holding `pointM` (x, depth; m), as sigpipe reads the drawing: under as many

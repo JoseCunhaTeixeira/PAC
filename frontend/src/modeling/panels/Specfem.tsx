@@ -1,16 +1,16 @@
-// SPECFEM2D's settings, a group each: the mesh, the domain's edges, the attenuation, the source's
-// mechanism, and any other Par_file entry (a refused one said by its name). A CUDA build's GPU
-// runs only plane-strain runs without C-PML: the two choices carry a warning where the settings
-// send the runs to the CPU. Free edges carry one of their own (the waves come
-// back), and the meshing one where the line checked runs long, its time told meshed either way.
-// An option the other settings or the ground leave out is greyed, its reason on hover.
+// SPECFEM2D's settings, a group each: the mesh (each shot's a section's: plane strain, the one
+// geometry PAC runs), the domain's edges, the attenuation, the source's mechanism, and any other
+// Par_file entry (a refused one said by its name). A CUDA build's GPU runs only runs without
+// C-PML: the edges' choice carries a warning where it sends the runs to the CPU. Free edges carry
+// one of their own (the waves come back), and the meshing one where the line checked runs long,
+// its time told meshed either way.
 
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
 import { FieldError, NumberField, Refusals, SegmentedField, TextField } from "../../kit/kit";
 import { bound } from "../../kit/numbers";
 import { isWithin, refusedAt, type Refusal } from "../api";
-import { cpuWarnings, parText, parValue, withGeometry } from "../edit";
+import { cpuWarning, parText, parValue } from "../edit";
 import { Group } from "./Group";
 import type {
   SchemaMachine as Machine,
@@ -20,16 +20,9 @@ import type {
 
 // What free edges are warned with.
 const FREE_EDGES = "Waves reflect off the edges back into the records.";
-// Why an option is greyed: the axisymmetric mesh on a ground that changes along the line, and
-// what an axisymmetric run leaves out.
-const NOT_SAME_ALL_ALONG = "Needs flat layers, no shapes or slopes";
-const FREE_FORM_ONLY = "Always free-form when axisymmetric";
-const NO_STACEY = "Not supported by SPECFEM2D when axisymmetric";
-const VERTICAL_ONLY = "Vertical force only when axisymmetric";
 
 export function SpecfemSettings({
   settings,
-  sameAllAlong,
   qualityFactor,
   machine,
   costWarning,
@@ -37,9 +30,6 @@ export function SpecfemSettings({
   onChange,
 }: {
   settings: Specfem2D;
-  /** Whether the ground is the same all along the line, the one an axisymmetric run spins
-   * about its shots (sigpipe's unchanged): true until the server says. */
-  sameAllAlong: boolean;
   /** The line's, the ground's: null, an elastic line. */
   qualityFactor: number | null;
   machine: Machine | null;
@@ -50,11 +40,7 @@ export function SpecfemSettings({
 }) {
   const set = (changes: Partial<Specfem2D>) => onChange({ ...settings, ...changes });
   const refused = (field: keyof Specfem2D) => refusedAt(refusals, ["line", "specfem2d", field])[0];
-  const axisymmetric = settings.geometry === "axisymmetric";
   const pml = settings.absorbing_boundary === "c-pml";
-  const warnings = cpuWarnings(settings, machine);
-  // An option an axisymmetric run leaves out: greyed, `why` on hover.
-  const notSpun = (why: string) => (axisymmetric ? { disabled: true, title: why } : {});
   // What the server refuses of the settings with no field shown to say it (theirs as a whole, the
   // chosen shot's domain's), atop them; the fields shown: C-PML's under C-PML, attenuation's with
   // a Q; the other entries' under theirs.
@@ -72,21 +58,6 @@ export function SpecfemSettings({
     <>
       <Refusals reasons={unsaid} />
       <Group title="The mesh">
-        <SegmentedField<Specfem2D["geometry"]>
-          label="Each shot meshed"
-          title="A section, or spun around the shot"
-          warning={warnings.geometry}
-          value={settings.geometry}
-          options={[
-            { value: "plane_strain", label: "As a section (plane strain)" },
-            {
-              value: "axisymmetric",
-              label: "Around it (axisymmetric)",
-              ...(sameAllAlong ? {} : { disabled: true, title: NOT_SAME_ALL_ALONG }),
-            },
-          ]}
-          onChange={(geometry) => onChange(withGeometry(settings, geometry))}
-        />
         <SegmentedField<Specfem2D["meshing"]>
           label="Meshing"
           title="Free-form fits any shape. Rows run faster"
@@ -94,7 +65,7 @@ export function SpecfemSettings({
           value={settings.meshing}
           options={[
             { value: "free", label: "Free-form" },
-            { value: "rows", label: "In rows", ...notSpun(FREE_FORM_ONLY) },
+            { value: "rows", label: "In rows" },
           ]}
           onChange={(meshing) => set({ meshing })}
         />
@@ -125,11 +96,11 @@ export function SpecfemSettings({
         <SegmentedField<Specfem2D["absorbing_boundary"]>
           label="Absorbed by"
           title="What absorbs waves at the edges"
-          warning={settings.absorbing_boundary === "none" ? FREE_EDGES : warnings.absorbing_boundary}
+          warning={settings.absorbing_boundary === "none" ? FREE_EDGES : cpuWarning(settings, machine)}
           value={settings.absorbing_boundary}
           options={[
             { value: "c-pml", label: "C-PML" },
-            { value: "stacey", label: "Stacey", ...notSpun(NO_STACEY) },
+            { value: "stacey", label: "Stacey" },
             { value: "none", label: "Free" },
           ]}
           onChange={(absorbing_boundary) => set({ absorbing_boundary })}
@@ -207,8 +178,8 @@ export function SpecfemSettings({
           value={settings.source_type}
           options={[
             { value: "vertical", label: "Vertical force" },
-            { value: "horizontal", label: "Horizontal force", ...notSpun(VERTICAL_ONLY) },
-            { value: "explosion", label: "Explosion", ...notSpun(VERTICAL_ONLY) },
+            { value: "horizontal", label: "Horizontal force" },
+            { value: "explosion", label: "Explosion" },
           ]}
           onChange={(source_type) => set({ source_type })}
         />

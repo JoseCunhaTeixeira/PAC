@@ -415,40 +415,14 @@ export function withQualityFactor(drawing: DrawingAndLine, qualityFactor: number
   });
 }
 
-/** SPECFEM2D's settings meshed in `geometry`: an axisymmetric run's source a vertical force, its
- * mesh free-form and its edges C-PML or free (Stacey's turned C-PML), the only ones it takes. */
-export function withGeometry(settings: Specfem2D, geometry: Specfem2D["geometry"]): Specfem2D {
-  if (geometry !== "axisymmetric") return { ...settings, geometry };
-  const absorbing = settings.absorbing_boundary === "stacey" ? "c-pml" : settings.absorbing_boundary;
-  return { ...settings, geometry, source_type: "vertical", absorbing_boundary: absorbing, meshing: "free" };
-}
-
-/** The drawing with its line spun about its shots only where `sameAllAlong` (its ground the same
- * all along the line, as the server says): an axisymmetric line on a ground that changes along it
- * back in plane strain, its ground kept; the drawing itself otherwise. */
-export function spunWhereAllowed(drawing: DrawingAndLine, sameAllAlong: boolean): DrawingAndLine {
-  const { specfem2d } = drawing.line;
-  if (sameAllAlong || specfem2d.geometry !== "axisymmetric") return drawing;
-  return editLine(drawing, { specfem2d: withGeometry(specfem2d, "plane_strain") });
-}
-
 /** What a run sent to the CPU is warned with: a CUDA build of SPECFEM2D (v8.1.0) runs on its GPU
- * only plane-strain runs without C-PML. */
-export const ON_THE_CPU =
-  "These runs use the CPU. The GPU runs only plane strain without C-PML.";
+ * only plane-strain runs without C-PML, and PAC's runs are plane strain. */
+export const ON_THE_CPU = "These runs use the CPU. Only runs without C-PML can use the GPU.";
 
-/** The caution `settings` call for on `machine`, at each choice that sends the runs to the CPU
- * (an axisymmetric geometry, C-PML's edges), where its SPECFEM2D is a CUDA build; none
- * otherwise. */
-export function cpuWarnings(
-  settings: Specfem2D,
-  machine: Machine | null,
-): Partial<Record<"geometry" | "absorbing_boundary", string>> {
-  if (!machine?.specfem2d?.cuda) return {};
-  return {
-    ...(settings.geometry === "axisymmetric" && { geometry: ON_THE_CPU }),
-    ...(settings.absorbing_boundary === "c-pml" && { absorbing_boundary: ON_THE_CPU }),
-  };
+/** The caution `settings` call for on `machine` at their edges' choice, where C-PML sends the runs
+ * to the CPU of a CUDA build of SPECFEM2D; none otherwise. */
+export function cpuWarning(settings: Specfem2D, machine: Machine | null): string | undefined {
+  if (machine?.specfem2d?.cuda && settings.absorbing_boundary === "c-pml") return ON_THE_CPU;
 }
 
 /** The caution a line long to run calls for, at its meshing: the found text of sigpipe's check of

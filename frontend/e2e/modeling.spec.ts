@@ -649,9 +649,10 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(page.getByLabel("Stretch")).toBeVisible();
   // A CPU build: no run to warn of; each choice's hover says what it is, in a few words.
   await expect(page.getByRole("img", { name: "Warning" })).toHaveCount(0);
+  // Each shot meshed as a section (plane strain), the one geometry PAC runs: no choice of it.
+  await expect(page.getByText("Each shot meshed", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /axisymmetric/ })).toHaveCount(0);
   // The panel keeps the Line panel's scroll.
-  await hoverInView(page, page.getByText("Each shot meshed", { exact: true }));
-  await expect(page.getByRole("tooltip")).toHaveText("A section, or spun around the shot");
   await hoverInView(page, page.locator(".field-label").filter({ hasText: /^Absorbed by$/ }));
   await expect(page.getByRole("tooltip")).toHaveText("What absorbs waves at the edges");
   await page.screenshot({ path: test.info().outputPath("specfem2d-settings.png") });
@@ -680,23 +681,6 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await tab(page, "Line");
   await expect(await lineFile(page)).toHaveValue(/"absorbing_boundary": "none"/);
   await tab(page, "SPECFEM2D");
-  await page.getByRole("button", { name: "Stacey", exact: true }).click();
-  // An axisymmetric mesh takes a vertical force only, is meshed free-form and has no Stacey
-  // edges: the others greyed, each said why on hover, no note under its field.
-  await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
-  for (const [name, why] of [
-    ["Horizontal force", "Vertical force only when axisymmetric"],
-    ["Explosion", "Vertical force only when axisymmetric"],
-    ["In rows", "Always free-form when axisymmetric"],
-    ["Stacey", "Not supported by SPECFEM2D when axisymmetric"],
-  ]) {
-    const option = page.getByRole("button", { name, exact: true });
-    await expect(option).toBeDisabled();
-    await hoverInView(page, option);
-    await expect(page.locator(".tip-layer")).toHaveText(why);
-  }
-  await expect(page.locator(".inspector p.note").filter({ hasText: /axisymmetric/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "As a section (plane strain)" }).click();
   // An entry the runs write, refused by its name, under the entries.
   const draft = page.locator(".par-draft");
   await draft.getByLabel("Name").fill("DT");
@@ -708,7 +692,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await part(page, "Other Par_file entries").screenshot({ path: test.info().outputPath("par-file.png") });
 });
 
-test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the settings send the runs to the CPU", async ({
+test("a CUDA build's GPU runs without C-PML only: a sign where C-PML's edges send the runs to the CPU", async ({
   page,
 }) => {
   // This machine's SPECFEM2D a CUDA build (the stand-in's record says a CPU one).
@@ -721,32 +705,23 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   const sign = page.getByRole("img", { name: "Warning" });
   const said = page.locator(".tip-layer").filter({ hasText: "These runs use the CPU" });
 
-  // C-PML in plane strain: a sign at the boundaries' choice only, its text on its hover, gone
-  // with it.
+  // C-PML: a sign at the boundaries' choice, its text on its hover, gone with it.
   await expect(sign).toHaveCount(1);
   await expect(said).toHaveCount(0);
   await hoverInView(page, sign);
-  await expect(said).toHaveText("These runs use the CPU. The GPU runs only plane strain without C-PML.");
+  await expect(said).toHaveText("These runs use the CPU. Only runs without C-PML can use the GPU.");
   await page.screenshot({ path: test.info().outputPath("gpu.png") });
   await page.getByRole("heading", { name: "Source mechanism", exact: true }).hover();
   await expect(said).toHaveCount(0);
 
-  // Stacey's condition in plane strain: the GPU's own runs, no sign; free edges too, their own
-  // sign alone (the reflections).
+  // Stacey's condition: the GPU's own runs, no sign; free edges too, their own sign alone (the
+  // reflections).
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   await expect(sign).toHaveCount(0);
   await page.getByRole("button", { name: "Free", exact: true }).click();
   await expect(sign).toHaveCount(1);
   await hoverInView(page, sign);
   await expect(page.locator(".tip-layer")).toContainText("Waves reflect off the edges");
-  await page.getByRole("button", { name: "Stacey", exact: true }).click();
-  // Axisymmetric (Stacey's turned C-PML: it takes no Stacey): a sign at each choice.
-  await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
-  await expect(sign).toHaveCount(2);
-  await page.getByRole("button", { name: "As a section (plane strain)" }).click();
-  await expect(sign).toHaveCount(1);
-  await page.getByRole("button", { name: "Stacey", exact: true }).click();
-  await expect(sign).toHaveCount(0);
 });
 
 test("SPECFEM2D not found: what sigpipe says, the line not made", async ({ page }) => {
@@ -1562,7 +1537,6 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
   const bands = page.locator(".domain .band");
   await expect(bands).toHaveCount(2); // a side each
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
-  await expect(page.locator(".section g.past-model")).toHaveCount(0); // a shot's run over the model alone
   // The legend names what is drawn, each beside a piece of it drawn as on the section.
   const named = page.locator(".section .plot-legend > span:has(.domain-mark)");
   await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers"]);
@@ -1662,98 +1636,6 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
   expect(Math.min(...secondXs)).toBeCloseTo(Math.min(...firstXs), 0);
   expect(Math.max(...secondXs)).toBeCloseTo(Math.max(...firstXs), 0);
   await expectNothingRefused(page);
-});
-
-test("a shot's run spun about it, reaching past the model, shows the ground it carries there, faded and named", async ({ page }) => {
-  await beginDrawing(page, "spun");
-  const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
-  await placeLine(page, 26, 2, 24);
-  await answered;
-  const past = page.locator(".section g.past-model");
-  await expect(past).toHaveCount(0); // a section's run: over the model alone
-  // Spun about each shot, the shots sharing the run of the one reaching farthest (to the model's
-  // far end): the first shot's disc reaches past the model's left side, the ground carried there.
-  await tab(page, "SPECFEM2D");
-  const spun = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
-  await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
-  await spun;
-  await expect(past).toHaveCount(1);
-  const named = page.locator(".section .plot-legend > span:has(.domain-mark)");
-  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers", "Edge column extended outwards"]);
-  // The model's end column painted from where the C-PML begins to the frame's left side, faded.
-  const attribute = async (element: Locator, name: string) => Number(await element.getAttribute(name));
-  const frame = page.locator(".section rect.frame");
-  const cells = past.locator("foreignObject");
-  await expect(cells).toHaveCount(1);
-  const [x, width, frameLeft] = [await attribute(cells, "x"), await attribute(cells, "width"), await attribute(frame, "x")];
-  expect(Math.abs(x + width - frameLeft)).toBeLessThan(1);
-  const leftBand = (await page.locator(".domain .band").first().getAttribute("points"))!.split(" ").map((point) => Number(point.split(",")[0]));
-  expect(Math.abs(Math.max(...leftBand) - x)).toBeLessThan(1);
-  expect(Number(await past.evaluate((ground) => getComputedStyle(ground).opacity))).toBeLessThan(1);
-  // Zoomed out as far as it goes: the disc's whole width in view.
-  const box = (await page.getByRole("application").boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + 60);
-  for (let wheel = 0; wheel < 4; wheel += 1) {
-    await page.mouse.wheel(0, 900);
-    await page.waitForTimeout(100);
-  }
-  await page.locator(".section-card").screenshot({ path: test.info().outputPath("spun.png") });
-  await page.keyboard.press("f");
-  // Back to a section: nothing past the model.
-  await page.getByRole("button", { name: "As a section (plane strain)" }).click();
-  await expect(past).toHaveCount(0);
-  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers"]);
-  await expectNothingRefused(page);
-});
-
-test("a ground that changes along the line greys the spun mesh, said why on hover, the line back in plane strain in the edit's step", async ({
-  page,
-}) => {
-  // Every domain the page asks for answered: none asked of a spun line whose ground changes.
-  const domains: number[] = [];
-  page.on("response", (reply) => {
-    if (reply.url().endsWith("/domain")) domains.push(reply.status());
-  });
-  await beginDrawing(page, "greyed");
-  await placeLine(page, 26, 2, 24);
-  await tab(page, "SPECFEM2D");
-  const spun = page.getByRole("button", { name: "Around it (axisymmetric)" });
-  const section = page.getByRole("button", { name: "As a section (plane strain)" });
-  // The half-space alone, the same all along: spun about its shots.
-  await expect(spun).toBeEnabled();
-  await spun.click();
-  await expect(spun).toHaveAttribute("aria-pressed", "true");
-
-  // A circle drawn in it: the ground changes along the line. The line back in plane strain, spun
-  // greyed, said why on hover; clicked, nothing changes.
-  await tool(page, "Circle");
-  const centre = await at(page, 0.3, 0.6);
-  const edge = await at(page, 0.35, 0.6);
-  await page.mouse.move(centre.x, centre.y);
-  await page.mouse.down();
-  await page.mouse.move(edge.x, edge.y, { steps: 4 });
-  await page.mouse.up();
-  await expect(shapesOf(page).getByRole("listitem")).toHaveCount(1);
-  await tab(page, "SPECFEM2D");
-  await expect(section).toHaveAttribute("aria-pressed", "true");
-  await expect(spun).toBeDisabled();
-  await hoverInView(page, spun);
-  await expect(page.locator(".tip-layer")).toHaveText("Needs flat layers, no shapes or slopes");
-  await spun.click({ force: true });
-  await expect(section).toHaveAttribute("aria-pressed", "true");
-  await tab(page, "Line");
-  await expect(await lineFile(page)).toHaveValue(/"geometry": "plane_strain"/);
-
-  // Undone: the circle and the plane strain together, the line spun again.
-  await page.getByRole("button", { name: "Undo" }).click();
-  await tab(page, "SPECFEM2D");
-  await expect(spun).toHaveAttribute("aria-pressed", "true");
-  await expect(spun).toBeEnabled();
-  await tab(page, "Ground");
-  await expect(shapesOf(page).getByRole("listitem")).toHaveCount(0);
-  await expectNothingRefused(page);
-  expect(domains.length).toBeGreaterThan(0);
-  expect(domains.every((status) => status === 200), String(domains)).toBe(true);
 });
 
 test("a zoom step over a long line, its mesh shown, takes the page less than a frame", async ({ page, request }) => {

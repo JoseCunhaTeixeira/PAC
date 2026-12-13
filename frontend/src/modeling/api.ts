@@ -9,7 +9,6 @@ import { MODEL_FIELDS } from "./model";
 import type {
   SchemaAnyWavelet as Wavelet,
   SchemaCheck as Check,
-  SchemaDrawing as Drawing,
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
@@ -51,10 +50,6 @@ export const api = {
   preview: (drawing: string, edited: DrawingAndLine) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
   checks: (drawing: string, edited: DrawingAndLine) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
   domain: (drawing: string, edited: DrawingAndLine) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
-  /** Whether the ground is the same all along the line, the one an axisymmetric run spins about
-   * its shots (sigpipe's unchanged). */
-  sameAllAlong: (drawing: string, ground: Drawing) =>
-    fetchJson<boolean>(`${at(drawing)}/same_all_along`, sent(ground)),
   /** The chosen shot's mesh as SPECFEM2D runs it: its corners, and its edges as lines, each once,
    * its absorbing layers' apart. */
   mesh: (drawing: string, edited: DrawingAndLine) => fetchJson<MeshLines>(`${at(drawing)}/mesh`, sent(edited)),

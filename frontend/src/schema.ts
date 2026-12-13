@@ -1163,26 +1163,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/modeling/drawings/{drawing}/same_all_along": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ground Same All Along
-         * @description Whether the drawing's ground is the same all along its line (sigpipe's unchanged).
-         */
-        post: operations["ground_same_all_along_modeling_drawings__drawing__same_all_along_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/modeling/drawings/{drawing}/save": {
         parameters: {
             query?: never;
@@ -8474,41 +8454,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeshLines"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ground_same_all_along_modeling_drawings__drawing__same_all_along_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                drawing: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Drawing"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": boolean;
                 };
             };
             /** @description Validation Error */
