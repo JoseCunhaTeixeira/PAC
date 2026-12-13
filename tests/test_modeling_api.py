@@ -796,20 +796,29 @@ def test_the_chosen_shots_domain_lies_around_the_model() -> None:
 
     assert reply.status_code == 200, reply.text
     domain = reply.json()
-    # Its absorbing layers' inner edges around the model's frame, at its sides and its bottom or
-    # past them (never inside it), past the receivers; its outline beyond them.
+    # The shot's own run over the model's frame, the ground the same all along: its absorbing
+    # layers' inner edges at the frame's sides, at its bottom or past it (never inside it), past
+    # the receivers; its outline beyond them.
     (start_m, end_m), depth_m = drawing["drawing"]["span_m"], drawing["drawing"]["depth_m"]
-    assert domain["left_m"] < domain["absorbing_left_m"] <= start_m + POSITION_MARGIN_M
-    assert domain["absorbing_left_m"] < first_m and last_m < domain["absorbing_right_m"]
-    assert end_m - POSITION_MARGIN_M <= domain["absorbing_right_m"] < domain["right_m"]
+    assert domain["absorbing_left_m"] == pytest.approx(start_m, abs=POSITION_MARGIN_M)
+    assert domain["absorbing_right_m"] == pytest.approx(end_m, abs=POSITION_MARGIN_M)
+    assert domain["left_m"] < domain["absorbing_left_m"] < first_m
+    assert last_m < domain["absorbing_right_m"] < domain["right_m"]
     assert domain["bottom_m"] < domain["absorbing_bottom_m"] <= -depth_m + POSITION_MARGIN_M
-    # One ground all along: a run of one side of the shot, and its mirror.
-    middle_m = (domain["left_m"] + domain["right_m"]) / 2
-    assert middle_m == pytest.approx(shot_positions_m(line)[1])
     # One half-space: its top the surface, across the outline.
     top_m = np.array(domain["half_space_top_m"])
     np.testing.assert_allclose(top_m[:, 1], 0.0)
     assert (top_m[0, 0], top_m[-1, 0]) == pytest.approx((domain["left_m"], domain["right_m"]))
+
+    # Spun about its shot (axisymmetric): one run, the same either side of the shot, out to the
+    # frame's end farthest from any shot.
+    drawing["line"]["specfem2d"]["geometry"] = "axisymmetric"
+    spun = client.post("/modeling/drawings/a/domain", json=drawing).json()
+    middle_m = (spun["left_m"] + spun["right_m"]) / 2
+    assert middle_m == pytest.approx(shot_positions_m(line)[1])
+    assert spun["absorbing_left_m"] <= start_m + POSITION_MARGIN_M
+    assert end_m - POSITION_MARGIN_M <= spun["absorbing_right_m"]
+    drawing["line"]["specfem2d"]["geometry"] = "plane_strain"
 
     # Under Stacey's condition the outline's edges absorb: its inner edges are the outline.
     drawing["line"]["specfem2d"]["absorbing_boundary"] = "stacey"
@@ -840,13 +849,28 @@ def test_the_mesh_route_answers_each_edge_once_cpml_apart() -> None:
         receiver_depths_m(LINE.receivers),
     )
     mesh = shot_mesh(ground, *places, LINE.source.wavelet, LINE.specfem2d, 1)
-    lines = mesh_lines(mesh, shot_positions_m(LINE)[1], LINE.specfem2d.absorbing_boundary)
+    lines = mesh_lines(
+        mesh, shot_positions_m(LINE)[1], LINE.specfem2d.absorbing_boundary, mirrored=False
+    )
     assert reply.json() == lines.model_dump(mode="json")
     assert len(lines.absorbing_edges) and len(lines.plain_edges)
     # Free edges: no C-PML, every edge plain.
     drawing["line"]["specfem2d"]["absorbing_boundary"] = "none"
     free = client.post("/modeling/drawings/a/mesh", json=drawing).json()
     assert free["absorbing_edges"] == [] and free["plain_edges"]
+    # Spun about its shot (axisymmetric): its run's side and that side's mirror across the shot,
+    # as a section through its axis shows the ground it makes.
+    drawing["line"]["specfem2d"] |= {"geometry": "axisymmetric", "absorbing_boundary": "c-pml"}
+    spun = client.post("/modeling/drawings/a/mesh", json=drawing).json()
+    shot_m = shot_positions_m(LINE)[1]
+    positions_m = np.array(spun["positions_m"])
+    offsets_m = positions_m[:, 0] - shot_m
+    assert offsets_m.min() < 0.0 < offsets_m.max()
+    np.testing.assert_allclose(np.sort(offsets_m), np.sort(-offsets_m), atol=2e-3)
+    for kind in ("plain_edges", "absorbing_edges"):
+        middles_m = positions_m[np.array(spun[kind])].mean(axis=1)[:, 0] - shot_m
+        assert len(middles_m), kind
+        np.testing.assert_allclose(np.sort(middles_m), np.sort(-middles_m), atol=2e-3)
 
 
 def test_checks_domain_mesh_and_making_wait_for_receivers_and_a_shot(
@@ -955,14 +979,16 @@ def test_a_drawings_checks_are_its_grids_and_its_shots_meshs() -> None:
 
 
 def test_a_line_meshed_in_rows_is_checked_so_beside_its_free_form_cost() -> None:
-    # The line's cost as its settings mesh it, in rows, then as the free-form mesh would.
+    # The line's cost as its settings mesh it, in rows, then as the free-form mesh would: a run a
+    # shot, each over the drawing's frame.
     drawing = _new("a")
     drawing["line"]["specfem2d"]["meshing"] = "rows"
     checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
     assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
+    runs = len(shot_positions_m(LINE))
     assert re.search(
-        r"meshed in rows\. The line takes 1 run as long as this shot's\. Meshed free-form, about "
-        r"[\d.]+ (s|min|h)\.$",
+        rf"meshed in rows\. The line takes {runs} runs as long as this shot's\. Meshed free-form, "
+        r"about [\d.]+ (s|min|h)\.$",
         checks[-1]["found"],
     ), checks
 
@@ -1049,8 +1075,8 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     assert reply.status_code == 202, reply.text
     assert (reply.json()["kind"], reply.json()["target"]) == ("modeling", "a")
     job = _ended(reply.json())
-    # One ground all along the line: one run makes its three shots.
-    assert job["state"] == "succeeded" and job["completed"] == job["total"] == 1, job
+    # A drawing in plane strain: a run a shot, each over its frame.
+    assert job["state"] == "succeeded" and job["completed"] == job["total"] == 3, job
     # A synthetic profile named as the drawing, in its folder, sigpipe's write_line's files.
     assert {"name": "a", "record_kind": "synthetic"} in client.get("/profiles").json()
     made = Profile.model_validate(client.get("/profiles/a").json())
@@ -1081,18 +1107,17 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     card = client.get(f"/runs/{run['run']}").json()
     assert (card["profile"], card["record_kind"]) == ("a", listed["a"]) == ("a", "synthetic")
 
-    assert _kept("a") == dict.fromkeys(records, "all_shots")  # one run, its waves kept
-    drawing["drawing"]["shapes"].append(CAVITY)  # a ground that changes: a run a shot
-    again = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
-    assert again["state"] == "succeeded" and again["completed"] == again["total"] == 3, again
-    # The records made before replaced by the new ones, their waves by theirs, nothing else left.
-    made = described_ground(read_description(profile / DESCRIPTION_FILE))
-    assert isinstance(made, DrawnGround) and made.drawing.shapes[0].name == "cavity"
-    assert client.get(f"/profiles/a/records/{records[2]}/gather").status_code == 200
     runs_kept = {record: f"shot{number}" for number, record in enumerate(records, 1)}
-    assert _kept("a") == runs_kept and _scratch() == []
+    assert _kept("a") == runs_kept  # a run a shot, its waves kept
+    drawing["line"]["specfem2d"]["geometry"] = "axisymmetric"  # one run makes the three shots
+    again = _ended(client.post("/jobs/modeling", json={"name": "a"} | drawing).json())
+    assert again["state"] == "succeeded" and again["completed"] == again["total"] == 1, again
+    # The records made before replaced by the new ones, their waves by theirs, nothing else left.
+    assert read_description(profile / DESCRIPTION_FILE).specfem2d.geometry == "axisymmetric"
+    assert client.get(f"/profiles/a/records/{records[2]}/gather").status_code == 200
+    assert _kept("a") == dict.fromkeys(records, "all_shots") and _scratch() == []
     assert sorted(path.name for path in (MODELING_DIR / "a" / WAVEFIELDS_FOLDER).iterdir()) == [
-        *(f"{run}.hdf5" for run in runs_kept.values()),
+        "all_shots.hdf5",
         SHOT_RUNS_FILE,
     ]
     shutil.rmtree(profile)  # its records gone: its run's none
@@ -1530,11 +1555,13 @@ def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
     modeling_folder: Path,
 ) -> None:
     drawing = _new("a")
+    drawing["line"]["specfem2d"]["geometry"] = "axisymmetric"
     _made(drawing)
     meshes = MODELING_DIR / "a" / RECORDS_FOLDER / MESH_FOLDER
 
-    # One ground all along the line: one run makes its three shots, folded (in its own frame, the
-    # same at each shot), laid along the line at the first, every shot it makes where it stands.
+    # Spun about its shots, a ground the same all along: one run makes its three shots, folded (in
+    # its own frame, the same at each shot), laid along the line at the first, every shot it makes
+    # where it stands.
     assert client.get("/modeling/lines/a/meshes").json() == ["all_shots"]
     drawn = client.get("/modeling/lines/a/meshes/all_shots/drawn").json()
     model = client.get("/modeling/lines/a/model").json()
@@ -1542,8 +1569,8 @@ def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
     assert drawn["folded"] is True
     assert [x for x, _ in drawn["shot_positions_m"]] == pytest.approx(shot_positions_m(LINE))
 
-    # A ground that changes: a run a shot, at that shot along the line.
-    drawing["drawing"]["shapes"].append(CAVITY)
+    # In plane strain: a run a shot, at that shot along the line.
+    drawing["line"]["specfem2d"]["geometry"] = "plane_strain"
     _made(drawing)
     assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
     drawn = client.get("/modeling/lines/a/meshes/shot2/drawn").json()
@@ -1598,7 +1625,7 @@ def _assert_drawn(drawn: dict[str, Any], run: MeshedRun, model: dict[str, Any]) 
     mesh = run.mesh
     shots_m = [model["shot_positions_m"][i] for i in run.shot_indices]
     laid_m = shots_m[0] if run.folded else run.shot_position_m
-    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary)
+    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary, mirrored=False)
     assert drawn["lines"] == lines.model_dump(mode="json")
     assert drawn["element_nodes"] == mesh.element_nodes.tolist()
     assert drawn["shear_velocities_m_per_s"] == pytest.approx(
@@ -1637,10 +1664,11 @@ def _assert_drawn(drawn: dict[str, Any], run: MeshedRun, model: dict[str, Any]) 
 def test_a_lines_making_keeps_its_runs_waves_each_shot_played_from_its_runs(
     specfem_runs: list[runs.Run],
 ) -> None:
-    # A ground the same all along: one run makes the line's three shots (all_shots), dumping its
-    # waves as it makes them; its waves kept once, each shot's read from them at its place and
-    # its time in its record (sigpipe's shot_waves), frame by frame.
+    # Spun about its shots, a ground the same all along: one run makes the line's three shots
+    # (all_shots), dumping its waves as it makes them; its waves kept once, each shot's read from
+    # them at its place and its time in its record (sigpipe's shot_waves), frame by frame.
     drawing = _new("a")
+    drawing["line"]["specfem2d"]["geometry"] = "axisymmetric"
     drawing["line"]["noise"]["clean"] = False  # each shot at the time given in its record
     drawing["line"]["shots"]["times_s"] = [0.0, 0.01, 0.025]
     records = _made(drawing)
@@ -1687,7 +1715,9 @@ def test_a_ground_that_changes_keeps_each_shots_runs_waves_the_air_above_null() 
 def test_a_line_made_before_pac_kept_its_waves_gets_a_shots_by_its_run_made_again(
     specfem_runs: list[runs.Run],
 ) -> None:
-    first, second, third = _made(_new("a"))
+    spun = _new("a")
+    spun["line"]["specfem2d"]["geometry"] = "axisymmetric"
+    first, second, third = _made(spun)
     _made_before_waves("a")
     specfem_runs.clear()
     assert client.get("/modeling/lines/a/wavefields").json() == []
@@ -1706,9 +1736,8 @@ def test_a_line_made_before_pac_kept_its_waves_gets_a_shots_by_its_run_made_agai
     assert client.get("/modeling/lines/a/wavefields").json() == [first, second, third]
     assert client.get(f"/modeling/lines/a/wavefields/{third}/frames/0").status_code == 200
 
-    # A ground that changes: a run a shot, the shot's alone made again.
+    # In plane strain: a run a shot, the shot's alone made again.
     drawing = _new("b")
-    drawing["drawing"]["shapes"].append(CAVITY)
     _ended(client.post("/jobs/modeling", json={"name": "b"} | drawing).json())
     _made_before_waves("b")
     records = [record["name"] for record in client.get("/profiles/b").json()["records"]]
@@ -1740,9 +1769,7 @@ def test_a_shots_waves_are_kept_over_the_frame_the_lines_model_is_shown_in() -> 
 def test_a_stopped_run_made_again_leaves_the_waves_kept_before(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    drawing = _new("a")
-    drawing["drawing"]["shapes"].append(CAVITY)  # a run a shot
-    first, second, third = _made(drawing)
+    first, second, third = _made(_new("a"))  # a run a shot
     kept = run_waves_file(MODELING_DIR / "a", "shot1").read_bytes()
     (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / "shot2.hdf5").unlink()  # its waves to make again
     began = threading.Event()
@@ -1768,17 +1795,17 @@ def test_a_line_a_shot_or_waves_that_are_not_there_are_404() -> None:
             assert client.get(f"/modeling/lines/{line}/{route}").status_code == 404, (line, route)
         rerun = {"drawing": line, "record": "1.mseed"}
         assert client.post("/jobs/wavefield", json=rerun).status_code == 404
-    shot = _made(drawing)[0]
+    shot, *others = _made(drawing)
     # No shot of the line's, even one named as a record but for its suffix.
     for other in ("9.mseed", f"{Path(shot).stem}.other"):
         rerun = {"drawing": "a", "record": other}
         assert client.post("/jobs/wavefield", json=rerun).status_code == 404, other
         assert client.get(f"/modeling/lines/a/wavefields/{other}").status_code == 404, other
     # Its waves not kept: a line made before PAC kept them, or its run's view gone.
-    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / "all_shots.hdf5").unlink()
+    (MODELING_DIR / "a" / WAVEFIELDS_FOLDER / "shot1.hdf5").unlink()
     for route in (f"wavefields/{shot}", f"wavefields/{shot}/frames/0"):
         assert client.get(f"/modeling/lines/a/{route}").status_code == 404, route
-    assert client.get("/modeling/lines/a/wavefields").json() == []
+    assert client.get("/modeling/lines/a/wavefields").json() == others
     # A name not of its folder's own refused.
     assert client.get("/modeling/lines/.a/model").status_code == 422
 

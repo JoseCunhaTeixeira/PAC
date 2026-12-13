@@ -141,11 +141,11 @@ export function SectionPlot(props: Props) {
   // in the box; moved into the ground, nothing is drawn outside the box.
   const rowTopPx = sz(0) >= MARGIN_TOP_PX - TOP_MARGIN_PX ? 0 : MARGIN_TOP_PX;
 
-  // The plot's colours as the page's CSS reads them (modeling.css).
+  // The plot's colours as the page's CSS reads them (modeling.css), its legend's marks' too.
   const colors = { "--axis": axisColor, "--section-ink": ink, "--section-muted": muted } as CSSProperties;
   return (
-    <Plot className="section" legend={props.legend} readout={props.readout}>
-      <div className="section-plot" ref={frame} style={colors}>
+    <Plot className="section" legend={props.legend} readout={props.readout} style={colors}>
+      <div className="section-plot" ref={frame}>
         {props.overlay && <div className="section-overlay">{props.overlay}</div>}
         <svg
           ref={svg}

@@ -3,8 +3,9 @@
 // soils' legend under it), the interfaces and the shapes in the pieces one sees of them
 // (sigpipe's), the surface and the water table, the selected interface's or shape's handles, the
 // receivers and shots where they stand (on the surface or under it), and the chosen shot's domain
-// (its outline, its C-PML's inner edge) and mesh as lines; zoomed with the wheel or a box, panned
-// with the hand or a drag on the ground, drawn on with the tools.
+// (its outline, its C-PML's inner edge or Stacey's absorbing sides, each named in the legend) and
+// mesh as lines; zoomed with the wheel or a box, panned with the hand or a drag on the ground,
+// drawn on with the tools.
 
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
@@ -775,6 +776,7 @@ export function Section(props: Props) {
       legend={
         <>
           {soilsShown && <SoilsLegend section={preview} />}
+          {drawnShotDomain && <DomainLegend drawn={drawnShotDomain} />}
           {toolHint && <span className="hint">{toolHint}</span>}
         </>
       }
@@ -826,6 +828,28 @@ function hint(tool: Tool, drafted: number): string {
     case "shots":
       return "Click the surface to place a shot. Drag to move.";
   }
+}
+
+// The domain's lines as the legend names them, by their class on the section.
+const DOMAIN_LINES = [
+  { kind: "outline", name: "Mesh outer edge" },
+  { kind: "inner", name: "C-PML inner edge" },
+  { kind: "absorbing-edges", name: "Stacey absorbing sides" },
+] as const;
+
+/** The lines of the chosen shot's domain as `drawn` (its outline always, its C-PML's inner edges
+ * or Stacey's absorbing sides where drawn), each named beside a stretch of it drawn as on the
+ * section. */
+function DomainLegend({ drawn }: { drawn: { inner: string[]; absorbing: string[] } }) {
+  const shown = { outline: true, inner: drawn.inner.length > 0, "absorbing-edges": drawn.absorbing.length > 0 };
+  return DOMAIN_LINES.filter(({ kind }) => shown[kind]).map(({ kind, name }) => (
+    <span key={kind}>
+      <svg className="domain-mark" aria-hidden="true">
+        <line x1="0" y1="50%" x2="100%" y2="50%" className={kind} />
+      </svg>
+      {name}
+    </span>
+  ));
 }
 
 function ShapeDraft({

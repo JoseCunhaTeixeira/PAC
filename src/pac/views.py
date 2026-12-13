@@ -448,13 +448,18 @@ def _in_depth(piece: Boundary) -> np.ndarray:
 
 
 def mesh_lines(
-    mesh: Mesh, shot_position_m: float, absorbing_boundary: AbsorbingBoundary
+    mesh: Mesh,
+    shot_position_m: float,
+    absorbing_boundary: AbsorbingBoundary,
+    *,
+    mirrored: bool,
 ) -> MeshLines:
     """`mesh` (a shot's run's, its r or x from the shot, its edges absorbing as
     `absorbing_boundary`) as lines along the line, its shot at `shot_position_m` (m along it): its
     nodes (x, depth, to the millimetre: _placed) and its elements' edges, each once, an edge
     absorbing where every element holding it lies in the C-PML (the mesh's pml_regions, under
-    C-PML), plain where any other holds it."""
+    C-PML), plain where any other holds it. `mirrored` (an axisymmetric run's, r from 0, spun
+    about its shot): with its mirror across the shot, its nodes and edges after the mesh's own."""
     corners = mesh.element_nodes.astype(np.int64)
     edges = np.sort(np.stack((corners, np.roll(corners, -1, axis=1)), axis=-1), axis=-1)
     in_layers = np.zeros(len(corners), dtype=bool)
@@ -463,10 +468,16 @@ def mesh_lines(
     found, held = np.unique(edges.reshape(-1, 2), axis=0, return_inverse=True)
     plain = np.zeros(len(found), dtype=bool)
     np.logical_or.at(plain, held.ravel(), np.repeat(~in_layers, corners.shape[1]))
+    nodes_m, plain_edges, absorbing_edges = mesh.node_positions_m, found[plain], found[~plain]
+    if mirrored:
+        count = len(nodes_m)
+        nodes_m = np.vstack((nodes_m, nodes_m * np.array([-1.0, 1.0])))
+        plain_edges = np.vstack((plain_edges, plain_edges + count))
+        absorbing_edges = np.vstack((absorbing_edges, absorbing_edges + count))
     return MeshLines(
-        positions_m=_placed(mesh.node_positions_m, shot_position_m),
-        plain_edges=found[plain],
-        absorbing_edges=found[~plain],
+        positions_m=_placed(nodes_m, shot_position_m),
+        plain_edges=plain_edges,
+        absorbing_edges=absorbing_edges,
     )
 
 
@@ -488,7 +499,7 @@ def run_mesh_view(
     mesh = run.mesh
     shots_m = np.asarray(shot_positions_m, dtype=float)[list(run.shot_indices)]
     laid_m = float(shots_m[0]) if run.folded else run.shot_position_m
-    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary)
+    lines = mesh_lines(mesh, laid_m, run.absorbing_boundary, mirrored=False)
     positions_m = lines.positions_m
     sources_m = np.column_stack((shots_m - laid_m, np.full(len(shots_m), run.source_position_m[1])))
     _, stations_m = run_places(  # the source's place aside: the line's receivers on its mesh

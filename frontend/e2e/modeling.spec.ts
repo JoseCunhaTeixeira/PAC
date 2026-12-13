@@ -1405,6 +1405,7 @@ test("the chosen shot's domain as lines around the model, open below: C-PML's in
   await page.waitForTimeout(1_000); // a domain would be asked by now
   await expect(page.locator(".problems")).toHaveCount(0);
   await expect(page.locator(".domain")).toHaveCount(0);
+  await expect(page.locator(".domain-mark")).toHaveCount(0); // none named in the legend
   const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
   await placeLine(page, 26, 2, 24);
   await answered;
@@ -1414,6 +1415,13 @@ test("the chosen shot's domain as lines around the model, open below: C-PML's in
   await expect(inner).toHaveCount(2); // a side each
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
   await expect(page.locator(".domain polygon")).toHaveCount(0); // lines, nothing closed or filled
+  // The legend names its lines, each beside a stretch of it drawn as on the section.
+  const named = page.locator(".section .plot-legend > span:has(.domain-mark)");
+  await expect(named).toHaveText(["Mesh outer edge", "C-PML inner edge"]);
+  const drawnAs = (line: Locator) =>
+    line.evaluate((one) => [getComputedStyle(one).stroke, getComputedStyle(one).strokeDasharray, getComputedStyle(one).strokeWidth]);
+  for (const kind of ["outline", "inner"])
+    expect(await drawnAs(page.locator(`.domain-mark .${kind}`))).toEqual(await drawnAs(page.locator(`.domain .${kind}`).last()));
 
   // C-PML's inner edges lie at the model's frame's sides or past them (never inside it), the
   // outline past them; all run down past the plot's bottom: the domain goes on below, its bottom
@@ -1467,20 +1475,31 @@ test("the chosen shot's domain as lines around the model, open below: C-PML's in
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(2);
   await expect(inner).toHaveCount(0);
+  await expect(named).toHaveText(["Mesh outer edge", "Stacey absorbing sides"]);
+  expect(await drawnAs(page.locator(".domain-mark .absorbing-edges"))).toEqual(await drawnAs(page.locator(".domain .absorbing-edges").first()));
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain-stacey.png") });
   // Free edges: the outline alone.
   await page.getByRole("button", { name: "Free", exact: true }).click();
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
   await expect(inner).toHaveCount(0);
   await expect(page.locator(".domain .outline")).toHaveCount(2);
+  await expect(named).toHaveText(["Mesh outer edge"]);
 
-  // A click on the other shot chooses it: its own domain, marked chosen.
-  const first = await outline.getAttribute("points");
+  // A click on the other shot chooses it: its own run's domain asked, over the model's frame as
+  // the first's (each shot's run covers the model whole).
+  const firstXs = xs(pointsOf(await outline.getAttribute("points")));
   await tool(page, "Select and move");
+  const asked = page.waitForResponse(
+    (reply) => reply.url().endsWith("/domain") && reply.ok() && JSON.parse(reply.request().postData() ?? "{}").shot === 1,
+  );
   const star = (await page.locator(".section .shot").nth(1).boundingBox())!;
   await page.mouse.click(star.x + star.width / 2, star.y + star.height / 2);
   await expect(page.locator(".section .shot").nth(1)).toHaveClass(/chosen/);
-  await expect.poll(() => outline.getAttribute("points")).not.toBe(first);
+  await asked;
+  await expect(page.locator(".section .domain")).toHaveAttribute("aria-label", /^Shot 2's domain/);
+  const secondXs = xs(pointsOf(await outline.getAttribute("points")));
+  expect(Math.min(...secondXs)).toBeCloseTo(Math.min(...firstXs), 0);
+  expect(Math.max(...secondXs)).toBeCloseTo(Math.max(...firstXs), 0);
   await expect(page.locator(".problems")).toHaveCount(0);
 });
 

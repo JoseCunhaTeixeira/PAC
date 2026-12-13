@@ -768,18 +768,21 @@ const PlotFootContext = createContext<((panel: string, readout: Readout | null) 
  * (`readout`'s parts joined by "; "; empty off the plot, its line kept, so nothing moves). A plot
  * inside another is one of its panels: it has no foot of its own, what it reads shows in the
  * other's. The line's profiles say what the pointer is on in a hover beside it (`reads` false):
- * their foot is their legend alone. */
+ * their foot is their legend alone. Its figure takes `style` (the colours its drawing and its
+ * legend share). */
 export function Plot({
   legend,
   readout = null,
   reads = true,
   className = "",
+  style,
   children,
 }: {
   legend?: ReactNode;
   readout?: Readout | null;
   reads?: boolean;
   className?: string;
+  style?: CSSProperties;
   children: ReactNode;
 }) {
   const outer = useContext(PlotFootContext);
@@ -799,7 +802,7 @@ export function Plot({
   if (outer) return <>{children}</>;
   const shown = readout ?? read?.readout ?? null;
   return (
-    <figure className={`plot ${className}`.trim()}>
+    <figure className={`plot ${className}`.trim()} style={style}>
       <PlotFootContext.Provider value={report}>{children}</PlotFootContext.Provider>
       <figcaption className="plot-foot">
         <div className="plot-legend">{legend}</div>

@@ -318,8 +318,13 @@ def _domain(edited: DrawingAndLine, folder: Path) -> ShotDomain:
 
 
 def _mesh(edited: DrawingAndLine, folder: Path) -> MeshLines:
-    """The chosen shot's mesh (shot_mesh_of's) along the line, where it lies (a folded run's one
-    side of its shot, unmirrored)."""
+    """The chosen shot's mesh (shot_mesh_of's) along the line, where it lies: an axisymmetric
+    run's, spun about its shot, either side of it, as its domain."""
     line = located_in(edited.line, folder)
     mesh = shot_mesh_of(drawn_ground(edited.drawing, folder), line, edited.shot)
-    return mesh_lines(mesh, shot_positions_m(line)[edited.shot], line.specfem2d.absorbing_boundary)
+    return mesh_lines(
+        mesh,
+        shot_positions_m(line)[edited.shot],
+        line.specfem2d.absorbing_boundary,
+        mirrored=line.specfem2d.geometry == "axisymmetric",
+    )

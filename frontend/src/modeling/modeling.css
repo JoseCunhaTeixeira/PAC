@@ -361,8 +361,9 @@
 
 /* The chosen shot's domain, where SPECFEM2D meshes it, as lines open below (its bottom follows
    the velocities): its outline dashed in ink, its C-PML's inner edges dotted, or under Stacey's
-   condition its absorbing sides marked on the outline. Its mesh in thin lines, its C-PML's elements lighter, drawn at a stroke's width
-   whatever the zoom. Neither takes a click. */
+   condition its absorbing sides marked on the outline; each named in the legend beside a stretch
+   of it (domain-mark) drawn alike. Its mesh in thin lines, its C-PML's elements lighter, drawn at
+   a stroke's width whatever the zoom. Neither takes a click. */
 
 .modeling .section .domain,
 .modeling .section .mesh-lines,
@@ -370,7 +371,7 @@
   pointer-events: none;
 }
 
-.modeling .section .domain .outline {
+.modeling .section :is(.domain, .domain-mark) .outline {
   fill: none;
   stroke: var(--section-ink);
   stroke-width: 1.5;
@@ -385,19 +386,26 @@
   stroke-dasharray: none;
 }
 
-.modeling .section .domain .inner {
+.modeling .section :is(.domain, .domain-mark) .inner {
   fill: none;
   stroke: var(--section-ink);
   stroke-width: 1.4;
   stroke-dasharray: 2 4;
 }
 
-.modeling .section .domain .absorbing-edges,
+.modeling .section :is(.domain, .domain-mark) .absorbing-edges,
 .modeling .section .absorbing-boundary {
   fill: none;
   stroke: var(--section-ink);
   stroke-width: 6;
   stroke-dasharray: 1.6 3;
+}
+
+.modeling .section .domain-mark {
+  flex: none;
+  width: 26px;
+  height: 8px;
+  overflow: visible;
 }
 
 .modeling .section .mesh-lines path {
