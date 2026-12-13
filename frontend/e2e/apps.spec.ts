@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 // PAC's two apps, the switch atop the sidebar picking one: each app's pages in the sidebar, and a
 // switch back opening the app's last page.
@@ -90,7 +90,7 @@ test("the theme chosen comes back on a new visit", async ({ page }) => {
   await expect(html).toHaveAttribute("data-theme", "light");
 });
 
-test("the sidebar collapses to its icons and expands, as chosen on every visit; a narrow window shows its icons alone", async ({
+test("the sidebar collapses to its icons and expands, as chosen on every visit, its logo in one place, centred over the icons; a narrow window shows its icons alone", async ({
   page,
 }) => {
   const menuOf = (visit: Page) => ({
@@ -102,6 +102,13 @@ test("the sidebar collapses to its icons and expands, as chosen on every visit; 
   await expect(menu).toHaveCSS("width", "264px");
   await expect(active).not.toHaveAttribute("data-tip");
   await menu.screenshot({ path: test.info().outputPath("expanded-sidebar.png") });
+  const logo = menu.getByRole("img", { name: "DeepWave logo" });
+  const SAME_PLACE_PX = 1; // Two middles in the same place: under a pixel apart.
+  const middleOf = async (shown: Locator) => {
+    const box = (await shown.boundingBox())!;
+    return box.x + box.width / 2;
+  };
+  const logoExpanded = await middleOf(logo);
 
   // Collapsed: the icons alone, each page named on its hover; the button where it was, under the
   // pointer, to expand again.
@@ -113,6 +120,10 @@ test("the sidebar collapses to its icons and expands, as chosen on every visit; 
   expect(Math.abs(collapsed.y - expanded.y)).toBeLessThan(1);
   expect(Math.abs(collapsed.x + collapsed.width / 2 - (expanded.x + expanded.width / 2))).toBeLessThan(4);
   await expect(active.locator("span")).toBeHidden();
+  // The logo centred over the icons, where it stood expanded.
+  const logoCollapsed = await middleOf(logo);
+  expect(Math.abs(logoCollapsed - (await middleOf(active.locator("svg"))))).toBeLessThan(SAME_PLACE_PX);
+  expect(Math.abs(logoCollapsed - logoExpanded)).toBeLessThan(SAME_PLACE_PX);
   await active.hover();
   await expect(page.getByRole("tooltip")).toHaveText("Active");
   await page.screenshot({ path: test.info().outputPath("collapsed-hover.png"), clip: { x: 0, y: 240, width: 320, height: 120 } });

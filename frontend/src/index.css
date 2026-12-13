@@ -47,6 +47,8 @@
   --plot-space: 24px;
 
   --sidebar-w: 264px;
+  --sidebar-collapsed-w: 72px;
+  --sidebar-padding-x: 12px;
   --page-w: 1280px;
   --font-mono: "JetBrains Mono Variable", monospace;
 
@@ -332,23 +334,27 @@ th {
   flex-direction: column;
   border-right: 1px solid var(--border);
   background: var(--surface);
-  padding: 18px 12px 14px;
+  padding: 18px var(--sidebar-padding-x) 14px;
   overflow-y: auto;
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 4px 10px 18px;
+  gap: 6px;
+  padding: 4px 0 18px;
   margin-bottom: 4px;
   border-bottom: 1px solid var(--border);
   text-decoration: none;
 }
 
+/* The logo where the collapsed sidebar centres it, over its icons, in both widths: its box the
+   collapsed sidebar's inside (its width less its sides' padding and its border), the logo
+   centred in it. */
 .sidebar-brand img {
+  width: calc(var(--sidebar-collapsed-w) - 2 * var(--sidebar-padding-x) - 1px);
   height: 30px;
-  width: auto;
+  object-fit: contain;
 }
 
 .sidebar-brand strong {
@@ -566,7 +572,7 @@ th {
 /* The sidebar's icons alone (App.tsx: as chosen, or in a narrow window), each page named on its
    hover: the switches stacked, the sidebar's button at the foot's bottom. */
 .sidebar.collapsed {
-  --sidebar-w: 72px;
+  --sidebar-w: var(--sidebar-collapsed-w);
 }
 
 .sidebar.collapsed .sidebar-brand div,
