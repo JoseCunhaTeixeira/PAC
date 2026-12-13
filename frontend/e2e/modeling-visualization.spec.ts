@@ -544,8 +544,9 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   // A line made before PAC kept its waves: none played, each shot marked; the shot's run made
   // again gives them (a run a shot here: its own alone), played as those kept at the making.
   rmSync(`${DATA}/modeling/made/wavefields`, { recursive: true });
-  frames = [];
   await page.reload();
+  // Counted from the reloaded page on: the last page's requests, told late, left out.
+  frames = [];
   await expect(shot.locator("option")).toHaveText(["1.mseed · no waves", "2.mseed · no waves"]);
   await expect(page.locator(".made-line-card")).toContainText("No waves kept for 1.mseed: rerun it to see them.");
   await expect(page.locator(".run-bar")).toContainText("1.mseed run again for its waves; the records stay as they are");
