@@ -35,7 +35,7 @@ def surface_only(line: LineDescription) -> LineDescription:
     if line.shots.depths_m is not None or (
         receivers is not None and receivers.depths_m is not None
     ):
-        raise ValueError("receivers and shots stand on the surface in PAC: no depths")
+        raise ValueError("Receivers and shots stand on the surface in PAC. Remove their depths.")
     return line
 
 

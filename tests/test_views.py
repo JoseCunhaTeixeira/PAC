@@ -518,7 +518,7 @@ def test_a_changing_grounds_shots_domains_are_their_sections_its_half_spaces_top
             domain.half_space_top_m,
             [[domain.left_m, -6.0], [10.0, -6.0], [10.0, -8.0], [domain.right_m, -8.0]],
         )
-    with pytest.raises(ValueError, match="run in plane strain"):
+    with pytest.raises(ValueError, match="needs plane strain"):
         shot_domains(
             FAULT, shots_m, [0.0, 0.0], RECEIVERS_M, ON_THE_SURFACE_M, WAVELET, AXISYMMETRIC
         )

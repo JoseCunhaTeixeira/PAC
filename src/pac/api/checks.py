@@ -71,10 +71,14 @@ def check_no_job(what: str, works_on: Callable[[Job], bool]) -> None:
     once the job is stopped or ended."""
     for job in job_manager.jobs():
         if job.state in (JobState.QUEUED, JobState.RUNNING) and works_on(job):
+            kind = job.kind.replace("_", " ")
+            article = "an" if kind[0] in "aeiou" else "a"
             raise HTTPException(
                 status_code=409,
-                detail=f"{what} is in use by a job {job.state} on it "
-                f"({job.kind.replace('_', ' ')}): stop it, or let it end, then erase it.",
+                detail=(
+                    f"{what} is in use by {article} {kind} job that is {job.state}. "
+                    "Stop it or let it end, then erase."
+                ),
             )
 
 
@@ -113,7 +117,10 @@ def inside(folder: Path, *named: Model | None) -> None:
         ):
             raise HTTPException(
                 status_code=422,
-                detail=f"{file.path}: a drawing names files of the modeling folder alone",
+                detail=(
+                    f"{file.path} is outside the modeling folder. A drawing can only use files "
+                    "inside it."
+                ),
             )
 
 

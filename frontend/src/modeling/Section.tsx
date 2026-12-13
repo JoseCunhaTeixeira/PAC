@@ -629,7 +629,7 @@ export function Section(props: Props) {
       graticule={snap}
       spanM={drawn.span_m}
       depthM={drawn.depth_m}
-      label="The section: draw on it with the tools"
+      label="The section"
       cursor={cursorStyle}
       zoomBox={drag?.kind === "box" ? drag : null}
       overlay={props.meshStatus}
@@ -799,18 +799,18 @@ function hint(tool: Tool, drafted: number): string {
     case "interface":
     case "surface":
     case "water_table":
-      return drafted ? "Click to add points; Enter ends it, Esc drops it." : "Click along it, left to right.";
+      return drafted ? "Click to add points. Enter ends, Esc cancels." : "Click along it, left to right.";
     case "outline":
-      return drafted ? "Click to add points; Enter or the first point closes it." : "Click around the shape's outline.";
+      return drafted ? "Click to add points. Enter or the first point closes." : "Click around the shape's outline.";
     case "circle":
-      return "Drag from the centre to the edge.";
+      return "Drag from the center to the edge.";
     case "ellipse":
     case "rectangle":
       return "Drag across the shape, corner to corner.";
     case "receivers":
-      return "Click on the line to place a receiver, drag one to move it.";
+      return "Click the surface to place a receiver. Drag to move.";
     case "shots":
-      return "Click on the line to place a shot, drag one to move it.";
+      return "Click the surface to place a shot. Drag to move.";
   }
 }
 

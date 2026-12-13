@@ -10,7 +10,7 @@ import { Value } from "./Group";
 import type { SchemaDrawingAndLine as DrawingAndLine } from "../../schema";
 
 // The word each of the model's fields' refusals is said after.
-const WORDS: Record<(typeof MODEL_FIELDS)[number], string> = { span_m: "Its span", depth_m: "Its depth" };
+const WORDS: Record<(typeof MODEL_FIELDS)[number], string> = { span_m: "Model span", depth_m: "Model depth" };
 
 export function ModelFields({
   drawing,
@@ -34,7 +34,7 @@ export function ModelFields({
           <Value label="x">
             <NumberInput
               aria-label="The model from x"
-              title="Where the model begins along the line"
+              title="Left edge of the model"
               unit="m"
               lt={spanM[1]}
               takenOnLeave
@@ -46,7 +46,7 @@ export function ModelFields({
           <Value label="to">
             <NumberInput
               aria-label="The model to x"
-              title="Where the model ends along the line"
+              title="Right edge of the model"
               unit="m"
               gt={spanM[0]}
               takenOnLeave
@@ -61,7 +61,7 @@ export function ModelFields({
           <Value label="depth">
             <NumberInput
               aria-label="The model's depth"
-              title="How deep the model goes, below its top"
+              title="Depth of the model"
               unit="m"
               gt={0}
               takenOnLeave

@@ -110,8 +110,10 @@ def line_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
         if _held(folder / f"{run}{_GMSH_SUFFIX}", drawing):
             raise HTTPException(
                 status_code=404,
-                detail=f"Line {drawing!r} was made before PAC kept each run's mesh: make the line "
-                f"again to draw run {run!r}",
+                detail=(
+                    f"Line {drawing!r} was made before PAC kept meshes. Make the line again to "
+                    f"draw run {run!r}."
+                ),
             )
         raise HTTPException(status_code=404, detail=f"No run {run!r} of line {drawing!r}")
     description, drawn = made_line(drawing)
@@ -159,8 +161,10 @@ def shot_waves_frame(drawing: PathName, record: PathName, frame: int) -> Wavefie
     if not 0 <= frame < count:
         raise HTTPException(
             status_code=404,
-            detail=f"The waves of shot {record!r} of line {drawing!r} hold {count} frames (from "
-            f"0), not {frame}",
+            detail=(
+                f"The waves of shot {record!r} of line {drawing!r} have {count} frames, numbered "
+                f"from 0. Frame {frame} does not exist."
+            ),
         )
     return WavefieldFrame(
         time_s=float(view.times_s[frame]),
@@ -200,8 +204,10 @@ def _view(drawing: str, record: str) -> Wavefield:
     if path is None or not _held(path, drawing):
         raise HTTPException(
             status_code=404,
-            detail=f"No waves of shot {record!r} of line {drawing!r} are kept: the line was made "
-            "before PAC kept them, its shot's run made again gives them",
+            detail=(
+                f"No waves are kept for shot {record!r} of line {drawing!r}, as the line was made "
+                "before PAC kept them. Run the shot again to get its waves."
+            ),
         )
     wavelet = description.source.wavelet
     return answered(

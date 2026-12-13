@@ -384,7 +384,8 @@ def ground_frame(
     bounds = boundaries(ground, *span_m)
     if bounds.surface.points_m[:, 1].max() > VERTEX_TOLERANCE_M:
         raise ValueError(
-            "The line's ground rises above elevation 0, where every section PAC draws begins"
+            "The line's ground rises above elevation 0. PAC draws every section from elevation 0 "
+            "down."
         )
     deepest_m = 0.0 - bounds.deepest_elevation_m
     if deepest_m > VERTEX_TOLERANCE_M:

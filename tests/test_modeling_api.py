@@ -141,9 +141,9 @@ SAND = {"kind": "soil", "soil": "sand", "coordination_number": 9.0, "non_slippin
 # What sigpipe says where SPECFEM2D is found nowhere: how to install it.
 INSTALL = "python -m sigpipe.specfem2d install"
 # What the route says of a profile of the user's named as the drawing.
-TAKEN = "a drawing's records are a profile named as the drawing"
+TAKEN = "the drawing's records would take its name"
 # What the routes say of a file named outside the modeling folder.
-OUTSIDE = "a drawing names files of the modeling folder alone"
+OUTSIDE = "is outside the modeling folder. A drawing can only use files inside it."
 
 
 @pytest.fixture(autouse=True)
@@ -272,7 +272,7 @@ def test_a_drawing_begins_from_a_file_of_the_modeling_folder_alone(
     ):
         reply = client.post("/modeling/drawings", json={"name": "b", "start": start})
         assert reply.status_code == 422, start
-        assert "a file of the modeling folder" in reply.json()["detail"], start
+        assert "is not a file in the modeling folder" in reply.json()["detail"], start
     assert not (modeling_folder / "b").exists()
 
 
@@ -316,11 +316,11 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
         for route in ("preview", "checks", "domain", "mesh", "save"):
             reply = client.post(f"/modeling/drawings/a/{route}", json=edited)
             assert reply.status_code == 422, (route, edited)
-            assert reply.json()["detail"] == f"{path}: {OUTSIDE}"
+            assert reply.json()["detail"] == f"{path} {OUTSIDE}"
         reply = client.post("/jobs/modeling", json={"name": "a"} | edited)
-        assert reply.status_code == 422 and reply.json()["detail"] == f"{path}: {OUTSIDE}"
+        assert reply.status_code == 422 and reply.json()["detail"] == f"{path} {OUTSIDE}"
     reply = client.post("/modeling/drawings/a/wavelet", json={"wavelet": wavelet})
-    assert reply.status_code == 422 and reply.json()["detail"] == f"{wavelet['path']}: {OUTSIDE}"
+    assert reply.status_code == 422 and reply.json()["detail"] == f"{wavelet['path']} {OUTSIDE}"
     assert _files(modeling_folder / "a") == saved
     assert [job["id"] for job in client.get("/jobs").json()] == started
 
@@ -418,7 +418,7 @@ def test_a_water_table_is_drawn_over_soils_only() -> None:
     drawing = _new("a")
     drawing["drawing"]["water_table"] = {"points_m": [[0.0, 2.5]], "smooth": True}
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
-    assert reply.status_code == 422 and "the soils' only" in reply.text
+    assert reply.status_code == 422 and "The water table is only for soils" in reply.text
 
     drawing["drawing"]["layers"][0]["material"] = SAND
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
@@ -438,7 +438,7 @@ def test_soils_without_a_water_table_are_drawn_named_and_coloured_waiting_for_it
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 200, reply.text
     preview = reply.json()
-    waiting = "Soils take their velocities from the water table: draw one (layer 1 is a soil)"
+    waiting = "Soils take their velocities from the water table. Draw one (layer 1 is a soil)."
     assert preview["empty"] == waiting
     assert preview["soil_names"] == {"layer 1": "sand"}
     assert list(preview["soil_colors"].items()) == list(soil_colors(["sand"]).items())
@@ -479,7 +479,7 @@ def test_a_soil_under_anything_elastic_is_refused_with_where_it_lies(modeling_fo
     for route in ("preview", "save"):
         reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
         assert reply.status_code == 422, (route, reply.text)
-        assert "Soils lie on top, elastic below" in reply.json()["detail"], route
+        assert "Soils must lie on top, elastic below" in reply.json()["detail"], route
     assert (
         modeling_folder / "a" / DRAWING_FILE
     ).read_bytes() == before  # a refused save writes nothing
@@ -533,14 +533,14 @@ def test_a_refused_surface_or_water_table_says_why(modeling_folder: Path) -> Non
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     (error,) = reply.json()["detail"]
     assert reply.status_code == 422 and error["loc"] == ["body", "drawing"]
-    assert "The surface lies in the model" in error["msg"]
+    assert "The surface has a point outside the model" in error["msg"]
 
     drawn["surface"] = {"points_m": [[0.0, 1.0], [11.0, 0.5]], "smooth": False}
     drawn["layers"][0]["material"] = SAND
     before = (modeling_folder / "a" / DRAWING_FILE).read_bytes()
     for table, said in (
-        ([[0.0, 3.0], [4.0, 6.0]], "A water table slopes 1 in 4 at most"),
-        ([[0.0, 0.8], [11.0, 0.9]], "The water table must lie under the surface"),
+        ([[0.0, 3.0], [4.0, 6.0]], "The steepest allowed is 1 in 4"),
+        ([[0.0, 0.8], [11.0, 0.9]], "The water table must be under the surface"),
     ):
         drawn["water_table"] = {"points_m": table, "smooth": False}
         for route in ("preview", "save"):
@@ -577,7 +577,7 @@ def test_a_refused_drawing_says_where() -> None:
     assert reply.status_code == 422
     errors = {tuple(error["loc"]): error["msg"] for error in reply.json()["detail"]}
     at = ("body", "drawing", "layers", 1, "material", "elastic")
-    assert "compressional_velocity_m_per_s must be above shear_velocity_m_per_s" in errors[at]
+    assert "Vp/Vs must be above √2" in errors[at]
     assert "greater than or equal to 2" in errors["body", "line", "receivers", "count"]
     drawing = _new("b") | {"shot": 3}
     reply = client.post("/modeling/drawings/b/preview", json=drawing)
@@ -590,7 +590,7 @@ def test_a_refused_par_file_entry_is_said_by_its_name_with_the_specfem2d_setting
     reply = client.post("/modeling/drawings/a/preview", json=drawing)
     assert reply.status_code == 422
     errors = {tuple(error["loc"]): error["msg"] for error in reply.json()["detail"]}
-    assert "par_file_entries: DT is written from" in errors["body", "line", "specfem2d"]
+    assert "par_file_entries: DT is set from" in errors["body", "line", "specfem2d"]
 
 
 def test_a_request_with_an_unknown_field_is_refused_at_its_place(modeling_folder: Path) -> None:
@@ -692,7 +692,9 @@ def test_a_wavelet_refused_says_why() -> None:
         "/modeling/drawings/a/wavelet",
         json={"wavelet": {"kind": "band", "min_frequency_hz": 60.0, "max_frequency_hz": 4.0}},
     )
-    assert reply.status_code == 422 and "min_frequency_hz < max_frequency_hz" in reply.text
+    assert (
+        reply.status_code == 422 and "needs min_frequency_hz below max_frequency_hz" in reply.text
+    )
 
 
 def _upload(name: str, text: str) -> Response:
@@ -741,12 +743,12 @@ def test_a_wavelet_file_sigpipe_refuses_is_said_and_not_kept(modeling_folder: Pa
     for text, said in (
         (
             "0 1 2\n0.001 2 3\n",
-            "The wavelet's file mine.csv must hold two columns, time (s) and amplitude, got 3 on "
-            "its line 1",
+            "The wavelet file mine.csv must hold two columns, time (s) and amplitude. Line 1 has "
+            "3.",
         ),
         (
             "0 1\n0.002 2\n0.001 3\n",
-            "The wavelet's file mine.csv must have its times increase, got 0.002 s then 0.001 s",
+            "The times in the wavelet file mine.csv must increase. Got 0.002 s then 0.001 s.",
         ),
     ):
         reply = _upload("mine.csv", text)
@@ -958,7 +960,11 @@ def test_a_line_meshed_in_rows_is_checked_so_beside_its_free_form_cost() -> None
     drawing["line"]["specfem2d"]["meshing"] = "rows"
     checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
     assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
-    assert re.search(r", in rows; free-form about [\d.]+ (s|min|h)$", checks[-1]["found"]), checks
+    assert re.search(
+        r"meshed in rows\. The line takes 1 run as long as this shot's\. Meshed free-form, about "
+        r"[\d.]+ (s|min|h)\.$",
+        checks[-1]["found"],
+    ), checks
 
 
 def test_an_axisymmetric_line_is_checked_free_form_alone_and_refused_in_rows() -> None:
@@ -966,7 +972,10 @@ def test_an_axisymmetric_line_is_checked_free_form_alone_and_refused_in_rows() -
     drawing = _new("a")
     drawing["line"]["specfem2d"]["geometry"] = "axisymmetric"
     checks = client.post("/modeling/drawings/a/checks", json=drawing).json()
-    assert re.search(r"as long as this shot's, free-form$", checks[-1]["found"]), checks
+    assert re.search(
+        r"meshed free-form\. The line takes \d+ runs? as long as this shot's\.$",
+        checks[-1]["found"],
+    ), checks
     drawing["line"]["specfem2d"]["meshing"] = "rows"
     reply = client.post("/modeling/drawings/a/checks", json=drawing)
     assert reply.status_code == 422
@@ -985,8 +994,8 @@ def test_a_closed_body_meshed_in_rows_is_refused_and_named_the_free_form_mesh(
     for route in ("checks", "save"):
         reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
         assert reply.status_code == 422, route
-        assert "closed boundary" in reply.json()["detail"], reply.json()
-        assert 'free-form mesh (meshing "free")' in reply.json()["detail"], reply.json()
+        assert "a shape that lies entirely inside the ground" in reply.json()["detail"]
+        assert 'Set Meshing to Free-form (meshing "free")' in reply.json()["detail"]
     assert sorted(path.name for path in (modeling_folder / "a").rglob("*")) == before
 
     drawing["line"]["specfem2d"]["meshing"] = "free"
@@ -1005,7 +1014,7 @@ def test_checks_find_the_grid_and_the_shots_mesh() -> None:
     assert [found["name"] for found in checks] == ["grid", *MESH_CHECKS]
     assert checks[0] == {
         "name": "grid",
-        "found": "every cell under the surface holds ground",
+        "found": "Every cell under the surface has ground.",
         "holds": True,
     }
 
@@ -1270,7 +1279,7 @@ def test_a_line_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch) ->
 
     assert refused.status_code == 409
     assert refused.json()["detail"] == (
-        "Line a is in use by a job running on it (processing): stop it, or let it end, then erase it."
+        "Line a is in use by a processing job that is running. Stop it or let it end, then erase."
     )
     assert erased.status_code == 204 and not (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
 
@@ -1300,7 +1309,7 @@ def test_a_drawing_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch)
     # Each said, until it is stopped; the job that runs computes another profile: erased beside it.
     assert [one.status_code for one in refusals] == [409, 409, 409]
     assert [one.json()["detail"] for one in refusals] == [
-        f"Drawing a is in use by a job queued on it ({kind}): stop it, or let it end, then erase it."
+        f"Drawing a is in use by a {kind} job that is queued. Stop it or let it end, then erase."
         for kind in ("modeling", "processing", "wavefield")
     ]
     assert erased.status_code == 204 and not (MODELING_DIR / "a").exists()
@@ -1546,7 +1555,7 @@ def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
     # A run whose mesh was not kept (its line made before PAC kept them) is said so; none other.
     (meshes / "shot3.hdf5").unlink()
     reply = client.get("/modeling/lines/a/meshes/shot3/drawn")
-    assert reply.status_code == 404 and "make the line again" in reply.json()["detail"]
+    assert reply.status_code == 404 and "Make the line again" in reply.json()["detail"]
     assert client.get("/modeling/lines/a/meshes/shot9/drawn").status_code == 404
 
     # The line's own runs alone, each read from the line's folder: no other file, none outside it,

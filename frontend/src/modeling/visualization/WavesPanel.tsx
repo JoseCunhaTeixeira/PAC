@@ -42,7 +42,7 @@ import type {
 
 const COMPONENTS: { value: Component; label: string; title: string }[] = [
   { value: "vertical", label: "Vertical", title: "Vertical motion, positive down" },
-  { value: "horizontal", label: "Horizontal", title: "Motion along the line, positive to the right" },
+  { value: "horizontal", label: "Horizontal", title: "Horizontal motion, positive to the right" },
 ];
 // The colour bar's name of each, its positive way.
 const BAR_LABELS: Record<Component, string> = { vertical: "Vertical motion (down +)", horizontal: "Horizontal motion (right +)" };
@@ -75,7 +75,7 @@ export function WavesPanel({
   if (model.error) return <Failed title="The line's model could not be read">{model.error}</Failed>;
   if (profile.error) return <Failed title="The line's shots could not be listed">{profile.error}</Failed>;
   if (!model.data || !profile.data) return <Loading what="Reading the line's model…" height={560} />;
-  if (records.length === 0) return <Empty title="The line holds no shot." />;
+  if (records.length === 0) return <Empty title="The line has no shots." />;
   const picked = shot !== null && records.includes(shot) ? shot : records[0];
   const index = model.data.shot_records.indexOf(picked);
   const held = withWaves.shown ?? [];
@@ -97,9 +97,9 @@ export function WavesPanel({
         ) : held.includes(picked) ? (
           <Player key={`${picked} ${reruns}`} line={line} shot={picked} index={index} model={model.data} />
         ) : running && rerunning === `${line}/${picked}` ? (
-          <Empty title={`Rerunning ${picked}: its waves show here when it ends.`} />
+          <Empty title={`Rerunning ${picked}: waves show when done`} />
         ) : (
-          <Empty title={`No waves kept for ${picked}: rerun it to see them.`} />
+          <Empty title={`No waves for ${picked}. Rerun it.`} />
         )}
       </Card>
       {withWaves.shown && !held.includes(picked) && (
@@ -111,7 +111,7 @@ export function WavesPanel({
           missing={machine.data && machine.data.specfem2d === null ? ["SPECFEM2D"] : []}
           summary={
             <span>
-              <b>{picked}</b> run again for its waves; the records stay as they are
+              Run <b>{picked}</b> again for its waves. The records do not change.
             </span>
           }
           uncounted={(job: Job) => {
@@ -119,11 +119,11 @@ export function WavesPanel({
             return (
               <>
                 Rerunning <b>{jobShot}</b>
-                {jobLine !== line && ` of ${jobLine}`}: SPECFEM2D's run reports no progress
+                {jobLine !== line && ` of ${jobLine}`}: SPECFEM2D reports no progress
               </>
             );
           }}
-          whole={{ stop: "Nothing of this run is kept: the shot stays without its waves", stopped: "nothing kept" }}
+          whole={{ stop: "The shot stays without its waves", stopped: "nothing kept" }}
           onRunning={setRunning}
           onFound={rerun}
           onStarted={rerun}
@@ -321,7 +321,7 @@ function Playing({
             size="sm"
             label="Speed"
             value={String(speed)}
-            options={SPEEDS.map((one) => ({ value: String(one), label: `${one}×`, title: `${num(FRAMES_PER_S * one)} frames a second` }))}
+            options={SPEEDS.map((one) => ({ value: String(one), label: `${one}×`, title: `${num(FRAMES_PER_S * one)} frames per second` }))}
             onChange={(value) => setSpeed(Number(value))}
           />
           {/* The motion's scale reset under its component, as a record's under its normalization. */}
@@ -338,7 +338,7 @@ function Playing({
           <Failed title="A frame of the waves could not be read">{failure}</Failed>
         ) : (
           frames.size < count && (
-            <p className="note">{`${frames.size} of ${count} frames fetched${shown ? "" : ": this one comes next"}`}</p>
+            <p className="note">{`${frames.size} of ${count} frames loaded${shown ? "" : ": this one comes next"}`}</p>
           )
         )}
       </div>

@@ -47,7 +47,7 @@ export function SpecfemSettings({
       <Group title="The mesh">
         <SegmentedField<Specfem2D["geometry"]>
           label="Each shot meshed"
-          title="A section, or the ground spun round the shot"
+          title="A section, or spun around the shot"
           warning={warnings.geometry}
           value={settings.geometry}
           options={[
@@ -57,8 +57,8 @@ export function SpecfemSettings({
           onChange={(geometry) => onChange(withGeometry(settings, geometry))}
         />
         <SegmentedField<Specfem2D["meshing"]>
-          label="Its elements"
-          title="Free-form fits any shape; rows run faster"
+          label="Meshing"
+          title="Free-form fits any shape. Rows run faster"
           warning={costWarning}
           value={settings.meshing}
           options={[
@@ -71,7 +71,7 @@ export function SpecfemSettings({
           <p className="note">An axisymmetric run is meshed free-form.</p>
         )}
         <NumberField
-          label="Points a wavelength"
+          label="Points per wavelength"
           gt={0}
           takenOnLeave
           title="Mesh points per shortest S wavelength"
@@ -93,10 +93,10 @@ export function SpecfemSettings({
         />
       </Group>
 
-      <Group title="The domain's edges" note="Its sides and its bottom; its top is the free surface.">
+      <Group title="The domain's edges" note="Sides and bottom. The top is the free surface.">
         <SegmentedField<Specfem2D["absorbing_boundary"]>
           label="Absorbed by"
-          title="What absorbs the waves at the edges"
+          title="What absorbs waves at the edges"
           warning={settings.absorbing_boundary === "none" ? FREE_EDGES : warnings.absorbing_boundary}
           value={settings.absorbing_boundary}
           options={[
@@ -151,7 +151,7 @@ export function SpecfemSettings({
               optional="the line's Q"
               gt={0}
               takenOnLeave
-              title="The bulk's quality factor (Qμ: the ground's Q)"
+              title="Bulk quality factor"
               value={settings.bulk_quality_factor ?? Number.NaN}
               error={refused("bulk_quality_factor")}
               onChange={(qualityFactor) => set({ bulk_quality_factor: bound(qualityFactor) })}
@@ -169,7 +169,7 @@ export function SpecfemSettings({
             />
           </>
         ) : (
-          <p className="note">Elastic: give the ground a Q to attenuate.</p>
+          <p className="note">Elastic. Set Q in the Ground tab to attenuate.</p>
         )}
       </Group>
 

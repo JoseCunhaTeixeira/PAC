@@ -88,22 +88,22 @@ const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: React
   ],
   [
     { tool: "select", label: "Select and move", key: "v", icon: <SelectIcon /> },
-    { tool: "point", label: "Add points", tip: "Add to the selected interface, right-click to remove", key: "p", icon: <AddPointIcon /> },
+    { tool: "point", label: "Add points", tip: "Click to add, right-click to remove", key: "p", icon: <AddPointIcon /> },
   ],
   [
-    { tool: "interface", label: "Interface", tip: "Its points left to right; it splits a layer", key: "i", icon: <InterfaceIcon /> },
-    { tool: "outline", label: "Outline", tip: "Its points; Enter closes it", key: "o", icon: <OutlineIcon /> },
+    { tool: "interface", label: "Interface", tip: "Splits a layer, drawn left to right", key: "i", icon: <InterfaceIcon /> },
+    { tool: "outline", label: "Outline", tip: "Click points, Enter closes it", key: "o", icon: <OutlineIcon /> },
     { tool: "circle", label: "Circle", key: "c", icon: <CircleIcon /> },
     { tool: "ellipse", label: "Ellipse", key: "e", icon: <EllipseIcon /> },
     { tool: "rectangle", label: "Rectangle", key: "r", icon: <RectangleIcon /> },
   ],
   [
-    { tool: "surface", label: "Surface", tip: "The ground's top, points left to right", key: "u", icon: <SurfaceIcon /> },
-    { tool: "water_table", label: "Water table", tip: "Its points left to right", key: "w", icon: <WaterTableIcon /> },
+    { tool: "surface", label: "Surface", tip: "The ground's top, drawn left to right", key: "u", icon: <SurfaceIcon /> },
+    { tool: "water_table", label: "Water table", tip: "Drawn left to right", key: "w", icon: <WaterTableIcon /> },
   ],
   [
-    { tool: "receivers", label: "Receivers", tip: "Click to place, drag to move, right-click to remove", key: "g", icon: <ReceiversIcon /> },
-    { tool: "shots", label: "Shots", tip: "Click to place, drag to move, right-click to remove", key: "s", icon: <ShotsIcon /> },
+    { tool: "receivers", label: "Receivers", tip: "Click to place, right-click to remove", key: "g", icon: <ReceiversIcon /> },
+    { tool: "shots", label: "Shots", tip: "Click to place, right-click to remove", key: "s", icon: <ShotsIcon /> },
   ],
 ];
 
@@ -241,7 +241,7 @@ export default function ComputingPage() {
     <Page
       icon={<StrataIcon size={24} />}
       title="Computing"
-      subtitle="Draw a ground, place its receivers and shots, and make its line with SPECFEM2D"
+      subtitle="Draw a ground, place receivers and shots, make the line"
       art="modeling"
       actions={
         <>
@@ -293,7 +293,7 @@ export default function ComputingPage() {
         {leaving !== null && open && (
           <Callout
             tone="warn"
-            title={`${open.name} has changes not saved`}
+            title={`${open.name} has unsaved changes`}
             action={
               <>
                 <button type="button" className="secondary" onClick={() => setLeaving(null)}>
@@ -305,7 +305,7 @@ export default function ComputingPage() {
               </>
             }
           >
-            Leaving drops them; Save keeps them.
+            Leaving drops them. Save to keep them.
           </Callout>
         )}
         {erasing && name && (
@@ -323,8 +323,7 @@ export default function ComputingPage() {
               </>
             }
           >
-            The drawing, its line's records and its shots' waves leave data/modeling for good. Its runs
-            stay in Processing, where Visualization erases each.
+            This permanently erases the drawing, its records and its waves from data/modeling. Its runs stay in Processing.
           </Callout>
         )}
         {error && <Failed title={error.title}>{error.reason}</Failed>}
@@ -377,12 +376,12 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
     <Card
       title="A new drawing"
       icon={<PlusIcon size={17} />}
-      hint={listed && listed.drawings.length === 0 ? <>None yet: begin one here.</> : "Kept in data/modeling"}
+      hint={listed && listed.drawings.length === 0 ? <>No drawings yet. Begin one here.</> : "Kept in data/modeling"}
       className="new-drawing"
     >
       <form onSubmit={create}>
         <label className="field">
-          <span className="field-label" data-tip="Its folder's name: no slash, no leading dot" data-tip-place="above">
+          <span className="field-label" data-tip="Folder name, no slash or leading dot" data-tip-place="above">
             Name
           </span>
           <span className="field-control">
@@ -397,10 +396,10 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
         </label>
         <SelectField
           label="Begin from"
-              title="Blank, or one of data/modeling's files"
+              title="Blank, or a file in data/modeling"
           value={start}
           onChange={setStart}
-          hint="A line's file: its drawing and line. A grid or section: the background."
+          hint="A line file gives the drawing and line. A grid or section gives the background."
         >
           <option value="">A blank ground</option>
           {listed?.starts.map((file) => (
@@ -475,7 +474,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const background = drawing.drawing.background != null;
   const offered = (id: Tool) => (id !== "water_table" || soilDrawn) && (id !== "interface" || !background);
   const notOffered = (id: Tool) =>
-    id === "water_table" ? "For soils only: make a layer or shape a soil" : "Not over a background: it replaces the layers";
+    id === "water_table" ? "Needs a soil layer or shape" : "A background replaces the layers";
   if (!offered(tool)) setTool("select");
   // The line's shots as sigpipe places them (the preview's; none known until it answers), and
   // whether the line has the two receivers and the shot its shots' domains wait for.
@@ -879,8 +878,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         target={name}
         missing={missing}
         whole={{
-          stop: "The line made before stays as it was, its records and their waves; only what this making made is dropped",
-          stopped: "the line as it was before",
+          stop: "The previous line stays as it was",
+          stopped: "the previous line is kept",
         }}
         // What was sent is saved: the server saves the drawing before it makes its line.
         onStarted={() => onSaved(drawing)}
@@ -896,7 +895,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 <b>{plural(shotCount, "shot")}</b> to make, with their waves
               </span>
             )}
-            <WorkersField workers={workers} setWorkers={setWorkers} tip="SPECFEM2D runs at once, a core each" />
+            <WorkersField workers={workers} setWorkers={setWorkers} tip="Parallel SPECFEM2D runs, one core each" />
           </>
         }
         after={() => (

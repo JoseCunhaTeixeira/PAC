@@ -282,7 +282,7 @@ test("a ground the same all along: one run makes every shot, its mesh laid at th
   await expect(mesh.locator(".ground-frame")).toHaveCount(1);
   // One short info box under it.
   await expect(card.locator(".callout.info")).toHaveText(
-    "The dashed frame is your model. SPECFEM2D computes deeper, so the longest waves fit, and adds absorbing layers around it (shaded). The ground is the same all along: one run makes these 2 shots, drawn at the first (ringed).",
+    "The dashed frame is your model. The domain goes deeper so the longest waves fit, with absorbing layers around it (shaded). The ground is the same all along, so one run makes these 2 shots. It is drawn at the first (ringed).",
   );
   // Read along the line, as the Model tab's.
   const middle = await at(mesh, (49 - startM) / (endM - startM), 10 / drawn.depth_m);
@@ -456,7 +456,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page.locator(".run-bar")).toHaveCount(0);
   await expect.poll(() => frames.length, { timeout: 30_000 }).toBe(axes.frame_count);
   expect(frames).toEqual(axes.times_s.map((_: number, i: number) => i));
-  await expect(page.getByText(/frames fetched/)).toHaveCount(0);
+  await expect(page.getByText(/frames loaded/)).toHaveCount(0);
 
   // The slider moves the frame, the record's time line with it.
   const painted = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
@@ -548,7 +548,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   // Counted from the reloaded page on: the last page's requests, told late, left out.
   frames = [];
   await expect(shot.locator("option")).toHaveText(["1.mseed · no waves", "2.mseed · no waves"]);
-  await expect(page.locator(".made-line-card")).toContainText("No waves kept for 1.mseed: rerun it to see them.");
+  await expect(page.locator(".made-line-card")).toContainText("No waves for 1.mseed. Rerun it.");
   await expect(page.locator(".run-bar")).toContainText("1.mseed run again for its waves; the records stay as they are");
   await page.screenshot({ path: test.info().outputPath("made-before-waves.png") });
   await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
@@ -590,16 +590,16 @@ test("a line made, its model, meshes, records and waves played; a line made befo
     return route.fulfill({ json: job() });
   });
   await shot.selectOption("2.mseed");
-  await expect(page.locator(".made-line-card")).toContainText("No waves kept for 2.mseed: rerun it to see them.");
+  await expect(page.locator(".made-line-card")).toContainText("No waves for 2.mseed. Rerun it.");
   await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
   await expect(page.getByLabel("Progress, not measured")).toBeVisible();
-  await expect(page.locator(".run-bar")).toContainText("Rerunning 2.mseed: SPECFEM2D's run reports no progress");
+  await expect(page.locator(".run-bar")).toContainText("Rerunning 2.mseed: SPECFEM2D reports no progress");
   // The shot's card says so, from the job's target.
-  await expect(page.locator(".made-line-card")).toContainText("Rerunning 2.mseed: its waves show here when it ends.");
+  await expect(page.locator(".made-line-card")).toContainText("Rerunning 2.mseed: waves show when done");
   await page.screenshot({ path: test.info().outputPath("rerunning.png"), animations: "disabled" });
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.locator(".run-bar")).toContainText("Stopped: nothing kept", { timeout: 10_000 });
-  await expect(page.locator(".made-line-card")).toContainText("No waves kept for 2.mseed: rerun it to see them.");
+  await expect(page.locator(".made-line-card")).toContainText("No waves for 2.mseed. Rerun it.");
   await expect(page.getByRole("button", { name: "Rerun this shot again", exact: true })).toBeEnabled();
   await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"]);
 });
@@ -644,7 +644,7 @@ test("a line made without a drawing, as a library's, erased with its whole folde
   await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("scripted");
   await page.getByRole("button", { name: "Erase the line shown" }).click();
   const asked = page.locator(".callout", { hasText: "Erase scripted?" });
-  await expect(asked).toContainText("It has no drawing: its whole folder leaves data/modeling for good");
+  await expect(asked).toContainText("It has no drawing, so only a script can make it again. This permanently erases its whole folder in data/modeling.");
   await asked.getByRole("button", { name: "Erase the line", exact: true }).click();
   await expect(page.getByRole("option", { name: "scripted", exact: true })).toHaveCount(0);
   expect(existsSync(`${DATA}/modeling/scripted`)).toBe(false);

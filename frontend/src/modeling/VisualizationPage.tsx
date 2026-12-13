@@ -95,7 +95,7 @@ export default function ModelingVisualizationPage() {
                 type="button"
                 className="icon danger toolbar-icon"
                 aria-label="Erase the line shown"
-                data-tip={"Erase the line shown\nIts records and waves leave data/modeling"}
+                data-tip={"Erase the line shown\nIts records and waves are erased"}
                 onClick={() => setErasing(true)}
               >
                 <TrashIcon size={16} />
@@ -176,8 +176,8 @@ export default function ModelingVisualizationPage() {
  * where it has one (`drawn`; null: not known yet); without one, its whole folder. */
 function erasedNote(drawn: boolean | null): string {
   if (drawn === false)
-    return "It has no drawing: its whole folder leaves data/modeling for good, and only a script can make it again. Its runs stay in Processing.";
+    return "It has no drawing, so only a script can make it again. This permanently erases its whole folder in data/modeling. Its runs stay in Processing.";
   return drawn
-    ? "Its records and its shots' waves leave data/modeling for good. Its drawing stays on the Computing page, its runs in Processing."
-    : "Its records and its shots' waves leave data/modeling for good. Its runs stay in Processing.";
+    ? "This permanently erases its records and waves from data/modeling. Its drawing stays on the Computing page, its runs in Processing."
+    : "This permanently erases its records and waves from data/modeling. Its runs stay in Processing.";
 }

@@ -44,12 +44,12 @@ import type {
 const OWN = "own";
 // A soil's properties as the panel asks them: each its label, unit, meaning and bounds (sigpipe's).
 const PROPERTIES: [keyof SoilProperties, string, string | undefined, string, Bounds][] = [
-  ["sand_fraction", "Sand", undefined, "Its grains' share of sand; the silt is the rest", { min: 0, max: 1 }],
-  ["clay_fraction", "Clay", undefined, "Its grains' share of clay", { min: 0, max: 1 }],
-  ["porosity", "Porosity", undefined, "Its pores' share of its volume", { gt: 0, lt: 1 }],
-  ["van_genuchten_alpha_per_m", "van Genuchten α", "1/m", "The inverse of its air-entry suction head", { gt: 0 }],
-  ["van_genuchten_n", "van Genuchten n", undefined, "How spread its pores' sizes are", { gt: 1 }],
-  ["residual_water_content", "Residual water", undefined, "The water its pores keep however dry, a share of its volume", { min: 0 }],
+  ["sand_fraction", "Sand", undefined, "Sand fraction of the grains", { min: 0, max: 1 }],
+  ["clay_fraction", "Clay", undefined, "Clay fraction of the grains", { min: 0, max: 1 }],
+  ["porosity", "Porosity", undefined, "Pore volume fraction", { gt: 0, lt: 1 }],
+  ["van_genuchten_alpha_per_m", "van Genuchten α", "1/m", "Inverse of the air-entry suction head", { gt: 0 }],
+  ["van_genuchten_n", "van Genuchten n", undefined, "Spread of the pore sizes", { gt: 1 }],
+  ["residual_water_content", "Residual water", undefined, "Water volume fraction kept when dry", { min: 0 }],
 ];
 
 interface Props {
@@ -87,13 +87,12 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
     <>
       <Card
         title="Layers"
-        hint="Top first, the half-space last"
+        hint="Top first. The half-space is last."
         className="strata"
       >
         {drawn.background ? (
           <p className="note">
-            Over the {drawn.background.kind} in <code>{drawn.background.path}</code>: it replaces the layers; shapes go
-            over it.
+            The {drawn.background.kind} in <code>{drawn.background.path}</code> replaces the layers. Shapes go over it.
           </p>
         ) : (
           <ol aria-label="Layers, the top one first">
@@ -130,7 +129,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                     <button
                       type="button"
                       aria-label={`Split ${layer.name}`}
-                      data-tip="Split it in two at mid-depth"
+                      data-tip="Split in two at mid-depth"
                       onClick={() => {
                         onEdit(splitLayer(drawing, i));
                         onSelect({ kind: "layer", index: i + 1 });
@@ -145,7 +144,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
           </ol>
         )}
       </Card>
-      <Card title="Shapes" hint="Over the layers, the first on top" className="strata">
+      <Card title="Shapes" hint="Over the layers. The first shape is on top." className="strata">
         {drawn.shapes.length ? (
           <ol aria-label="Shapes, the top one first">
             {drawn.shapes.map((shape, i) => (
@@ -165,7 +164,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                     <button
                       type="button"
                       aria-label={`Move ${shape.name} up`}
-                      data-tip="Up: over more shapes"
+                      data-tip="Move up, over more shapes"
                       disabled={i === 0}
                       onClick={() => order(i, i - 1)}
                     >
@@ -174,7 +173,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
                     <button
                       type="button"
                       aria-label={`Move ${shape.name} down`}
-                      data-tip="Down: under more shapes"
+                      data-tip="Move down, under more shapes"
                       disabled={i === drawn.shapes.length - 1}
                       onClick={() => order(i, i + 1)}
                     >
@@ -208,7 +207,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
           </ol>
         ) : (
           <Empty icon={<OutlineIcon size={20} />} title="No shapes">
-            Draw an outline, a circle, an ellipse or a rectangle with the tools on the left.
+            Draw one with the tools on the left.
           </Empty>
         )}
       </Card>
@@ -225,14 +224,14 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
       )}
       <Group
         title="Attenuation"
-        note="Empty: an elastic line, no attenuation."
+        note="Empty means elastic, with no attenuation."
       >
         <NumberField
           label="Q"
           optional="elastic"
           gt={0}
           takenOnLeave
-          title="Every layer's shear quality factor, at 10 Hz"
+          title="Every layer's shear Q, at 10 Hz"
           value={drawing.line.quality_factor ?? Number.NaN}
           error={refusedAt(refusals, ["line", "quality_factor"])[0]}
           onChange={(qualityFactor) => onEdit(withQualityFactor(drawing, bound(qualityFactor)))}
@@ -296,12 +295,12 @@ function PartRow(props: {
           <select
             className="part-material"
             aria-label="What it is made of"
-            data-tip="Soils on top, elastic below; a soil needs a water table"
+            data-tip="Soils on top, elastic below"
             value={material.kind}
             onChange={(event) => choose(event.target.value as Material["kind"])}
           >
             <option value="elastic" disabled={kinds?.elastic === false}>
-              {kinds?.elastic === false ? "Elastic (a soil below)" : "Elastic"}
+              {kinds?.elastic === false ? "Elastic (soil below)" : "Elastic"}
             </option>
             <option value="soil" disabled={kinds?.soil === false}>
               {kinds?.soil === false ? "Soil (elastic above)" : "Soil"}
@@ -388,7 +387,7 @@ function ElasticValues({
       <Value label="Vs">
         <NumberInput
           aria-label="Vs"
-          title={["The shear waves' velocity", ratios].filter(Boolean).join("\n")}
+          title={["Shear wave velocity", ratios].filter(Boolean).join("\n")}
           unit="m/s"
           gt={0}
           step={10}
@@ -401,7 +400,7 @@ function ElasticValues({
       <Value label="Vp">
         <NumberInput
           aria-label="Vp"
-          title={["The compressional waves' velocity", ratios].filter(Boolean).join("\n")}
+          title={["Compressional wave velocity", ratios].filter(Boolean).join("\n")}
           unit="m/s"
           gt={0}
           step={10}
@@ -414,7 +413,7 @@ function ElasticValues({
       <Value label="ρ">
         <NumberInput
           aria-label="Density"
-          title="Its density"
+          title="Density"
           unit="kg/m³"
           gt={0}
           step={10}
@@ -451,7 +450,7 @@ function SoilValues({
       <select
         className="part-soil"
         aria-label="Soil type"
-        data-tip="The soil's type: its grains and pores"
+        data-tip="Sets the grains and pores"
         value={own ? OWN : (material.soil as SoilType)}
         onChange={(event) =>
           onChange({ ...material, soil: event.target.value === OWN ? (properties ?? material.soil) : (event.target.value as SoilType) })
@@ -480,7 +479,7 @@ function SoilValues({
       <Value label="Non-slipping fraction">
         <NumberInput
           aria-label="Non-slipping fraction"
-          title="Share of grain contacts that do not slip"
+          title="Fraction of grain contacts not slipping"
           min={0}
           max={1}
           step={0.05}
@@ -492,7 +491,7 @@ function SoilValues({
       {properties !== null && (
         <details className="part-grains">
           <summary>
-            Grains and pores: {own ? "its own" : `${soilName(material, soils)}'s (Carsel and Parrish, 1988)`}, silt {silt}
+            Grains and pores: {own ? "own values" : `${soilName(material, soils)} (Carsel and Parrish, 1988)`}, silt {silt}
           </summary>
           <Fields min={120}>
             {PROPERTIES.map(([key, label, unit, meaning, bounds]) => (
@@ -503,7 +502,7 @@ function SoilValues({
                 {...bounds}
                 step={0.01}
                 takenOnLeave
-                title={own ? meaning : `${meaning}. Editing it makes the soil its own.`}
+                title={own ? meaning : `${meaning}. Editing it makes an own soil`}
                 value={properties[key]}
                 onChange={set(key)}
               />
@@ -564,7 +563,7 @@ function InterfaceRow(props: {
         <button
           type="button"
           aria-label={`Remove interface ${index + 1}`}
-          data-tip="Remove it: the layer above extends down"
+          data-tip="Remove it. The layer above extends down"
           onClick={props.onRemove}
         >
           <CrossIcon size={14} />
@@ -608,8 +607,8 @@ function ShapeFields({
   };
   const centerFields = "center_m" in shape && (
     <>
-      <NumberField title="Where its centre is along the line" label="Centre x" unit="m" takenOnLeave value={shape.center_m[0]} onChange={center(0)} />
-      <NumberField title="How deep its centre is" label="Centre depth" unit="m" takenOnLeave value={shape.center_m[1]} onChange={center(1)} />
+      <NumberField title="Horizontal position of the center" label="Center x" unit="m" takenOnLeave value={shape.center_m[0]} onChange={center(0)} />
+      <NumberField title="Depth of the center" label="Center depth" unit="m" takenOnLeave value={shape.center_m[1]} onChange={center(1)} />
     </>
   );
   switch (shape.kind) {
@@ -656,7 +655,7 @@ function ShapeFields({
         <Fields min={120}>
           {centerFields}
           <NumberField
-            title="Across, before turning (an ellipse: radius)"
+            title="Size across, before rotation"
             label={shape.kind === "ellipse" ? "Radius across" : "Width"}
             unit="m"
             gt={0}
@@ -665,7 +664,7 @@ function ShapeFields({
             onChange={pair(key, 0)}
           />
           <NumberField
-            title="Down, before turning (an ellipse: radius)"
+            title="Size down, before rotation"
             label={shape.kind === "ellipse" ? "Radius down" : "Height"}
             unit="m"
             gt={0}
@@ -674,7 +673,7 @@ function ShapeFields({
             onChange={pair(key, 1)}
           />
           <NumberField
-            title="How far it is turned, clockwise"
+            title="Clockwise rotation"
             label="Angle"
             unit="°"
             takenOnLeave
@@ -720,7 +719,7 @@ function PointsTable(props: {
             <td>
               <NumberInput
                 aria-label={`${what} ${i + 1}: x`}
-                title="Along the line"
+                title="Horizontal position"
                 unit="m"
                 takenOnLeave
                 value={xM}
@@ -730,7 +729,7 @@ function PointsTable(props: {
             <td>
               <NumberInput
                 aria-label={`${what} ${i + 1}: depth`}
-                title="Under the section's top"
+                title="Depth below the section's top"
                 unit="m"
                 takenOnLeave
                 value={depthM}
@@ -759,15 +758,15 @@ function PointsTable(props: {
 const INTERFACES: Record<InterfaceName, { title: string; note: string; none: string; draw: string; what: string }> = {
   surface: {
     title: "Surface",
-    note: "The ground's top: the receivers and the shots stand on it, and the cells above it are empty. Depths are below the section's top.",
-    none: "None drawn: the ground's top is flat, at the section's top.",
+    note: "The ground's top. Receivers and shots stand on it.",
+    none: "None drawn, so the surface is flat.",
     draw: "Draw the surface",
     what: "Surface point",
   },
   water_table: {
     title: "Water table",
-    note: "The soils are saturated under it: their Vs, Vp and density come from their rock physics. An elastic layer or shape is dry, whatever its depth.",
-    none: "None drawn: a soil needs one.",
+    note: "Soils are saturated under it. Elastic parts stay dry.",
+    none: "None drawn. A soil needs one.",
     draw: "Draw the water table",
     what: "Water table point",
   },
@@ -815,7 +814,7 @@ function InterfaceFields(props: {
             onRemove={(point) => onEdit(removeInterfacePoint(drawing, at, point))}
           />
           {refused.length > 0 && (
-            <Failed title={`The ${title.toLowerCase()} is refused`}>
+            <Failed title={`The ${title.toLowerCase()} is not valid`}>
               <ul>
                 {refused.map((error) => (
                   <li key={error}>{error}</li>

@@ -224,7 +224,7 @@ export function SectionPlot(props: Props) {
             ))}
             {drawn.waterTable.map(({ points, inSoils }, i) => (
               <g key={i} className={`interface water-table${inSoils ? "" : " dry"}${chosenInterface === "water_table" ? " chosen" : ""}`}>
-                {!inSoils && <title>Under the soils: elastic stays dry</title>}
+                {!inSoils && <title>Elastic stays dry under the soils</title>}
                 <polyline points={points} className="halo" />
                 <polyline points={points} className="ink" />
               </g>
@@ -256,7 +256,7 @@ export function SectionPlot(props: Props) {
                   d={`M${cx - half},${cy - RECEIVER_ROW_PX - half + 1} L${cx + half},${cy - RECEIVER_ROW_PX - half + 1} L${cx},${cy - 1} Z`}
                   className={`receiver${receiver.chosen ? " chosen" : ""}${receiver.leftOut ? " left-out" : ""}`}
                 >
-                  {receiver.leftOut && <title>Left out of this shot's record: at its point</title>}
+                  {receiver.leftOut && <title>Left out of this record, at the shot</title>}
                 </path>
               );
             })}

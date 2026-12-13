@@ -1306,8 +1306,8 @@ def test_a_run_computed_written_or_worked_on_by_a_job_is_not_erased(
     assert "is being computed" in computed.json()["detail"]
     assert "being written by upgrade_runs.py" in converted.json()["detail"]
     assert used.json()["detail"] == (
-        f"Run {folder} is in use by a job queued on it (inversion): stop it, or let it end, then "
-        "erase it."
+        f"Run {folder} is in use by an inversion job that is queued. Stop it or let it end, then "
+        "erase."
     )
     # The job that runs computes another profile's run: the run erased beside it.
     assert unused.status_code == 204 and not (PROCESSING_DIR / "busy").exists()

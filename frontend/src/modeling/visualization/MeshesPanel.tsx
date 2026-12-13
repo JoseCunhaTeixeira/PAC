@@ -41,13 +41,13 @@ function runTitle(name: string): string {
  * all along that makes several shots (folded), that it is drawn at the first. */
 function meshNote(mesh: RunMesh): string {
   const edges = {
-    "c-pml": "and adds absorbing layers around it (shaded)",
-    stacey: "and its marked edges absorb them",
-    none: "and its edges are free: waves reflect",
+    "c-pml": "with absorbing layers around it (shaded)",
+    stacey: "with marked edges that absorb waves",
+    none: "with free edges that reflect waves",
   }[mesh.absorbing_boundary];
   const shots = mesh.shot_positions_m.length;
-  const shared = mesh.folded && shots > 1 ? ` The ground is the same all along: one run makes these ${shots} shots, drawn at the first (ringed).` : "";
-  return `The dashed frame is your model. SPECFEM2D computes deeper, so the longest waves fit, ${edges}.${shared}`;
+  const shared = mesh.folded && shots > 1 ? ` The ground is the same all along, so one run makes these ${shots} shots. It is drawn at the first (ringed).` : "";
+  return `The dashed frame is your model. The domain goes deeper so the longest waves fit, ${edges}.${shared}`;
 }
 
 export function MeshesPanel({
@@ -74,7 +74,7 @@ export function MeshesPanel({
   });
   if (meshes.error) return <Failed title="The line's meshes could not be listed">{meshes.error}</Failed>;
   if (!meshes.data) return <Loading what="Listing the line's meshes…" height={360} />;
-  if (runs.length === 0) return <Empty title="The line holds no mesh." />;
+  if (runs.length === 0) return <Empty title="The line has no meshes." />;
   const shown = runs[index];
   return (
     <Card className="made-line-card">

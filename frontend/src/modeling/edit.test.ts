@@ -1023,12 +1023,12 @@ describe("the source and SPECFEM2D's settings", () => {
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(false))).toEqual({});
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), machine(null))).toEqual({});
     expect(cpuWarnings(settings("axisymmetric", "c-pml"), null)).toEqual({});
-    expect(ON_THE_CPU).toBe("These runs use the CPU: the GPU runs only plane strain without C-PML.");
+    expect(ON_THE_CPU).toBe("These runs use the CPU. The GPU runs only plane strain without C-PML.");
   });
 
   it("warns of a line long to run where its cost's check fails, whichever its meshing", () => {
-    const found = "about 5.8 h on one core, 1 run as long as this shot's, free-form; in rows about 1.9 h";
-    const grid: Check = { name: "grid", found: "every cell under the surface holds ground", holds: true };
+    const found = "About 5.8 h on one core, meshed free-form. The line takes 1 run as long as this shot's. Meshed in rows, about 1.9 h.";
+    const grid: Check = { name: "grid", found: "Every cell under the surface has ground.", holds: true };
     const cost = (holds: boolean): Check => ({ name: "line cost", found, holds });
     expect(lineCostWarning([grid, cost(false)])).toBe(`Long to run\n${found}`);
     expect(lineCostWarning([grid, cost(true)])).toBeUndefined();

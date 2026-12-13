@@ -24,7 +24,7 @@ describe("a shot's record", () => {
   it("says the receivers it left out, at the shot's point, and nothing without one", () => {
     const positionsM = [0, 1, 2, 3];
     expect(leftOutSaid([], positionsM)).toBeNull();
-    expect(leftOutSaid([2], positionsM)).toBe("Its record leaves out the receiver at 2 m, at the shot's point: its trace zeros.");
+    expect(leftOutSaid([2], positionsM)).toBe("This record leaves out the receiver at 2 m, where the shot stands. Zeros fill its trace.");
   });
 });
 

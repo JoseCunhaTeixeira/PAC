@@ -146,10 +146,10 @@ test("a field reached by the keyboard says what it means and its bounds, as a ho
   await page.getByLabel("Name", { exact: true }).click();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("combobox", { name: "Begin from" })).toBeFocused();
-  await expect(page.getByText("Blank, or one of data/modeling's files")).toBeVisible();
+  await expect(page.getByText("Blank, or a file in data/modeling")).toBeVisible();
   // Left, it says nothing.
   await page.keyboard.press("Tab");
-  await expect(page.getByText("Blank, or one of data/modeling's files")).toHaveCount(0);
+  await expect(page.getByText("Blank, or a file in data/modeling")).toHaveCount(0);
 });
 
 // The two records of a made line as PAC's gather route gives them: a pulse crossing 25 receivers a
@@ -239,7 +239,7 @@ async function answerTheLine(page: Page, drawing: string) {
 test("a ground drawn, receivers placed, its line made and opened on the Active page", async ({ page }) => {
   await answerTheLine(page, "e2e");
   await page.goto("/modeling");
-  await expect(page.getByText("None yet: begin one here.")).toBeVisible();
+  await expect(page.getByText("No drawings yet. Begin one here.")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("start.png") });
   await page.getByLabel("Name", { exact: true }).fill("e2e");
   await page.getByRole("button", { name: "Begin the drawing" }).click();
@@ -416,7 +416,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   // on one core, told free-form (the circle not meshed in rows): the one check failing, and a sign
   // at the meshing.
   await tab(page, "SPECFEM2D");
-  const checkButton = page.getByRole("button", { name: "Check the grid and the meshes" });
+  const checkButton = page.getByRole("button", { name: "Run the checks" });
   // The server's answer awaited first: on a busy runner its meshes take longer than an expect waits.
   const checked = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/checks"));
   await checkButton.click();
@@ -426,11 +426,11 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   const lineCost = checks.filter({ hasText: "line cost" });
   await expect(page.locator(".checks li.fails")).toHaveCount(1);
   await expect(lineCost).toHaveClass(/fails/);
-  await expect(lineCost).toContainText("free-form; not in rows: The ground has a closed boundary");
-  const meshing = page.locator(".field").filter({ hasText: "Its elements" });
+  await expect(lineCost).toContainText(`meshed free-form. The line takes ${runCount} runs as long as this shot's. It cannot be meshed in rows.`);
+  const meshing = page.locator(".field").filter({ hasText: "Meshing" });
   await hoverInView(page, meshing.getByRole("img", { name: "Warning" }));
   await expect(page.locator(".tip-layer")).toContainText("Long to run");
-  await expect(page.locator(".tip-layer")).toContainText(`on one core, ${runCount} runs as long as this shot's, free-form`);
+  await expect(page.locator(".tip-layer")).toContainText(`on one core, meshed free-form. The line takes ${runCount} runs as long as this shot's.`);
   await checks.last().scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("checks.png") });
   // In rows, the checks refuse the circle and name the free-form mesh; free-form again for the line.
@@ -440,7 +440,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await checkButton.click();
   await refused;
   await expect(page.getByText("The drawing could not be checked")).toBeVisible();
-  await expect(page.locator(".problems")).toContainText("the free-form mesh");
+  await expect(page.locator(".problems")).toContainText("Set Meshing to Free-form");
   await page.getByRole("button", { name: "Dismiss" }).click();
   await page.getByRole("button", { name: "Free-form" }).click();
 
@@ -543,12 +543,12 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
 
   // The line made by SPECFEM2D: sigpipe's word on what it finds, its settings under it.
   await tab(page, "SPECFEM2D");
-  await expect(page.getByText(/SPECFEM2D v8\.1\.0 \(dc4b653\) in .*, for the CPU$/)).toBeVisible();
+  await expect(page.getByText(/SPECFEM2D v8\.1\.0 \(dc4b653\) in .*\. A CPU build\.$/)).toBeVisible();
   for (const title of ["The mesh", "The domain's edges", "Attenuation", "Source mechanism", "Other Par_file entries"]) {
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }
   // An elastic line (the ground's Q emptied): no Qκ, said why; given again, Qκ and the solids.
-  await expect(page.getByText("Elastic: give the ground a Q to attenuate.")).toBeVisible();
+  await expect(page.getByText("Elastic. Set Q in the Ground tab to attenuate.")).toBeVisible();
   await expect(page.getByLabel("Qκ")).toHaveCount(0);
   await tab(page, "Ground");
   await quality.fill("20");
@@ -561,9 +561,9 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(page.getByRole("img", { name: "Warning" })).toHaveCount(0);
   // The panel keeps the Line panel's scroll.
   await hoverInView(page, page.getByText("Each shot meshed", { exact: true }));
-  await expect(page.getByRole("tooltip")).toHaveText("A section, or the ground spun round the shot");
+  await expect(page.getByRole("tooltip")).toHaveText("A section, or spun around the shot");
   await hoverInView(page, page.locator(".field-label").filter({ hasText: /^Absorbed by$/ }));
-  await expect(page.getByRole("tooltip")).toHaveText("What absorbs the waves at the edges");
+  await expect(page.getByRole("tooltip")).toHaveText("What absorbs waves at the edges");
   await page.screenshot({ path: test.info().outputPath("specfem2d-settings.png") });
   // Stacey's condition: C-PML's fields gone.
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
@@ -605,7 +605,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await draft.getByLabel("Value").fill("0.001");
   await page.getByRole("button", { name: "Add the entry" }).click();
   await expect(page.locator(".par-file li").first().getByLabel("Name")).toHaveValue("DT");
-  await expect(page.getByRole("alert").filter({ hasText: "DT is written from" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "DT is set from the time step" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("specfem2d.png") });
   await part(page, "Other Par_file entries").screenshot({ path: test.info().outputPath("par-file.png") });
 });
@@ -628,7 +628,7 @@ test("a CUDA build's GPU runs only plane strain with Stacey's: a sign where the 
   await expect(sign).toHaveCount(1);
   await expect(said).toHaveCount(0);
   await hoverInView(page, sign);
-  await expect(said).toHaveText("These runs use the CPU: the GPU runs only plane strain without C-PML.");
+  await expect(said).toHaveText("These runs use the CPU. The GPU runs only plane strain without C-PML.");
   await page.screenshot({ path: test.info().outputPath("gpu.png") });
   await page.getByRole("heading", { name: "Source mechanism", exact: true }).hover();
   await expect(said).toHaveCount(0);
@@ -722,7 +722,7 @@ test("a drawing named as a field profile: refused, none begun", async ({ page })
   await page.goto("/modeling");
   await page.getByLabel("Name", { exact: true }).fill("ge_line");
   await page.getByRole("button", { name: "Begin the drawing" }).click();
-  await expect(page.locator(".new-drawing .callout.error")).toContainText("The records folder holds a field profile 'ge_line'");
+  await expect(page.locator(".new-drawing .callout.error")).toContainText("A field profile named 'ge_line' exists in the records folder");
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
 });
 
@@ -801,7 +801,7 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await vp.press("Enter");
   const refusal = layers.locator(".part-refusals");
   await expect(refusal).toHaveText(
-    "compressional_velocity_m_per_s must be above shear_velocity_m_per_s * sqrt(2), got 500 and 400 m/s",
+    "Vp/Vs must be above √2. Got Vp 500 and Vs 400 m/s.",
   );
   await expect(vp).toHaveClass(/invalid/);
   await expect(vp).toHaveAttribute("data-tip", /Vp\/Vs 1\.25, Poisson's ratio -0\.39/);
@@ -820,7 +820,7 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await vs.fill("450");
   await vs.press("Enter");
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
-  const asked = page.locator(".callout", { hasText: "unsaved has changes not saved" });
+  const asked = page.locator(".callout", { hasText: "unsaved has unsaved changes" });
   // Kept: the drawing and its change stay.
   await drawing.selectOption("");
   await expect(asked).toBeVisible();
@@ -972,7 +972,7 @@ test("a drawing erased: asked on the page, kept or erased, its folder gone and n
   const asked = page.locator(".callout", { hasText: "Erase erased?" });
   // Kept: the drawing stays open.
   await erase.click();
-  await expect(asked).toContainText("leave data/modeling for good");
+  await expect(asked).toContainText("This permanently erases the drawing, its records and its waves from data/modeling.");
   await asked.getByRole("button", { name: "Keep it" }).click();
   await expect(asked).toHaveCount(0);
   await expect(drawing).toHaveValue("erased");
@@ -1126,14 +1126,14 @@ test("the water table: the soils' only, blue under the surface, its refusals sai
 
   // An elastic ground is dry: no tool, no part.
   await expect(waterTool).toBeDisabled();
-  await expect(waterTool).toHaveAttribute("data-tip", /For soils only/);
+  await expect(waterTool).toHaveAttribute("data-tip", /Needs a soil layer or shape/);
   await expect(waterPart).toHaveCount(0);
   // A soil chosen: it needs one; the tool and the part offer themselves.
   await made.selectOption("soil");
   await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
   await expect(waterTool).toBeEnabled();
   await page.keyboard.press("Escape");
-  await expect(waterPart).toContainText("None drawn: a soil needs one.");
+  await expect(waterPart).toContainText("None drawn. A soil needs one.");
 
   // The surface first, a slope, then the water table from its part's button, under it.
   await tool(page, "Surface");
@@ -1176,14 +1176,14 @@ test("the water table: the soils' only, blue under the surface, its refusals sai
   await expect(points).toHaveCount(3);
   await points.nth(1).fill("1.5");
   await points.nth(1).press("Enter");
-  await expect(page.locator(".problems")).toContainText("A water table slopes 1 in 4 at most");
+  await expect(page.locator(".problems")).toContainText("The steepest allowed is 1 in 4");
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("Control+z");
   await expect(page.locator(".problems")).toHaveCount(0);
 
   // A soil made elastic again: the water table is the soils' only, the part stays to remove it.
   await made.selectOption("elastic");
-  await expect(page.locator(".problems")).toContainText("The water table is the soils' only");
+  await expect(page.locator(".problems")).toContainText("The water table is only for soils");
   await expect(waterTool).toBeDisabled();
   await waterPart.getByRole("button", { name: "Remove the water table" }).click();
   await expect(page.locator(".problems")).toHaveCount(0);
@@ -1206,7 +1206,7 @@ test("soils lie on top, elastic below: no soil offered under elastic, the water 
   await made(upper).selectOption("soil");
   await expect(lower.getByRole("option", { name: "Soil", exact: true })).toBeEnabled();
   await made(lower).selectOption("soil");
-  await expect(upper.getByRole("option", { name: "Elastic (a soil below)" })).toBeDisabled();
+  await expect(upper.getByRole("option", { name: "Elastic (soil below)" })).toBeDisabled();
   await made(lower).selectOption("elastic");
 
   // The water table drawn under the soil, in the elastic half: dashed, the elastic staying dry.
@@ -1273,7 +1273,7 @@ test("the source: a sinusoid, and a file given kept beside the drawing, both plo
   // From a file: the line's wavelet kept until one is given; then the file kept in the drawing's
   // folder as wavelet.txt, its plot read there.
   await page.getByLabel("Function").selectOption("file");
-  await expect(source).toContainText("Two columns, time (s) and amplitude");
+  await expect(source).toContainText("Two columns: time (s) and amplitude");
   await expect(file).toHaveValue(/"kind": "sinusoid"/);
   const kept = page.waitForResponse((reply) => reply.url().includes("/wavelet_file?name=pulse.txt"));
   await give(page.getByLabel("The wavelet's file"), "pulse.txt", RICKER_FILE);
@@ -1288,7 +1288,7 @@ test("the source: a sinusoid, and a file given kept beside the drawing, both plo
   // A file sigpipe refuses: its sentence under the button, the file before kept.
   await give(page.getByLabel("The wavelet's file"), "mine.csv", "0,1\n0.002,2\n0.001,3\n");
   await expect(source.getByRole("alert")).toHaveText(
-    "The wavelet's file mine.csv must have its times increase, got 0.002 s then 0.001 s",
+    "The times in the wavelet file mine.csv must increase. Got 0.002 s then 0.001 s.",
   );
   await expect(source).toContainText("The line reads wavelet.txt in the drawing's folder");
   await expect(page.locator(".problems")).toHaveCount(0);
@@ -1516,7 +1516,7 @@ test("the section's view tools on the rail, bare icons as every plot's; PAC's cu
   const rail = page.getByRole("toolbar", { name: "Tools" });
   const viewTools = ["Select and move", "Hand", "Zoom"];
   await expectBare(rail.getByRole("button", { name: /^(Select and move|Hand|Zoom)$/ }));
-  await expectCursors(page, rail, page.getByRole("application", { name: "The section: draw on it with the tools" }), viewTools, CURSORS);
+  await expectCursors(page, rail, page.getByRole("application", { name: "The section" }), viewTools, CURSORS);
   // The section's head as every plot's: the drawing's name alone on its line, its buttons under it
   // at the right.
   await expectPlotHeads(page.locator(".stage"));

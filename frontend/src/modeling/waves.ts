@@ -29,7 +29,7 @@ export function leftOutSaid(leftOut: number[], positionsM: number[]): string | n
   if (leftOut.length === 0) return null;
   const places = leftOut.map((index) => `${num(positionsM[index])} m`).join(", ");
   const which = leftOut.length === 1 ? "the receiver" : "the receivers";
-  return `Its record leaves out ${which} at ${places}, at the shot's point: ${leftOut.length === 1 ? "its trace" : "their traces"} zeros.`;
+  return `This record leaves out ${which} at ${places}, where the shot stands. Zeros fill ${leftOut.length === 1 ? "its trace" : "their traces"}.`;
 }
 
 /** `answer` as a frame: each component's rows one after the other, null as NaN. */

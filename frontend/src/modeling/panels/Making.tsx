@@ -31,7 +31,7 @@ export function MakingPanel({ drawing, preview, machine, checks, checking, refus
   const shotXsM = preview?.shot_positions_m ?? [];
   return (
     <div className="inspector">
-      <Card title="Its programs" icon={<CpuIcon size={17} />} hint="The SPECFEM2D that makes the shots">
+      <Card title="Programs" icon={<CpuIcon size={17} />} hint="The SPECFEM2D that makes the shots">
         {machine && <p className="note">{machine.specfem2d_check}</p>}
       </Card>
       <SpecfemSettings
@@ -61,7 +61,7 @@ export function MakingPanel({ drawing, preview, machine, checks, checking, refus
           </Fields>
         )}
         <button type="button" className="secondary" onClick={onCheck} disabled={checking}>
-          {checking ? "Checking…" : "Check the grid and the meshes"}
+          {checking ? "Checking…" : "Run the checks"}
         </button>
         {checks && (
           <ul className="checks">

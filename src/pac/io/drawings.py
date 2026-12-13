@@ -93,12 +93,12 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
     (surface_only)."""
     if (folder / DRAWING_FILE).exists():
         if start is not None:
-            raise ValueError(f"{folder} holds a drawing already: open it without a start")
+            raise ValueError(f"{folder} already holds a drawing. Open it without a start file.")
         return Drawing.load(folder / DRAWING_FILE), _named_in(
             surface_only(read_description(folder / DESCRIPTION_FILE)), folder
         )
     if folder.exists() and any(folder.iterdir()):
-        raise ValueError(f"{folder} holds other files: a drawing begins in a new or empty folder")
+        raise ValueError(f"{folder} already has files. Begin the drawing in a new or empty folder.")
     line = new_line()
     if start is None:
         return blank(), line
@@ -109,8 +109,8 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
         return over_ground(SectionFile(path=start), folder, line), line
     if suffix not in _LINE_SUFFIXES:
         raise ValueError(
-            f"{start}: a drawing begins from a line's file (.yaml), a grid's (.hdf5) or a "
-            "section's (.json)"
+            f"{start} cannot start a drawing. Use a line file (.yaml), a grid (.hdf5) or a section "
+            "(.json)."
         )
     given = surface_only(read_description(start))
     line = _named_in(given, folder)
@@ -123,8 +123,8 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
             return from_drawing(file, folder), line
         case ChangingGround():
             raise ValueError(
-                f"{start}: a ground that changes (two columns and the change between them) is "
-                "not drawn over: begin from a grid's file or a section's"
+                f"{start} holds a ground that changes (two columns and the change between them). "
+                "PAC cannot draw over it. Begin from a grid or section file."
             )
 
 
@@ -213,7 +213,7 @@ def shot_index(drawn: DrawnLine, shot: str) -> int:
     none."""
     records = [one.record for one in drawn.shots]
     if shot not in records:
-        raise ValueError(f"The line has no shot {shot!r}: its shots are {', '.join(records)}")
+        raise ValueError(f"The line has no shot {shot!r}. Its shots are {', '.join(records)}.")
     return records.index(shot)
 
 
@@ -289,7 +289,7 @@ def from_layers(column: VelocityModel, line: LineDescription) -> Drawing:
     half-space (HALF_SPACE). ValueError for a column without densities: the layers' materials
     need them."""
     if column.densities_kg_per_m3 is None:
-        raise ValueError("the column holds no densities, and the layers' materials need them")
+        raise ValueError("The column has no densities. The layers need them.")
     drawing = framed(line)
     start_m, end_m = drawing.span_m
     bases_m: list[float] = column.depths_m[:-1].tolist()  # the bases over the half-space

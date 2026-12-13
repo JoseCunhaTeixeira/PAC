@@ -452,14 +452,16 @@ def test_a_changing_ground_and_an_occupied_folder_are_refused(tmp_path: Path) ->
         )
     )
     save_yaml(LINE.replace(ground=changing), tmp_path / "changing.yaml")
-    with pytest.raises(ValueError, match=r"a ground that changes .*grid's file or a section's"):
+    with pytest.raises(
+        ValueError, match=r"holds a ground that changes .*Begin from a grid or section file"
+    ):
         begin(tmp_path / "a", tmp_path / "changing.yaml")
     (tmp_path / "b").mkdir()
     (tmp_path / "b" / "notes.txt").write_text("mine")
-    with pytest.raises(ValueError, match="holds other files"):
+    with pytest.raises(ValueError, match="already has files"):
         begin(tmp_path / "b", None)
     save(tmp_path / "c", blank(), LINE, 0)
-    with pytest.raises(ValueError, match="holds a drawing already"):
+    with pytest.raises(ValueError, match="already holds a drawing"):
         begin(tmp_path / "c", tmp_path / "changing.yaml")
     with pytest.raises(ValueError, match=r"\.yaml.*\.hdf5.*\.json"):
         begin(tmp_path / "d", tmp_path / "notes.txt")

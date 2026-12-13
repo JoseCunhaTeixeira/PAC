@@ -144,19 +144,25 @@ def new_drawing(asked: New) -> DrawingAndLine:
     folder = MODELING_DIR / asked.name
     if folder.exists():
         raise HTTPException(
-            status_code=409, detail=f"{asked.name!r} is in the modeling folder already"
+            status_code=409,
+            detail=f"{asked.name!r} is in the modeling folder already. Choose another name.",
         )
     if record_kinds().get(asked.name) == "field":
         raise HTTPException(
             status_code=409,
-            detail=f"The records folder holds a field profile {asked.name!r}: a drawing's records "
-            "are a profile named as the drawing. Name the drawing otherwise.",
+            detail=(
+                f"A field profile named {asked.name!r} exists in the records folder, and the "
+                "drawing's records would take its name. Choose another name for the drawing."
+            ),
         )
     start = None if asked.start is None else (MODELING_DIR / asked.start).resolve()
     if start is not None and not (within_modeling_folder(start) and start.is_file()):
         raise HTTPException(
             status_code=422,
-            detail=f"{asked.start}: a drawing begins from a file of the modeling folder",
+            detail=(
+                f"{asked.start} is not a file in the modeling folder. A drawing begins from a file "
+                "in it."
+            ),
         )
     drawn, line = answered(lambda: begin(folder, start), refused_status=422)
     inside(folder, drawn.background, line.ground, line.source.wavelet)

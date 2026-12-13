@@ -30,7 +30,7 @@ const ABOVE_ZERO: Bounds = { gt: 0 };
  * and bounds (none: above 0); a file's are its samples. */
 const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, string | undefined, string, Bounds?][] } } = {
   band: {
-    name: "A band, from its onset",
+    name: "Band (from onset)",
     parameters: [
       ["min_frequency_hz", "From", "Hz", "Where its flat band begins"],
       ["max_frequency_hz", "To", "Hz", "Where its flat band ends"],
@@ -48,25 +48,25 @@ const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, 
       ],
       ["rise_end_frequency_hz", "Flat from", "Hz", "Where its spectrum reaches its full level"],
       ["fall_start_frequency_hz", "Flat to", "Hz", "Where its spectrum begins to fall"],
-      ["fall_end_frequency_hz", "Gone at", "Hz", "Where its spectrum is gone"],
-      ["pulse_duration_s", "Length", "s", "The pulse kept about its peak"],
+      ["fall_end_frequency_hz", "Gone at", "Hz", "Where its spectrum reaches zero"],
+      ["pulse_duration_s", "Length", "s", "Pulse length around its peak"],
     ],
   },
   klauder: {
-    name: "Klauder, a sweep's correlation",
+    name: "Klauder (sweep)",
     parameters: [
       ["start_frequency_hz", "Sweep from", "Hz", "The sweep's first frequency"],
       ["end_frequency_hz", "Sweep to", "Hz", "The sweep's last frequency"],
       ["sweep_duration_s", "Sweep length", "s", "How long the sweep lasts"],
-      ["taper_duration_s", "Taper", "s", "Each end of the sweep tapered over this long", { min: 0 }],
-      ["pulse_duration_s", "Length", "s", "The pulse kept about its peak"],
+      ["taper_duration_s", "Taper", "s", "Taper length at each end", { min: 0 }],
+      ["pulse_duration_s", "Length", "s", "Pulse length around its peak"],
     ],
   },
   sinusoid: {
     name: "Sinusoid",
     parameters: [
       ["frequency_hz", "Frequency", "Hz", "The sinusoid's frequency"],
-      ["cycle_count", "Cycles", undefined, "Its periods, Hann-tapered"],
+      ["cycle_count", "Cycles", undefined, "Number of periods, Hann-tapered"],
     ],
   },
   file: { name: "From a file", parameters: [] },
@@ -118,7 +118,7 @@ export function SourceGroup({
   };
   return (
     <Group title="Source" plots={!fileChosen}>
-      <SelectField label="Function" title="The shot's wavelet: a formula or a file" value={kind} onChange={(chosen) => choose(chosen as WaveletKind)}>
+      <SelectField label="Function" title="Wavelet formula or file" value={kind} onChange={(chosen) => choose(chosen as WaveletKind)}>
         {Object.entries(KINDS).map(([kind, { name }]) => (
           <option key={kind} value={kind}>
             {name}
@@ -189,7 +189,7 @@ function WaveletFile({
     <div className="wavelet-file">
       <p className="note">
         {wavelet === null
-          ? "Two columns, time (s) and amplitude, one sample a line; # starts a comment."
+          ? "Two columns: time (s) and amplitude. # starts a comment."
           : `The line reads ${wavelet.path} in the drawing's folder${given ? `, kept from ${given}` : ""}.`}
       </p>
       <input

@@ -67,16 +67,16 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
   return (
     <div className="inspector">
       <Group title={`Receivers, ${receiverXsM.length}`} note="Place a row, or click with the receiver tool.">
-        {receiverXsM.length === 0 && <p className="note">No receivers: place a row, or click with the receiver tool.</p>}
+        {receiverXsM.length === 0 && <p className="note">No receivers yet.</p>}
         <NumberField
-          title="The first receiver's place"
+          title="Position of the first receiver"
           label="First at x"
           unit="m"
           value={row.firstM}
           onChange={(firstM) => setRow({ ...row, firstM })}
         />
         <NumberField
-          title="Between two receivers"
+          title="Distance between two receivers"
           label="Spacing"
           unit="m"
           gt={0}
@@ -86,7 +86,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           onChange={(spacingM) => setRow({ ...row, spacingM })}
         />
         <NumberField
-          title="How many receivers the row holds"
+          title="Number of receivers in the row"
           label="Count"
           whole
           min={2}
@@ -98,7 +98,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           type="button"
           className="secondary"
           disabled={!rowGiven}
-          data-tip={rowGiven ? undefined : "Give the row's first x, its spacing and its count (two at least)"}
+          data-tip={rowGiven ? undefined : "Fill in first x, spacing and count"}
           onClick={() => onEdit(placeRow(drawing, row.firstM, row.spacingM, row.count))}
         >
           Place the row
@@ -118,9 +118,9 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         )}
       </Group>
 
-      <Group title={`Shots, ${shotXsM.length}`} note="By hand with the shot tool, or by a rule from the receivers.">
+      <Group title={`Shots, ${shotXsM.length}`} note="Use the shot tool, or a rule from the receivers.">
         <SegmentedField<"hand" | "rule">
-          title="By hand, or by the line's rule"
+          title="By hand, or by a rule"
           label="Placed"
           value={byHand ? "hand" : "rule"}
           options={[
@@ -134,7 +134,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         />
         {byHand ? (
           <>
-            {shotXsM.length === 0 && <p className="note">No shots: click with the shot tool to place one.</p>}
+            {shotXsM.length === 0 && <p className="note">No shots. Click with the shot tool to place one.</p>}
             {shotXsM.length > 0 && (
               <Places
                 what="Shot"
@@ -152,7 +152,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         ) : (
           <>
             <NumberField
-              title="Shots inside the line, every N receivers"
+              title="Inner shots, one every N receivers"
               label="A shot every"
               unit="receivers"
               whole
@@ -164,7 +164,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
               onChange={(every) => onEdit(editShotRule(drawing, { every: bound(every) }))}
             />
             <NumberField
-              title="How far out the end shots stand"
+              title="End shots' distance beyond the receivers"
               label="End shots"
               unit="spacings out"
               whole
@@ -181,14 +181,14 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
               checked={line.shots.between}
               onChange={(between) => onEdit(editShotRule(drawing, { between }))}
             />
-            <p className="note">A rule's shots stand on the surface: one dragged down places them all by hand.</p>
+            <p className="note">Dragging one shot places all of them by hand.</p>
           </>
         )}
       </Group>
 
       <Group title="Records">
         <NumberField
-          title="How long each record lasts"
+          title="Duration of each record"
           label="Length"
           unit="s"
           gt={0}
@@ -223,7 +223,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
 
       <Group title="Noise">
         <Toggle
-          label="Clean records, nothing added"
+          label="Clean records"
           title="As SPECFEM2D makes them, nothing added"
           checked={line.noise.clean}
           onChange={(clean) => set({ noise: { ...line.noise, clean } })}
@@ -233,7 +233,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           unit="dB"
           optional="no white noise"
           takenOnLeave
-          title="The white noise's level under the records'"
+          title="White noise level below the records"
           disabled={line.noise.clean}
           value={line.noise.snr_db ?? Number.NaN}
           onChange={(snrDb) => set({ noise: { ...line.noise, snr_db: bound(snrDb) } })}
@@ -286,7 +286,7 @@ function Places(props: {
   const { what, xsM, chosen } = props;
   return (
     <details className="fold positions" open={chosen >= 0}>
-      <summary>Where each one stands</summary>
+      <summary>Positions</summary>
       <div className="places">
         <table className="points">
           <thead>
@@ -303,7 +303,7 @@ function Places(props: {
                 <td>
                   <NumberInput
                     aria-label={`${what} ${i + 1}: x`}
-                    title="Along the line"
+                    title="Horizontal position"
                     unit="m"
                     takenOnLeave
                     value={Number(xM.toFixed(6))}
@@ -341,7 +341,7 @@ function LineFileText({ line, onChange }: { line: LineFile; onChange(next: LineF
     try {
       const read = JSON.parse(text) as LineFile;
       if (typeof read !== "object" || read === null || Array.isArray(read))
-        throw new Error("The line's file is a mapping of its settings.");
+        throw new Error("The line's file must be a JSON object of settings.");
       setError(null);
       setDraft(null);
       onChange({ ...read, ground: line.ground });
@@ -352,7 +352,7 @@ function LineFileText({ line, onChange }: { line: LineFile; onChange(next: LineF
   return (
     <details className="fold line-file">
       <summary>The line's file, every setting</summary>
-      <p className="note">As the line is made from it, in JSON; its ground is the drawing.</p>
+      <p className="note">This JSON makes the line. The ground comes from the drawing.</p>
       <textarea
         aria-label="The line's file"
         value={text}
