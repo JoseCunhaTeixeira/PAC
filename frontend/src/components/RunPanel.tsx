@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { API, fetchJson, sent, messageOf } from "../api";
 import { AlertCircleIcon, CheckIcon, CpuIcon, PlayIcon, StopIcon } from "../kit/icons";
 import { followJob, jobUrl, live, runningJob, storedJobKey } from "./jobs";
@@ -183,10 +183,24 @@ export function RunPanel({
   // made whole or not, nothing of its own.
   const kept = job?.state === "stopped" && !whole && job.completed > 0 && (job.kind !== "processing" || !!job.run);
   const results = job?.state === "succeeded" || kept;
+  // The bar's height on its parent (--run-bar-height), for a page filling the window down to it
+  // (the Computing page's editor): one row or two as the window is wide, more lines once a job ran.
+  const bar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = bar.current;
+    const page = element?.parentElement;
+    if (!element || !page) return;
+    const observer = new ResizeObserver(() => page.style.setProperty("--run-bar-height", `${element.offsetHeight}px`));
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      page.style.removeProperty("--run-bar-height");
+    };
+  }, []);
 
   return (
     <>
-      <div className="run-bar">
+      <div className="run-bar" ref={bar}>
         <div className="run-bar-info">
           {queued ? (
             <>

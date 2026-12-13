@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA } from "../playwright.config";
-import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectTools, TOOLS } from "./plotTools";
+import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, TOOLS } from "./plotTools";
 
 // Modeling's Visualization. Lines made with their waves, and a shot's run made again for its
 // waves, by PAC's own jobs, SPECFEM2D's runs stood in for (e2e/backend.py): the line's model,
@@ -350,6 +350,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expectPlotHeads(page.locator(".made-line-card"));
   // Its colour bar as every plot's: small, above the section at its right, clear of the receivers.
   await expectColourBarsAbove(page.locator(".made-line-card"));
+  // Nothing moves as the pointer reads it (the user's: "no movement").
+  await expectStillUnderPointer(page, page.locator(".made-line-card"));
   // Reloaded, the same view.
   await page.reload();
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
@@ -375,6 +377,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(card.locator(".plot-head").getByRole("group", { name: "What a drag does" })).toBeVisible();
   await expectPlotHeads(card);
   await expectColourBarsAbove(card);
+  await expectStillUnderPointer(page, card);
   const [startM, endM] = drawn.span_m;
   const cavityInMesh = await at(mesh, (49 - startM) / (endM - startM), 5 / drawn.depth_m);
   await page.mouse.move(cavityInMesh.x, cavityInMesh.y);
@@ -529,6 +532,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await page.locator(".waves-view").getByRole("button", { name: "Reset zoom" }).click();
   await expectPlotHeads(page.locator(".made-line-card"));
   await expectColourBarsAbove(page.locator(".waves-view"));
+  await expectStillUnderPointer(page, page.locator(".made-line-card"));
   // Its shots counted, stepped to by the arrows and ← →, under the line from above, as the Shots
   // tab's: a click on a star shows that shot's waves.
   const wavesCard = page.locator(".made-line-card");

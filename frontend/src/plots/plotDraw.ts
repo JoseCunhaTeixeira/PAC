@@ -167,17 +167,27 @@ function upTitle(ctx: CanvasRenderingContext2D, text: string, x: number, plot: P
 
 // A colour bar's length and thickness, its height over its plot, and the gaps from it to its
 // values and from them to its title: every plot's, Processing's canvases and Modeling's svgs.
-export const COLOUR_BAR = { lengthPx: 120, thicknessPx: 8, abovePx: 13, valueGapPx: 5, titleGapPx: 8 } as const;
+export const COLOUR_BAR = { lengthPx: 120, shortestPx: 32, thicknessPx: 8, abovePx: 13, valueGapPx: 5, titleGapPx: 8 } as const;
 
 /** Where a colour bar goes, as every plot's: above `plot`, at its right, its high end's value
- * (`highWidthPx` wide, written right of it) ending at the plot's right edge. */
-export function colourBarFrame(plot: { left: number; top: number; width: number }, highWidthPx: number) {
+ * (`highWidthPx` wide, written right of it) ending at the plot's right edge; shorter over a
+ * narrow plot, down to its shortest, so that what is written left of it (`leftWidthPx`: its low
+ * end's value and its title, with their gaps) stays above the plot. */
+export function colourBarFrame(plot: { left: number; top: number; width: number }, highWidthPx: number, leftWidthPx: number) {
+  const room = plot.width - highWidthPx - COLOUR_BAR.valueGapPx - leftWidthPx;
+  const width = Math.max(COLOUR_BAR.shortestPx, Math.min(COLOUR_BAR.lengthPx, room));
   return {
-    x: plot.left + plot.width - highWidthPx - COLOUR_BAR.valueGapPx - COLOUR_BAR.lengthPx,
+    x: plot.left + plot.width - highWidthPx - COLOUR_BAR.valueGapPx - width,
     y: plot.top - COLOUR_BAR.abovePx - COLOUR_BAR.thicknessPx,
-    width: COLOUR_BAR.lengthPx,
+    width,
     height: COLOUR_BAR.thicknessPx,
   };
+}
+
+/** What a colour bar writes left of it, px: its low end's value (`lowWidthPx`) and its title
+ * (`titleWidthPx`), with their gaps. */
+export function colourBarLeftPx(lowWidthPx: number, titleWidthPx: number) {
+  return COLOUR_BAR.valueGapPx + lowWidthPx + COLOUR_BAR.titleGapPx + titleWidthPx;
 }
 
 /** A colour bar above `plot`, at its right (colourBarFrame): `colour` from 0 at its left end to 1
@@ -194,7 +204,7 @@ export function drawColourBar(
 ) {
   const [low, high] = ends;
   ctx.font = CANVAS_FONT;
-  const bar = colourBarFrame(plot, ctx.measureText(high).width);
+  const bar = colourBarFrame(plot, ctx.measureText(high).width, colourBarLeftPx(ctx.measureText(low).width, ctx.measureText(title).width));
   const steps = 256;
   const strip = document.createElement("canvas");
   strip.width = steps;

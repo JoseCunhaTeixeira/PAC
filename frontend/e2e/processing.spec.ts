@@ -3,7 +3,16 @@ import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
-import { expectArrowsOnTitles, expectCursors, expectLegendsWhole, expectPlotHeads, expectTools, TOOLS, wheelToMiddle } from "./plotTools";
+import {
+  expectArrowsOnTitles,
+  expectCursors,
+  expectLegendsWhole,
+  expectPlotHeads,
+  expectStillUnderPointer,
+  expectTools,
+  TOOLS,
+  wheelToMiddle,
+} from "./plotTools";
 
 // Processing's pages on the backend's small stored profiles (e2e/backend.py: "shots", 12
 // receivers and a shot at each end; "noise", passive): a profile opened by its address, a run
@@ -209,6 +218,7 @@ test("the Active page's previews head as every plot: the record muted, its spect
   await expect(page.locator(".plot-head").filter({ hasText: "· muted" })).toBeVisible();
   await expect(page.locator(".plot-head").filter({ hasText: "· its spectrum" })).toBeVisible();
   await expectPlotHeads(page.locator("main"));
+  await expectStillUnderPointer(page, page.locator("main"));
 });
 
 test("the line's geometry says what the pointer is on in a hover beside it, its legend the whole foot", async ({ page }) => {
@@ -289,6 +299,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // The window's head as every plot's: its title on its line, with only the arrows to the windows
   // before and after at its right (the user's); its tools under it at the right.
   await expectPlotHeads(page.locator(".pick-grid"));
+  await expectStillUnderPointer(page, page.locator(".pick-grid"));
   await expectArrowsOnTitles(page.locator(".pick-grid"));
 
   // The automatic picking finding no mode (its answer stood in for): said under its button, the
@@ -449,6 +460,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // Every legend whole across its plot (the user's: the Vs profile's Uncertainty and Interfaces
   // on one line), what the pointer reads at the right.
   await expectLegendsWhole(page.locator("main"));
+  await expectStillUnderPointer(page, page.locator("main"));
   const profileLegend = page.locator(".plot-legend").filter({ hasText: "Uncertainty" }).first();
   const tops = await Promise.all(
     ["Uncertainty", "Interfaces"].map(async (name) => (await profileLegend.getByText(name, { exact: true }).boundingBox())!.y),
@@ -477,6 +489,8 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   expect(await legendOnOneLine(line)).toBe(true);
   await expectPlotHeads(page.locator("main"));
   await expectLegendsWhole(page.locator("main"));
+  // Nothing moves as the pointer reads a plot (the user's: "no movement").
+  await expectStillUnderPointer(page, page.locator("main"));
 
   // Back on the picking page from the menu: the run, and the window last shown.
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();

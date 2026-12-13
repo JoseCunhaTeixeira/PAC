@@ -238,6 +238,53 @@ export default function ComputingPage() {
   const showFound = (drawing: string) => {
     if (drawing !== name) setName(drawing);
   };
+  // What the page asks or says: over the section while a drawing is open, which keeps its size;
+  // on the page while none is.
+  const pageMessages = [
+    leaving !== null && open && (
+      <Callout
+        key="leaving"
+        tone="warn"
+        title={`${open.name} has unsaved changes`}
+        action={
+          <>
+            <button type="button" className="secondary" onClick={() => setLeaving(null)}>
+              Keep editing
+            </button>
+            <button type="button" className="danger" onClick={() => go(leaving)}>
+              Leave without saving
+            </button>
+          </>
+        }
+      >
+        Leaving drops them. Save to keep them.
+      </Callout>
+    ),
+    erasing && name && (
+      <Callout
+        key="erasing"
+        tone="warn"
+        title={`Erase ${name}?`}
+        action={
+          <>
+            <button type="button" className="secondary" onClick={() => setErasing(false)}>
+              Keep it
+            </button>
+            <button type="button" className="danger" onClick={() => erase(name)}>
+              Erase the drawing
+            </button>
+          </>
+        }
+      >
+        This permanently erases the drawing, its records and its waves from data/modeling. Its runs stay in Processing.
+      </Callout>
+    ),
+    error && (
+      <Failed key="error" title={error.title}>
+        {error.reason}
+      </Failed>
+    ),
+  ].filter(Boolean);
 
   return (
     <Page
@@ -292,43 +339,7 @@ export default function ComputingPage() {
       }
     >
       <div className="modeling">
-        {leaving !== null && open && (
-          <Callout
-            tone="warn"
-            title={`${open.name} has unsaved changes`}
-            action={
-              <>
-                <button type="button" className="secondary" onClick={() => setLeaving(null)}>
-                  Keep editing
-                </button>
-                <button type="button" className="danger" onClick={() => go(leaving)}>
-                  Leave without saving
-                </button>
-              </>
-            }
-          >
-            Leaving drops them. Save to keep them.
-          </Callout>
-        )}
-        {erasing && name && (
-          <Callout
-            tone="warn"
-            title={`Erase ${name}?`}
-            action={
-              <>
-                <button type="button" className="secondary" onClick={() => setErasing(false)}>
-                  Keep it
-                </button>
-                <button type="button" className="danger" onClick={() => erase(name)}>
-                  Erase the drawing
-                </button>
-              </>
-            }
-          >
-            This permanently erases the drawing, its records and its waves from data/modeling. Its runs stay in Processing.
-          </Callout>
-        )}
-        {error && <Failed title={error.title}>{error.reason}</Failed>}
+        {!open && pageMessages}
         {!name ? (
           <NewDrawing listed={listed} onBegun={begun} />
         ) : open ? (
@@ -343,6 +354,7 @@ export default function ComputingPage() {
             onSaved={(drawing) => setOpened((now) => now && { ...now, saved: drawing })}
             onRunning={setRunning}
             onFound={showFound}
+            messages={pageMessages}
           />
         ) : (
           <Loading what={`Opening ${name}…`} height={480} />
@@ -421,6 +433,8 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
 
 interface EditorProps {
   name: string;
+  /** What the page asks or says (leaving the drawing with changes, erasing it, what failed). */
+  messages: ReactNode[];
   history: History<DrawingAndLine>;
   saved: DrawingAndLine;
   /** Whether the drawing is being saved (from the page's head). */
@@ -436,7 +450,7 @@ interface EditorProps {
   onFound(drawing: string): void;
 }
 
-function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRunning, onFound }: EditorProps) {
+function Editor({ name, messages, history, saved, saving, onHistory, onSave, onSaved, onRunning, onFound }: EditorProps) {
   const drawing = history.present;
   const [tool, setTool] = useState<Tool>("select");
   const [snap, setSnap] = useState(false);
@@ -697,6 +711,29 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
       ...(preview?.empty ? [preview.empty] : []),
     ]),
   ];
+  // Over the section: what the page asks or says, what could not be checked, what the line waits
+  // on.
+  const shown = [
+    ...messages,
+    notice && (
+      <Failed
+        key="notice"
+        title={notice.title}
+        action={
+          <button type="button" className="ghost" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        }
+      >
+        {notice.reason}
+      </Failed>
+    ),
+    ...problems.map((problem) => (
+      <Callout key={problem} tone="warn">
+        {problem}
+      </Callout>
+    )),
+  ].filter(Boolean);
   const status = saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved";
   // What the line waits for before it is made: SPECFEM2D, two receivers, a shot, the soils' water
   // table.
@@ -813,6 +850,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 domain={placed ? domain : null}
                 mesh={meshShown ? (meshAnswer?.mesh ?? null) : null}
                 meshStatus={meshStatus}
+                messages={shown.length > 0 ? shown : undefined}
                 tool={tool}
                 snap={snap}
                 smooth={smooth}
@@ -828,27 +866,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
               />
             </Card>
           </PlotBox>
-          {(problems.length > 0 || notice) && (
-            <div className="problems">
-              {notice && (
-                <Failed
-                  title={notice.title}
-                  action={
-                    <button type="button" className="ghost" onClick={() => setNotice(null)}>
-                      Dismiss
-                    </button>
-                  }
-                >
-                  {notice.reason}
-                </Failed>
-              )}
-              {problems.map((problem) => (
-                <Callout key={problem} tone="warn">
-                  {problem}
-                </Callout>
-              ))}
-            </div>
-          )}
         </div>
 
         <aside className="side-panel" aria-label="The drawing's settings">

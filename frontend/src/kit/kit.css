@@ -2548,10 +2548,12 @@ button.run-issue.wrong:hover {
   font-weight: 650;
 }
 
-/* At least this wide beside the legend, else on its own line under it. */
+/* At least this wide beside the legend, else on its own line under it; its line kept, empty or
+   not, so nothing moves as the pointer comes and goes. */
 .plot-readout {
   flex: 1 1 22em;
   min-width: 0;
+  min-height: 20px;
   overflow: hidden;
   text-align: right;
   text-overflow: ellipsis;

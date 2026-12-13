@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COLOUR_BAR,
   colourBarFrame,
+  colourBarLeftPx,
   drawAxes,
   drawGrid,
   SECTION_MARGINS,
@@ -60,12 +61,23 @@ describe("a section's panels, in the sections' one set of margins", () => {
 describe("a colour bar, as every plot's", () => {
   it("lies above its plot at its right, horizontal and small, its high end's value ending at the plot's right edge", () => {
     const plot = { left: 60, top: 30, width: 600, height: 300 };
-    expect(colourBarFrame(plot, 20)).toEqual({
+    expect(colourBarFrame(plot, 20, 90)).toEqual({
       x: 60 + 600 - 20 - COLOUR_BAR.valueGapPx - COLOUR_BAR.lengthPx,
       y: 30 - COLOUR_BAR.abovePx - COLOUR_BAR.thicknessPx,
       width: 120,
       height: 8,
     });
+  });
+
+  it("shortens over a narrow plot, its title and its values whole above the plot", () => {
+    // 20 px for the high end's value; its title and its low end's value 90 px with their gaps.
+    const plot = { left: 60, top: 30, width: 165, height: 300 };
+    const bar = colourBarFrame(plot, 20, 90);
+    expect(colourBarLeftPx(30, 47)).toBe(COLOUR_BAR.valueGapPx + 30 + COLOUR_BAR.titleGapPx + 47);
+    expect(bar.x + bar.width + COLOUR_BAR.valueGapPx + 20).toBeCloseTo(60 + 165, 6);
+    expect(bar.x - 90).toBeGreaterThanOrEqual(60);
+    expect(bar.width).toBeGreaterThanOrEqual(COLOUR_BAR.shortestPx);
+    expect(bar.width).toBeLessThan(COLOUR_BAR.lengthPx);
   });
 
   it("finds room above every section's first panel, its values' line whole", () => {

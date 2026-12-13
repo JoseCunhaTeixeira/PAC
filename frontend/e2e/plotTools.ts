@@ -220,3 +220,52 @@ export async function expectColourBarsAbove(scope: Locator) {
     expect(look.partsOverMarks, said).toBe(false);
   }
 }
+
+/** Every plot in `scope` that says what the pointer reads (its foot's readout) as the user's:
+ * nothing moves as the pointer comes onto it and goes, no plot nor drawing changing size; at least
+ * one of them read something. */
+export async function expectStillUnderPointer(page: Page, scope: Locator) {
+  const figures = scope.locator("figure.plot:visible");
+  const sizes = () =>
+    figures.evaluateAll((all) =>
+      all.flatMap((figure) =>
+        [figure, ...[...figure.children].filter((part) => part.tagName !== "FIGCAPTION")].map((part) => {
+          const { width, height } = part.getBoundingClientRect();
+          return `${part.tagName.toLowerCase()}.${part.className} ${width.toFixed(1)} × ${height.toFixed(1)}`;
+        }),
+      ),
+    );
+  // A frame drawn twice: what the pointer read shown.
+  const drawn = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const reading = figures.filter({ has: page.locator(".plot-readout") });
+  const count = await reading.count();
+  expect(count, "plots saying what the pointer reads").toBeGreaterThan(0);
+  let read = 0;
+  for (let index = 0; index < count; index += 1) {
+    const figure = reading.nth(index);
+    const drawing = figure.locator(":scope > :not(figcaption)").first();
+    // Scrolled to by the wheel, as a person does (the page holds what was last pressed in place).
+    const box = await wheelToMiddle(page, drawing);
+    await page.mouse.move(2, 2);
+    await drawn();
+    const before = await sizes();
+    for (const [fx, fy] of [
+      [0.5, 0.5],
+      [0.3, 0.65],
+      [0.7, 0.35],
+    ]) {
+      await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy, { steps: 2 });
+      await drawn();
+      if ((await figure.locator(".plot-readout").textContent())?.trim()) {
+        read += 1;
+        break;
+      }
+    }
+    const said = `plot ${index + 1} of ${count}: ${await figure.locator(".plot-readout").textContent()}`;
+    expect(await sizes(), said).toEqual(before);
+    await page.mouse.move(2, 2);
+    await drawn();
+    expect(await sizes(), `${said}, the pointer gone`).toEqual(before);
+  }
+  expect(read, "plots that read something under the pointer").toBeGreaterThan(0);
+}

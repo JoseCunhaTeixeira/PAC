@@ -13,7 +13,7 @@ import { num } from "../kit/numbers";
 import { useBoxReset, useBoxScale } from "../kit/plotBox";
 import type { Readout } from "../kit/tips";
 import { vizPalette } from "../plots/palette";
-import { COLOUR_BAR, colourBarFrame, textWidthPx, valueCentre } from "../plots/plotDraw";
+import { COLOUR_BAR, colourBarFrame, colourBarLeftPx, textWidthPx, valueCentre } from "../plots/plotDraw";
 import { canvasPalette, useTheme } from "../theme";
 import { interfaceDepthM, type DrawnWaterTable } from "./model";
 import {
@@ -85,6 +85,10 @@ interface Props {
   above?: ReactNode;
   /** Over the plot, at its top left: a word on what is drawn (a mesh being made). */
   overlay?: ReactNode;
+  /** Over the plot, at its bottom left: what the page asks or says (a question, the line
+   * refused and why, what failed), the plot keeping its size and its foot in view (none:
+   * nothing). */
+  messages?: ReactNode;
   pieces: DrawnPiece[];
   /** The selection's lines whole (m), dashed under what one sees of them (none: nothing selected
    * shows one). */
@@ -151,6 +155,7 @@ export function SectionPlot(props: Props) {
     <Plot className="section" legend={props.legend} readout={props.readout} style={colors}>
       <div className="section-plot" ref={frame}>
         {props.overlay && <div className="section-overlay">{props.overlay}</div>}
+        {props.messages && <div className="problems">{props.messages}</div>}
         <svg
           ref={svg}
           width={width}
@@ -341,7 +346,7 @@ function ColourBar({ bar, plot }: { bar: Bar; plot: { left: number; top: number;
   // Its own gradient's id, as an SVG reference takes one: letters and digits.
   const gradient = `modeling-key-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
   const [low, high] = [num(bar.low), num(bar.high)];
-  const frame = colourBarFrame(plot, textWidthPx(high));
+  const frame = colourBarFrame(plot, textWidthPx(high), colourBarLeftPx(textWidthPx(low), textWidthPx(bar.label)));
   const middle = frame.y + frame.height / 2;
   return (
     <g className="colour-bar">

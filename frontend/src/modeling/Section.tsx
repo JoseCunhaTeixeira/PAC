@@ -107,6 +107,8 @@ interface Props {
   mesh: MeshLines | null;
   /** Over the section, at its top: how its mesh is coming (being made, refused and why). */
   meshStatus?: ReactNode;
+  /** Over the section, at its bottom left: what the page asks or says (none: nothing). */
+  messages?: ReactNode;
   tool: Tool;
   /** What is placed lands on the grid's lines (sectionGrid's). */
   snap: boolean;
@@ -653,7 +655,6 @@ export function Section(props: Props) {
           : "crosshair";
   const surfacePoints = surfaceM && plotted(surfaceM, view);
 
-  const toolHint = hint(tool, draftM.length);
   return (
     <SectionPlot
       plot={plot}
@@ -664,6 +665,7 @@ export function Section(props: Props) {
       cursor={cursorStyle}
       zoomBox={drag?.kind === "box" ? drag : null}
       overlay={props.meshStatus}
+      messages={props.messages}
       past={
         grid &&
         pastM.length > 0 && (
@@ -805,7 +807,6 @@ export function Section(props: Props) {
         <>
           {soilsShown && <SoilsLegend section={preview} />}
           {drawnShotDomain && <DomainLegend drawn={drawnShotDomain} />}
-          {toolHint && <span className="hint">{toolHint}</span>}
         </>
       }
       readout={
@@ -828,34 +829,6 @@ export function Section(props: Props) {
       }}
     />
   );
-}
-
-/** How to draw with `tool` (`drafted` points so far), under the section at its legend's place:
- * nothing for the view's tools and the selection's (a click selects, a drag moves, as anywhere). */
-function hint(tool: Tool, drafted: number): string {
-  switch (tool) {
-    case "pan":
-    case "zoom":
-    case "select":
-      return "";
-    case "point":
-      return "Click near the selected interface to add a point.";
-    case "interface":
-    case "surface":
-    case "water_table":
-      return drafted ? "Click to add points. Enter ends, Esc cancels." : "Click along it, left to right.";
-    case "outline":
-      return drafted ? "Click to add points. Enter or the first point closes." : "Click around the shape's outline.";
-    case "circle":
-      return "Drag from the center to the edge.";
-    case "ellipse":
-    case "rectangle":
-      return "Drag across the shape, corner to corner.";
-    case "receivers":
-      return "Click the surface to place a receiver. Drag to move.";
-    case "shots":
-      return "Click the surface to place a shot. Drag to move.";
-  }
 }
 
 // What the legend names of the chosen shot's domain, by its class on the section: its lines, its

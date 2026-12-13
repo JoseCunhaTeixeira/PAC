@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { CURSORS, expectBare, expectCursors, expectPlotHeads } from "./plotTools";
+import { CURSORS, expectBare, expectColourBarsAbove, expectCursors, expectPlotHeads } from "./plotTools";
 import { API_URL } from "../playwright.config";
 
 // Where a fraction (fx across, fz down) of the fitted section lies on the page: on its plot's
@@ -495,6 +495,18 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
     "href",
     "/modeling/visualization?line=e2e",
   );
+  // The run bar grown by what the job did (two lines), the page at its top in a window tall
+  // enough: the drawing still down to it, 16 px above it (its height measured, not assumed).
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 1_000 });
+  const margin = (await page.locator(".page").first().boundingBox())!;
+  await page.mouse.move(margin.x + 20, 500);
+  await page.mouse.wheel(0, -5_000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  const [cardBox, barBox] = [(await page.locator(".section-card").boundingBox())!, (await page.locator(".run-bar").boundingBox())!];
+  expect(barBox.height).toBeGreaterThan(90);
+  expect(barBox.y - (cardBox.y + cardBox.height)).toBeCloseTo(16, 0);
+  await page.setViewportSize(viewport);
   // Its records under the line from above, as every profile's: the record's traces the canvas
   // after the line's.
   const records = page.getByLabel("The made line's records");
@@ -882,9 +894,17 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await vs.press("Enter");
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
   const asked = page.locator(".callout", { hasText: "unsaved has unsaved changes" });
+  // Asked over the drawing: the section where it was, as large.
+  const plot = page.locator(".section-plot");
+  const before = await plot.boundingBox();
   // Kept: the drawing and its change stay.
   await drawing.selectOption("");
   await expect(asked).toBeVisible();
+  expect(await plot.boundingBox()).toEqual(before);
+  // Its words whole beside its icon, its buttons under them.
+  const [title, keep] = [(await asked.locator(".callout-title").boundingBox())!, (await asked.getByRole("button", { name: "Keep editing" }).boundingBox())!];
+  expect(title.height).toBeLessThanOrEqual(24);
+  expect(keep.y).toBeGreaterThan(title.y + title.height);
   await page.screenshot({ path: test.info().outputPath("unsaved.png") });
   await asked.getByRole("button", { name: "Keep editing" }).click();
   await expect(asked).toHaveCount(0);
@@ -993,9 +1013,7 @@ test("the tools stand whole, without a scroll bar, on a short screen too", async
   expect(contentPx).toBeLessThanOrEqual(shownPx);
 });
 
-test("the section keeps its size whatever the tool: the tool's hint on its line, what the pointer reads under it", async ({
-  page,
-}) => {
+test("the section keeps its size whatever the tool and wherever the pointer; no tool writes a hint under it", async ({ page }) => {
   await beginDrawing(page, "steady");
   const section = page.getByRole("application");
   const height = async () => {
@@ -1004,12 +1022,12 @@ test("the section keeps its size whatever the tool: the tool's hint on its line,
     return (await section.boundingBox())!.height;
   };
   const first = await height();
-  for (const name of ["Hand", "Zoom", "Interface", "Outline", "Circle", "Ellipse", "Rectangle", "Surface", "Receivers", "Shots", "Select and move"]) {
+  for (const name of ["Hand", "Zoom", "Add points", "Interface", "Outline", "Circle", "Ellipse", "Rectangle", "Surface", "Receivers", "Shots", "Select and move"]) {
     await tool(page, name);
     expect(await height(), name).toBeCloseTo(first, 0);
+    // No tool says anything under the section (the user's): its room the drawing's.
+    await expect(page.locator(".section .plot-legend"), name).toHaveText("");
   }
-  // The selection's tool says nothing (the user's): a click selects, a drag moves, as anywhere.
-  await expect(page.locator(".section .plot-legend")).toHaveText("");
   // Read under the pointer, too.
   const middle = await at(page, 0.5, 0.5);
   await page.mouse.move(middle.x, middle.y);
@@ -1066,8 +1084,8 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
   const onALine = async (xPx: number) => Math.min(...(await gridXs()).map((lineX) => Math.abs(lineX - xPx)));
   const x = (n: number) => page.getByRole("spinbutton", { name: `Receiver ${n}: x` });
 
-  // Clicked at 43 % of the line: on the line at 40 m. A line of one receiver is refused, said
-  // under the section, which shrinks it.
+  // Clicked at 43 % of the line: on the line at 40 m. A line of one receiver is refused, said over
+  // the section.
   const { x: clickX, y: surface } = await at(page, 0.43, 0);
   await page.mouse.click(clickX, surface - 9);
   await expect(page.locator(".section .receiver")).toHaveCount(1);
@@ -1088,8 +1106,9 @@ test("snapped, a receiver placed stands on a grid line of the section, a finer o
   const shortFoot = await foot();
   await page.mouse.click(lines[0] + (lines[1] - lines[0]) / 3, zoomed.y - 9);
   await expect(page.locator(".section .receiver")).toHaveCount(2);
-  // The line of two taken, the refusal gone: the section drawn taller, its zoom kept.
   await expect(page.locator(".problems")).toHaveCount(0);
+  // A taller window: the section drawn taller, its zoom kept.
+  await page.setViewportSize({ width: 1_440, height: 1_000 });
   await expect.poll(foot).toBeGreaterThan(shortFoot + 1);
   expect(await gridXs()).toEqual(zoomedLines);
   expect(await onALine((await middles())[1])).toBeLessThan(1);
@@ -1103,9 +1122,13 @@ test("a drawing erased: asked on the page, kept or erased, its folder gone and n
   const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
   const erase = page.getByRole("button", { name: "Erase erased", exact: true });
   const asked = page.locator(".callout", { hasText: "Erase erased?" });
+  // Asked over the drawing: the section where it was, as large.
+  const plot = page.locator(".section-plot");
+  const before = await plot.boundingBox();
   // Kept: the drawing stays open.
   await erase.click();
   await expect(asked).toContainText("This permanently erases the drawing, its records and its waves from data/modeling.");
+  expect(await plot.boundingBox()).toEqual(before);
   await asked.getByRole("button", { name: "Keep it" }).click();
   await expect(asked).toHaveCount(0);
   await expect(drawing).toHaveValue("erased");
@@ -1358,7 +1381,7 @@ test("soils lie on top, elastic below: no soil offered under elastic, the water 
     await expect(fills.nth(i)).toHaveCSS("fill", swatch);
   }
   // The legend names the lines drawn: the water table only dashed, all of it under the soil.
-  await expect(page.locator(".section .plot-legend > span:not(.hint)")).toHaveText(["Sand", "Water table under the soils"]);
+  await expect(page.locator(".section .plot-legend > span")).toHaveText(["Sand", "Water table under the soils"]);
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("soil-over-elastic.png") });
 });
 
@@ -1777,4 +1800,108 @@ test("the section's view tools on the rail, bare icons as every plot's; PAC's cu
   // The section's head as every plot's: the drawing's name alone on its line, its buttons under it
   // at the right.
   await expectPlotHeads(page.locator(".stage"));
+});
+
+test("the drawing as large as the window allows, down to the run bar; its legend whole in its card; what the page says over it, the section keeping its size", async ({
+  page,
+}) => {
+  await beginDrawing(page, "room");
+  const card = page.locator(".section-card");
+  const foot = card.locator(".plot-foot");
+  const bar = page.locator(".run-bar");
+  const rail = page.getByRole("toolbar", { name: "Tools" });
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  // Between the section's card and the run bar the page's gap alone (16 px), the bar whole in the
+  // window.
+  const expectDownToTheBar = async (said: string) => {
+    const [cardBox, barBox] = [await box(card), await box(bar)];
+    const gap = barBox.y - (cardBox.y + cardBox.height);
+    expect(gap, said).toBeGreaterThanOrEqual(0);
+    expect(gap, said).toBeLessThanOrEqual(17);
+    expect(barBox.y + barBox.height, said).toBeLessThanOrEqual(page.viewportSize()!.height);
+  };
+  // Wide, the page at its top: the editor down to the run bar; under the section two lines, kept
+  // empty or not: its legend's, what the pointer reads.
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectDownToTheBar("1440 px wide");
+  expect((await box(foot)).height).toBeLessThanOrEqual(41);
+  // Narrow, the panel under the section: the tools at the window's top, the section down to the
+  // run bar.
+  await page.setViewportSize({ width: 1_024, height: 900 });
+  await rail.evaluate((element) => window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 8));
+  await expectDownToTheBar("1024 px wide");
+
+  // Two receivers and a shot: the shot's domain drawn, its legend whole inside the card at any
+  // width: nothing past the card's padding, nothing cut (what the pointer reads, off the plot,
+  // empty).
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await tool(page, "Receivers");
+  for (const fx of [0.3, 0.7]) {
+    const { x, y } = await at(page, fx, 0);
+    await page.mouse.click(x, y - 9);
+  }
+  await tool(page, "Shots");
+  const plot = card.locator(".section-plot");
+  const unplaced = await box(plot);
+  const shot = await at(page, 0.1, 0);
+  await page.mouse.click(shot.x, shot.y - 9);
+  await page.mouse.move(1, 1);
+  await expect(card.locator(".plot-legend .domain-mark")).not.toHaveCount(0);
+  // Its legend come, the section where it was, as large.
+  expect(await box(plot)).toEqual(unplaced);
+  const outside = () =>
+    card.evaluate((element) => {
+      const cardBox = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const [left, right] = [cardBox.left + parseFloat(style.paddingLeft) - 0.5, cardBox.right - parseFloat(style.paddingRight) + 0.5];
+      return [...element.querySelectorAll(".plot-foot, .plot-foot *")]
+        .filter((part) => {
+          const { left: partLeft, right: partRight, width } = part.getBoundingClientRect();
+          return width > 0 && (partLeft < left || partRight > right || part.scrollWidth > part.clientWidth + 1);
+        })
+        .map((part) => part.getAttribute("class") ?? part.tagName);
+    });
+  for (const width of [1_440, 1_280, 1_101, 1_024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.mouse.move(1, 1);
+    expect(await outside(), `${width} px wide`).toEqual([]);
+    // Its colour bar whole above the drawing, at its right.
+    await expectColourBarsAbove(card);
+    // The pointer over the section, what it reads under it: nothing moves.
+    const still = await box(plot);
+    const middle = await at(page, 0.5, 0.5);
+    await page.mouse.move(middle.x, middle.y);
+    await expect(card.locator(".plot-readout")).toContainText("Position");
+    expect(await box(plot), `${width} px wide, read`).toEqual(still);
+    await page.screenshot({ path: test.info().outputPath(`room-${width}.png`) });
+  }
+  await page.mouse.move(1, 1);
+
+  // A receiver taken away: the line refused, said over the drawing. The section keeps its size;
+  // its foot, uncovered, reads as before.
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const before = await box(plot);
+  await tool(page, "Receivers");
+  const spot = await box(page.locator(".section .receiver").first());
+  await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2, { button: "right" });
+  await expect(page.locator(".section .receiver")).toHaveCount(1);
+  const problems = page.locator(".problems");
+  await expect(problems).toBeVisible();
+  expect(await box(plot)).toEqual(before);
+  const [problemsBox, plotBox] = [await box(problems), await box(plot)];
+  expect(problemsBox.y + problemsBox.height).toBeLessThanOrEqual(plotBox.y + plotBox.height);
+  const footBox = await box(foot);
+  for (const x of [footBox.x + 2, footBox.x + footBox.width - 2]) {
+    const there = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".plot-foot") != null, [x, footBox.y + footBox.height / 2]);
+    expect(there).toBe(true);
+  }
+  await page.screenshot({ path: test.info().outputPath("refused.png") });
+  // Its icon beside its words, in the box.
+  const [warning, icon] = [problems.locator(".callout").last(), problems.locator(".callout").last().locator(".callout-icon svg")];
+  const [warningBox, iconBox] = [await box(warning), await box(icon)];
+  expect(iconBox.x).toBeGreaterThanOrEqual(warningBox.x + 10);
+  expect(iconBox.y).toBeGreaterThanOrEqual(warningBox.y + 8);
 });
