@@ -4,7 +4,16 @@ import { roundHalfToEven } from "../kit/numbers";
 import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
-import { AXES, drawAxes, drawAxisTitles, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import {
+  AXES,
+  drawAxes,
+  drawAxisTitles,
+  SECTION_MARGINS,
+  sectionHeight,
+  sectionPanels,
+  strokeWaterTable,
+  WATER_TABLE_COLOUR,
+} from "./plotDraw";
 import { useContainerWidth } from "./useContainerWidth";
 import { holds, useZoom, visibleCells, type PlotRect, type View } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
@@ -22,8 +31,6 @@ function coordinationNumberText(coordinationNumber: number | null): string {
 }
 
 const PANEL_GAP = 40;
-// The water table's dashed line, on the sections and in their legend.
-const WATER_TABLE_COLOUR = "darkblue";
 const PLOT_H = 170;
 const BASE_W = 830; // the drawing's width until its card is measured
 // The two panels share their axes: a zoom in one zooms both. Each has its
@@ -224,18 +231,11 @@ export function PetroSectionCanvas({
       ctx!.beginPath();
       ctx!.rect(SECTION_MARGINS.left, top, PLOT_W, PLOT_H);
       ctx!.clip();
-      ctx!.strokeStyle = WATER_TABLE_COLOUR;
-      ctx!.lineWidth = 1.5;
-      ctx!.setLineDash([5, 4]);
-      ctx!.beginPath();
-      for (let i = 0; i < positionCount; i++) {
-        const xLeft = xOf(cellEdges[i]);
-        const xRight = xOf(cellEdges[i + 1]);
-        const y = yOf(section.water_table_elevations_m[i]);
-        ctx!.moveTo(xLeft, y);
-        ctx!.lineTo(xRight, y);
-      }
-      ctx!.stroke();
+      const steps = Array.from(
+        { length: positionCount },
+        (_, i) => [xOf(cellEdges[i]), xOf(cellEdges[i + 1]), yOf(section.water_table_elevations_m[i])] as const,
+      );
+      strokeWaterTable(ctx!, steps);
       ctx!.restore();
     }
 

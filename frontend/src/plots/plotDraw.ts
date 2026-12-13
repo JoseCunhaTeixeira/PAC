@@ -224,6 +224,27 @@ export function drawColourBar(
   ctx.fillText(title, bar.x - COLOUR_BAR.valueGapPx - ctx.measureText(low).width - COLOUR_BAR.titleGapPx, middle);
 }
 
+// The water table's dark blue dashes, on the petro sections and in their legend, over a white halo
+// that sets them off any soil's colour, as sigpipe's figures draw them.
+export const WATER_TABLE_COLOUR = "darkblue";
+const WATER_TABLE_HALO = "rgba(255, 255, 255, 0.85)";
+
+/** The water table's `steps` (each from x0 to x1 at y, px) stroked: its halo, then its dashes on it. */
+export function strokeWaterTable(ctx: CanvasRenderingContext2D, steps: readonly (readonly [number, number, number])[]) {
+  ctx.beginPath();
+  for (const [x0, x1, y] of steps) {
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x1, y);
+  }
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = WATER_TABLE_HALO;
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.strokeStyle = WATER_TABLE_COLOUR;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
 // A context measuring text in the plots' font, made at the first measure.
 let measuring: CanvasRenderingContext2D | null = null;
 

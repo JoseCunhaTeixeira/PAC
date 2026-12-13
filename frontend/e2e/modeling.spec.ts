@@ -763,9 +763,9 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await expect(page.locator(".problems")).toContainText("Soils take their velocities from the water table");
   // Coloured as its type, sigpipe's clay, before the water table is drawn: its swatch, its fill on
   // the section, the section's legend; the line waits for the water table.
-  await expect(swatch).toHaveCSS("background-color", "rgb(139, 90, 43)");
+  await expect(swatch).toHaveCSS("background-color", "rgb(100, 37, 45)");
   await expect(fills).toHaveCount(1);
-  await expect(fills).toHaveAttribute("fill", "#8B5A2B");
+  await expect(fills).toHaveAttribute("fill", "#64252D");
   await expect(page.locator(".section .plot-legend")).toHaveText("Clay");
   await expect(page.getByText("Needs two receivers, a shot and a water table")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("soil.png") });
@@ -778,13 +778,13 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await expect(layers.getByLabel("Clay", { exact: true })).toHaveValue("0.552");
   await expect(page.locator(".problems > *")).toHaveCount(1);
   // An own soil: sigpipe's first colour for them.
-  await expect(swatch).toHaveCSS("background-color", "rgb(76, 120, 168)");
-  await expect(fills).toHaveAttribute("fill", "#4C78A8");
+  await expect(swatch).toHaveCSS("background-color", "rgb(87, 6, 154)");
+  await expect(fills).toHaveAttribute("fill", "#57069A");
   await page.screenshot({ path: test.info().outputPath("own-soil.png") });
   // Back to a type: its properties again.
   await type.selectOption("sand");
   await expect(layers.getByLabel("Porosity")).toHaveValue("0.43");
-  await expect(fills).toHaveAttribute("fill", "#F2D57E");
+  await expect(fills).toHaveAttribute("fill", "#FADC20");
 
   // Elastic again: the layer's own values back, its Vs on the section, no soil in its legend.
   await layers.getByLabel("What it is made of").selectOption("elastic");

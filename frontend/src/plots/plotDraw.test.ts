@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { COLOUR_BAR, colourBarFrame, drawAxes, drawGrid, SECTION_MARGINS, sectionHeight, sectionPanels } from "./plotDraw";
+import {
+  COLOUR_BAR,
+  colourBarFrame,
+  drawAxes,
+  drawGrid,
+  SECTION_MARGINS,
+  sectionHeight,
+  sectionPanels,
+  strokeWaterTable,
+  WATER_TABLE_COLOUR,
+} from "./plotDraw";
 import type { Range } from "./useZoom";
 
 /** A canvas's 2D context keeping what is drawn on it: the rectangles stroked, the texts written
@@ -106,5 +116,46 @@ describe("a plot's frame and ticks, every canvas plot's", () => {
     drawGrid(ctx, plot, x, y, "#eee");
     expect(lines.filter(([x0, , x1]) => x0 === x1)).toEqual([0, 20, 40, 60, 80, 100].map((value) => [x.at(value), plot.top, x.at(value), bottom]));
     expect(lines.filter(([, y0, , y1]) => y0 === y1)).toEqual([0, 10, 20, 30, 40, 50].map((value) => [plot.left, y.at(value), plot.left + plot.width, y.at(value)]));
+  });
+});
+
+describe("the water table on a section", () => {
+  it("strokes its steps twice: a wide white halo first, then its dark blue dashes on it, seen on any soil", () => {
+    const strokes: { style: string; width: number; dashes: number[] }[] = [];
+    const lines: number[][] = [];
+    let from = [0, 0];
+    const ctx = {
+      strokeStyle: "",
+      lineWidth: 1,
+      dashes: [] as number[],
+      setLineDash(dashes: number[]) {
+        this.dashes = dashes;
+      },
+      beginPath: () => {},
+      moveTo: (x: number, y: number) => (from = [x, y]),
+      lineTo: (x: number, y: number) => {
+        lines.push([...from, x, y]);
+        from = [x, y];
+      },
+      stroke() {
+        strokes.push({ style: this.strokeStyle, width: this.lineWidth, dashes: this.dashes });
+      },
+    };
+
+    strokeWaterTable(ctx as unknown as CanvasRenderingContext2D, [
+      [10, 20, 50],
+      [20, 30, 55],
+    ]);
+
+    expect(lines).toEqual([
+      [10, 50, 20, 50],
+      [20, 55, 30, 55],
+    ]);
+    expect(strokes).toHaveLength(2);
+    const [halo, line] = strokes;
+    expect(halo.style).toBe("rgba(255, 255, 255, 0.85)");
+    expect(halo.width).toBeGreaterThan(line.width + 2);
+    expect(line.style).toBe(WATER_TABLE_COLOUR);
+    expect(line.dashes.length).toBeGreaterThan(0);
   });
 });
