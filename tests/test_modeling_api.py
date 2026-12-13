@@ -302,14 +302,11 @@ def test_a_drawing_names_files_of_the_modeling_folder_alone(
 
     grid = {"kind": "grid", "path": outside("ground.hdf5")}
     wavelet = {"kind": "file", "path": outside("pulse.txt")}
+    over_grid = drawing["drawing"] | {"background": grid, "interfaces": [], "layers": []}
+    reply = client.post("/modeling/drawings/a/same_all_along", json=over_grid)
+    assert reply.status_code == 422 and reply.json()["detail"] == f"{grid['path']} {OUTSIDE}"
     for edited, path in (
-        (
-            drawing
-            | {
-                "drawing": drawing["drawing"] | {"background": grid, "interfaces": [], "layers": []}
-            },
-            grid["path"],
-        ),
+        (drawing | {"drawing": over_grid}, grid["path"]),
         (drawing | {"line": drawing["line"] | {"ground": grid}}, grid["path"]),
         (drawing | {"line": drawing["line"] | {"source": {"wavelet": wavelet}}}, wavelet["path"]),
     ):
@@ -354,6 +351,23 @@ def test_a_drawing_is_never_begun_from_a_line_naming_files_outside_the_folder(
         reply = client.post("/modeling/drawings", json={"name": "b", "start": "outside.yaml"})
         assert reply.status_code == 422 and OUTSIDE in reply.json()["detail"], line
         assert not (modeling_folder / "b").exists()
+
+
+def test_the_ground_is_said_the_same_all_along_or_not() -> None:
+    # The layered drawing, its interfaces level: one column all along the line (sigpipe's
+    # unchanged), the ground an axisymmetric run spins about its shots.
+    drawing = _new("a")["drawing"]
+    reply = client.post("/modeling/drawings/a/same_all_along", json=drawing)
+    assert reply.status_code == 200, reply.text
+    assert reply.json() is True
+    # A cavity in it, or its first interface sloped: it changes along the line.
+    start_m, end_m = drawing["span_m"]
+    sloped = copy.deepcopy(drawing)
+    sloped["interfaces"][0]["points_m"] = [[start_m, 2.0], [end_m, 3.0]]
+    for changing in (drawing | {"shapes": [CAVITY]}, sloped):
+        reply = client.post("/modeling/drawings/a/same_all_along", json=changing)
+        assert reply.status_code == 200, reply.text
+        assert reply.json() is False
 
 
 def test_the_preview_answers_the_visible_pieces(modeling_folder: Path) -> None:

@@ -76,7 +76,7 @@
   box-shadow: none;
 }
 
-.modeling .tool-rail button:hover:not(:disabled) {
+.modeling .tool-rail button:hover:not([aria-disabled="true"]) {
   background: var(--surface-hover);
   color: var(--text);
 }
@@ -86,8 +86,11 @@
   color: var(--accent-fg);
 }
 
-.modeling .tool-rail button:disabled {
+/* A tool the drawing leaves out: greyed, hovered as the others for its reason (Safari gives a
+   disabled button no hover). */
+.modeling .tool-rail button[aria-disabled="true"] {
   opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .modeling .tool-rail hr {

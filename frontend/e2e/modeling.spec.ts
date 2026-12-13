@@ -633,13 +633,21 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
   await expect(await lineFile(page)).toHaveValue(/"absorbing_boundary": "none"/);
   await tab(page, "SPECFEM2D");
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
-  // An axisymmetric mesh takes a vertical force only and is meshed free-form: the others
-  // disabled, said why.
+  // An axisymmetric mesh takes a vertical force only, is meshed free-form and has no Stacey
+  // edges: the others greyed, each said why on hover, no note under its field.
   await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
-  await expect(page.getByRole("button", { name: "Horizontal force" })).toBeDisabled();
-  await expect(page.getByText("An axisymmetric run takes a vertical force")).toBeVisible();
-  await expect(page.getByRole("button", { name: "In rows" })).toBeDisabled();
-  await expect(page.getByText("An axisymmetric run is meshed free-form")).toBeVisible();
+  for (const [name, why] of [
+    ["Horizontal force", "Vertical force only when axisymmetric"],
+    ["Explosion", "Vertical force only when axisymmetric"],
+    ["In rows", "Always free-form when axisymmetric"],
+    ["Stacey", "Not supported by SPECFEM2D when axisymmetric"],
+  ]) {
+    const option = page.getByRole("button", { name, exact: true });
+    await expect(option).toBeDisabled();
+    await hoverInView(page, option);
+    await expect(page.locator(".tip-layer")).toHaveText(why);
+  }
+  await expect(page.locator(".inspector p.note").filter({ hasText: /axisymmetric/ })).toHaveCount(0);
   await page.getByRole("button", { name: "As a section (plane strain)" }).click();
   // An entry the runs write, refused by its name, under the entries.
   const draft = page.locator(".par-draft");
@@ -1628,6 +1636,56 @@ test("a shot's run spun about it, reaching past the model, shows the ground it c
   await expect(past).toHaveCount(0);
   await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers"]);
   await expect(page.locator(".problems")).toHaveCount(0);
+});
+
+test("a ground that changes along the line greys the spun mesh, said why on hover, the line back in plane strain in the edit's step", async ({
+  page,
+}) => {
+  // Every domain the page asks for answered: none asked of a spun line whose ground changes.
+  const domains: number[] = [];
+  page.on("response", (reply) => {
+    if (reply.url().endsWith("/domain")) domains.push(reply.status());
+  });
+  await beginDrawing(page, "greyed");
+  await placeLine(page, 26, 2, 24);
+  await tab(page, "SPECFEM2D");
+  const spun = page.getByRole("button", { name: "Around it (axisymmetric)" });
+  const section = page.getByRole("button", { name: "As a section (plane strain)" });
+  // The half-space alone, the same all along: spun about its shots.
+  await expect(spun).toBeEnabled();
+  await spun.click();
+  await expect(spun).toHaveAttribute("aria-pressed", "true");
+
+  // A circle drawn in it: the ground changes along the line. The line back in plane strain, spun
+  // greyed, said why on hover; clicked, nothing changes.
+  await tool(page, "Circle");
+  const centre = await at(page, 0.3, 0.6);
+  const edge = await at(page, 0.35, 0.6);
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(edge.x, edge.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(shapesOf(page).getByRole("listitem")).toHaveCount(1);
+  await tab(page, "SPECFEM2D");
+  await expect(section).toHaveAttribute("aria-pressed", "true");
+  await expect(spun).toBeDisabled();
+  await hoverInView(page, spun);
+  await expect(page.locator(".tip-layer")).toHaveText("Needs flat layers, no shapes or slopes");
+  await spun.click({ force: true });
+  await expect(section).toHaveAttribute("aria-pressed", "true");
+  await tab(page, "Line");
+  await expect(await lineFile(page)).toHaveValue(/"geometry": "plane_strain"/);
+
+  // Undone: the circle and the plane strain together, the line spun again.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await tab(page, "SPECFEM2D");
+  await expect(spun).toHaveAttribute("aria-pressed", "true");
+  await expect(spun).toBeEnabled();
+  await tab(page, "Ground");
+  await expect(shapesOf(page).getByRole("listitem")).toHaveCount(0);
+  await expect(page.locator(".problems")).toHaveCount(0);
+  expect(domains.length).toBeGreaterThan(0);
+  expect(domains.every((status) => status === 200), String(domains)).toBe(true);
 });
 
 test("a zoom step over a long line, its mesh shown, takes the page less than a frame", async ({ page, request }) => {

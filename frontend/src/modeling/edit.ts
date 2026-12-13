@@ -423,6 +423,15 @@ export function withGeometry(settings: Specfem2D, geometry: Specfem2D["geometry"
   return { ...settings, geometry, source_type: "vertical", absorbing_boundary: absorbing, meshing: "free" };
 }
 
+/** The drawing with its line spun about its shots only where `sameAllAlong` (its ground the same
+ * all along the line, as the server says): an axisymmetric line on a ground that changes along it
+ * back in plane strain, its ground kept; the drawing itself otherwise. */
+export function spunWhereAllowed(drawing: DrawingAndLine, sameAllAlong: boolean): DrawingAndLine {
+  const { specfem2d } = drawing.line;
+  if (sameAllAlong || specfem2d.geometry !== "axisymmetric") return drawing;
+  return editLine(drawing, { specfem2d: withGeometry(specfem2d, "plane_strain") });
+}
+
 /** What a run sent to the CPU is warned with: a CUDA build of SPECFEM2D (v8.1.0) runs on its GPU
  * only plane-strain runs without C-PML. */
 export const ON_THE_CPU =

@@ -3,6 +3,7 @@
 // runs only plane-strain runs without C-PML: the two choices carry a warning where the settings
 // send the runs to the CPU. Free edges carry one of their own (the waves come
 // back), and the meshing one where the line checked runs long, its time told meshed either way.
+// An option the other settings or the ground leave out is greyed, its reason on hover.
 
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
@@ -19,9 +20,16 @@ import type {
 
 // What free edges are warned with.
 const FREE_EDGES = "Waves reflect off the edges back into the records.";
+// Why an option is greyed: the axisymmetric mesh on a ground that changes along the line, and
+// what an axisymmetric run leaves out.
+const NOT_SAME_ALL_ALONG = "Needs flat layers, no shapes or slopes";
+const FREE_FORM_ONLY = "Always free-form when axisymmetric";
+const NO_STACEY = "Not supported by SPECFEM2D when axisymmetric";
+const VERTICAL_ONLY = "Vertical force only when axisymmetric";
 
 export function SpecfemSettings({
   settings,
+  sameAllAlong,
   qualityFactor,
   machine,
   costWarning,
@@ -29,6 +37,9 @@ export function SpecfemSettings({
   onChange,
 }: {
   settings: Specfem2D;
+  /** Whether the ground is the same all along the line, the one an axisymmetric run spins
+   * about its shots (sigpipe's unchanged): true until the server says. */
+  sameAllAlong: boolean;
   /** The line's, the ground's: null, an elastic line. */
   qualityFactor: number | null;
   machine: Machine | null;
@@ -42,6 +53,8 @@ export function SpecfemSettings({
   const axisymmetric = settings.geometry === "axisymmetric";
   const pml = settings.absorbing_boundary === "c-pml";
   const warnings = cpuWarnings(settings, machine);
+  // An option an axisymmetric run leaves out: greyed, `why` on hover.
+  const notSpun = (why: string) => (axisymmetric ? { disabled: true, title: why } : {});
   return (
     <>
       <Group title="The mesh">
@@ -52,7 +65,11 @@ export function SpecfemSettings({
           value={settings.geometry}
           options={[
             { value: "plane_strain", label: "As a section (plane strain)" },
-            { value: "axisymmetric", label: "Around it (axisymmetric)" },
+            {
+              value: "axisymmetric",
+              label: "Around it (axisymmetric)",
+              ...(sameAllAlong ? {} : { disabled: true, title: NOT_SAME_ALL_ALONG }),
+            },
           ]}
           onChange={(geometry) => onChange(withGeometry(settings, geometry))}
         />
@@ -63,13 +80,10 @@ export function SpecfemSettings({
           value={settings.meshing}
           options={[
             { value: "free", label: "Free-form" },
-            { value: "rows", label: "In rows", disabled: axisymmetric },
+            { value: "rows", label: "In rows", ...notSpun(FREE_FORM_ONLY) },
           ]}
           onChange={(meshing) => set({ meshing })}
         />
-        {axisymmetric && (
-          <p className="note">An axisymmetric run is meshed free-form.</p>
-        )}
         <NumberField
           label="Points per wavelength"
           gt={0}
@@ -101,12 +115,11 @@ export function SpecfemSettings({
           value={settings.absorbing_boundary}
           options={[
             { value: "c-pml", label: "C-PML" },
-            { value: "stacey", label: "Stacey", disabled: axisymmetric },
+            { value: "stacey", label: "Stacey", ...notSpun(NO_STACEY) },
             { value: "none", label: "Free" },
           ]}
           onChange={(absorbing_boundary) => set({ absorbing_boundary })}
         />
-        {axisymmetric && <p className="note">SPECFEM2D has no Stacey conditions in an axisymmetric run.</p>}
         {pml && (
           <>
             <NumberField
@@ -180,14 +193,11 @@ export function SpecfemSettings({
           value={settings.source_type}
           options={[
             { value: "vertical", label: "Vertical force" },
-            { value: "horizontal", label: "Horizontal force", disabled: axisymmetric },
-            { value: "explosion", label: "Explosion", disabled: axisymmetric },
+            { value: "horizontal", label: "Horizontal force", ...notSpun(VERTICAL_ONLY) },
+            { value: "explosion", label: "Explosion", ...notSpun(VERTICAL_ONLY) },
           ]}
           onChange={(source_type) => set({ source_type })}
         />
-        {axisymmetric && (
-          <p className="note">An axisymmetric run takes a vertical force only.</p>
-        )}
       </Group>
 
       <ParEntries

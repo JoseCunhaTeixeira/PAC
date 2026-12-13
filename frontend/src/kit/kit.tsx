@@ -539,8 +539,11 @@ export interface SegmentOption<T extends string> {
   label: ReactNode;
   /** Its name, where its label is an icon (for a screen reader; no hover). */
   name?: string;
+  /** Its hover; one not offered's says why. */
   title?: string;
-  /** Not offered with the other settings (an axisymmetric run's Stacey). */
+  /** Not offered with the other settings (an axisymmetric run's Stacey): greyed and not chosen
+   * when clicked, yet hovered and reached by Tab as the others, its `title` saying why (Safari
+   * gives a disabled button no hover). */
   disabled?: boolean;
 }
 
@@ -569,9 +572,9 @@ export function Segmented<T extends string>({
           data-tip={option.title}
           aria-label={option.name}
           aria-pressed={value === option.value}
-          disabled={option.disabled}
+          aria-disabled={option.disabled || undefined}
           className={value === option.value ? "active" : ""}
-          onClick={() => onChange(option.value)}
+          onClick={() => option.disabled || onChange(option.value)}
         >
           {option.label}
         </button>

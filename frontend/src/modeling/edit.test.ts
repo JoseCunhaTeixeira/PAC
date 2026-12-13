@@ -11,6 +11,7 @@ import {
   cpuWarnings,
   editInterface,
   editLayer,
+  editLine,
   editShape,
   editShotRule,
   lineCostWarning,
@@ -42,6 +43,7 @@ import {
   shotsByRule,
   snapped,
   splitLayer,
+  spunWhereAllowed,
   undo,
   uniqueName,
   unsaved,
@@ -1093,6 +1095,17 @@ describe("the source and SPECFEM2D's settings", () => {
     // Free edges: an axisymmetric run's too.
     expect(withGeometry({ ...settings, absorbing_boundary: "none" }, "axisymmetric").absorbing_boundary).toBe("none");
     expect(withGeometry(settings, "plane_strain")).toEqual(settings);
+  });
+
+  it("puts an axisymmetric line back in plane strain where its ground changes along it, the ground kept", () => {
+    const spun = editLine(drawing, { specfem2d: withGeometry(drawing.line.specfem2d, "axisymmetric") });
+    const back = spunWhereAllowed(spun, false);
+    expect(back.line.specfem2d).toEqual({ ...spun.line.specfem2d, geometry: "plane_strain" });
+    expect(back.drawing).toBe(spun.drawing);
+    expect(back.shot).toBe(spun.shot);
+    // A ground the same all along, or a line in plane strain: the drawing itself.
+    expect(spunWhereAllowed(spun, true)).toBe(spun);
+    expect(spunWhereAllowed(back, false)).toBe(back);
   });
 
   it("gives the line the ground's quality factor, and an elastic line no bulk one", () => {

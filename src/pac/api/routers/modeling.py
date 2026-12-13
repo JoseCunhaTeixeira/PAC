@@ -24,6 +24,9 @@ Its routes:
   shot's mesh (views' MeshLines: its elements' edges, the C-PML's apart); saved, 204 (without a
   mesh while its line places no receiver or no shot). The checks, the domain and the mesh wait
   for the line's receivers and a shot: 422 until then (check_placed);
+- POST /modeling/drawings/{drawing}/same_all_along, the page's Drawing: whether its ground is the
+  same all along its line, one column (sigpipe's unchanged), the ground an axisymmetric run spins
+  about its shots: true or false;
 - POST /modeling/drawings/{drawing}/wavelet {wavelet}: a source's wavelet as the page plots it
   (views' WaveletPlot), a file's read in the drawing's folder;
 - PUT /modeling/drawings/{drawing}/wavelet_file?name={its file's name}, the file as the body: the
@@ -55,6 +58,7 @@ from sigpipe.algorithms.forward.waveform.fullwave.checks import (
     line_cost_check,
     mesh_checks,
 )
+from sigpipe.algorithms.forward.waveform.fullwave.shots import unchanged
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
 from sigpipe.algorithms.grounds.drawing.picture import (
     background_cells,
@@ -76,6 +80,7 @@ from sigpipe.objects.forward.wavelet import (
     Ricker,
     Sinusoid,
 )
+from sigpipe.objects.grounds.drawing import Drawing
 from sigpipe.objects.grounds.petro_model import SOILS, soil_name
 
 from pac.api.answers import PathName, answered
@@ -211,6 +216,14 @@ def shot_mesh_lines(drawing: PathName, edited: DrawingAndLine) -> MeshLines:
     folder = edited_folder(drawing, edited)
     check_placed(edited.line)
     return answered(lambda: _mesh(edited, folder), refused_status=422)
+
+
+@router.post("/modeling/drawings/{drawing}/same_all_along")
+def ground_same_all_along(drawing: PathName, ground: Drawing) -> bool:
+    """Whether the drawing's ground is the same all along its line (sigpipe's unchanged)."""
+    folder = drawing_folder(drawing)
+    inside(folder, ground.background)
+    return answered(lambda: unchanged(drawn_ground(ground, folder)), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/save", status_code=204)

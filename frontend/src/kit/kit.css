@@ -672,10 +672,12 @@ button.box-reset:hover {
   color: var(--text);
 }
 
-/* An option the other settings leave out (SegmentOption's `disabled`). */
-.segmented button:disabled {
+/* An option the other settings leave out (SegmentOption's `disabled`): greyed, its reason on
+   hover. */
+.segmented button[aria-disabled="true"] {
   color: var(--text-faint);
   opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .segmented button.active {
