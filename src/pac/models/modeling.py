@@ -152,10 +152,10 @@ class DensityPicture(GridPicture):
 class ShotDomain(Model):
     """Where the mesh of a shot's run lies along the line (x in m along it, elevations in m), as
     its layout places it before Gmsh makes it: its outline, from `left_m` to `right_m`, the ground's
-    surface its top and `bottom_m` its bottom's elevation; where its absorbing layers begin, their
-    inner edges (`absorbing_left_m`, `absorbing_right_m`, and `absorbing_bottom_m`, the bottom
-    layer's top: C-PML's; under Stacey's condition the outline, whose edges absorb); and the top of
-    its half-space along it (`half_space_top_m`, n, 2: x increasing and elevation; the deepest
+    surface its top and `bottom_m` its bottom's elevation; where its C-PML's layers begin
+    (`absorbing_left_m`, `absorbing_right_m`, and `absorbing_bottom_m`, the bottom layer's top;
+    under Stacey's condition or free edges, which add no layer, the outline); and the top of its
+    half-space along it (`half_space_top_m`, n, 2: x increasing and elevation; the deepest
     boundary its mesh follows, the surface where it follows none). An axisymmetric shot's, or one
     of a ground the same all along (its run one side of it), covers both its sides, one the
     other's mirror."""

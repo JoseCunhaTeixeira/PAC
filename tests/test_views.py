@@ -437,30 +437,39 @@ def _layers(mesh: Mesh) -> tuple[float, float, float]:
 
 
 @SETTINGS
-def test_a_level_layers_domain_is_its_meshs_both_sides(settings: Specfem2D) -> None:
-    # SOFT under a shot at 3 m before 12 receivers: one run of a side of it (a ground the same all
-    # along), its domain that side's mesh joined to its mirror about the shot.
+def test_a_level_layers_domain_is_its_runs_mesh_a_folded_ones_both_sides(
+    settings: Specfem2D,
+) -> None:
+    # SOFT under a shot at 3 m among 12 receivers from 0 m. Under C-PML, or spun about the shot, one
+    # run of a side of it (a ground the same all along): its domain that side's mesh joined to its
+    # mirror about the shot. Under Stacey's condition, which would send the shot's waves back where
+    # a folded run's other side stands, the shot is a run of its own: its domain that run's mesh.
     (domain,) = shot_domains(SOFT, [3.0], [0.0], RECEIVERS_M, ON_THE_SURFACE_M, WAVELET, settings)
 
     plans, _ = shot_runs(SOFT, [3.0], [0.0], np.array(RECEIVERS_M), np.zeros(12), settings)
     mesh = run_mesh(plans[0], WAVELET, settings)
-    reach_m = float(mesh.node_positions_m[:, 0].max())
-    assert (domain.left_m, domain.right_m) == pytest.approx((3.0 - reach_m, 3.0 + reach_m))
+    nodes_x_m = mesh.node_positions_m[:, 0]
     assert domain.bottom_m == pytest.approx(float(mesh.node_positions_m[:, 1].min()))
-    _, right_layer_m, bottom_layer_m = _layers(mesh)
     if settings.absorbing_boundary == "c-pml":
+        reach_m = float(nodes_x_m.max())
+        assert (domain.left_m, domain.right_m) == pytest.approx((3.0 - reach_m, 3.0 + reach_m))
+        _, right_layer_m, bottom_layer_m = _layers(mesh)
         assert (domain.absorbing_left_m, domain.absorbing_right_m, domain.absorbing_bottom_m) == (
             pytest.approx((3.0 - right_layer_m, 3.0 + right_layer_m, bottom_layer_m))
         )
-    else:  # Stacey's condition: the edges absorb, the layers plain elements
-        assert (domain.absorbing_left_m, domain.absorbing_right_m, domain.absorbing_bottom_m) == (
-            domain.left_m,
-            domain.right_m,
-            domain.bottom_m,
+        np.testing.assert_allclose(
+            domain.half_space_top_m, [[domain.left_m, -6.0], [3.0, -6.0], [domain.right_m, -6.0]]
         )
-    np.testing.assert_allclose(
-        domain.half_space_top_m, [[domain.left_m, -6.0], [3.0, -6.0], [domain.right_m, -6.0]]
-    )
+    else:  # Stacey's condition: no layer, its edges the domain's
+        assert (domain.left_m, domain.right_m) == pytest.approx(
+            (3.0 + float(nodes_x_m.min()), 3.0 + float(nodes_x_m.max()))
+        )
+        assert (domain.absorbing_left_m, domain.absorbing_right_m, domain.absorbing_bottom_m) == (
+            pytest.approx((domain.left_m, domain.right_m, domain.bottom_m))
+        )
+        np.testing.assert_allclose(
+            domain.half_space_top_m, [[domain.left_m, -6.0], [domain.right_m, -6.0]]
+        )
 
 
 def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:

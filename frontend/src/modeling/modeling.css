@@ -359,16 +359,36 @@
   fill: var(--accent);
 }
 
-/* The chosen shot's domain, where SPECFEM2D meshes it, as lines open below (its bottom follows
-   the velocities): its outline dashed in ink, its C-PML's inner edges dotted, or under Stacey's
-   condition its absorbing sides marked on the outline; each named in the legend beside a stretch
-   of it (domain-mark) drawn alike. Its mesh in thin lines, its C-PML's elements lighter, drawn at
-   a stroke's width whatever the zoom. Neither takes a click. */
+/* The chosen shot's domain, where SPECFEM2D meshes it, open below (its bottom follows the
+   velocities): its outline dashed in ink, its C-PML's layers a hatched space beside the model, or
+   under Stacey's condition its absorbing sides marked on the outline; where its run carries the
+   ground past the model, that ground faded under the model's frame. Each named in the legend
+   beside a piece of it (domain-mark) drawn alike. Its mesh in thin lines, its C-PML's elements
+   lighter, drawn at a stroke's width whatever the zoom. None takes a click. */
 
 .modeling .section .domain,
 .modeling .section .mesh-lines,
-.modeling .section .absorbing-boundary {
+.modeling .section .absorbing-boundary,
+.modeling .section .past-model {
   pointer-events: none;
+}
+
+.modeling .section .absorbing-hatch {
+  stroke: var(--section-ink);
+  stroke-opacity: 0.55;
+  stroke-width: 1.2;
+}
+
+.modeling .section :is(.domain, .domain-mark) .band {
+  stroke: none;
+}
+
+.modeling .section .past-model {
+  opacity: 0.4;
+}
+
+.modeling .section .domain-mark .past-model {
+  fill: var(--section-muted);
 }
 
 .modeling .section :is(.domain, .domain-mark) .outline {
@@ -384,13 +404,6 @@
   stroke-opacity: 0.8;
   stroke-width: 4;
   stroke-dasharray: none;
-}
-
-.modeling .section :is(.domain, .domain-mark) .inner {
-  fill: none;
-  stroke: var(--section-ink);
-  stroke-width: 1.4;
-  stroke-dasharray: 2 4;
 }
 
 .modeling .section :is(.domain, .domain-mark) .absorbing-edges,

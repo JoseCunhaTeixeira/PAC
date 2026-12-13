@@ -5,9 +5,10 @@
 // their edges, its C-PML's elements veiled or, under Stacey's condition, the edges it absorbs on
 // marked, its top, the shots it makes ★ (its source ringed) and the line's receivers ▽, over the
 // whole domain the run computes (past the line and down to its absorbing layers), your model's
-// frame dashed on it and why the domain goes deeper said in an info box under it. A run of a ground the same all
-// along makes every shot at one depth from one side of its source: laid at the first shot, every
-// shot it makes on it, said so. The box's tools pan and zoom as the Model tab's; the pointer reads
+// frame dashed on it and why the domain goes deeper said in an info box under it. A run of a
+// ground the same all along makes several shots at one depth from one side of its source (every
+// one, or under free edges a shot and its mirror): laid at the first shot, every shot it makes on
+// it, said so. The box's tools pan and zoom as the Model tab's; the pointer reads
 // the place and the element's Vs. A line made before PAC kept its runs' meshes says so: made again,
 // it holds them. The run's files (its mesh, a picture, Gmsh's) lie in the line's folder.
 
@@ -21,21 +22,11 @@ import { useJson, useShownUnit } from "../../kit/useJson";
 import { COLOR_MAPS } from "../../plots/colormaps";
 import { lineUrls } from "../api";
 import { shearVelocityColor } from "../colors";
-import { elementFinder, elementsPath, filledPaths, linePaths } from "../meshes";
+import { elementFinder, elementsPath, filledPaths, linePaths, runTitle } from "../meshes";
 import { SectionPlot } from "../SectionPlot";
 import { placeReadout, useLooked, useSectionView } from "../sectionView";
 import type { SchemaRunMesh as RunMesh } from "../../schema";
 import { AXES } from "../../plots/plotDraw";
-
-/** A run's name (write_line's) said: the shot it makes, every shot (a ground the same all along),
- * or the shots at one depth. */
-function runTitle(name: string): string {
-  const shot = /^shot(\d+)$/.exec(name);
-  if (shot) return `Shot ${Number(shot[1])}`;
-  if (name === "all_shots") return "Every shot";
-  const down = /^shots_(.+)_m_down$/.exec(name);
-  return down ? `The shots ${down[1]} m down` : name;
-}
 
 /** Why the mesh goes deeper than the model and what its edges do; for a run of a ground the same
  * all along that makes several shots (folded), that it is drawn at the first. */

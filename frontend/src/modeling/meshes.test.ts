@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { edgesPath, elementFinder, elementsPath, filledPaths, linePaths } from "./meshes";
+import { runTitle, edgesPath, elementFinder, elementsPath, filledPaths, linePaths } from "./meshes";
 
 // Two square elements side by side, 0 to 2 m along and 0 to 1 m down, and a slanted one past them.
 const POSITIONS_M = [
@@ -52,5 +52,16 @@ describe("a run's mesh drawn", () => {
     expect(find([3.8, 0.2])).toBeNull();
     expect(find([-0.1, 0.5])).toBeNull();
     expect(find([0.5, 1.5])).toBeNull();
+  });
+});
+
+describe("a run's title", () => {
+  it("names the shots its run makes: one, every one, those at one depth, or some", () => {
+    expect(runTitle("shot03")).toBe("Shot 3");
+    expect(runTitle("all_shots")).toBe("Every shot");
+    expect(runTitle("shots_1.5_m_down")).toBe("The shots 1.5 m down");
+    expect(runTitle("shots1_4")).toBe("Shots 1 and 4");
+    expect(runTitle("shots02_05_09")).toBe("Shots 2, 5 and 9");
+    expect(runTitle("other")).toBe("other");
   });
 });

@@ -78,3 +78,17 @@ function holds(corners: number[][], xM: number, zM: number): boolean {
   }
   return true;
 }
+
+/** A run's name (sigpipe's run_name) said: the shot it makes, every shot, the shots at one depth,
+ * or some of them (`shots1_4`). */
+export function runTitle(name: string): string {
+  const shot = /^shot(\d+)$/.exec(name);
+  if (shot) return `Shot ${Number(shot[1])}`;
+  if (name === "all_shots") return "Every shot";
+  const down = /^shots_(.+)_m_down$/.exec(name);
+  if (down) return `The shots ${down[1]} m down`;
+  const some = /^shots(\d+(?:_\d+)+)$/.exec(name);
+  if (!some) return name;
+  const numbers = some[1].split("_").map(Number);
+  return `Shots ${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`;
+}

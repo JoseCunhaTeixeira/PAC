@@ -1467,7 +1467,7 @@ test("a shot and a receiver dragged down stay on the surface, moved along it onl
   await expect(page.locator(".problems")).toHaveCount(0);
 });
 
-test("the chosen shot's domain as lines around the model, open below: C-PML's inner edges at its frame's sides or past them, its sides in view zoomed out, Stacey's edges marked, free edges bare", async ({
+test("the chosen shot's domain around the model, open below: C-PML's layers hatched beside its frame, its sides in view zoomed out; Stacey's and free edges on the frame's sides", async ({
   page,
 }) => {
   await beginDrawing(page, "domain");
@@ -1483,21 +1483,25 @@ test("the chosen shot's domain as lines around the model, open below: C-PML's in
   await answered;
   await expect(page.locator(".problems")).toHaveCount(0);
   await expect(page.locator(".domain .outline")).toHaveCount(2); // its halo and its ink
-  const inner = page.locator(".domain .inner");
-  await expect(inner).toHaveCount(2); // a side each
+  const bands = page.locator(".domain .band");
+  await expect(bands).toHaveCount(2); // a side each
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
-  await expect(page.locator(".domain polygon")).toHaveCount(0); // lines, nothing closed or filled
-  // The legend names its lines, each beside a stretch of it drawn as on the section.
+  await expect(page.locator(".section g.past-model")).toHaveCount(0); // a shot's run over the model alone
+  // The legend names what is drawn, each beside a piece of it drawn as on the section.
   const named = page.locator(".section .plot-legend > span:has(.domain-mark)");
-  await expect(named).toHaveText(["Mesh outer edge", "C-PML inner edge"]);
-  const drawnAs = (line: Locator) =>
-    line.evaluate((one) => [getComputedStyle(one).stroke, getComputedStyle(one).strokeDasharray, getComputedStyle(one).strokeWidth]);
-  for (const kind of ["outline", "inner"])
+  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers"]);
+  const drawnAs = (mark: Locator) =>
+    mark.evaluate((one) => {
+      const style = getComputedStyle(one);
+      return [style.stroke, style.strokeDasharray, style.strokeWidth, style.fill];
+    });
+  for (const kind of ["outline", "band"])
     expect(await drawnAs(page.locator(`.domain-mark .${kind}`))).toEqual(await drawnAs(page.locator(`.domain .${kind}`).last()));
+  expect(await bands.first().getAttribute("fill")).toMatch(/^url\(#/); // hatched
 
-  // C-PML's inner edges lie at the model's frame's sides or past them (never inside it), the
-  // outline past them; all run down past the plot's bottom: the domain goes on below, its bottom
-  // (which follows the velocities) not drawn. Points of the svg (px): y down.
+  // C-PML's layers lie from the outline in to the model's frame's sides (no station stands on
+  // them), never inside it; all run down past the plot's bottom: the domain goes on below, its
+  // bottom (which follows the velocities) not drawn. Points of the svg (px): y down.
   const pointsOf = (points: string | null) => points!.split(" ").map((point) => point.split(",").map(Number));
   const xs = (points: number[][]) => points.map(([x]) => x);
   const ys = (points: number[][]) => points.map(([, y]) => y);
@@ -1507,16 +1511,18 @@ test("the chosen shot's domain as lines around the model, open below: C-PML's in
     );
     return { left: x, top: y, right: x + width, bottom: y + height };
   };
-  const frame = await boxOf(page.locator(".section rect.frame"));
+  const frameRect = page.locator(".section rect.frame");
+  const frame = await boxOf(frameRect);
   const plotBox = await boxOf(page.locator(".section rect.plot-frame"));
-  const [leftInner, rightInner] = await Promise.all([inner.first(), inner.last()].map(async (side) => pointsOf(await side.getAttribute("points"))));
+  const [leftBand, rightBand] = await Promise.all([bands.first(), bands.last()].map(async (side) => pointsOf(await side.getAttribute("points"))));
   const outline = page.locator(".domain .outline").last();
   const outlinePoints = pointsOf(await outline.getAttribute("points"));
-  expect(Math.max(...xs(leftInner))).toBeLessThanOrEqual(frame.left + 1);
-  expect(Math.min(...xs(rightInner))).toBeGreaterThanOrEqual(frame.right - 1);
-  expect(Math.min(...xs(outlinePoints))).toBeLessThan(Math.min(...xs(leftInner)));
-  expect(Math.max(...xs(outlinePoints))).toBeGreaterThan(Math.max(...xs(rightInner)));
-  for (const line of [leftInner, rightInner, outlinePoints]) expect(Math.max(...ys(line))).toBeGreaterThan(plotBox.bottom);
+  expect(Math.abs(Math.max(...xs(leftBand)) - frame.left)).toBeLessThan(1);
+  expect(Math.abs(Math.min(...xs(rightBand)) - frame.right)).toBeLessThan(1);
+  expect(Math.abs(Math.min(...xs(leftBand)) - Math.min(...xs(outlinePoints)))).toBeLessThan(1);
+  expect(Math.abs(Math.max(...xs(rightBand)) - Math.max(...xs(outlinePoints)))).toBeLessThan(1);
+  expect(Math.min(...xs(outlinePoints))).toBeLessThan(frame.left - 5);
+  for (const line of [leftBand, rightBand, outlinePoints]) expect(Math.max(...ys(line))).toBeGreaterThan(plotBox.bottom);
   const [outlineStart, outlineEnd] = [outlinePoints[0], outlinePoints[outlinePoints.length - 1]];
   expect([outlineStart[1], outlineEnd[1]].every((y) => y > plotBox.bottom)).toBe(true); // open below
 
@@ -1542,20 +1548,27 @@ test("the chosen shot's domain as lines around the model, open below: C-PML's in
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain.png") });
   await page.keyboard.press("f");
 
-  // Under Stacey's condition: no inner edge, the outline's sides marked.
+  // Under Stacey's condition: no layer, the outline on the frame's sides (px off them, once the
+  // server has answered), its sides marked.
+  const offTheFrame = async () => {
+    const [sides, shown] = [xs(pointsOf(await outline.getAttribute("points"))), await boxOf(frameRect)];
+    return Math.max(Math.abs(Math.min(...sides) - shown.left), Math.abs(Math.max(...sides) - shown.right));
+  };
   await tab(page, "SPECFEM2D");
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(2);
-  await expect(inner).toHaveCount(0);
+  await expect(bands).toHaveCount(0);
   await expect(named).toHaveText(["Mesh outer edge", "Stacey absorbing sides"]);
+  await expect.poll(offTheFrame).toBeLessThan(1);
   expect(await drawnAs(page.locator(".domain-mark .absorbing-edges"))).toEqual(await drawnAs(page.locator(".domain .absorbing-edges").first()));
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain-stacey.png") });
-  // Free edges: the outline alone.
+  // Free edges: the outline alone, on the frame's sides.
   await page.getByRole("button", { name: "Free", exact: true }).click();
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
-  await expect(inner).toHaveCount(0);
+  await expect(bands).toHaveCount(0);
   await expect(page.locator(".domain .outline")).toHaveCount(2);
   await expect(named).toHaveText(["Mesh outer edge"]);
+  await expect.poll(offTheFrame).toBeLessThan(1);
 
   // A click on the other shot chooses it: its own run's domain asked, over the model's frame as
   // the first's (each shot's run covers the model whole).
@@ -1572,6 +1585,48 @@ test("the chosen shot's domain as lines around the model, open below: C-PML's in
   const secondXs = xs(pointsOf(await outline.getAttribute("points")));
   expect(Math.min(...secondXs)).toBeCloseTo(Math.min(...firstXs), 0);
   expect(Math.max(...secondXs)).toBeCloseTo(Math.max(...firstXs), 0);
+  await expect(page.locator(".problems")).toHaveCount(0);
+});
+
+test("a shot's run spun about it, reaching past the model, shows the ground it carries there, faded and named", async ({ page }) => {
+  await beginDrawing(page, "spun");
+  const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
+  await placeLine(page, 26, 2, 24);
+  await answered;
+  const past = page.locator(".section g.past-model");
+  await expect(past).toHaveCount(0); // a section's run: over the model alone
+  // Spun about each shot, the shots sharing the run of the one reaching farthest (to the model's
+  // far end): the first shot's disc reaches past the model's left side, the ground carried there.
+  await tab(page, "SPECFEM2D");
+  const spun = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
+  await page.getByRole("button", { name: "Around it (axisymmetric)" }).click();
+  await spun;
+  await expect(past).toHaveCount(1);
+  const named = page.locator(".section .plot-legend > span:has(.domain-mark)");
+  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers", "Edge column extended outwards"]);
+  // The model's end column painted from where the C-PML begins to the frame's left side, faded.
+  const attribute = async (element: Locator, name: string) => Number(await element.getAttribute(name));
+  const frame = page.locator(".section rect.frame");
+  const cells = past.locator("foreignObject");
+  await expect(cells).toHaveCount(1);
+  const [x, width, frameLeft] = [await attribute(cells, "x"), await attribute(cells, "width"), await attribute(frame, "x")];
+  expect(Math.abs(x + width - frameLeft)).toBeLessThan(1);
+  const leftBand = (await page.locator(".domain .band").first().getAttribute("points"))!.split(" ").map((point) => Number(point.split(",")[0]));
+  expect(Math.abs(Math.max(...leftBand) - x)).toBeLessThan(1);
+  expect(Number(await past.evaluate((ground) => getComputedStyle(ground).opacity))).toBeLessThan(1);
+  // Zoomed out as far as it goes: the disc's whole width in view.
+  const box = (await page.getByRole("application").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 60);
+  for (let wheel = 0; wheel < 4; wheel += 1) {
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(100);
+  }
+  await page.locator(".section-card").screenshot({ path: test.info().outputPath("spun.png") });
+  await page.keyboard.press("f");
+  // Back to a section: nothing past the model.
+  await page.getByRole("button", { name: "As a section (plane strain)" }).click();
+  await expect(past).toHaveCount(0);
+  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers"]);
   await expect(page.locator(".problems")).toHaveCount(0);
 });
 

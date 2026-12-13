@@ -5318,10 +5318,10 @@ export interface components {
          * ShotDomain
          * @description Where the mesh of a shot's run lies along the line (x in m along it, elevations in m), as
          *     its layout places it before Gmsh makes it: its outline, from `left_m` to `right_m`, the ground's
-         *     surface its top and `bottom_m` its bottom's elevation; where its absorbing layers begin, their
-         *     inner edges (`absorbing_left_m`, `absorbing_right_m`, and `absorbing_bottom_m`, the bottom
-         *     layer's top: C-PML's; under Stacey's condition the outline, whose edges absorb); and the top of
-         *     its half-space along it (`half_space_top_m`, n, 2: x increasing and elevation; the deepest
+         *     surface its top and `bottom_m` its bottom's elevation; where its C-PML's layers begin
+         *     (`absorbing_left_m`, `absorbing_right_m`, and `absorbing_bottom_m`, the bottom layer's top;
+         *     under Stacey's condition or free edges, which add no layer, the outline); and the top of its
+         *     half-space along it (`half_space_top_m`, n, 2: x increasing and elevation; the deepest
          *     boundary its mesh follows, the surface where it follows none). An axisymmetric shot's, or one
          *     of a ground the same all along (its run one side of it), covers both its sides, one the
          *     other's mirror.
@@ -5548,9 +5548,9 @@ export interface components {
          *       layers; a ground that changes along the line is refused, it is run in plane strain);
          *     - source_type, required: a vertical force at the shot, or in plane strain a horizontal one or
          *       an explosion;
-         *     - absorbing_boundary: the sides and bottom absorbing by C-PML, or in plane strain by Stacey's
-         *       condition (the PML's elements plain ones), or free ("none": Stacey's mesh without its
-         *       condition, the waves reflecting off the domain's sides and bottom);
+         *     - absorbing_boundary: the sides and bottom absorbing by C-PML, a layer past them, or in plane
+         *       strain by Stacey's condition on them, or free ("none": no condition, the waves reflecting off
+         *       the domain's sides and bottom); without C-PML, the domain ends where its layer would begin;
          *     - bulk_quality_factor, standard_linear_solid_count: how the line's attenuation is made, by
          *       standard_linear_solid_count standard linear solids (1 to 5), the bulk quality factor
          *       bulk_quality_factor (None: the line's too). The line's quality factor, the shear one of
@@ -5563,8 +5563,8 @@ export interface components {
          *       section's columns), most often several times cheaper to run;
          *     - time_step_s (s): the mesh's stable one (None), or this, cut to a whole fraction of the
          *       record's sample interval; refused above the mesh's stable one;
-         *     - pml_element_count, max_pml_stretching, pml_damping: the absorbing layers, this many of the
-         *       mesh's coarsest elements thick (a margin of plain ones under Stacey's condition), stretched
+         *     - pml_element_count, max_pml_stretching, pml_damping: C-PML's layers, this many of the
+         *       mesh's coarsest elements thick (Stacey's condition and free edges take none), stretched
          *       up to max_pml_stretching, damped this many times less than SPECFEM2D damps them (None: the
          *       ground's fastest P wave over its slowest S wave, 2 at least);
          *     - par_file_entries: any other entry of SPECFEM2D's Par_file, (name, value) each, passed

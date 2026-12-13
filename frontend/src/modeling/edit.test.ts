@@ -53,12 +53,14 @@ import {
   interfaceDepthM,
   described,
   drawnInterface,
+  columnParts,
   drawnDomain,
   drawnWaterTable,
   hasSoil,
   kindsAllowed,
   layerAt,
   layerTopsM,
+  pastModelM,
   receiverPositionsM,
   shapeAt,
   soilName,
@@ -882,7 +884,7 @@ describe("receivers and shots", () => {
   });
 });
 
-describe("the chosen shot's domain, drawn as lines", () => {
+describe("the chosen shot's domain, as the section draws it", () => {
   // Its outline 50 m across and 40 m down, its absorbing layers 5 m thick; under a surface 2 m
   // down at x -5, 4 m at 25 (flat past its ends).
   const domain: ShotDomain = {
@@ -925,16 +927,20 @@ describe("the chosen shot's domain, drawn as lines", () => {
     ]);
   });
 
-  it("under C-PML, its layers' inner edges from the surface down", () => {
+  it("under C-PML, its layers a band each side, from its outline in to where they begin, under the surface", () => {
     const drawn = drawnDomain(domain, surfaceM, "c-pml", BELOW_M);
-    expect(drawn.innerM).toEqual([
+    expect(drawn.bandsM).toEqual([
       [
+        [-20, 60],
+        [-20, 2],
         [-15, 2],
         [-15, 60],
       ],
       [
-        [25, 4],
         [25, 60],
+        [25, 4],
+        [30, 4],
+        [30, 60],
       ],
     ]);
     expect(drawn.absorbingM).toBeNull();
@@ -952,13 +958,94 @@ describe("the chosen shot's domain, drawn as lines", () => {
         [30, 60],
       ],
     ]);
-    expect(drawn.innerM).toBeNull();
+    expect(drawn.bandsM).toEqual([]);
   });
 
   it("with free edges, its outline alone", () => {
     const drawn = drawnDomain(plain, surfaceM, "none", BELOW_M);
-    expect(drawn.innerM).toBeNull();
+    expect(drawn.bandsM).toEqual([]);
     expect(drawn.absorbingM).toBeNull();
+  });
+
+  it("its run's ground past the model's sides: from where its layers begin to the model", () => {
+    // Its run stops at the model: nothing past it, nor a float's breadth past it.
+    expect(pastModelM(domain, [-15, 25])).toEqual([]);
+    expect(pastModelM(domain, [-15 + POSITION_MARGIN_M / 2, 25 - POSITION_MARGIN_M / 2])).toEqual([]);
+    // Spun about its shot, it reaches past both sides; under Stacey's condition or free edges,
+    // out to its outline.
+    expect(pastModelM(domain, [-10, 20])).toEqual([
+      [-15, -10],
+      [20, 25],
+    ]);
+    expect(pastModelM(plain, [-10, 20])).toEqual([
+      [-20, -10],
+      [20, 30],
+    ]);
+    expect(pastModelM(plain, [-20, 22])).toEqual([[22, 30]]);
+  });
+});
+
+describe("a column's parts, as the section fills them", () => {
+  // Under a surface 1 m down, an interface from 4 m down at x 0 to 6 m at x 8 (flat past its
+  // ends), a model 20 m deep; two rectangles 2 to 3 m down, one from x -1 to 3, one from 5 to 7.
+  const surfaceM = [
+    [0, 1],
+    [10, 1],
+  ];
+  const interfacesM = [
+    [
+      [0, 4],
+      [8, 6],
+    ],
+  ];
+  const shapesM = [
+    [
+      [-1, 2],
+      [3, 2],
+      [3, 3],
+      [-1, 3],
+    ],
+    [
+      [5, 2],
+      [7, 2],
+      [7, 3],
+      [5, 3],
+    ],
+  ];
+
+  it("each layer from its top to the model's bottom, then each shape's stretch across it, the first on top", () => {
+    expect(columnParts(interfacesM, surfaceM, shapesM, 20, 0)).toEqual([
+      { part: "layer", index: 0, topM: 1, bottomM: 20 },
+      { part: "layer", index: 1, topM: 4, bottomM: 20 },
+      { part: "shape", index: 0, topM: 2, bottomM: 3 },
+    ]);
+    expect(columnParts(interfacesM, surfaceM, shapesM, 20, 6)).toEqual([
+      { part: "layer", index: 0, topM: 1, bottomM: 20 },
+      { part: "layer", index: 1, topM: 5.5, bottomM: 20 },
+      { part: "shape", index: 1, topM: 2, bottomM: 3 },
+    ]);
+    // Both across it: the last first, the first painted on top.
+    const both = [shapesM[0], shapesM[0].map(([xM, depthM]) => [xM, depthM + 0.5])];
+    expect(columnParts([], surfaceM, both, 20, 0).map(({ part, index }) => [part, index])).toEqual([
+      ["layer", 0],
+      ["shape", 1],
+      ["shape", 0],
+    ]);
+  });
+
+  it("a shape over the surface cut at it, and one across the model's bottom at it", () => {
+    const high = [
+      [
+        [-1, 0],
+        [1, 0],
+        [1, 25],
+        [-1, 25],
+      ],
+    ];
+    expect(columnParts([], surfaceM, high, 20, 0)).toEqual([
+      { part: "layer", index: 0, topM: 1, bottomM: 20 },
+      { part: "shape", index: 0, topM: 1, bottomM: 20 },
+    ]);
   });
 });
 

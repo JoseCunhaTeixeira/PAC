@@ -51,8 +51,8 @@ export function SpecfemSettings({
           warning={warnings.geometry}
           value={settings.geometry}
           options={[
-            { value: "axisymmetric", label: "Around it (axisymmetric)" },
             { value: "plane_strain", label: "As a section (plane strain)" },
+            { value: "axisymmetric", label: "Around it (axisymmetric)" },
           ]}
           onChange={(geometry) => onChange(withGeometry(settings, geometry))}
         />
@@ -107,19 +107,19 @@ export function SpecfemSettings({
           onChange={(absorbing_boundary) => set({ absorbing_boundary })}
         />
         {axisymmetric && <p className="note">SPECFEM2D has no Stacey conditions in an axisymmetric run.</p>}
-        <NumberField
-          label="Thickness"
-          unit="elements"
-          whole
-          min={1}
-          takenOnLeave
-          title={pml ? "The absorbing layers' thickness" : "A margin of plain elements"}
-          value={settings.pml_element_count}
-          error={refused("pml_element_count")}
-          onChange={(elements) => set({ pml_element_count: elements })}
-        />
         {pml && (
           <>
+            <NumberField
+              label="Thickness"
+              unit="elements"
+              whole
+              min={1}
+              takenOnLeave
+              title="Elements across each C-PML layer"
+              value={settings.pml_element_count}
+              error={refused("pml_element_count")}
+              onChange={(elements) => set({ pml_element_count: elements })}
+            />
             <NumberField
               label="Stretch"
               min={1}

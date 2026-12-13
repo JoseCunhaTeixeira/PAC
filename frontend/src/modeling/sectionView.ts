@@ -33,6 +33,10 @@ export const DRAG_PX = 3;
 // SectionPlot's hatch for ground whose content is not known (yet), and the fill that paints it.
 export const EMPTY_GROUND_ID = "modeling-empty";
 export const EMPTY_GROUND = `url(#${EMPTY_GROUND_ID})`;
+// The absorbing layers' hatch (SectionPlot's pattern): a space hatched over nothing, as C-PML's
+// layers lie past the model.
+export const ABSORBING_LAYERS_ID = "modeling-absorbing";
+export const ABSORBING_LAYERS = `url(#${ABSORBING_LAYERS_ID})`;
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */

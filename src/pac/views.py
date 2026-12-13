@@ -30,9 +30,9 @@ A shot's domain:
   ground's surface. A run of one side of the shot (folded: axisymmetric, or a ground the same all
   along) covers its other side by its mirror: the domain is the side's outline joined to its
   mirror about the shot, as the shot's waves are (sigpipe's wavefields).
-- The absorbing layers' inner edges are where the C-PML begins on the left, on the right and at
-  the bottom (mesh_layout's left_pml_m, right_pml_m and pml_top_m); under Stacey's condition or
-  free edges the layers are plain elements: the inner edges are the outline.
+- Under C-PML, the absorbing layers lie from the outline in to where they begin on the left, on
+  the right and at the bottom (mesh_layout's left_pml_m, right_pml_m and pml_top_m); under
+  Stacey's condition or free edges there is no layer: the absorbing edges are the outline.
 - The half-space's top is the deepest boundary the mesh follows at each x along the outline
   (half_space_top over the layout's boundaries).
 
