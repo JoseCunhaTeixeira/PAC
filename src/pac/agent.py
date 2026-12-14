@@ -19,6 +19,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import anyio
@@ -57,6 +58,8 @@ logger = logging.getLogger(__name__)
 # Where the conversations are saved, one JSON file each, when they end: beside the chat's
 # settings, its owner's alone.
 CONVERSATIONS_DIR = SETTINGS_DIR / "conversations"
+# PAC's user guide, a `## ` section a page, which the chat reads (PACo's guide tool).
+GUIDE_FILE = Path(__file__).with_name("guide.md")
 # Why the settings cannot change now.
 ANSWERING = "An answer is running. Let it finish or stop it to change settings."
 # Conversations kept at once: a new one past this closes the oldest idle one.
@@ -157,14 +160,15 @@ def _settings() -> ModelSettings:
 
 def _use_pacs_folders() -> None:
     """PACo's tools read PAC's profiles (its field profiles and its drawings' lines), write PAC's
-    runs and invert with PAC's Silex models; its worker processes, half the machine's cores unless
-    PACO_WORKERS says otherwise (the environment, or .env)."""
+    runs, invert with PAC's Silex models and read PAC's guide (GUIDE_FILE); its worker processes,
+    half the machine's cores unless PACO_WORKERS says otherwise (the environment, or .env)."""
     from paco.settings import get_settings
 
     os.environ["PACO_RECORDS_DIR"] = str(RECORDS_DIR)
     os.environ["PACO_MODELING_DIR"] = str(MODELING_DIR)
     os.environ["PACO_PROCESSING_DIR"] = str(PROCESSING_DIR)
     os.environ["PACO_SILEX_MODELS_DIR"] = str(SILEX_MODELS_DIR)
+    os.environ["PACO_GUIDE_FILE"] = str(GUIDE_FILE)
     if "PACO_WORKERS" not in os.environ and not agent_settings.dotenv(("PACO_WORKERS",)):
         os.environ["PACO_WORKERS"] = str(max(1, (os.cpu_count() or 2) // 2))
     get_settings.cache_clear()

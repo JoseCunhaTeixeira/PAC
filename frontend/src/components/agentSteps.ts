@@ -18,8 +18,9 @@ const LABELS: Record<string, readonly [string, string, string]> = {
     "Running the petrophysical inversion",
     "Run the petrophysical inversion",
   ],
+  guide: ["Read PAC's guide for {page}", "Reading PAC's guide for {page}", "Read PAC's guide for {page}"],
 };
-const UNGIVEN: Record<string, string> = { profile: "a profile", mode: "any" };
+const UNGIVEN: Record<string, string> = { profile: "a profile", mode: "any", page: "a page" };
 
 /** A step as the page shows it: done, under way, or not done (refused or failed). */
 export type StepState = "done" | "running" | "refused" | "failed";

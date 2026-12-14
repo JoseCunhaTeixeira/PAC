@@ -21,3 +21,11 @@ it("says a word for an argument the call does not give, and a tool without a lab
   expect(stepLabel("settings", "", "done")).toBe("Read the settings for any processing");
   expect(stepLabel("another_tool", "{}", "done")).toBe("another_tool");
 });
+
+it("says a reading of PAC's guide by its page, a word for a page the call does not name", () => {
+  const args = JSON.stringify({ page: "Dispersion picking" });
+
+  expect(stepLabel("guide", args, "done")).toBe("Read PAC's guide for Dispersion picking");
+  expect(stepLabel("guide", args, "running")).toBe("Reading PAC's guide for Dispersion picking");
+  expect(stepLabel("guide", "{}", "refused")).toBe("Read PAC's guide for a page");
+});

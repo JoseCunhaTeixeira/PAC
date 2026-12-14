@@ -1,0 +1,395 @@
+# PAC's guide
+
+PAC is a web app for MASW: it turns seismic records into dispersion images, picked curves and Vs
+models, and makes synthetic lines. This guide has one section per page of its menu (the Processing
+and Modeling apps) and one on your data. Each section says what the page is for, its steps in order,
+and where the results go.
+
+## Your data
+
+Where to put your own seismic records so that PAC lists them as profiles, and where PAC writes what
+it computes.
+
+1. Make one folder per profile in `data/records/` (in your PAC folder), for example
+   `data/records/my_line/`. No restart is needed: the profile then shows in the **Profile** list of
+   the Active, Passive and Passive-active pages.
+2. Put the records directly in it, one file per record, in any format ObsPy can read (for example
+   SEG-2 `.dat`). Every file that is not `.yaml` or `.json` is a record (hidden files are skipped).
+   All records share one sampling frequency and hold one trace per receiver.
+3. Add `receiver_positions.yaml`: one entry per trace, in the trace order of the records, with x_m
+   and z_m in metres.
+   ```yaml
+   - {x_m: 0.0, z_m: 0.0}
+   - {x_m: 2.0, z_m: 0.0}
+   ```
+4. For an active profile (one shot per record), add `source_positions.yaml`: each record's file name
+   with its shot's position. It lists every record and nothing else. A profile without this file is
+   passive.
+   ```yaml
+   file1.dat: {x_m: -4.0, z_m: 0.0}
+   file2.dat: {x_m: 30.0, z_m: 0.0}
+   ```
+
+If PAC cannot read a profile, the page says why. At its first start, an empty `data/records` gets
+two test profiles to try, `test_active_profile` and `test_passive_profile`.
+
+Results: PAC writes `data/processing/<profile>/<run>/`, one folder per run (each time you compute a
+profile, named by its date and time, for example `20260926-101557-75d0`), with one `xmid_<position>`
+folder per window. Dispersion picking, Seismic inversion, Petrophysical inversion and Processing's
+Visualization list the runs, the most recent first. Synthetic lines made in the Modeling app are
+kept in `data/modeling/` and listed with your profiles, tagged "synthetic" (a name that a profile of
+yours and a drawing's records both hold is refused until one is renamed). A PAC folder from before
+keeps `data/input` and `data/output`: move what they hold into `data/records` and `data/processing`
+once, as the README's section "Moving to PAC's new folder names (once)" says.
+
+## Active
+
+Computes a dispersion image for each MASW window along an active line, stacking the shots that fall
+in the window. Menu: Processing app, Compute group.
+
+1. Choose the line in **Profile**. The **Acquisition** card sums up its records, receivers, line
+   length, duration and sampling; **Every record** lists each file with its shot's place. The line
+   needs `source_positions.yaml`: without it the page says "No shot positions".
+2. In **MASW windows**, set **Length** (receivers per window; its length in metres shows under the
+   field) and **Step** (receivers from one window to the next). **Nearest shot** and
+   **Farthest shot** (m from the window's centre; empty: 0 and no limit) bound which shots a window
+   stacks. The plot counts the shots, receivers and windows; hover a window for its receivers and
+   the shots it stacks.
+3. In **Preprocessing**, each shot first goes through two rows:
+   - **Signal muting**: **Mute** keeps the surface waves, **Off** leaves the records as they are.
+     With **Mute**, set **Trigger delay** (s from the record's start to the shot; empty: 0),
+     **From** and **To** (s, the kept time window), **Slowest** and **Fastest** (m/s: slower or
+     faster arrivals are muted), **Signal width** (s kept after the slowest arrival) and **Taper**
+     (samples over which the mute fades). **Preview on** previews the muting on a record.
+   - **Spectral filtering**: **IIR** is a band-pass with **Low cut**, **High cut** (Hz; empty:
+     0.95 × Nyquist) and **Order**; **Off** keeps every frequency. **Preview on** shows a record's
+     spectrum with the band kept marked.
+4. In **Dispersion image**, set **Frequencies** (**From**, **To**, Hz) and **Phase velocities**
+   (**From**, **To**, m/s, and **Steps**, how many velocities). **Dispersion image stacking** says
+   how a window's shots' images add up: **Linear** (every shot counts) or **Root** (what most shots
+   share; **Root n** is its order).
+5. A value out of its limits turns red with the reason under it, and the bar at the foot of the page
+   counts the values to fix. The bar also reads "N windows to compute"; **workers** is how many
+   windows run at once. Click **Compute**; **Stop** ends the run and keeps the windows done.
+   Afterwards **Compute again** and the links **Pick the curves** and **Review** show.
+
+Results: a new run in `data/processing/<profile>/<run>/`, with one `xmid_<position>` folder per
+window (xmid is the window's middle, in metres). Dispersion picking and Processing's Visualization
+list it, the newest run first.
+
+## Passive
+
+Computes a dispersion image for each MASW window from ambient noise: each record is cut into
+segments, which are cleaned, correlated and stacked into virtual shots, then imaged. No shot
+positions are needed. Menu: Processing app, Compute group.
+
+1. Choose the line in **Profile**. The **Acquisition** card sums up its records, receivers, line
+   length, duration and sampling.
+2. In **MASW windows**, set **Length** (receivers per window; its length in metres shows under the
+   field) and **Step** (receivers from one window to the next). The plot counts the receivers and
+   windows; hover a window for its receivers and the records it stacks.
+3. In **Preprocessing**, **Spectral filtering**: **IIR** is a band-pass with **Low cut**,
+   **High cut** (Hz; empty: 0.95 × Nyquist) and **Order**; **Off** keeps every frequency.
+   **Preview on** shows a record's spectrum with the band kept marked.
+4. In **Interferometry** (segments cleaned, correlated, then stacked into virtual shots), go through
+   its rows:
+   - **Slicing**: **Segment** (s) is the length of each noise segment; **Step** (s) the time between
+     segment starts (empty: end to end).
+   - **Segment selection** keeps the segments whose energy travels along the line: **Threshold**
+     (minimum share of one-way f-k energy, 0 to 1), **Slowest** and **Fastest** (m/s; empty: open on
+     that side).
+   - **Spectral whitening** flattens each segment's spectrum: **Off**, **One-bit** or
+     **One-bit, tapered** (**From** and **To** in Hz, **Taper** in Hz).
+   - **Temporal normalization** evens out loud and quiet moments: **Off** or **One-bit**.
+   - **Correlation stacking** says how the segments' correlations add up: **Linear**,
+     **Phase-weighted** (**Power ν**) or **Root** (**Root n**).
+5. In **Dispersion image**, set **Frequencies** (**From**, **To**, Hz) and **Phase velocities**
+   (**From**, **To**, m/s, and **Steps**, how many velocities).
+6. A value out of its limits turns red with the reason under it, and the bar at the foot of the page
+   counts the values to fix. The bar also reads "N windows to compute"; **workers** is how many
+   windows run at once. Click **Compute**; **Stop** ends the run and keeps the windows done.
+   Afterwards **Compute again** and the links **Pick the curves** and **Review** show.
+
+Results: a new run in `data/processing/<profile>/<run>/`, with one `xmid_<position>` folder per
+window (xmid is the window's middle, in metres). Dispersion picking and Processing's Visualization
+list it, the newest run first.
+
+## Passive-active
+
+Treats the shots of an active line as noise: each shot is correlated with the nearest receiver, a
+window's correlations are stacked, and the result is imaged. It needs shot positions, as Active
+does. Menu: Processing app, Compute group.
+
+1. Choose the line in **Profile**: one with `source_positions.yaml` (without it the page says "No
+   shot positions").
+2. In **MASW windows**, set **Length** (receivers per window; its length in metres shows under the
+   field), **Step** (receivers from one window to the next), **Nearest shot** and **Farthest shot**
+   (m from the window's centre; empty: 0 and no limit). The plot counts the shots, receivers and
+   windows.
+3. In **Preprocessing**, each shot first goes through two rows:
+   - **Signal muting**: **Mute** keeps the surface waves, **Off** leaves the records as they are.
+     With **Mute**, set **Trigger delay** (s from the record's start to the shot; empty: 0),
+     **From** and **To** (s, the kept time window), **Slowest** and **Fastest** (m/s: slower or
+     faster arrivals are muted), **Signal width** (s kept after the slowest arrival) and **Taper**
+     (samples over which the mute fades). **Preview on** previews the muting on a record.
+   - **Spectral filtering**: **IIR** is a band-pass with **Low cut**, **High cut** (Hz; empty:
+     0.95 × Nyquist) and **Order**; **Off** keeps every frequency. **Preview on** shows a record's
+     spectrum with the band kept marked.
+4. In **Interferometry** (shots correlated with the nearest receiver, then stacked),
+   **Correlation stacking** says how the shots' correlations add up: **Linear**, **Phase-weighted**
+   (**Power ν**) or **Root** (**Root n**).
+5. In **Dispersion image**, set **Frequencies** (**From**, **To**, Hz) and **Phase velocities**
+   (**From**, **To**, m/s, and **Steps**, how many velocities).
+6. A value out of its limits turns red with the reason under it, and the bar at the foot of the page
+   counts the values to fix. The bar also reads "N windows to compute"; **workers** is how many
+   windows run at once. Click **Compute**; **Stop** ends the run and keeps the windows done.
+   Afterwards **Compute again** and the links **Pick the curves** and **Review** show.
+
+Results: a new run in `data/processing/<profile>/<run>/`, with one `xmid_<position>` folder per
+window (xmid is the window's middle, in metres). Dispersion picking and Processing's Visualization
+list it, the newest run first.
+
+## Dispersion picking
+
+Picks the dispersion curves on the image of each window of a run, by hand or with Auto-pick, for the
+inversions. Menu: Processing app, Analyze group.
+
+1. Choose **Profile** and **Run** (the newest run opens first; a run with no windows says "This run
+   has no window.").
+2. The **Windows** card shows the run's windows along the line, each coloured by the state of its
+   image and of its curve (the legend names the colours), with a badge "N/M picked". Click a window,
+   or press ← and →, to open its image.
+3. To pick a curve by hand, work through the three steps under the image (its card's head holds four
+   icon tools: Lasso, Select, Hand and Zoom; Lasso is on by default). **Lasso a ridge**: draw a loop
+   around one mode on the image, and the picker follows its ridge. Then type the mode number in the
+   field after **Its mode rayleigh_** (0 is rayleigh_0, the fundamental mode; the field opens on the
+   window's next free mode). Then click **Pick**. **Clear lasso** drops the loop.
+4. Or click **Auto-pick rayleigh_0**: it picks the window's fundamental mode as PACo's workflow
+   does, replaces the window's rayleigh_0 and keeps your other curves. The field **λ ≤** beside it
+   is the longest wavelength it keeps, in window lengths (empty: any). If it finds none, it says so:
+   lasso the mode instead.
+5. **Picked curves** lists the window's curves, each with its number of points and **Automatic** or
+   **By hand**; the bin beside a curve deletes it.
+6. **Pseudo-sections** shows each mode's picks along the line (**Vertical axis**: **Frequency** or
+   **Wavelength**). Click a column to open its window.
+
+Results: each pick is saved in its window's folder of the run,
+`data/processing/<profile>/<run>/xmid_<position>/`; what a pick replaces is not deleted but goes to
+that window's `replaced/` folder. Seismic inversion and Petrophysical inversion read the picks;
+Processing's Visualization shows them.
+
+## Seismic inversion
+
+Inverts the picked curves of a run into Vs profiles, window by window. Menu: Processing app, Analyze
+group.
+
+1. Choose **Profile** and **Run** (the newest run opens first). A run with no picked curve says "No
+   curve picked in this run": pick first, in Dispersion picking.
+2. In **Curves to invert**, switch on the modes to invert (one chip per picked mode, such as
+   **rayleigh_0**, with its number of windows), then choose the windows on the rail: click a window,
+   or press and drag across several; **All** and **None** set them all. The counter reads "N of M
+   windows".
+3. In **Layers**, choose how the layers are found:
+   - **By the data**: the inversion finds the number, thickness and Vs of the layers. **Vs from**
+     and **Vs to** (m/s; empty: half the slowest pick, and 3 × the fastest), **Deepest interface**
+     (m; empty: half the longest picked wavelength) and **Max layers** (half-space included) bound
+     it.
+   - **Fixed**: you give the layers, top down and the half-space last, in a table: each layer's
+     **Thickness (m)** and **Vs (m/s)** as a min and a max, or fixed to one value with the lock
+     beside it (the half-space has no thickness). The + button adds a layer; each layer can be
+     copied, removed or dragged elsewhere; at least one value must stay free.
+   - Either way, **Vs drop** (%, the largest drop of Vs from the layer above; 0: Vs only increases
+     with depth) and **Vp/Vs** (Vp over Vs in every layer) apply.
+4. In **Sampling**, set **Iterations** (per chain, burn-in included), **Burn-in** (dropped at each
+   chain's start; empty: a quarter of the iterations) and **Chains** (two at least; compared to
+   check convergence).
+5. The bar reads "N windows to invert"; **workers** is how many chains run at once. Click
+   **Invert**; **Stop** keeps what finished. Afterwards follow **See the models**.
+
+Results: each window's model is saved in its folder of the run,
+`data/processing/<profile>/<run>/xmid_<position>/`. Processing's Visualization shows them in its
+**Seismic inversion** tab.
+
+## Petrophysical inversion
+
+Inverts the fundamental mode (rayleigh_0) of each window into a soil column, with a Silex model (a
+trained network). Menu: Processing app, Analyze group.
+
+1. Choose **Profile** and **Run** (the newest run opens first). A run with no rayleigh_0 picked says
+   "No fundamental mode picked in this run": pick it first, in Dispersion picking.
+2. In **Curves to invert**, choose the windows on the rail: click a window, or press and drag across
+   several; **All** and **None** set them all. The counter reads "N of M windows".
+3. In **Silex model**, choose the model in the list ("Each model is trained for one site"); a line
+   under it says what it was trained on. Until you choose one, PAC takes the model that covers the
+   most of the run's windows, marked "covers the most windows". For your site's own model, click
+   **Import a model** and choose a zip of its folder (`network.keras`, `card.json`,
+   `vocabulary.json`); it is listed under the name in `card.json`. A refused zip says why ("This
+   model was not imported").
+4. The bar reads "N windows to invert"; **workers** is how many windows run at once. Click
+   **Invert**; **Stop** keeps what finished. Afterwards follow **See the sections**.
+
+Results: each window's soil column is saved in its folder of the run,
+`data/processing/<profile>/<run>/xmid_<position>/`. Processing's Visualization shows them in its
+**Petrophysics** tab. Imported Silex models are kept in `data/silex_models`.
+
+## Processing's Visualization
+
+Reviews one run: its settings and who set each, its windows along the line coloured by their checks,
+and, for the window or record you select, its image, picks, Vs model and soils. Menu: Processing
+app, Review group (the page is named **Visualization**).
+
+1. Choose **Profile** and **Run** (the newest run opens first). **Records only** shows a profile's
+   records with no run.
+2. The run card gives the profile, its processing mode, when the run began and, if it did not
+   complete, how it ended. Its settings are tiles, each tagged **User** (you set it), **Workflow**
+   (PACo's workflow chose it) or **Default** (the preset's). In a run the workflow made, the folds
+   **Why** (its reason for each setting it chose) and **Window lengths tried** (each length with
+   "clean at N of M windows", the one kept marked **Kept**, and a few images) open under the tiles.
+   Where the card says units lack their report or products are not saved, **Measure** makes them.
+3. Pick a stage in the tabs **Records**, **Dispersion**, **Seismic inversion** and **Petrophysics**,
+   each with how many units are done. The line from above shows the shots, receivers and windows
+   coloured by their checks against their limits: click a window (a shot, on **Records**) to select
+   it, or step with ← and →. The selected window marks its receivers and the shots it stacks.
+4. The selected unit's card has badges for its state and the folds **Details** (how it was made),
+   **Settings** (who set each), **Checks** (its measures against their limits), **History** (what
+   was done to a window, when and by whom) and **Saved figures**. Under it, by stage:
+   - **Records**: the record's traces (**Normalization**: **By trace** or **Global**) and spectrum.
+   - **Dispersion**: the image with its picks; for a passive window, its stacked correlations and
+     f-k selection; **Pseudo-sections** (**Vertical axis**: **Frequency** or **Wavelength**).
+   - **Seismic inversion**: the Vs profile and the curve fit (**Along**: **Frequency** or
+     **Wavelength**), the folds **Model and sampling** and **Chains and marginals**, then along the
+     line the **Vs, uncertainty and interface sections** (**Depth informed**, **Lateral smoothing**)
+     and the **Picked and modeled pseudo-sections**.
+   - **Petrophysics**: the soil column and its fit, then the
+     **Soil type and coordination number (N) sections**, the **Shear modulus and Vs sections** and
+     the **Picked and modeled pseudo-sections**.
+5. To erase the run shown, click the bin ("Erase the run shown"), then **Erase the run** (or
+   **Keep it**). It is erased for good, with its windows, picks, inversions and figures, and refused
+   while the run is being computed, inverted or measured.
+
+Results: this page reads `data/processing/`. It writes only what **Measure** saves in the run, and
+erases a run on request.
+
+## AI agent
+
+Chat with PACo, PAC's agent. It processes a profile end to end, from the records to the Vs section,
+with the settings you give (a window length in receivers or metres, a band) and chooses the rest
+along the line. It also lists profiles and runs, follows or stops a run, inverts a run's curves into
+soils, and answers questions on MASW and on how to use PAC. Menu: Processing app, Automate group.
+
+### Set the model (once)
+
+It needs a language model. Until one is set, the rest of PAC works as usual.
+
+1. Click the agent's state beside **Conversations** (the model's name, or "Unavailable"): the
+   **Agent settings** popup opens. It also opens by itself when PAC starts with the settings
+   incomplete.
+2. **Where the model is**: **A provider's API** (Claude, OpenAI, Gemini or Mistral, with your key)
+   or **Your server** (any server speaking OpenAI's chat API: vLLM, Ollama, LM Studio, OpenRouter or
+   a company's gateway).
+3. With a provider, choose **Provider**, then give **Model** (the model's name) and **API key**
+   (kept on this machine, never shown again; left empty, the key saved for that provider stays).
+   With your server, give **Address** (its URL), **Model**, **API key (optional)** if the server
+   asks for one, and **Context (optional)**, the tokens the model reads at once (empty: 16 384).
+4. **Test the connection** makes one short call to the model and counts down the minute it may take.
+   **Save** stores the settings and clears the conversations (their transcripts stay); it cannot be
+   used while an answer runs, and reads "Current settings" when nothing changed. **Cancel** closes
+   the popup.
+
+### Talk to it
+
+1. Type a request and press Enter (Shift+Enter: a new line), or click one of the suggested requests.
+2. The page lists each step PACo takes (done, under way or not done), with its progress for a run.
+   **Stop** ends the answer and all it started; what finished is kept. Under each answer, the tokens
+   the model read and wrote.
+3. **Conversations** lists the earlier ones and **New conversation**; the bin beside one deletes it.
+   The menu entry shows when PACo is answering and when a new answer is in.
+4. If the page says "The AI agent is not available", it says why (a key the provider refuses, a
+   model name it does not know, a server that does not answer). Click **Open the agent's settings**,
+   fix it and test the connection, or click **Check again**.
+
+What the model's provider receives: your messages and the agent's answers, with PACo's instructions
+to the model and what its tools give it (your profiles' and runs' names, settings and summaries, and
+the pages of this guide it reads). Providers charge by use; with a provider's API, check that this
+suits your data's rules.
+
+When PAC is handed to other people, each should use an API key of their own: whoever runs PAC can
+read its settings file, `data/settings/assistant.env`, where the key is kept.
+
+Results: the runs PACo makes are ordinary runs in `data/processing/`, shown in Processing's
+Visualization. The settings are in `data/settings/assistant.env`; the conversations' transcripts are
+in `data/settings/conversations`.
+
+## Drawing
+
+Draws a ground, places receivers and shots on its surface, and makes a synthetic line with
+SPECFEM2D's full wave field: one shot gather per shot, kept as a profile. Menu: Modeling app,
+Compute group.
+
+1. In **Drawing**, choose **New drawing…** or one of yours. For a new one, give a **Name** (a folder
+   name), choose **Begin from** (**A blank ground**, or a file of `data/modeling`: a line file gives
+   the drawing and its line, a grid or a section the background) and click **Begin the drawing**.
+2. The **Model** fields at the top of the side panel set the section: **x** and **to** (m along the
+   line) and **depth** (m). The tools run down the left of the section: Hand, Zoom, Select and move,
+   Add points, Interface, Outline, Circle, Ellipse, Rectangle, Surface, Water table, Receivers and
+   Shots, then a mesh button. A click selects a layer, an interface or a shape; a drag moves it.
+3. **Ground** tab. **Layers** are listed top first, the half-space last; the scissors split a layer,
+   and the Interface tool splits one too. Each is **Elastic** (**Vs**, **Vp**, **ρ**) or **Soil**
+   (**Soil type**, **N**, **Non-slipping fraction**); soils lie on top, elastic below. **Shapes**
+   (drawn with Outline, Circle, Ellipse or Rectangle) lie over the layers. **Surface** is the
+   ground's top, where receivers and shots stand. **Water table** saturates the soils under it, and
+   soils need one: draw each with its tool, left to right, and press Enter to end it. **Q** under
+   **Attenuation** (empty: elastic).
+4. **Line** tab. **Receivers**: **First at x**, **Spacing**, **Count**, then **Place the row** (or
+   click with the receiver tool). **Shots**: **Placed** **By hand** (with the shot tool) or
+   **By rule** (**A shot every** N receivers, **End shots**, **Between receivers**). **Records**:
+   **Length** (s), **Sampled at** (Hz), **The receivers record** (**Displacement**, **Velocity** or
+   **Acceleration**). **Source**: **Function** (**Band (from onset)**, **Ricker**, **Ormsby**,
+   **Klauder (sweep)**, **Sinusoid** or **From a file**: two columns, time in s and amplitude, `#`
+   starts a comment) and its parameters. **Noise**: **Clean records**, or **Signal to noise** (dB),
+   **Bursts**, **Spikes** and **Seed**.
+5. **SPECFEM2D** tab. **The mesh**: **Meshing** (**Free-form** or **In rows**),
+   **Points per wavelength**, **Time step**. **The domain's edges**: **Absorbed by** **C-PML**,
+   **Stacey** or **Free** (free edges send waves back into the records). **Source mechanism**:
+   **At the shot**, **Vertical force**, **Horizontal force** or **Explosion**. In **Checks**, choose
+   **Meshes of shot** and click **Run the checks**: each check says what it found. The mesh button,
+   or the M key, draws that shot's mesh over the section.
+6. **Save** (Ctrl+S) writes the drawing; the badge says **Saved** or **Unsaved changes**. Undo and
+   Redo are Ctrl+Z and Ctrl+Shift+Z. The bin erases the drawing once you confirm.
+7. The bar at the foot reads "N shots to make, with their waves" and says what is still missing
+   (SPECFEM2D, two receivers, a shot, a water table for soils). **workers** is how many SPECFEM2D
+   runs go at once, one core each. Click **Make the line**; **Stop** keeps the previous line.
+   Afterwards **Open in Visualization** or **Open on the Active page**.
+
+Results: the drawing is kept in `data/modeling/<drawing>/`. Making the line writes its records (one
+per shot) and waves in that folder: a synthetic profile named as the drawing, which the processing
+pages list with yours. Nothing is written into `data/records/`. Modeling's Visualization shows it.
+
+## Modeling's Visualization
+
+Shows a line made on the Drawing page, from its own files: its model, meshes, shots and waves. Menu:
+Modeling app, Review group (the page is named **Visualization**).
+
+1. Choose the line in **Line**. With none made, the page says "No line made yet": draw a ground and
+   make its line on the Drawing page.
+2. The top card shows the line from above, its shots and receivers, under the tabs **Model**,
+   **Meshes**, **Shots** and **Waves**; the view fills the card under it. Click a shot's star to
+   pick it; on **Model**, that opens its record in **Shots**.
+3. **Model**: the ground as made. **Shown**: **Vs**, **Vp**, **Density** (when the line holds it) or
+   **Soils**.
+4. **Meshes**: the mesh of the SPECFEM2D run that made the picked shot, with every shot of that run
+   selected on the line; the arrows, or ← and →, step from run to run. Your model's frame is solid;
+   the mesh goes past it to leave room for the longest waves, and its absorbing layers or edges are
+   marked and named in the legend.
+5. **Shots**: the picked shot's record, its traces (**Normalization**: **By trace** or **Global**)
+   and their spectrum; the arrows, or ← and →, step along the shots.
+6. **Waves**: the picked shot's wave field over the section, frame by frame, with its record beside
+   it. Play or pause, drag **Time**, and choose the **Speed** and the **Component** (**Vertical** or
+   **Horizontal**). For a shot with no waves (a line made before PAC kept them), the bar offers
+   **Rerun this shot**: it runs that shot again for its waves and leaves the records as they are.
+7. To erase the line shown, click the bin ("Erase the line shown"), then **Erase the line** (or
+   **Keep it**).
+
+Results: this page reads the line made on the Drawing page, in `data/modeling/<drawing>/`. Erasing a
+line removes its records and waves; its drawing stays on the Drawing page, and its runs in
+Processing.

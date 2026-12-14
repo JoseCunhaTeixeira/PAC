@@ -109,6 +109,8 @@ def test_pacos_chat_lists_the_profiles_pac_lists(
     assert get_settings().records_dir == tmp_path
 
     agent._use_pacs_folders()  # pyright: ignore[reportPrivateUsage]  # as a conversation starts
+    # PAC's guide too, which the chat reads.
+    assert get_settings().guide_file == agent.GUIDE_FILE
 
     async def listed() -> CallToolResult:
         async with Client(server) as tools:

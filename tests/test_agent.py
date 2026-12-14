@@ -5,6 +5,7 @@ conversation as events."""
 import contextlib
 import http.server
 import json
+import re
 import threading
 import time
 from collections.abc import Generator
@@ -22,6 +23,7 @@ from paco.agent.loop import STOPPED as NOTED
 from paco.jobs import JOBS, Job
 from paco.llm.protocol import Reply
 from paco.llm.settings import Provider
+from paco.server import server
 
 from pac import agent
 from pac.api.main import app
@@ -29,8 +31,19 @@ from pac.io.paths import PROCESSING_DIR, SETTINGS_DIR
 from pac.io.private import is_private, write_private
 
 client = TestClient(app)
-# PACo's tools, as the chat page names their steps (frontend/src/components/agentSteps.ts).
-TOOLS = {"profiles", "settings", "run_workflow", "run_status", "stop_run", "runs", "invert_petro"}
+# PACo's tools, as the chat page names their steps (AGENT_STEPS).
+TOOLS = {
+    "profiles",
+    "settings",
+    "run_workflow",
+    "run_status",
+    "stop_run",
+    "runs",
+    "invert_petro",
+    "guide",
+}
+# The chat page's words for each tool's steps.
+AGENT_STEPS = Path(__file__).parents[1] / "frontend" / "src" / "components" / "agentSteps.ts"
 
 
 class Says:
@@ -204,6 +217,14 @@ def test_a_key_the_provider_no_longer_takes_is_said_before_any_message(
     # Asked of the models API alone, which costs no token; no conversation starts.
     assert asked == ["/v1/models/claude-sonnet-5-5"] * 2
     assert (refused.status_code, refused.json()["detail"]) == (503, found["reason"])
+
+
+def test_the_chat_page_has_words_for_every_tool_pacos_server_offers() -> None:
+    text = AGENT_STEPS.read_text(encoding="utf-8")
+    start = text.index("const LABELS")
+    worded = set(re.findall(r"^  (\w+): \[", text[start : text.index("\n};", start)], re.MULTILINE))
+
+    assert {tool.name for tool in anyio.run(server.list_tools)} == worded == TOOLS
 
 
 def test_a_message_gets_the_model_s_answer() -> None:

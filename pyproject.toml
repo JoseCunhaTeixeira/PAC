@@ -63,7 +63,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pac = ["presets/*.yaml"]
+pac = ["presets/*.yaml", "guide.md"]
 
 
 # -------------------------
