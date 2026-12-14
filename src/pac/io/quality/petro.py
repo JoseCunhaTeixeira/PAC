@@ -209,15 +209,11 @@ def _model_setting(folder: str, comparison: PetroComparison) -> tuple[Setting, .
     card = comparison.card
     if card is None:
         return ()
-    set_by, who = _model_origin(folder, card)
+    set_by = _model_origin(folder, card)
     found = list(comparison.coverage.values())
     covered = sum(1 for gaps in found if not gaps)
     counts: Counter[RangeGap] = Counter(gap for gaps in found for gap in gaps)
     left_out = ", ".join(f"{count} {_gap_text(card, gap)}" for gap, count in counts.most_common())
-    # Who chose it, then the curves it leaves out: a sentence each, as the run card's reasons.
-    said = [who] if who else []
-    if left_out:
-        said.append(f"{'The' if said else 'the'} others: {left_out}")
     return (
         Setting(
             key="model",
@@ -228,19 +224,19 @@ def _model_setting(folder: str, comparison: PetroComparison) -> tuple[Setting, .
                 span(card.min_velocity_m_per_s, card.max_velocity_m_per_s, "m/s"),
                 f"covers {covered} of the {plural(len(found), 'picked curve')}",
             ),
-            why=". ".join(said),
+            why=f"the others: {left_out}" if left_out else "",
             origin=set_by,
         ),
     )
 
 
-def _model_origin(folder: str, card: SilexCard) -> tuple[SetBy, str]:
+def _model_origin(folder: str, card: SilexCard) -> SetBy:
     """Who chose the Silex model of `card` for run `folder`'s soils: the user where PAC's page
     inverted them with it (its configuration names it: model_of), else the run's maker
     (maker_of): PACo's chat inverts them keeping no configuration, in a run its workflow made or,
     at the user's request, in one made on PAC's pages."""
     if model_of(run_path(folder)) == card.name:
-        return "you", ""
+        return "you"
     return maker_of(folder)
 
 

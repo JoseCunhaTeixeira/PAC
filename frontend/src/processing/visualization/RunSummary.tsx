@@ -1,14 +1,17 @@
 import { runDate, runEnded, runState } from "./format";
 import { FolderIcon } from "../../kit/icons";
 import { Badge, Callout, Card } from "../../kit/kit";
+import { capitalized } from "../../kit/tips";
 import { MeasureCallout } from "./Measure";
-import { OriginTag } from "./ui";
+import { TriedLengths } from "./TriedLengths";
+import { Fold, OriginTag } from "./ui";
 import type { SchemaRunCard as RunCard, SchemaSetting as Setting } from "../../schema";
 import { plural } from "../../kit/numbers";
 
 // A run at a glance, for someone who does not know how it was made: being computed (its windows
 // shown as they finish), or how it ended where it did not complete (its finished windows kept);
-// its settings in a strip, in the order its records went through them, each with who set it; its
+// its settings in a strip, in the order its records went through them, each with who set it, and
+// folded under them why the workflow chose those it chose and the window lengths it tried; its
 // units saved without their report and the line's products not saved, and the job that measures
 // and saves them (once it ends).
 
@@ -24,6 +27,25 @@ function Tile({ setting }: { setting: Setting }) {
       ))}
       {setting.origin && <OriginTag origin={setting.origin} />}
     </div>
+  );
+}
+
+/** Why the workflow chose the settings it chose, a line a tile that says it, in a fold; nothing in
+ * a run it did not make. */
+function Reasons({ settings }: { settings: Setting[] }) {
+  const chosen = settings.filter((one) => one.origin === "workflow" && one.why);
+  if (chosen.length === 0) return null;
+  return (
+    <Fold title="Why">
+      <dl className="viz-settings">
+        {chosen.map((one) => (
+          <div key={one.key} style={{ display: "contents" }}>
+            <dt>{one.label}</dt>
+            <dd>{capitalized(one.why)}.</dd>
+          </div>
+        ))}
+      </dl>
+    </Fold>
   );
 }
 
@@ -81,6 +103,8 @@ export function RunSummary({ card }: { card: RunCard }) {
           ))}
         </div>
       )}
+      <Reasons settings={card.settings} />
+      <TriedLengths folder={card.folder} lengths={card.tried_lengths} />
     </Card>
   );
 }

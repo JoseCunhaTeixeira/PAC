@@ -1,16 +1,22 @@
 """The runs Visualization offers, and each run's card: the settings its windows were built and
-imaged with, each with where it comes from (the preset's default, else the run's maker: the user,
-or PACo's workflow in a run it made, but for the settings the user gave it in the chat), how far
-each stage went, its units saved without their report, and the line's geometry for the profile
-plot: every receiver, every shot, every window's receivers."""
+imaged with, each with who set it (set_by: the preset, the user, PACo's workflow in a run it made)
+and why the workflow chose it, how far each stage went, its units saved without their report, the
+line's geometry for the profile plot (every receiver, every shot, every window's receivers), and
+the window lengths the workflow tried, as its record says, with a few of the images it saved."""
 
 import math
 from collections import Counter
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 
-from paco.workflow.record import gives, read_workflow_record
-from sigpipe.applications.line.folder import LineProduct, being_computed, held_windows
+from paco.workflow.record import TRIALS_FOLDER, Choice, WorkflowRun, gives, read_workflow_record
+from sigpipe.applications.line.folder import (
+    IMAGE_FILE,
+    LineProduct,
+    being_computed,
+    held_windows,
+    xmid_of,
+)
 from sigpipe.applications.line.inversion import (
     InversionComparisons,
     InversionSection,
@@ -36,8 +42,17 @@ from pac.io.quality.files import (
     shot_distances,
     window_ends,
 )
-from pac.io.quality.settings import STAGES, shots_used, stage_step, step_words
-from pac.io.quality.view import plural, receivers
+from pac.io.quality.settings import (
+    SET_BY_WORDS,
+    STAGES,
+    chosen,
+    reasons,
+    shots_used,
+    stage_step,
+    step_words,
+    velocities,
+)
+from pac.io.quality.view import plural, receivers, sentences
 from pac.models.visualization import (
     LineWindow,
     ProfileRuns,
@@ -46,12 +61,11 @@ from pac.models.visualization import (
     SetBy,
     Setting,
     StageCount,
+    TrialImage,
+    TriedLengthView,
 )
 from pac.presets import preset
 
-DEFAULT = "the preset's default"
-USER = "set by the user"
-WORKFLOW = "set by the workflow"
 # Two windows' shot ranges are one where their ends are this close (m): a range computed for each
 # window carries a float's noise.
 REACH_MARGIN_M = 0.001
@@ -61,6 +75,12 @@ SETTING_MARGIN_FRACTION = 1e-9
 # The workflow's distribution, as a run it made records it among its versions (PACo's PACKAGES).
 WORKFLOW_PACKAGE = "PACo"
 ALL_RECORDS = "every record, none left out"
+# The images a length tried shows at most on the run's card, spread along the line: the figures
+# the workflow saved, served as they are (about 235 KB each).
+TRIAL_IMAGE_COUNT = 4
+# A window's image as the workflow saved it at a length it tried: sigpipe's Plot names a figure as
+# Save names its file.
+TRIAL_FIGURE = Path(IMAGE_FILE).with_suffix(".png").name
 
 
 # The line's products in words, as the run's card names those not saved.
@@ -123,10 +143,11 @@ def run_card(folder: str) -> RunCard:
     run_folder = run_path(folder)
     computed = being_computed(run_folder)
     manifest = run_manifest(folder)
+    record = read_workflow_record(run_folder)
     line = line_geometry(manifest)
     stages = _stages(run_folder, manifest)
     settings = (
-        *processing_settings(manifest, computed, given_settings(run_folder)),
+        *processing_settings(manifest, computed, record),
         _curves(run_folder, manifest, stages, _higher_modes(run_folder, manifest)),
         _profiles(stages),
     )
@@ -149,32 +170,72 @@ def run_card(folder: str) -> RunCard:
         source_positions_m=line.source_positions_m,
         windows=_windows(run_folder, manifest, line.receiver_positions_m),
         reach_m=_reach_m(manifest) if line.source_positions_m else None,
+        tried_lengths=_tried_lengths(run_folder, manifest, record),
     )
 
 
+def _tried_lengths(
+    run_folder: Path, manifest: RunManifest, record: WorkflowRun | None
+) -> tuple[TriedLengthView, ...]:
+    """The window lengths the workflow tried for the run in `run_folder` (`record`'s, shortest
+    first; none in a run it did not make): each one's windows read clean of those compared,
+    whether the run kept it (its windowing's length), and at most TRIAL_IMAGE_COUNT of its images
+    spread along the line, of those it saved (trial_figure)."""
+    if record is None:
+        return ()
+    kept = manifest.processing.windowing.receiver_count
+    found: list[TriedLengthView] = []
+    for one in record.tried_lengths:
+        saved = [
+            TrialImage(xmid_m=xmid_of(window), clean=clean)
+            for window, clean in zip(one.windows, one.clean, strict=True)
+            if trial_figure(run_folder, one.window_receiver_count, window).is_file()
+        ]
+        found.append(
+            TriedLengthView(
+                window_receiver_count=one.window_receiver_count,
+                clean_count=sum(one.clean),
+                compared_count=len(one.windows),
+                kept=one.window_receiver_count == kept,
+                images=_spread(saved, TRIAL_IMAGE_COUNT),
+            )
+        )
+    return tuple(found)
+
+
+def trial_figure(run_folder: Path, window_receiver_count: int, window: str) -> Path:
+    """Where the workflow saved the image of window `window` (its folder's name, xmid_<x>) at the
+    length of `window_receiver_count` receivers it tried, in the run in `run_folder`."""
+    return run_folder / TRIALS_FOLDER / f"{window_receiver_count}" / window / TRIAL_FIGURE
+
+
+def _spread[T](items: Sequence[T], count: int) -> tuple[T, ...]:
+    """At most `count` of `items`, spread evenly from the first to the last."""
+    if len(items) <= count:
+        return tuple(items)
+    return tuple(items[round(index * (len(items) - 1) / (count - 1))] for index in range(count))
+
+
 def processing_settings(
-    manifest: RunManifest, computed: bool, given: Collection[str]
+    manifest: RunManifest, computed: bool, record: WorkflowRun | None
 ) -> tuple[Setting, ...]:
     """The run's settings in plain words, in the order its records went through them, each with
-    where it comes from: its windows (some to come where it is `computed`), the records used, the
-    shots the windows stack, then each stage of its steps in its order (PAC's pages'), said record
-    by record where records have their own, window by window where windows do; a stage its mode's
-    preset leaves out and the run too is not said. `given`: the settings the user gave PACo's
-    workflow in the chat (given_settings), theirs where the run's maker would be said."""
+    who set it and why the workflow chose it (set_by, from `record`, the workflow's record of the
+    run: its choices for the line; None for a run it did not make): its windows (some to come
+    where it is `computed`), the records used, the shots the windows stack, then each stage of its
+    steps in its order (PAC's pages'), said record by record where records have their own, window
+    by window where windows do; a stage its mode's preset leaves out and the run too is not
+    said."""
     processing = manifest.processing
     default = preset(processing.mode)
     ran = (processing.records, processing.windows)
     preset_steps = (default.records, default.windows)
+    line = () if record is None else record.line
+    maker = run_maker(manifest)
 
-    def maker(*names: str) -> tuple[SetBy, str]:
-        """Who set the settings `names` where the preset did not: the user where they gave one
-        in the chat (given_holds), else the run's maker."""
-        return ("you", USER) if given_holds(given, names) else run_maker(manifest)
-
-    def origin(same: bool, *names: str) -> tuple[SetBy, str]:
-        """Who set the settings `names`: the preset, when the run's are the preset's, else their
-        maker."""
-        return ("default", DEFAULT) if same else maker(*names)
+    def origin(same: bool, *names: str, named: bool = False) -> tuple[SetBy, str]:
+        """Who set the settings `names` of the line (set_by), and why."""
+        return set_by(record, line, names, same, maker, named)
 
     def windowing_origin(*keys: str) -> tuple[SetBy, str]:
         """Who set the windowing's `keys`: as the preset's, each as it is there (a bound it
@@ -192,15 +253,17 @@ def processing_settings(
     receiver_step = processing.windowing.receiver_step
     sized = windowing_origin("receiver_count")
     stepped = windowing_origin("receiver_step")
+    where = stepped[0] if sized[0] == "default" else sized[0]
     missing = manifest.position_count - len(manifest.windows)
-    reasons = [sized[1]]
-    if stepped[1] != DEFAULT:
-        reasons.append(
-            f"One window every {receivers(receiver_step, receiver_spacing_m, length=False)}, "
-            f"{stepped[1]}"
+    said = [sized[1]]
+    # Its step set by another than its length: said so.
+    if stepped[0] not in ("default", where):
+        said.append(
+            f"one window every {receivers(receiver_step, receiver_spacing_m, length=False)}, "
+            f"{stepped[1] or SET_BY_WORDS[stepped[0]]}"
         )
     if missing > 0:
-        reasons.append(f"{plural(missing, 'position')} {_unlisted(manifest, computed)}")
+        said.append(f"{plural(missing, 'position')} {_unlisted(manifest, computed)}")
     settings = [
         Setting(
             key="windows",
@@ -210,20 +273,24 @@ def processing_settings(
                 f"every {receivers(receiver_step, receiver_spacing_m, length=False)}",
                 plural(len(manifest.windows), "window"),
             ),
-            why=". ".join(reasons),
-            origin=stepped[0] if sized[0] == "default" else sized[0],
+            why=sentences(said),
+            origin=where,
         ),
         _records(manifest),
     ]
     if manifest.profile.kind == "active":
-        distances = ("min_distance_m", "max_distance_m")
+        distances = _windowing("min_distance_m", "max_distance_m")
         settings.append(
-            _reach(manifest, windowing_origin(*distances), maker(*_windowing(*distances)))
+            _reach(
+                manifest,
+                windowing_origin("min_distance_m", "max_distance_m"),
+                own_origin(record, line, distances, maker),
+            )
         )
     for key in STAGES:
         # Its kinds of step, as the chat's settings name them ("Mute").
         holders = tuple(kind.__name__ for kind in STAGES[key][1])
-        own = _own_stage(manifest, key, maker(*holders))
+        own = _own_stage(manifest, key, own_origin(record, line, holders, maker))
         if own is not None:
             settings.append(own)
             continue
@@ -233,7 +300,8 @@ def processing_settings(
         if found is None or (step is None and preset_step is None):
             continue
         label, (value, *details) = found
-        where, why = origin(_same_step(step, preset_step), *holders)
+        # The image's tile says its frequencies: the reasons of its velocity grid said as its.
+        where, why = origin(same_step(step, preset_step), *holders, named=key == "band")
         settings.append(
             Setting(
                 key=key, label=label, value=value, details=tuple(details), why=why, origin=where
@@ -242,11 +310,55 @@ def processing_settings(
     return tuple(settings)
 
 
-def _own_stage(manifest: RunManifest, key: str, maker: tuple[SetBy, str]) -> Setting | None:
+def set_by(
+    record: WorkflowRun | None,
+    choices: Sequence[Choice],
+    names: Collection[str],
+    same: bool,
+    maker: SetBy,
+    named: bool = False,
+) -> tuple[SetBy, str]:
+    """Who set the settings `names` (as the chat names them: a holder's field, as
+    windowing.receiver_count, or a holder, any of its fields, as Mute), and why: PACo's workflow
+    where its `record` holds a choice of them (`choices`: a unit's before the line's), its reasons
+    said (reasons: a part the user gave in the chat said theirs; each part named where `named`);
+    the user where they gave them in the chat; the preset where they are its (`same`); else the
+    run's `maker`. Only the workflow says why."""
+    made = chosen(choices, names)
+    given = given_parts(record, names)
+    if made:
+        return "workflow", reasons(made, given, named)
+    if given:
+        return "you", ""
+    return ("default", "") if same else (maker, "")
+
+
+def own_origin(
+    record: WorkflowRun | None, line: Sequence[Choice], names: Collection[str], maker: SetBy
+) -> tuple[SetBy, str]:
+    """Who set the settings `names` where the line's units hold their own (the run's `maker`:
+    PACo's workflow sets them unit by unit, PAC's pages never), and the reasons of the line's
+    choices of them (`line`: its velocity grid's, beside each window's band), each part named, a
+    part the user gave in the chat said theirs (reasons)."""
+    return maker, reasons(chosen(line, names), given_parts(record, names), named=True)
+
+
+def given_parts(record: WorkflowRun | None, names: Collection[str]) -> tuple[str, ...]:
+    """The settings the user gave PACo's workflow in the chat for the run of `record` (None: a run
+    it did not make, none), of those `names`: each a holder's field ("windowing.receiver_count")
+    or a holder, any of its fields ("Mute": PACo's gives)."""
+    if record is None:
+        return ()
+    return tuple(
+        one for one in record.given if one in names or any(gives((one,), name) for name in names)
+    )
+
+
+def _own_stage(manifest: RunManifest, key: str, origin: tuple[SetBy, str]) -> Setting | None:
     """Stage `key` where records or windows have steps of their own unlike the line's (a workflow's
     shot's trigger and mute, a window's band): said record by record or window by window, how many
-    hold their own (set by `maker`: the run's, or the user's where they gave the stage's settings
-    in the chat); None where none does."""
+    hold their own, set as `origin` says (own_origin), the line's velocity grid beside a window's
+    band; None where none does."""
     processing = manifest.processing
     units = (
         ("record", processing.records, [one.name for one in manifest.records], processing.steps_of),
@@ -259,16 +371,15 @@ def _own_stage(manifest: RunManifest, key: str, maker: tuple[SetBy, str]) -> Set
     )
     for unit, steps, names, steps_of in units:
         general = stage_step((steps,), key)
-        own = [
-            name for name in names if not _same_step(stage_step((steps_of(name),), key), general)
-        ]
+        own = [name for name in names if not same_step(stage_step((steps_of(name),), key), general)]
         if own:
-            where, why = maker
+            where, why = origin
+            grid = velocities(general.model_dump()) if key == "band" and general else []
             return Setting(
                 key=key,
                 label=STAGES[key][0],
                 value=f"{unit} by {unit}",
-                details=(f"{len(own)} of {plural(len(names), unit)} with its own",),
+                details=(f"{len(own)} of {plural(len(names), unit)} with its own", *grid),
                 why=why,
                 origin=where,
             )
@@ -284,14 +395,16 @@ def _unlisted(manifest: RunManifest, computed: bool) -> str:
     return "without a shot to stack" if manifest.ended == "completed" else "not computed"
 
 
-def _same_step(step: Step | None, preset_step: Step | None) -> bool:
-    """A run's step as its preset's: none in both, or one kind with the same values (a value the
-    preset leaves to the data, None, takes any)."""
+def same_step(
+    step: Step | None, preset_step: Step | None, fields: Collection[str] | None = None
+) -> bool:
+    """A run's step as its preset's: none in both, or one kind with the same values, those of
+    `fields` alone where given (a value the preset leaves to the data, None, takes any)."""
     if step is None or preset_step is None:
         return step is preset_step
     values, defaults = step.model_dump(), preset_step.model_dump()
     return values["step"] == defaults["step"] and all(
-        _same(values[key], defaults[key]) for key in values
+        _same(values[key], defaults[key]) for key in fields or values
     )
 
 
@@ -321,33 +434,19 @@ def _records(manifest: RunManifest) -> Setting:
     )
 
 
-def run_maker(manifest: RunManifest) -> tuple[SetBy, str]:
+def run_maker(manifest: RunManifest) -> SetBy:
     """Who made the run, as its manifest's versions say: PACo's workflow, else the user (PAC's
     pages)."""
-    return ("workflow", WORKFLOW) if WORKFLOW_PACKAGE in manifest.versions else ("you", USER)
+    return "workflow" if WORKFLOW_PACKAGE in manifest.versions else "you"
 
 
-def maker_of(folder: str) -> tuple[SetBy, str]:
+def maker_of(folder: str) -> SetBy:
     """Who made run `folder` (run_maker), as a card says who set what the run's maker did; the
     user for a run whose manifest does not read."""
     try:
         return run_maker(run_manifest(folder))
     except FileUnreadable:
-        return "you", ""
-
-
-def given_settings(run_folder: Path) -> dict[str, str]:
-    """The settings the user gave PACo's workflow in the chat for the run in `run_folder`, each
-    by its holder and field ("Mute.max_velocity_m_per_s", "windowing.receiver_count") with its
-    value as given, as the workflow's record says; none in a run the workflow did not make."""
-    record = read_workflow_record(run_folder)
-    return {} if record is None else record.given
-
-
-def given_holds(given: Collection[str], settings: Iterable[str]) -> bool:
-    """Whether the settings `given` (given_settings) hold one of `settings`, each a holder's
-    field ("windowing.receiver_count") or a holder, any of its fields ("Mute": PACo's gives)."""
-    return any(setting in given or gives(given, setting) for setting in settings)
+        return "you"
 
 
 def _windowing(*keys: str) -> tuple[str, ...]:
@@ -356,15 +455,15 @@ def _windowing(*keys: str) -> tuple[str, ...]:
 
 
 def _reach(
-    manifest: RunManifest, line_origin: tuple[SetBy, str], maker: tuple[SetBy, str]
+    manifest: RunManifest, line_origin: tuple[SetBy, str], own_origin: tuple[SetBy, str]
 ) -> Setting:
     """The shots the windows stack, by their distance from each one's middle: the line's range
-    (set as `line_origin` says), each window's own where it holds one (set by `maker`), said
-    window by window where they differ."""
+    (set as `line_origin` says), each window's own where it holds one (as `own_origin` says),
+    said window by window where they differ."""
     windowing = manifest.processing.windowing
     total = len(manifest.windows)
     own = sum((one.min_distance_m, one.max_distance_m) != (None, None) for one in manifest.windows)
-    where, why = maker if own else line_origin
+    where, why = own_origin if own else line_origin
     reach_m = _reach_m(manifest)
     if reach_m is not None:
         value, details = shots_used(*reach_m), ("from each window's center",)
@@ -382,15 +481,15 @@ def _reach(
 
 def _reach_m(manifest: RunManifest) -> tuple[float, float | None] | None:
     """The shots every window stacks, from, to this far from its middle (files.shot_distances:
-    each window's own range, else the line's); None where they differ by window (_same_reach)."""
+    each window's own range, else the line's); None where they differ by window (same_reach)."""
     windowing = manifest.processing.windowing
     first, *others = [shot_distances(windowing, one) for one in manifest.windows] or [
         shot_distances(windowing)
     ]
-    return first if all(_same_reach(one, first) for one in others) else None
+    return first if all(same_reach(one, first) for one in others) else None
 
 
-def _same_reach(one: tuple[float, float | None], other: tuple[float, float | None]) -> bool:
+def same_reach(one: tuple[float, float | None], other: tuple[float, float | None]) -> bool:
     """Whether two shot ranges are one: their ends within REACH_MARGIN_M (any distance, None, only
     as None)."""
     (near_m, far_m), (other_near_m, other_far_m) = one, other

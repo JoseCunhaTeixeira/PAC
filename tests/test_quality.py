@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
@@ -17,7 +18,13 @@ import h5py
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from paco.workflow.record import WorkflowRun, write_workflow_record
+from paco.workflow.record import (
+    Choice,
+    TriedLength,
+    WorkflowRun,
+    read_workflow_record,
+    write_workflow_record,
+)
 from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
@@ -38,6 +45,8 @@ from sigpipe.applications.line.folder import (
     STREAM_FILE,
     computing,
     load_image,
+    window_folder,
+    xmid_of,
 )
 from sigpipe.applications.line.inversion import (
     CHAINS_FILE,
@@ -54,6 +63,7 @@ from sigpipe.applications.line.manifest import (
     RunManifest,
 )
 from sigpipe.applications.line.petro import (
+    MODEL_FILE,
     PetroComparison,
     petro_comparison,
     petro_models,
@@ -110,13 +120,18 @@ from pac.api.main import app
 from pac.bookkeeping import history
 from pac.bookkeeping.changes import record_pick
 from pac.bookkeeping.history import CHANGES_FILE, read_changes
-from pac.bookkeeping.origin import mark_auto, mark_edited
+from pac.bookkeeping.origin import EDITS_FILE, auto_at, mark_auto, mark_edited
 from pac.io.dispersion_images import pick_box
 from pac.io.paths import PROCESSING_DIR
 from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
 from pac.io.quality.files import run_manifest, shot_distances
 from pac.io.quality.petro import CONFIG_FILE
-from pac.io.quality.runs import SETTING_MARGIN_FRACTION, processing_settings
+from pac.io.quality.runs import (
+    SETTING_MARGIN_FRACTION,
+    TRIAL_FIGURE,
+    processing_settings,
+    trial_figure,
+)
 from pac.io.quality.settings import step_words
 from pac.io.quality.view import DASH, INFORMATION, measured_status, state_lines, xmid_text
 from pac.models.inversion import InversionRunConfig
@@ -127,6 +142,7 @@ from pac.views import thinned_profile
 
 from .growing import computed_so_far, finish_window
 from .synthetic import BUNDLED_MODEL, ZIP, processing, silex_model_zip
+from .workflow import OWN_WINDOW, as_workflow_run, own_shots_and_window
 
 client = TestClient(app)
 
@@ -332,14 +348,11 @@ def test_a_run_card_says_who_set_each_setting(run: str) -> None:
         "6 receivers (5 m)",
         ["every 3 receivers (3 m)", "3 windows"],
     )
-    assert windows["origin"] == "you" and windows["why"].startswith("set by the user")
-    # The phase shift as the preset has it: the preset's default.
+    # Set on PAC's pages, the user's: no reason said (only the workflow says why).
+    assert (windows["origin"], windows["why"]) == ("you", "")
+    # The phase shift as the preset has it: the preset's.
     band = settings["band"]
-    assert (band["label"], band["origin"], band["why"]) == (
-        "Dispersion image",
-        "default",
-        "the preset's default",
-    )
+    assert (band["label"], band["origin"], band["why"]) == ("Dispersion image", "default", "")
     assert (band["value"], band["details"]) == (f"0{DASH}100 Hz", [f"1{DASH}1000 m/s"])
     assert (settings["reach"]["label"], settings["reach"]["value"]) == (
         "Shots used",
@@ -423,7 +436,7 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     reach = next(one for one in card["settings"] if one["key"] == "reach")
     assert reach["value"] == "up to 10 m"
     # The preset bounds none: a bound typed is the user's, not the preset's.
-    assert (reach["origin"], reach["why"]) == ("you", "set by the user")
+    assert (reach["origin"], reach["why"]) == ("you", "")
     assert card["reach_m"] == [0.0, 10.0]
 
 
@@ -505,8 +518,8 @@ def test_a_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(run: 
         "the others any distance",
     ]
     assert card["reach_m"] is None
-    windows = settings["windows"]
-    assert windows["origin"] == "workflow" and windows["why"].startswith("set by the workflow")
+    # Its length not the preset's, the run's maker's: no reason where its record holds none.
+    assert (settings["windows"]["origin"], settings["windows"]["why"]) == ("workflow", "")
     assert settings["band"]["origin"] == "default"
 
 
@@ -726,8 +739,12 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
 
     card = client.get(f"/visualization/{run}/dispersion/2.5/card").json()
 
-    # The run's settings are its card's: a window has none of its own.
-    assert card["settings"] == []
+    # What it was made with, as the run's: the preset's shots and band.
+    assert [(one["label"], one["origin"]) for one in card["settings"]] == [
+        ("Shots used", "default"),
+        ("Frequencies", "default"),
+        ("Phase velocities", "default"),
+    ]
     # Its image's measures, and its curve's, as sigpipe saved them beside them (their reports).
     window = PROCESSING_DIR / run / "xmid_2.50"
     image_file, curves_file = window / IMAGE_FILE, window / CURVES_FILE
@@ -997,9 +1014,10 @@ def test_each_card_says_the_settings_it_ran_with(run: str) -> None:
     }
 
     labels = {kind: [one["label"] for one in card["settings"]] for kind, card in cards.items()}
-    # A record and a window run with the run's settings, its card's; an inversion and a soil
-    # column with their own.
-    assert labels["record"] == labels["window"] == []
+    # A record runs with neither trigger nor mute (the preset's, the run's); a window with the
+    # shots it stacks and its image's band; an inversion and a soil column with their own.
+    assert labels["record"] == []
+    assert labels["window"] == ["Shots used", "Frequencies", "Phase velocities"]
     assert labels["inversion"] == [
         "Layers",
         "Vs bounds",
@@ -1010,8 +1028,14 @@ def test_each_card_says_the_settings_it_ran_with(run: str) -> None:
         "Sampling",
     ]
     assert labels["petro"] == ["Silex model"]
-    origins = {one["origin"] for card in cards.values() for one in card["settings"]}
-    assert origins == {"you"}
+    # The window's as the preset has them; what PAC's pages set, the user's; no reason said.
+    assert {(one["origin"], one["why"]) for one in cards["window"]["settings"]} == {("default", "")}
+    said = {
+        (one["origin"], one["why"])
+        for kind in ("inversion", "petro")
+        for one in cards[kind]["settings"]
+    }
+    assert said == {("you", "")}
 
 
 def test_the_cards_say_what_their_reports_judged_at_their_own_limits(run: str) -> None:
@@ -1801,7 +1825,7 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     sent = processing("active", Shift(), muting, filtering, receiver_count=6, receiver_step=3)
     filtered = manifest.replace(processing=LineProcessing.model_validate(sent))
 
-    card = {one.key: one for one in processing_settings(filtered, computed=False, given={})}
+    card = {one.key: one for one in processing_settings(filtered, computed=False, record=None)}
 
     # The active line's order: the mute, then the filter, then the dispersion image and its stack.
     assert list(card) == [
@@ -1835,12 +1859,44 @@ def test_a_window_the_workflow_inverted_says_its_inversion_was_set_by_the_workfl
     (target / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
     (target / "xmid_2.50" / CHANGES_FILE).unlink()
 
+    unrecorded = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
+    # Its record: each window's bounds and iterations chosen, each with its reason.
+    choices = (
+        Choice(setting="prior.min_shear_velocity_m_per_s", value="80", why="from its slowest pick"),
+        Choice(
+            setting="prior.max_shear_velocity_m_per_s", value="600", why="from its fastest pick"
+        ),
+        Choice(setting="prior.max_depth_m", value="9", why="from its longest wavelength"),
+        Choice(setting="sampling.iteration_count", value="1_000", why="the default: it converged"),
+    )
+    windows = {"xmid_2.50": choices, "xmid_5.50": choices}
+    record = WorkflowRun(
+        profile="shots", mode=ProcessingMode.ACTIVE, run_id=manifest["run_id"], windows=windows
+    )
+    write_workflow_record(record, target)
+
     workflow = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
     by_hand = client.get(f"/visualization/{folder}/inversion/5.5/card").json()
 
-    assert {(one["origin"], one["why"]) for one in workflow["settings"]} == {
-        ("workflow", "set by the workflow")
+    # Without a record of its choices: the workflow's, no reason said.
+    assert {(one["origin"], one["why"]) for one in unrecorded["settings"]} == {("workflow", "")}
+    # Each of its record's choices with its reason, after the bound it is for where they are
+    # two; the others the workflow's as it inverts every window.
+    why = _by_setting(_record(folder).windows["xmid_2.50"])
+    assert {one["key"]: (one["origin"], one["why"]) for one in workflow["settings"]} == {
+        "layers": ("workflow", ""),
+        "vs": (
+            "workflow",
+            f"lowest: {why['prior.min_shear_velocity_m_per_s']}. "
+            f"Highest: {why['prior.max_shear_velocity_m_per_s']}",
+        ),
+        "thickness": ("workflow", ""),
+        "depth": ("workflow", why["prior.max_depth_m"]),
+        "drop": ("workflow", ""),
+        "ratio": ("workflow", ""),
+        "effort": ("workflow", why["sampling.iteration_count"]),
     }
+    # Inverted again on PAC's page: the user's, its record's choices older than it.
     assert {(one["origin"], one["why"]) for one in by_hand["settings"]} == {("you", "")}
 
 
@@ -1877,9 +1933,9 @@ def test_a_workflow_runs_settings_given_in_the_chat_are_said_set_by_the_user(run
     settings = {one["key"]: one for one in client.get(f"/runs/{folder}").json()["settings"]}
 
     windows, band = settings["windows"], settings["band"]
-    assert (windows["origin"], band["origin"], band["why"]) == ("you", "you", "set by the user")
-    assert windows["why"].startswith("set by the user. One window every ")
-    assert windows["why"].endswith(", set by the workflow")
+    assert (windows["origin"], band["origin"], band["why"]) == ("you", "you", "")
+    # Its step the workflow's, not the preset's: said apart.
+    assert windows["why"] == "one window every 3 receivers (3 m), set by the workflow"
     assert band["value"] == f"0{DASH}60 Hz"
     assert settings["image_stacking"]["origin"] == "default"
 
@@ -1895,15 +1951,15 @@ def test_a_windows_inversion_settings_given_in_the_chat_are_said_set_by_the_user
 
     card = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
 
-    workflow = ("workflow", "set by the workflow")
+    workflow = ("workflow", "")
     assert {one["key"]: (one["origin"], one["why"]) for one in card["settings"]} == {
         "layers": workflow,
         "vs": workflow,
         "thickness": workflow,
-        "depth": ("you", "set by the user"),
+        "depth": ("you", ""),
         "drop": workflow,
         "ratio": workflow,
-        "effort": ("you", "set by the user"),
+        "effort": ("you", ""),
     }
 
 
@@ -1924,10 +1980,10 @@ def test_a_runs_silex_model_is_said_set_by_whoever_inverted_its_soils_with_it(ru
         return setting
 
     by_chat, by_page = model(chat), model(page)
-    # Who chose it, then the curve it leaves out.
+    # Who chose it, its tag; the curve it leaves out.
     assert comparison.card is not None
     slowest_m_per_s, _ = comparison.card.velocities_allowed_m_per_s
-    said = f"set by the workflow. The others: 1 slower than {slowest_m_per_s:.0f} m/s"
+    said = f"the others: 1 slower than {slowest_m_per_s:.0f} m/s"
     assert (by_chat["origin"], by_chat["why"]) == ("workflow", said)
     # As PAC's page says it in a run of its own.
     assert by_page == model(run) and by_page["origin"] == "you"
@@ -1946,7 +2002,7 @@ def test_a_records_own_trigger_and_mute_are_said_record_by_record(run: str) -> N
         versions={**manifest.versions, "PACo": "0.1.0"},
     )
 
-    card = {one.key: one for one in processing_settings(ran, computed=False, given={})}
+    card = {one.key: one for one in processing_settings(ran, computed=False, record=None)}
 
     assert (card["trigger"].value, card["mute"].value) == ("record by record", "record by record")
     assert card["mute"].details == (f"1 of {len(names)} records with its own",)
@@ -1969,11 +2025,487 @@ def test_a_windows_own_band_is_said_window_by_window(run: str) -> None:
         versions={**manifest.versions, "PACo": "0.1.0"},
     )
 
-    card = {one.key: one for one in processing_settings(ran, computed=False, given={})}
+    card = {one.key: one for one in processing_settings(ran, computed=False, record=None)}
 
     assert card["band"].value == "window by window"
-    assert card["band"].details == (f"1 of {len(folders)} windows with its own",)
+    # The line's velocity grid, every window's, on a line of its own.
+    assert card["band"].details == (f"1 of {len(folders)} windows with its own", f"1{DASH}1000 m/s")
     assert (card["band"].origin, card["image_stacking"].origin) == ("workflow", "default")
+
+
+@pytest.fixture(scope="module")
+def workflow(run: str) -> str:
+    """The run as PACo's workflow makes one (tests/workflow.py's own_shots_and_window): each shot
+    shifted and muted by steps of its own, the window at 2.5 m with a shot range and a band of
+    its own, the line's length and velocity grid chosen, each with its reason; its folder."""
+    folder = f"{run}-workflow"
+    own_shots_and_window(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    return folder
+
+
+def _record(folder: str) -> WorkflowRun:
+    """Run `folder`'s record, as PACo's workflow wrote it."""
+    record = read_workflow_record(PROCESSING_DIR / folder)
+    assert record is not None
+    return record
+
+
+def _by_setting(choices: tuple[Choice, ...]) -> dict[str, str]:
+    """The reasons of the workflow's `choices`, by their settings' names."""
+    return {one.setting: one.why for one in choices}
+
+
+def _settings(card: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """A card's settings by their keys."""
+    return {one["key"]: one for one in card["settings"]}
+
+
+def test_a_workflow_runs_record_says_its_trigger_and_mute_and_why(workflow: str) -> None:
+    why = _by_setting(_record(workflow).records["1.mseed"])
+
+    card = client.get(f"/visualization/{workflow}/records/1.mseed/card").json()
+    gather = client.get(f"/visualization/{workflow}/records/1.mseed/gather").json()
+
+    settings = _settings(card)
+    assert list(settings) == ["trigger", "mute"]
+    # Its own delay, the workflow's, its reason as the record says it; the other shot's beside.
+    trigger = settings["trigger"]
+    assert (trigger["value"], trigger["details"]) == ("delay 4 ms", ["other shots: 6 ms"])
+    assert (trigger["origin"], trigger["why"]) == ("workflow", why["Shift.trigger_time_s"])
+    # Its mute: what it keeps, then each reason once, after the parts it is for.
+    mute = settings["mute"]
+    assert (mute["value"], mute["origin"]) == ("from 150 m/s", "workflow")
+    assert mute["details"] == [
+        "signal width 0.02 s",
+        "taper 10 samples",
+        "other shots: slowest 180 m/s",
+    ]
+    slowest, taper = why["Mute.min_velocity_m_per_s"], why["Mute.taper_sample_count"]
+    assert why["Mute.pulse_duration_s"] == slowest
+    assert mute["why"] == f"slowest and signal width: {slowest}. Taper: {taper}"
+    # For the gather's overlay: its mute in seconds of the record (sampled at 1000 Hz), each
+    # trace's distance from its shot, at -2 m.
+    assert card["muting"] == {
+        "min_time_s": None,
+        "max_time_s": None,
+        "min_velocity_m_per_s": 150.0,
+        "max_velocity_m_per_s": None,
+        "pulse_duration_s": 0.02,
+        "taper_duration_s": pytest.approx(0.01),
+    }
+    assert gather["offsets_m"] == [float(x_m + 2) for x_m in range(12)]
+
+
+def test_a_workflow_runs_window_says_its_shots_and_band_and_why(workflow: str) -> None:
+    record = _record(workflow)
+    own, line = _by_setting(record.windows[OWN_WINDOW]), _by_setting(record.line)
+
+    card = _settings(client.get(f"/visualization/{workflow}/dispersion/2.5/card").json())
+    other = _settings(client.get(f"/visualization/{workflow}/dispersion/5.5/card").json())
+
+    assert list(card) == ["reach", "frequencies", "velocities"]
+    # Its own shot range, each end's reason after it; the other windows', the line's.
+    reach = card["reach"]
+    assert (reach["value"], reach["origin"]) == (f"1{DASH}12 m", "workflow")
+    assert reach["details"] == ["from its center", "other windows: any distance"]
+    nearest, farthest = own["windowing.min_distance_m"], own["windowing.max_distance_m"]
+    assert reach["why"] == f"nearest shot: {nearest}. Farthest shot: {farthest}"
+    # Its own band, one reason for both its ends; the others' as the line's.
+    frequencies = card["frequencies"]
+    assert (frequencies["label"], frequencies["value"]) == ("Frequencies", f"5{DASH}60 Hz")
+    assert frequencies["details"] == [
+        "other windows: lowest frequency 0 Hz, highest frequency 100 Hz"
+    ]
+    assert (frequencies["origin"], frequencies["why"]) == (
+        "workflow",
+        own["DispersionPhaseShift.min_frequency_hz"],
+    )
+    # The line's velocity grid, chosen for the line: its reason at every window.
+    for velocities in (card["velocities"], other["velocities"]):
+        assert (velocities["label"], velocities["value"]) == (
+            "Phase velocities",
+            f"1{DASH}1000 m/s",
+        )
+        assert velocities["details"] == []
+        assert (velocities["origin"], velocities["why"]) == (
+            "workflow",
+            line["DispersionPhaseShift.max_velocity_m_per_s"],
+        )
+    # A window the workflow chose nothing for: the preset's, the other windows' spread beside.
+    assert (other["reach"]["origin"], other["reach"]["why"]) == ("default", "")
+    assert other["reach"]["details"] == [
+        "from its center",
+        f"other windows: nearest shot 0{DASH}1 m, farthest shot 12 m",
+    ]
+    assert (other["frequencies"]["origin"], other["frequencies"]["why"]) == ("default", "")
+
+
+def test_a_workflow_runs_card_says_why_it_chose_the_lines_settings(workflow: str) -> None:
+    line = _by_setting(_record(workflow).line)
+
+    settings = _settings(client.get(f"/runs/{workflow}").json())
+
+    windows, band = settings["windows"], settings["band"]
+    assert (windows["origin"], windows["why"]) == ("workflow", line["windowing.receiver_count"])
+    # Its band window by window, the line's velocity grid on a line of its own, its reason said
+    # as the grid's.
+    assert band["value"] == "window by window"
+    assert band["details"] == ["1 of 3 windows with its own", f"1{DASH}1000 m/s"]
+    assert band["origin"] == "workflow"
+    assert band["why"] == f"highest velocity: {line['DispersionPhaseShift.max_velocity_m_per_s']}"
+    # Each shot's own trigger and mute: their reasons on each record's card.
+    for key in ("trigger", "mute"):
+        assert (settings[key]["value"], settings[key]["origin"], settings[key]["why"]) == (
+            "record by record",
+            "workflow",
+            "",
+        )
+
+
+def test_a_setting_given_in_the_chat_is_said_the_users_at_every_unit(run: str) -> None:
+    # Every shot's mute given in the chat (the records' steps hold it, no shot its own); the
+    # window at 2.5 m's highest frequency given, its lowest chosen.
+    given = {"Mute.min_velocity_m_per_s": "100", "DispersionPhaseShift.max_frequency_hz": "60"}
+    folder = f"{run}-given-units"
+    made = own_shots_and_window(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    manifest = run_manifest(folder)
+    processing_ = manifest.processing
+    records = processing_.records
+    muted = records.replace(
+        steps=(*records.steps[:2], Mute(min_velocity_m_per_s=100.0), *records.steps[2:])
+    )
+    manifest.replace(processing=processing_.replace(records=muted, record_steps={})).save(
+        PROCESSING_DIR / folder / "run.json"
+    )
+    record = made.replace(
+        given=given,
+        records={},
+        windows={
+            OWN_WINDOW: tuple(
+                one
+                for one in made.windows[OWN_WINDOW]
+                if one.setting != "DispersionPhaseShift.max_frequency_hz"
+            )
+        },
+    )
+    write_workflow_record(record, PROCESSING_DIR / folder)
+
+    shot = _settings(client.get(f"/visualization/{folder}/records/1.mseed/card").json())
+    window = _settings(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
+    tiles = _settings(client.get(f"/runs/{folder}").json())
+
+    # The user's, no reason: on the record's card and the run's.
+    assert (shot["mute"]["value"], shot["mute"]["details"]) == ("from 100 m/s", [])
+    assert (shot["mute"]["origin"], shot["mute"]["why"]) == ("you", "")
+    assert (tiles["mute"]["origin"], tiles["mute"]["why"]) == ("you", "")
+    # A setting of which the workflow chose a part: its reason, the part given said the user's.
+    lowest = _by_setting(record.windows[OWN_WINDOW])["DispersionPhaseShift.min_frequency_hz"]
+    assert window["frequencies"]["origin"] == "workflow"
+    assert window["frequencies"]["why"] == (
+        f"lowest frequency: {lowest}. Highest frequency: set by the user"
+    )
+
+
+def test_a_hand_runs_record_says_its_mute_the_users_without_a_reason(run: str) -> None:
+    # A mute set on PAC's Active page, every record's.
+    folder = _copy(run, "muted")
+    manifest = run_manifest(folder)
+    records = manifest.processing.records
+    muting = Mute(min_velocity_m_per_s=100.0, max_velocity_m_per_s=800.0)
+    muted = records.replace(steps=(*records.steps[:2], muting, *records.steps[2:]))
+    manifest.replace(processing=manifest.processing.replace(records=muted)).save(
+        PROCESSING_DIR / folder / "run.json"
+    )
+
+    card = client.get(f"/visualization/{folder}/records/1.mseed/card").json()
+
+    (mute,) = card["settings"]
+    assert (mute["value"], mute["details"], mute["origin"], mute["why"]) == (
+        f"100{DASH}800 m/s",
+        [],
+        "you",
+        "",
+    )
+    # One sample kept after the slowest arrival, where the mute leaves it to sigpipe; no taper.
+    assert card["muting"] == {
+        "min_time_s": None,
+        "max_time_s": None,
+        "min_velocity_m_per_s": 100.0,
+        "max_velocity_m_per_s": 800.0,
+        "pulse_duration_s": pytest.approx(0.001),
+        "taper_duration_s": 0.0,
+    }
+    # A run without a mute: none to draw.
+    assert client.get(f"/visualization/{run}/records/1.mseed/card").json()["muting"] is None
+
+
+def test_a_workflow_runs_passive_window_says_its_segments_and_selection_and_why() -> None:
+    job = _wait(
+        client.post(
+            "/jobs/processing",
+            json={
+                "profile": "noise",
+                "processing": processing(
+                    "passive",
+                    windows={SelectionFK: SelectionFK(threshold=0.0, flip_negatives=True)},
+                    receiver_count=6,
+                    receiver_step=6,
+                ),
+                "workers": 1,
+            },
+        ).json()
+    )
+    assert job["state"] == "succeeded"
+    first = run_manifest(job["run"]).windows[0]
+    segments = "the slowest wave crossing the window 3 times, segments end to end"
+    selection = "the strictest keeping at least 20 of its segments"
+
+    def change(manifest: RunManifest) -> RunManifest:
+        windows = manifest.processing.windows
+        strict = SelectionFK(threshold=0.25, flip_negatives=True)
+        own = windows.replace(
+            steps=tuple(strict if isinstance(step, SelectionFK) else step for step in windows.steps)
+        )
+        return manifest.replace(
+            processing=manifest.processing.replace(window_steps={first.folder: own})
+        )
+
+    def record(manifest: RunManifest) -> WorkflowRun:
+        return WorkflowRun(
+            profile="noise",
+            mode=ProcessingMode.PASSIVE,
+            run_id=manifest.run_id,
+            line=(
+                Choice(setting="SliceSegments.segment_duration_s", value="1", why=segments),
+                Choice(setting="SliceSegments.segment_step_s", value="1", why=segments),
+            ),
+            windows={
+                first.folder: (
+                    Choice(setting="SelectionFK.threshold", value="0.25", why=selection),
+                )
+            },
+        )
+
+    folder = f"{job['run']}-workflow"
+    made = as_workflow_run(PROCESSING_DIR / job["run"], PROCESSING_DIR / folder, record, change)
+
+    card = _settings(client.get(f"/visualization/{folder}/dispersion/{first.xmid_m}/card").json())
+    shot = client.get(f"/visualization/{folder}/records/1.mseed/card").json()
+
+    # No shots, no shot range; its segments the line's, its selection its own.
+    assert list(card) == ["slicing", "selection", "frequencies", "velocities"]
+    assert (card["slicing"]["value"], card["slicing"]["details"]) == ("1 s", ["every 1 s"])
+    assert (card["slicing"]["origin"], card["slicing"]["why"]) == (
+        "workflow",
+        _by_setting(made.line)["SliceSegments.segment_duration_s"],
+    )
+    assert (card["selection"]["value"], card["selection"]["details"]) == (
+        "threshold 0.25",
+        ["other windows: 0"],
+    )
+    assert (card["selection"]["origin"], card["selection"]["why"]) == (
+        "workflow",
+        _by_setting(made.windows[first.folder])["SelectionFK.threshold"],
+    )
+    # A passive record: neither trigger nor mute, nothing to say.
+    assert shot["settings"] == [] and shot["muting"] is None
+
+
+def _history(folder: str, xmid_m: float) -> list[tuple[datetime | None, str, str]]:
+    """Window `xmid_m` of run `folder`'s history, as its card says it: when, who, what."""
+    card = client.get(f"/visualization/{folder}/dispersion/{xmid_m}/card").json()
+    return [
+        (None if one["at"] is None else datetime.fromisoformat(one["at"]), one["who"], one["text"])
+        for one in card["history"]
+    ]
+
+
+def test_a_hand_runs_window_history_starts_with_the_users_run(run: str) -> None:
+    started_at = run_manifest(run).started_at
+    changes = read_changes(PROCESSING_DIR / run / "xmid_2.50")
+
+    history = _history(run, 2.5)
+
+    # Its run, the user's (made on PAC's pages), then each change PAC's pages made to it, at its
+    # time: its pick, its Vs profile, its soils.
+    assert history[0] == (started_at, "you", "Run started (active)")
+    assert [(at, who) for at, who, _ in history[1:]] == [(one.at, "you") for one in changes]
+    picked, inverted, soils = (text for *_, text in history[1:])
+    pick, model = changes[0].result, changes[1].result
+    assert picked.startswith(f"rayleigh_0 picked by hand (box): {pick['point_count']} points, ")
+    assert inverted.startswith(f"Vs profile inverted: {model['layer_count']} layers down to ")
+    assert soils == f"Soils inverted with {BUNDLED_MODEL}"
+    # A window nothing was done to since its run: its run alone.
+    assert [text for *_, text in _history(run, 8.5)] == ["Run started (active)"]
+
+
+def test_a_workflow_runs_window_history_says_what_it_did_then_what_the_user_did(run: str) -> None:
+    # A copy of the run as PACo's workflow writes one: mode 0 picked and inverted at 2.5 and
+    # 5.5 m, as its record says; at 8.5 m, none read as mode 0. Its window at 2.5 m changed by no
+    # one since (its history gone), its soils inverted by PACo's chat, which records none; the
+    # one at 5.5 m picked and inverted again on PAC's pages (its history kept).
+    picked = Choice(
+        setting="rayleigh_0",
+        value="5 to 40 Hz",
+        why="Auto-pick along the line, margin 2 over the next best labeling",
+    )
+    bounded = Choice(setting="prior.max_depth_m", value="9", why="from its longest wavelength")
+    unread = Choice(
+        setting="rayleigh_0",
+        value="none",
+        why="none of its ridges reads as mode 0 beside its neighbours",
+    )
+
+    def record(manifest: RunManifest) -> WorkflowRun:
+        return WorkflowRun(
+            profile="shots",
+            mode=ProcessingMode.ACTIVE,
+            run_id=manifest.run_id,
+            windows={
+                "xmid_2.50": (picked, bounded),
+                "xmid_5.50": (picked, bounded),
+                "xmid_8.50": (unread,),
+            },
+        )
+
+    folder = f"{run}-workflow-history"
+    as_workflow_run(PROCESSING_DIR / run, PROCESSING_DIR / folder, record)
+    manifest = run_manifest(folder)
+    assert manifest.finished_at is not None
+    ended_at = manifest.finished_at
+    window = PROCESSING_DIR / folder / "xmid_2.50"
+    (window / CHANGES_FILE).unlink()
+    # Its soils' file dated an hour after the run's end, the only date saying when; its curve's and
+    # Vs profile's files new (as a copy of the folder dates them): the record's time kept.
+    soils_at = ended_at.replace(microsecond=0) + timedelta(hours=1)
+    os.utime(window / MODEL_FILE, (soils_at.timestamp(), soils_at.timestamp()))
+    for name in (CURVES_FILE, RESULT_FILE):
+        os.utime(window / name)
+    changes = read_changes(PROCESSING_DIR / folder / "xmid_5.50")
+
+    # Its run, the workflow's; what it did in the window, as its record says, at the run's end;
+    # its soils at their file's date, by the run's maker.
+    assert _history(folder, 2.5) == [
+        (manifest.started_at, "workflow", "Run started (active)"),
+        (ended_at, "workflow", "rayleigh_0 picked automatically: 5 to 40 Hz"),
+        (ended_at, "workflow", "Vs profile inverted"),
+        (soils_at, "workflow", "Soils inverted"),
+    ]
+    # Picked and inverted again on PAC's pages: the user's, after the workflow's, at their times.
+    history = _history(folder, 5.5)
+    assert [(at, who) for at, who, _ in history[1:3]] == [(ended_at, "workflow")] * 2
+    assert [(at, who) for at, who, _ in history[3:]] == [(one.at, "you") for one in changes]
+    # None read as mode 0: why, as its record says.
+    assert _history(folder, 8.5)[1:] == [
+        (ended_at, "workflow", f"rayleigh_0 not picked: {unread.why}")
+    ]
+
+
+def test_a_stopped_workflow_runs_window_says_what_it_holds_when_its_records_say(run: str) -> None:
+    # A copy of the run as PACo's workflow writes one, stopped while it inverted its windows: its
+    # record as the run started (the settings given: none), its window at 2.5 m picked and
+    # inverted, nothing recording it (no change, no record of picks), no soils.
+    def record(manifest: RunManifest) -> WorkflowRun:
+        return WorkflowRun(profile="shots", mode=ProcessingMode.ACTIVE, run_id=manifest.run_id)
+
+    folder = f"{run}-workflow-stopped"
+    as_workflow_run(PROCESSING_DIR / run, PROCESSING_DIR / folder, record)
+    window = PROCESSING_DIR / folder / "xmid_2.50"
+    for name in (CHANGES_FILE, EDITS_FILE, MODEL_FILE):
+        (window / name).unlink()
+    started_at = run_manifest(folder).started_at.replace(microsecond=0)
+    dates = [started_at + timedelta(minutes=minutes) for minutes in (10, 20)]
+    for name, at in zip((CURVES_FILE, RESULT_FILE), dates, strict=True):
+        os.utime(window / name, (at.timestamp(), at.timestamp()))
+
+    # What it holds, by the run's maker, at its files' dates: nothing else says when.
+    assert _history(folder, 2.5)[1:] == [
+        (dates[0], "workflow", "rayleigh_0 picked automatically"),
+        (dates[1], "workflow", "Vs profile inverted"),
+    ]
+    # Its mode 0's pick recorded (as PAC's records of picks say an automatic one): its time,
+    # not its file's.
+    mark_auto(window, wave_type="rayleigh", modes=[0])
+    picked_at = auto_at(window, wave_type="rayleigh", mode=0)
+    history = _history(folder, 2.5)
+    assert (picked_at, "workflow", "rayleigh_0 picked automatically") in history
+    assert (dates[0], "workflow", "rayleigh_0 picked automatically") not in history
+
+
+def test_a_workflow_runs_card_lists_the_window_lengths_it_tried(run: str, workflow: str) -> None:
+    record = _record(workflow)
+    kept = run_manifest(workflow).processing.windowing.receiver_count
+
+    tried = client.get(f"/runs/{workflow}").json()["tried_lengths"]
+
+    # Every length it tried, shortest first, the run's own kept: each one's windows read clean of
+    # those compared and its images, each said clean or not, as its record says.
+    assert [(one["window_receiver_count"], one["kept"]) for one in tried] == [
+        (one.window_receiver_count, one.window_receiver_count == kept)
+        for one in record.tried_lengths
+    ]
+    for one, length in zip(tried, record.tried_lengths, strict=True):
+        assert (one["clean_count"], one["compared_count"]) == (
+            sum(length.clean),
+            len(length.windows),
+        )
+        assert [image["clean"] for image in one["images"]] == list(length.clean)
+        assert [image["xmid_m"] for image in one["images"]] == [2.5, 5.5, 8.5]
+    # A run PAC's pages made: none.
+    assert client.get(f"/runs/{run}").json()["tried_lengths"] == []
+
+
+def test_a_lengths_images_are_a_few_spread_along_the_line_of_those_saved(run: str) -> None:
+    # A length compared at seven windows, one's image not saved; another whose images are gone.
+    windows = tuple(window_folder(1.5 + index) for index in range(7))
+    clean = (True, False, True, False, True, False, True)
+
+    def record(manifest: RunManifest) -> WorkflowRun:
+        return WorkflowRun(
+            profile="shots",
+            mode=ProcessingMode.ACTIVE,
+            run_id=manifest.run_id,
+            tried_lengths=(
+                TriedLength(window_receiver_count=4, windows=windows, clean=clean),
+                TriedLength(window_receiver_count=8, windows=windows[:2], clean=clean[:2]),
+            ),
+        )
+
+    folder = f"{run}-lengths"
+    as_workflow_run(PROCESSING_DIR / run, PROCESSING_DIR / folder, record)
+    for window in (*windows[:1], *windows[2:]):
+        image = trial_figure(PROCESSING_DIR / folder, 4, window)
+        image.parent.mkdir(parents=True)
+        shutil.copyfile(PROCESSING_DIR / folder / "xmid_2.50" / TRIAL_FIGURE, image)
+
+    shorter, longer = client.get(f"/runs/{folder}").json()["tried_lengths"]
+
+    # Four of the six saved, the first and the last among them, each with its verdict; neither
+    # length the run's own (6 receivers).
+    assert [(one["xmid_m"], one["clean"]) for one in shorter["images"]] == [
+        (1.5, True),
+        (4.5, False),
+        (5.5, True),
+        (7.5, True),
+    ]
+    assert (shorter["clean_count"], shorter["compared_count"], shorter["kept"]) == (4, 7, False)
+    assert (longer["images"], longer["clean_count"], longer["kept"]) == ([], 1, False)
+
+
+def test_a_trial_image_is_served_and_nothing_else(workflow: str) -> None:
+    length = _record(workflow).tried_lengths[0]
+    count, (window, gone) = length.window_receiver_count, length.windows[:2]
+
+    served = client.get(f"/visualization/{workflow}/trials/{count}/{xmid_of(window)}")
+
+    assert served.status_code == 200 and served.headers["content-type"] == "image/png"
+    assert served.content == trial_figure(PROCESSING_DIR / workflow, count, window).read_bytes()
+    # A window or a length its record does not list: none. One it lists whose image is gone: not
+    # there. A path out of the run: no window's middle.
+    trial_figure(PROCESSING_DIR / workflow, count, gone).unlink()
+    for path in (f"{count}/99.5", f"{count + 1}/{xmid_of(window)}", f"{count}/{xmid_of(gone)}"):
+        assert client.get(f"/visualization/{workflow}/trials/{path}").status_code == 404
+    assert client.get(f"/visualization/{workflow}/trials/{count}/%2E%2E").status_code == 422
 
 
 def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
@@ -1983,7 +2515,7 @@ def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
         processing=sent.replace(windows=sent.windows.without(WhitenOnebit))
     )
 
-    card = {one.key: one for one in processing_settings(unwhitened, computed=False, given={})}
+    card = {one.key: one for one in processing_settings(unwhitened, computed=False, record=None)}
 
     assert (card["whitening"].value, card["whitening"].origin) == ("none", "you")
     assert (card["normalization"].value, card["normalization"].origin) == ("one-bit", "default")
@@ -2000,7 +2532,7 @@ def test_a_setting_a_floats_noise_off_the_presets_is_the_presets(run: str) -> No
         changed = band.replace(max_frequency_hz=max_frequency_hz)
         line = processing("active", windows={DispersionPhaseShift: changed})
         ran = manifest.replace(processing=LineProcessing.model_validate(line))
-        card = {one.key: one for one in processing_settings(ran, computed=False, given={})}
+        card = {one.key: one for one in processing_settings(ran, computed=False, record=None)}
         return card["band"].origin
 
     # Its top a float's rounding off the preset's (as 0.1 + 0.2 is off 0.3): the preset's; a

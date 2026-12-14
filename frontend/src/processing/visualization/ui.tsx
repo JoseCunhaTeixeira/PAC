@@ -9,12 +9,14 @@ import {
   metricValue,
   objectTitle,
   ORIGIN_LABELS,
+  runDate,
   stackTitle,
   STATUS_LABELS,
 } from "./format";
 import type { SavedFigure } from "./runFigures";
 import "./viz.css";
 import type {
+  SchemaEvent as Event,
   SchemaMark as Mark,
   SchemaMeasure as Measure,
   SchemaPartState as PartState,
@@ -96,6 +98,26 @@ export function SettingsList({ settings }: { settings: Setting[] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** A window's history, oldest first, in a fold: when (a date not known said so), what was done
+ * and who did it; nothing without any. */
+export function History({ events }: { events: Event[] }) {
+  if (events.length === 0) return null;
+  return (
+    <Fold title="History">
+      <dl className="viz-settings">
+        {events.map((event, index) => (
+          <div key={index} style={{ display: "contents" }}>
+            <dt>{event.at ? runDate(event.at) : "Date not known"}</dt>
+            <dd>
+              {event.text} <OriginTag origin={event.who} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Fold>
   );
 }
 

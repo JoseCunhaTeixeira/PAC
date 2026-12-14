@@ -1,15 +1,16 @@
 """What the Visualization page reads of a run: each stage's units along the line (its overview)
 and a unit's card (a record's, a window's for each stage: the dispersion's, the seismic and the
 petrophysical inversions'), a window's shots, a record's gather and spectra, a window's stacked
-correlations (each stack a gather), their fk selection and spectra, a window's chains, and the
-figures the run saved. A run's card and the runs are the runs' (pac.api.routers.runs); a run is
-measured again by a job (POST /jobs/measuring)."""
+correlations (each stack a gather), their fk selection and spectra, a window's chains, the
+figures the run saved, and the images PACo's workflow saved of the window lengths it tried. A
+run's card and the runs are the runs' (pac.api.routers.runs); a run is measured again by a job
+(POST /jobs/measuring)."""
 
 from typing import Literal
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
-from pydantic import NonNegativeInt
+from pydantic import NonNegativeInt, PositiveInt
 from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
 from sigpipe.objects.inversion.chains import Chains
 from sigpipe.objects.inversion.inversion import ModelName
@@ -138,4 +139,12 @@ def get_figure(
     """One of the figures the run saved (get_figures'), or one a window's inversion saved (its
     card names them), by its file's name."""
     path = answered(lambda: figures.run_figure_path(run, figure, xmid_m, record))
+    return FileResponse(path, media_type="image/png")
+
+
+@router.get("/visualization/{run:path}/trials/{window_receiver_count}/{xmid_m}")
+def get_trial_figure(run: str, window_receiver_count: PositiveInt, xmid_m: float) -> FileResponse:
+    """The image PACo's workflow saved of a window it compared at a length it tried (the run's
+    card names them)."""
+    path = answered(lambda: figures.trial_figure_path(run, window_receiver_count, xmid_m))
     return FileResponse(path, media_type="image/png")

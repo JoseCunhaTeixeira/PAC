@@ -127,6 +127,13 @@ def capitalized(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
+def sentences(parts: Iterable[str]) -> str:
+    """Parts said one after another, "" left out: joined by ". ", each after the first with its
+    capital (a card capitalizes the first)."""
+    said = [part for part in parts if part]
+    return ". ".join([*said[:1], *(capitalized(part) for part in said[1:])])
+
+
 # The thousands apart as SI writes them: a narrow space from five digits on, none in four.
 THOUSANDS = "\u202f"
 

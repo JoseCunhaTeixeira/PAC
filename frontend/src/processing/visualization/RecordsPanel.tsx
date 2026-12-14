@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { API } from "../../api";
 import { Normalization } from "../../plots/Gather";
 import { Failed, Loading, PlotBox, PlotHead } from "../../kit/kit";
@@ -6,6 +6,7 @@ import { SpectrumCanvas } from "../../plots/SpectrumCanvas";
 import type { Range } from "../../plots/useZoom";
 import { LineGather } from "../../plots/LineGather";
 import { MeasureCallout } from "./Measure";
+import { muteOverlay } from "./muting";
 import { UnitCard } from "./panel";
 import { runFigures, useRunFigures } from "./runFigures";
 import { SavedFigures } from "./ui";
@@ -14,22 +15,27 @@ import type {
   SchemaOverview as Overview,
   SchemaRecordCard as RecordCard,
   SchemaRecordGather as RecordGather,
+  SchemaRecordMuting as RecordMuting,
   SchemaTraceSpectra as TraceSpectra,
 } from "../../schema";
 
 // The records: the selected record's card (its signal against its limits, the windows that stack
-// it) and its traces along the line, under the line plot and aligned with it.
+// it, what was done to it) and its traces along the line, under the line plot and aligned with it,
+// what its mute removed veiled.
 
-/** A run's record as the windows used it, along the line. */
+/** A run's record as the windows used it, along the line; what its mute (`muting`, its card's)
+ * removed veiled. */
 function RunGather({
   folder,
   name,
+  muting,
   extent,
   xZoom,
   onXZoom,
 }: {
   folder: string;
   name: string;
+  muting: RecordMuting | null;
   extent: Range;
   xZoom: Range | null;
   onXZoom: (x: Range | null) => void;
@@ -40,21 +46,28 @@ function RunGather({
     `${API}/visualization/${encodeURIComponent(folder)}/records/${encodeURIComponent(name)}/gather?norm=${norm}`,
   );
   const shown = useShownUnit(name, gather.loading);
+  // Its mute once the traces shown are its own: the last record's stay while the next loads.
+  const data = gather.shown;
+  const mute = useMemo(
+    () => (muting && data?.name === name && data.offsets_m ? muteOverlay(muting, data.offsets_m) : undefined),
+    [muting, data, name],
+  );
   return (
     <PlotBox>
       <div className={gather.loading ? "stale" : undefined}>
         <PlotHead title={`${shown} · preprocessed, as the windows used it`}>
           <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
         </PlotHead>
-        {gather.shown ? (
+        {data ? (
           <LineGather
             key={shown}
-            data={gather.shown}
+            data={data}
             extent={extent}
             xZoom={xZoom}
             onXZoom={onXZoom}
             gain={gain}
             onGain={setGain}
+            mute={mute}
           />
         ) : gather.error ? (
           <Failed title="The record's traces could not be read">{gather.error}</Failed>
@@ -170,7 +183,14 @@ export function RecordsPanel({
         >
           {card && (
             <>
-              <RunGather folder={folder} name={card.key} extent={extent} xZoom={xZoom} onXZoom={onXZoom} />
+              <RunGather
+                folder={folder}
+                name={card.key}
+                muting={card.muting}
+                extent={extent}
+                xZoom={xZoom}
+                onXZoom={onXZoom}
+              />
               <SavedSpectrum
                 url={`${API}/visualization/${encodeURIComponent(folder)}/records/${encodeURIComponent(card.key)}/spectra`}
                 title={`${card.key} · its spectrum, preprocessed`}

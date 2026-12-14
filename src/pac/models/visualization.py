@@ -1,10 +1,11 @@
 """The Visualization page's data, as pac.io.quality fills it: the runs it lists (RunEntry,
-ProfileRuns); a run's card and line (RunCard, StageCount, LineWindow, LineGeometry); what every
-stage shows alike (Overview, Cell, Track, Card, Sentence, Setting, Part, PartLegend); and each
-stage's own: the records' (RecordCard, RecordGather), a window's shots (WindowSources, Shot), the
-dispersion's (WindowReports), the seismic inversion's (InversionCard, ShearVelocityProfile,
-FitCurve, Convergence) and the petrophysical inversion's (PetroCard, SoilColumn); and a run
-measured again (MeasuringRequest)."""
+ProfileRuns); a run's card and line (RunCard, StageCount, LineWindow, LineGeometry) and the window
+lengths PACo's workflow tried for it (TriedLengthView, TrialImage); what every stage shows alike
+(Overview, Cell, Track, Card, Sentence, Setting, Part, PartLegend); and each stage's own: the
+records' (RecordCard, RecordMuting, RecordGather), a window's shots (WindowSources, Shot), the
+dispersion's (WindowReports, a window's history: Event), the seismic inversion's (InversionCard,
+ShearVelocityProfile, FitCurve, Convergence) and the petrophysical inversion's (PetroCard,
+SoilColumn); and a run measured again (MeasuringRequest)."""
 
 from datetime import datetime
 from typing import Literal
@@ -55,6 +56,14 @@ class Setting(Model):
     details: tuple[str, ...] = ()  # its other parameters, a line each: "every 3 receivers"
     why: str
     origin: SetBy | None  # None: no one to name (nothing made yet, or what a run left out)
+
+
+class Event(Model):
+    """A moment of a window's history: when (None: not known), who, and what was done."""
+
+    at: datetime | None
+    who: SetBy
+    text: str  # "rayleigh_0 picked by hand (box): 53 points, 6-41.5 Hz"
 
 
 class Part(Model):
@@ -140,6 +149,7 @@ class Card(Model):
     no_report: bool = False
     parts: tuple[Part, ...] = ()  # its parts said apart, as its cell's: for its badges
     settings: tuple[Setting, ...] = ()
+    history: tuple[Event, ...] = ()  # a window's, oldest first (its dispersion card's)
 
 
 class RunEntry(Model):
@@ -189,6 +199,26 @@ class LineWindow(Model):
     last_x_m: float
 
 
+class TrialImage(Model):
+    """A window the workflow compared at a length it tried, by its middle, and whether it read
+    clean there beside the other lengths."""
+
+    xmid_m: float
+    clean: bool
+
+
+class TriedLengthView(Model):
+    """A window length the workflow tried (its record's TriedLength): its receivers, how many of
+    the windows compared read clean, whether the run kept it, and a few of its images, spread
+    along the line (at most runs.TRIAL_IMAGE_COUNT, of those it saved)."""
+
+    window_receiver_count: int
+    clean_count: int
+    compared_count: int
+    kept: bool
+    images: tuple[TrialImage, ...]
+
+
 class RunCard(Model):
     """What the page says of a run above its stages, and draws the profile from."""
 
@@ -221,6 +251,8 @@ class RunCard(Model):
     # The shots every window stacks: from, to this far from its middle (to None: any distance);
     # None on a passive line, or where they differ by window.
     reach_m: tuple[float, float | None] | None
+    # The window lengths PACo's workflow tried, shortest first; none in a run PAC's pages made.
+    tried_lengths: tuple[TriedLengthView, ...]
 
 
 class LineGeometry(Model):
@@ -255,12 +287,27 @@ class WindowSources(Model):
     sentences: tuple[Sentence, ...]
 
 
+class RecordMuting(Model):
+    """A record's mute as it ran (its steps' Mute), for its gather's overlay: what it keeps of each
+    trace, from the latest of `min_time_s` and its arrival at `max_velocity_m_per_s` to the earliest
+    of `max_time_s` and its arrival at `min_velocity_m_per_s` and `pulse_duration_s` after (None:
+    no bound), tapered inside over `taper_duration_s`."""
+
+    min_time_s: float | None
+    max_time_s: float | None
+    min_velocity_m_per_s: float | None
+    max_velocity_m_per_s: float | None
+    pulse_duration_s: float  # one sample where the mute leaves it to None
+    taper_duration_s: float  # its taper's samples, in seconds of the record
+
+
 class RecordCard(Card):
-    """A record's card: its measures, what the windows took of it."""
+    """A record's card: its measures, what the windows took of it, its mute."""
 
     x_m: float | None  # its shot along the line; None: no source (passive)
     windows: tuple[str, ...]  # the windows that stack it
     excluded_traces: tuple[int, ...]
+    muting: RecordMuting | None  # None: not muted
 
 
 class RecordGather(Model):
@@ -269,6 +316,9 @@ class RecordGather(Model):
     name: str
     positions_m: tuple[float, ...]  # along the line, each trace's receiver
     source_position_m: float | None  # the shot's; None: none (passive)
+    # Each trace's distance from the shot, along the ground as sigpipe's mute measures it; None:
+    # no shot (passive).
+    offsets_m: tuple[float, ...] | None
     time_step_s: float  # between the samples kept
     traces: tuple[tuple[float, ...], ...]  # each normalized to its largest value, or the record's
     excluded: tuple[int, ...]  # the traces left out of the windows

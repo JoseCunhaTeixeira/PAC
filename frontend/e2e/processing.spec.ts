@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { expect, type APIRequestContext, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
@@ -126,6 +126,40 @@ async function growing(run: string) {
     },
     stop: () => helper.kill(),
   };
+}
+
+/** A choice of PACo's workflow, as its run's record says it. */
+interface Choice {
+  setting: string;
+  value: string;
+  why: string;
+}
+
+/** A window length PACo's workflow tried, as its record says: its windows compared (their
+ * folders) and each one's verdict there. */
+interface TriedLength {
+  window_receiver_count: number;
+  windows: string[];
+  clean: boolean[];
+}
+
+/** A run of the backend's processing folder made of run `run` as PACo's workflow writes one
+ * (e2e/workflow.py: each shot's own trigger and mute, a window's own shots and band, a length
+ * tried beside the run's own), and its record's choices, each with its reason, and the lengths it
+ * tried (its workflow.json, read as the workflow wrote it). */
+function workflowRun(run: string) {
+  const script = new URL("workflow.py", import.meta.url).pathname;
+  const folder = execFileSync("uv", ["run", "--no-sync", "--project", PAC, "python", script, `${DATA}/processing`, run], {
+    encoding: "utf8",
+  }).trim();
+  const record = JSON.parse(readFileSync(`${DATA}/processing/${folder}/workflow.json`, "utf8")) as {
+    line: Choice[];
+    records: Record<string, Choice[]>;
+    tried_lengths: TriedLength[];
+  };
+  /** The reason of setting `setting` among `choices`. */
+  const why = (choices: Choice[], setting: string) => choices.find((one) => one.setting === setting)!.why;
+  return { folder, record, why };
 }
 
 test("a computing page shows the profile its address names, and its form only on that profile's records", async ({
@@ -573,6 +607,94 @@ test("a run being computed opens as it grows, each window shown as it finishes, 
   } finally {
     run.stop();
   }
+});
+
+test("a workflow's run says why: its line's choices folded under its tiles, a record's mute on its card and over its traces", async ({
+  page,
+  request,
+}) => {
+  const { folder, record, why } = workflowRun(await computed(request));
+  await page.goto(`/visualization?run=${encodeURIComponent(folder)}&tab=records&rec=1.mseed`);
+
+  // The run's card: why the workflow chose the line's settings, folded under its tiles, closed at
+  // first; each reason as its record says it.
+  const reasons = page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: /^Why$/ }) });
+  await expect(reasons).not.toHaveAttribute("open");
+  await reasons.locator("summary").click();
+  const reason = why(record.line, "windowing.receiver_count");
+  await expect(reasons).toContainText(`${reason.charAt(0).toUpperCase()}${reason.slice(1)}.`);
+  // The record's card: its mute among its settings, with its reasons.
+  const settings = page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: /^Settings$/ }) });
+  await settings.locator("summary").click();
+  const shot = record.records["1.mseed"];
+  await expect(settings).toContainText(why(shot, "Mute.min_velocity_m_per_s"));
+  await expect(settings).toContainText(why(shot, "Mute.taper_sample_count"));
+  // Its traces: what its mute removed veiled, said so where the pointer is on it (its last
+  // second, past every trace's slowest arrival), not before (its first milliseconds).
+  const gather = page.locator(".plot-head", { hasText: "preprocessed, as the windows used it" }).locator("xpath=following-sibling::figure[1]");
+  const readout = gather.locator(".plot-readout");
+  const box = await wheelToMiddle(page, gather.locator("canvas"));
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.8);
+  await expect(readout).toContainText("Muted");
+  await page.mouse.move(box.x + box.width * 0.6, box.y + 30);
+  await expect(readout).toContainText("Time");
+  await expect(readout).not.toContainText("Muted");
+  await page.screenshot({ path: test.info().outputPath("workflow-run-record.png"), fullPage: true });
+});
+
+test("a workflow's run card: the window lengths it tried in a fold, each one's images loaded once it opens, the kept one marked", async ({
+  page,
+  request,
+}) => {
+  const { folder, record } = workflowRun(await computed(request));
+  // The images asked of the backend: none before the fold opens.
+  const asked: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().includes("/trials/")) asked.push(sent.url());
+  });
+  await page.goto(`/visualization?run=${encodeURIComponent(folder)}`);
+
+  const lengths = page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: /^Window lengths tried$/ }) });
+  await expect(lengths).not.toHaveAttribute("open");
+  await expect(page.locator(".viz-tile").first()).toBeVisible();
+  expect(asked).toEqual([]);
+  await lengths.locator("summary").click();
+  // A row a length, shortest first, as its record says: its windows read clean of those compared,
+  // its images each said clean or not; the run's own (6 receivers) kept.
+  const rows = lengths.locator(".viz-length");
+  await expect(rows).toHaveCount(record.tried_lengths.length);
+  for (const [index, length] of record.tried_lengths.entries()) {
+    const row = rows.nth(index);
+    const clean = length.clean.filter(Boolean).length;
+    await expect(row.locator(".viz-length-head b")).toHaveText(`${length.window_receiver_count} receivers`);
+    await expect(row.locator(".viz-length-head")).toContainText(`clean at ${clean} of ${length.windows.length}`);
+    await expect(row.getByText("Kept", { exact: true })).toHaveCount(length.window_receiver_count === 6 ? 1 : 0);
+    await expect(row.locator(".viz-length-caption")).toHaveText(length.clean.map((one) => (one ? /· clean$/ : /· not clean$/)));
+  }
+  const image = rows.first().locator("img").first();
+  await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBeGreaterThan(0);
+  expect(asked.length).toBeGreaterThan(0);
+  await page.screenshot({ path: test.info().outputPath("tried-lengths.png"), fullPage: true });
+});
+
+test("a window's history: its run, then what was done to it, oldest first, each by whom, in a fold", async ({
+  page,
+  request,
+}) => {
+  // Mode 0 picked by hand at 2.5 m, then the run copied as PACo's workflow writes one.
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  const { folder } = workflowRun(run);
+  await page.goto(`/visualization?run=${encodeURIComponent(folder)}&tab=dispersion&x=xmid_2.50`);
+
+  const history = page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: /^History$/ }) });
+  await expect(history).not.toHaveAttribute("open");
+  await history.locator("summary").click();
+  const said = history.locator("dd");
+  await expect(said).toHaveCount(2);
+  await expect(said.nth(0)).toHaveText(/^Run started \(active\)\s*Workflow$/);
+  await expect(said.nth(1)).toHaveText(/^rayleigh_0 picked by hand \(box\): \d+ points, .+ Hz\s*User$/);
+  await page.screenshot({ path: test.info().outputPath("window-history.png"), fullPage: true });
 });
 
 test("a run erased on Visualization: asked on the page, kept or erased, gone from the picker and the processing folder", async ({

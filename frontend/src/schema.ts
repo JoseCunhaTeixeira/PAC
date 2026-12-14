@@ -1068,6 +1068,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/visualization/{run}/trials/{window_receiver_count}/{xmid_m}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trial Figure
+         * @description The image PACo's workflow saved of a window it compared at a length it tried (the run's
+         *     card names them).
+         */
+        get: operations["get_trial_figure_visualization__run__trials__window_receiver_count___xmid_m__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modeling/drawings": {
         parameters: {
             query?: never;
@@ -1971,6 +1992,11 @@ export interface components {
              * @default []
              */
             settings: components["schemas"]["Setting"][];
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["Event"][];
         };
         /**
          * Cell
@@ -2603,6 +2629,17 @@ export interface components {
              */
             angle_degrees: number;
         };
+        /**
+         * Event
+         * @description A moment of a window's history: when (None: not known), who, and what was done.
+         */
+        Event: {
+            /** At */
+            at: string | null;
+            who: components["schemas"]["SetBy"];
+            /** Text */
+            text: string;
+        };
         /** @enum {string} */
         EventKind: "user" | "step" | "answer" | "error" | "stopped";
         FactorCurve: [
@@ -3009,6 +3046,11 @@ export interface components {
              * @default []
              */
             settings: components["schemas"]["Setting"][];
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["Event"][];
             /** Inverted */
             inverted: boolean;
             /** Prior */
@@ -4148,6 +4190,11 @@ export interface components {
              * @default []
              */
             settings: components["schemas"]["Setting"][];
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["Event"][];
             /** Model */
             model: string | null;
             column: components["schemas"]["SoilColumn"] | null;
@@ -4702,7 +4749,7 @@ export interface components {
         };
         /**
          * RecordCard
-         * @description A record's card: its measures, what the windows took of it.
+         * @description A record's card: its measures, what the windows took of it, its mute.
          */
         RecordCard: {
             /** Key */
@@ -4737,12 +4784,18 @@ export interface components {
              * @default []
              */
             settings: components["schemas"]["Setting"][];
+            /**
+             * History
+             * @default []
+             */
+            history: components["schemas"]["Event"][];
             /** X M */
             x_m: number | null;
             /** Windows */
             windows: string[];
             /** Excluded Traces */
             excluded_traces: number[];
+            muting: components["schemas"]["RecordMuting"] | null;
         };
         /**
          * RecordGather
@@ -4755,6 +4808,8 @@ export interface components {
             positions_m: number[];
             /** Source Position M */
             source_position_m: number | null;
+            /** Offsets M */
+            offsets_m: number[] | null;
             /** Time Step S */
             time_step_s: number;
             /** Traces */
@@ -4764,6 +4819,27 @@ export interface components {
         };
         /** @enum {string} */
         RecordKind: "field" | "synthetic";
+        /**
+         * RecordMuting
+         * @description A record's mute as it ran (its steps' Mute), for its gather's overlay: what it keeps of each
+         *     trace, from the latest of `min_time_s` and its arrival at `max_velocity_m_per_s` to the earliest
+         *     of `max_time_s` and its arrival at `min_velocity_m_per_s` and `pulse_duration_s` after (None:
+         *     no bound), tapered inside over `taper_duration_s`.
+         */
+        RecordMuting: {
+            /** Min Time S */
+            min_time_s: number | null;
+            /** Max Time S */
+            max_time_s: number | null;
+            /** Min Velocity M Per S */
+            min_velocity_m_per_s: number | null;
+            /** Max Velocity M Per S */
+            max_velocity_m_per_s: number | null;
+            /** Pulse Duration S */
+            pulse_duration_s: number;
+            /** Taper Duration S */
+            taper_duration_s: number;
+        };
         /**
          * Recording
          * @description Each record: `duration_s` (s) long from time 0, sampled at `sampling_frequency_hz` (Hz),
@@ -4962,6 +5038,8 @@ export interface components {
                 number,
                 number | null
             ] | null;
+            /** Tried Lengths */
+            tried_lengths: components["schemas"]["TriedLengthView"][];
         };
         /** @enum {string} */
         RunEnd: "completed" | "stopped" | "failed";
@@ -5830,6 +5908,35 @@ export interface components {
             /** Bound */
             bound?: ("min" | "max") | null;
         };
+        /**
+         * TrialImage
+         * @description A window the workflow compared at a length it tried, by its middle, and whether it read
+         *     clean there beside the other lengths.
+         */
+        TrialImage: {
+            /** Xmid M */
+            xmid_m: number;
+            /** Clean */
+            clean: boolean;
+        };
+        /**
+         * TriedLengthView
+         * @description A window length the workflow tried (its record's TriedLength): its receivers, how many of
+         *     the windows compared read clean, whether the run kept it, and a few of its images, spread
+         *     along the line (at most runs.TRIAL_IMAGE_COUNT, of those it saved).
+         */
+        TriedLengthView: {
+            /** Window Receiver Count */
+            window_receiver_count: number;
+            /** Clean Count */
+            clean_count: number;
+            /** Compared Count */
+            compared_count: number;
+            /** Kept */
+            kept: boolean;
+            /** Images */
+            images: components["schemas"]["TrialImage"][];
+        };
         /** @enum {string} */
         Use: "used" | "part" | "excluded" | "failed" | "inside" | "near" | "far" | "traces";
         /** ValidationError */
@@ -6352,6 +6459,7 @@ export type SchemaEffectivePressure = components['schemas']['EffectivePressure']
 export type SchemaElastic = components['schemas']['Elastic'];
 export type SchemaElasticColumn = components['schemas']['ElasticColumn'];
 export type SchemaEllipse = components['schemas']['Ellipse'];
+export type SchemaEvent = components['schemas']['Event'];
 export type SchemaEventKind = components['schemas']['EventKind'];
 export type SchemaFactorCurve = components['schemas']['FactorCurve'];
 export type SchemaFigureName = components['schemas']['FigureName'];
@@ -6452,6 +6560,7 @@ export type SchemaRecord = components['schemas']['Record'];
 export type SchemaRecordCard = components['schemas']['RecordCard'];
 export type SchemaRecordGather = components['schemas']['RecordGather'];
 export type SchemaRecordKind = components['schemas']['RecordKind'];
+export type SchemaRecordMuting = components['schemas']['RecordMuting'];
 export type SchemaRecording = components['schemas']['Recording'];
 export type SchemaRectangle = components['schemas']['Rectangle'];
 export type SchemaRicker = components['schemas']['Ricker'];
@@ -6507,6 +6616,8 @@ export type SchemaTerm = components['schemas']['Term'];
 export type SchemaTokens = components['schemas']['Tokens'];
 export type SchemaTraceSpectra = components['schemas']['TraceSpectra'];
 export type SchemaTrack = components['schemas']['Track'];
+export type SchemaTrialImage = components['schemas']['TrialImage'];
+export type SchemaTriedLengthView = components['schemas']['TriedLengthView'];
 export type SchemaUse = components['schemas']['Use'];
 export type SchemaValidationError = components['schemas']['ValidationError'];
 export type SchemaVariation = components['schemas']['Variation'];
@@ -8255,6 +8366,39 @@ export interface operations {
             path: {
                 run: string;
                 figure: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_trial_figure_visualization__run__trials__window_receiver_count___xmid_m__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: string;
+                window_receiver_count: number;
+                xmid_m: number;
             };
             cookie?: never;
         };

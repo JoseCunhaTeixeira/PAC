@@ -628,6 +628,42 @@
   height: auto;
 }
 
+/* The window lengths tried: a row a length, its images smaller than a saved figure's, each said
+   clean (green) or not under it. */
+.viz-lengths {
+  display: grid;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.viz-length-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.viz-length-head b {
+  font-weight: 650;
+  color: var(--text);
+}
+
+.viz-length .viz-figures {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+
+.viz-length-caption {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+
+.viz-length-caption.clean {
+  color: var(--ok);
+}
+
 /* The line's legend: the rest of it on hover. */
 .viz-legend-more {
   display: inline-flex;

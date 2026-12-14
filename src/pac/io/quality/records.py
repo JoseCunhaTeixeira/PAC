@@ -1,9 +1,10 @@
 """The quality of a run's records, as sigpipe measured each as it preprocessed it (its report,
 beside it: sigpipe.algorithms.measures.traces' dead, clipped and NaN traces, the SNR and usable
 band from a surface-wave window against a noise window, the neighbouring traces' coherence, the
-trigger the first breaks point to), against their limits, and the records and traces the run
-left out. Shown along the line at each record's shot: the records strip of Visualization, and
-the selected record's card."""
+trigger the first breaks point to), against their limits, the records and traces the run left
+out, and what was done to each (its trigger and mute, and why: choices.unit_settings). Shown along
+the line at each record's shot: the records strip of Visualization, and the selected record's
+card."""
 
 from pathlib import Path
 
@@ -13,8 +14,10 @@ from sigpipe.objects.acquisition.acquisition import known_acquisition
 from sigpipe.objects.measures.report import SignalReport, report_path, reported
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
+from sigpipe.pipelines.steps.records import Mute
 
 from pac.io.paths import run_path
+from pac.io.quality.choices import unit_settings
 from pac.io.quality.files import NeedsMeasuring, line_geometry, run_manifest
 from pac.io.quality.sources import stacking_windows
 from pac.io.quality.view import (
@@ -33,6 +36,7 @@ from pac.models.visualization import (
     Overview,
     RecordCard,
     RecordGather,
+    RecordMuting,
     Sentence,
     Status,
     Track,
@@ -142,7 +146,8 @@ def gather_of(
 ) -> RecordGather:
     """`stream` as the wiggle plot takes it, the whole of it: sigpipe's gather view (every trace
     at most GATHER_SAMPLES samples, normalized by trace or over the gather), its values rounded for
-    the answer; its source's position when `with_source`. ValueError where its receivers are not
+    the answer; its source's position, and each trace's distance from it (as sigpipe's mute
+    measures them, along the ground), when `with_source`. ValueError where its receivers are not
     known (sigpipe's known_acquisition)."""
     view = gather_view(stream, GATHER_SAMPLES, per_trace=norm == "trace")
     acquisition = known_acquisition(view.acquisition)
@@ -150,6 +155,11 @@ def gather_of(
         name=name,
         positions_m=tuple(round(receiver.x_m, 3) for receiver in acquisition.receivers),
         source_position_m=round(acquisition.source.x_m, 3) if with_source else None,
+        offsets_m=(
+            tuple(round(float(offset_m), 3) for offset_m in acquisition.offsets_m)
+            if with_source
+            else None
+        ),
         time_step_s=1 / view.sampling_frequency_hz,
         traces=tuple(tuple(round(float(value), 2) for value in trace) for trace in view.amplitudes),
         excluded=excluded,
@@ -225,9 +235,29 @@ def record_card(folder: str, name: str) -> RecordCard:
         sentences=tuple(said),
         measures=metrics,
         no_report=record.status == "succeeded" and not left_out and report is None,
+        settings=unit_settings(folder, name),
         x_m=x_m,
         windows=windows,
         excluded_traces=excluded_traces,
+        muting=_muting(manifest, name),
+    )
+
+
+def _muting(manifest: RunManifest, name: str) -> RecordMuting | None:
+    """Record `name`'s mute as its steps ran it (its own, else the records'), its signal width and
+    its taper in seconds of the record; None without a mute."""
+    muting = manifest.processing.steps_of(name).first(Mute)
+    record = next((one for one in manifest.profile.records if one.name == name), None)
+    if muting is None or record is None:
+        return None
+    sampling_frequency_hz = record.sampling_frequency_hz
+    return RecordMuting(
+        min_time_s=muting.min_time_s,
+        max_time_s=muting.max_time_s,
+        min_velocity_m_per_s=muting.min_velocity_m_per_s,
+        max_velocity_m_per_s=muting.max_velocity_m_per_s,
+        pulse_duration_s=muting.pulse_duration_at(sampling_frequency_hz),
+        taper_duration_s=muting.taper_sample_count / sampling_frequency_hz,
     )
 
 

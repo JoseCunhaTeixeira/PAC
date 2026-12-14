@@ -3,8 +3,9 @@ beside it): each window's image (sigpipe.algorithms.measures.image: the coherent
 grid's edges, competing ridges; on a passive or passive-active line its stacked correlations and
 their fk selection with it) and its picked mode 0 (sigpipe.algorithms.measures.curve), against their
 limits; each picked curve's points and band, and who picked each: automatically, or a person by hand
-in PAC. Shown along the line at each window's middle: the dispersion strip of Visualization, and the
-selected window's card."""
+in PAC; what the window was made with, and why (choices.unit_settings); and what was done to it,
+oldest first (events.window_history). Shown along the line at each window's middle: the
+dispersion strip of Visualization, and the selected window's card."""
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -35,6 +36,8 @@ from sigpipe.objects.records.stream import Stream
 from pac.bookkeeping.history import read_changes
 from pac.bookkeeping.origin import PICKED, Origin, curve_origin, pick_origin
 from pac.io.paths import run_path, window_path
+from pac.io.quality.choices import unit_settings
+from pac.io.quality.events import window_history
 from pac.io.quality.files import run_windows
 from pac.io.quality.records import gather_of
 from pac.io.quality.view import (
@@ -235,8 +238,17 @@ def dispersion_card(folder: str, xmid_m: float) -> Card:
     said += _picks(curves, picked_by, None if reports.no_report else reports.mode_0, origins)
     automatic = [curve for curve in curves if origins[curve.mode] == "auto"]
     said += _labels(_latest_labels(window, automatic))
+    settings, history = unit_settings(folder, unit), window_history(folder, xmid_m)
     if reports.no_report:
-        return Card(key=unit, status="none", title=title, sentences=tuple(said), no_report=True)
+        return Card(
+            key=unit,
+            status="none",
+            title=title,
+            sentences=tuple(said),
+            no_report=True,
+            settings=settings,
+            history=history,
+        )
     said += warnings(reports.image_measures)
     said += warnings(_judged(reports.mode_0, picked_by))
     # Its image and its curve apart, as its cell's parts.
@@ -255,6 +267,8 @@ def dispersion_card(folder: str, xmid_m: float) -> Card:
             for one in reports.stacks
         ),
         parts=(Part(label="image", state=image_state), Part(label="curve", state=curve_state)),
+        settings=settings,
+        history=history,
     )
 
 

@@ -1,10 +1,13 @@
 """A run's settings in the run card's words, a stage each in the order the records go through
 them: its name, and its step's values, its value first ("Mute": "102.5-1391 m/s"; "Shots used":
-"up to 31.6 m"). A stage is the step of one of its kinds a pipeline holds, or none."""
+"up to 31.6 m"). A stage is the step of one of its kinds a pipeline holds, or none. And the
+workflow's choices of them, as its record says them (PACo's Choice: a setting as the chat names
+it, its value, why), in a card's words."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
+from paco.workflow.record import Choice
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import (
@@ -26,7 +29,70 @@ from sigpipe.pipelines.steps.records import (
     WhitenOnebitApodized,
 )
 
-from pac.io.quality.view import number, span
+from pac.io.quality.view import number, sentences, span
+from pac.models.visualization import SetBy
+
+# Each part of a setting the workflow chooses, by its name (the chat's and its record's,
+# <holder>.<field>), in the words of PAC's pages: a card says with them which of a setting's reasons
+# is for which part.
+PART_WORDS: dict[str, str] = {
+    "windowing.min_distance_m": "nearest shot",
+    "windowing.max_distance_m": "farthest shot",
+    "Mute.min_time_s": "from",
+    "Mute.max_time_s": "to",
+    "Mute.min_velocity_m_per_s": "slowest",
+    "Mute.max_velocity_m_per_s": "fastest",
+    "Mute.pulse_duration_s": "signal width",
+    "Mute.taper_sample_count": "taper",
+    "SliceSegments.segment_duration_s": "segment",
+    "SliceSegments.segment_step_s": "step",
+    "DispersionPhaseShift.min_frequency_hz": "lowest frequency",
+    "DispersionPhaseShift.max_frequency_hz": "highest frequency",
+    "DispersionPhaseShift.min_velocity_m_per_s": "lowest velocity",
+    "DispersionPhaseShift.max_velocity_m_per_s": "highest velocity",
+    "DispersionPhaseShift.velocity_count": "velocity steps",
+    "prior.min_shear_velocity_m_per_s": "lowest",
+    "prior.max_shear_velocity_m_per_s": "highest",
+}
+# Who set a part of a setting, in a card's words, where its tag says another.
+SET_BY_WORDS: dict[SetBy, str] = {
+    "you": "set by the user",
+    "workflow": "set by the workflow",
+    "default": "the preset's",
+}
+
+
+def chosen(choices: Iterable[Choice], names: Iterable[str]) -> tuple[Choice, ...]:
+    """Of the workflow's `choices`, those of the settings `names`, as the chat and the record name
+    them: a holder's field (Mute.min_velocity_m_per_s), or a holder, any of its fields (Mute); the
+    first of each setting (a unit's choices given before the line's: the unit's)."""
+    wanted = set(names)
+    found: dict[str, Choice] = {}
+    for choice in choices:
+        if choice.setting in wanted or choice.setting.partition(".")[0] in wanted:
+            found.setdefault(choice.setting, choice)
+    return tuple(found.values())
+
+
+def reasons(choices: Sequence[Choice], given: Iterable[str] = (), named: bool = False) -> str:
+    """Why the workflow made `choices`, a setting's, in a card's words: each reason once, in their
+    order, after the parts it is for (PART_WORDS) where they are several, where the user gave some
+    of the setting's parts in the chat (`given`, as the chat names them: said theirs) or where
+    `named` (the card's value not saying which part they are for); "" for none."""
+    found: dict[str, list[str]] = {}
+    for choice in choices:
+        found.setdefault(choice.why, []).append(choice.setting)
+    for name in given:
+        found.setdefault(SET_BY_WORDS["you"], []).append(name)
+    if len(found) <= 1 and not named:
+        return next(iter(found), "")
+    said: list[str] = []
+    for why, settings in found.items():
+        parts = " and ".join(
+            dict.fromkeys(PART_WORDS[one] for one in settings if one in PART_WORDS)
+        )
+        said.append(f"{parts}: {why}" if parts else why)
+    return sentences(said)
 
 
 def stage_step(pipelines: tuple[Pipeline, ...], key: str) -> Step | None:
@@ -71,9 +137,15 @@ def trigger_delay(values: Mapping[str, Any]) -> str:
     trigger_time_s = values.get("trigger_time_s")
     if not isinstance(trigger_time_s, int | float):
         return ""
-    if 0 < trigger_time_s < 1:
-        return f"delay {number(trigger_time_s * 1_000)} ms"
-    return f"delay {number(trigger_time_s)} s"
+    return f"delay {delays(trigger_time_s, trigger_time_s)}"
+
+
+def delays(low_s: float, high_s: float) -> str:
+    """Trigger delays from `low_s` to `high_s` in the card's words: "2.1-3.4 ms" under a second,
+    else in seconds."""
+    if 0 < high_s < 1:
+        return span(low_s * 1_000, high_s * 1_000, "ms")
+    return span(low_s, high_s, "s")
 
 
 def _range(low: object, high: object, unit: str) -> str:
@@ -125,11 +197,24 @@ def _ranges(values: Mapping[str, Any], *ends: tuple[str, str, str]) -> list[str]
 
 
 def _mute(values: Mapping[str, Any]) -> list[str]:
-    return _ranges(
-        values,
-        ("min_velocity_m_per_s", "max_velocity_m_per_s", "m/s"),
-        ("min_time_s", "max_time_s", "s"),
-    ) or _method(values)
+    """A mute's velocities and times, then what it keeps after the slowest arrival and its taper,
+    where given (the page's Signal width and Taper)."""
+    return [
+        *(
+            _ranges(
+                values,
+                ("min_velocity_m_per_s", "max_velocity_m_per_s", "m/s"),
+                ("min_time_s", "max_time_s", "s"),
+            )
+            or _method(values)
+        ),
+        *_given(values, "pulse_duration_s", "signal width {} s"),
+        *(
+            _given(values, "taper_sample_count", "taper {} samples")
+            if values.get("taper_sample_count")
+            else []
+        ),
+    ]
 
 
 def _filter(values: Mapping[str, Any]) -> list[str]:
@@ -154,12 +239,18 @@ def _whitening(values: Mapping[str, Any]) -> list[str]:
     return [*_method(values), *_ranges(values, ("min_frequency_hz", "max_frequency_hz", "Hz"))]
 
 
+def frequencies(values: Mapping[str, Any]) -> list[str]:
+    """A dispersion image's frequencies, in words: "2.5-60 Hz"."""
+    return _ranges(values, ("min_frequency_hz", "max_frequency_hz", "Hz"))
+
+
+def velocities(values: Mapping[str, Any]) -> list[str]:
+    """A dispersion image's phase velocities, its grid, in words: "1-1000 m/s"."""
+    return _ranges(values, ("min_velocity_m_per_s", "max_velocity_m_per_s", "m/s"))
+
+
 def _dispersion(values: Mapping[str, Any]) -> list[str]:
-    return _ranges(
-        values,
-        ("min_frequency_hz", "max_frequency_hz", "Hz"),
-        ("min_velocity_m_per_s", "max_velocity_m_per_s", "m/s"),
-    )
+    return [*frequencies(values), *velocities(values)]
 
 
 # The stages a card says, by their tiles' keys in the order the records go through them: each
