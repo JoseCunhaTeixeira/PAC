@@ -1,13 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { API } from "../api";
 import { PulseIcon } from "../kit/icons";
-import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, SelectField, Stat, type Step, StepArrows } from "../kit/kit";
-import { useArrowKeys } from "../kit/useArrowKeys";
+import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, UnitHead, UnitSteps } from "../kit/kit";
 import { useJson, useShownUnit } from "../kit/useJson";
-import { num } from "../kit/numbers";
 import { LineGather } from "./LineGather";
 import { lineSpan } from "./lineDraw";
-import type { LineGeometry } from "./line";
+import { lineExtent, recordTitle, type LineGeometry } from "./line";
 import { ProfilePlot } from "./ProfilePlot";
 import { SpectrumCanvas } from "./SpectrumCanvas";
 import { useProfileRecords } from "./useProfileRecords";
@@ -17,29 +15,17 @@ import type {
   SchemaTraceSpectra as TraceSpectra,
 } from "../schema";
 
-// A record's traces along the line, and its spectrum (Gather), in the normalization chosen; a
-// profile's records stepped through under the line from above (RecordsOnly): both apps',
-// Processing's Visualization's profile no run has processed yet, Modeling's made line (the
-// Computing page's, Visualization's Shots tab's).
+// A record's traces along the line, and its spectrum (Gather), in the normalization chosen; the
+// line from above in its own card (LineCard) and a record in its own (RecordCard), stepped
+// through: both apps', Processing's Visualization's profile no run has processed yet (RecordsOnly),
+// Modeling's made line (the Drawing page's, Visualization's).
 
 // What the records are called, and what their traces are said to be: a profile's records "as
 // recorded" (a run shows its own preprocessed); a made line's shots (Modeling's) nothing, shown only
 // as made.
 const RECORD_WORDS = {
-  record: {
-    many: "Records",
-    one: "Record",
-    title: "The record shown, by its file",
-    none: "The profile's folder has no records.",
-    traces: "as recorded",
-  },
-  shot: {
-    many: "Shots",
-    one: "Shot",
-    title: "The shot shown, by its record",
-    none: "The line has no shots.",
-    traces: null,
-  },
+  record: { none: "The profile's folder has no records.", traces: "as recorded" },
+  shot: { none: "The line has no shots.", traces: null },
 };
 
 /** A gather's normalization, which resets its traces' scale, and under it, while Ctrl and the
@@ -82,9 +68,10 @@ export function Normalization({
 /** A profile's record along the line (a profile no run has processed yet, its traces as recorded;
  * a made line's shot, `kind` "shot"), and under it its spectrum, each trace's, at its receiver
  * (`spectrum`): along the record's own extent, each zoomed on its own, as a run's record, or along
- * the line drawn above them (`extent`, the line's), zoomed along it together; its title saying where
- * its shot stands; `timeS` a time marked across its traces (s in the record: the frame of a shot's
- * waves shown beside them; null: none). */
+ * the line drawn above them (`extent`, the line's), zoomed along it together; each titled by its
+ * record's name, as a run's record's plots (its card's head saying where its shot stands); `timeS` a
+ * time marked across its traces (s in the record: the frame of a shot's waves shown beside them;
+ * null: none). */
 export function Gather({
   profile,
   file,
@@ -123,13 +110,12 @@ export function Gather({
   const extent = lineExtent ?? recordExtent;
   if (gather.error) return <Failed title="The traces could not be read">{gather.error}</Failed>;
   if (!data) return <Loading what="Reading the record's traces…" height={440} />;
-  const shotAt = data.source_position_m !== null ? ` · shot at ${num(data.source_position_m, 4)} m` : "";
   const traces = RECORD_WORDS[kind].traces;
   return (
     <>
       <PlotBox>
         <div className={gather.loading ? "stale" : undefined}>
-          <PlotHead title={`${traced}${shotAt}${traces ? ` · ${traces}` : ""}`}>
+          <PlotHead title={`${traced}${traces ? ` · ${traces}` : ""}`}>
             <Normalization value={norm} onChange={setNorm} gain={gain} onGain={setGain} />
           </PlotHead>
           <LineGather
@@ -163,58 +149,77 @@ export function Gather({
   );
 }
 
-/** The records `files` counted, the one `shown` chosen beside (each option `named`: its name by
- * default), or stepped to (the arrows, ← and →, as Visualization steps its units), over the line
- * from above (`line`, ProfilePlot as a run's: a click on a shot showing its record): the head of a
- * profile's records (RecordsOnly) and of a made line's waves (Modeling's Waves tab). */
-export function RecordsHead({
+/** The line from above in its own card, as Processing's Visualization's (`tabs` over it where
+ * given: the views'): every shot and receiver, the record `shown` selected (null: none; with the
+ * others of `selection` where several are at once), a click on a shot calling `onShot` with its
+ * record. */
+export function LineCard({
+  line,
+  shown,
+  selection = null,
+  onShot,
+  tabs,
+}: {
+  line: LineGeometry | null;
+  shown: string | null;
+  selection?: readonly string[] | null;
+  onShot: (record: string) => void;
+  tabs?: ReactNode;
+}) {
+  return (
+    <Card className="viz-stage">
+      {tabs}
+      {line && (
+        <ProfilePlot
+          line={line}
+          cells={null}
+          mode="records"
+          selected={shown}
+          selection={selection}
+          sources={null}
+          stacking={null}
+          onSelect={onShot}
+        />
+      )}
+    </Card>
+  );
+}
+
+/** The record `shown` of `files` in its own card, as a run's record in Processing's Visualization:
+ * its title (recordTitle: where its shot stands on `line`) and the arrows to the records before and
+ * after (← and → too) at its head, its traces and spectrum along the line (Gather) under it. */
+export function RecordCard({
+  profile,
   kind,
   files,
   shown,
   onFile,
   line,
-  named = (file) => file,
 }: {
+  profile: string;
   kind: keyof typeof RECORD_WORDS;
   files: string[];
   shown: string;
   onFile: (file: string) => void;
+  /** The line from above: its shots' places, its extent (null: not read yet). */
   line: LineGeometry | null;
-  named?: (file: string) => string;
 }) {
-  const index = files.indexOf(shown);
-  const step = (offset: number): Step | null => {
-    const next = files[index + offset];
-    return next ? { key: next, name: named(next) } : null;
-  };
-  useArrowKeys((direction) => {
-    const next = step(direction);
-    if (next) onFile(next.key);
-  });
-  const words = RECORD_WORDS[kind];
+  const extent = useMemo(() => (line ? lineExtent(line) : undefined), [line]);
   return (
-    <>
-      <div className="records-head">
-        <Stat label={words.many} value={files.length} />
-        <SelectField label={words.one} title={words.title} value={shown} onChange={onFile} icon={<PulseIcon size={15} />}>
-          {files.map((one) => (
-            <option key={one} value={one}>
-              {named(one)}
-            </option>
-          ))}
-        </SelectField>
-        <StepArrows before={step(-1)} after={step(1)} onSelect={onFile} />
-      </div>
-      {line && (
-        <ProfilePlot line={line} cells={null} mode="records" selected={shown} sources={null} stacking={null} onSelect={onFile} />
-      )}
-    </>
+    <Card>
+      <UnitHead
+        icon={<PulseIcon size={17} />}
+        title={recordTitle(shown, line?.source_positions_m[shown])}
+        arrows={<UnitSteps keys={files} shown={shown} onSelect={onFile} />}
+      />
+      <Gather profile={profile} file={shown} kind={kind} extent={extent} />
+    </Card>
   );
 }
 
-/** A profile's records, one shown with its spectrum (Gather) under their head (RecordsHead), the
- * traces and spectrum along the line drawn above them: Visualization's profile no run has
- * processed yet, Modeling's made line (`kind` "shot": its records called its shots). */
+/** A profile's records: the line from above in its own card (LineCard), the record shown in its
+ * own under it (RecordCard): Processing's Visualization's profile no run has processed yet, the
+ * Drawing page's made line (`kind` "shot": its records called its shots). */
 export function RecordsOnly({
   profile,
   file,
@@ -227,15 +232,15 @@ export function RecordsOnly({
   file: string | null;
   onFile: (file: string) => void;
 }) {
-  const { read, files, line, extent } = useProfileRecords(profile);
+  const { read, files, line } = useProfileRecords(profile);
   if (read.error) return <Failed title="The records could not be listed">{read.error}</Failed>;
   if (!read.data) return <Loading what="Listing the profile's records…" height={200} />;
   if (files.length === 0) return <Empty title={RECORD_WORDS[kind].none} />;
   const shown = file !== null && files.includes(file) ? file : files[0];
   return (
-    <Card>
-      <RecordsHead kind={kind} files={files} shown={shown} onFile={onFile} line={line} />
-      <Gather profile={profile} file={shown} kind={kind} extent={extent} />
-    </Card>
+    <>
+      <LineCard line={line} shown={shown} onShot={onFile} />
+      <RecordCard profile={profile} kind={kind} files={files} shown={shown} onFile={onFile} line={line} />
+    </>
   );
 }

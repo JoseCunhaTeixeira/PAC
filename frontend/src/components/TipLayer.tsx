@@ -6,9 +6,9 @@ import { TooltipLines } from "../kit/TipLines";
 // in bold, then one bullet a line (the lines split on "\n"). One layer for the whole app, so that
 // every hover looks alike; the innermost element's tip wins. `data-tip-align="right"` opens it
 // leftward (an element at a card's right edge), `data-tip-place="above"` over the element,
-// `data-tip-place="right"` beside it (a tool rail's, off what it draws on),
-// `data-tip-tone="danger"` says what is wrong (a number field's issue) in red. A tip that would
-// leave the window's bottom opens over its element.
+// `data-tip-place="right"` beside it (a tool rail's, off what it draws on; on a container, every
+// tip in it: the collapsed sidebar's), `data-tip-tone="danger"` says what is wrong (a number
+// field's issue) in red. A tip that would leave the window's bottom opens over its element.
 
 interface Shown {
   lines: string[];
@@ -19,6 +19,7 @@ interface Shown {
   align: "center" | "right";
   place: "below" | "above" | "right";
   danger: boolean;
+  width?: number; // the tip's own, once drawn
 }
 
 // A tip's distance from its element, and the least from the window's edges (px).
@@ -43,7 +44,7 @@ export function TipLayer() {
       }
       const box = element.getBoundingClientRect();
       const right = element.dataset.tipAlign === "right";
-      const asked = element.dataset.tipPlace;
+      const asked = element.closest<HTMLElement>("[data-tip-place]")?.dataset.tipPlace;
       setShown({
         lines: text.split("\n").filter((line) => line.trim()),
         x: right ? box.right : box.left + box.width / 2,
@@ -86,21 +87,22 @@ export function TipLayer() {
     };
   }, []);
 
-  // Measured once drawn, before the screen shows it: under the element unless it would leave
-  // the window's bottom and fits over it.
+  // Measured once drawn, before the screen shows it: its width, to keep it on screen; under the
+  // element unless it would leave the window's bottom and fits over it.
   useLayoutEffect(() => {
-    const height = tip.current?.offsetHeight;
-    if (!shown || shown.place !== "below" || height === undefined) return;
-    if (shown.bottom + GAP + height > window.innerHeight - EDGE && shown.top - GAP - height >= EDGE) {
-      setShown({ ...shown, place: "above" });
-    }
+    const drawn = tip.current;
+    if (!shown || !drawn) return;
+    const [width, height] = [drawn.offsetWidth, drawn.offsetHeight];
+    const flips =
+      shown.place === "below" && shown.bottom + GAP + height > window.innerHeight - EDGE && shown.top - GAP - height >= EDGE;
+    if (width !== shown.width || flips) setShown({ ...shown, width, place: flips ? "above" : shown.place });
   }, [shown]);
 
   if (!shown) return null;
   // Kept on screen: beside the element, its middle at the element's; else centred under (or
-  // over) it, clamped to the window's edges.
-  const half = 150;
-  const left = shown.align === "right" ? undefined : Math.min(Math.max(shown.x, half + 8), window.innerWidth - half - 8);
+  // over) it, as near as its width lets it stay in the window.
+  const half = (shown.width ?? 0) / 2;
+  const left = shown.align === "right" ? undefined : Math.min(Math.max(shown.x, half + EDGE), window.innerWidth - half - EDGE);
   const above = shown.place === "above";
   const style: CSSProperties =
     shown.place === "right"

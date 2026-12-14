@@ -501,7 +501,7 @@ def test_a_shots_mesh_is_drawn_each_edge_once_the_cpmls_own_apart() -> None:
 
 def test_a_spun_runs_mesh_is_drawn_both_sides_of_its_shot_the_lines_receivers_on_it() -> None:
     # SOFT spun about a shot at 14 m past 12 receivers (0 to 11 m), all on its near side: its run,
-    # one side of the shot (r from 0), drawn as the Computing page draws it, with that side's mirror
+    # one side of the shot (r from 0), drawn as the Drawing page draws it, with that side's mirror
     # across the shot, the receivers on it.
     plans, run_rows = shot_runs(
         SOFT, [14.0], [0.0], np.array(RECEIVERS_M), np.zeros(12), AXISYMMETRIC

@@ -13,7 +13,6 @@ import {
   PassiveActiveIcon,
   PassiveIcon,
   PulseIcon,
-  SparklesIcon,
   StrataIcon,
 } from "./kit/icons";
 import fieldIllustration from "./assets/logo.png";
@@ -33,32 +32,33 @@ interface Way {
 
 // PAC's two apps, the sidebar's switch picking one: this one, Processing, and Modeling.
 const APPS: Way[] = [
-  { to: "/active", icon: <PulseIcon size={20} />, title: "Processing", text: "Field or synthetic records to Vs" },
-  { to: "/modeling", icon: <StrataIcon size={20} />, title: "Modeling", text: "Draw a ground, make synthetic records, see the waves" },
+  { to: "/processing/active", icon: <PulseIcon size={20} />, title: "Processing", text: "Field or synthetic records to Vs" },
+  { to: "/modeling/drawing", icon: <StrataIcon size={20} />, title: "Modeling", text: "Draw a ground, make synthetic records, see the waves" },
 ];
 
 // The workflow, Processing's; its first and third steps come in several kinds, listed under it.
 const STEPS: Way[] = [
-  { to: "/active", icon: <ActiveIcon />, title: "Compute", text: "Records to dispersion images" },
-  { to: "/dispersion-picking", icon: <CrosshairIcon />, title: "Pick", text: "Dispersion images to curves" },
-  { to: "/seismic-inversion", icon: <DepthIcon />, title: "Invert", text: "Curves to ground models" },
-  { to: "/visualization", icon: <EyeIcon />, title: "Review", text: "Every window, check and model" },
+  { to: "/processing/active", icon: <ActiveIcon />, title: "Compute", text: "Records to dispersion images" },
+  { to: "/processing/dispersion-picking", icon: <CrosshairIcon />, title: "Pick", text: "Dispersion images to curves" },
+  { to: "/processing/seismic-inversion", icon: <DepthIcon />, title: "Invert", text: "Curves to ground models" },
+  { to: "/processing/visualization", icon: <EyeIcon />, title: "Review", text: "Every window, check and model" },
 ];
 
 const COMPUTE: Way[] = [
-  { to: "/active", icon: <ActiveIcon size={20} />, title: "Active", text: "Hammer or weight-drop shots" },
-  { to: "/passive", icon: <PassiveIcon size={20} />, title: "Passive", text: "Traffic or ambient noise" },
-  { to: "/passive-active", icon: <PassiveActiveIcon size={20} />, title: "Passive-active", text: "Shots, correlated like noise" },
+  { to: "/processing/active", icon: <ActiveIcon size={20} />, title: "Active", text: "Hammer or weight-drop shots" },
+  { to: "/processing/passive", icon: <PassiveIcon size={20} />, title: "Passive", text: "Traffic or ambient noise" },
+  { to: "/processing/passive-active", icon: <PassiveActiveIcon size={20} />, title: "Passive-active", text: "Shots, correlated like noise" },
 ];
 
 const INVERT: Way[] = [
-  { to: "/seismic-inversion", icon: <DepthIcon size={20} />, title: "Seismic", text: "Vs profiles by MCMC" },
-  { to: "/petro-inversion", icon: <OutcropIcon size={20} />, title: "Petrophysical", text: "Soil types and coordination numbers" },
+  { to: "/processing/seismic-inversion", icon: <DepthIcon size={20} />, title: "Seismic", text: "Vs profiles by MCMC" },
+  { to: "/processing/petro-inversion", icon: <OutcropIcon size={20} />, title: "Petrophysical", text: "Soil types and coordination numbers" },
 ];
 
 const TOOLS = [
-  { name: "PACo", role: "The AI agent and its quality checks", href: "https://github.com/JoseCunhaTeixeira/PACo" },
+  { name: "PACo", role: "The AI agent processing profiles end to end", href: "https://github.com/JoseCunhaTeixeira/PACo" },
   { name: "sigpipe", role: "Processing, dispersion, forward modeling, inversion, Silex", href: "https://github.com/JoseCunhaTeixeira/sigpipe" },
+  { name: "silex", role: "Trains AI to translate curves into soil layers", href: "https://github.com/JoseCunhaTeixeira/silex" },
 ];
 
 function Ways({ title, ways }: { title: string; ways: Way[] }) {
@@ -95,17 +95,6 @@ export default function HomePage() {
             to shear-wave velocity.
           </h1>
           <p>Using active shots or passive traffic noise.</p>
-          <div className="hero-actions">
-            <Link to="/active" className="button hero-primary">
-              Start computing <ArrowRightIcon size={16} />
-            </Link>
-            <Link to="/visualization" className="button hero-secondary">
-              <EyeIcon size={16} /> Explore results
-            </Link>
-            <Link to="/agent" className="button hero-secondary">
-              <SparklesIcon size={16} /> Ask the AI agent
-            </Link>
-          </div>
         </div>
         <div className="hero-visual">
           <HeroArt />

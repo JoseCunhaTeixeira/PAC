@@ -24,28 +24,3 @@
   border-top: 2px solid var(--accent);
   pointer-events: none;
 }
-
-/* A profile's records (RecordsOnly): counted as the computing pages count them, the one shown
-   chosen beside. */
-.records-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.records-head .stat {
-  min-width: 140px;
-}
-
-.records-head .field {
-  flex: 0 1 320px;
-}
-
-/* A profile's records' card while the next record loads (one of its plots .stale): the last
-   one's faded in its place, its head as it is. */
-.card:has(> .records-head):has(.stale) > :not(.records-head) {
-  opacity: 0.45;
-  transition: opacity 0.2s ease 0.15s;
-}

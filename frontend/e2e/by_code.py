@@ -2,7 +2,7 @@
 (e2e/modeling-visualization.spec.ts): the blank drawing's ground as PAC begins it (pac.io.drawings'
 blank: one layer, the half-space, over 0 to 100 m and 25 m down), 24 receivers 2 m apart from
 x 26 m and an end shot a spacing past each end, each shot's run spun about it (sigpipe's
-axisymmetric runs, which PAC's Computing page does not make), modeled by sigpipe, SPECFEM2D's runs
+axisymmetric runs, which PAC's Drawing page does not make), modeled by sigpipe, SPECFEM2D's runs
 stood in for as PAC's tests stand in for them (tests/modeling.py's stub_simulate), and written as
 line <name> of the modeling folder <modeling>, no waves kept."""
 

@@ -1,5 +1,5 @@
 """PACo's role sends the user to PAC's pages by their names, by app: they are the pages of PAC's
-menu, each named, but the home page and the agent's own."""
+menu, each named, but the agent's own (the home page, which the logo leads to, is not in it)."""
 
 import re
 from pathlib import Path
@@ -7,9 +7,8 @@ from pathlib import Path
 from paco import prompts
 
 APP = Path(__file__).parents[1] / "frontend" / "src" / "App.tsx"
-# The pages of the menu PACo's role does not send the user to, by app: the home page, and the
-# agent's own (the user is there).
-LEFT_OUT = {("Processing", "Home"), ("Processing", "AI agent")}
+# The page of the menu PACo's role does not send the user to: the agent's own (the user is there).
+LEFT_OUT = {("Processing", "AI agent")}
 
 
 def _menu() -> set[tuple[str, str]]:

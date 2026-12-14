@@ -1,4 +1,4 @@
-// A SPECFEM2D run's mesh as the sections draw it (the Computing page's domain, the Meshes tab's
+// A SPECFEM2D run's mesh as the sections draw it (the Drawing page's domain, the Meshes tab's
 // plots), in m (x along the line and depth): its edges as paths, its elements filled a path a
 // colour, and the element under a point.
 

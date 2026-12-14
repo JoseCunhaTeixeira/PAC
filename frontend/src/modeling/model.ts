@@ -3,6 +3,7 @@
 // the line and depth down from the section's top, in metres (a made line's receivers and shots
 // their depth below the surface where each stands, as sigpipe made them; a drawing's on it).
 
+import { POSITION_MARGIN_M } from "../kit/numbers";
 import { capitalized, type Readout } from "../kit/tips";
 import type {
   SchemaAnyShape as Shape,
@@ -106,39 +107,125 @@ export function interfaceFromM(interfaceM: number[][] | null, fromM: number, toM
 }
 
 /** A shot's domain as the section draws it (x, depth below the section's top; m), its top the
- * surface as drawn, its sides down to the view's bottom: its own bottom, which follows the
- * velocities, never drawn. Its outline, up its left side, along the surface, down its right side;
- * under C-PML, its layers beside the model, a band a side from the outline in to where they begin
- * (`bandsM`, each closed; none otherwise); under Stacey's condition, the outline's sides, which
- * absorb (`absorbingM`; null otherwise). Free edges: the outline alone. */
+ * surface as drawn, whole: its outline, up its left side from its bottom, along the surface, down
+ * its right side and back along its bottom; under C-PML, its layers around the ground its run
+ * computes, from the outline in to where they begin (`bandsM`, each closed: a side's from the
+ * surface to the bottom, the bottom's between them; none otherwise); under Stacey's condition, the
+ * outline but the surface, which absorbs (`absorbingM`: down its left side, along its bottom, up
+ * its right side; null otherwise). Free edges: the outline alone. */
 export interface DrawnDomain {
   outlineM: number[][];
   bandsM: number[][][];
-  absorbingM: number[][][] | null;
+  absorbingM: number[][] | null;
 }
 
 /** How the section draws `domain` (DrawnDomain) under the surface as drawn (`surfaceM`; null:
- * none, the section's top), its edges `edges` (SPECFEM2D's absorbing boundary), its sides down to
- * `belowM` (m below the section's top: the view's bottom). */
-export function drawnDomain(
-  domain: ShotDomain,
-  surfaceM: number[][] | null,
-  edges: Specfem2D["absorbing_boundary"],
-  belowM: number,
-): DrawnDomain {
-  // From `fromM` to `toM` along the surface, open below: down to the view's bottom at each end.
-  const under = (fromM: number, toM: number) => [[fromM, belowM], ...interfaceFromM(surfaceM, fromM, toM), [toM, belowM]];
+ * none, the section's top), its edges `edges` (SPECFEM2D's absorbing boundary). */
+export function drawnDomain(domain: ShotDomain, surfaceM: number[][] | null, edges: Specfem2D["absorbing_boundary"]): DrawnDomain {
+  const [bottomM, layersBottomM] = [-domain.bottom_m, -domain.absorbing_bottom_m];
+  // From `fromM` to `toM` along the surface, down to the domain's bottom at each end.
+  const under = (fromM: number, toM: number) => [[fromM, bottomM], ...interfaceFromM(surfaceM, fromM, toM), [toM, bottomM]];
+  const outlineM = under(domain.left_m, domain.right_m);
   return {
-    outlineM: under(domain.left_m, domain.right_m),
-    bandsM: edges === "c-pml" ? [under(domain.left_m, domain.absorbing_left_m), under(domain.absorbing_right_m, domain.right_m)] : [],
+    outlineM: [...outlineM, outlineM[0]],
+    bandsM:
+      edges === "c-pml"
+        ? [
+            under(domain.left_m, domain.absorbing_left_m),
+            under(domain.absorbing_right_m, domain.right_m),
+            [
+              [domain.absorbing_left_m, layersBottomM],
+              [domain.absorbing_right_m, layersBottomM],
+              [domain.absorbing_right_m, bottomM],
+              [domain.absorbing_left_m, bottomM],
+            ],
+          ]
+        : [],
     absorbingM:
       edges === "stacey"
-        ? [domain.left_m, domain.right_m].map((xM) => [
-            [xM, surfaceDepthM(surfaceM, xM)],
-            [xM, belowM],
-          ])
+        ? [
+            [domain.left_m, surfaceDepthM(surfaceM, domain.left_m)],
+            [domain.left_m, bottomM],
+            [domain.right_m, bottomM],
+            [domain.right_m, surfaceDepthM(surfaceM, domain.right_m)],
+          ]
         : null,
   };
+}
+
+/** Where a shot's run computes the ground past the model (pastModelM), out to where its absorbing
+ * layers begin: beside the model, a stretch along the line each side it reaches past (`sidesM`, m,
+ * the left one first), from the surface to the model's bottom; under the model's bottom, a stretch
+ * down (`belowM`, m below the section's top; null: none) across the run's width (`acrossM`, m along
+ * the line). */
+export interface PastModelM {
+  sidesM: [number, number][];
+  belowM: [number, number] | null;
+  acrossM: [number, number];
+}
+
+/** Where the run of `domain` computes the ground past the model (`spanM`, m along the line, and
+ * `depthM` deep), from where its absorbing layers begin (its outline, under Stacey's condition or
+ * free edges) to the model (PastModelM); nothing past a side or the bottom it stops at, within
+ * POSITION_MARGIN_M. The ground there is the model's, carried as sigpipe's drawing carries it: past
+ * a side, the end column, flat; under the bottom, what lies under the shapes (the half-space, or a
+ * background's bottom cells). */
+export function pastModelM(domain: ShotDomain, spanM: readonly [number, number], depthM: number): PastModelM {
+  const [startM, endM] = spanM;
+  const sidesM: [number, number][] = [];
+  if (domain.absorbing_left_m < startM - POSITION_MARGIN_M) sidesM.push([domain.absorbing_left_m, startM]);
+  if (domain.absorbing_right_m > endM + POSITION_MARGIN_M) sidesM.push([endM, domain.absorbing_right_m]);
+  const layersTopM = -domain.absorbing_bottom_m;
+  return {
+    sidesM,
+    belowM: layersTopM > depthM + POSITION_MARGIN_M ? [depthM, layersTopM] : null,
+    acrossM: [Math.min(domain.absorbing_left_m, startM), Math.max(domain.absorbing_right_m, endM)],
+  };
+}
+
+/** A part of a column as the section fills it: a layer or a shape (its index among the drawing's)
+ * from `topM` to `bottomM` (m below the section's top). */
+export interface ColumnPart {
+  part: "layer" | "shape";
+  index: number;
+  topM: number;
+  bottomM: number;
+}
+
+/** The parts of `drawing`'s column at `xM` (m along the line) as the section fills them
+ * (PartFills), in the order they are painted: each of its layers from its top (layerTopsM, under
+ * the surface `surfaceM` and the interfaces `drawnInterfacesM`, each as drawn; a background has
+ * none) to the model's bottom, the deeper over; then each shape (`drawnShapesM`, its outline as
+ * drawn) across the column, even-odd as shapeAt reads it, under the surface and over the model's
+ * bottom, the last first. */
+export function columnParts(
+  drawing: Drawing,
+  drawnInterfacesM: number[][][],
+  surfaceM: number[][] | null,
+  drawnShapesM: number[][][],
+  xM: number,
+): ColumnPart[] {
+  const topsM = layerTopsM(drawnInterfacesM, surfaceM, [xM, xM]);
+  const layers = drawing.layers.map(
+    (_, index): ColumnPart => ({ part: "layer", index, topM: topsM[index][0][1], bottomM: drawing.depth_m }),
+  );
+  const surfaceDepth = surfaceDepthM(surfaceM, xM);
+  const shapes = drawnShapesM.flatMap((outlineM, index) => {
+    const crossingsM: number[] = [];
+    for (let i = 0, j = outlineM.length - 1; i < outlineM.length; j = i++) {
+      const [xiM, ziM] = outlineM[i];
+      const [xjM, zjM] = outlineM[j];
+      if (xiM > xM !== xjM > xM) crossingsM.push(ziM + ((xM - xiM) * (zjM - ziM)) / (xjM - xiM));
+    }
+    crossingsM.sort((one, other) => one - other);
+    const stretches: ColumnPart[] = [];
+    for (let k = 0; k + 1 < crossingsM.length; k += 2) {
+      const [topM, bottomM] = [Math.max(crossingsM[k], surfaceDepth), Math.min(crossingsM[k + 1], drawing.depth_m)];
+      if (bottomM > topM) stretches.push({ part: "shape", index, topM, bottomM });
+    }
+    return stretches;
+  });
+  return [...layers, ...shapes.reverse()];
 }
 
 /** The layer holding `pointM` (x, depth; m), as sigpipe reads the drawing: under as many

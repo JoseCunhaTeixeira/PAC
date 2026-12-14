@@ -272,8 +272,15 @@ function PartRow(props: {
 }) {
   const { what, name, material, kinds, color, chosen, refusals, onSelect, onChange } = props;
   const row = useRef<HTMLLIElement>(null);
+  // The row chosen brought into view within the panel's own scroll, the page staying where it is
+  // (scrollIntoView would scroll it too: a row chosen as the drawing opens moved the page).
   useEffect(() => {
-    if (chosen) row.current?.scrollIntoView?.({ block: "nearest" });
+    const shown = row.current;
+    const panel = shown?.closest<HTMLElement>(".side-body");
+    if (!chosen || !shown || !panel) return;
+    const [rowBox, panelBox] = [shown.getBoundingClientRect(), panel.getBoundingClientRect()];
+    if (rowBox.top < panelBox.top) panel.scrollTop -= panelBox.top - rowBox.top;
+    else if (rowBox.bottom > panelBox.bottom) panel.scrollTop += rowBox.bottom - panelBox.bottom;
   }, [chosen]);
   const setMaterial = (next: Material) => onChange({ material: next });
   const choose = useMaterialChoice(material, what === "layer" || what === "half-space" ? "layer" : "shape", setMaterial);

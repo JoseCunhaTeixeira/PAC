@@ -12,7 +12,8 @@ export type ArtKind =
   | "petro"
   | "visualization"
   | "agent"
-  | "modeling";
+  | "drawing"
+  | "modeling-visualization";
 
 const GROUND = 74;
 const RECEIVERS = Array.from({ length: 11 }, (_, i) => 150 + i * 22);
@@ -38,7 +39,8 @@ const NOISE = [
   { x: 520, y: 70, begin: 2.9 },
 ];
 const SOIL = { left: FIRST - 40, right: RIGHT + 10, top: GROUND, bottom: GROUND + 60 };
-// The Computing page's body drawn in the ground: its outline's points.
+// Modeling's shot, and the body drawn in its ground: its outline's points.
+const MODELING_SHOT = 110;
 const BODY = [
   [232, 92],
   [262, 83],
@@ -47,6 +49,12 @@ const BODY = [
   [272, 112],
   [238, 106],
 ];
+
+// Modeling's Visualization: the made line's mesh, its elements' sides every MESH_STEP along it and
+// at MESH_DEPTHS below the ground, and its waves, a train of fronts leaving the shot at TRAIN (s).
+const MESH_STEP = 18;
+const MESH_DEPTHS = [8, 16, 25, 34, 47];
+const TRAIN = [0, 0.3, 0.6];
 
 function star(centreX: number, centreY: number, outer: number): string {
   const points: string[] = [];
@@ -222,6 +230,16 @@ function Strata() {
   );
 }
 
+/** The made line's mesh over the soil: its elements' sides. */
+function Mesh() {
+  const columns = Array.from({ length: Math.floor((RIGHT + 600) / MESH_STEP) + 1 }, (_, i) => -600 + i * MESH_STEP);
+  const sides = [
+    ...columns.map((x) => `M${x} ${GROUND} V${GROUND + 64}`),
+    ...MESH_DEPTHS.map((depth) => `M-600 ${GROUND + depth} H${RIGHT}`),
+  ];
+  return <path d={sides.join(" ")} className="art-mesh" />;
+}
+
 function wave(startX: number, length: number, amplitude: number, y: number): string {
   const points: string[] = [];
   for (let i = 0; i <= 40; i++) {
@@ -352,7 +370,7 @@ export function PageArt({ kind }: { kind: ArtKind }) {
           <path d="M130 62 C180 80 230 44 280 68 S360 76 384 60" className="art-trend" />
         </>
       )}
-      {kind === "modeling" && (
+      {kind === "drawing" && (
         <>
           <Strata />
           {/* A body drawn in the ground, point by point, under the line and its shot. */}
@@ -361,7 +379,20 @@ export function PageArt({ kind }: { kind: ArtKind }) {
             <circle key={x} cx={x} cy={y} r={2.4} className="art-dot" style={{ animationDelay: `${i * 0.6}s` }} />
           ))}
           <Line />
-          <Shot x={110} />
+          <Shot x={MODELING_SHOT} />
+        </>
+      )}
+      {kind === "modeling-visualization" && (
+        <>
+          <Strata />
+          {/* The made line: its body in the ground, its mesh, and its waves crossing them. */}
+          <path d={`M${BODY.map(([x, y]) => `${x} ${y}`).join(" L")} Z`} className="art-body" />
+          <Mesh />
+          {TRAIN.map((begin, i) => (
+            <Front key={begin} x={MODELING_SHOT} id={`art-made-${i}`} begin={begin} cycle={ACTIVE} />
+          ))}
+          <Line flashes={TRAIN.map((begin) => (x: number) => begin + (x - MODELING_SHOT) / SPEED)} cycle={ACTIVE} />
+          <Shot x={MODELING_SHOT} />
         </>
       )}
       {kind === "agent" && (

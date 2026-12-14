@@ -11,9 +11,11 @@ name (as GET /profiles/{profile}/records/{record}/gather takes it):
   sigpipe names and colours them, the grid it paints pictured (its shear and compressional
   velocities and densities), its interfaces as drawn, its receivers' and shots' positions and
   depths; a ground not drawn (a line made by code) by its frame, its grid there and its boundaries;
-- GET /modeling/lines/{drawing}/meshes: its SPECFEM2D runs, by name (write_line's: shot<n>,
-  all_shots, shots_<depth>_m_down; a run each Gmsh's file of its mesh), as a person counts them
-  (_counted);
+- GET /modeling/lines/{drawing}/meshes: the SPECFEM2D run making each of its shots, by the
+  shot's record's name, in the shots' order: the run by its files' name (write_line's: shot<n>,
+  all_shots, shots_<depth>_m_down, shots<n>_<m>...; a run each Gmsh's file of its mesh), its
+  shots read back from it (sigpipe's run_shot_indices), a file named as none of its runs no
+  shot's;
 - GET /modeling/lines/{drawing}/meshes/{run}/drawn: a run's mesh as Visualization draws it
   (views' RunMesh, read from the run's own mesh: sigpipe's MeshedRun, <run>.hdf5), on its line:
   its shots and receivers where the line places them, its ground's frame the Model tab's; its
@@ -39,7 +41,6 @@ again, it holds them), or a frame that is not there: 404; a name that is not one
 own: 422. Every file a request names is read inside its line's drawing's folder; a line's files
 that do not read: 422, the reason its detail."""
 
-import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -51,6 +52,7 @@ from sigpipe.applications.line.modeling import (
     described_ground,
     receiver_depths_m,
     receiver_positions_m,
+    run_shot_indices,
     shot_depths_m,
 )
 from sigpipe.objects.forward.mesh import MeshedRun
@@ -95,11 +97,13 @@ def delete_line(drawing: PathName) -> None:
 
 
 @router.get("/modeling/lines/{drawing}/meshes")
-def line_meshes(drawing: PathName) -> list[str]:
+def line_meshes(drawing: PathName) -> dict[str, str]:
+    description, drawn = made_line(drawing)
     folder = made_line_folder(drawing) / MESH_FOLDER
     files = folder.iterdir() if folder.is_dir() else ()
-    names = {path.stem for path in files if path.suffix == _GMSH_SUFFIX and _held(path, drawing)}
-    return sorted(names, key=_counted)
+    runs = {path.stem for path in files if path.suffix == _GMSH_SUFFIX and _held(path, drawing)}
+    shots = {shot: run for run in runs for shot in _run_shots(run, description)}
+    return {one.record: shots[index] for index, one in enumerate(drawn.shots) if index in shots}
 
 
 @router.get("/modeling/lines/{drawing}/meshes/{run}/drawn")
@@ -173,11 +177,13 @@ def shot_waves_frame(drawing: PathName, record: PathName, frame: int) -> Wavefie
     )
 
 
-def _counted(name: str) -> list[str | float]:
-    """`name` as a person counts it, its numbers compared as numbers: shots_2_m_down before
-    shots_10_m_down (re.split's captured numbers at its odd places, text at its even ones)."""
-    parts = re.split(r"(\d+(?:\.\d+)?)", name)
-    return [float(part) if place % 2 else part for place, part in enumerate(parts)]
+def _run_shots(run: str, description: LineDescription) -> tuple[int, ...]:
+    """The shots (from 0) the run named `run` of the line `description` describes makes (sigpipe's
+    run_shot_indices); none where no run of it is named so (a file another put in its folder)."""
+    try:
+        return run_shot_indices(run, description)
+    except ValueError:
+        return ()
 
 
 def _held(path: Path, drawing: str) -> bool:

@@ -13,7 +13,6 @@
 /* The header: the pages' band, the agent's state and a new conversation on its right. */
 .chat-hero {
   flex: none;
-  min-height: 100px;
   margin-bottom: 8px;
 }
 

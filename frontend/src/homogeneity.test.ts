@@ -106,9 +106,9 @@ describe("the plots' furniture", () => {
     }
   });
 
-  // A light grid under a plot of lines, none over an image; the Computing page's section the
+  // A light grid under a plot of lines, none over an image; the Drawing page's section the
   // lines what is drawn on it snaps to.
-  it("draws a light grid on the plots of lines alone, and the snapping lines on the Computing page's section alone", () => {
+  it("draws a light grid on the plots of lines alone, and the snapping lines on the Drawing page's section alone", () => {
     for (const plot of LINE_PLOTS) expect(SOURCES[plot], plot).toMatch(/\bdrawGrid\(/);
     expect(holding(SOURCES, /\bdrawGrid\(/, [PLOT_DRAW, ...LINE_PLOTS])).toEqual([]);
     expect(holding(SOURCES, /\bgraticule\b/, ["/src/modeling/SectionPlot.tsx", "/src/modeling/Section.tsx"])).toEqual([]);

@@ -1,4 +1,4 @@
-/* The Modeling app's pages, what PAC's kit does not give, on its theme. The Computing page's
+/* The Modeling app's pages, what PAC's kit does not give, on its theme. The Drawing page's
    (ComputingPage.tsx): the editor's tool rail, section, model row and panel, the refusals, the layers'
    and shapes' rows, the points' tables, the line's file, the checks, the wavelet and the Par_file
    entries; the made line's records under the run bar. Visualization's (VisualizationPage.tsx): a
@@ -223,7 +223,8 @@
   stroke-width: 1;
 }
 
-/* The model's frame: a solid line, nothing painted outside it. */
+/* The model's frame: a solid line, nothing painted outside it but the ground a shot's run
+   computes there, faded. */
 
 .modeling .section .frame {
   fill: none;
@@ -362,26 +363,30 @@
   fill: var(--accent);
 }
 
-/* The chosen shot's domain, where SPECFEM2D meshes it, open below (its bottom follows the
-   velocities): its outline dashed in ink, its C-PML's layers a hatched space beside the model, or
-   under Stacey's condition its absorbing sides marked on the outline. Each named in the legend
-   beside a piece of it (domain-mark) drawn alike. Its mesh in thin lines, its C-PML's elements
-   lighter, drawn at a stroke's width whatever the zoom. None takes a click. */
+/* The chosen shot's domain, where SPECFEM2D meshes it, down to its bottom (which follows the
+   velocities): its outline dashed in ink, its C-PML's layers a grey space around the ground its
+   run computes, light enough for the mesh's lines over it, or under Stacey's condition its
+   absorbing edges marked on the outline; where its run computes the ground past the model, that
+   ground faded under the model's frame. Each named in the legend beside a piece of it
+   (domain-mark) drawn alike, the ground past the model its colours faded. Its mesh in thin lines
+   over it, its C-PML's elements lighter, drawn at a stroke's width whatever the zoom. None takes
+   a click. */
 
 .modeling .section .domain,
 .modeling .section .mesh-lines,
-.modeling .section .absorbing-boundary {
+.modeling .section .absorbing-boundary,
+.modeling .section .past-model {
   pointer-events: none;
 }
 
-.modeling .section .absorbing-hatch {
-  stroke: var(--section-ink);
-  stroke-opacity: 0.55;
-  stroke-width: 1.2;
+.modeling .section :is(.domain, .domain-mark) .band {
+  fill: var(--section-muted);
+  fill-opacity: 0.2;
+  stroke: none;
 }
 
-.modeling .section :is(.domain, .domain-mark) .band {
-  stroke: none;
+.modeling .section .past-model {
+  opacity: 0.4;
 }
 
 .modeling .section :is(.domain, .domain-mark) .outline {
@@ -1032,7 +1037,7 @@
 }
 
 /* A run's mesh (MeshesPanel): its elements filled by their Vs, its C-PML's elements veiled toward
-   the page; its edges as the Computing page draws a shot's mesh, and those Stacey's condition
+   the page; its edges as the Drawing page draws a shot's mesh, and those Stacey's condition
    absorbs on marked as it marks a domain's. */
 
 .modeling .section .run-mesh .veil {
@@ -1040,7 +1045,7 @@
   fill-opacity: 0.45;
 }
 
-/* Your model's frame on a run's mesh, dashed in ink on a halo as the Computing page outlines a
+/* Your model's frame on a run's mesh, dashed in ink on a halo as the Drawing page outlines a
    domain. */
 
 .modeling .section .ground-frame {

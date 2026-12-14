@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { DepthIcon, ImageIcon, OutcropIcon, PulseIcon } from "../../kit/icons";
-import { Card, Failed, Loading, StepArrows, type Step } from "../../kit/kit";
+import { Card, Failed, Loading, StepArrows, type Step, UnitHead } from "../../kit/kit";
 import { neighbours } from "./cells";
 import { MeasureCallout } from "./Measure";
 import {
@@ -76,10 +76,7 @@ export function UnitCard({
   if (error) {
     return (
       <Card>
-        <div className="viz-unit-head">
-          <div className="viz-unit-title" />
-          {arrows}
-        </div>
+        <UnitHead arrows={arrows} />
         <Failed title="Its card could not be read">{error}</Failed>
       </Card>
     );
@@ -101,17 +98,12 @@ export function UnitCard({
     <Card className={loading ? "stale" : ""}>
       {/* Its head: its title and badges, the arrows to the units before and after at their right,
           on one line (the user's). */}
-      <div className="viz-unit-head">
-        <div className="viz-unit-title">
-          {stage && <span className="card-icon">{STAGE_ICONS[stage]}</span>}
-          <strong>{card.title}</strong>
-          {card.parts.length
-            ? // Its parts said apart (a window's image, its curve): a badge each.
-              card.parts.map((part) => <PartBadge key={part.label} part={part} />)
-            : card.status !== "none" && <StatusBadge status={card.status} />}
-        </div>
-        {arrows}
-      </div>
+      <UnitHead icon={stage && STAGE_ICONS[stage]} title={card.title} arrows={arrows}>
+        {card.parts.length
+          ? // Its parts said apart (a window's image, its curve): a badge each.
+            card.parts.map((part) => <PartBadge key={part.label} part={part} />)
+          : card.status !== "none" && <StatusBadge status={card.status} />}
+      </UnitHead>
       {children}
       {said.length > 0 && (
         <Fold title="Details">

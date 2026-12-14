@@ -93,13 +93,19 @@ describe("the first view", () => {
 });
 
 describe("the widest view", () => {
-  it("takes in the chosen shot's sides with a fiftieth of its width to spare, the first view's shape kept: its bottom, which follows the velocities, plays no part", () => {
-    // The section taken in 0 to 100 m and 40 m deep; the domain from -30 to 130 m: 3.2 m to spare
-    // each side, 166.4 m across, 1.664 times the section's span, as deep times 40 m.
-    const widest = widestM([0, 100], 40, { left_m: -30, right_m: 130 });
+  it("takes in the chosen shot's whole domain, a fiftieth of its width to spare past its sides and of its depth under its bottom, in the first view's shape", () => {
+    // The section taken in 0 to 100 m and 40 m deep, 2.5 m across a metre down; the domain from
+    // -30 to 130 m: 3.2 m to spare each side, 166.4 m across, 1.664 times the section's span, as
+    // deep times 40 m: deeper than its bottom 60 m down, 1.2 m to spare.
+    const widest = widestM([0, 100], 40, { left_m: -30, right_m: 130, bottom_m: -60 });
     expect(widest.spanM[0]).toBeCloseTo(-33.2, 9);
     expect(widest.spanM[1]).toBeCloseTo(133.2, 9);
     expect(widest.depthM).toBeCloseTo(66.56, 9);
+    // Its bottom 200 m down: 204 m deep, as wide in that shape about the domain's middle.
+    const deep = widestM([0, 100], 40, { left_m: -30, right_m: 130, bottom_m: -200 });
+    expect(deep.depthM).toBeCloseTo(204, 9);
+    expect(deep.spanM[0]).toBeCloseTo(-205, 9);
+    expect(deep.spanM[1]).toBeCloseTo(305, 9);
     // No shot's domain known: the section taken in.
     expect(widestM([0, 100], 40, null)).toEqual({ spanM: [0, 100], depthM: 40 });
   });

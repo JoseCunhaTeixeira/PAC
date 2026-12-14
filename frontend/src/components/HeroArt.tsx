@@ -3,21 +3,22 @@
 // makes of it: a dispersion curve, and a Vs profile stepping up with depth.
 
 const SOURCE_X = 96;
+const HEIGHT = 260; // the drawing's, a wide strip
 // The shot, once a CYCLE s: its front spreads through the ground at SPEED px/s, a receiver turning
 // blue as the front reaches it; the dispersion curve draws as the front crosses the receivers,
 // each point as the line reaches it, the Vs profile just behind; all fade before the next shot.
 const CYCLE = 4.4;
 const SPEED = 180;
 const REACH = 640 - SOURCE_X; // the front's radius, and the wave's run, to the drawing's edge
-const SURFACE = (x: number) => 150 + 5 * Math.sin(x / 70);
+const SURFACE = (x: number) => 120 + 5 * Math.sin(x / 70);
 const FADED = 0.985; // the share of the cycle what a shot gave has faded at
 const PROFILE_X = [556, 574, 592, 614]; // the Vs profile at each layer, faster with depth
 const RECEIVERS = Array.from({ length: 11 }, (_, i) => 176 + i * 36);
 const LAYERS = [
   { top: 0, fill: "rgba(142, 178, 232, 0.14)", vs: "Vs 180 m/s" },
-  { top: 62, fill: "rgba(118, 138, 240, 0.2)", vs: "Vs 320 m/s" },
-  { top: 128, fill: "rgba(95, 104, 226, 0.27)", vs: "Vs 510 m/s" },
-  { top: 196, fill: "rgba(74, 80, 196, 0.36)", vs: "Vs 780 m/s" },
+  { top: 32, fill: "rgba(118, 138, 240, 0.2)", vs: "Vs 320 m/s" },
+  { top: 66, fill: "rgba(95, 104, 226, 0.27)", vs: "Vs 510 m/s" },
+  { top: 100, fill: "rgba(74, 80, 196, 0.36)", vs: "Vs 780 m/s" },
 ];
 
 function boundary(offset: number, wobble: number): string {
@@ -46,7 +47,7 @@ function star(centreX: number, centreY: number, outer: number, inner: number): s
 }
 
 export function HeroArt() {
-  const ground = `M${boundary(0, 0)} L640,400 L0,400 Z`;
+  const ground = `M${boundary(0, 0)} L640,${HEIGHT} L0,${HEIGHT} Z`;
   const surface = `M${boundary(0, 0)}`;
   const sourceY = SURFACE(SOURCE_X);
   const moving = !still();
@@ -60,9 +61,9 @@ export function HeroArt() {
   const top = SURFACE(600);
   const profile = `M${PROFILE_X[0]},${top} ${LAYERS.slice(1)
     .map((layer, i) => `V${top + layer.top} H${PROFILE_X[i + 1]}`)
-    .join(" ")} V400`;
+    .join(" ")} V${HEIGHT}`;
   const lengths = LAYERS.map((layer, i) => layer.top + (PROFILE_X[i] - PROFILE_X[0]));
-  const total = 400 - top + (PROFILE_X[PROFILE_X.length - 1] - PROFILE_X[0]);
+  const total = HEIGHT - top + (PROFILE_X[PROFILE_X.length - 1] - PROFILE_X[0]);
   const reached = lengths.map((length) => first + lag + (length / total) * (last - first));
   const hold = 0.93; // everything shown until then, faded by FADED
   /** A line drawn from `from` to `to` (shares of the cycle), held, faded, hidden again. */
@@ -83,11 +84,11 @@ export function HeroArt() {
   const curve = Array.from({ length: 24 }, (_, i) => {
     const f = i / 23;
     const x = 418 + f * 176;
-    const y = 30 + 70 * (1 - Math.exp(-3.2 * f));
+    const y = 22 + 60 * (1 - Math.exp(-3.2 * f));
     return [x, y] as const;
   });
   return (
-    <svg className="hero-art" viewBox="0 0 640 400" role="img" aria-label="A shot's waves reaching a line of receivers over layered ground">
+    <svg className="hero-art" viewBox={`0 0 640 ${HEIGHT}`} role="img" aria-label="A shot's waves reaching a line of receivers over layered ground">
       <defs>
         <clipPath id="hero-ground">
           <path d={ground} />
@@ -108,7 +109,7 @@ export function HeroArt() {
         const top = `M${boundary(layer.top, i === 0 ? 0 : 7)}`;
         const bottom =
           next === undefined
-            ? "L640,400 L0,400 Z"
+            ? `L640,${HEIGHT} L0,${HEIGHT} Z`
             : `L${boundary(next, 7).split(" L").reverse().join(" L")} Z`;
         return (
           <g key={layer.vs}>
@@ -116,7 +117,7 @@ export function HeroArt() {
             {i > 0 && <path d={top} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth={1} />}
             <text
               x={548 + 19 * i}
-              y={SURFACE(548) + layer.top + 34}
+              y={SURFACE(548) + layer.top + 20}
               textAnchor="end"
               className="hero-art-label"
               opacity={moving ? 0 : undefined}
@@ -179,8 +180,8 @@ export function HeroArt() {
 
       {/* What comes out: a dispersion curve. */}
       <g className="hero-chart">
-        <rect x={404} y={14} width={206} height={104} rx={12} fill="rgba(8, 20, 34, 0.55)" stroke="rgba(255,255,255,0.12)" />
-        <path d="M418 108 H598 M418 108 V24" stroke="rgba(255,255,255,0.3)" strokeWidth={1} fill="none" />
+        <rect x={404} y={8} width={206} height={90} rx={12} fill="rgba(8, 20, 34, 0.55)" stroke="rgba(255,255,255,0.12)" />
+        <path d="M418 90 H598 M418 90 V18" stroke="rgba(255,255,255,0.3)" strokeWidth={1} fill="none" />
         <path
           d={`M${curve.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" L")}`}
           fill="none"
@@ -210,10 +211,10 @@ export function HeroArt() {
             </circle>
           );
         })}
-        <text x={598} y={124} className="hero-art-axis" textAnchor="end">
+        <text x={598} y={104} className="hero-art-axis" textAnchor="end">
           frequency
         </text>
-        <text x={412} y={20} className="hero-art-axis">
+        <text x={412} y={14} className="hero-art-axis">
           velocity
         </text>
       </g>

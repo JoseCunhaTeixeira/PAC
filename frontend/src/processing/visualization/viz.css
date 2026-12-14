@@ -74,8 +74,7 @@
 }
 
 /* A card's icon, as kit's card's (kit.css's .card-icon), then its title. */
-.viz-run-title > .card-icon,
-.viz-unit-title > .card-icon {
+.viz-run-title > .card-icon {
   margin-right: 2px;
 }
 
@@ -268,16 +267,6 @@
   border: 1px solid var(--border);
 }
 
-/* The stages' card: their tabs first, the line, then, apart, the stage along it in a line and its
-   measures. */
-.card.viz-stage {
-  margin-top: 22px;
-}
-
-.viz-stage .viz-tabs {
-  margin: 0 0 14px;
-}
-
 .viz-stage-head {
   margin-top: 22px;
   padding-top: 14px;
@@ -352,38 +341,6 @@
 
 /* The selected unit's card: its title and its badges, the arrows to the units before and after
    at their right, on one line (the user's). */
-
-.viz-unit-head {
-  display: flex;
-  align-items: center;
-  gap: 8px 18px;
-  margin-bottom: 16px;
-}
-
-.viz-unit-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-}
-
-.viz-unit-title strong {
-  font-size: var(--fs-h2);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  margin-right: 4px;
-}
-
-/* A card showing the last unit while the next loads (its own data, or one of its plots': a
-   unit's card), or the stage's line the last stage while the next loads: faded in its place, its
-   arrows and tabs as they are (a profile's records' card: plots.css). */
-.card.stale > :not(.viz-unit-head, .viz-tabs),
-.card:has(> .viz-unit-head):has(.stale) > :not(.viz-unit-head, .viz-tabs),
-.card.stale > .viz-unit-head > :not(.step-arrows),
-.card:has(> .viz-unit-head):has(.stale) > .viz-unit-head > :not(.step-arrows) {
-  opacity: 0.45;
-  transition: opacity 0.2s ease 0.15s;
-}
 
 .viz-sentences {
   list-style: none;

@@ -1,7 +1,7 @@
 import { lineSpan } from "./lineDraw";
 import type { Range, View, ZoomLink } from "./useZoom";
 import type { SchemaProfile as Profile, SchemaRunCard as RunCard } from "../schema";
-import { samePosition } from "../kit/numbers";
+import { num, samePosition } from "../kit/numbers";
 
 // What the plots along the line share: the line itself (its receivers, shots and windows), its
 // extent (all of them, a margin around), and the line plot and a record's traces one zoom along
@@ -21,6 +21,12 @@ export function profileLine(profile: Profile): LineGeometry {
     windows: [],
     reach_m: null,
   };
+}
+
+/** A record's title as a run's record card has it: its name, and where its shot stands
+ * (`sourcePositionM`, m along the line; none where its record has no shot). */
+export function recordTitle(file: string, sourcePositionM: number | null | undefined): string {
+  return sourcePositionM == null ? file : `${file} · shot at ${num(sourcePositionM, 4)} m`;
 }
 
 /** The line's extent along x: every receiver, shot and window, a margin around (lineDraw's, as

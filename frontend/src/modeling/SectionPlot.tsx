@@ -1,6 +1,6 @@
-// A section's plot, as the Computing page edits it and Modeling's Visualization shows a made line,
+// A section's plot, as the Drawing page edits it and Modeling's Visualization shows a made line,
 // in its view (sectionView): in the model's frame (a solid line) what the page paints (the grid's
-// picture, a shot's waves), past it only the ground a shot's run carries there; the interfaces'
+// picture, a shot's waves), past it only the ground a shot's run computes there; the interfaces'
 // and shapes' pieces one sees, the surface and the water table; the receivers ▽ and the shots ★
 // where they stand (on the surface or under it); the elevations on the left, the positions under,
 // a colour bar on the right; a zoom's box being dragged over all. It stands as every plot of PAC (kit's Plot): its
@@ -17,7 +17,6 @@ import { COLOUR_BAR, colourBarFrame, colourBarLeftPx, textWidthPx, valueCentre }
 import { canvasPalette, useTheme } from "../theme";
 import { interfaceDepthM, type DrawnWaterTable } from "./model";
 import {
-  ABSORBING_LAYERS_ID,
   EMPTY_GROUND_ID,
   exaggeration,
   MARGIN_BOTTOM_PX,
@@ -73,7 +72,10 @@ interface Props {
    * domain). */
   under?: ReactNode;
   underIn?: "model" | "view";
-  /** The lines at the ticks what is placed snaps to (the Computing page's section's alone, while
+  /** What the page paints past the model's frame, under its line: the ground a shot's run
+   * computes past the model. */
+  past?: ReactNode;
+  /** The lines at the ticks what is placed snaps to (the Drawing page's section's alone, while
    * snapping is on: the switch shows what it does; a plot read draws none over its picture). */
   graticule?: boolean;
   /** Drawn over the frame, under the interfaces (a shot's domain and mesh). */
@@ -163,9 +165,6 @@ export function SectionPlot(props: Props) {
               <rect width="8" height="8" className="empty-ground" />
               <line x1="0" y1="0" x2="0" y2="8" className="empty-hatch" />
             </pattern>
-            <pattern id={ABSORBING_LAYERS_ID} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-              <line x1="0" y1="0" x2="0" y2="6" className="absorbing-hatch" />
-            </pattern>
             <clipPath id="modeling-plot">
               <rect x={MARGIN_LEFT_PX} y={rowTopPx} width={plotWidthPx} height={Math.max(height - MARGIN_BOTTOM_PX - rowTopPx, 0)} />
             </clipPath>
@@ -181,6 +180,7 @@ export function SectionPlot(props: Props) {
           </defs>
 
           <g clipPath="url(#modeling-ground)">
+            {props.past}
             {props.underIn === "view" ? props.under : <g clipPath={`url(#${modelClip})`}>{props.under}</g>}
             {props.graticule && (
               <>
@@ -343,9 +343,7 @@ function ColourBar({ bar, plot }: { bar: Bar; plot: { left: number; top: number;
     <g className="colour-bar">
       <defs>
         <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="0">
-          {Array.from({ length: 11 }, (_, i) => (
-            <stop key={i} offset={i / 10} stopColor={`rgb(${bar.color(i / 10).join(" ")})`} />
-          ))}
+          <ColourStops color={bar.color} />
         </linearGradient>
       </defs>
       <rect {...frame} fill={`url(#${gradient})`} className="key" />
@@ -366,6 +364,12 @@ function ColourBar({ bar, plot }: { bar: Bar; plot: { left: number; top: number;
       </text>
     </g>
   );
+}
+
+/** A gradient's stops through `color` (a colour map), from its 0 at the gradient's start to its 1
+ * at its end: the colour bar's, and the legend's swatch of the ground's colours. */
+export function ColourStops({ color }: { color(fraction: number): [number, number, number] }) {
+  return Array.from({ length: 11 }, (_, i) => <stop key={i} offset={i / 10} stopColor={`rgb(${color(i / 10).join(" ")})`} />);
 }
 
 function Star({ cx, cy, chosen }: { cx: number; cy: number; chosen: boolean }) {

@@ -1,4 +1,4 @@
-// A section's view, as the Computing page edits it and Modeling's Visualization shows a made line
+// A section's view, as the Drawing page edits it and Modeling's Visualization shows a made line
 // (SectionPlot draws it): the plot's margins, the world (m along the line and down) fitted to the
 // plot or at true scale, zoomed with the wheel about the cursor or to a box, panned by a drag, and
 // where a point of the world is on the plot.
@@ -25,7 +25,8 @@ const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
 // A view whose scales are within this fraction of the whole's shows the whole: a float's rounding.
 const WHOLE_MARGIN_FRACTION = 1e-9;
 // The first view reaches this fraction of the model's span past a receiver or a shot beyond it;
-// the widest, this fraction of the chosen shot's domain past its sides.
+// the widest, this fraction of the chosen shot's domain's width past its sides and of its depth
+// under its bottom.
 const TAKEN_PAD_FRACTION = 0.02;
 // A drag moving the pointer this far at most (px) is a click; a zoom's box as narrow or as low,
 // no zoom.
@@ -33,10 +34,6 @@ export const DRAG_PX = 3;
 // SectionPlot's hatch for ground whose content is not known (yet), and the fill that paints it.
 export const EMPTY_GROUND_ID = "modeling-empty";
 export const EMPTY_GROUND = `url(#${EMPTY_GROUND_ID})`;
-// The absorbing layers' hatch (SectionPlot's pattern): a space hatched over nothing, as C-PML's
-// layers lie past the model.
-export const ABSORBING_LAYERS_ID = "modeling-absorbing";
-export const ABSORBING_LAYERS = `url(#${ABSORBING_LAYERS_ID})`;
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */
@@ -55,21 +52,23 @@ export function takenSpanM(spanM: readonly [number, number], xsM: readonly numbe
 }
 
 /** The most a view may take in, zoomed out or panned: the section taken in (`takenM` along the
- * line, `depthM` down; m), widened to the chosen shot's sides (m along the line; null: none known),
- * whose PML lies around the model, with a fiftieth of its width to spare, as deep as the first
- * view's shape then holds: the domain's bottom, which follows the velocities, plays no part. */
+ * line, `depthM` down; m) and the chosen shot's whole domain (null: none known; its sides m along
+ * the line and its bottom's elevation, m), its absorbing layers around the model, with a fiftieth
+ * of its width to spare past its sides and of its depth under its bottom, in the first view's
+ * shape (as wide for its depth as `takenM` for `depthM`): as deep as it then holds across, or
+ * deeper for the domain's bottom, widened about its middle. */
 export function widestM(
   takenM: readonly [number, number],
   depthM: number,
-  domain: { left_m: number; right_m: number } | null,
+  domain: { left_m: number; right_m: number; bottom_m: number } | null,
 ): { spanM: [number, number]; depthM: number } {
   if (!domain) return { spanM: [takenM[0], takenM[1]], depthM };
   const padM = TAKEN_PAD_FRACTION * (domain.right_m - domain.left_m);
-  const spanM: [number, number] = [
-    Math.min(takenM[0], domain.left_m - padM),
-    Math.max(takenM[1], domain.right_m + padM),
-  ];
-  return { spanM, depthM: (depthM * (spanM[1] - spanM[0])) / (takenM[1] - takenM[0]) };
+  const [startM, endM] = [Math.min(takenM[0], domain.left_m - padM), Math.max(takenM[1], domain.right_m + padM)];
+  const acrossPerDown = (takenM[1] - takenM[0]) / depthM;
+  const deepM = Math.max((endM - startM) / acrossPerDown, -domain.bottom_m * (1 + TAKEN_PAD_FRACTION));
+  const [middleM, halfM] = [(startM + endM) / 2, (deepM * acrossPerDown) / 2];
+  return { spanM: [middleM - halfM, middleM + halfM], depthM: deepM };
 }
 
 /** The view filling the plot with the section (`spanM` along the line, `depthM` down), or at
@@ -165,7 +164,7 @@ export const exaggeration = (view: View) => view.zPxPerM / view.xPxPerM;
 
 /** The section's grid in `view`, on a plot `plotWidthPx` by `plotHeightPx`: its axes' ticks (every
  * plot's, axisTicks'), along the line (`positions`) and down from the section's top (`depths`);
- * `stepsM` their steps (m) across and down, where snapping puts what is placed on the Computing
+ * `stepsM` their steps (m) across and down, where snapping puts what is placed on the Drawing
  * page's section, its lines drawn there (null on a plot with no room for them). */
 export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: number) {
   const positions = axisTicks(view.x0M, view.x0M + plotWidthPx / view.xPxPerM, plotWidthPx, "across");
@@ -178,10 +177,10 @@ export function sectionGrid(view: View, plotWidthPx: number, plotHeightPx: numbe
  * `depthM` deep (along the line, `takenM` where given: takenSpanM's), fitted at first, when the
  * section or the scale changes and when `fitted` (a count of the asks) changes, and kept zoomed
  * when the frame's size changes (reframedView); zoomed out and panned as far as the widest it may
- * take in (`widest` where given: widestM's, a shot's domain around the model), else the section;
- * the wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor: above 1
- * turned up) where given; `zoomTo` zooming to a box (boxedView's). `sx` and `sz` place a point of
- * the world on the plot, `worldM` a point of the plot in the world. */
+ * take in (`widest` where given: widestM's, a shot's whole domain around the model), else the
+ * section; the wheel zooming about the cursor, or with Ctrl calling `onScaleWheel` (its factor:
+ * above 1 turned up) where given; `zoomTo` zooming to a box (boxedView's). `sx` and `sz` place a
+ * point of the world on the plot, `worldM` a point of the plot in the world. */
 export function useSectionView(
   spanM: readonly [number, number],
   depthM: number,

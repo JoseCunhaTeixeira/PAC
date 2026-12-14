@@ -338,10 +338,13 @@ th {
   overflow-y: auto;
 }
 
+/* The logo at its place (below), the name's block centred on the sidebar (between two equal
+   columns), its lines from its left. */
 .sidebar-brand {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 6px;
+  column-gap: 6px;
   padding: 4px 0 18px;
   margin-bottom: 4px;
   border-bottom: 1px solid var(--border);
@@ -542,8 +545,8 @@ th {
   box-shadow: var(--shadow-sm);
 }
 
-/* The apps' switch: the sidebar's width, its two apps side by side, named; the other app's work
-   running (or the agent's new answer) marked at its segment's corner. */
+/* The apps' switch: the sidebar's width, its two apps side by side, named; an app's work running
+   (or the agent's new answer) marked at its segment's corner while it is not shown. */
 .app-switch {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -583,8 +586,12 @@ th {
   display: none;
 }
 
-.sidebar.collapsed .app-switch {
+.sidebar.collapsed .app-switch,
+.sidebar.collapsed .sidebar-brand {
   grid-template-columns: 1fr;
+}
+
+.sidebar.collapsed .app-switch {
   border-radius: 16px;
 }
 

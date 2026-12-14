@@ -1,6 +1,6 @@
-// Visualization's meshes: the made line's SPECFEM2D runs' meshes, one at a time, each named for
-// the shots its run makes, chosen or stepped to (the arrows, ← and →) as the Shots tab steps its
-// shots. Each drawn from the run's own mesh as the line's making kept it (sigpipe's MeshedRun), along
+// Visualization's meshes: the made line's SPECFEM2D runs' meshes, one at a time: the run making
+// the shot picked on the line from above (the page's, every shot the run makes selected there),
+// named for its shots, stepped from run to run (the arrows, ← and →). Each drawn from the run's own mesh as the line's making kept it (sigpipe's MeshedRun), along
 // the line: its elements filled by their Vs in the ground's colours (as the Model tab paints Vs),
 // their edges, its C-PML's elements veiled or, under Stacey's condition, the edges it absorbs on
 // marked, its top, the shots it makes ★ (its source ringed) and the line's receivers ▽, over the
@@ -14,10 +14,9 @@
 
 import { useMemo } from "react";
 import { MeshIcon } from "../../kit/icons";
-import { Callout, Card, Empty, Failed, Loading, PlotBox, PlotHead, SelectField, Stat, type Step, StepArrows } from "../../kit/kit";
+import { Callout, Card, Empty, Failed, Loading, PlotBox, PlotHead, UnitHead, UnitSteps } from "../../kit/kit";
 import { num } from "../../kit/numbers";
 import { reading } from "../../kit/tips";
-import { useArrowKeys } from "../../kit/useArrowKeys";
 import { useJson, useShownUnit } from "../../kit/useJson";
 import { COLOR_MAPS } from "../../plots/colormaps";
 import { lineUrls } from "../api";
@@ -43,54 +42,46 @@ function meshNote(mesh: RunMesh): string {
 
 export function MeshesPanel({
   line,
-  run,
-  onRun,
+  shots,
+  shot,
+  shotRuns,
+  error,
+  onShot,
 }: {
   line: string;
-  /** The run whose mesh is shown, by its files' name: the address's (null, or one not the line's:
-   * its first). */
-  run: string | null;
-  onRun: (run: string) => void;
+  /** The line's shots, by their records' file names, in their order. */
+  shots: string[];
+  /** The shot picked, one of them: its run's mesh is shown. */
+  shot: string;
+  /** Each shot's run, by its record (GET …/meshes): null while they are listed. */
+  shotRuns: Record<string, string> | null;
+  /** Why they could not be listed. */
+  error: string | null;
+  onShot: (shot: string) => void;
 }) {
-  const meshes = useJson<string[]>(lineUrls.meshes(line));
-  const runs = meshes.data ?? [];
-  const index = run ? Math.max(0, runs.indexOf(run)) : 0;
-  const step = (offset: number): Step | null => {
-    const next = runs[index + offset];
-    return next ? { key: next, name: runTitle(next) } : null;
-  };
-  useArrowKeys((direction) => {
-    const next = step(direction);
-    if (next) onRun(next.key);
-  });
-  if (meshes.error) return <Failed title="The line's meshes could not be listed">{meshes.error}</Failed>;
-  if (!meshes.data) return <Loading what="Listing the line's meshes…" height={360} />;
-  if (runs.length === 0) return <Empty title="The line has no meshes." />;
-  const shown = runs[index];
+  if (error) return <Failed title="The line's meshes could not be listed">{error}</Failed>;
+  if (!shotRuns) return <Loading what="Listing the line's meshes…" height={360} />;
+  // Each run once, by its first shot, in the shots' order: the arrows step from run to run.
+  const firsts = shots.filter(
+    (one, index) => one in shotRuns && shots.findIndex((other) => shotRuns[other] === shotRuns[one]) === index,
+  );
+  if (firsts.length === 0) return <Empty title="The line has no meshes." />;
+  const run = shotRuns[shot] as string | undefined;
+  const first = firsts.find((one) => shotRuns[one] === run) ?? shot;
   return (
     <Card className="made-line-card">
-      {/* As the Shots tab counts its shots, the mesh shown chosen beside, or stepped to. */}
-      <div className="records-head">
-        <Stat label="Meshes" value={runs.length} />
-        <SelectField
-          label="Mesh"
-          title="The SPECFEM2D run whose mesh is shown"
-          value={shown}
-          onChange={onRun}
-          icon={<MeshIcon size={15} />}
-        >
-          {runs.map((one) => (
-            <option key={one} value={one}>
-              {runTitle(one)}
-            </option>
-          ))}
-        </SelectField>
-        <StepArrows before={step(-1)} after={step(1)} onSelect={onRun} />
-      </div>
-      <RunMeshPlot line={line} run={shown} />
+      <UnitHead
+        icon={<MeshIcon size={17} />}
+        title={run === undefined ? shot : runTitle(run)}
+        arrows={<UnitSteps keys={firsts} shown={first} onSelect={onShot} named={(one) => runTitle(shotRuns[one])} />}
+      />
+      {run === undefined ? <Empty title={NO_MESH(shot)} /> : <RunMeshPlot line={line} run={run} />}
     </Card>
   );
 }
+
+// The shot picked whose run's mesh the line does not hold (another's file put in its place).
+const NO_MESH = (shot: string) => `The line has no mesh for ${shot}.`;
 
 function RunMeshPlot({ line, run }: { line: string; run: string }) {
   const mesh = useJson<RunMesh>(lineUrls.meshDrawn(line, run));
@@ -140,7 +131,7 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
       find: elementFinder(positionsM, mesh.element_nodes),
     };
   }, [mesh, positionsM, velocitiesMPerS]);
-  // The edges Stacey's condition absorbs on, marked as the Computing page marks a domain's.
+  // The edges Stacey's condition absorbs on, marked as the Drawing page marks a domain's.
   const absorbingEdges = mesh.absorbing_boundary_edges
     .map(([a, b]) => `M${sx(positionsM[a][0])} ${sz(positionsM[a][1])}L${sx(positionsM[b][0])} ${sz(positionsM[b][1])}`)
     .join("");

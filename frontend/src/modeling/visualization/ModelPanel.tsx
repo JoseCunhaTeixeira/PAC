@@ -3,7 +3,7 @@
 // in cividis, or a soil drawing's parts filled as sigpipe reads the drawing (PartFills): a soil its
 // soil's colour, an elastic part its Vs in soft greys, the grid's soft greys under all. Over
 // either, the pieces one sees of the interfaces and the shapes, the surface and the water table,
-// the receivers ▽ and the shots ★ where they stand, as the Computing page draws them; a drag pans,
+// the receivers ▽ and the shots ★ where they stand, as the Drawing page draws them; a drag pans,
 // the wheel zooms. The soils' names and colours are sigpipe's, as the line's model gives them. A
 // ground not drawn (a line made by code) is framed by its line and its deepest change, its
 // boundaries drawn as pieces (a fault's line among them), the place alone under the pointer: no

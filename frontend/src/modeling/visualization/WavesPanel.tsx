@@ -1,5 +1,5 @@
-// Visualization's waves: a shot of the made line picked as the Shots tab picks it (RecordsHead: the
-// shots counted, chosen or stepped to, under the line from above), its waves over the section
+// Visualization's waves: the shot picked on the line from above (the page's), stepped to as the
+// Shots tab steps it (UnitSteps, ← and → too), its waves over the section
 // played from the files the line's making kept (each run's, every shot it makes placed at its own
 // place and time), frame by frame, its record's wiggles beside them, a line across them at the
 // frame's time. A line made before PAC kept them gets a shot's by its SPECFEM2D run made again
@@ -9,12 +9,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API, messageOf, fetchJson } from "../../api";
 import { COLOR_MAPS } from "../../plots/colormaps";
-import { PauseIcon, PlayIcon } from "../../kit/icons";
-import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented } from "../../kit/kit";
+import { PauseIcon, PlayIcon, WavesIcon } from "../../kit/icons";
+import { Card, Empty, Failed, Loading, PlotBox, PlotHead, Segmented, UnitHead, UnitSteps } from "../../kit/kit";
 import { RunPanel } from "../../components/RunPanel";
 import { num } from "../../kit/numbers";
-import { Gather, RecordsHead } from "../../plots/Gather";
-import { useProfileRecords } from "../../plots/useProfileRecords";
+import { Gather } from "../../plots/Gather";
+import { recordTitle } from "../../plots/line";
 import { rescaled } from "../../plots/useZoom";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
@@ -52,18 +52,18 @@ const [MIN_GAIN, MAX_GAIN] = [0.05, 50];
 
 export function WavesPanel({
   line,
+  shots,
   shot,
   onShot,
 }: {
   line: string;
-  /** The shot picked, its record's file name: the address's (null, or one not the line's: its
-   * first). */
-  shot: string | null;
+  /** The line's shots, by their records' file names, in their order. */
+  shots: string[];
+  /** The shot picked, one of them. */
+  shot: string;
   onShot(shot: string): void;
 }) {
   const model = useJson<LineModel>(lineUrls.model(line));
-  // Its shots as the Shots tab lists them, and the line from above.
-  const { read: profile, files: records, line: fromAbove } = useProfileRecords(line);
   // Counted once a rerun has ended: the shots with waves listed again, their waves played afresh.
   const [reruns, setReruns] = useState(0);
   const withWaves = useJson<string[]>(lineUrls.withWaves(line), reruns);
@@ -74,22 +74,20 @@ export function WavesPanel({
   const [rerunning, setRerunning] = useState<string | null>(null);
   const rerun = (job: Job) => setRerunning(job.target);
   if (model.error) return <Failed title="The line's model could not be read">{model.error}</Failed>;
-  if (profile.error) return <Failed title="The line's shots could not be listed">{profile.error}</Failed>;
-  if (!model.data || !profile.data) return <Loading what="Reading the line's model…" height={560} />;
-  if (records.length === 0) return <Empty title="The line has no shots." />;
-  const picked = shot !== null && records.includes(shot) ? shot : records[0];
+  if (!model.data) return <Loading what="Reading the line's model…" height={560} />;
+  const picked = shot;
   const index = model.data.shot_records.indexOf(picked);
   const held = withWaves.shown ?? [];
+  // A shot without waves marked, once the shots with waves are listed.
+  const waveless = (record: string) => withWaves.shown !== null && !held.includes(record);
+  const named = (record: string) => (waveless(record) ? `${record} · no waves` : record);
   return (
     <>
       <Card className="made-line-card">
-        <RecordsHead
-          kind="shot"
-          files={records}
-          shown={picked}
-          onFile={onShot}
-          line={fromAbove}
-          named={(record) => (!withWaves.shown || held.includes(record) ? record : `${record} · no waves`)}
+        <UnitHead
+          icon={<WavesIcon size={17} />}
+          title={`${recordTitle(picked, model.data.shot_positions_m[index])}${waveless(picked) ? " · no waves" : ""}`}
+          arrows={<UnitSteps keys={shots} shown={picked} onSelect={onShot} named={named} />}
         />
         {withWaves.error ? (
           <Failed title="The shots with waves could not be listed">{withWaves.error}</Failed>

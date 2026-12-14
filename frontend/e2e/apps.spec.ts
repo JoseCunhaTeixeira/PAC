@@ -1,24 +1,23 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-// PAC's two apps, the switch atop the sidebar picking one: each app's pages in the sidebar, and a
-// switch back opening the app's last page.
+// PAC's two apps, the switch atop the sidebar picking one (neither on the home page): each app's
+// pages in the sidebar, and a switch back opening the app's last page.
 
 // Each app's pages, in its sidebar's order: their names and addresses (each app its own
 // Visualization).
 const PAGES = {
   Processing: [
-    ["Home", "/"],
-    ["AI agent", "/agent"],
-    ["Active", "/active"],
-    ["Passive", "/passive"],
-    ["Passive-active", "/passive-active"],
-    ["Dispersion picking", "/dispersion-picking"],
-    ["Seismic inversion", "/seismic-inversion"],
-    ["Petrophysical inversion", "/petro-inversion"],
-    ["Visualization", "/visualization"],
+    ["AI agent", "/processing/agent"],
+    ["Active", "/processing/active"],
+    ["Passive", "/processing/passive"],
+    ["Passive-active", "/processing/passive-active"],
+    ["Dispersion picking", "/processing/dispersion-picking"],
+    ["Seismic inversion", "/processing/seismic-inversion"],
+    ["Petrophysical inversion", "/processing/petro-inversion"],
+    ["Visualization", "/processing/visualization"],
   ],
   Modeling: [
-    ["Computing", "/modeling"],
+    ["Drawing", "/modeling/drawing"],
     ["Visualization", "/modeling/visualization"],
   ],
 };
@@ -42,40 +41,112 @@ async function shows(page: Page, app: "Processing" | "Modeling") {
 }
 
 test("the switch: each app's sidebar, and each app's last page opened again", async ({ page }) => {
-  await page.goto("/visualization");
+  await page.goto("/processing/visualization");
   await shows(page, "Processing");
   await sidebar(page).screenshot({ path: test.info().outputPath("processing-sidebar.png") });
 
   await segment(page, "Modeling").click();
-  await expect(page).toHaveURL(/\/modeling$/);
+  await expect(page).toHaveURL(/\/modeling\/drawing$/);
   await shows(page, "Modeling");
   await sidebar(page).screenshot({ path: test.info().outputPath("modeling-sidebar.png") });
 
   // Back on Processing: its last page, then another page of it kept as its last.
   await segment(page, "Processing").click();
-  await expect(page).toHaveURL(/\/visualization$/);
+  await expect(page).toHaveURL(/\/processing\/visualization$/);
   await shows(page, "Processing");
   await sidebar(page).getByRole("link", { name: "Active", exact: true }).click();
-  await expect(page).toHaveURL(/\/active$/);
+  await expect(page).toHaveURL(/\/processing\/active$/);
   await segment(page, "Modeling").click();
-  await expect(page).toHaveURL(/\/modeling$/);
+  await expect(page).toHaveURL(/\/modeling\/drawing$/);
   await segment(page, "Processing").click();
-  await expect(page).toHaveURL(/\/active$/);
+  await expect(page).toHaveURL(/\/processing\/active$/);
 });
 
 test("a page opened by its address shows its app", async ({ page }) => {
-  // Modeling's Visualization, its row the one marked (not Computing's, the app's first).
+  // Modeling's Visualization, its row the one marked (not Drawing's, the app's first).
   await page.goto("/modeling/visualization");
   await shows(page, "Modeling");
   const current = sidebar(page).locator('a.sidebar-link[aria-current="page"]');
   await expect(current).toHaveCount(1);
   await expect(current).toHaveAttribute("href", "/modeling/visualization");
-  await page.goto("/modeling");
+  await page.goto("/modeling/drawing");
   await shows(page, "Modeling");
   // Processing never opened in this tab: its first page.
   await segment(page, "Processing").click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/processing\/active$/);
   await shows(page, "Processing");
+});
+
+test("the home page, by the logo: no app chosen, no page listed; an app's segment opens its last page", async ({ page }) => {
+  await page.goto("/modeling/visualization");
+  await sidebar(page).getByRole("link", { name: /^DeepWave logo/ }).click();
+  await expect(page).toHaveURL(/:\d+\/$/);
+  for (const app of ["Processing", "Modeling"] as const) await expect(segment(page, app)).toHaveAttribute("aria-pressed", "false");
+  await expect(sidebar(page).locator("a.sidebar-link")).toHaveCount(0);
+  await sidebar(page).screenshot({ path: test.info().outputPath("home-sidebar.png") });
+  await segment(page, "Modeling").click();
+  await expect(page).toHaveURL(/\/modeling\/visualization$/);
+  await shows(page, "Modeling");
+  await page.goto("/");
+  await segment(page, "Processing").click();
+  await expect(page).toHaveURL(/\/processing\/active$/);
+  await shows(page, "Processing");
+});
+
+test("a press held moves no page: a button's own nudge is not the page moving, and what the page's scroll does not move (the sidebar) is not held", async ({
+  page,
+}) => {
+  await page.goto("/");
+  // A button of the page's at its end, the page scrolled to it.
+  await page.evaluate(() => {
+    const button = document.createElement("button");
+    button.textContent = "Held";
+    document.querySelector(".app-main")!.append(button);
+  });
+  const held = page.getByRole("button", { name: "Held" });
+  await held.scrollIntoViewIfNeeded();
+  const scrolledPx = await page.evaluate(() => window.scrollY);
+  expect(scrolledPx).toBeGreaterThan(0);
+  const stays = async () => expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolledPx)).toBeLessThan(0.5);
+  // Pressed as a hand presses it, a moment: the page stays while it is held, and after.
+  const box = (await held.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await stays();
+  await page.mouse.up();
+  await stays();
+  // The sidebar's buttons, pressed as long, again and again: the page stays where it is.
+  for (const name of ["Dark mode", "Light mode", "Dark mode", "Light mode"]) {
+    await sidebar(page).getByRole("button", { name }).click({ delay: 300 });
+    await stays();
+  }
+});
+
+test("the brand's name centred on the sidebar, its lines from their left; every hover in the sidebar beside its element, in both widths", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const side = sidebar(page);
+  const name = side.locator(".sidebar-brand div");
+  const [nameBox, sideBox] = [(await name.boundingBox())!, (await side.boundingBox())!];
+  // The sidebar's middle: its inside, its right border (1 px) aside.
+  expect(Math.abs(nameBox.x + nameBox.width / 2 - (sideBox.x + (sideBox.width - 1) / 2))).toBeLessThan(1);
+  const [title, subtitle] = [(await name.locator("strong").boundingBox())!, (await name.locator("small").boundingBox())!];
+  expect(Math.abs(title.x - subtitle.x)).toBeLessThan(0.5);
+  const tip = page.getByRole("tooltip");
+  const besideIt = async (element: Locator, text: string) => {
+    await element.hover();
+    await expect(tip).toHaveText(text);
+    const [box, tipBox] = [(await element.boundingBox())!, (await tip.boundingBox())!];
+    const gapPx = tipBox.x - (box.x + box.width);
+    expect(gapPx > 0 && gapPx < 16 && tipBox.y < box.y + box.height && tipBox.y + tipBox.height > box.y).toBe(true);
+  };
+  await besideIt(side.getByRole("button", { name: "Dark mode" }), "Dark mode");
+  await besideIt(side.getByRole("button", { name: "Collapse sidebar" }), "Collapse sidebar");
+  await side.getByRole("button", { name: "Collapse sidebar" }).click();
+  await besideIt(segment(page, "Modeling"), "Modeling");
+  await besideIt(side.getByRole("button", { name: "Expand sidebar" }), "Expand sidebar");
 });
 
 test("the theme chosen comes back on a new visit", async ({ page }) => {
@@ -97,10 +168,12 @@ test("the sidebar collapses to its icons and expands, as chosen on every visit, 
     menu: sidebar(visit),
     active: sidebar(visit).getByRole("link", { name: "Active", exact: true }),
   });
-  await page.goto("/active");
+  await page.goto("/processing/active");
   const { menu, active } = menuOf(page);
   await expect(menu).toHaveCSS("width", "264px");
   await expect(active).not.toHaveAttribute("data-tip");
+  // The apps' switch named, without a hover.
+  await expect(segment(page, "Modeling")).not.toHaveAttribute("data-tip");
   await menu.screenshot({ path: test.info().outputPath("expanded-sidebar.png") });
   const logo = menu.getByRole("img", { name: "DeepWave logo" });
   const SAME_PLACE_PX = 1; // Two middles in the same place: under a pixel apart.
@@ -126,13 +199,16 @@ test("the sidebar collapses to its icons and expands, as chosen on every visit, 
   expect(Math.abs(logoCollapsed - logoExpanded)).toBeLessThan(SAME_PLACE_PX);
   await active.hover();
   await expect(page.getByRole("tooltip")).toHaveText("Active");
+  // The apps' switch, its icons alone, each named on its hover.
+  await segment(page, "Modeling").hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Modeling");
   await page.screenshot({ path: test.info().outputPath("collapsed-hover.png"), clip: { x: 0, y: 240, width: 320, height: 120 } });
   await page.mouse.move(700, 450);
   await menu.screenshot({ path: test.info().outputPath("collapsed-sidebar.png") });
 
   // Kept on a new visit (another tab), and expanded there again.
   const visit = await page.context().newPage();
-  await visit.goto("/active");
+  await visit.goto("/processing/active");
   const again = menuOf(visit);
   await expect(again.menu).toHaveCSS("width", "72px");
   await again.menu.getByRole("button", { name: "Expand sidebar" }).click();
@@ -152,10 +228,10 @@ test("each page's browser tab names its app, the home page's and the AI agent's 
   // Both apps have a Visualization: their tabs differ by the app.
   for (const [path, title] of [
     ["/", "PAC - Home"],
-    ["/agent", "PAC - AI agent"],
-    ["/active", "PAC - Processing - Active computing"],
-    ["/visualization", "PAC - Processing - Visualization"],
-    ["/modeling", "PAC - Modeling - Computing"],
+    ["/processing/agent", "PAC - AI agent"],
+    ["/processing/active", "PAC - Processing - Active computing"],
+    ["/processing/visualization", "PAC - Processing - Visualization"],
+    ["/modeling/drawing", "PAC - Modeling - Drawing"],
     ["/modeling/visualization", "PAC - Modeling - Visualization"],
   ]) {
     await page.goto(path);
@@ -177,7 +253,7 @@ test("PAC writes in its own fonts, the same on every computer: the page in Inter
       return fillText.apply(this, args);
     };
   });
-  await page.goto("/active?profile=shots");
+  await page.goto("/processing/active?profile=shots");
   const geometry = page
     .locator(".card")
     .filter({ has: page.getByRole("heading", { name: "MASW windows" }) })
@@ -196,9 +272,15 @@ test("PAC writes in its own fonts, the same on every computer: the page in Inter
   expect(drawn.filter(([font, loaded]) => !font.includes("Inter Variable") || !loaded)).toEqual([]);
 });
 
-test("an unknown address says so, and leads home", async ({ page }) => {
-  await page.goto("/no-such-page");
-  await expect(page.getByText("No page at this address")).toBeVisible();
-  await page.getByRole("link", { name: "Open the home page" }).click();
-  await expect(page).toHaveURL(/\/$/);
+test("an address no page answers opens its app's first page, else the home page", async ({ page }) => {
+  for (const [asked, opened] of [
+    ["/processing", /\/processing\/active$/],
+    ["/processing/no-such-page", /\/processing\/active$/],
+    ["/modeling", /\/modeling\/drawing$/],
+    ["/modeling/no-such-page", /\/modeling\/drawing$/],
+    ["/no-such-page", /:\d+\/$/],
+  ] as const) {
+    await page.goto(asked);
+    await expect(page).toHaveURL(opened);
+  }
 });

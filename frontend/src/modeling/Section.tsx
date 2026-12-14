@@ -1,12 +1,13 @@
 // The section: the painted grid in the model's frame, a soil drawing's parts filled over it
-// (PartFills: a soil its type's colour, an elastic part its Vs; the soils' legend under it); the
+// (PartFills: a soil its type's colour, an elastic part its Vs; the soils' legend under it), and
+// past the frame only the ground the chosen shot's run computes there, faded (PastModel); the
 // interfaces and the shapes in the pieces one sees of them (sigpipe's), the surface and the water
 // table, the selected interface's or shape's handles, the receivers and shots where they stand (on
-// the surface or under it), and the chosen shot's domain (its outline, its C-PML's layers hatched
-// or Stacey's absorbing sides, each named in the legend) and mesh; zoomed with the wheel or a box,
-// panned with the hand or a drag on the ground, drawn on with the tools.
+// the surface or under it), and the chosen shot's domain whole (its outline, its C-PML's layers
+// grey or Stacey's absorbing edges, each named in the legend) and its mesh over it; zoomed with the
+// wheel or a box, panned with the hand or a drag on the ground, drawn on with the tools.
 
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
 import { COLOR_MAPS } from "../plots/colormaps";
 import { paintValues, shearVelocityColor } from "./colors";
@@ -43,6 +44,7 @@ import {
   drawnWaterTable,
   hasSoil,
   layerAt,
+  pastModelM,
   type Point,
   receiverPositionsM,
   shapeAt,
@@ -52,10 +54,10 @@ import {
   surfaceDepthM,
 } from "./model";
 import { linePaths } from "./meshes";
-import { SectionPlot } from "./SectionPlot";
+import { ColourStops, SectionPlot } from "./SectionPlot";
 import { PartFills, SoilsLegend } from "./PartFills";
+import { PastModel } from "./PastModel";
 import {
-  ABSORBING_LAYERS,
   DRAG_PX,
   EMPTY_GROUND,
   placeReadout,
@@ -196,8 +198,8 @@ export function Section(props: Props) {
   const { receivers, shots } = drawing.line;
   const receiverXsM = useMemo(() => receiverPositionsM(receivers), [receivers]);
   const shotXsM = useMemo(() => shots.positions_m ?? preview?.shot_positions_m ?? [], [shots, preview]);
-  // The first view takes in every receiver and shot; zoomed out, the chosen shot's domain too, its
-  // PML around the model.
+  // The first view takes in every receiver and shot; zoomed out, the chosen shot's whole domain
+  // too, its absorbing layers around the model and its bottom.
   const takenM = takenSpanM(drawn.span_m, [...receiverXsM, ...shotXsM]);
   const widest = widestM(takenM, drawn.depth_m, domain);
   const plot = useSectionView(drawn.span_m, drawn.depth_m, { fitted: props.fitted, takenM, widest });
@@ -565,20 +567,21 @@ export function Section(props: Props) {
     setDrag(null);
   };
 
-  // The domain as the view draws it, its sides down past the plot's bottom (the svg's), kept while
-  // the view and the server's answers stay.
+  // The domain as the view draws it, kept while the view and the server's answers stay; where its
+  // run computes the ground past the model.
   const edges = drawing.line.specfem2d.absorbing_boundary;
-  const belowM = worldM(0, plot.height)[1];
+  const pastM = useMemo(() => domain && pastModelM(domain, drawn.span_m, drawn.depth_m), [domain, drawn.span_m, drawn.depth_m]);
   const drawnShotDomain = useMemo(() => {
-    const shotDomain = domain && drawnDomain(domain, surfaceM, edges, belowM);
+    const shotDomain = domain && drawnDomain(domain, surfaceM, edges);
     return (
       shotDomain && {
         outline: plotted(shotDomain.outlineM, view),
         bands: shotDomain.bandsM.map((bandM) => plotted(bandM, view)),
-        absorbing: shotDomain.absorbingM?.map((lineM) => plotted(lineM, view)) ?? [],
+        absorbing: shotDomain.absorbingM && plotted(shotDomain.absorbingM, view),
+        past: pastM !== null && (pastM.sidesM.length > 0 || pastM.belowM !== null),
       }
     );
-  }, [domain, surfaceM, edges, belowM, view]);
+  }, [domain, surfaceM, edges, view, pastM]);
   // The mesh's lines in metres, once an answer: the view moves them whole.
   const meshPaths = useMemo(() => mesh && linePaths(mesh), [mesh]);
   // The pieces one sees of the interfaces and the shapes, those the selection shows whole chosen;
@@ -658,6 +661,24 @@ export function Section(props: Props) {
       cursor={cursorStyle}
       zoomBox={drag?.kind === "box" ? drag : null}
       overlay={props.meshStatus}
+      past={
+        grid &&
+        drawnShotDomain?.past &&
+        pastM && (
+          <PastModel
+            pastM={pastM}
+            drawing={drawn}
+            grid={grid}
+            surfaceM={surfaceM}
+            empty={preview.empty !== null}
+            fillOf={partFill}
+            parts={soilsShown && drawnInterfacesM && drawnShapesM ? { interfacesM: drawnInterfacesM, shapesM: drawnShapesM } : null}
+            view={view}
+            sx={sx}
+            sz={sz}
+          />
+        )
+      }
       under={
         grid && (
           <>
@@ -699,6 +720,17 @@ export function Section(props: Props) {
       }
       beneath={
         <>
+          {/* The domain under its mesh: the mesh's lines over the C-PML's grey. */}
+          {drawnShotDomain && (
+            <g className="domain" role="img" aria-label={`Shot ${drawing.shot + 1}'s domain, as SPECFEM2D meshes it`}>
+              {drawnShotDomain.bands.map((points, side) => (
+                <polygon key={side} points={points} className="band" />
+              ))}
+              <polyline points={drawnShotDomain.outline} className="outline halo" />
+              <polyline points={drawnShotDomain.outline} className="outline" />
+              {drawnShotDomain.absorbing && <polyline points={drawnShotDomain.absorbing} className="absorbing-edges" />}
+            </g>
+          )}
           {meshPaths && (
             <g
               className="mesh-lines"
@@ -708,18 +740,6 @@ export function Section(props: Props) {
             >
               <path d={meshPaths.absorbing} className="absorbing" />
               <path d={meshPaths.plain} className="plain" />
-            </g>
-          )}
-          {drawnShotDomain && (
-            <g className="domain" role="img" aria-label={`Shot ${drawing.shot + 1}'s domain, as SPECFEM2D meshes it`}>
-              <polyline points={drawnShotDomain.outline} className="outline halo" />
-              <polyline points={drawnShotDomain.outline} className="outline" />
-              {drawnShotDomain.bands.map((points, side) => (
-                <polygon key={side} points={points} className="band" fill={ABSORBING_LAYERS} />
-              ))}
-              {drawnShotDomain.absorbing.map((points, side) => (
-                <polyline key={side} points={points} className="absorbing-edges" />
-              ))}
             </g>
           )}
         </>
@@ -805,24 +825,37 @@ export function Section(props: Props) {
   );
 }
 
-// What the legend names of the chosen shot's domain, by its class on the section: its lines and
-// its C-PML's bands.
+// What the legend names of the chosen shot's domain, by its class on the section: its lines, its
+// C-PML's bands and the ground its run computes past the model.
 const DOMAIN_MARKS = [
   { kind: "outline", name: "Mesh outer edge" },
   { kind: "band", name: "C-PML absorbing layers" },
-  { kind: "absorbing-edges", name: "Stacey absorbing sides" },
+  { kind: "absorbing-edges", name: "Stacey absorbing edges" },
+  { kind: "past-model", name: "Ground beyond the model" },
 ] as const;
 
-/** What the chosen shot's domain as `drawn` shows (its outline always; its C-PML's bands and
- * Stacey's absorbing sides where drawn), each named beside a stretch of it drawn as on the
- * section. */
-function DomainLegend({ drawn }: { drawn: { bands: string[]; absorbing: string[] } }) {
-  const shown = { outline: true, band: drawn.bands.length > 0, "absorbing-edges": drawn.absorbing.length > 0 };
+/** What the chosen shot's domain as `drawn` shows (its outline always; its C-PML's bands,
+ * Stacey's absorbing edges and the ground its run computes past the model where drawn), each named
+ * beside a piece of it drawn as on the section: the ground past the model, the ground's colours
+ * faded. */
+function DomainLegend({ drawn }: { drawn: { bands: string[]; absorbing: string | null; past: boolean } }) {
+  const shown = { outline: true, band: drawn.bands.length > 0, "absorbing-edges": drawn.absorbing !== null, "past-model": drawn.past };
+  // The ground's colours, its own gradient's id (an SVG reference takes letters and digits).
+  const ground = `modeling-ground-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
   return DOMAIN_MARKS.filter(({ kind }) => shown[kind]).map(({ kind, name }) => (
     <span key={kind}>
       <svg className="domain-mark" aria-hidden="true">
-        {kind === "band" ? (
-          <rect width="100%" height="100%" className={kind} fill={ABSORBING_LAYERS} />
+        {kind === "past-model" ? (
+          <>
+            <defs>
+              <linearGradient id={ground} x1="0" y1="0" x2="1" y2="0">
+                <ColourStops color={COLOR_MAPS.shear_velocity} />
+              </linearGradient>
+            </defs>
+            <rect width="100%" height="100%" className={kind} fill={`url(#${ground})`} />
+          </>
+        ) : kind === "band" ? (
+          <rect width="100%" height="100%" className={kind} />
         ) : (
           <line x1="0" y1="50%" x2="100%" y2="50%" className={kind} />
         )}

@@ -128,7 +128,7 @@ export default function PetroInversionPage() {
       {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.windows.data && run.picked.data && eligible.length === 0 && (
         <Callout tone="warn" title="No fundamental mode picked in this run">
-          <Link to={`/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick {modeName(WAVE_TYPE, 0)} first.</Link>
+          <Link to={`/processing/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick {modeName(WAVE_TYPE, 0)} first.</Link>
         </Callout>
       )}
 
@@ -243,7 +243,7 @@ export default function PetroInversionPage() {
             after={() => (
               <span className="run-next">
                 <Link
-                  to={`/visualization?run=${encodeURIComponent(folder)}&tab=petro`}
+                  to={`/processing/visualization?run=${encodeURIComponent(folder)}&tab=petro`}
                 >
                   See the sections <ArrowRightIcon size={13} />
                 </Link>

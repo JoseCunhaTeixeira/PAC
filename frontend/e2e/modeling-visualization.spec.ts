@@ -37,17 +37,33 @@ async function makeLine(request: APIRequestContext, name: string, drawn: (drawin
 
 /** Line `name` made by code (e2e/by_code.py): the blank drawing's ground, its line placed as
  * makeLine places it, each shot's run spun about it (sigpipe's axisymmetric runs, which the
- * Computing page does not make). */
+ * Drawing page does not make). */
 function makeByCode(name: string) {
   const script = new URL("by_code.py", import.meta.url).pathname;
   execFileSync("uv", ["run", "--no-sync", "--project", PAC, "python", script, `${DATA}/modeling`, name], { stdio: "inherit" });
 }
 
 /** Where a fraction (fx across, fz down) of the fitted section lies on the page: on its plot's
- * frame. */
+ * frame, the page scrolled to bring it into the window where it lies outside (under the line's
+ * card, a section's lower part may). */
 async function at(section: Locator, fx: number, fz: number) {
-  const frame = (await section.locator(".plot-frame").boundingBox())!;
+  const frameOf = section.locator(".plot-frame");
+  await frameOf.evaluate((frame, down) => {
+    const box = frame.getBoundingClientRect();
+    const y = box.top + down * box.height;
+    if (y < 0 || y > window.innerHeight) window.scrollBy(0, y - window.innerHeight / 2);
+  }, fz);
+  const frame = (await frameOf.boundingBox())!;
   return { x: frame.x + fx * frame.width, y: frame.y + fz * frame.height };
+}
+
+/** Where the shot at `shotM` (m) stands on the line from above (`line`, its canvas), within it:
+ * lineSpan's 1.5 % around the lines' shots at 24 and 74 m (23.25 to 74.75 m), the lanes from 84 px
+ * to 16 px before its right end, the shots' row 28 px down. Hovered or clicked through the line's
+ * locator, which brings it into the window and finds it there. */
+async function starOn(line: Locator, shotM: number) {
+  const { width } = (await line.boundingBox())!;
+  return { x: 84 + ((shotM - 23.25) / (74.75 - 23.25)) * (width - 100), y: 28 };
 }
 
 const view = (page: Page, name: string) =>
@@ -55,12 +71,12 @@ const view = (page: Page, name: string) =>
 // The colour bar's title, left of its values.
 const barLabel = (page: Page) => page.locator(".section .colour-bar text.axis");
 
-test("no line made yet: said, with the way to the Computing page", async ({ page }) => {
+test("no line made yet: said, with the way to the Drawing page", async ({ page }) => {
   await page.goto("/modeling/visualization");
   await expect(page.getByText("No line made yet")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("visualization-none.png") });
-  await page.getByRole("link", { name: "Computing page" }).click();
-  await expect(page).toHaveURL(/\/modeling$/);
+  await page.getByRole("link", { name: "Drawing page" }).click();
+  await expect(page).toHaveURL(/\/modeling\/drawing$/);
 });
 
 test("a soil drawing's soils: each region filled to its interfaces, the first on top, in sigpipe's colours", async ({
@@ -197,7 +213,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   await expect(page.locator(".section .shot")).toHaveCount(2);
   // Each side's interface and the fault's line; no soils to show.
   await expect(page.locator(".section .interface:not(.drawn-surface):not(.water-table)")).toHaveCount(3);
-  // A picture read, as every plot's: no line across it (the Computing page's section alone draws
+  // A picture read, as every plot's: no line across it (the Drawing page's section alone draws
   // the lines what is placed snaps to).
   await expect(page.locator(".section line.graticule")).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Shown" }).getByRole("button")).toHaveText(["Vs", "Vp", "Density"]);
@@ -271,21 +287,26 @@ test("a line made by code, spun about its shots on a ground the same all along: 
   makeByCode("uniform");
   await page.goto("/modeling/visualization?line=uniform");
   await view(page, "Meshes").click();
-  const run = page.getByRole("combobox", { name: "Mesh" });
-  await expect(run).toHaveValue("all_shots");
-  await expect(run.locator("option")).toHaveText(["Every shot"]);
+  const card = page.locator(".made-line-card");
+  await expect(card.locator(".viz-unit-title strong")).toHaveText("Every shot");
+  await expect(card.getByRole("button", { name: "Next" })).toBeDisabled(); // no other run
+  // Every shot the run makes selected on the line from above, in its own card over the mesh's.
+  const line = page.locator(".card.viz-stage").getByRole("application", { name: "The line from above" });
+  for (const shotM of [24, 74]) {
+    await line.hover({ position: await starOn(line, shotM) });
+    await expect(page.locator(".card.viz-stage .hover-tooltip")).toContainText("shown under the line");
+  }
   const drawn = await (await request.get(`${API_URL}/modeling/lines/uniform/meshes/all_shots/drawn`)).json();
   expect(drawn.folded).toBe(true);
   // Laid along the line at the first shot, each shot where it stands, the first ringed (the source
   // SPECFEM2D ran), the line's receivers as on the Model tab; said so.
   expect(drawn.shot_positions_m.map(([xM]: number[]) => xM)).toEqual([24, 74]);
-  const card = page.locator(".made-line-card");
   const mesh = card.getByRole("application", { name: "Every shot: its run's mesh" });
   await expect(mesh.locator(".shot")).toHaveCount(2);
   await expect(mesh.locator(".shot.chosen")).toHaveCount(1);
   await expect(mesh.locator(".receiver")).toHaveCount(24);
   // Your model's frame (the drawing's, 0 to 100 m and 25 m down) dashed on the domain the run
-  // computes, spun about the first shot and drawn either side of it as the Computing page draws it,
+  // computes, spun about the first shot and drawn either side of it as the Drawing page draws it,
   // which holds every shot and goes deeper: why, said.
   const [startM, endM] = drawn.span_m;
   expect([Math.abs((startM + endM) / 2 - 24) < 0.001, startM < 0, endM > 74, drawn.depth_m > 25]).toEqual([true, true, true, true]);
@@ -332,8 +353,10 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   // No title over it (its tab names it): its buttons alone on its head, at the right.
   await expect(page.locator(".made-line-card .card-title")).toHaveCount(0);
   await expect(barLabel(page)).toHaveText("Vs (m/s)");
-  // The cavity's middle: x 49 m of the section's 0 to 100, 5 m down of its 25.
-  const cavity = await at(section, 49 / 100, 5 / 25);
+  // The cavity's middle: x 49 m of the section's 0 to 100, 5 m down of its 25 (found again after
+  // the page scrolls).
+  const cavityAt = () => at(section, 49 / 100, 5 / 25);
+  let cavity = await cavityAt();
   await page.mouse.move(cavity.x, cavity.y);
   await expect(page.locator(".section .plot-readout")).toContainText("cavity; Vs 120 m/s");
   await page.screenshot({ path: test.info().outputPath("model-vs.png") });
@@ -345,10 +368,12 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await shown.getByRole("button", { name: "Vp" }).click();
   await expect(barLabel(page)).toHaveText("Vp (m/s)");
   await expect(page).toHaveURL(/shown=compressional_velocity/);
+  cavity = await cavityAt();
   await page.mouse.move(cavity.x, cavity.y);
   await expect(page.locator(".section .plot-readout")).toContainText("cavity; Vp 300 m/s");
   await shown.getByRole("button", { name: "Density" }).click();
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
+  cavity = await cavityAt();
   await page.mouse.move(cavity.x, cavity.y + 1);
   await expect(page.locator(".section .plot-readout")).toContainText("cavity; Density 1700 kg/m³");
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("model-density.png") });
@@ -361,18 +386,18 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await page.reload();
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
 
-  // Its runs' meshes, one at a time (a run a shot here), chosen or stepped to as the shots are: the
-  // run as it meshed the ground (its own frame, past the line and down to its absorbing layers), its
+  // Its runs' meshes, one at a time (a run a shot here): the picked shot's run's, stepped to from
+  // run to run, as the shots are stepped to: the run as it meshed the ground (its own frame, past the line and down to its absorbing layers), its
   // elements by their Vs, the cavity's slow ones read under the pointer; its C-PML veiled, its
   // source and stations; the box's tools in the plot's head. Its files stay in the line's folder:
   // nothing to download.
   await view(page, "Meshes").click();
-  const run = page.getByRole("combobox", { name: "Mesh" });
-  await expect(run).toHaveValue("shot1");
-  await expect(run.locator("option")).toHaveText(["Shot 1", "Shot 2"]);
+  const card = page.locator(".made-line-card");
+  const run = card.locator(".viz-unit-title strong");
+  await expect(run).toHaveText("Shot 1");
+  await expect(card.getByRole("button", { name: "Next" })).toHaveAttribute("data-tip", "Next (→)\nShot 2");
   const drawn = await (await request.get(`${API_URL}/modeling/lines/made/meshes/shot1/drawn`)).json();
   expect(drawn.folded).toBe(false);
-  const card = page.locator(".made-line-card");
   const mesh = card.getByRole("application", { name: "Shot 1: its run's mesh" });
   await expect(mesh.locator(".mesh-elements path").first()).toBeAttached();
   await expect(mesh.locator(".veil")).toHaveCount(1);
@@ -390,44 +415,49 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(card.locator(".plot-readout")).toContainText("Position 49");
   await expect(card.getByRole("link")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("meshes.png"), fullPage: true });
-  // The next run's by its arrow, kept in the address; the last one's again by ←.
+  // The next run's by its arrow, kept in the address by its shot; the last one's again by ←, and
+  // a shot's on the line by a click on it.
   await card.getByRole("button", { name: "Next" }).click();
-  await expect(run).toHaveValue("shot2");
+  await expect(run).toHaveText("Shot 2");
   await expect(card.getByRole("application", { name: "Shot 2: its run's mesh" })).toBeVisible();
-  await expect(page).toHaveURL(/mesh=shot2/);
+  await expect(page).toHaveURL(/shot=2\.mseed/);
   await page.keyboard.press("ArrowLeft");
-  await expect(run).toHaveValue("shot1");
+  await expect(run).toHaveText("Shot 1");
   await expect(card.getByRole("application", { name: "Shot 1: its run's mesh" })).toBeVisible();
+  const meshesLine = page.locator(".card.viz-stage").getByRole("application", { name: "The line from above" });
+  await meshesLine.click({ position: await starOn(meshesLine, 74) });
+  await expect(run).toHaveText("Shot 2");
+  await page.keyboard.press("ArrowLeft");
+  await expect(run).toHaveText("Shot 1");
 
   // Its shots, as a profile's records, named as the Waves tab names them, under the line from
   // above (its shots at 24 and 74 m, its receivers between: lineSpan's 1.5 % around), the shown
-  // shot's title saying where it stands.
+  // shot's card titled as a run's record card (where its shot stands), its plots by its name.
   await view(page, "Shots").click();
-  const shotChosen = page.getByRole("combobox", { name: "Shot" });
-  await expect(shotChosen).toHaveValue("1.mseed");
-  await expect(page.getByText("Shots", { exact: true }).last()).toBeVisible();
-  const title = page.getByText("1.mseed · shot at 24 m", { exact: true });
+  const shotChosen = page.locator(".made-line-views .viz-unit-title strong");
+  await expect(shotChosen).toHaveText("1.mseed · shot at 24 m");
+  const title = page.locator(".made-line-views .plot-title").filter({ hasText: /^1\.mseed$/ });
   await expect(title).toBeVisible();
   await expect(page.getByText("1.mseed · its spectrum", { exact: true })).toBeVisible();
   const line = page.getByRole("application", { name: "The line from above" });
   await expect(line).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("shots.png"), fullPage: true });
   // The line apart from the traces' plot under it.
+  await line.scrollIntoViewIfNeeded();
   const lineBox = (await line.boundingBox())!;
   expect((await title.boundingBox())!.y - (lineBox.y + lineBox.height)).toBeGreaterThanOrEqual(32);
   // A star said in a hover beside it, as on a run's line (no readout); a click on it shows its
   // shot.
-  const starX = lineBox.x + 84 + ((74 - 23.25) / (74.75 - 23.25)) * (lineBox.width - 100);
-  await page.mouse.move(starX, lineBox.y + 28);
+  const star = await starOn(line, 74);
+  await line.hover({ position: star });
   const lineFigure = page.locator("figure.plot", { has: line });
   await expect(lineFigure.locator(".plot-readout")).toHaveCount(0);
   const hover = lineFigure.locator(".hover-tooltip");
   await expect(hover).toContainText("2.mseed");
   await expect(hover).toContainText("74 m");
   await expect(hover).toContainText("click to show it");
-  await page.mouse.click(starX, lineBox.y + 28);
-  await expect(shotChosen).toHaveValue("2.mseed");
-  await expect(page.getByText("2.mseed · shot at 74 m", { exact: true })).toBeVisible();
+  await line.click({ position: star });
+  await expect(shotChosen).toHaveText("2.mseed · shot at 74 m");
   await expect(page).toHaveURL(/shot=2\.mseed/);
   // The wheel over the traces zooms them along the line, their spectrum with them (each box's
   // reset), the traces' time alone. The spectrum is read once the shot's is drawn across its card:
@@ -452,7 +482,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page.locator(".made-line-views").getByRole("button", { name: "Reset zoom" })).toHaveCount(1);
   await expect.poll(spectrumDrawn).toBe(spectrumBefore);
   await page.keyboard.press("ArrowLeft");
-  await expect(shotChosen).toHaveValue("1.mseed");
+  await expect(shotChosen).toHaveText("1.mseed · shot at 24 m");
 
   // A shot's waves, kept when the line was made: played from their frames with no run, the
   // first fetched first, the others in order, each once.
@@ -462,8 +492,10 @@ test("a line made, its model, meshes, records and waves played; a line made befo
     if (frame) frames.push(Number(frame[1]));
   });
   await view(page, "Waves").click();
-  const shot = page.getByRole("combobox", { name: "Shot" });
-  await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed"]);
+  const shot = page.locator(".made-line-card .viz-unit-title strong");
+  const [before, after] = [page.getByRole("button", { name: "Previous" }), page.getByRole("button", { name: "Next" })];
+  await expect(shot).toHaveText("1.mseed · shot at 24 m");
+  await expect(after).toHaveAttribute("data-tip", "Next (→)\n2.mseed");
   const axes = await (await request.get(`${API_URL}/modeling/lines/made/wavefields/1.mseed`)).json();
   const canvas = page.locator("canvas.waves-frame");
   await expect(canvas).toBeVisible();
@@ -538,23 +570,20 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expectPlotHeads(page.locator(".made-line-card"));
   await expectColourBarsAbove(page.locator(".waves-view"));
   await expectStillUnderPointer(page, page.locator(".made-line-card"));
-  // Its shots counted, stepped to by the arrows and ← →, under the line from above, as the Shots
-  // tab's: a click on a star shows that shot's waves.
-  const wavesCard = page.locator(".made-line-card");
-  await expect(wavesCard.locator(".records-head .stat")).toHaveText(/^Shots\s*2$/);
-  await wavesCard.getByRole("button", { name: "Next" }).click();
-  await expect(shot).toHaveValue("2.mseed");
+  // Its shots stepped to by the arrows and ← →, picked on the line from above in its own card, as
+  // the Shots tab's: a click on a star shows that shot's waves.
+  await after.click();
+  await expect(shot).toHaveText("2.mseed · shot at 74 m");
   await expect(page.getByRole("application", { name: "2.mseed's waves" })).toBeVisible();
   await expect(page).toHaveURL(/shot=2\.mseed/);
   await page.keyboard.press("ArrowLeft");
-  await expect(shot).toHaveValue("1.mseed");
-  const wavesLine = wavesCard.getByRole("application", { name: "The line from above" });
-  const wavesLineBox = (await wavesLine.boundingBox())!;
-  await page.mouse.click(wavesLineBox.x + 84 + ((74 - 23.25) / (74.75 - 23.25)) * (wavesLineBox.width - 100), wavesLineBox.y + 28);
-  await expect(shot).toHaveValue("2.mseed");
+  await expect(shot).toHaveText("1.mseed · shot at 24 m");
+  const wavesLine = page.locator(".card.viz-stage").getByRole("application", { name: "The line from above" });
+  await wavesLine.click({ position: await starOn(wavesLine, 74) });
+  await expect(shot).toHaveText("2.mseed · shot at 74 m");
   await page.screenshot({ path: test.info().outputPath("waves-shots.png"), fullPage: true });
   await page.keyboard.press("ArrowLeft");
-  await expect(shot).toHaveValue("1.mseed");
+  await expect(shot).toHaveText("1.mseed · shot at 24 m");
 
   // A line made before PAC kept its waves: none played, each shot marked; the shot's run made
   // again gives them (a run a shot here: its own alone), played as those kept at the making.
@@ -562,12 +591,14 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await page.reload();
   // Counted from the reloaded page on: the last page's requests, told late, left out.
   frames = [];
-  await expect(shot.locator("option")).toHaveText(["1.mseed · no waves", "2.mseed · no waves"]);
+  await expect(shot).toHaveText("1.mseed · shot at 24 m · no waves");
+  await expect(after).toHaveAttribute("data-tip", "Next (→)\n2.mseed · no waves");
   await expect(page.locator(".made-line-card")).toContainText("No waves for 1.mseed. Rerun it.");
   await expect(page.locator(".run-bar")).toContainText("Run 1.mseed again for its waves. The records do not change.");
   await page.screenshot({ path: test.info().outputPath("made-before-waves.png") });
   await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
-  await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"], { timeout: 30_000 });
+  await expect(shot).toHaveText("1.mseed · shot at 24 m", { timeout: 30_000 });
+  await expect(after).toHaveAttribute("data-tip", "Next (→)\n2.mseed · no waves");
   await expect(canvas).toBeVisible();
   await expect(page.locator(".run-bar")).toHaveCount(0);
   await expect.poll(() => frames.length, { timeout: 30_000 }).toBe(axes.frame_count);
@@ -604,7 +635,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
     setTimeout(() => (state = "stopped"), 1_500);
     return route.fulfill({ json: job() });
   });
-  await shot.selectOption("2.mseed");
+  await after.click();
   await expect(page.locator(".made-line-card")).toContainText("No waves for 2.mseed. Rerun it.");
   await page.getByRole("button", { name: "Rerun this shot", exact: true }).click();
   await expect(page.getByLabel("Progress, not measured")).toBeVisible();
@@ -616,10 +647,11 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page.locator(".run-bar")).toContainText("Stopped: nothing kept", { timeout: 10_000 });
   await expect(page.locator(".made-line-card")).toContainText("No waves for 2.mseed. Rerun it.");
   await expect(page.getByRole("button", { name: "Rerun this shot again", exact: true })).toBeEnabled();
-  await expect(shot.locator("option")).toHaveText(["1.mseed", "2.mseed · no waves"]);
+  await expect(shot).toHaveText("2.mseed · shot at 74 m · no waves");
+  await expect(before).toHaveAttribute("data-tip", "Previous (←)\n1.mseed");
 });
 
-test("a made line erased on Visualization: asked on the page, kept or erased, its drawing kept for the Computing page", async ({
+test("a made line erased on Visualization: asked on the page, kept or erased, its drawing kept for the Drawing page", async ({
   page,
   request,
 }) => {
@@ -631,7 +663,7 @@ test("a made line erased on Visualization: asked on the page, kept or erased, it
   // Asked first: kept.
   await bin.click();
   await expect(page.getByText("Erase binned?")).toBeVisible();
-  await expect(page.locator(".callout", { hasText: "Erase binned?" })).toContainText("Its drawing stays on the Computing page");
+  await expect(page.locator(".callout", { hasText: "Erase binned?" })).toContainText("Its drawing stays on the Drawing page");
   await page.getByRole("button", { name: "Keep it" }).click();
   await expect(page.getByText("Erase binned?")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("binned");
@@ -644,7 +676,7 @@ test("a made line erased on Visualization: asked on the page, kept or erased, it
   expect(existsSync(`${DATA}/modeling/binned/records`)).toBe(false);
   expect(existsSync(`${DATA}/modeling/binned/wavefields`)).toBe(false);
   expect(existsSync(`${DATA}/modeling/binned/drawing.json`)).toBe(true);
-  await page.goto("/modeling");
+  await page.goto("/modeling/drawing");
   await expect(page.getByRole("combobox", { name: "Drawing", exact: true }).getByRole("option", { name: "binned", exact: true })).toHaveCount(1);
 });
 

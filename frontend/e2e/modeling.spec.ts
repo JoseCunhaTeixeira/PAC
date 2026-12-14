@@ -190,7 +190,7 @@ const shapesOf = (page: Page) => page.getByLabel("Shapes, the top one first");
 /** A drawing begun blank under `name`, from the page as a fresh tab opens it: its half-space
  * alone, no receiver nor shot. */
 async function beginDrawing(page: Page, name: string) {
-  await page.goto("/modeling");
+  await page.goto("/modeling/drawing");
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Begin the drawing" }).click();
   await expect(layersOf(page).getByRole("listitem")).toHaveCount(1);
@@ -211,7 +211,7 @@ async function placeLine(page: Page, firstM: number, spacingM: number, count: nu
 }
 
 test("a field reached by the keyboard says what it means and its bounds, as a hover does", async ({ page }) => {
-  await page.goto("/modeling");
+  await page.goto("/modeling/drawing");
   await page.getByLabel("Name", { exact: true }).click();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("combobox", { name: "Begin from" })).toBeFocused();
@@ -307,7 +307,7 @@ async function answerTheLine(page: Page, drawing: string) {
 
 test("a ground drawn, receivers placed, its line made and opened on the Active page", async ({ page }) => {
   await answerTheLine(page, "e2e");
-  await page.goto("/modeling");
+  await page.goto("/modeling/drawing");
   await expect(page.getByText("No drawings yet. Begin one here.")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("start.png") });
   await page.getByLabel("Name", { exact: true }).fill("e2e");
@@ -569,10 +569,13 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await records.getByRole("button", { name: "Global", exact: true }).click();
   await expect.poll(drawn).not.toBe(shown);
   shown = await drawn();
-  const record = records.getByRole("combobox", { name: "Shot", exact: true });
-  await expect(record).toHaveValue("1.mseed");
+  // The line from above in its own card, the shot's in its own under it, titled as a run's record
+  // card: its name and where its shot stands.
+  await expect(records.locator(".card.viz-stage").getByRole("application", { name: "The line from above" })).toBeVisible();
+  const record = records.locator(".viz-unit-title strong");
+  await expect(record).toHaveText(/^1\.mseed · shot at -?[\d.]+ m$/);
   await records.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(record).toHaveValue("2.mseed");
+  await expect(record).toHaveText(/^2\.mseed · shot at -?[\d.]+ m$/);
   await expect.poll(drawn).not.toBe(shown);
   await page.screenshot({ path: test.info().outputPath("gathers.png") });
   await records.screenshot({ path: test.info().outputPath("made-line.png") });
@@ -588,7 +591,7 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   // The made line a synthetic profile, opened on the Active page: Processing's, the profile
   // marked synthetic in its picker.
   await page.getByRole("link", { name: "Open on the Active page" }).click();
-  await expect(page).toHaveURL(/\/active\?profile=e2e$/);
+  await expect(page).toHaveURL(/\/processing\/active\?profile=e2e$/);
   await expect(page.getByRole("group", { name: "App" }).getByRole("button", { name: "Processing" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -792,7 +795,7 @@ test("a selected interface, layer or shape shows its whole line, dashed where hi
 
 test("a drawing named as a field profile: refused, none begun", async ({ page }) => {
   mkdirSync(new URL("../.e2e/data/records/ge_line", import.meta.url), { recursive: true });
-  await page.goto("/modeling");
+  await page.goto("/modeling/drawing");
   await page.getByLabel("Name", { exact: true }).fill("ge_line");
   await page.getByRole("button", { name: "Begin the drawing" }).click();
   await expect(page.locator(".new-drawing .callout.error")).toContainText("A field profile named 'ge_line' exists in the records folder");
@@ -939,7 +942,7 @@ test("a shot chosen, on the section or among the checks, changes only the view: 
   line.shots = { ...line.shots, positions_m: null, end_spacing_count: 1 };
   const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
   expect(saved.status(), await saved.text()).toBe(204);
-  await page.goto("/modeling");
+  await page.goto("/modeling/drawing");
   await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
   await expect(page.locator(".section .shot")).toHaveCount(2);
   const status = page.getByText("Saved", { exact: true });
@@ -1518,7 +1521,7 @@ test("a shot and a receiver dragged down stay on the surface, moved along it onl
   await expectNothingRefused(page);
 });
 
-test("the chosen shot's domain around the model, open below: C-PML's layers hatched beside its frame, its sides in view zoomed out; Stacey's and free edges on the frame's sides", async ({
+test("the chosen shot's domain whole around the model: C-PML's layers grey around the ground its run computes, that ground faded past the model's frame, all of it in view zoomed out; Stacey's and free edges on the frame's sides", async ({
   page,
 }) => {
   await beginDrawing(page, "domain");
@@ -1535,23 +1538,30 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
   await expectNothingRefused(page);
   await expect(page.locator(".domain .outline")).toHaveCount(2); // its halo and its ink
   const bands = page.locator(".domain .band");
-  await expect(bands).toHaveCount(2); // a side each
+  await expect(bands).toHaveCount(3); // a side each, and along its bottom
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
-  // The legend names what is drawn, each beside a piece of it drawn as on the section.
+  // The legend names what is drawn, each beside a piece of it drawn as on the section: under the
+  // model, the ground its run computes, the waves reaching deeper than the model.
   const named = page.locator(".section .plot-legend > span:has(.domain-mark)");
-  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers"]);
+  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers", "Ground beyond the model"]);
   const drawnAs = (mark: Locator) =>
     mark.evaluate((one) => {
       const style = getComputedStyle(one);
-      return [style.stroke, style.strokeDasharray, style.strokeWidth, style.fill];
+      return [style.stroke, style.strokeDasharray, style.strokeWidth, style.fill, style.fillOpacity];
     });
   for (const kind of ["outline", "band"])
     expect(await drawnAs(page.locator(`.domain-mark .${kind}`))).toEqual(await drawnAs(page.locator(`.domain .${kind}`).last()));
-  expect(await bands.first().getAttribute("fill")).toMatch(/^url\(#/); // hatched
+  // C-PML's layers a flat grey, light under the mesh's lines: no hatch.
+  const [bandFill, bandOpacity] = (await drawnAs(bands.first())).slice(3);
+  expect(bandFill).toMatch(/^rgb\(/);
+  expect(Number(bandOpacity)).toBeLessThan(0.5);
+  await expect(page.locator("#modeling-absorbing, .absorbing-hatch")).toHaveCount(0);
 
   // C-PML's layers lie from the outline in to the model's frame's sides (no station stands on
-  // them), never inside it; all run down past the plot's bottom: the domain goes on below, its
-  // bottom (which follows the velocities) not drawn. Points of the svg (px): y down.
+  // them), never inside it, and along the outline's bottom between them, from deeper than the
+  // model; the ground between them and the frame, under the model, its run's, faded. The domain
+  // closed along its bottom, past the plot's at first: the first view the model's. Points of the
+  // svg (px): y down.
   const pointsOf = (points: string | null) => points!.split(" ").map((point) => point.split(",").map(Number));
   const xs = (points: number[][]) => points.map(([x]) => x);
   const ys = (points: number[][]) => points.map(([, y]) => y);
@@ -1564,20 +1574,35 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
   const frameRect = page.locator(".section rect.frame");
   const frame = await boxOf(frameRect);
   const plotBox = await boxOf(page.locator(".section rect.plot-frame"));
-  const [leftBand, rightBand] = await Promise.all([bands.first(), bands.last()].map(async (side) => pointsOf(await side.getAttribute("points"))));
+  const [leftBand, rightBand, bottomBand] = await Promise.all(
+    [0, 1, 2].map(async (index) => pointsOf(await bands.nth(index).getAttribute("points"))),
+  );
   const outline = page.locator(".domain .outline").last();
   const outlinePoints = pointsOf(await outline.getAttribute("points"));
+  const outlineBottom = Math.max(...ys(outlinePoints));
   expect(Math.abs(Math.max(...xs(leftBand)) - frame.left)).toBeLessThan(1);
   expect(Math.abs(Math.min(...xs(rightBand)) - frame.right)).toBeLessThan(1);
   expect(Math.abs(Math.min(...xs(leftBand)) - Math.min(...xs(outlinePoints)))).toBeLessThan(1);
   expect(Math.abs(Math.max(...xs(rightBand)) - Math.max(...xs(outlinePoints)))).toBeLessThan(1);
   expect(Math.min(...xs(outlinePoints))).toBeLessThan(frame.left - 5);
-  for (const line of [leftBand, rightBand, outlinePoints]) expect(Math.max(...ys(line))).toBeGreaterThan(plotBox.bottom);
+  expect(Math.abs(Math.min(...xs(bottomBand)) - frame.left)).toBeLessThan(1);
+  expect(Math.abs(Math.max(...xs(bottomBand)) - frame.right)).toBeLessThan(1);
+  expect(Math.min(...ys(bottomBand))).toBeGreaterThan(frame.bottom + 5);
+  for (const band of [leftBand, rightBand, bottomBand]) expect(Math.abs(Math.max(...ys(band)) - outlineBottom)).toBeLessThan(1);
   const [outlineStart, outlineEnd] = [outlinePoints[0], outlinePoints[outlinePoints.length - 1]];
-  expect([outlineStart[1], outlineEnd[1]].every((y) => y > plotBox.bottom)).toBe(true); // open below
+  expect(Math.hypot(outlineStart[0] - outlineEnd[0], outlineStart[1] - outlineEnd[1])).toBeLessThan(1); // closed
+  expect(outlineBottom).toBeGreaterThan(plotBox.bottom);
+  const past = page.locator(".section g.past-model");
+  await expect(past).toHaveCount(1);
+  expect(Number(await past.evaluate((ground) => getComputedStyle(ground).opacity))).toBeLessThan(1);
+  const below = await boxOf(past.locator(":scope > g > rect"));
+  expect(Math.abs(below.left - frame.left)).toBeLessThan(1);
+  expect(Math.abs(below.right - frame.right)).toBeLessThan(1);
+  expect(Math.abs(below.top - frame.bottom)).toBeLessThan(1);
+  expect(Math.abs(below.bottom - Math.min(...ys(bottomBand)))).toBeLessThan(1);
 
   // At true scale (its switch at the head's right, the exaggeration then 1×), zoomed out as far as
-  // it goes: the domain's sides in view, its PML around the model, still open below.
+  // it goes: the whole domain in view, its layers around the model and its bottom.
   const scale = page.locator(".section-card .card-head").getByRole("button", { name: /^True scale/ });
   await scale.click();
   await expect(scale).toHaveText("True scale 1×");
@@ -1587,28 +1612,26 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
     await page.mouse.wheel(0, 900);
     await page.waitForTimeout(100);
   }
-  // Its outline's sides in sight, off the plot's frame; its ends past the plot's bottom.
-  const zoomedOut = pointsOf(await outline.getAttribute("points"));
-  for (const [x] of zoomedOut) {
+  // Its outline in sight, off the plot's frame.
+  for (const [x, y] of pointsOf(await outline.getAttribute("points"))) {
     expect(x).toBeGreaterThan(plotBox.left + 2);
     expect(x).toBeLessThan(plotBox.right - 2);
+    expect(y).toBeLessThan(plotBox.bottom - 2);
   }
-  expect(zoomedOut[0][1]).toBeGreaterThan(plotBox.bottom);
-  expect(zoomedOut[zoomedOut.length - 1][1]).toBeGreaterThan(plotBox.bottom);
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain.png") });
   await page.keyboard.press("f");
 
   // Under Stacey's condition: no layer, the outline on the frame's sides (px off them, once the
-  // server has answered), its sides marked.
+  // server has answered), its edges but the surface marked.
   const offTheFrame = async () => {
     const [sides, shown] = [xs(pointsOf(await outline.getAttribute("points"))), await boxOf(frameRect)];
     return Math.max(Math.abs(Math.min(...sides) - shown.left), Math.abs(Math.max(...sides) - shown.right));
   };
   await tab(page, "SPECFEM2D");
   await page.getByRole("button", { name: "Stacey", exact: true }).click();
-  await expect(page.locator(".domain .absorbing-edges")).toHaveCount(2);
+  await expect(page.locator(".domain .absorbing-edges")).toHaveCount(1);
   await expect(bands).toHaveCount(0);
-  await expect(named).toHaveText(["Mesh outer edge", "Stacey absorbing sides"]);
+  await expect(named).toHaveText(["Mesh outer edge", "Stacey absorbing edges", "Ground beyond the model"]);
   await expect.poll(offTheFrame).toBeLessThan(1);
   expect(await drawnAs(page.locator(".domain-mark .absorbing-edges"))).toEqual(await drawnAs(page.locator(".domain .absorbing-edges").first()));
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain-stacey.png") });
@@ -1617,7 +1640,7 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
   await expect(bands).toHaveCount(0);
   await expect(page.locator(".domain .outline")).toHaveCount(2);
-  await expect(named).toHaveText(["Mesh outer edge"]);
+  await expect(named).toHaveText(["Mesh outer edge", "Ground beyond the model"]);
   await expect.poll(offTheFrame).toBeLessThan(1);
 
   // A click on the other shot chooses it: its own run's domain asked, over the model's frame as
@@ -1635,6 +1658,83 @@ test("the chosen shot's domain around the model, open below: C-PML's layers hatc
   const secondXs = xs(pointsOf(await outline.getAttribute("points")));
   expect(Math.min(...secondXs)).toBeCloseTo(Math.min(...firstXs), 0);
   expect(Math.max(...secondXs)).toBeCloseTo(Math.max(...firstXs), 0);
+  await expectNothingRefused(page);
+});
+
+test("a receiver on the model's side: the ground its run computes past that side and under the model faded and named, its mesh over it and over C-PML's grey, all of it in view zoomed out", async ({
+  page,
+  request,
+}) => {
+  // The blank drawing, its first receiver on the model's left side, saved by PAC's route, then
+  // opened: its run's layers begin an element past that side, at the right one.
+  const name = "edge";
+  const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
+  expect(begun.status(), await begun.text()).toBe(201);
+  const { drawing, line } = await begun.json();
+  line.receivers = { positions_m: null, count: 10, spacing_m: 1, depths_m: null };
+  line.shots = { ...line.shots, positions_m: [5, 60] };
+  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
+  expect(saved.status(), await saved.text()).toBe(204);
+  const answered = page.waitForResponse((reply) => reply.url().endsWith("/domain") && reply.ok());
+  await page.goto("/modeling/drawing");
+  await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
+  await answered;
+  await expectNothingRefused(page);
+
+  // Past the model's left side, from where C-PML's layers begin to the frame, its end column; under
+  // its bottom, across from there to the right side: both faded, named in the legend. Points of the
+  // svg (px): y down.
+  const bands = page.locator(".domain .band");
+  await expect(bands).toHaveCount(3);
+  const numbers = (one: Locator, names: string[]) => Promise.all(names.map(async (named) => Number(await one.getAttribute(named))));
+  const [frameLeft, frameTop, frameWidth, frameHeight] = await numbers(page.locator(".section rect.frame"), ["x", "y", "width", "height"]);
+  const pointsOf = async (polygon: Locator) =>
+    (await polygon.getAttribute("points"))!.split(" ").map((point) => point.split(",").map(Number));
+  const leftBand = await pointsOf(bands.first());
+  const bottomBand = await pointsOf(bands.last());
+  const layersBegin = Math.max(...leftBand.map(([x]) => x));
+  expect(layersBegin).toBeLessThan(frameLeft - 2);
+  const past = page.locator(".section g.past-model");
+  await expect(past).toHaveCount(1);
+  expect(Number(await past.evaluate((ground) => getComputedStyle(ground).opacity))).toBeLessThan(1);
+  const [besideX, besideWidth] = await numbers(past.locator("foreignObject").first(), ["x", "width"]);
+  expect(Math.abs(besideX - layersBegin)).toBeLessThan(1);
+  expect(Math.abs(besideX + besideWidth - frameLeft)).toBeLessThan(1);
+  const [belowX, belowY, belowWidth, belowHeight] = await numbers(past.locator(":scope > g > rect"), ["x", "y", "width", "height"]);
+  expect(Math.abs(belowX - layersBegin)).toBeLessThan(1);
+  expect(Math.abs(belowX + belowWidth - (frameLeft + frameWidth))).toBeLessThan(1);
+  expect(Math.abs(belowY - (frameTop + frameHeight))).toBeLessThan(1);
+  expect(Math.abs(belowY + belowHeight - Math.min(...bottomBand.map(([, y]) => y)))).toBeLessThan(1);
+  await expect(page.locator(".section .plot-legend > span:has(.domain-mark)")).toHaveText([
+    "Mesh outer edge",
+    "C-PML absorbing layers",
+    "Ground beyond the model",
+  ]);
+  // C-PML's layers grey, no hatch.
+  expect(await bands.first().getAttribute("fill")).toBeNull();
+  expect(await bands.first().evaluate((band) => getComputedStyle(band).fill)).toMatch(/^rgb\(/);
+  await expect(page.locator("#modeling-absorbing, .absorbing-hatch")).toHaveCount(0);
+
+  // Its mesh shown, zoomed out as far as it goes: the whole domain in view, its bottom too, the
+  // mesh's lines over the ground past the model and C-PML's grey.
+  await page.getByRole("button", { name: "Show the mesh" }).click();
+  await expect(page.locator(".mesh-lines path.plain")).toHaveAttribute("d", /^M/, { timeout: 120_000 });
+  const layered = await page.locator(".section .domain, .section .mesh-lines").evaluateAll((groups) => groups.map((group) => group.getAttribute("class")));
+  expect(layered).toEqual(["domain", "mesh-lines"]);
+  const box = (await page.getByRole("application").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 60);
+  for (let wheel = 0; wheel < 4; wheel += 1) {
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(100);
+  }
+  const [plotLeft, plotTop, plotWidth, plotHeight] = await numbers(page.locator(".section rect.plot-frame"), ["x", "y", "width", "height"]);
+  for (const [x, y] of await pointsOf(page.locator(".domain .outline").last())) {
+    expect(x).toBeGreaterThan(plotLeft + 2);
+    expect(x).toBeLessThan(plotLeft + plotWidth - 2);
+    expect(y).toBeGreaterThan(plotTop - 2);
+    expect(y).toBeLessThan(plotTop + plotHeight - 2);
+  }
+  await page.locator(".section-card").screenshot({ path: test.info().outputPath("edge-mesh.png") });
   await expectNothingRefused(page);
 });
 
@@ -1660,7 +1760,7 @@ test("a zoom step over a long line, its mesh shown, takes the page less than a f
   line.shots = { ...line.shots, positions_m: null, end_spacing_count: 1 };
   const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
   expect(saved.status(), await saved.text()).toBe(204);
-  await page.goto("/modeling");
+  await page.goto("/modeling/drawing");
   await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
   await expect(page.locator(".section .receiver")).toHaveCount(144);
   await page.getByRole("button", { name: "Show the mesh" }).click();
@@ -1712,7 +1812,7 @@ test("a line being made, found by a tab opened afresh with no drawing chosen: it
   const tab = await context.newPage();
   await tab.route("**/jobs", (route) => route.fulfill({ json: [job] }));
   await tab.route("**/jobs/e2e-make", (route) => route.fulfill({ json: job }));
-  await tab.goto("/modeling");
+  await tab.goto("/modeling/drawing");
   await expect(tab.getByRole("combobox", { name: "Drawing", exact: true })).toHaveValue("found");
   await expect(tab.locator(".run-bar")).toContainText("1 / 2 SPECFEM2D runs");
   await expect(tab.getByRole("button", { name: "Making…" })).toBeDisabled();

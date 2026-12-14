@@ -1,4 +1,4 @@
-// The Modeling app's Computing page: a synthetic line drawn, then made. The modeling folder's
+// The Modeling app's Drawing page: a synthetic line drawn, then made. The modeling folder's
 // drawings, one open (or a new one begun, or one erased once asked on the page; saved from the
 // page's head): its tools, its section, the model's frame and its panels (the ground, the line,
 // SPECFEM2D and the checks), the run bar making its line (a PAC job) and the made line's records,
@@ -29,6 +29,7 @@ import {
   SmoothIcon,
   SnapIcon,
   StraightIcon,
+  PencilIcon,
   StrataIcon,
   SurfaceIcon,
   TrashIcon,
@@ -144,7 +145,7 @@ function keptEdit(name: string, found: DrawingAndLine): DrawingAndLine {
   return kept && kept.name === name && edited(kept.drawing) !== edited(found) ? kept.drawing : found;
 }
 
-export default function ComputingPage() {
+export default function DrawingPage() {
   const [name, setName] = useStoredState(DRAWING_KEY, "");
   const [opened, setOpened] = useState<Opened | null>(null);
   const [listed, setListed] = useState<DrawingsAndStarts | null>(null);
@@ -284,10 +285,10 @@ export default function ComputingPage() {
 
   return (
     <Page
-      icon={<StrataIcon size={24} />}
-      title="Computing"
+      icon={<PencilIcon size={24} />}
+      title="Drawing"
       subtitle="Draw a ground, place receivers and shots, make the line"
-      art="modeling"
+      art="drawing"
       actions={
         <>
           <SelectField
@@ -894,7 +895,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             <Link to={`/modeling/visualization?line=${encodeURIComponent(name)}`}>
               Open in Visualization <ArrowRightIcon size={13} />
             </Link>
-            <Link to={`/active?profile=${encodeURIComponent(name)}`}>
+            <Link to={`/processing/active?profile=${encodeURIComponent(name)}`}>
               Open on the Active page <ArrowRightIcon size={13} />
             </Link>
           </span>

@@ -4,7 +4,7 @@ import { live } from "./jobs";
 import type { SchemaJob as Job } from "../schema";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
-// mode, a run measured on Processing's Visualization, a line's making on the Computing page, a
+// mode, a run measured on Processing's Visualization, a line's making on the Drawing page, a
 // shot's run made again for its waves on Modeling's Visualization)
 // and the agent's conversations still answering, with the answers each has given.
 // Asked every few seconds.
@@ -79,23 +79,23 @@ export function useRunning(): Running {
 /** Whether the page at `to` has work running. */
 export function runsAt(to: string, now: Running): boolean {
   switch (to) {
-    case "/active":
+    case "/processing/active":
       return now.processing.has("active");
-    case "/passive":
+    case "/processing/passive":
       return now.processing.has("passive");
-    case "/passive-active":
+    case "/processing/passive-active":
       return now.processing.has("passive-active");
-    case "/seismic-inversion":
+    case "/processing/seismic-inversion":
       return now.inversion;
-    case "/petro-inversion":
+    case "/processing/petro-inversion":
       return now.petro;
-    case "/visualization":
+    case "/processing/visualization":
       return now.measuring;
-    case "/modeling":
+    case "/modeling/drawing":
       return now.modeling;
     case "/modeling/visualization":
       return now.wavefield;
-    case "/agent":
+    case "/processing/agent":
       return now.agent;
     default:
       return false;

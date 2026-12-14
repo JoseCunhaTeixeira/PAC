@@ -469,6 +469,15 @@ export function ZoomIcon({ size = 18 }: IconProps) {
   );
 }
 
+export function PencilIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      <path d="m14.5 5.5 3 3" />
+    </svg>
+  );
+}
+
 export function StrataIcon({ size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...base}>
@@ -516,7 +525,7 @@ export function LockIcon({ size = 18 }: IconProps) {
   );
 }
 
-// The Computing page's drawing tools, on a 20 px square, their strokes as fine as the icons'
+// The Drawing page's drawing tools, on a 20 px square, their strokes as fine as the icons'
 // above at their size.
 const tool = { ...base, strokeWidth: 1.5 };
 

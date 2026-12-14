@@ -7,11 +7,12 @@
   padding: 34px 40px 96px;
 }
 
+/* Every page's header the same height, its art drawn alike: its title and subtitle one line each. */
 .page-hero {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 118px;
+  height: 118px;
   margin-bottom: 20px;
   padding: 22px 28px;
   border-radius: 20px;
@@ -54,6 +55,10 @@
   max-width: 62%;
 }
 
+.page-hero-text > div {
+  min-width: 0;
+}
+
 .page-hero h1 {
   margin: 0;
   font-size: var(--fs-h1);
@@ -65,6 +70,13 @@
   margin: 4px 0 0;
   color: rgba(226, 236, 248, 0.78);
   font-size: var(--fs-body);
+}
+
+.page-hero h1,
+.page-hero .page-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .page-icon {
@@ -237,6 +249,21 @@
   stroke: rgba(255, 255, 255, 0.55);
   stroke-width: 1.2;
   stroke-dasharray: 3 4;
+}
+
+/* Modeling's made line (PageArt's): its body in the ground, its mesh faint over the soil. */
+.art-body {
+  fill: rgba(245, 193, 75, 0.16);
+  stroke: rgba(245, 193, 75, 0.55);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.art-mesh {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.09);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 .art-cursor {
@@ -1124,6 +1151,54 @@ details.fold[open] > summary::before {
 
 details.fold > summary:hover {
   color: var(--text);
+}
+
+/* The line's card (both apps' Visualization pages, LineCard): their tabs first, the line, then,
+   apart, the stage along it in a line and its measures (Processing's). */
+.card.viz-stage {
+  margin-top: 22px;
+}
+
+.viz-stage .viz-tabs {
+  margin: 0 0 14px;
+}
+
+/* A card showing the last unit while the next loads (its own data, or one of its plots': a
+   unit's card), or the stage's line the last stage while the next loads: faded in its place, its
+   arrows and tabs as they are. */
+.card.stale > :not(.viz-unit-head, .viz-tabs),
+.card:has(> .viz-unit-head):has(.stale) > :not(.viz-unit-head, .viz-tabs),
+.card.stale > .viz-unit-head > :not(.step-arrows),
+.card:has(> .viz-unit-head):has(.stale) > .viz-unit-head > :not(.step-arrows) {
+  opacity: 0.45;
+  transition: opacity 0.2s ease 0.15s;
+}
+
+/* A unit's card's head (UnitHead): its icon and title at the left, its arrows at the right, on
+   one line. */
+.viz-unit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  margin-bottom: 16px;
+}
+
+.viz-unit-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.viz-unit-title > .card-icon {
+  margin-right: 2px;
+}
+
+.viz-unit-title strong {
+  font-size: var(--fs-h2);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin-right: 4px;
 }
 
 /* The run bar: the main action of a computing page, and its job. */
@@ -2098,6 +2173,8 @@ table.layers input[type="number"] {
 .tip-layer {
   position: fixed;
   z-index: 100;
+  /* Its width its lines', wherever it stands: measured, it is kept on screen by it. */
+  width: max-content;
   max-width: 320px;
   padding: 8px 11px;
   border-radius: 9px;

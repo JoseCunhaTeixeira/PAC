@@ -3396,7 +3396,7 @@ export interface components {
          *     along the line, `depth_m` down from elevation 0: a drawing's own, a ground not drawn's views'
          *     ground_frame); its interfaces (a drawing's section_interfaces, a ground not drawn's
          *     ground_interfaces); its `drawing` (its interfaces, layers and shapes, each layer and shape its
-         *     material, a soil drawing's soils among them as the Computing page names them, its surface and
+         *     material, a soil drawing's soils among them as the Drawing page names them, its surface and
          *     its water table; None: a ground not drawn, a line made by code; its soils DrawnSection's); its
          *     ground's grid (a drawing's own, a ground not drawn's views' shown_grid), a picture a
          *     property (views' ground_pictures: `shear_velocity_picture`, `compressional_velocity_picture` and
@@ -4570,7 +4570,7 @@ export interface components {
         };
         /**
          * Preview
-         * @description A drawing as the Computing page draws it: the grid it paints, its shear velocities pictured
+         * @description A drawing as the Drawing page draws it: the grid it paints, its shear velocities pictured
          *     (views' drawn_grid_picture, as LineModel's), and what it leaves `empty` (drawing.empty_cells').
          */
         Preview: {
@@ -8899,7 +8899,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string[];
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */

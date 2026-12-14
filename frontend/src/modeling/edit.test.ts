@@ -52,12 +52,14 @@ import {
   interfaceDepthM,
   described,
   drawnInterface,
+  columnParts,
   drawnDomain,
   drawnWaterTable,
   hasSoil,
   kindsAllowed,
   layerAt,
   layerTopsM,
+  pastModelM,
   receiverPositionsM,
   shapeAt,
   soilName,
@@ -903,65 +905,165 @@ describe("the chosen shot's domain, as the section draws it", () => {
   ];
   const plain: ShotDomain = { ...domain, absorbing_left_m: -20, absorbing_right_m: 30, absorbing_bottom_m: -40 };
 
-  // The view's bottom 60 m below the section's top: the sides run down to it, past the domain's
-  // own bottom, which follows the velocities and is never drawn.
-  const BELOW_M = 60;
-
-  it("is outlined up its left side, along the surface, down its right side: open below", () => {
-    expect(drawnDomain(domain, surfaceM, "c-pml", BELOW_M).outlineM).toEqual([
-      [-20, 60],
+  it("is outlined up its left side from its bottom, along the surface, down its right side and back along its bottom", () => {
+    expect(drawnDomain(domain, surfaceM, "c-pml").outlineM).toEqual([
+      [-20, 40],
       [-20, 2],
       [-5, 2],
       [25, 4],
       [30, 4],
-      [30, 60],
+      [30, 40],
+      [-20, 40],
     ]);
-    expect(drawnDomain(domain, null, "c-pml", BELOW_M).outlineM).toEqual([
-      [-20, 60],
+    expect(drawnDomain(domain, null, "c-pml").outlineM).toEqual([
+      [-20, 40],
       [-20, 0],
       [30, 0],
-      [30, 60],
+      [30, 40],
+      [-20, 40],
     ]);
   });
 
-  it("under C-PML, its layers a band each side, from its outline in to where they begin, under the surface", () => {
-    const drawn = drawnDomain(domain, surfaceM, "c-pml", BELOW_M);
+  it("under C-PML, its layers a band each side from the surface to its bottom and one along its bottom between them, from its outline in to where they begin", () => {
+    const drawn = drawnDomain(domain, surfaceM, "c-pml");
     expect(drawn.bandsM).toEqual([
       [
-        [-20, 60],
+        [-20, 40],
         [-20, 2],
         [-15, 2],
-        [-15, 60],
+        [-15, 40],
       ],
       [
-        [25, 60],
+        [25, 40],
         [25, 4],
         [30, 4],
-        [30, 60],
+        [30, 40],
+      ],
+      [
+        [-15, 35],
+        [25, 35],
+        [25, 40],
+        [-15, 40],
       ],
     ]);
     expect(drawn.absorbingM).toBeNull();
   });
 
-  it("under Stacey's condition, its sides absorb", () => {
-    const drawn = drawnDomain(plain, surfaceM, "stacey", BELOW_M);
+  it("under Stacey's condition, its edges but the surface absorb: down its left side, along its bottom, up its right side", () => {
+    const drawn = drawnDomain(plain, surfaceM, "stacey");
     expect(drawn.absorbingM).toEqual([
-      [
-        [-20, 2],
-        [-20, 60],
-      ],
-      [
-        [30, 4],
-        [30, 60],
-      ],
+      [-20, 2],
+      [-20, 40],
+      [30, 40],
+      [30, 4],
     ]);
     expect(drawn.bandsM).toEqual([]);
   });
 
   it("with free edges, its outline alone", () => {
-    const drawn = drawnDomain(plain, surfaceM, "none", BELOW_M);
+    const drawn = drawnDomain(plain, surfaceM, "none");
     expect(drawn.bandsM).toEqual([]);
     expect(drawn.absorbingM).toBeNull();
+  });
+
+  it("its run's ground past the model: beside its sides and under its bottom, out to where its layers begin", () => {
+    // Its run stops at the model: nothing past it, nor a float's breadth past it.
+    expect(pastModelM(domain, [-15, 25], 35)).toEqual({ sidesM: [], belowM: null, acrossM: [-15, 25] });
+    expect(pastModelM(domain, [-15 + POSITION_MARGIN_M / 2, 25 - POSITION_MARGIN_M / 2], 35 - POSITION_MARGIN_M / 2)).toEqual({
+      sidesM: [],
+      belowM: null,
+      acrossM: [-15, 25],
+    });
+    // A station on the model's sides, its bottom shallower than the waves need: past both sides
+    // and under it, across from where the layers begin on the left to where they begin on the
+    // right; under Stacey's condition or free edges, out to its outline.
+    expect(pastModelM(domain, [-10, 20], 20)).toEqual({
+      sidesM: [
+        [-15, -10],
+        [20, 25],
+      ],
+      belowM: [20, 35],
+      acrossM: [-15, 25],
+    });
+    expect(pastModelM(plain, [-10, 20], 20)).toEqual({
+      sidesM: [
+        [-20, -10],
+        [20, 30],
+      ],
+      belowM: [20, 40],
+      acrossM: [-20, 30],
+    });
+    expect(pastModelM(plain, [-20, 22], 40)).toEqual({ sidesM: [[22, 30]], belowM: null, acrossM: [-20, 30] });
+  });
+});
+
+describe("a column's parts, as the section fills them", () => {
+  // Under a surface 1 m down, an interface from 4 m down at x 0 to 6 m at x 8 (flat past its
+  // ends), a model 20 m deep; two rectangles 2 to 3 m down, one from x -1 to 3, one from 5 to 7.
+  const surfaceM = [
+    [0, 1],
+    [10, 1],
+  ];
+  const interfacesM = [
+    [
+      [0, 4],
+      [8, 6],
+    ],
+  ];
+  const shapesM = [
+    [
+      [-1, 2],
+      [3, 2],
+      [3, 3],
+      [-1, 3],
+    ],
+    [
+      [5, 2],
+      [7, 2],
+      [7, 3],
+      [5, 3],
+    ],
+  ];
+  // Its two layers, or its half-space alone; or over a background, none.
+  const layered = { ...drawing.drawing, depth_m: 20, layers: drawing.drawing.layers.slice(1) };
+  const halfSpace = { ...layered, layers: layered.layers.slice(1) };
+  const overBackground = { ...layered, layers: [], background: { kind: "grid" as const, path: "grid.hdf5" } };
+
+  it("each layer from its top to the model's bottom, then each shape's stretch across it, the first on top", () => {
+    expect(columnParts(layered, interfacesM, surfaceM, shapesM, 0)).toEqual([
+      { part: "layer", index: 0, topM: 1, bottomM: 20 },
+      { part: "layer", index: 1, topM: 4, bottomM: 20 },
+      { part: "shape", index: 0, topM: 2, bottomM: 3 },
+    ]);
+    expect(columnParts(layered, interfacesM, surfaceM, shapesM, 6)).toEqual([
+      { part: "layer", index: 0, topM: 1, bottomM: 20 },
+      { part: "layer", index: 1, topM: 5.5, bottomM: 20 },
+      { part: "shape", index: 1, topM: 2, bottomM: 3 },
+    ]);
+    // Both across it: the last first, the first painted on top.
+    const both = [shapesM[0], shapesM[0].map(([xM, depthM]) => [xM, depthM + 0.5])];
+    expect(columnParts(halfSpace, [], surfaceM, both, 0).map(({ part, index }) => [part, index])).toEqual([
+      ["layer", 0],
+      ["shape", 1],
+      ["shape", 0],
+    ]);
+    // Over a background: its shapes alone.
+    expect(columnParts(overBackground, [], surfaceM, shapesM, 0)).toEqual([{ part: "shape", index: 0, topM: 2, bottomM: 3 }]);
+  });
+
+  it("a shape over the surface cut at it, and one across the model's bottom at it", () => {
+    const high = [
+      [
+        [-1, 0],
+        [1, 0],
+        [1, 25],
+        [-1, 25],
+      ],
+    ];
+    expect(columnParts(halfSpace, [], surfaceM, high, 0)).toEqual([
+      { part: "layer", index: 0, topM: 1, bottomM: 20 },
+      { part: "shape", index: 0, topM: 1, bottomM: 20 },
+    ]);
   });
 });
 

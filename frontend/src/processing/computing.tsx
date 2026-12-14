@@ -122,7 +122,7 @@ export function ComputingPage({
       {profileList.data && profiles.length === 0 && (
         <Callout tone="warn" title="No profile found">
           Put each field profile's records in its own folder of data/records. Or make a synthetic
-          profile in the <Link to="/modeling">Modeling app</Link>.
+          profile in the <Link to="/modeling/drawing">Modeling app</Link>.
         </Callout>
       )}
       {profileList.error && <Failed title="The profiles could not be listed">{profileList.error}</Failed>}
@@ -1094,10 +1094,10 @@ export function NextSteps({ job }: { job: Job }) {
   const run = encodeURIComponent(job.run);
   return (
     <span className="run-next">
-      <Link to={`/dispersion-picking?run=${run}`}>
+      <Link to={`/processing/dispersion-picking?run=${run}`}>
         Pick the curves <ArrowRightIcon size={13} />
       </Link>
-      <Link to={`/visualization?run=${run}`}>
+      <Link to={`/processing/visualization?run=${run}`}>
         Review <ArrowRightIcon size={13} />
       </Link>
     </span>

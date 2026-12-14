@@ -1,4 +1,4 @@
-// The Modeling app's routes (pac.api.routers.modeling): the Computing page's, each a promise of
+// The Modeling app's routes (pac.api.routers.modeling): the Drawing page's, each a promise of
 // its answer, a refusal PAC's Refused, and what a refusal says, where in the drawing; a drawing's
 // line made by a PAC job (RunPanel starts it, a modeling job). Visualization's, where a made
 // line's files are read (lineUrls); a shot's run made again for its waves by a PAC job (a wavefield
@@ -200,7 +200,7 @@ export function standingRefusals({
   ].filter((refusal) => twoReceivers || !isWithin(refusal, ["line", "receivers"]));
 }
 
-/** Where the Computing page says a refusal at `place`: the model's fields' above the tabs, the
+/** Where the Drawing page says a refusal at `place`: the model's fields' above the tabs, the
  * others in the tab of their field (the ground's, its quality factor's too; the line's;
  * SPECFEM2D's settings'). */
 export function shownIn(place: Place): "model" | "ground" | "line" | "making" {

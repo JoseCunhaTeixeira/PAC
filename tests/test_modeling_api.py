@@ -1,4 +1,4 @@
-"""The Modeling app's routes on the modeling folder. The Computing page's
+"""The Modeling app's routes on the modeling folder. The Drawing page's
 (pac.api.routers.modeling): drawings begun blank or from one of its files (none outside it), opened
 again and erased (never while a job works on one); the page's drawing previewed (its interfaces as
 drawn and as one sees them, its grid painted by sigpipe and pictured), checked (its grid's checks
@@ -9,7 +9,7 @@ every file a request names read inside the modeling folder alone; its records ma
 synthetic profile that PAC's pages read and compute as any, nothing written into the records folder,
 no drawing begun under a field profile's name; the machine, SPECFEM2D missing too; and the soils.
 The Visualization page's (pac.api.routers.lines): a made line's model from its own files (an elastic
-and a soil drawing's), its runs' meshes listed and served (none outside its folder), its runs'
+and a soil drawing's), each shot's run listed and its mesh served (none outside its folder), its runs'
 waves kept at its making and each shot's played from its run's frame by frame (replaced with the
 records made again), a line made before PAC kept them given a shot's by its run made again by a
 PAC job (stopped, leaving what was kept), and what is not there 404. SPECFEM2D's seismograms and
@@ -1423,7 +1423,7 @@ def test_a_made_lines_model_is_drawn_from_its_own_files() -> None:
         compressional["max_compressional_velocity_m_per_s"],
     ) == (200, 900)
     assert (density["min_density_kg_per_m3"], density["max_density_kg_per_m3"]) == (1_700, 2_000)
-    # Its interfaces as the Computing page's preview gives them.
+    # Its interfaces as the Drawing page's preview gives them.
     preview = client.post("/modeling/drawings/a/preview", json=drawing).json()
     names = ("drawn_interfaces_m", "drawn_shapes_m", "interface_pieces_m", "shape_pieces_m")
     assert [model[name] for name in names] == [preview[name] for name in names]
@@ -1525,7 +1525,7 @@ def test_a_line_over_a_ground_not_drawn_is_shown_by_its_columns() -> None:
     assert reply.status_code == 422 and "above elevation 0" in reply.json()["detail"]
 
 
-def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
+def test_a_made_lines_shots_runs_are_listed_and_each_drawn_from_its_own_mesh(
     modeling_folder: Path,
 ) -> None:
     # Lines made by code, as PACo's library's are, their ground one column all along: one run makes
@@ -1533,20 +1533,25 @@ def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
     # the first, every shot it makes where it stands; in plane strain under C-PML one side of the
     # shot, spun about it (sigpipe's axisymmetric runs, by code alone) that side then its mirror.
     for line, description in (("b", LINE), ("c", SPUN)):
-        _made_by_code(line, description)
+        shots = _made_by_code(line, description)
         folded = MODELING_DIR / line / RECORDS_FOLDER / MESH_FOLDER
-        assert client.get(f"/modeling/lines/{line}/meshes").json() == ["all_shots"]
+        assert client.get(f"/modeling/lines/{line}/meshes").json() == dict.fromkeys(
+            shots, "all_shots"
+        )
         drawn = client.get(f"/modeling/lines/{line}/meshes/all_shots/drawn").json()
         model = client.get(f"/modeling/lines/{line}/model").json()
         _assert_drawn(drawn, MeshedRun.load(folded / "all_shots.hdf5"), model)
         assert drawn["folded"] is True
         assert [x for x, _ in drawn["shot_positions_m"]] == pytest.approx(shot_positions_m(LINE))
 
-    # A drawing's, in plane strain: a run a shot, at that shot along the line.
+    # A drawing's, in plane strain: a run a shot, at that shot along the line; each shot's run
+    # listed in the shots' order.
     drawing = _new("a")
-    _made(drawing)
+    shots = _made(drawing)
+    each_shots = dict(zip(shots, ("shot1", "shot2", "shot3"), strict=True))
     meshes = MODELING_DIR / "a" / RECORDS_FOLDER / MESH_FOLDER
-    assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
+    listed = client.get("/modeling/lines/a/meshes").json()
+    assert listed == each_shots and list(listed) == shots
     drawn = client.get("/modeling/lines/a/meshes/shot2/drawn").json()
     model = client.get("/modeling/lines/a/model").json()
     _assert_drawn(drawn, MeshedRun.load(meshes / "shot2.hdf5"), model)
@@ -1565,19 +1570,15 @@ def test_a_made_lines_runs_are_listed_and_each_drawn_from_its_own_mesh(
     (meshes / "notes.txt").write_text("the user's", encoding="utf-8")
     (meshes / "outside.msh").symlink_to(modeling_folder / "layers.yaml")
     (meshes / "outside.hdf5").symlink_to(modeling_folder / "layers.yaml")
-    assert client.get("/modeling/lines/a/meshes").json() == ["shot1", "shot2", "shot3"]
+    assert client.get("/modeling/lines/a/meshes").json() == each_shots
     assert client.get("/modeling/lines/a/meshes/outside/drawn").status_code == 404
     assert client.get("/modeling/lines/a/meshes/.shot1/drawn").status_code == 422
     for file in ("notes.txt", "shot1.msh", "shot1.png", "shot1.hdf5"):
         assert client.get(f"/modeling/lines/a/meshes/{file}").status_code == 404, file
 
-    # As a person counts them, by shot and then by depth (write_line's names): numbers as numbers.
-    for name in ("shots_10_m_down", "shots_2.5_m_down"):
-        shutil.copy(meshes / "shot1.msh", meshes / f"{name}.msh")
-    assert client.get("/modeling/lines/a/meshes").json() == [
-        *("shot1", "shot2", "shot3"),
-        *("shots_2.5_m_down", "shots_10_m_down"),
-    ]
+    # A file named as none of the line's runs (another's, put there) is no shot's mesh.
+    shutil.copy(meshes / "shot1.msh", meshes / "shots_10_m_down.msh")
+    assert client.get("/modeling/lines/a/meshes").json() == each_shots
 
     # Stacey's condition: its absorbing edges marked, no element in absorbing layers.
     drawing["line"]["specfem2d"]["absorbing_boundary"] = "stacey"
@@ -1692,9 +1693,9 @@ def test_a_ground_that_changes_keeps_each_shots_runs_waves_the_air_above_null() 
 
     records = _made(drawing)
 
-    # A run each shot, named as its mesh, its waves its shot's.
+    # A run each shot, named as its mesh, its waves its shot's: each shot's run as its meshes say.
     assert _kept("a") == {record: f"shot{number}" for number, record in enumerate(records, 1)}
-    assert sorted(_kept("a").values()) == client.get("/modeling/lines/a/meshes").json()
+    assert _kept("a") == client.get("/modeling/lines/a/meshes").json()
     frame = client.get(f"/modeling/lines/a/wavefields/{records[1]}/frames/7").json()
     vertical = np.array(frame["vertical_amplitudes"], dtype=float)
     assert None in frame["vertical_amplitudes"][0] and np.nanmax(np.abs(vertical)) > 0  # a ring

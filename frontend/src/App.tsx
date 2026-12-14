@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Routes, Route, NavLink, Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Routes, Route, NavLink, Link, Navigate, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import HomePage from "./HomePage";
 import ActiveComputingPage from "./processing/ActiveComputingPage";
 import PassiveComputingPage from "./processing/PassiveComputingPage";
@@ -9,11 +9,11 @@ import InversionPage from "./processing/InversionPage";
 import PetroInversionPage from "./processing/PetroInversionPage";
 import VisualizationPage from "./processing/VisualizationPage";
 import ChatPage from "./ChatPage";
-import ModelingComputingPage from "./modeling/ComputingPage";
+import ModelingDrawingPage from "./modeling/DrawingPage";
 import ModelingVisualizationPage from "./modeling/VisualizationPage";
 import AgentSettingsPopup from "./AgentSettingsPopup";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { appOf, type AppName, pageToOpen, tabAppOf } from "./components/apps";
+import { appOf, type AppName, FIRST_PAGES, pageToOpen, tabAppOf } from "./components/apps";
 import { useStayPut } from "./components/stayPut";
 import { TabAppContext } from "./kit/pageTitle";
 import { useStoredState } from "./kit/stored";
@@ -27,18 +27,17 @@ import {
   CrosshairIcon,
   DepthIcon,
   EyeIcon,
-  HomeIcon,
   MoonIcon,
   OutcropIcon,
   PassiveActiveIcon,
   PassiveIcon,
+  PencilIcon,
   PulseIcon,
   SidebarIcon,
   SparklesIcon,
   StrataIcon,
   SunIcon,
 } from "./kit/icons";
-import { Empty, Page } from "./kit/kit";
 // PAC's version in the sidebar: the frontend's own, kept in step with pyproject.toml.
 import packageJson from "../package.json";
 import logoDeepWaveLight from "./assets/logo_DeepWave_lightmode.png";
@@ -51,67 +50,58 @@ interface NavItem {
 }
 
 interface NavGroup {
-  label: string | null;
+  label: string;
   items: NavItem[];
 }
 
-// Each app's sidebar (components/apps.ts). Processing's: home, the AI agent who can do it all
-// (its settings in a popup, from its page), then the workflow's order: records to images, images
-// to curves and models, what came out. Modeling's: a synthetic line drawn and made, then what was
-// made.
+// Each app's pages, under the switch (components/apps.ts). Processing's: the AI agent who can do
+// it all (its settings in a popup, from its page), then the workflow's order: records to images,
+// images to curves and models, what came out. Modeling's: a synthetic line drawn and made, then
+// what was made.
 const NAV: Record<AppName, NavGroup[]> = {
   processing: [
-    { label: null, items: [{ to: "/", label: "Home", icon: <HomeIcon /> }] },
     {
       label: "Automate",
-      items: [{ to: "/agent", label: "AI agent", icon: <SparklesIcon /> }],
+      items: [{ to: "/processing/agent", label: "AI agent", icon: <SparklesIcon /> }],
     },
     {
       label: "Compute",
       items: [
-        { to: "/active", label: "Active", icon: <ActiveIcon /> },
-        { to: "/passive", label: "Passive", icon: <PassiveIcon /> },
-        { to: "/passive-active", label: "Passive-active", icon: <PassiveActiveIcon /> },
+        { to: "/processing/active", label: "Active", icon: <ActiveIcon /> },
+        { to: "/processing/passive", label: "Passive", icon: <PassiveIcon /> },
+        { to: "/processing/passive-active", label: "Passive-active", icon: <PassiveActiveIcon /> },
       ],
     },
     {
       label: "Analyze",
       items: [
-        { to: "/dispersion-picking", label: "Dispersion picking", icon: <CrosshairIcon /> },
-        { to: "/seismic-inversion", label: "Seismic inversion", icon: <DepthIcon /> },
-        { to: "/petro-inversion", label: "Petrophysical inversion", icon: <OutcropIcon /> },
+        { to: "/processing/dispersion-picking", label: "Dispersion picking", icon: <CrosshairIcon /> },
+        { to: "/processing/seismic-inversion", label: "Seismic inversion", icon: <DepthIcon /> },
+        { to: "/processing/petro-inversion", label: "Petrophysical inversion", icon: <OutcropIcon /> },
       ],
     },
     {
       label: "Review",
-      items: [{ to: "/visualization", label: "Visualization", icon: <EyeIcon /> }],
+      items: [{ to: "/processing/visualization", label: "Visualization", icon: <EyeIcon /> }],
     },
   ],
   modeling: [
     {
-      label: null,
-      items: [
-        { to: "/modeling", label: "Computing", icon: <StrataIcon /> },
-        { to: "/modeling/visualization", label: "Visualization", icon: <EyeIcon /> },
-      ],
+      label: "Compute",
+      items: [{ to: "/modeling/drawing", label: "Drawing", icon: <PencilIcon /> }],
+    },
+    {
+      label: "Review",
+      items: [{ to: "/modeling/visualization", label: "Visualization", icon: <EyeIcon /> }],
     },
   ],
 };
 
-// The switch's two apps, as the theme's switch shows its two looks; its hover says what each does.
-const APPS: { app: AppName; label: string; tip: string; icon: ReactNode }[] = [
-  {
-    app: "processing",
-    label: "Processing",
-    tip: "Processing\nField or synthetic records to Vs",
-    icon: <PulseIcon size={15} />,
-  },
-  {
-    app: "modeling",
-    label: "Modeling",
-    tip: "Modeling\nDraw a ground, make synthetic records",
-    icon: <StrataIcon size={15} />,
-  },
+// The switch's two apps, as the theme's switch shows its two looks; neither chosen on the home
+// page, no app's (the logo leads to it).
+const APPS: { app: AppName; label: string; icon: ReactNode }[] = [
+  { app: "processing", label: "Processing", icon: <PulseIcon size={15} /> },
+  { app: "modeling", label: "Modeling", icon: <StrataIcon size={15} /> },
 ];
 
 // Each app's last page, which the switch opens.
@@ -132,17 +122,6 @@ function useNarrowWindow(): boolean {
   );
 }
 
-// An address no page answers: said, and the way home.
-function NoPage() {
-  return (
-    <Page title="No page">
-      <Empty title="No page at this address">
-        <Link to="/">Open the home page</Link>
-      </Empty>
-    </Page>
-  );
-}
-
 // The agent's news on its menu row: a new answer.
 function NewsMark() {
   return <i className="sidebar-news" aria-label="New answer" data-tip="New answer" />;
@@ -151,13 +130,14 @@ function NewsMark() {
 export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
-  // The app the route belongs to, its page kept as its last for the switch to open again.
+  // The app the route belongs to (none on the home page), its page kept as its last for the
+  // switch to open again.
   const app = appOf(location.pathname);
   // The app the page's browser tab names, none on the pages that speak for PAC as a whole.
   const tabApp = APPS.find((one) => one.app === tabAppOf(location.pathname))?.label ?? null;
   const page = location.pathname + location.search;
   const [lastPages, setLastPages] = useStoredState<Partial<Record<AppName, string>>>(LAST_PAGES_KEY, {});
-  if (lastPages[app] !== page) setLastPages({ ...lastPages, [app]: page });
+  if (app !== null && lastPages[app] !== page) setLastPages({ ...lastPages, [app]: page });
   const [collapsed, setCollapsed] = useStoredState(SIDEBAR_COLLAPSED_KEY, false, "local");
   const narrow = useNarrowWindow();
   // The sidebar's icons alone, each page named on its hover: as chosen, or in a narrow window.
@@ -165,7 +145,7 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
   // What runs, beside each page in the menu.
   const running = useRunning();
-  const onAgentPage = location.pathname === "/agent";
+  const onAgentPage = location.pathname === "/processing/agent";
   // Whether the agent answered while its page was not open: its menu row says so.
   const news = useAgentNews(running.conversations, onAgentPage);
   // The agent's settings popup, on its page only (opened there, or by itself while the
@@ -176,7 +156,7 @@ export default function App() {
   // What a page's menu row says beside it: work running there, or the agent's new answer.
   function marksOf(to: string) {
     const runs = runsAt(to, running);
-    return { runs, told: to === "/agent" && !runs && news };
+    return { runs, told: to === "/processing/agent" && !runs && news };
   }
 
   useEffect(() => {
@@ -184,12 +164,22 @@ export default function App() {
   }, [theme]);
   // What a click presses stays where it is on screen while the page changes around it.
   useStayPut();
+  // A page opened shows its top, not the place the page before was scrolled to; going back or
+  // forward, the browser's.
+  const navigationType = useNavigationType();
+  const shownPath = useRef(location.pathname);
+  useLayoutEffect(() => {
+    if (location.pathname === shownPath.current) return;
+    shownPath.current = location.pathname;
+    if (navigationType !== "POP") window.scrollTo(0, 0);
+  }, [location.pathname, navigationType]);
 
   return (
     <ThemeContext.Provider value={theme}>
       <SettingsPopupContext.Provider value={popup}>
       <div className="app">
-        <aside className={iconsOnly ? "sidebar collapsed" : "sidebar"}>
+        {/* Every hover in it opens beside its element, the icons' too where they show alone. */}
+        <aside className={iconsOnly ? "sidebar collapsed" : "sidebar"} data-tip-place="right">
           <Link to="/" className="sidebar-brand">
             <img src={theme === "dark" ? logoDeepWaveDark : logoDeepWaveLight} alt="DeepWave logo" />
             <div>
@@ -200,7 +190,7 @@ export default function App() {
 
           <div className="app-switch" role="group" aria-label="App">
             {APPS.map((one) => {
-              // The other app's rows, hidden: their marks on its segment.
+              // An app's rows, hidden while it is not shown: their marks on its segment.
               const hidden = one.app === app ? [] : NAV[one.app].flatMap((group) => group.items.map((item) => marksOf(item.to)));
               const runs = hidden.some((marks) => marks.runs);
               const told = !runs && hidden.some((marks) => marks.told);
@@ -209,7 +199,7 @@ export default function App() {
                   key={one.app}
                   type="button"
                   aria-label={one.label}
-                  data-tip={one.tip}
+                  data-tip={iconsOnly ? one.label : undefined}
                   aria-pressed={app === one.app}
                   className={app === one.app ? "active" : ""}
                   onClick={() => {
@@ -226,17 +216,16 @@ export default function App() {
           </div>
 
           <nav className="sidebar-nav">
-            {NAV[app].map((group) => {
+            {(app === null ? [] : NAV[app]).map((group) => {
               return (
-                <div key={group.label ?? "top"} className="sidebar-group">
-                  {group.label && <div className="sidebar-group-label">{group.label}</div>}
+                <div key={group.label} className="sidebar-group">
+                  <div className="sidebar-group-label">{group.label}</div>
                   {group.items.map((item) => {
                     const { runs, told } = marksOf(item.to);
                     return (
                       <NavLink
                         key={item.to}
                         to={item.to}
-                        end={item.to === "/" || item.to === "/agent" || item.to === "/modeling"}
                         className={({ isActive }) =>
                           "sidebar-link" + (isActive ? " active" : "") + (told ? " news" : "")
                         }
@@ -249,7 +238,7 @@ export default function App() {
                           <i
                             className="sidebar-running"
                             aria-label="Running"
-                            data-tip={item.to === "/agent" ? "Answering" : "Running"}
+                            data-tip={item.to === "/processing/agent" ? "Answering" : "Running"}
                           />
                         )}
                         {told && <NewsMark />}
@@ -305,17 +294,20 @@ export default function App() {
           <TabAppContext.Provider value={tabApp}>
           <Routes>
             <Route path="/" element={<HomePage />} />
-            <Route path="/active" element={<ActiveComputingPage />} />
-            <Route path="/passive" element={<PassiveComputingPage />} />
-            <Route path="/passive-active" element={<PassiveActiveComputingPage />} />
-            <Route path="/dispersion-picking" element={<DispersionPickingPage />} />
-            <Route path="/seismic-inversion" element={<InversionPage />} />
-            <Route path="/petro-inversion" element={<PetroInversionPage />} />
-            <Route path="/visualization" element={<VisualizationPage />} />
-            <Route path="/agent" element={<ChatPage />} />
-            <Route path="/modeling" element={<ModelingComputingPage />} />
+            <Route path="/processing/active" element={<ActiveComputingPage />} />
+            <Route path="/processing/passive" element={<PassiveComputingPage />} />
+            <Route path="/processing/passive-active" element={<PassiveActiveComputingPage />} />
+            <Route path="/processing/dispersion-picking" element={<DispersionPickingPage />} />
+            <Route path="/processing/seismic-inversion" element={<InversionPage />} />
+            <Route path="/processing/petro-inversion" element={<PetroInversionPage />} />
+            <Route path="/processing/visualization" element={<VisualizationPage />} />
+            <Route path="/processing/agent" element={<ChatPage />} />
+            <Route path="/modeling/drawing" element={<ModelingDrawingPage />} />
             <Route path="/modeling/visualization" element={<ModelingVisualizationPage />} />
-            <Route path="*" element={<NoPage />} />
+            {/* An address no page answers: its app's first page, else the home page. */}
+            <Route path="/processing/*" element={<Navigate to={FIRST_PAGES.processing} replace />} />
+            <Route path="/modeling/*" element={<Navigate to={FIRST_PAGES.modeling} replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </TabAppContext.Provider>
           </ErrorBoundary>

@@ -252,7 +252,7 @@ export default function InversionPage() {
       {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.modes.data && allModes.length === 0 && (
         <Callout tone="warn" title="No curve picked in this run">
-          <Link to={`/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick its curves first.</Link>
+          <Link to={`/processing/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick its curves first.</Link>
         </Callout>
       )}
 
@@ -472,7 +472,7 @@ export default function InversionPage() {
             after={() => (
               <span className="run-next">
                 <Link
-                  to={`/visualization?run=${encodeURIComponent(folder)}&tab=inversion`}
+                  to={`/processing/visualization?run=${encodeURIComponent(folder)}&tab=inversion`}
                 >
                   See the models <ArrowRightIcon size={13} />
                 </Link>

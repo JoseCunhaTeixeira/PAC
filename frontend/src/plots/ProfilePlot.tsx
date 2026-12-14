@@ -52,6 +52,7 @@ export function ProfilePlot({
   cells,
   mode,
   selected,
+  selection = null,
   sources,
   stacking,
   onSelect,
@@ -66,6 +67,9 @@ export function ProfilePlot({
   mode: Mode;
   /** The selected cell's key: a window's folder, or a record's name. */
   selected: string | null;
+  /** On the records' stage, the records selected at once (a run's shots: Modeling's Meshes tab),
+   * `selected` among them: each ringed, the guide down to the axis where one alone is. */
+  selection?: readonly string[] | null;
   /** The selected window's shots: those it stacks, those it leaves out and why. */
   sources: WindowSources | null;
   /** On the records' stage: the windows that stack the selected record. */
@@ -122,6 +126,8 @@ export function ProfilePlot({
   const windowCells = useMemo(() => (mode === "windows" ? placed : []), [mode, placed]);
   const selectedWindow = mode === "windows" ? line.windows.find((one) => one.key === selected) : undefined;
   const stacked = useMemo(() => new Set(stacking ?? []), [stacking]);
+  // On the records' stage, the records ringed: those selected at once, or the one.
+  const ringed = useMemo(() => new Set(selection ?? (selected === null ? [] : [selected])), [selection, selected]);
 
   // A cell's width: a receiver's spacing on screen, whatever the windows' step.
   const cellW = useMemo(
@@ -164,7 +170,7 @@ export function ProfilePlot({
           : {
               title: shot.name,
               values: `${num(shot.positionM, 4)} m`,
-              notes: [shot.name === selected ? "shown under the line" : "click to show it"],
+              notes: [ringed.has(shot.name) ? "shown under the line" : "click to show it"],
             };
       }
       const use = shotUse.get(shot.name);
@@ -192,7 +198,7 @@ export function ProfilePlot({
     const cell = windowCells.find((one) => one.key === window.key);
     if (!cell) return { title: xmidText(window.xmid_m) };
     return cellTip(cell.hover);
-  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, line, selected, stacked, windowCells, onShot, onWindow]);
+  }, [hit, shots, mode, recordCells, shotUse, selectedWindow, line, ringed, stacked, windowCells, onShot, onWindow]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -287,7 +293,7 @@ export function ProfilePlot({
         ctx.lineWidth = 1.4;
         ctx.stroke();
       }
-      if (mode === "records" && shot.name === selected) {
+      if (mode === "records" && ringed.has(shot.name)) {
         ctx.strokeStyle = palette.selectedEdge;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
@@ -327,9 +333,13 @@ export function ProfilePlot({
       drawCell(ctx, theme, xOf(window.xmid_m), cellW, tones, strength, chosen, modes > 1 ? String(modes) : undefined);
     }
 
-    // The selected cell's guide down to the axis.
+    // The selected cell's guide down to the axis: a record's where it alone is ringed.
     const selectedPositionM =
-      mode === "windows" ? selectedWindow?.xmid_m : shots.find((shot) => shot.name === selected)?.positionM;
+      mode === "windows"
+        ? selectedWindow?.xmid_m
+        : ringed.size === 1
+          ? shots.find((shot) => ringed.has(shot.name))?.positionM
+          : undefined;
     if (selectedPositionM !== undefined) {
       const x = xOf(selectedPositionM);
       ctx.strokeStyle = palette.selectedEdge;
@@ -363,7 +373,7 @@ export function ProfilePlot({
 
     drawLineAxis(ctx, [lineStartM, lineEndM], plotW, axes, axisTop);
   }, [
-    width, height, lift, plotW, windowed, bottom, axisTop, lineStartM, lineEndM, xOf, axes, palette, theme, shots, line, mode, selected,
+    width, height, lift, plotW, windowed, bottom, axisTop, lineStartM, lineEndM, xOf, axes, palette, theme, shots, line, mode, ringed,
     sources, shotUse, recordCells, windowCells, selectedWindow, stacked, cellW, hit,
   ]);
 

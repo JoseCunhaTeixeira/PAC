@@ -6,6 +6,7 @@ import { PageArt, type ArtKind } from "./PageArt";
 import { usePageTitle } from "./pageTitle";
 import { PlotBoxContext, type SectionScale, usePlotBox, usePlotBoxState, type DragTool } from "./plotBox";
 import type { Readout } from "./tips";
+import { useArrowKeys } from "./useArrowKeys";
 import "./kit.css";
 
 // PAC's page kit: a page and its header, cards, fields, a segmented control, callouts, stat tiles,
@@ -870,5 +871,56 @@ export function StepArrows({
         <ArrowRightIcon size={16} />
       </button>
     </span>
+  );
+}
+
+/** The arrows from `shown` to the units before and after it among `keys` (each one's name
+ * `named`, its key by default), ← and → stepping to them too: a unit's card's (UnitHead's). */
+export function UnitSteps({
+  keys,
+  shown,
+  onSelect,
+  named = (key) => key,
+}: {
+  keys: readonly string[];
+  shown: string;
+  onSelect: (key: string) => void;
+  named?: (key: string) => string;
+}) {
+  const index = keys.indexOf(shown);
+  const step = (offset: -1 | 1): Step | null => {
+    const next = index < 0 ? undefined : keys[index + offset];
+    return next === undefined ? null : { key: next, name: named(next) };
+  };
+  useArrowKeys((direction) => {
+    const next = step(direction);
+    if (next) onSelect(next.key);
+  });
+  return <StepArrows before={step(-1)} after={step(1)} onSelect={onSelect} />;
+}
+
+/** A unit's card's head, as both apps' Visualization pages show it: its icon and its title at
+ * the left (its badges, `children`, after them), its `arrows` (StepArrows, UnitSteps) at the
+ * right, on one line. */
+export function UnitHead({
+  icon,
+  title,
+  arrows,
+  children,
+}: {
+  icon?: ReactNode;
+  title?: ReactNode;
+  arrows: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="viz-unit-head">
+      <div className="viz-unit-title">
+        {icon && <span className="card-icon">{icon}</span>}
+        {title !== undefined && <strong>{title}</strong>}
+        {children}
+      </div>
+      {arrows}
+    </div>
   );
 }

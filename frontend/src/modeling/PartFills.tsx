@@ -1,6 +1,6 @@
 // A drawing's parts as the Modeling pages fill them over a section's picture, and its soils'
 // legend. The soils' names and colours are sigpipe's (soil_names, soil_colors; model's soilColor),
-// as the server answers them for the drawing: the Computing page's preview, Visualization's made
+// as the server answers them for the drawing: the Drawing page's preview, Visualization's made
 // line.
 
 import { useId } from "react";

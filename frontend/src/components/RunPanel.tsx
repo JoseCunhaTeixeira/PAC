@@ -189,7 +189,7 @@ export function RunPanel({
   const kept = job?.state === "stopped" && !whole && job.completed > 0 && (job.kind !== "processing" || !!job.run);
   const results = job?.state === "succeeded" || kept;
   // The bar's height on its parent (--run-bar-height), for a page filling the window down to it
-  // (the Computing page's editor): one row or two as the window is wide, more lines once a job ran.
+  // (the Drawing page's editor): one row or two as the window is wide, more lines once a job ran.
   const bar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = bar.current;

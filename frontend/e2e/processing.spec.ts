@@ -165,7 +165,7 @@ function workflowRun(run: string) {
 test("a computing page shows the profile its address names, and its form only on that profile's records", async ({
   page,
 }) => {
-  await page.goto("/active");
+  await page.goto("/processing/active");
   await profileField(page).selectOption(PROFILE);
   await expect(page.getByRole("heading", { name: "MASW windows" })).toBeVisible();
 
@@ -179,10 +179,10 @@ test("a computing page shows the profile its address names, and its form only on
   release();
   // The passive profile's records: no shot to compute the Active page's windows with.
   await expect(page.getByText("No shot positions")).toBeVisible();
-  await expect(page).toHaveURL(/\/active\?profile=noise$/);
+  await expect(page).toHaveURL(/\/processing\/active\?profile=noise$/);
 
   // Opened by its address, the profile it names.
-  await page.goto(`/active?profile=${PROFILE}`);
+  await page.goto(`/processing/active?profile=${PROFILE}`);
   await expect(profileField(page)).toHaveValue(PROFILE);
   await expect(page.getByRole("heading", { name: "MASW windows" })).toBeVisible();
 });
@@ -208,9 +208,9 @@ test("a job running, found by a tab opened afresh on its computing page with no 
   };
   await page.route("**/jobs", (route) => route.fulfill({ json: [job] }));
   await page.route("**/jobs/e2e-compute", (route) => route.fulfill({ json: job }));
-  await page.goto("/active");
+  await page.goto("/processing/active");
   await expect(profileField(page)).toHaveValue(PROFILE);
-  await expect(page).toHaveURL(new RegExp(`/active\\?profile=${PROFILE}$`));
+  await expect(page).toHaveURL(new RegExp(`/processing/active\\?profile=${PROFILE}$`));
   await expect(page.locator(".run-bar")).toContainText("1 / 3 windows");
   await expect(page.getByRole("button", { name: "Computing…" })).toBeDisabled();
 });
@@ -218,7 +218,7 @@ test("a job running, found by a tab opened afresh on its computing page with no 
 test("a plot's tools: the pointer chosen, dragging nothing; the hand moving the view; the zoom; bare icons, PAC's cursors", async ({
   page,
 }) => {
-  await page.goto(`/active?profile=${PROFILE}`);
+  await page.goto(`/processing/active?profile=${PROFILE}`);
   const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "MASW windows" }) });
   const tools = card.getByRole("group", { name: "What a drag does" });
   await expectTools(tools, TOOLS, "Select");
@@ -254,7 +254,7 @@ test("a plot's tools: the pointer chosen, dragging nothing; the hand moving the 
 });
 
 test("the Active page's previews head as every plot: the record muted, its spectrum filtered", async ({ page }) => {
-  await page.goto(`/active?profile=${PROFILE}`);
+  await page.goto(`/processing/active?profile=${PROFILE}`);
   await page.getByRole("button", { name: "Mute", exact: true }).click();
   await page.getByRole("button", { name: "IIR", exact: true }).click();
   await expect(page.locator(".plot-head").filter({ hasText: "· muted" })).toBeVisible();
@@ -264,7 +264,7 @@ test("the Active page's previews head as every plot: the record muted, its spect
 });
 
 test("the line's geometry says what the pointer is on in a hover beside it, its legend the whole foot", async ({ page }) => {
-  await page.goto(`/active?profile=${PROFILE}`);
+  await page.goto(`/processing/active?profile=${PROFILE}`);
   const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "MASW windows" }) });
   const plot = card.locator("figure.plot.geometry");
   await expect(plot.locator(".plot-legend")).toContainText("receivers");
@@ -276,7 +276,7 @@ test("the line's geometry says what the pointer is on in a hover beside it, its 
 test("a profile's records alone under the line from above, as a run's: each mark said in a hover, a star's click showing its record", async ({
   page,
 }) => {
-  await page.goto(`/visualization?profile=${PROFILE}&run=`);
+  await page.goto(`/processing/visualization?profile=${PROFILE}&run=`);
   const line = page.getByRole("application", { name: "The line from above" });
   await expect(line).toBeVisible();
   const plot = page.locator("figure.plot", { has: line });
@@ -292,12 +292,14 @@ test("a profile's records alone under the line from above, as a run's: each mark
   await expect(hover).toContainText("13 m");
   await expect(hover).toContainText("click to show it");
   await page.mouse.click(starX, box.y + SHOT_ROW_PX);
-  await expect(page.getByRole("combobox", { name: "Record", exact: true })).toHaveValue("2.mseed");
+  await expect(page.locator(".viz-unit-title strong")).toHaveText("2.mseed · shot at 13 m");
   await expect(page).toHaveURL(/rec=2\.mseed/);
+  // The line in its own card, as a run's, the record's under it.
+  await expect(page.locator(".card.viz-stage", { has: line }).locator(".viz-unit-head")).toHaveCount(0);
 });
 
 test("a run computed on the Active page, its next links carrying it", async ({ page }) => {
-  await page.goto(`/active?profile=${PROFILE}`);
+  await page.goto(`/processing/active?profile=${PROFILE}`);
   await expect(profileField(page)).toHaveValue(PROFILE);
   await page.getByLabel("Length", { exact: true }).fill("6");
   await page.getByLabel("Step", { exact: true }).fill("3");
@@ -310,7 +312,7 @@ test("a run computed on the Active page, its next links carrying it", async ({ p
   expect(run.startsWith(`${PROFILE}/`)).toBe(true);
   await expect(page.getByRole("link", { name: "Pick the curves" })).toHaveAttribute(
     "href",
-    `/dispersion-picking?run=${encodeURIComponent(run)}`,
+    `/processing/dispersion-picking?run=${encodeURIComponent(run)}`,
   );
   await page.getByRole("link", { name: "Pick the curves" }).click();
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
@@ -321,7 +323,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   request,
 }) => {
   const run = await computed(request);
-  await page.goto(`/dispersion-picking?run=${encodeURIComponent(run)}`);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}`);
   const rail = page.getByRole("listbox", { name: "Windows along the line" }).getByRole("option");
   await expect(rail).toHaveCount(3);
   await rail.first().click();
@@ -431,7 +433,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
 
   // The inversion page, from the menu: the run worked on.
   await page.getByRole("complementary").getByRole("link", { name: "Seismic inversion" }).click();
-  await expect(page).toHaveURL(new RegExp(`/seismic-inversion\\?run=${encodeURIComponent(run)}`));
+  await expect(page).toHaveURL(new RegExp(`/processing/seismic-inversion\\?run=${encodeURIComponent(run)}`));
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
   // The first window's button counts its two curves to invert, as on the picking page; none once
   // rayleigh_1 is left out, one curve left.
@@ -479,7 +481,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
 
   // Reviewed in Visualization: its inversion's windows.
   await page.getByRole("link", { name: "See the models" }).click();
-  await expect(page).toHaveURL(/\/visualization\?/);
+  await expect(page).toHaveURL(/\/processing\/visualization\?/);
   const stages = page.getByRole("tablist", { name: "Stages" });
   await expect(stages.getByRole("tab", { name: /Seismic inversion/ })).toHaveAttribute("aria-selected", "true");
   await expect(stages.getByRole("tab", { name: /Seismic inversion/ })).toContainText("2/3");
@@ -561,7 +563,7 @@ test("the petro page chooses for a run the Silex model covering the most of its 
   const runField = page.getByRole("combobox", { name: "Run", exact: true });
   const covers = page.getByText(/ · covers the most windows$/);
 
-  await page.goto(`/petro-inversion?run=${encodeURIComponent(runs[0])}`);
+  await page.goto(`/processing/petro-inversion?run=${encodeURIComponent(runs[0])}`);
   await expect(model).toHaveValue("site_b");
   await expect(covers).toBeVisible();
   // The second run: no model covering its curves, none chosen.
@@ -586,7 +588,7 @@ test("a run being computed opens as it grows, each window shown as it finishes, 
 }) => {
   const run = await growing(await computed(request));
   try {
-    await page.goto(`/visualization?run=${encodeURIComponent(run.folder)}`);
+    await page.goto(`/processing/visualization?run=${encodeURIComponent(run.folder)}`);
     const state = page.locator(".viz-run-title").getByText("being computed", { exact: true });
     const dispersion = page.getByRole("tablist", { name: "Stages" }).getByRole("tab", { name: /Dispersion/ });
     const erase = page.getByRole("button", { name: "Erase the run shown" });
@@ -614,7 +616,7 @@ test("a workflow's run says why: its line's choices folded under its tiles, a re
   request,
 }) => {
   const { folder, record, why } = workflowRun(await computed(request));
-  await page.goto(`/visualization?run=${encodeURIComponent(folder)}&tab=records&rec=1.mseed`);
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}&tab=records&rec=1.mseed`);
 
   // The run's card: why the workflow chose the line's settings, folded under its tiles, closed at
   // first; each reason as its record says it.
@@ -652,7 +654,7 @@ test("a workflow's run card: the window lengths it tried in a fold, each one's i
   page.on("request", (sent) => {
     if (sent.url().includes("/trials/")) asked.push(sent.url());
   });
-  await page.goto(`/visualization?run=${encodeURIComponent(folder)}`);
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}`);
 
   const lengths = page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: /^Window lengths tried$/ }) });
   await expect(lengths).not.toHaveAttribute("open");
@@ -685,7 +687,7 @@ test("a window's history: its run, then what was done to it, oldest first, each 
   const run = await computed(request);
   await boxed(request, run, 2.5);
   const { folder } = workflowRun(run);
-  await page.goto(`/visualization?run=${encodeURIComponent(folder)}&tab=dispersion&x=xmid_2.50`);
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}&tab=dispersion&x=xmid_2.50`);
 
   const history = page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: /^History$/ }) });
   await expect(history).not.toHaveAttribute("open");
@@ -702,7 +704,7 @@ test("a run erased on Visualization: asked on the page, kept or erased, gone fro
   request,
 }) => {
   const run = await computed(request);
-  await page.goto(`/visualization?run=${encodeURIComponent(run)}`);
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}`);
   const picked = page.getByRole("combobox", { name: "Run", exact: true });
   const erase = page.getByRole("button", { name: "Erase the run shown" });
   const asked = page.locator(".callout", { hasText: `Erase ${run}?` });

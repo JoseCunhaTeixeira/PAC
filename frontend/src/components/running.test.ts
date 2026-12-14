@@ -30,6 +30,6 @@ it("marks Processing's Visualization while a run is measured", async () => {
 
   const now = await running();
 
-  expect(runsAt("/visualization", now)).toBe(true);
+  expect(runsAt("/processing/visualization", now)).toBe(true);
   expect(runsAt("/modeling/visualization", now)).toBe(false);
 });
