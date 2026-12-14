@@ -14,7 +14,7 @@ PAC runs entirely **on your own computer**. You start it once, then use it throu
 - **Seismic inversion:** turns dispersion curves into shear-wave velocity profiles by Bayesian inversion (sigpipe). The number of layers is chosen by the data, or set by you; each model's dispersion curve is computed by sigpipe's compiled core (surf96, in Rust).
 - **Petrophysical inversion:** computes soil profiles from dispersion data using the AI inversion model from [silex](https://github.com/JoseCunhaTeixeira/silex): the model bundled with sigpipe, or your site's own, imported on the page as a zip of its folder.
 - **User-friendly interface:** streamlined workflow with visualization capabilities.
-- **Agent:** PACo, an AI agent you ask in plain words to process a profile, or about MASW. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
+- **Agent:** PACo, an AI agent you ask in plain words to process a profile, about MASW, or how to use PAC. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
 
 ## Overview
 <img width="1643" height="1738" alt="pac-home" src="https://github.com/user-attachments/assets/c060f45f-52aa-4c34-a6b5-7689c2f9b046" />
@@ -218,7 +218,7 @@ The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualiza
 
 The **Visualization** page shows one run: its settings, each with who set it (you, the agent's workflow, or the preset's default; in a run the workflow made, the settings you gave it in the chat are yours), and under **Why** the workflow's reason for each one it chose; in a run the workflow made, the **Window lengths tried**, each with how many of its windows read clean and a few of their images, the one kept marked; the line with its windows coloured by their measures against their limits at each stage; and for the record or window you select what it ran with, who set each setting and why (a shot's trigger and mute, the mute drawn over its traces; a window's shots, band and velocity grid, and its segments and their selection on a passive line), its image, picks, velocity model and soils, with their measures and limits, and a window's **History**: the run that made it, what the workflow did in it, then each change made on PAC's pages, with when and by whom. On the **Dispersion Picking** page, each curve says whether it was picked automatically or by hand. **Auto-pick rayleigh_0** picks the window's mode 0 as the agent's workflow does, read along the line, up to a wavelength of three window lengths (set beside the button; empty: any): it replaces the window's rayleigh_0, your other curves stay as they are. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder. The bin beside the run on the Visualization page erases it, once you confirm: its folder leaves `data/processing` for good, with its windows and all they hold (picks, inversions, figures); a run is not erased while it is computed, inverted or measured, nor while another program writes it, and one from an earlier PAC is converted first.
 
-To process your own data, simply drop a profile folder like the above into `data/records/` — no restart needed.
+To process your own data, simply drop a profile folder like the above into `data/records/` — no restart needed. PAC's guide, which the agent reads, says the same in its [Your data](src/pac/guide.md#your-data) section.
 
 **About the test profiles:** an empty `data/records` (a freshly created folder, as in Option 1) gets seeded on first start with two test profiles, so there's something to try immediately: `test_active_profile` (25 shots on 96 receivers) and `test_passive_profile` (10 records of ambient noise on the same receivers), light copies of real lines. A `data/records` that already has content — your own profile folders, or the test profiles committed with the source code in Option 2 — is left untouched; add your own profile folders alongside or instead of the test profiles.
 
@@ -318,7 +318,7 @@ A line's file is sigpipe's `LineDescription`, each key and what it does said in 
 
 ## The agent
 
-The agent, **PACo**, processes your profiles and answers your questions on MASW, in plain words. Asked to process a profile, it runs its workflow end to end, from the records to the Vs section: the settings you give (a window length, a band) hold for the whole line, and it chooses the rest from the data along the line. Its runs show on the Visualization page as any other. On request, it inverts a run's curves into soils with the Silex model covering the most of them, unless you name one; the Petrophysical inversion page starts from that model too, until you choose another.
+The agent, **PACo**, processes your profiles and answers your questions on MASW and on how to use PAC, in plain words. Asked to process a profile, it runs its workflow end to end, from the records to the Vs section: the settings you give (a window length, in receivers or in metres; a band) hold for the whole line, and it chooses the rest from the data along the line. Asked how a page of PAC works, it reads the page's section of [PAC's guide](src/pac/guide.md) first. Its runs show on the Visualization page as any other. On request, it inverts a run's curves into soils with the Silex model covering the most of them, unless you name one; the Petrophysical inversion page starts from that model too, until you choose another.
 
 It needs a language model, which you choose in its settings (below): a provider's API (Claude, OpenAI, Gemini or Mistral, with your key), or your own server, any server speaking OpenAI's chat API (vLLM, Ollama, LM Studio, OpenRouter, a company's gateway). Running a model server is up to you: see its own documentation. Until a model is set, the rest of PAC works as usual.
 
@@ -327,6 +327,7 @@ It needs a language model, which you choose in its settings (below): a provider'
 Open the **AI agent** page, type your request and press Enter, for example:
 - *Process active_profile_1 with a window length of 24 receivers*
 - *How do I choose the window length of an active line?*
+- *How do I pick a dispersion curve by hand?*
 
 Under each answer, the tokens the model read and wrote for it; the list of conversations gives each one's total. The AI agent entry of the menu shows when it is answering, and when a new answer is in.
 
@@ -336,11 +337,11 @@ On the **AI agent** page, a click on the agent's state (its model, beside **Conv
 
 The model is in one of two places: *a provider's API* (Claude, OpenAI, Gemini or Mistral: the model's name and your key), or *your server*, any server speaking OpenAI's chat API (vLLM, Ollama, LM Studio, OpenRouter, a company's gateway: its address, the model's name, its context). **Test the connection** makes one short call to the model, and counts down the minute it may take. Each time the **AI agent** page opens, PAC checks the model without calling it, at no token's cost: that your server answers, or that the provider still takes your key and knows the model's name. A key revoked since you saved it shows the agent unavailable, with the provider's reason.
 
-The popup keeps its settings in `data/settings/assistant.env`, the API key with them, readable by you alone (never share or commit it), and applies them over `.env`'s. The settings cannot change while an answer runs: let it finish, or stop it. Saving new settings clears the conversations (their transcripts stay in `data/settings/conversations`), and your next message starts a new one with them. Unchanged settings cannot be saved: the button then reads *Current settings*.
+The popup keeps its settings in `data/settings/assistant.env`, the API key with them, readable by you alone (never share or commit it), and applies them over `.env`'s. Whoever runs PAC can read that file: when you hand PAC to others, let each one use a key of their own (or one with a spending limit), not yours. The settings cannot change while an answer runs: let it finish, or stop it. Saving new settings clears the conversations (their transcripts stay in `data/settings/conversations`), and your next message starts a new one with them. Unchanged settings cannot be saved: the button then reads *Current settings*.
 
 ### What the model's provider receives
 
-Your messages to the agent and its answers, with PACo's instructions to the model. With a provider's API, check that this suits your data's rules. Providers charge by use: each answer shows the tokens it took.
+Your messages to the agent and its answers, with PACo's instructions to the model and what its tools give it: your profiles' and runs' names, settings and summaries, and the pages of PAC's guide it reads. With a provider's API, check that this suits your data's rules. Providers charge by use: each answer shows the tokens it took.
 
 ### If something goes wrong
 

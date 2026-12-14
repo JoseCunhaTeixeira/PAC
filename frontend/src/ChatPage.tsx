@@ -101,8 +101,9 @@ interface Progress {
 // Requests to start from.
 const EXAMPLES = [
   "Which profiles can I process?",
-  "Process a profile into its Vs section",
-  "Process a profile with a window length of 24 receivers",
+  "Process a profile with a window length of 30 m",
+  "What does a dispersion image show?",
+  "How do I pick a dispersion curve by hand?",
   "Invert the last run's curves into soils",
 ];
 
@@ -410,7 +411,7 @@ export default function ChatPage() {
         <PageHero
           icon={<SparklesIcon size={24} />}
           title="AI agent"
-          subtitle="PACo processes profiles and answers questions about MASW"
+          subtitle="PACo processes profiles and answers questions about MASW and PAC"
           art="agent"
           className="chat-hero"
         >
@@ -566,7 +567,7 @@ export default function ChatPage() {
                   void send();
                 }
               }}
-              placeholder="Ask PACo to process a profile, or ask about MASW…"
+              placeholder="Ask PACo to process a profile, or ask about MASW or how to use PAC…"
               aria-label="Your request"
             />
             {busy ? (
