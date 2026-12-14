@@ -17,8 +17,11 @@ records:
   - step: Plot
 windows:
   steps:
+  # Each trace's ends tapered over 2 % of it: on the SPECFEM2D library, mode 0 picked within its
+  # error bars over more of the band, on average, than with 10 % or none (tuning lines 0.72
+  # against 0.61 and 0.71, check lines 0.43 against 0.41 and 0.41).
   - step: ApodizeHanning
-    taper_fraction: 0.1
+    taper_fraction: 0.02
   # On its true geometry: a shot past the window's far end correlated with its last receiver,
   # the gather flipped with its receivers.
   - step: CorrelateActiveShot

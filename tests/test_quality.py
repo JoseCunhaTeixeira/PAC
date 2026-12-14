@@ -1840,6 +1840,29 @@ def test_a_records_own_trigger_and_mute_are_said_record_by_record(run: str) -> N
     assert (card["mute"].origin, card["band"].origin) == ("workflow", "default")
 
 
+def test_a_windows_own_band_is_said_window_by_window(run: str) -> None:
+    # The workflow's run: its first window imaged in a band of its own.
+    manifest = run_manifest(run)
+    sent = LineProcessing.model_validate(processing("active"))
+    imaging = sent.windows.first(DispersionPhaseShift)
+    assert imaging is not None
+    banded = imaging.replace(min_frequency_hz=8.0, max_frequency_hz=40.0)
+    own = sent.windows.replace(
+        steps=tuple(banded if step is imaging else step for step in sent.windows.steps)
+    )
+    folders = [window.folder for window in manifest.windows]
+    ran = manifest.replace(
+        processing=sent.replace(window_steps={folders[0]: own}),
+        versions={**manifest.versions, "PACo": "0.1.0"},
+    )
+
+    card = {one.key: one for one in processing_settings(ran, computed=False)}
+
+    assert card["band"].value == "window by window"
+    assert card["band"].details == (f"1 of {len(folders)} windows with its own",)
+    assert (card["band"].origin, card["image_stacking"].origin) == ("workflow", "default")
+
+
 def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
     manifest = run_manifest(run)
     sent = LineProcessing.model_validate(processing("passive"))

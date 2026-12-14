@@ -155,8 +155,8 @@ def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting,
     """The run's settings in plain words, in the order its records went through them, each with
     where it comes from: its windows (some to come where it is `computed`), the records used, the
     shots the windows stack, then each stage of its steps in its order (PAC's pages'), said record
-    by record where records have their own; a stage its mode's preset leaves out and the run too is
-    not said."""
+    by record where records have their own, window by window where windows do; a stage its mode's
+    preset leaves out and the run too is not said."""
     processing = manifest.processing
     default = preset(processing.mode)
     ran = (processing.records, processing.windows)
@@ -231,28 +231,35 @@ def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting,
 
 
 def _own_stage(manifest: RunManifest, key: str, maker: tuple[SetBy, str]) -> Setting | None:
-    """Stage `key` where records have steps of their own unlike the records' (a workflow's shot's
-    trigger and mute): said record by record, how many hold their own (set by the run's maker);
-    None where none does."""
+    """Stage `key` where records or windows have steps of their own unlike the line's (a workflow's
+    shot's trigger and mute, a window's band): said record by record or window by window, how many
+    hold their own (set by the run's maker); None where none does."""
     processing = manifest.processing
-    general = stage_step((processing.records,), key)
-    names = [record.name for record in manifest.records]
-    own = [
-        name
-        for name in names
-        if not _same_step(stage_step((processing.steps_of(name),), key), general)
-    ]
-    if not own:
-        return None
-    where, why = maker
-    return Setting(
-        key=key,
-        label=STAGES[key][0],
-        value="record by record",
-        details=(f"{len(own)} of {plural(len(names), 'record')} with its own",),
-        why=why,
-        origin=where,
+    units = (
+        ("record", processing.records, [one.name for one in manifest.records], processing.steps_of),
+        (
+            "window",
+            processing.windows,
+            [one.folder for one in manifest.windows],
+            processing.steps_of_window,
+        ),
     )
+    for unit, steps, names, steps_of in units:
+        general = stage_step((steps,), key)
+        own = [
+            name for name in names if not _same_step(stage_step((steps_of(name),), key), general)
+        ]
+        if own:
+            where, why = maker
+            return Setting(
+                key=key,
+                label=STAGES[key][0],
+                value=f"{unit} by {unit}",
+                details=(f"{len(own)} of {plural(len(names), unit)} with its own",),
+                why=why,
+                origin=where,
+            )
+    return None
 
 
 def _unlisted(manifest: RunManifest, computed: bool) -> str:
