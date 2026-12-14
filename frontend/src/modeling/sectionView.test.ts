@@ -10,6 +10,7 @@ import {
   sectionGrid,
   takenSpanM,
   widestM,
+  paddedFrameM,
 } from "./sectionView";
 
 // A section 100 m along the line and 40 m deep, fitted to a plot 1 000 px across and 400 px down.
@@ -108,6 +109,13 @@ describe("the widest view", () => {
     expect(deep.spanM[1]).toBeCloseTo(305, 9);
     // No shot's domain known: the section taken in.
     expect(widestM([0, 100], 40, null)).toEqual({ spanM: [0, 100], depthM: 40 });
+  });
+
+  it("pads a frame by a fiftieth of its width past its sides and of its depth under its bottom", () => {
+    const padded = paddedFrameM([-30, 130], 60);
+    expect(padded.spanM[0]).toBeCloseTo(-33.2, 9);
+    expect(padded.spanM[1]).toBeCloseTo(133.2, 9);
+    expect(padded.depthM).toBeCloseTo(61.2, 9);
   });
 });
 

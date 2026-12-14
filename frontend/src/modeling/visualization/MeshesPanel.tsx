@@ -1,16 +1,18 @@
 // Visualization's meshes: the made line's SPECFEM2D runs' meshes, one at a time: the run making
 // the shot picked on the line from above (the page's, every shot the run makes selected there),
-// named for its shots, stepped from run to run (the arrows, ← and →). Each drawn from the run's own mesh as the line's making kept it (sigpipe's MeshedRun), along
-// the line: its elements filled by their Vs in the ground's colours (as the Model tab paints Vs),
-// their edges, its C-PML's elements veiled or, under Stacey's condition, the edges it absorbs on
-// marked, its top, the shots it makes ★ (its source ringed) and the line's receivers ▽, over the
-// whole domain the run computes (past the line and down to its absorbing layers), your model's
-// frame dashed on it and why the domain goes deeper said in an info box under it. A run of a
-// ground the same all along makes several shots at one depth from one side of its source (every
-// one, or under free edges a shot and its mirror): laid at the first shot, every shot it makes on
-// it, said so. The box's tools pan and zoom as the Model tab's; the pointer reads
-// the place and the element's Vs. A line made before PAC kept its runs' meshes says so: made again,
-// it holds them. The run's files (its mesh, a picture, Gmsh's) lie in the line's folder.
+// named for its shots, stepped from run to run (the arrows, ← and →). Each drawn from the run's own
+// mesh as the line's making kept it (sigpipe's MeshedRun), along the line, over the whole domain
+// the run computes, as the Drawing page draws a shot's domain: your model's frame solid, its
+// elements in it filled by their Vs in the ground's colours (as the Model tab paints Vs), those
+// past it faded, its C-PML's elements grey or, under Stacey's condition, the edges it absorbs on
+// marked, its outer edge dashed, each named in the legend (DomainLegend); its elements' edges, its
+// top, the shots it makes ★ (its source ringed) and the line's receivers ▽; why the mesh goes
+// past your model said in an info box under it. A run of a ground the same all along makes several shots
+// at one depth from one side of its source (every one, or under free edges a shot and its mirror):
+// laid at the first shot, every shot it makes on it, said so. The box's tools pan and zoom as the
+// Model tab's; the pointer reads the place and the element's Vs. A line made before PAC kept its
+// runs' meshes says so: made again, it holds them. The run's files (its mesh, a picture, Gmsh's)
+// lie in the line's folder.
 
 import { useMemo } from "react";
 import { MeshIcon } from "../../kit/icons";
@@ -21,23 +23,27 @@ import { useJson, useShownUnit } from "../../kit/useJson";
 import { COLOR_MAPS } from "../../plots/colormaps";
 import { lineUrls } from "../api";
 import { shearVelocityColor } from "../colors";
-import { elementFinder, elementsPath, filledPaths, linePaths, runTitle } from "../meshes";
+import { DomainLegend } from "../DomainLegend";
+import { edgeChains, elementFinder, elementsPastFrame, elementsPath, filledPaths, linePaths, meshOutlineM, runTitle } from "../meshes";
 import { SectionPlot } from "../SectionPlot";
-import { placeReadout, useLooked, useSectionView } from "../sectionView";
+import { paddedFrameM, placeReadout, plotted, useLooked, useSectionView } from "../sectionView";
 import type { SchemaRunMesh as RunMesh } from "../../schema";
 import { AXES } from "../../plots/plotDraw";
 
-/** Why the mesh goes deeper than the model and what its edges do; for a run of a ground the same
- * all along that makes several shots (folded), that it is drawn at the first. */
+/** Which frame is your model, why the mesh goes past it and what its edges do; for a run of a
+ * ground the same all along that makes several shots (folded), that it is drawn at the first. */
 function meshNote(mesh: RunMesh): string {
   const edges = {
-    "c-pml": "with absorbing layers around it (shaded)",
-    stacey: "with marked edges that absorb waves",
-    none: "with free edges that reflect waves",
+    "c-pml": "C-PML layers absorb waves",
+    stacey: "Stacey edges absorb waves",
+    none: "free edges reflect waves back",
   }[mesh.absorbing_boundary];
   const shots = mesh.shot_positions_m.length;
-  const shared = mesh.folded && shots > 1 ? ` The ground is the same all along, so one run makes these ${shots} shots. It is drawn at the first (ringed).` : "";
-  return `The dashed frame is your model. The domain goes deeper so the longest waves fit, ${edges}.${shared}`;
+  const shared =
+    mesh.folded && shots > 1
+      ? ` Your model is the same all along the line, so one run makes these ${shots} shots. The mesh is drawn at the first shot (ringed).`
+      : "";
+  return `The solid frame is your model. The mesh goes past it so the longest waves fit, and ${edges}.${shared}`;
 }
 
 export function MeshesPanel({
@@ -110,73 +116,74 @@ function range(values: number[]): [number, number] {
 }
 
 function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
-  const plot = useSectionView(mesh.span_m, mesh.depth_m);
+  // The whole mesh, its outer edge clear of the box's, as the Drawing page's widest view.
+  const shownM = paddedFrameM(mesh.span_m, mesh.depth_m);
+  const plot = useSectionView(shownM.spanM, shownM.depthM);
   const { handlers, cursorM, cursor, zoomBox } = useLooked(plot);
   const { sx, sz, view } = plot;
   const positionsM = mesh.lines.positions_m;
   const velocitiesMPerS = mesh.shear_velocities_m_per_s;
-  // The elements filled by their Vs, from the least to the most of the run's; its C-PML's veiled;
-  // its edges: kept in metres while the mesh stays, the view moving them whole.
+  // Its elements filled by their Vs, from the least to the most of the run's, but its C-PML's
+  // (grey, as the Drawing page's C-PML layers); its edges; its outer edge and those Stacey's
+  // condition absorbs on (each joined end to end, its dashes in one rhythm); whether it computes
+  // ground past your model's frame: kept in metres while the mesh stays, the view moving them.
   const drawn = useMemo(() => {
+    const inLayers = new Set(mesh.absorbing_elements);
     const [lowMPerS, highMPerS] = range(velocitiesMPerS);
     return {
       lowMPerS,
       highMPerS,
       fills: filledPaths(positionsM, mesh.element_nodes, (element) =>
-        shearVelocityColor(velocitiesMPerS[element], lowMPerS, highMPerS),
+        inLayers.has(element) ? null : shearVelocityColor(velocitiesMPerS[element], lowMPerS, highMPerS),
       ),
-      veil: elementsPath(positionsM, mesh.element_nodes, mesh.absorbing_elements),
+      band: elementsPath(positionsM, mesh.element_nodes, mesh.absorbing_elements),
       lines: linePaths(mesh.lines),
-      inLayers: new Set(mesh.absorbing_elements),
+      outlineM: meshOutlineM(mesh.surface_m, mesh.depth_m),
+      absorbingM: edgeChains(mesh.absorbing_boundary_edges).map((chain) => chain.map((node) => positionsM[node])),
+      past: elementsPastFrame(positionsM, mesh.element_nodes, inLayers, mesh.ground_span_m, mesh.ground_depth_m),
+      inLayers,
       find: elementFinder(positionsM, mesh.element_nodes),
     };
   }, [mesh, positionsM, velocitiesMPerS]);
-  // The edges Stacey's condition absorbs on, marked as the Drawing page marks a domain's.
-  const absorbingEdges = mesh.absorbing_boundary_edges
-    .map(([a, b]) => `M${sx(positionsM[a][0])} ${sz(positionsM[a][1])}L${sx(positionsM[b][0])} ${sz(positionsM[b][1])}`)
-    .join("");
   const element = cursorM ? drawn.find(cursorM) : null;
   const inMetres = `matrix(${view.xPxPerM} 0 0 ${view.zPxPerM} ${sx(0)} ${sz(0)})`;
-  const [groundStartM, groundEndM] = mesh.ground_span_m;
-  const groundFrame = {
-    x: sx(groundStartM),
-    y: sz(0),
-    width: (groundEndM - groundStartM) * view.xPxPerM,
-    height: mesh.ground_depth_m * view.zPxPerM,
-  };
+  const outline = plotted(drawn.outlineM, view);
+  // Painted twice: in your model's frame, and past it faded (the section clips the first to it).
+  const fills = (
+    <g className="mesh-elements" transform={inMetres} shapeRendering="crispEdges">
+      {drawn.fills.map(({ color, d }) => (
+        <path key={color} d={d} fill={color} />
+      ))}
+    </g>
+  );
   return (
     <div className="made-line-plot">
       <SectionPlot
         plot={plot}
-        spanM={mesh.span_m}
-        depthM={mesh.depth_m}
+        spanM={mesh.ground_span_m}
+        depthM={mesh.ground_depth_m}
         label={label}
         cursor={cursor}
         zoomBox={zoomBox}
-        under={
-          <g className="run-mesh" transform={inMetres}>
-            <g className="mesh-elements" shapeRendering="crispEdges">
-              {drawn.fills.map(({ color, d }) => (
-                <path key={color} d={d} fill={color} />
-              ))}
-            </g>
-            {drawn.veil && <path d={drawn.veil} className="veil" />}
-          </g>
-        }
+        past={drawn.past && <g className="past-model">{fills}</g>}
+        under={fills}
         beneath={
           <>
+            <g className="domain">
+              {drawn.band && <path d={drawn.band} transform={inMetres} className="band" />}
+              <polyline points={outline} className="outline halo" />
+              <polyline points={outline} className="outline" />
+              {drawn.absorbingM.map((pointsM, i) => (
+                <polyline key={i} points={plotted(pointsM, view)} className="absorbing-edges" />
+              ))}
+            </g>
             <g className="mesh-lines" transform={inMetres}>
               <path d={drawn.lines.absorbing} className="absorbing" />
               <path d={drawn.lines.plain} className="plain" />
             </g>
-            {absorbingEdges && <path d={absorbingEdges} className="absorbing-boundary" />}
-            {/* Your model's frame, as the Model tab draws the line's ground. */}
-            <g className="ground-frame">
-              <rect {...groundFrame} className="halo" />
-              <rect {...groundFrame} />
-            </g>
           </>
         }
+        legend={<DomainLegend band={drawn.band !== ""} absorbingEdges={drawn.absorbingM.length > 0} pastModel={drawn.past} />}
         pieces={[]}
         surfaceM={mesh.surface_m}
         waterTable={null}

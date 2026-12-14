@@ -46,23 +46,34 @@ function recordingContext() {
 describe("the line's position axis", () => {
   const colors = { axis: "#000", tick: "#000", title: "#000" };
   const nameEndX = LANE.left - 12;
+  const values = (written: { text: string; x: number; align: CanvasTextAlign }[]) =>
+    written.filter(({ align }) => align === "center");
+  const leftOf = ({ text, x }: { text: string; x: number }) => x - (text.length * 6) / 2;
 
-  it("leaves out a value that would run into its name, the first written with its unit", () => {
-    // The view starting on a tick: its value centred on the lanes' left edge, under the name.
+  it("writes a value that would run into its name clear of it, the first with its unit", () => {
+    // The view starting on a tick: its value under the name, centred; moved right just clear of it.
     const { context, written } = recordingContext();
     drawLineAxis(context, [-20, 80], 500, colors);
     expect(written.filter(({ text }) => text === "Position").map(({ x }) => x)).toEqual([nameEndX]);
-    const values = written.filter(({ align }) => align === "center");
-    expect(values.map(({ text }) => text)).not.toContain("-20 m");
-    expect(values.map(({ text }) => text)).not.toContain("-20");
-    for (const { text, x } of values) expect(x - (text.length * 6) / 2).toBeGreaterThanOrEqual(nameEndX + 4);
-    expect(values[0].text.endsWith(" m")).toBe(true);
-    expect(values.filter(({ text }) => text.endsWith(" m"))).toHaveLength(1);
+    const [first, ...others] = values(written);
+    expect(first.text).toBe("-20 m");
+    expect(leftOf(first)).toBe(nameEndX + 6);
+    for (const value of others) expect(leftOf(value)).toBeGreaterThan(nameEndX + 6);
+    expect(others.every(({ text }) => !text.endsWith(" m"))).toBe(true);
   });
 
-  it("writes the first value where the name leaves it room", () => {
+  it("writes a value centred on its tick where the name leaves it room", () => {
     const { context, written } = recordingContext();
     drawLineAxis(context, [-25, 75], 500, colors);
-    expect(written.filter(({ align }) => align === "center")[0].text).toBe("-20 m");
+    expect(values(written)[0]).toEqual({ text: "-20 m", x: LANE.left + 0.05 * 500, align: "center" });
+  });
+
+  it("keeps the last value within the canvas", () => {
+    // The view ending on a tick whose value is wider than the room right of the lanes.
+    const { context, written } = recordingContext();
+    drawLineAxis(context, [0, 10_000], 500, colors);
+    const last = values(written).at(-1)!;
+    expect(last.text).toBe("10\u202f000"); // grouped by a narrow space
+    expect(last.x + (last.text.length * 6) / 2).toBe(LANE.left + 500 + LANE.right);
   });
 });

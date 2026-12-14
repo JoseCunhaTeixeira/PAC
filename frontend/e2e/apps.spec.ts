@@ -123,7 +123,7 @@ test("a press held moves no page: a button's own nudge is not the page moving, a
   }
 });
 
-test("the brand's name centred on the sidebar, its lines from their left; every hover in the sidebar beside its element, in both widths", async ({
+test("the brand's name centred on the sidebar, its lines from their left; its icons' hovers beside them where it shows them alone, its foot's buttons none", async ({
   page,
 }) => {
   await page.goto("/");
@@ -142,11 +142,16 @@ test("the brand's name centred on the sidebar, its lines from their left; every 
     const gapPx = tipBox.x - (box.x + box.width);
     expect(gapPx > 0 && gapPx < 16 && tipBox.y < box.y + box.height && tipBox.y + tipBox.height > box.y).toBe(true);
   };
-  await besideIt(side.getByRole("button", { name: "Dark mode" }), "Dark mode");
-  await besideIt(side.getByRole("button", { name: "Collapse sidebar" }), "Collapse sidebar");
+  // The foot's buttons, their icons alone: no hover, in either width.
+  const noHover = async (name: string) => {
+    await side.getByRole("button", { name }).hover();
+    await page.waitForTimeout(400);
+    await expect(tip).toHaveCount(0);
+  };
+  for (const name of ["Dark mode", "Light mode", "Collapse sidebar"]) await noHover(name);
   await side.getByRole("button", { name: "Collapse sidebar" }).click();
   await besideIt(segment(page, "Modeling"), "Modeling");
-  await besideIt(side.getByRole("button", { name: "Expand sidebar" }), "Expand sidebar");
+  for (const name of ["Dark mode", "Light mode", "Expand sidebar"]) await noHover(name);
 });
 
 test("the theme chosen comes back on a new visit", async ({ page }) => {

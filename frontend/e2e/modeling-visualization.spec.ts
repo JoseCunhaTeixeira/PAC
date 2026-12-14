@@ -14,15 +14,16 @@ import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnder
 // shapes over them, the top one first.
 type Drawing = { span_m: [number, number]; interfaces: object[]; layers: object[]; shapes: object[]; [part: string]: unknown };
 /** The drawing begun blank (one layer, the half-space, over 0 to 100 m and 25 m down), `drawn`
- * into, its line placed (24 receivers 2 m apart from x 26 m, an end shot a spacing past each end)
- * and made by PAC's job. */
-async function makeLine(request: APIRequestContext, name: string, drawn: (drawing: Drawing) => void) {
+ * into, its line placed (24 receivers 2 m apart from x 26 m, an end shot a spacing past each end;
+ * its edges `edges` where given, else the new line's C-PML) and made by PAC's job. */
+async function makeLine(request: APIRequestContext, name: string, drawn: (drawing: Drawing) => void, edges?: "stacey" | "none") {
   const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
   expect(begun.status(), await begun.text()).toBe(201);
   const drawing = await begun.json();
   drawn(drawing.drawing);
   drawing.line.receivers = { positions_m: Array.from({ length: 24 }, (_, i) => 26 + 2 * i), spacing_m: 2 };
   drawing.line.shots = { ...drawing.line.shots, positions_m: null, end_spacing_count: 1 };
+  if (edges) drawing.line.specfem2d.absorbing_boundary = edges;
   const posted = await request.post(`${API_URL}/jobs/modeling`, { data: { name, ...drawing, workers: 1 } });
   expect(posted.status(), await posted.text()).toBe(202);
   let job = await posted.json();
@@ -55,6 +56,43 @@ async function at(section: Locator, fx: number, fz: number) {
   }, fz);
   const frame = (await frameOf.boundingBox())!;
   return { x: frame.x + fx * frame.width, y: frame.y + fz * frame.height };
+}
+
+/** Where a point of a run's mesh (x along the line and depth, m) lies on its plot (Meshes), as
+ * fractions across and down its frame: the mesh (`drawn`: its answer) with a fiftieth of its width
+ * to spare past its sides and of its depth under its bottom (sectionView's paddedFrameM). */
+function onMesh(drawn: { span_m: number[]; depth_m: number }, xM: number, depthM: number): [number, number] {
+  const [startM, endM] = drawn.span_m;
+  const padM = 0.02 * (endM - startM);
+  return [(xM - (startM - padM)) / (endM - startM + 2 * padM), depthM / (drawn.depth_m * 1.02)];
+}
+
+/** A polyline's points (px, in its svg). */
+async function pointsOf(polyline: Locator): Promise<number[][]> {
+  return (await polyline.getAttribute("points"))!.split(" ").map((pair) => pair.split(",").map(Number));
+}
+
+/** That a run's mesh plot (`mesh`, `drawn` its answer) frames your model solid where it lies, as
+ * the Drawing page frames it, and outlines the mesh dashed within the plot's frame, clear of it. */
+async function expectFramed(mesh: Locator, drawn: { span_m: number[]; depth_m: number; ground_span_m: number[]; ground_depth_m: number }) {
+  const sizes = (rect: Locator) =>
+    rect.evaluate((element) => ["x", "y", "width", "height"].map((name) => Number(element.getAttribute(name))));
+  // The plot's frame drawn half a pixel in.
+  const [plotX, plotY, plotWidth, plotHeight] = (await sizes(mesh.locator(".plot-frame"))).map((value, i) => value + [-0.5, -0.5, 1, 1][i]);
+  const [frameX, frameY, frameWidth, frameHeight] = await sizes(mesh.locator("rect.frame"));
+  const [[left, top], [right, bottom]] = [
+    onMesh(drawn, drawn.ground_span_m[0], 0),
+    onMesh(drawn, drawn.ground_span_m[1], drawn.ground_depth_m),
+  ];
+  const shown = [frameX, frameY, frameX + frameWidth, frameY + frameHeight];
+  const expected = [plotX + left * plotWidth, plotY + top * plotHeight, plotX + right * plotWidth, plotY + bottom * plotHeight];
+  shown.forEach((value, i) => expect(Math.abs(value - expected[i])).toBeLessThan(0.5));
+  await expect(mesh.locator(".domain .outline")).toHaveCount(2); // on its halo
+  for (const [x, y] of await pointsOf(mesh.locator(".domain .outline").last())) {
+    expect(x).toBeGreaterThan(plotX + 2);
+    expect(x).toBeLessThan(plotX + plotWidth - 2);
+    expect(y).toBeLessThan(plotY + plotHeight - 2);
+  }
 }
 
 /** Where the shot at `shotM` (m) stands on the line from above (`line`, its canvas), within it:
@@ -305,23 +343,70 @@ test("a line made by code, spun about its shots on a ground the same all along: 
   await expect(mesh.locator(".shot")).toHaveCount(2);
   await expect(mesh.locator(".shot.chosen")).toHaveCount(1);
   await expect(mesh.locator(".receiver")).toHaveCount(24);
-  // Your model's frame (the drawing's, 0 to 100 m and 25 m down) dashed on the domain the run
-  // computes, spun about the first shot and drawn either side of it as the Drawing page draws it,
-  // which holds every shot and goes deeper: why, said.
+  // The domain the run computes, spun about the first shot and drawn either side of it, which
+  // holds every shot and goes deeper than your model (the drawing's, 0 to 100 m and 25 m down),
+  // drawn as the Drawing page draws a shot's domain: your model's frame solid, the mesh's outer
+  // edge dashed, its C-PML grey, the ground past your model faded, each named in the legend;
+  // why, said.
   const [startM, endM] = drawn.span_m;
   expect([Math.abs((startM + endM) / 2 - 24) < 0.001, startM < 0, endM > 74, drawn.depth_m > 25]).toEqual([true, true, true, true]);
   expect([drawn.ground_span_m, drawn.ground_depth_m]).toEqual([[0, 100], 25]);
-  await expect(mesh.locator(".ground-frame")).toHaveCount(1);
+  await expectFramed(mesh, drawn);
+  await expect(mesh.locator(".domain .band")).toHaveCount(1);
+  await expect(mesh.locator(".domain .absorbing-edges")).toHaveCount(0);
+  await expect(mesh.locator(".past-model .mesh-elements path").first()).toBeAttached();
+  await expect(card.locator(".plot-legend > span:has(.domain-mark)")).toHaveText([
+    "Mesh outer edge",
+    "C-PML absorbing layers",
+    "Ground beyond the model",
+  ]);
   // One short info box under it.
   await expect(card.locator(".callout.info")).toHaveText(
-    "The dashed frame is your model. The domain goes deeper so the longest waves fit, with absorbing layers around it (shaded). The ground is the same all along, so one run makes these 2 shots. It is drawn at the first (ringed).",
+    "The solid frame is your model. The mesh goes past it so the longest waves fit, and C-PML layers absorb waves. Your model is the same all along the line, so one run makes these 2 shots. The mesh is drawn at the first shot (ringed).",
   );
   // Read along the line, as the Model tab's.
-  const middle = await at(mesh, (49 - startM) / (endM - startM), 10 / drawn.depth_m);
+  const middle = await at(mesh, ...onMesh(drawn, 49, 10));
   await page.mouse.move(middle.x, middle.y);
   await expect(card.locator(".plot-readout")).toContainText(/^Position 4\d/);
   await expect(mesh.getByText("Position (m)", { exact: true })).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("mesh-shared.png"), fullPage: true });
+});
+
+test("a line made under Stacey's condition: each run's mesh its absorbing edges marked as the Drawing page marks a shot's domain's, no grey layer, each named", async ({
+  page,
+  request,
+}) => {
+  await makeLine(request, "stacey", () => {}, "stacey");
+  await page.goto("/modeling/visualization?line=stacey&tab=meshes");
+  const card = page.locator(".made-line-card");
+  const mesh = card.getByRole("application", { name: /: its run's mesh$/ });
+  await expect(mesh.locator(".mesh-elements path").first()).toBeAttached();
+  // The first shot's run's mesh, each shot's run as the line lists them.
+  const runs = await (await request.get(`${API_URL}/modeling/lines/stacey/meshes`)).json();
+  const drawn = await (await request.get(`${API_URL}/modeling/lines/stacey/meshes/${runs["1.mseed"]}/drawn`)).json();
+  expect(drawn.absorbing_boundary).toBe("stacey");
+  await expectFramed(mesh, drawn);
+  await expect(mesh.locator(".domain .band")).toHaveCount(0);
+  // The edges it absorbs on, joined end to end: one line from its surface down its left side,
+  // along its bottom and up its right side, the outline's.
+  const edges = mesh.locator(".domain .absorbing-edges");
+  await expect(edges).toHaveCount(1);
+  const [absorbing, outline] = [await pointsOf(edges), await pointsOf(mesh.locator(".domain .outline").last())];
+  const reach = (points: number[][]) => [
+    Math.min(...points.map(([x]) => x)),
+    Math.max(...points.map(([x]) => x)),
+    Math.max(...points.map(([, y]) => y)),
+  ];
+  expect(reach(absorbing)).toEqual(reach(outline));
+  await expect(card.locator(".plot-legend > span:has(.domain-mark)")).toHaveText([
+    "Mesh outer edge",
+    "Stacey absorbing edges",
+    "Ground beyond the model",
+  ]);
+  await expect(card.locator(".callout.info")).toHaveText(
+    /^The solid frame is your model\. The mesh goes past it so the longest waves fit, and Stacey edges absorb waves\./,
+  );
+  await card.screenshot({ path: test.info().outputPath("mesh-stacey.png") });
 });
 
 test("a line made, its model, meshes, records and waves played; a line made before its waves, a shot rerun, a rerun stopped", async ({
@@ -387,10 +472,10 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(barLabel(page)).toHaveText("Density (kg/m³)");
 
   // Its runs' meshes, one at a time (a run a shot here): the picked shot's run's, stepped to from
-  // run to run, as the shots are stepped to: the run as it meshed the ground (its own frame, past the line and down to its absorbing layers), its
-  // elements by their Vs, the cavity's slow ones read under the pointer; its C-PML veiled, its
-  // source and stations; the box's tools in the plot's head. Its files stay in the line's folder:
-  // nothing to download.
+  // run to run, as the shots are stepped to: the run as it meshed the ground (its own frame, past
+  // the line and down to its absorbing layers), its elements by their Vs, the cavity's slow ones
+  // read under the pointer; its C-PML grey, its source and stations; the box's tools in the
+  // plot's head. Its files stay in the line's folder: nothing to download.
   await view(page, "Meshes").click();
   const card = page.locator(".made-line-card");
   const run = card.locator(".viz-unit-title strong");
@@ -400,7 +485,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   expect(drawn.folded).toBe(false);
   const mesh = card.getByRole("application", { name: "Shot 1: its run's mesh" });
   await expect(mesh.locator(".mesh-elements path").first()).toBeAttached();
-  await expect(mesh.locator(".veil")).toHaveCount(1);
+  await expect(mesh.locator(".domain .band")).toHaveCount(1);
+  await expectFramed(mesh, drawn);
   await expect(mesh.locator(".receiver")).toHaveCount(24);
   await expect(mesh.locator(".shot")).toHaveCount(1);
   await expect(card.locator(".colour-bar text.axis")).toHaveText("Vs (m/s)");
@@ -408,8 +494,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expectPlotHeads(card);
   await expectColourBarsAbove(card);
   await expectStillUnderPointer(page, card);
-  const [startM, endM] = drawn.span_m;
-  const cavityInMesh = await at(mesh, (49 - startM) / (endM - startM), 5 / drawn.depth_m);
+  const cavityInMesh = await at(mesh, ...onMesh(drawn, 49, 5));
   await page.mouse.move(cavityInMesh.x, cavityInMesh.y);
   await expect(card.locator(".plot-readout")).toContainText("Vs 120 m/s");
   await expect(card.locator(".plot-readout")).toContainText("Position 49");

@@ -364,17 +364,16 @@
 }
 
 /* The chosen shot's domain, where SPECFEM2D meshes it, down to its bottom (which follows the
-   velocities): its outline dashed in ink, its C-PML's layers a grey space around the ground its
-   run computes, light enough for the mesh's lines over it, or under Stacey's condition its
-   absorbing edges marked on the outline; where its run computes the ground past the model, that
-   ground faded under the model's frame. Each named in the legend beside a piece of it
-   (domain-mark) drawn alike, the ground past the model its colours faded. Its mesh in thin lines
-   over it, its C-PML's elements lighter, drawn at a stroke's width whatever the zoom. None takes
-   a click. */
+   velocities), and a run's mesh on Visualization's Meshes tab alike: its outline dashed in ink,
+   its C-PML's layers a grey space around the ground its run computes, light enough for the mesh's
+   lines over it, or under Stacey's condition its absorbing edges marked on the outline; where its
+   run computes the ground past the model, that ground faded under the model's frame. Each named
+   in the legend beside a piece of it (domain-mark) drawn alike, the ground past the model its
+   colours faded. Its mesh in thin lines over it, its C-PML's elements lighter, drawn at a
+   stroke's width whatever the zoom. None takes a click. */
 
 .modeling .section .domain,
 .modeling .section .mesh-lines,
-.modeling .section .absorbing-boundary,
 .modeling .section .past-model {
   pointer-events: none;
 }
@@ -404,8 +403,7 @@
   stroke-dasharray: none;
 }
 
-.modeling .section :is(.domain, .domain-mark) .absorbing-edges,
-.modeling .section .absorbing-boundary {
+.modeling .section :is(.domain, .domain-mark) .absorbing-edges {
   fill: none;
   stroke: var(--section-ink);
   stroke-width: 6;
@@ -1034,36 +1032,6 @@
   display: flex;
   flex-direction: column;
   height: clamp(380px, calc(100vh - 420px), 720px);
-}
-
-/* A run's mesh (MeshesPanel): its elements filled by their Vs, its C-PML's elements veiled toward
-   the page; its edges as the Drawing page draws a shot's mesh, and those Stacey's condition
-   absorbs on marked as it marks a domain's. */
-
-.modeling .section .run-mesh .veil {
-  fill: var(--surface);
-  fill-opacity: 0.45;
-}
-
-/* Your model's frame on a run's mesh, dashed in ink on a halo as the Drawing page outlines a
-   domain. */
-
-.modeling .section .ground-frame {
-  pointer-events: none;
-}
-
-.modeling .section .ground-frame rect {
-  fill: none;
-  stroke: var(--section-ink);
-  stroke-width: 1.5;
-  stroke-dasharray: 9 4;
-}
-
-.modeling .section .ground-frame .halo {
-  stroke: var(--surface);
-  stroke-opacity: 0.8;
-  stroke-width: 4;
-  stroke-dasharray: none;
 }
 
 /* A shot's waves: the section and its controls, the record beside them (under them on narrow

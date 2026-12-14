@@ -250,13 +250,13 @@ export default function App() {
             })}
           </nav>
 
+          {/* Its foot's buttons say what they do by their icons alone: no hover. */}
           <div className="sidebar-footer">
             {!narrow && (
               <button
                 type="button"
                 className="sidebar-toggle"
                 aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                data-tip={collapsed ? "Expand sidebar" : "Collapse sidebar"}
                 onClick={() => setCollapsed(!collapsed)}
               >
                 <SidebarIcon size={16} />
@@ -267,7 +267,6 @@ export default function App() {
               <button
                 type="button"
                 aria-label="Light mode"
-                data-tip="Light mode"
                 aria-pressed={theme === "light"}
                 className={theme === "light" ? "active" : ""}
                 onClick={() => setTheme("light")}
@@ -277,7 +276,6 @@ export default function App() {
               <button
                 type="button"
                 aria-label="Dark mode"
-                data-tip="Dark mode"
                 aria-pressed={theme === "dark"}
                 className={theme === "dark" ? "active" : ""}
                 onClick={() => setTheme("dark")}

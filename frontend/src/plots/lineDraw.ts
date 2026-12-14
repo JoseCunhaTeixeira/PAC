@@ -23,7 +23,7 @@ export const LANE = {
 export const LANE_BOTTOM = LANE.windowY + LANE.windowH;
 
 // The least room between the position axis's name and a value after it: closer, they read as one.
-const AXIS_NAME_GAP_PX = 4;
+const AXIS_NAME_GAP_PX = 6;
 
 /** The line's extent along x: `xs` (its receivers, shots and windows), a margin around. */
 export function lineSpan(positionsM: readonly number[]): [number, number] {
@@ -245,9 +245,9 @@ export function drawLaneLabels(ctx: CanvasRenderingContext2D, color: string, sho
 }
 
 /** The position axis under the lanes (from `top`, the last lane's bottom): ticks at round
- * distances with their values, the first written with its unit, and "Position" left of them as the
- * lanes' labels are written; a value that would run into that name left out, its tick kept; no
- * baseline. */
+ * distances with their values, the first with its unit, and "Position" left of them as the lanes'
+ * labels are written; each value centred on its tick, moved only as far as keeps it clear of that
+ * name and within the canvas; no baseline. */
 export function drawLineAxis(
   ctx: CanvasRenderingContext2D,
   viewM: readonly [number, number],
@@ -264,8 +264,10 @@ export function drawLineAxis(
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const ticks = axisTicks(viewMinM, viewMaxM, plotW, "across");
-  // The axis's name ends where the lanes' labels end; a value starts at least a gap after it.
+  // The axis's name ends where the lanes' labels end; a value starts at least a gap after it, and
+  // ends within the canvas.
   const nameEndX = LANE.left - 12;
+  const canvasEndX = LANE.left + plotW + LANE.right;
   let first = true;
   for (const tickPositionM of ticks.values) {
     const x = LANE.left + ((tickPositionM - viewMinM) / (viewMaxM - viewMinM)) * plotW;
@@ -275,8 +277,9 @@ export function drawLineAxis(
     ctx.lineTo(x, y + 4);
     ctx.stroke();
     const label = first ? `${ticks.label(tickPositionM)} m` : ticks.label(tickPositionM);
-    if (x - ctx.measureText(label).width / 2 < nameEndX + AXIS_NAME_GAP_PX) continue;
-    ctx.fillText(label, x, y + 7);
+    const halfWidth = ctx.measureText(label).width / 2;
+    const labelX = Math.min(Math.max(x, nameEndX + AXIS_NAME_GAP_PX + halfWidth), canvasEndX - halfWidth);
+    ctx.fillText(label, labelX, y + 7);
     first = false;
   }
   // The axis's name as the lanes' labels are written, level with the ticks' values.

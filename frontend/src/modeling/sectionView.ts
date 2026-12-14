@@ -26,7 +26,7 @@ const BASE_WIDTH_PX = 900, BASE_HEIGHT_PX = 520;
 const WHOLE_MARGIN_FRACTION = 1e-9;
 // The first view reaches this fraction of the model's span past a receiver or a shot beyond it;
 // the widest, this fraction of the chosen shot's domain's width past its sides and of its depth
-// under its bottom.
+// under its bottom (paddedFrameM), as the Meshes tab's first view a run's mesh.
 const TAKEN_PAD_FRACTION = 0.02;
 // A drag moving the pointer this far at most (px) is a click; a zoom's box as narrow or as low,
 // no zoom.
@@ -63,12 +63,20 @@ export function widestM(
   domain: { left_m: number; right_m: number; bottom_m: number } | null,
 ): { spanM: [number, number]; depthM: number } {
   if (!domain) return { spanM: [takenM[0], takenM[1]], depthM };
-  const padM = TAKEN_PAD_FRACTION * (domain.right_m - domain.left_m);
-  const [startM, endM] = [Math.min(takenM[0], domain.left_m - padM), Math.max(takenM[1], domain.right_m + padM)];
+  const padded = paddedFrameM([domain.left_m, domain.right_m], -domain.bottom_m);
+  const [startM, endM] = [Math.min(takenM[0], padded.spanM[0]), Math.max(takenM[1], padded.spanM[1])];
   const acrossPerDown = (takenM[1] - takenM[0]) / depthM;
-  const deepM = Math.max((endM - startM) / acrossPerDown, -domain.bottom_m * (1 + TAKEN_PAD_FRACTION));
+  const deepM = Math.max((endM - startM) / acrossPerDown, padded.depthM);
   const [middleM, halfM] = [(startM + endM) / 2, (deepM * acrossPerDown) / 2];
   return { spanM: [middleM - halfM, middleM + halfM], depthM: deepM };
+}
+
+/** A frame (`spanM` along the line, `depthM` down from the section's top; m) with a fiftieth of
+ * its width to spare past its sides and of its depth under its bottom: its edges clear of the
+ * plot's. */
+export function paddedFrameM(spanM: readonly [number, number], depthM: number): { spanM: [number, number]; depthM: number } {
+  const padM = TAKEN_PAD_FRACTION * (spanM[1] - spanM[0]);
+  return { spanM: [spanM[0] - padM, spanM[1] + padM], depthM: depthM * (1 + TAKEN_PAD_FRACTION) };
 }
 
 /** The view filling the plot with the section (`spanM` along the line, `depthM` down), or at

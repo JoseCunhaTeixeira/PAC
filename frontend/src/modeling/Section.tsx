@@ -7,7 +7,7 @@
 // grey or Stacey's absorbing edges, each named in the legend) and its mesh over it; zoomed with the
 // wheel or a box, panned with the hand or a drag on the ground, drawn on with the tools.
 
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
 import { COLOR_MAPS } from "../plots/colormaps";
 import { paintValues, shearVelocityColor } from "./colors";
@@ -54,7 +54,8 @@ import {
   surfaceDepthM,
 } from "./model";
 import { linePaths } from "./meshes";
-import { ColourStops, SectionPlot } from "./SectionPlot";
+import { DomainLegend } from "./DomainLegend";
+import { SectionPlot } from "./SectionPlot";
 import { PartFills, SoilsLegend } from "./PartFills";
 import { PastModel } from "./PastModel";
 import {
@@ -800,7 +801,9 @@ export function Section(props: Props) {
       legend={
         <>
           {soilsShown && <SoilsLegend section={preview} />}
-          {drawnShotDomain && <DomainLegend drawn={drawnShotDomain} />}
+          {drawnShotDomain && (
+            <DomainLegend band={drawnShotDomain.bands.length > 0} absorbingEdges={drawnShotDomain.absorbing !== null} pastModel={drawnShotDomain.past} />
+          )}
         </>
       }
       readout={
@@ -823,46 +826,6 @@ export function Section(props: Props) {
       }}
     />
   );
-}
-
-// What the legend names of the chosen shot's domain, by its class on the section: its lines, its
-// C-PML's bands and the ground its run computes past the model.
-const DOMAIN_MARKS = [
-  { kind: "outline", name: "Mesh outer edge" },
-  { kind: "band", name: "C-PML absorbing layers" },
-  { kind: "absorbing-edges", name: "Stacey absorbing edges" },
-  { kind: "past-model", name: "Ground beyond the model" },
-] as const;
-
-/** What the chosen shot's domain as `drawn` shows (its outline always; its C-PML's bands,
- * Stacey's absorbing edges and the ground its run computes past the model where drawn), each named
- * beside a piece of it drawn as on the section: the ground past the model, the ground's colours
- * faded. */
-function DomainLegend({ drawn }: { drawn: { bands: string[]; absorbing: string | null; past: boolean } }) {
-  const shown = { outline: true, band: drawn.bands.length > 0, "absorbing-edges": drawn.absorbing !== null, "past-model": drawn.past };
-  // The ground's colours, its own gradient's id (an SVG reference takes letters and digits).
-  const ground = `modeling-ground-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
-  return DOMAIN_MARKS.filter(({ kind }) => shown[kind]).map(({ kind, name }) => (
-    <span key={kind}>
-      <svg className="domain-mark" aria-hidden="true">
-        {kind === "past-model" ? (
-          <>
-            <defs>
-              <linearGradient id={ground} x1="0" y1="0" x2="1" y2="0">
-                <ColourStops color={COLOR_MAPS.shear_velocity} />
-              </linearGradient>
-            </defs>
-            <rect width="100%" height="100%" className={kind} fill={`url(#${ground})`} />
-          </>
-        ) : kind === "band" ? (
-          <rect width="100%" height="100%" className={kind} />
-        ) : (
-          <line x1="0" y1="50%" x2="100%" y2="50%" className={kind} />
-        )}
-      </svg>
-      {name}
-    </span>
-  ));
 }
 
 function ShapeDraft({
