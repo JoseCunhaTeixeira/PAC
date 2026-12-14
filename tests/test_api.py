@@ -736,7 +736,7 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
 
     auto = client.post(f"/dispersion/{folder}/windows/5.5/picks/auto").json()
 
-    # Its mode 0 replaced by the line's modes (sigpipe.applications.line.picking: the run's windows
+    # Its mode 0 replaced by the line's (sigpipe.applications.line.picking: the run's windows
     # labelled together, the curves a person picked their anchors, but the window's own mode 0 asked
     # again), its mode 1 a person picked kept; the window said picked automatically.
     window = PROCESSING_DIR / folder / "xmid_5.50"

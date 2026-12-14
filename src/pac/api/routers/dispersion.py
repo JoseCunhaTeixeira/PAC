@@ -105,8 +105,8 @@ def pick_box(run: str, xmid_m: float, bounds: Box) -> WindowPicks:
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/auto")
 def pick_auto(run: str, xmid_m: float, rules: LineRules | None = None) -> WindowPicks:
-    """The window's modes picked automatically from the line's labels by sigpipe's `rules` (none
-    given: their defaults), replacing its mode 0; a rule sigpipe refuses refused (a 422 naming
+    """The window's mode 0 picked automatically from the line's labels by sigpipe's `rules` (none
+    given: their defaults), replacing its own; a rule sigpipe refuses refused (a 422 naming
     it)."""
     return _picks(run, xmid_m, lambda: io.auto_pick(run, xmid_m, rules or LineRules()))
 

@@ -83,7 +83,7 @@ const PICKED = { auto: "Automatic", hand: "By hand" } as const;
 // The longest wavelength Auto-pick keeps, as set on the page (NaN: no limit), kept for the tab.
 const REACH_KEY = "pac.picking.reach";
 
-/** Auto-pick, apart from the lasso's steps and wrapped with its "or": the window's modes picked
+/** Auto-pick, apart from the lasso's steps and wrapped with its "or": the window's mode 0 picked
  * from the line's labels, up to the longest wavelength set beside it (sigpipe's until changed);
  * waiting while that field is wrong. */
 function AutoPick({
@@ -109,9 +109,9 @@ function AutoPick({
         className="tinted"
         onClick={() => onPick(rules)}
         disabled={disabled || picking || wrong}
-        data-tip={`Pick the modes along the line\nReplaces ${modeName(WAVE_TYPE, 0)}, keeps your picks, adds ${modeName(WAVE_TYPE, 1)} and ${modeName(WAVE_TYPE, 2)} if found`}
+        data-tip={`Pick ${modeName(WAVE_TYPE, 0)} along the line\nReplaces the current one, keeps your other picks`}
       >
-        <SparklesIcon size={14} /> {picking ? "Picking…" : "Auto-pick modes"}
+        <SparklesIcon size={14} /> {picking ? "Picking…" : `Auto-pick ${modeName(WAVE_TYPE, 0)}`}
       </button>
       {reach !== null && (
         <label className="pick-reach">
@@ -229,9 +229,9 @@ export default function DispersionPickingPage() {
     setPickCount((previousCount) => previousCount + 1);
   }
 
-  // The window's modes picked automatically, as the agent picks them: the run's windows
-  // labelled together by `rules` (sigpipe's defaults for what they leave out), its mode 0
-  // replaced, its other modes picked by hand kept.
+  // The window's mode 0 picked automatically, as the workflow picks it: the run's windows
+  // labelled together by `rules` (sigpipe's defaults for what they leave out), its own mode 0
+  // replaced, its other curves kept.
   function handleAutoPick(rules: Partial<LineRules>) {
     if (!current) return;
     const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
@@ -437,7 +437,7 @@ export default function DispersionPickingPage() {
                 </div>
                 {/* Under the button that failed: nothing above it moves. */}
                 {failedHere && (
-                  <Callout tone="warn" title="Auto-pick found no mode">
+                  <Callout tone="warn" title={`Auto-pick found no ${modeName(WAVE_TYPE, 0)}`}>
                     Lasso a mode on the image to pick it by hand.
                   </Callout>
                 )}

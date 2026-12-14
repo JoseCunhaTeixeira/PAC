@@ -288,7 +288,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
 
   // Auto-pick keeps wavelengths up to sigpipe's three window lengths until set otherwise; a wrong
   // reach holds it back, an empty one is any.
-  const autoPick = page.getByRole("button", { name: "Auto-pick modes" });
+  const autoPick = page.getByRole("button", { name: "Auto-pick rayleigh_0" });
   const reach = page.getByRole("spinbutton", { name: "Longest wavelength Auto-pick keeps" });
   await expect(reach).toHaveValue("3");
   await reach.fill("0");
@@ -302,7 +302,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expectStillUnderPointer(page, page.locator(".pick-grid"));
   await expectArrowsOnTitles(page.locator(".pick-grid"));
 
-  // The automatic picking finding no mode (its answer stood in for): said under its button, the
+  // The automatic picking finding no mode 0 (its answer stood in for): said under its button, the
   // window to be picked by hand; asked with the reach set.
   const noMode = (url: URL) => url.pathname.endsWith("/picks/auto");
   let asked: unknown = null;
@@ -311,7 +311,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
     return route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "No mode." }) });
   });
   await autoPick.click();
-  const failed = page.locator(".callout", { hasText: "Auto-pick found no mode" });
+  const failed = page.locator(".callout", { hasText: "Auto-pick found no rayleigh_0" });
   await expect(failed).toContainText("Lasso a mode on the image to pick it by hand.");
   expect(asked).toEqual({ max_wavelength_in_window_lengths: null });
   await page.unroute(noMode);

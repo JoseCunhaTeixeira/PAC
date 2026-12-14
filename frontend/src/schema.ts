@@ -538,8 +538,8 @@ export interface paths {
         put?: never;
         /**
          * Pick Auto
-         * @description The window's modes picked automatically from the line's labels by sigpipe's `rules` (none
-         *     given: their defaults), replacing its mode 0; a rule sigpipe refuses refused (a 422 naming
+         * @description The window's mode 0 picked automatically from the line's labels by sigpipe's `rules` (none
+         *     given: their defaults), replacing its own; a rule sigpipe refuses refused (a 422 naming
          *     it).
          */
         post: operations["pick_auto_dispersion__run__windows__xmid_m__picks_auto_post"];
@@ -3647,7 +3647,7 @@ export interface components {
             join_rise: number;
             /**
              * Join Fall
-             * @description ... and at most this much slower (ln) than the last ended.
+             * @description ... and at most this much slower (ln) than the last ended; across a gap, as much as link_slope allows over it, if more.
              * @default 0.3
              */
             join_fall: number;

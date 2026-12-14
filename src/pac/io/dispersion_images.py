@@ -26,7 +26,12 @@ from sigpipe.applications.line.picking import (
     save_modes,
     save_pick,
 )
-from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage, WaveType
+from sigpipe.objects.dispersion.dispersion import (
+    DispersionCurve,
+    DispersionImage,
+    WaveType,
+    mode_name,
+)
 from sigpipe.objects.dispersion.picking import Box, LineRules
 from sigpipe.objects.dispersion.sections import PseudoSection
 
@@ -179,18 +184,17 @@ def get_pseudo_section(folder: str, mode: int) -> PseudoSection:
 
 
 class NoCurveFound(ValueError):
-    """The automatic picking found no ridge to follow in a window."""
+    """The automatic picking found no mode 0 in a window."""
 
 
-def auto_pick(folder: str, xmid_m: float, rules: LineRules) -> tuple[DispersionCurve, ...]:
-    """The window's modes picked automatically, by sigpipe's automatic_picks as PACo's workflow
-    picks its mode 0: the run's windows labelled together by `rules` (mode 0, mode 1, mode 2 where
-    the images hold them, read from the neighbouring images too), the curves a person picked in the
-    others the labels' anchors. The window's mode 0 is replaced when the labels give it one (the
-    user asked it); its other curves a person picked stay as they are; each automatic curve's mode
-    marked picked automatically, and what each replaced curve led to forgotten (as a hand edit
-    does). The curves saved; raises NoCurveFound when the labels give the window no curve: its
-    curves stay as they are."""
+def auto_pick(folder: str, xmid_m: float, rules: LineRules) -> DispersionCurve:
+    """The window's mode 0 picked automatically, by sigpipe's automatic_picks as PACo's workflow
+    picks it: the run's windows labelled together by `rules` (the higher modes labelled only to
+    tell mode 0 apart, read from the neighbouring images too), the curves a person picked in the
+    others the labels' anchors. The window's mode 0 is replaced (the user asked it), the other
+    curves a person picked stay as they are; the curve marked picked automatically, and what the
+    replaced one led to forgotten (as a hand edit does). The curve saved; raises NoCurveFound
+    when the labels give the window no mode 0: its curves stay as they are."""
     image = load_dispersion_image(folder, xmid_m)
     window = window_path(folder, xmid_m)
     run_folder = window.parent
@@ -200,27 +204,23 @@ def auto_pick(folder: str, xmid_m: float, rules: LineRules) -> tuple[DispersionC
         if (run_folder / unit / IMAGE_FILE).exists()
     ]
     anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
-    hand = set(anchors[window.name])
     # The window's own mode 0 is asked again: no anchor of the labels.
     anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
     labels, curves = automatic_picks(folders, anchors, {window.name}, rules)[window.name]
     if not curves:
-        raise NoCurveFound(f"Auto-pick found no mode at {xmid_text(xmid_m)}.")
-    if any(curve.mode == 0 for curve in curves):
-        hand.discard(0)
+        raise NoCurveFound(
+            f"Auto-pick found no {mode_name(image.wave_type, 0)} at {xmid_text(xmid_m)}."
+        )
+    (curve,) = curves
     with writing(run_folder):
         aside = set_aside(window, "picking", copy=True)
-        saved = save_modes(window, curves, hand)
-        if saved:
-            mark_auto(window, wave_type=image.wave_type, modes=saved)
+        save_modes(window, curves, set(anchors[window.name]))
+        mark_auto(window, wave_type=image.wave_type, modes=[curve.mode])
         inputs = {
             "modes": rules.model_dump(mode="json"),
             "labels": labels_said(labels, wave_type=image.wave_type).model_dump(mode="json"),
         }
-        for mode in saved:
-            later = curve_changed(window, mode)
-            curve = next(one for one in curves if one.mode == mode)
-            record_pick(window, "auto", mode, inputs, curve, aside, later)
-        if saved:
-            line_changed(run_folder)
-    return tuple(curve for curve in curves if curve.mode in saved)
+        later = curve_changed(window, curve.mode)
+        record_pick(window, "auto", curve.mode, inputs, curve, aside, later)
+        line_changed(run_folder)
+    return curve
