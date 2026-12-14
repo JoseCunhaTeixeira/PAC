@@ -125,7 +125,7 @@ def own_shots_and_window(source: Path, target: Path) -> WorkflowRun:
                 Choice(
                     setting="DispersionPhaseShift.max_velocity_m_per_s",
                     value=f"{steps.max_velocity_m_per_s:g}",
-                    why="the preset's: mode 0 stays under 95% of it at every window tried",
+                    why="the preset's, as mode 0 stays under 95% of it at every window tried",
                 ),
                 Choice(
                     setting="windowing.receiver_count",
