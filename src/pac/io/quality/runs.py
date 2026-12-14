@@ -162,7 +162,7 @@ def processing_settings(manifest: RunManifest, computed: bool) -> tuple[Setting,
     ran = (processing.records, processing.windows)
     preset_steps = (default.records, default.windows)
 
-    maker = _maker(manifest)
+    maker = run_maker(manifest)
 
     def origin(same: bool) -> tuple[SetBy, str]:
         """Who set a setting: the preset, when the run's is the preset's, else the run's maker."""
@@ -308,7 +308,7 @@ def _records(manifest: RunManifest) -> Setting:
     )
 
 
-def _maker(manifest: RunManifest) -> tuple[SetBy, str]:
+def run_maker(manifest: RunManifest) -> tuple[SetBy, str]:
     """Who made the run, as its manifest's versions say: PACo's workflow, else the user (PAC's
     pages)."""
     return ("workflow", WORKFLOW) if WORKFLOW_PACKAGE in manifest.versions else ("you", USER)

@@ -108,7 +108,7 @@ from sigpipe.running.tasks import Stopped
 from pac.api.main import app
 from pac.bookkeeping import history
 from pac.bookkeeping.changes import record_pick
-from pac.bookkeeping.history import read_changes
+from pac.bookkeeping.history import CHANGES_FILE, read_changes
 from pac.bookkeeping.origin import mark_auto, mark_edited
 from pac.io.dispersion_images import pick_box
 from pac.io.paths import PROCESSING_DIR
@@ -1818,6 +1818,28 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     )
     assert (card["mute"].origin, card["filtering"].origin) == ("you", "you")
     assert (card["band"].origin, card["image_stacking"].origin) == ("default", "default")
+
+
+def test_a_window_the_workflow_inverted_says_its_inversion_was_set_by_the_workflow(
+    run: str,
+) -> None:
+    # A copy of the run as PACo's workflow writes one (its manifest's versions name it): its
+    # window at 2.5 m inverted by the workflow (no inversion in its history), the one at 5.5 m
+    # again on PAC's page (its history holds it).
+    folder = _copy(run, "workflow-inverted")
+    target = PROCESSING_DIR / folder
+    manifest = json.loads((target / "run.json").read_text(encoding="utf-8"))
+    manifest["versions"] = {"sigpipe": manifest["versions"]["sigpipe"], "PACo": "0.1.0"}
+    (target / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (target / "xmid_2.50" / CHANGES_FILE).unlink()
+
+    workflow = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
+    by_hand = client.get(f"/visualization/{folder}/inversion/5.5/card").json()
+
+    assert {(one["origin"], one["why"]) for one in workflow["settings"]} == {
+        ("workflow", "set by the workflow")
+    }
+    assert {(one["origin"], one["why"]) for one in by_hand["settings"]} == {("you", "")}
 
 
 def test_a_records_own_trigger_and_mute_are_said_record_by_record(run: str) -> None:

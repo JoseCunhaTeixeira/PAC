@@ -46,8 +46,10 @@ from sigpipe.objects.measures.report import (
     reported,
 )
 
+from pac.bookkeeping.history import read_changes
 from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import NeedsMeasuring, run_windows
+from pac.io.quality.files import NeedsMeasuring, run_manifest, run_windows
+from pac.io.quality.runs import run_maker
 from pac.io.quality.view import (
     NO_REPORT,
     States,
@@ -68,6 +70,7 @@ from pac.models.visualization import (
     InversionCard,
     Overview,
     Sentence,
+    SetBy,
     Setting,
     ShearVelocityProfile,
     Track,
@@ -179,9 +182,12 @@ def inversion_overview(folder: str) -> Overview:
     )
 
 
-def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ...]:
-    """What a window's inversion ran with (`prior`, `sampling`), as PAC's inversion page set
-    it."""
+def inversion_settings(
+    prior: AnyPrior, sampling: Sampling, origin: tuple[SetBy, str]
+) -> tuple[Setting, ...]:
+    """What a window's inversion ran with (`prior`, `sampling`), set by `origin` (who, and its
+    words): the user on PAC's inversion page, or the workflow that made the run."""
+    set_by, why = origin
     free = isinstance(prior, FreeLayers)
     if isinstance(prior, FreeLayers):
         layers = ("chosen by the data", f"{prior.max_layer_count} layers at most")
@@ -203,45 +209,45 @@ def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ..
             label="Layers",
             value=layers[0],
             details=(layers[1],),
-            why="",
-            origin="you",
+            why=why,
+            origin=set_by,
         ),
         Setting(
             key="vs",
             label="Vs bounds",
             value=span(*shear_velocity_bounds_m_per_s, "m/s", 4),
-            why="",
-            origin="you",
+            why=why,
+            origin=set_by,
         ),
         Setting(
             key="thickness",
             label="Shallowest interface" if free else "Thinnest layer",
             value=f"{number(thinnest_m)} m",
-            why="",
-            origin="you",
+            why=why,
+            origin=set_by,
         ),
         Setting(
             key="depth",
             label="Deepest interface",
             value=f"{number(model_depth(prior))} m at most",
-            why="",
-            origin="you",
+            why=why,
+            origin=set_by,
         ),
         Setting(
             key="drop",
             label="Vs drop",
             value=f"{number(100 * prior.max_shear_velocity_drop_fraction)} % at most",
             details=("from a layer to the next",),
-            why="",
-            origin="you",
+            why=why,
+            origin=set_by,
         ),
         Setting(
             key="ratio",
             label="Vp/Vs",
             value=number(prior.compressional_to_shear_ratio),
             details=("in every layer",),
-            why="",
-            origin="you",
+            why=why,
+            origin=set_by,
         ),
         Setting(
             key="effort",
@@ -251,10 +257,22 @@ def inversion_settings(prior: AnyPrior, sampling: Sampling) -> tuple[Setting, ..
                 f"{grouped(sampling.discarded_count)} burn-in",
                 plural(sampling.chain_count, "chain"),
             ),
-            why="",
-            origin="you",
+            why=why,
+            origin=set_by,
         ),
     )
+
+
+def _inversion_origin(folder: str, window: Path) -> tuple[SetBy, str]:
+    """Who set window `window`'s inversion, of run `folder`: the user where PAC's page inverted it
+    (its history holds the inversion), else the run's maker (PACo's workflow inverts its windows);
+    the user for a run whose manifest does not read."""
+    if any(change.stage == "inversion" for change in read_changes(window)):
+        return "you", ""
+    try:
+        return run_maker(run_manifest(folder))
+    except FileUnreadable:
+        return "you", ""
 
 
 def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL) -> InversionCard:
@@ -266,6 +284,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         return _not_inverted(unit, title)
     report = window_report(window)
     prior, sampling = result.prior, result.sampling
+    origin = _inversion_origin(folder, window)
     # What its files hold, shown; what only its report holds, none without it.
     measures = report.inversion if report is not None else None
     metrics = report.measures if report is not None else ()
@@ -279,7 +298,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     said += warnings(metrics)
     return InversionCard(
         key=unit,
-        settings=inversion_settings(prior, sampling),
+        settings=inversion_settings(prior, sampling, origin),
         status=measured_status(metrics) if report is not None else "none",
         # The layers given: their count; chosen by the data, the ensemble has none of its own.
         title=f"{title} · {_layers(len(prior.layers))}"
