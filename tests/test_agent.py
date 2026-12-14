@@ -1,6 +1,6 @@
 """The chat page's backend with a scripted model standing in for the user's: each conversation an
-agent in this process on PACo's server, which has no tools until the workflow's; the page reads
-the conversation as events."""
+agent in this process whose tools are PACo's server's, on PAC's folders; the page reads the
+conversation as events."""
 
 import contextlib
 import http.server
@@ -19,6 +19,7 @@ from openai.types.chat import (
     ChatCompletionMessageParam,
 )
 from paco.agent.loop import STOPPED as NOTED
+from paco.jobs import JOBS, Job
 from paco.llm.protocol import Reply
 from paco.llm.settings import Provider
 
@@ -28,6 +29,8 @@ from pac.io.paths import PROCESSING_DIR, SETTINGS_DIR
 from pac.io.private import is_private, write_private
 
 client = TestClient(app)
+# PACo's tools, as the chat page names their steps (frontend/src/components/agentSteps.ts).
+TOOLS = {"profiles", "settings", "run_workflow", "run_status", "stop_run", "runs", "invert_petro"}
 
 
 class Says:
@@ -203,7 +206,7 @@ def test_a_key_the_provider_no_longer_takes_is_said_before_any_message(
     assert (refused.status_code, refused.json()["detail"]) == (503, found["reason"])
 
 
-def test_a_message_gets_the_model_s_answer_without_tools() -> None:
+def test_a_message_gets_the_model_s_answer() -> None:
     model = Says("hello")
     session = agent.sessions.create(model)
 
@@ -211,12 +214,13 @@ def test_a_message_gets_the_model_s_answer_without_tools() -> None:
     assert sent.status_code == 202
     body = _events(session.id)
 
-    # The model's text; it was offered no tool: PACo's server has none until the workflow's.
+    # The model's text; it was offered PACo's tools, those the chat page names (agentSteps.ts).
     assert [(event["kind"], event["text"]) for event in body["events"]] == [
         ("user", "Who are you?"),
         ("answer", "hello"),
     ]
-    assert model.tools == [] and not body["closed"] and body["progress"] is None
+    assert {tool["function"]["name"] for tool in model.tools or ()} == TOOLS
+    assert not body["closed"] and body["progress"] is None
     # The menu learns of the answer.
     listed = {one["id"]: one for one in client.get("/agent/sessions").json()}
     assert listed[session.id]["answer_count"] == 1
@@ -246,6 +250,15 @@ def test_pac_stopping_waits_for_each_conversations_end() -> None:
     assert agent.sessions.get(session.id) is None
     asked = {"role": "user", "content": "Before PAC stops"}
     assert any(asked in one["messages"] for one in _transcripts())
+
+
+def test_pac_stopping_stops_pacos_job_and_waits_for_its_end() -> None:
+    # A job of PACo's going, its conversation ended long ago: it stops as soon as asked.
+    job = Job("the workflow's run of profile p")
+    JOBS.start(job, job.stop.wait)
+
+    assert agent.sessions.shut(20) == []
+    assert job.stop.is_set() and job.done.is_set()
 
 
 def test_one_message_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:

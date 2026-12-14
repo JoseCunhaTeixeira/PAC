@@ -1,0 +1,23 @@
+import { expect, it } from "vitest";
+import { stepLabel } from "./agentSteps";
+
+it("says a step by its tool's label in its state, each argument it names the call's", () => {
+  const args = JSON.stringify({ profile: "line_a", mode: "active" });
+
+  expect(stepLabel("run_workflow", args, "done")).toBe("Processed line_a");
+  expect(stepLabel("run_workflow", args, "running")).toBe("Processing line_a");
+  expect(stepLabel("run_workflow", args, "failed")).toBe("Process line_a");
+  expect(stepLabel("run_workflow", args, "refused")).toBe("Process line_a");
+  expect(stepLabel("settings", JSON.stringify({ mode: "passive-active" }), "done")).toBe(
+    "Read the settings for passive-active processing",
+  );
+});
+
+it("says a word for an argument the call does not give, and a tool without a label by its name", () => {
+  expect(stepLabel("runs", "{}", "done")).toBe("Listed the runs of a profile");
+  expect(stepLabel("runs", JSON.stringify({ profile: 3 }), "done")).toBe("Listed the runs of a profile");
+  // Arguments that are no JSON object, as a model may send.
+  expect(stepLabel("runs", "not JSON", "running")).toBe("Listing the runs of a profile");
+  expect(stepLabel("settings", "", "done")).toBe("Read the settings for any processing");
+  expect(stepLabel("another_tool", "{}", "done")).toBe("another_tool");
+});

@@ -1,7 +1,7 @@
 """The Petrophysical inversion page's routes: the Silex models it inverts with (sigpipe's bundled
-ones and a site's own, imported), and a run's soil, shear modulus and shear velocity sections and
-its pseudo-section comparison, as the page draws them. A run's windows are inverted by a job
-(POST /jobs/petro_inversion)."""
+ones and a site's own, imported) and the one covering a run's curves best, and a run's soil, shear
+modulus and shear velocity sections and its pseudo-section comparison, as the page draws them. A
+run's windows are inverted by a job (POST /jobs/petro_inversion)."""
 
 from typing import Annotated
 
@@ -38,6 +38,14 @@ def import_silex_model(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/petro_inversion/{run:path}/covering_model")
+def get_covering_model(run: str) -> str | None:
+    """The name of the Silex model covering the mode 0 of the most of the run's windows
+    (silex_models.covering_model), which the page chooses for the run until the person chooses
+    another; none where no model covers any."""
+    return answered(lambda: silex_models.covering_model(run))
 
 
 @router.get("/petro_inversion/{run:path}/soil_section")

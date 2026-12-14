@@ -1,7 +1,8 @@
 """The Silex models PAC's petro page inverts with: those sigpipe bundles, and a site's own, imported
 as a zip of the model's folder and kept in PAC's data (SILEX_MODELS_DIR, a folder each, named by
 its card). sigpipe checks a model (check_silex_model, which says each problem in a sentence); PAC
-copies it, names it and finds its folder from its name."""
+copies it, names it and finds its folder from its name. The one a run's page starts from covers
+the most of its curves, as PACo's chat chooses it (covering_model)."""
 
 import logging
 import tempfile
@@ -10,6 +11,7 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
+from paco.workflow.inversion import covering_silex_model
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     CARD_FILE,
     MODEL_FILES,
@@ -18,7 +20,7 @@ from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     list_bundled_silex_models,
 )
 
-from pac.io.paths import SILEX_MODELS_DIR
+from pac.io.paths import SILEX_MODELS_DIR, run_path
 from pac.models.petro_inversion import SilexModel, SilexModelSource
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,15 @@ def list_models() -> list[SilexModel]:
         except ValueError as error:
             logger.warning("Silex model %s (%s) left out: %s", name, source, error)
     return entries
+
+
+def covering_model(folder: str) -> str | None:
+    """The name of the model listed (list_models) covering the mode 0 of the most windows of run
+    `folder`, the first listed of those covering as many (PACo's covering_silex_model, as its
+    chat chooses the petrophysics' model); None where none covers any. run_path's errors where
+    `folder` is no run."""
+    card = covering_silex_model(run_path(folder), [model.card for model in list_models()])
+    return None if card is None else card.name
 
 
 def model_folder(name: str) -> Path:

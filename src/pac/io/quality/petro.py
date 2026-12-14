@@ -27,6 +27,7 @@ from sigpipe.objects.measures.report import SoilReport, report_path, reported
 from pac.io.paths import FileUnreadable, run_path, window_path
 from pac.io.quality.files import fundamental, run_windows
 from pac.io.quality.inversion import fit_curve, fit_sentence
+from pac.io.quality.runs import maker_of
 from pac.io.quality.view import (
     NO_REPORT,
     States,
@@ -44,6 +45,7 @@ from pac.models.visualization import (
     Overview,
     PetroCard,
     Sentence,
+    SetBy,
     Setting,
     SoilColumn,
     Track,
@@ -151,7 +153,7 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
         said += warnings(metrics)
     return PetroCard(
         key=unit,
-        settings=_model_setting(comparison) if column is not None else (),
+        settings=_model_setting(folder, comparison) if column is not None else (),
         status=measured_status(metrics) if report is not None else "none",
         title=xmid_text(xmid_m),
         sentences=tuple(said),
@@ -200,16 +202,22 @@ def _comparison(run_folder: Path) -> PetroComparison:
     return load_product(run_folder, PetroComparison) or PetroComparison()
 
 
-def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
-    """The Silex model the run's windows were inverted with, the same for them all: what it was
-    trained on, and how many of the line's picked curves it covers."""
+def _model_setting(folder: str, comparison: PetroComparison) -> tuple[Setting, ...]:
+    """The Silex model run `folder`'s windows were inverted with, the same for them all: what it
+    was trained on, how many of the line's picked curves it covers, and who chose it
+    (_model_origin)."""
     card = comparison.card
     if card is None:
         return ()
+    set_by, who = _model_origin(folder, card)
     found = list(comparison.coverage.values())
     covered = sum(1 for gaps in found if not gaps)
     counts: Counter[RangeGap] = Counter(gap for gaps in found for gap in gaps)
     left_out = ", ".join(f"{count} {_gap_text(card, gap)}" for gap, count in counts.most_common())
+    # Who chose it, then the curves it leaves out: a sentence each, as the run card's reasons.
+    said = [who] if who else []
+    if left_out:
+        said.append(f"{'The' if said else 'the'} others: {left_out}")
     return (
         Setting(
             key="model",
@@ -220,10 +228,20 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
                 span(card.min_velocity_m_per_s, card.max_velocity_m_per_s, "m/s"),
                 f"covers {covered} of the {plural(len(found), 'picked curve')}",
             ),
-            why=f"the others: {left_out}" if left_out else "",
-            origin="you",
+            why=". ".join(said),
+            origin=set_by,
         ),
     )
+
+
+def _model_origin(folder: str, card: SilexCard) -> tuple[SetBy, str]:
+    """Who chose the Silex model of `card` for run `folder`'s soils: the user where PAC's page
+    inverted them with it (its configuration names it: model_of), else the run's maker
+    (maker_of): PACo's chat inverts them keeping no configuration, in a run its workflow made or,
+    at the user's request, in one made on PAC's pages."""
+    if model_of(run_path(folder)) == card.name:
+        return "you", ""
+    return maker_of(folder)
 
 
 def _coverage(card: SilexCard, curve: DispersionCurve, gaps: tuple[RangeGap, ...]) -> Sentence:

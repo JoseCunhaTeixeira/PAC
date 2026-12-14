@@ -647,6 +647,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/petro_inversion/{run}/covering_model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Covering Model
+         * @description The name of the Silex model covering the mode 0 of the most of the run's windows
+         *     (silex_models.covering_model), which the page chooses for the run until the person chooses
+         *     another; none where no model covers any.
+         */
+        get: operations["get_covering_model_petro_inversion__run__covering_model_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/petro_inversion/{run}/soil_section": {
         parameters: {
             query?: never;
@@ -7531,6 +7553,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SilexModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_covering_model_petro_inversion__run__covering_model_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string | null;
                 };
             };
             /** @description Validation Error */

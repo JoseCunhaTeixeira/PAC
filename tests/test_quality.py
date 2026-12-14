@@ -17,6 +17,7 @@ import h5py
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from paco.workflow.record import WorkflowRun, write_workflow_record
 from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
@@ -66,7 +67,7 @@ from sigpipe.applications.line.picking import (
     pseudo_sections,
     save_curves,
 )
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
 from sigpipe.figures.style import coordination_number_colors, soil_colors
 from sigpipe.objects.acquisition.window import Windowing
@@ -114,6 +115,7 @@ from pac.io.dispersion_images import pick_box
 from pac.io.paths import PROCESSING_DIR
 from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
 from pac.io.quality.files import run_manifest, shot_distances
+from pac.io.quality.petro import CONFIG_FILE
 from pac.io.quality.runs import SETTING_MARGIN_FRACTION, processing_settings
 from pac.io.quality.settings import step_words
 from pac.io.quality.view import DASH, INFORMATION, measured_status, state_lines, xmid_text
@@ -1799,7 +1801,7 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     sent = processing("active", Shift(), muting, filtering, receiver_count=6, receiver_step=3)
     filtered = manifest.replace(processing=LineProcessing.model_validate(sent))
 
-    card = {one.key: one for one in processing_settings(filtered, computed=False)}
+    card = {one.key: one for one in processing_settings(filtered, computed=False, given={})}
 
     # The active line's order: the mute, then the filter, then the dispersion image and its stack.
     assert list(card) == [
@@ -1842,6 +1844,95 @@ def test_a_window_the_workflow_inverted_says_its_inversion_was_set_by_the_workfl
     assert {(one["origin"], one["why"]) for one in by_hand["settings"]} == {("you", "")}
 
 
+def _workflow_copy(run: str, suffix: str, given: dict[str, str]) -> str:
+    """A copy of run `run` as PACo's workflow writes one (its manifest's versions name it), its
+    record holding the settings the user gave in the chat, `given`."""
+    folder = _copy(run, suffix)
+    target = PROCESSING_DIR / folder
+    manifest = json.loads((target / "run.json").read_text(encoding="utf-8"))
+    manifest["versions"] = {"sigpipe": manifest["versions"]["sigpipe"], "PACo": "0.1.0"}
+    (target / "run.json").write_text(json.dumps(manifest), encoding="utf-8")
+    record = WorkflowRun(
+        profile="shots", mode=ProcessingMode.ACTIVE, run_id=manifest["run_id"], given=given
+    )
+    write_workflow_record(record, target)
+    return folder
+
+
+def test_a_workflow_runs_settings_given_in_the_chat_are_said_set_by_the_user(run: str) -> None:
+    # The windows' length and the image's band given in the chat, their step and the image's
+    # stacking not: chosen by the workflow, or the preset's.
+    given = {"windowing.receiver_count": "6", "DispersionPhaseShift.max_frequency_hz": "60"}
+    folder = _workflow_copy(run, "given", given)
+    path = PROCESSING_DIR / folder / "run.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    (imaging,) = (
+        step
+        for step in manifest["processing"]["windows"]["steps"]
+        if step["step"] == "DispersionPhaseShift"
+    )
+    imaging["max_frequency_hz"] = 60.0
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    settings = {one["key"]: one for one in client.get(f"/runs/{folder}").json()["settings"]}
+
+    windows, band = settings["windows"], settings["band"]
+    assert (windows["origin"], band["origin"], band["why"]) == ("you", "you", "set by the user")
+    assert windows["why"].startswith("set by the user. One window every ")
+    assert windows["why"].endswith(", set by the workflow")
+    assert band["value"] == f"0{DASH}60 Hz"
+    assert settings["image_stacking"]["origin"] == "default"
+
+
+def test_a_windows_inversion_settings_given_in_the_chat_are_said_set_by_the_user(
+    run: str,
+) -> None:
+    # The window at 2.5 m inverted by the workflow (no inversion in its history), its deepest
+    # interface and its iterations given in the chat.
+    given = {"prior.max_depth_m": "5", "sampling.iteration_count": "1000"}
+    folder = _workflow_copy(run, "given-inversion", given)
+    (PROCESSING_DIR / folder / "xmid_2.50" / CHANGES_FILE).unlink()
+
+    card = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
+
+    workflow = ("workflow", "set by the workflow")
+    assert {one["key"]: (one["origin"], one["why"]) for one in card["settings"]} == {
+        "layers": workflow,
+        "vs": workflow,
+        "thickness": workflow,
+        "depth": ("you", "set by the user"),
+        "drop": workflow,
+        "ratio": workflow,
+        "effort": ("you", "set by the user"),
+    }
+
+
+def test_a_runs_silex_model_is_said_set_by_whoever_inverted_its_soils_with_it(run: str) -> None:
+    # Copies of the run as PACo's workflow writes one, its soils inverted by PACo's chat (its
+    # comparison saved, no configuration of PAC's page) or by PAC's page (its configuration naming
+    # the model). The chat's model said not to cover the curve at 5.5 m.
+    chat = _workflow_copy(run, "soils-by-chat", {})
+    (PROCESSING_DIR / chat / CONFIG_FILE).unlink()
+    path = PROCESSING_DIR / chat / PetroComparison.FILE
+    comparison = PetroComparison.load(path)
+    comparison.replace(coverage={**comparison.coverage, "xmid_5.50": ("too_slow",)}).save(path)
+    page = _workflow_copy(run, "soils-by-page", {})
+
+    def model(folder: str) -> dict[str, Any]:
+        """The Silex model setting of run `folder`'s card at 2.5 m."""
+        (setting,) = client.get(f"/visualization/{folder}/petro/2.5/card").json()["settings"]
+        return setting
+
+    by_chat, by_page = model(chat), model(page)
+    # Who chose it, then the curve it leaves out.
+    assert comparison.card is not None
+    slowest_m_per_s, _ = comparison.card.velocities_allowed_m_per_s
+    said = f"set by the workflow. The others: 1 slower than {slowest_m_per_s:.0f} m/s"
+    assert (by_chat["origin"], by_chat["why"]) == ("workflow", said)
+    # As PAC's page says it in a run of its own.
+    assert by_page == model(run) and by_page["origin"] == "you"
+
+
 def test_a_records_own_trigger_and_mute_are_said_record_by_record(run: str) -> None:
     # The workflow's run: its first record shifted and muted by steps of its own.
     manifest = run_manifest(run)
@@ -1855,7 +1946,7 @@ def test_a_records_own_trigger_and_mute_are_said_record_by_record(run: str) -> N
         versions={**manifest.versions, "PACo": "0.1.0"},
     )
 
-    card = {one.key: one for one in processing_settings(ran, computed=False)}
+    card = {one.key: one for one in processing_settings(ran, computed=False, given={})}
 
     assert (card["trigger"].value, card["mute"].value) == ("record by record", "record by record")
     assert card["mute"].details == (f"1 of {len(names)} records with its own",)
@@ -1878,7 +1969,7 @@ def test_a_windows_own_band_is_said_window_by_window(run: str) -> None:
         versions={**manifest.versions, "PACo": "0.1.0"},
     )
 
-    card = {one.key: one for one in processing_settings(ran, computed=False)}
+    card = {one.key: one for one in processing_settings(ran, computed=False, given={})}
 
     assert card["band"].value == "window by window"
     assert card["band"].details == (f"1 of {len(folders)} windows with its own",)
@@ -1892,7 +1983,7 @@ def test_a_stage_switched_off_is_said_none_by_the_user(run: str) -> None:
         processing=sent.replace(windows=sent.windows.without(WhitenOnebit))
     )
 
-    card = {one.key: one for one in processing_settings(unwhitened, computed=False)}
+    card = {one.key: one for one in processing_settings(unwhitened, computed=False, given={})}
 
     assert (card["whitening"].value, card["whitening"].origin) == ("none", "you")
     assert (card["normalization"].value, card["normalization"].origin) == ("one-bit", "default")
@@ -1909,7 +2000,8 @@ def test_a_setting_a_floats_noise_off_the_presets_is_the_presets(run: str) -> No
         changed = band.replace(max_frequency_hz=max_frequency_hz)
         line = processing("active", windows={DispersionPhaseShift: changed})
         ran = manifest.replace(processing=LineProcessing.model_validate(line))
-        return {one.key: one for one in processing_settings(ran, computed=False)}["band"].origin
+        card = {one.key: one for one in processing_settings(ran, computed=False, given={})}
+        return card["band"].origin
 
     # Its top a float's rounding off the preset's (as 0.1 + 0.2 is off 0.3): the preset's; a
     # margin and more off it: the user's.

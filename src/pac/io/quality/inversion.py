@@ -8,7 +8,7 @@ its measures from the report sigpipe saves beside it (its ModelReport), its chai
 sigpipe saves with it (load_chains)."""
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -48,8 +48,8 @@ from sigpipe.objects.measures.report import (
 
 from pac.bookkeeping.history import read_changes
 from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import NeedsMeasuring, run_manifest, run_windows
-from pac.io.quality.runs import run_maker
+from pac.io.quality.files import NeedsMeasuring, run_windows
+from pac.io.quality.runs import USER, given_holds, given_settings, maker_of
 from pac.io.quality.view import (
     NO_REPORT,
     States,
@@ -92,6 +92,17 @@ FIGURES: dict[FigureName, str] = {
     "density_curves": WINDOW_FIGURE,
     "dispersion_image": IMAGE_FIGURE,
     "chains": CHAINS_FIGURE,
+}
+# What each setting of the card says, as the chat's settings name it (given_settings): the free
+# layering's fields, the sampling's (any of them).
+GIVEN_FIELDS: dict[str, tuple[str, ...]] = {
+    "layers": ("prior.max_layer_count",),
+    "vs": ("prior.min_shear_velocity_m_per_s", "prior.max_shear_velocity_m_per_s"),
+    "thickness": ("prior.min_depth_m",),
+    "depth": ("prior.max_depth_m",),
+    "drop": ("prior.max_shear_velocity_drop_fraction",),
+    "ratio": ("prior.compressional_to_shear_ratio",),
+    "effort": ("sampling",),
 }
 
 
@@ -183,10 +194,11 @@ def inversion_overview(folder: str) -> Overview:
 
 
 def inversion_settings(
-    prior: AnyPrior, sampling: Sampling, origin: tuple[SetBy, str]
+    prior: AnyPrior, sampling: Sampling, origin: tuple[SetBy, str], given: Collection[str]
 ) -> tuple[Setting, ...]:
     """What a window's inversion ran with (`prior`, `sampling`), set by `origin` (who, and its
-    words): the user on PAC's inversion page, or the workflow that made the run."""
+    words): the user on PAC's inversion page, or the workflow that made the run, but for the
+    settings the user gave it in the chat (`given`: given_settings), theirs."""
     set_by, why = origin
     free = isinstance(prior, FreeLayers)
     if isinstance(prior, FreeLayers):
@@ -203,7 +215,7 @@ def inversion_settings(
             max(layer.shear_velocity_bounds_m_per_s[1] for layer in prior.layers),
         )
         thinnest_m = min(layer.thickness_bounds_m[0] for layer in prior.layers[:-1])
-    return (
+    settings = (
         Setting(
             key="layers",
             label="Layers",
@@ -261,18 +273,21 @@ def inversion_settings(
             origin=set_by,
         ),
     )
+    if set_by != "workflow":
+        return settings
+    return tuple(
+        one.replace(origin="you", why=USER) if given_holds(given, GIVEN_FIELDS[one.key]) else one
+        for one in settings
+    )
 
 
 def _inversion_origin(folder: str, window: Path) -> tuple[SetBy, str]:
     """Who set window `window`'s inversion, of run `folder`: the user where PAC's page inverted it
-    (its history holds the inversion), else the run's maker (PACo's workflow inverts its windows);
-    the user for a run whose manifest does not read."""
+    (its history holds the inversion), else the run's maker (maker_of: PACo's workflow inverts its
+    windows)."""
     if any(change.stage == "inversion" for change in read_changes(window)):
         return "you", ""
-    try:
-        return run_maker(run_manifest(folder))
-    except FileUnreadable:
-        return "you", ""
+    return maker_of(folder)
 
 
 def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL) -> InversionCard:
@@ -298,7 +313,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     said += warnings(metrics)
     return InversionCard(
         key=unit,
-        settings=inversion_settings(prior, sampling, origin),
+        settings=inversion_settings(prior, sampling, origin, given_settings(window.parent)),
         status=measured_status(metrics) if report is not None else "none",
         # The layers given: their count; chosen by the data, the ensemble has none of its own.
         title=f"{title} · {_layers(len(prior.layers))}"

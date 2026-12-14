@@ -1,7 +1,7 @@
-"""PACo's agent in PAC: the chat page's conversations, each an agent in this process on PACo's
-server (paco.server), which has no tools until the workflow's come. Its model is a provider's API
-or the user's server (PACO_LLM_*: PACo's paco.llm), as the agent's settings say
-(pac.agent_settings).
+"""PACo's agent in PAC: the chat page's conversations, each an agent in this process whose tools
+are PACo's server's (paco.server: its workflow's), called in-process on PAC's own folders, so that
+its runs are PAC's runs. Its model is a provider's API or the user's server (PACO_LLM_*: PACo's
+paco.llm), as the agent's settings say (pac.agent_settings).
 
 Without a model, with a model server that does not answer, or with a key or a model the
 provider's API refuses, `status` says what is wrong and the rest of PAC is unaffected: PACo is
@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import queue
+import sys
 import threading
 import time
 import uuid
@@ -26,7 +28,13 @@ import anyio.to_thread
 from pydantic import ValidationError
 
 from pac import agent_settings
-from pac.io.paths import SETTINGS_DIR
+from pac.io.paths import (
+    MODELING_DIR,
+    PROCESSING_DIR,
+    RECORDS_DIR,
+    SETTINGS_DIR,
+    SILEX_MODELS_DIR,
+)
 from pac.models.agent import (
     AgentSettings,
     AgentSettingsRequest,
@@ -39,6 +47,7 @@ from pac.models.agent import (
 
 if TYPE_CHECKING:
     from paco.agent.loop import Agent
+    from paco.jobs import Job
     from paco.llm.protocol import ChatModel
     from paco.llm.settings import ModelSettings
     from paco.stopping import Signal
@@ -144,6 +153,21 @@ def _settings() -> ModelSettings:
         raise AgentUnavailable(
             f"The agent has no model yet. Choose one in its settings ({missing(error)})."
         ) from error
+
+
+def _use_pacs_folders() -> None:
+    """PACo's tools read PAC's profiles (its field profiles and its drawings' lines), write PAC's
+    runs and invert with PAC's Silex models; its worker processes, half the machine's cores unless
+    PACO_WORKERS says otherwise (the environment, or .env)."""
+    from paco.settings import get_settings
+
+    os.environ["PACO_RECORDS_DIR"] = str(RECORDS_DIR)
+    os.environ["PACO_MODELING_DIR"] = str(MODELING_DIR)
+    os.environ["PACO_PROCESSING_DIR"] = str(PROCESSING_DIR)
+    os.environ["PACO_SILEX_MODELS_DIR"] = str(SILEX_MODELS_DIR)
+    if "PACO_WORKERS" not in os.environ and not agent_settings.dotenv(("PACO_WORKERS",)):
+        os.environ["PACO_WORKERS"] = str(max(1, (os.cpu_count() or 2) // 2))
+    get_settings.cache_clear()
 
 
 class Session:
@@ -278,6 +302,7 @@ class Session:
             else:
                 assert self._model is not None
                 model = self._model
+            _use_pacs_folders()
             # PACo's stop for this conversation, set before its server starts: the calls its
             # tasks run inherit it.
             signal = Signal()
@@ -398,15 +423,23 @@ class Sessions:
 
     def shut(self, duration_s: float) -> list[str]:
         """Every conversation closed as PAC stops, each one's end waited for, `duration_s` s at
-        most in all: its transcript saved. Those that did not end in time, by id."""
+        most in all: its transcript saved; PACo's job going, which outlives its conversation,
+        stopped and waited for too: its run says it stopped, what finished kept. Those that did
+        not end in time: each conversation by its id, PACo's job by what it is."""
         with self._lock:
             found = list(self._sessions.values())
             self._sessions.clear()
         for session in found:
             session.stop()
             session.close()
+        job = _pacos_job()
+        if job is not None:
+            job.stop.set()
         deadline_s = time.monotonic() + duration_s
-        return [one.id for one in found if not one.wait(max(0.0, deadline_s - time.monotonic()))]
+        left = [one.id for one in found if not one.wait(max(0.0, deadline_s - time.monotonic()))]
+        if job is not None and not job.done.wait(max(0.0, deadline_s - time.monotonic())):
+            left.append(f"PACo's job ({job.what})")
+        return left
 
     def close(self, session_id: str) -> bool:
         """Delete conversation `session_id`: its answer stopped first if one runs (its work kept
@@ -421,3 +454,14 @@ class Sessions:
 
 
 sessions = Sessions()
+
+
+def _pacos_job() -> Job | None:
+    """PACo's job going (paco.jobs), where a conversation started PACo's server: none
+    otherwise."""
+    if "paco.jobs" not in sys.modules:  # PACo not imported: no job
+        return None
+    from paco.jobs import JOBS
+
+    job = JOBS.last
+    return job if job is not None and not job.done.is_set() else None

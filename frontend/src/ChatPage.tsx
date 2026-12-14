@@ -22,6 +22,7 @@ import {
 } from "./kit/icons";
 import { PageHero } from "./kit/kit";
 import { complete, useSettingsPopup } from "./components/agentSettings";
+import { stepLabel } from "./components/agentSteps";
 import { usePageTitle } from "./kit/pageTitle";
 import { readStored, writeStored } from "./kit/stored";
 import "./ChatPage.css";
@@ -63,10 +64,12 @@ function when(iso: string): string {
     : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
-// A tool call the agent made. PACo's loop reports it as "-> name(arguments)", followed by
-// " refused: why" when it left the call unmade; a line "failed: why" follows a call that failed.
+// A tool call the agent made. PACo's loop reports it as "-> name(arguments)", its arguments the
+// JSON object the model sent, followed by " refused: why" when it left the call unmade; a line
+// "failed: why" follows a call that failed.
 interface Step {
   tool: string;
+  args: string;
   state: "done" | "refused" | "failed";
   note: string | null;
 }
@@ -95,12 +98,12 @@ interface Progress {
   fraction: number | null;
 }
 
-// Questions to start from.
+// Requests to start from.
 const EXAMPLES = [
-  "How do I choose the window length of an active line?",
-  "What is the difference between passive and passive-active processing?",
-  "Which page do I use to pick the dispersion curves?",
-  "How deep can a Vs profile go from its dispersion curve?",
+  "Which profiles can I process?",
+  "Process a profile into its Vs section",
+  "Process a profile with a window length of 24 receivers",
+  "Invert the last run's curves into soils",
 ];
 
 const CALL = /^-> (\w+)\((.*)\)(?: refused: (.*))?$/s;
@@ -407,7 +410,7 @@ export default function ChatPage() {
         <PageHero
           icon={<SparklesIcon size={24} />}
           title="AI agent"
-          subtitle="Ask PACo about MASW and how PAC does each step"
+          subtitle="PACo processes profiles and answers questions about MASW"
           art="agent"
           className="chat-hero"
         >
@@ -563,7 +566,7 @@ export default function ChatPage() {
                   void send();
                 }
               }}
-              placeholder="Ask PACo about MASW or PAC's pages…"
+              placeholder="Ask PACo to process a profile, or ask about MASW…"
               aria-label="Your request"
             />
             {busy ? (
@@ -787,7 +790,7 @@ function StepRow({
     >
       <span className="chat-step-icon">{icon}</span>
       <span>
-        {step.tool}
+        {stepLabel(step.tool, step.args, underWay ? "running" : step.state)}
         {count > 1 && <span className="chat-step-count"> ×{count}</span>}
         {progress && (
           <span className="chat-step-progress"> · {progress.text}</span>
@@ -829,7 +832,7 @@ function turnsOf(events: ChatEvent[]): Turn[] {
       const call = CALL.exec(event.text);
       const last = turn.steps[turn.steps.length - 1];
       if (call) {
-        turn.steps.push({ tool: call[1], state: call[3] ? "refused" : "done", note: call[3] ?? null });
+        turn.steps.push({ tool: call[1], args: call[2], state: call[3] ? "refused" : "done", note: call[3] ?? null });
       } else if (event.text.startsWith("failed:") && last) {
         last.state = "failed";
         last.note = event.text.slice("failed:".length).trim();
@@ -851,7 +854,7 @@ function turnsOf(events: ChatEvent[]): Turn[] {
 function grouped(steps: Step[]): StepGroup[] {
   const found = new Map<string, StepGroup & { at: number }>();
   steps.forEach((step, at) => {
-    const key = `${step.state}|${step.tool}`;
+    const key = `${step.state}|${stepLabel(step.tool, step.args, step.state)}`;
     found.set(key, { step, count: (found.get(key)?.count ?? 0) + 1, at });
   });
   return [...found.values()].sort((a, b) => a.at - b.at);

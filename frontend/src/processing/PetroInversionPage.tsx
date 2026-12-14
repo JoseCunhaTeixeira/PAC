@@ -37,19 +37,28 @@ export default function PetroInversionPage() {
   // The run's windows and picks by position.
   const run = useRun(folder);
   const { xmidsM, positionPicks } = run;
-  // Each run's positions, the model and the workers, kept when the page is left.
+  // Each run's positions and model, and the workers, kept when the page is left.
   const [chosenXmidsM, chooseWindows] = useStoredByRun<number[]>("pac.petro.selections", folder, NONE);
-  // The models (sigpipe's, and the site's imported), read again once one is imported.
+  // The models (sigpipe's, and the site's imported), read again once one is imported, and the
+  // one covering the most of the run's windows' mode 0.
   const [imports, setImports] = useState(0);
   const modelsLoad = useJson<SilexModel[]>(`${API}/petro_inversion/models`, imports);
   const models = modelsLoad.data ?? NONE;
-  const [kept, setModelName] = useStoredState("pac.petro.model", "");
-  // The model kept from before while it is still listed, else the only one there is.
-  const modelName = models.some((model) => model.card.name === kept)
+  const covering = useJson<string | null>(
+    folder ? `${API}/petro_inversion/${encodeURIComponent(folder)}/covering_model` : null,
+    imports,
+  );
+  const [kept, setModelName] = useStoredByRun("pac.petro.model@2", folder, "");
+  const listed = (name: string | null) => models.some((model) => model.card.name === name);
+  // The model chosen for the run while it is still listed, else the one covering the most of its
+  // curves, else the only one there is.
+  const modelName = listed(kept)
     ? kept
-    : models.length === 1
-      ? models[0].card.name
-      : "";
+    : covering.data !== null && listed(covering.data)
+      ? covering.data
+      : models.length === 1
+        ? models[0].card.name
+        : "";
   // A site's model on its way in: its zip chosen, sent, checked; what the check refused of it.
   const modelFile = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -145,7 +154,7 @@ export default function PetroInversionPage() {
                 hint={"The trained network\nFrom sigpipe, or one you import"}
               >
                 <div className="field-with-action">
-                  {modelsLoad.loading ? (
+                  {modelsLoad.loading || covering.loading ? (
                     <Loading what="Listing the Silex models…" height={38} style={{ flex: 1, maxWidth: 360 }} />
                   ) : models.length === 0 ? (
                     <Callout tone="warn">No Silex model found.</Callout>
@@ -194,6 +203,7 @@ export default function PetroInversionPage() {
                     Trained on {range([chosenModel.card.min_frequency_hz, chosenModel.card.max_frequency_hz], "Hz")} ·{" "}
                     {range([chosenModel.card.min_velocity_m_per_s, chosenModel.card.max_velocity_m_per_s], "m/s")}
                     {chosenModel.source === "imported" && " · imported"}
+                    {modelName === covering.data && " · covers the most windows"}
                   </p>
                 )}
                 {importError && (

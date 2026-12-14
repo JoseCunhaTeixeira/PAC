@@ -1,19 +1,25 @@
 """The profiles PAC's processing pages read (pac.io.profiles): the field profiles of the records
 folder and the synthetic ones its drawings made, each found by its name alone and listed with its
-records; a name both hold, or none, refused."""
+records; a name both hold, or none, refused. PACo's chat lists the same, on PAC's folders."""
 
 import shutil
 from pathlib import Path
 
+import anyio
 import pytest
 from fastapi.testclient import TestClient
+from mcp import Client
+from mcp.types import CallToolResult
+from paco.server import server
+from paco.settings import get_settings
 from sigpipe.applications.line.modeling import DESCRIPTION_FILE
 from sigpipe.objects.model import save_yaml
 
+from pac import agent
 from pac.api.main import app
 from pac.io.drawings import RECORDS_FOLDER
 from pac.io.paths import RECORDS_DIR
-from pac.io.profiles import load_profile, profile_folder, record_kinds
+from pac.io.profiles import listed_profiles, load_profile, profile_folder, record_kinds
 from pac.presets import new_line
 
 client = TestClient(app)
@@ -85,3 +91,33 @@ def test_the_profiles_are_listed_with_their_records(modeling_folder: Path) -> No
         "another": "synthetic",
         "made": "synthetic",
     }
+
+
+def test_pacos_chat_lists_the_profiles_pac_lists(
+    modeling_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A synthetic profile beside the field ones; two drawings whose line is not made, no profile:
+    # one with no records, one with its records but not its line's file. PACo's folders
+    # elsewhere, holding a profile of their own, read once already.
+    _synthetic(modeling_folder, "synthetic_a")
+    (modeling_folder / "drawing_b").mkdir()
+    shutil.copytree(RECORDS_DIR / "shots", modeling_folder / "half_d" / RECORDS_FOLDER)
+    shutil.copytree(RECORDS_DIR / "shots", tmp_path / "elsewhere_c")
+    for name in ("RECORDS", "MODELING", "PROCESSING", "SILEX_MODELS"):
+        monkeypatch.setenv(f"PACO_{name}_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    assert get_settings().records_dir == tmp_path
+
+    agent._use_pacs_folders()  # pyright: ignore[reportPrivateUsage]  # as a conversation starts
+
+    async def listed() -> CallToolResult:
+        async with Client(server) as tools:
+            return await tools.call_tool("profiles", {})
+
+    result = anyio.run(listed)
+    assert not result.is_error and result.structured_content is not None, result
+    # PAC's profiles, in its order, each with its records' kind (a list comes wrapped, as MCP
+    # structures one: {"result": [...]}).
+    found = [(one["name"], one["record_kind"]) for one in result.structured_content["result"]]
+    assert found == [(one.name, one.record_kind) for one in listed_profiles()]
+    assert [name for name, _ in found] == ["noise", "shots", "synthetic_a"]

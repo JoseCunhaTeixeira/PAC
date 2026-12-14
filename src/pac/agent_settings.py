@@ -7,6 +7,7 @@ PACo reads them as PACO_LLM_*."""
 import logging
 import os
 import threading
+from collections.abc import Collection
 from pathlib import Path
 
 from paco.llm.settings import NO_KEY
@@ -81,12 +82,16 @@ def current() -> AgentSettings:
 
 
 def _dotenv() -> dict[str, str]:
-    """The popup's settings in the .env file of the folder PAC runs from, which PACo reads after
-    the environment (compose's .env, when PAC runs outside its container)."""
+    """The popup's settings in the .env file of the folder PAC runs from (dotenv)."""
+    return dotenv((*NAMES.values(), KEY))
+
+
+def dotenv(names: Collection[str]) -> dict[str, str]:
+    """Settings `names` in the .env file of the folder PAC runs from, which PACo reads after the
+    environment (compose's .env, when PAC runs outside its container)."""
     path = Path(".env")
     if not path.is_file():
         return {}
-    names = (*NAMES.values(), KEY)
     found: dict[str, str] = {}
     for line in read_hand_written(path).splitlines():
         name, sep, value = line.strip().removeprefix("export ").partition("=")

@@ -98,6 +98,14 @@ async function computed(request: APIRequestContext): Promise<string> {
   return job.run;
 }
 
+/** Mode 0 picked on the window at `xmidM` of run `run`, by a box around its ridge, as PAC's tests
+ * pick it (tests/test_quality.py's BOX). */
+async function boxed(request: APIRequestContext, run: string, xmidM: number) {
+  const box = { min_frequency_hz: 10, max_frequency_hz: 60, min_velocity_m_per_s: 100, max_velocity_m_per_s: 400, mode: 0 };
+  const picked = await request.post(`${API_URL}/dispersion/${encodeURIComponent(run)}/windows/${xmidM}/picks/box`, { data: box });
+  expect(picked.ok()).toBe(true);
+}
+
 /** A run of the backend's processing folder made of run `run`, as sigpipe's line runner leaves it
  * while it computes it and held by it (e2e/growing.py): its first window finished. `next` has it
  * finish its next window ("finish"), or the others and the run ("end"), and waits until it has. */
@@ -496,6 +504,46 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();
   await expect(windowTitle(page)).toHaveText("xmid 5.5 m");
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
+});
+
+test("the petro page chooses for a run the Silex model covering the most of its curves, until one is chosen for the run", async ({
+  page,
+  request,
+}) => {
+  // Two runs, mode 0 picked on a window of each.
+  const runs = [await computed(request), await computed(request)];
+  for (const run of runs) await boxed(request, run, 2.5);
+  // Two models listed, sigpipe's bundled one and a site's (stood in); the first run's curves
+  // covered best by the site's, the second's by none (the backend's answers stood in).
+  const [bundled] = (await (await request.get(`${API_URL}/petro_inversion/models`)).json()) as { source: string; card: { name: string } }[];
+  const site = { source: "imported", card: { ...bundled.card, name: "site_b" } };
+  await page.route((url) => url.pathname === "/petro_inversion/models", (route) => route.fulfill({ json: [bundled, site] }));
+  const coveringOf = (url: URL) => decodeURIComponent(url.pathname.slice("/petro_inversion/".length, -"/covering_model".length));
+  await page.route(
+    (url) => url.pathname.endsWith("/covering_model"),
+    (route) => route.fulfill({ json: coveringOf(new URL(route.request().url())) === runs[0] ? "site_b" : null }),
+  );
+  const model = page.getByRole("combobox").filter({ hasText: "Choose a model" });
+  const runField = page.getByRole("combobox", { name: "Run", exact: true });
+  const covers = page.getByText(/ · covers the most windows$/);
+
+  await page.goto(`/petro-inversion?run=${encodeURIComponent(runs[0])}`);
+  await expect(model).toHaveValue("site_b");
+  await expect(covers).toBeVisible();
+  // The second run: no model covering its curves, none chosen.
+  await runField.selectOption(runs[1]);
+  await expect(model).toHaveValue("");
+  await expect(covers).toHaveCount(0);
+  // The bundled model chosen for the first run: kept for it, on the page left and opened again;
+  // the second run's choice still its own.
+  await runField.selectOption(runs[0]);
+  await expect(model).toHaveValue("site_b");
+  await model.selectOption(bundled.card.name);
+  await expect(covers).toHaveCount(0);
+  await page.reload();
+  await expect(model).toHaveValue(bundled.card.name);
+  await runField.selectOption(runs[1]);
+  await expect(model).toHaveValue("");
 });
 
 test("a run being computed opens as it grows, each window shown as it finishes, without a reload", async ({

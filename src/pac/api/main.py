@@ -49,7 +49,8 @@ from pac.models.modeling import Machine
 from pac.runners.modeling import machine
 
 logger = logging.getLogger(__name__)
-# How long PAC waits at shutdown for its conversations to end (their transcripts saved), in all.
+# How long PAC waits at shutdown for its conversations to end (their transcripts saved) and
+# PACo's job to stop, in all.
 SHUTDOWN_S = 60.0
 
 # One thread in each process of PAC's jobs (numpy's BLAS, OpenMP, TensorFlow's pools), set
@@ -67,9 +68,10 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     logger.info("PAC API starting")
     yield
     logger.info("PAC API shutting down")
-    # The agent's conversations ended before the process, their transcripts saved.
+    # The agent's conversations ended before the process, their transcripts saved, and PACo's
+    # job stopped.
     if left := await anyio.to_thread.run_sync(sessions.shut, SHUTDOWN_S):
-        logger.warning("Conversations still ending at shutdown: %s", ", ".join(left))
+        logger.warning("Still ending at shutdown: %s", ", ".join(left))
 
 
 app = FastAPI(title="PAC API", version=__version__, lifespan=lifespan)

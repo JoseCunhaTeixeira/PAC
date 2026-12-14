@@ -8,7 +8,7 @@ import shutil
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
@@ -47,6 +47,7 @@ from sigpipe.objects.inversion.inversion import (
     LayerPrior,
     Sampling,
 )
+from sigpipe.objects.inversion.silex import SilexCard
 from sigpipe.pipelines.steps.dispersion import (
     DispersionPhaseShift,
     StackImagesLinear,
@@ -70,6 +71,7 @@ from pac.bookkeeping import locks
 from pac.bookkeeping.history import read_changes
 from pac.bookkeeping.locks import run_lock
 from pac.bookkeeping.origin import hand_modes
+from pac.io import silex_models
 from pac.io.paths import PROCESSING_DIR, RECORDS_DIR
 from pac.io.profiles import load_profile
 from pac.models.jobs import WindowError
@@ -1175,6 +1177,34 @@ def test_something_that_is_no_zip_is_refused_as_such(imported_models: Path) -> N
 
     assert answer.status_code == 422 and "zip" in answer.json()["detail"]
     assert not any(imported_models.glob("*"))
+
+
+@pytest.mark.usefixtures("imported_models")
+@pytest.mark.parametrize("covering", ["site_a", None], ids=["one_covering", "none_covering"])
+def test_the_model_covering_the_most_of_a_runs_curves_is_named(
+    run: str, monkeypatch: pytest.MonkeyPatch, covering: str | None
+) -> None:
+    # A site's model beside the bundled one; which covers the run's curves stood in, where PAC
+    # asks PACo.
+    imported = client.post(
+        "/petro_inversion/models", content=silex_model_zip("site_a"), headers=ZIP
+    )
+    assert imported.status_code == 201
+    asked: list[tuple[Path, list[str]]] = []
+
+    def covering_silex_model(run_folder: Path, cards: Iterable[SilexCard]) -> SilexCard | None:
+        listed = list(cards)
+        asked.append((run_folder, [card.name for card in listed]))
+        return next((card for card in listed if card.name == covering), None)
+
+    monkeypatch.setattr(silex_models, "covering_silex_model", covering_silex_model)
+
+    answer = client.get(f"/petro_inversion/{run}/covering_model")
+
+    assert (answer.status_code, answer.json()) == (200, covering)
+    # Asked of the run's folder, over every model listed.
+    assert asked == [(PROCESSING_DIR / run, [BUNDLED_MODEL, "site_a"])]
+    assert client.get("/petro_inversion/shots/nope/covering_model").status_code == 404
 
 
 def test_the_jobs_on_a_run_are_refused_at_once_where_there_is_no_run(run: str) -> None:
