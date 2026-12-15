@@ -1,7 +1,7 @@
 """The Dispersion picking page's routes: a run's windows (by their middles), the modes picked
 along it and what each window holds picked, a mode's pseudo-section; a window's image and its
-picks, a curve picked in it (with the lasso, a box or automatically, by sigpipe's line rules, the
-page starting from their defaults) and a mode's curve deleted."""
+picks, a curve picked in it (with the lasso, a box or automatically, by sigpipe's tracker, the
+page starting from its picking's defaults) and a mode's curve deleted."""
 
 from collections.abc import Callable
 
@@ -15,7 +15,7 @@ from sigpipe.objects.dispersion.dispersion import DispersionImage
 from sigpipe.objects.dispersion.picking import (
     REACHED_WAVELENGTH_IN_WINDOW_LENGTHS,
     Box,
-    LineRules,
+    Picking,
 )
 from sigpipe.objects.dispersion.sections import PseudoSection
 
@@ -46,9 +46,9 @@ def _picks(run: str, xmid_m: float, change: Callable[[], object] | None = None) 
 
 
 @router.get("/dispersion/defaults")
-def get_defaults() -> LineRules:
-    """The rules Auto-pick starts from: sigpipe's."""
-    return LineRules()
+def get_defaults() -> Picking:
+    """The picking Auto-pick starts from: sigpipe's."""
+    return Picking()
 
 
 @router.get("/dispersion/{run:path}/windows")
@@ -104,11 +104,10 @@ def pick_box(run: str, xmid_m: float, bounds: Box) -> WindowPicks:
 
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/auto")
-def pick_auto(run: str, xmid_m: float, rules: LineRules | None = None) -> WindowPicks:
-    """The window's mode 0 picked automatically from the line's labels by sigpipe's `rules` (none
-    given: their defaults), replacing its own; a rule sigpipe refuses refused (a 422 naming
-    it)."""
-    return _picks(run, xmid_m, lambda: io.auto_pick(run, xmid_m, rules or LineRules()))
+def pick_auto(run: str, xmid_m: float, picking: Picking | None = None) -> WindowPicks:
+    """The window's mode 0 picked automatically by sigpipe's tracker with `picking` (none given:
+    its defaults), replacing its own; a setting sigpipe refuses refused (a 422 naming it)."""
+    return _picks(run, xmid_m, lambda: io.auto_pick(run, xmid_m, picking or Picking()))
 
 
 @router.delete("/dispersion/{run:path}/windows/{xmid_m}/picks/{mode}")

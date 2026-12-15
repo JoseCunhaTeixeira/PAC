@@ -24,10 +24,10 @@ OWN_BAND_HZ = (5.0, 60.0)
 # Each shot's own trigger and mute: its delay (s), its slowest velocity (m/s), the signal kept
 # after it (s), its taper (samples).
 SHOTS = {"1.mseed": (0.004, 150.0, 0.02, 10), "2.mseed": (0.006, 180.0, 0.03, 10)}
-# A window length tried beside the run's own (receivers), and its verdict at each window: clean at
-# the first alone, the run's own clean at every window.
+# A window length tried beside the run's own (receivers), and whether each window passed there:
+# the first alone, the run's own at every window.
 SHORTER = 4
-SHORTER_CLEAN = (True, False, False)
+SHORTER_PASSED = (True, False, False)
 
 
 def as_workflow_run(
@@ -50,10 +50,11 @@ def as_workflow_run(
 
 def own_shots_and_window(source: Path, target: Path) -> WorkflowRun:
     """A copy of run `source`, the stored profile `shots` processed in active mode, at `target`
-    as the workflow makes one: each shot shifted and muted by steps of its own (SHOTS), the window
-    OWN_WINDOW with a shot range and a band of its own, the line's window length and velocity grid
-    chosen, SHORTER receivers tried beside the run's own at each window (their images copies of
-    the run's); its record returned."""
+    as the workflow makes one: the line's window length and velocity grid chosen, SHORTER
+    receivers tried beside the run's own at each window (their images copies of the run's), in the
+    words of today's workflow; each shot shifted and muted by steps of its own (SHOTS) and the
+    window OWN_WINDOW with a shot range and a band of its own, as the runs made before the
+    original workflow was restored hold them, which PAC still shows; its record returned."""
 
     def change(manifest: RunManifest) -> RunManifest:
         processing = manifest.processing
@@ -116,9 +117,9 @@ def own_shots_and_window(source: Path, target: Path) -> WorkflowRun:
             mode=manifest.processing.mode,
             run_id=manifest.run_id,
             tried_lengths=(
-                TriedLength(window_receiver_count=SHORTER, windows=windows, clean=SHORTER_CLEAN),
+                TriedLength(window_receiver_count=SHORTER, windows=windows, passed=SHORTER_PASSED),
                 TriedLength(
-                    window_receiver_count=kept, windows=windows, clean=(True,) * len(windows)
+                    window_receiver_count=kept, windows=windows, passed=(True,) * len(windows)
                 ),
             ),
             line=(
@@ -126,14 +127,19 @@ def own_shots_and_window(source: Path, target: Path) -> WorkflowRun:
                     setting="DispersionPhaseShift.max_velocity_m_per_s",
                     value=f"{steps.max_velocity_m_per_s:g}",
                     why=(
-                        "the preset's, as mode 0 stays under 95% of it at every window tried, at "
-                        "wavelengths under the window's length"
+                        f"DispersionPhaseShift.max_velocity_m_per_s {steps.max_velocity_m_per_s:g}"
+                        ": the line loop, asked by 2 windows (G2:ridge_at_vmax): 3 of 3 trial "
+                        "windows passing G3 against 1 with the line's settings before it."
                     ),
                 ),
                 Choice(
                     setting="windowing.receiver_count",
-                    value=f"{manifest.processing.windowing.receiver_count}",
-                    why="clean at 3 of 3 windows compared, the most",
+                    value=f"{kept}",
+                    why=(
+                        "for the whole line, the most trial windows G3 passed: trial windows G3 "
+                        f"passed {sum(SHORTER_PASSED)}/{len(windows)} at {SHORTER}, "
+                        f"{len(windows)}/{len(windows)} at {kept}"
+                    ),
                 ),
             ),
             windows={

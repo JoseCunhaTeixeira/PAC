@@ -200,20 +200,20 @@ class LineWindow(Model):
 
 
 class TrialImage(Model):
-    """A window the workflow compared at a length it tried, by its middle, and whether it read
-    clean there beside the other lengths."""
+    """A trial window the workflow imaged at a length it tried, by its middle, and whether its
+    mode 0 passed the workflow's checks there."""
 
     xmid_m: float
-    clean: bool
+    passed: bool
 
 
 class TriedLengthView(Model):
     """A window length the workflow tried (its record's TriedLength): its receivers, how many of
-    the windows compared read clean, whether the run kept it, and a few of its images, spread
-    along the line (at most runs.TRIAL_IMAGE_COUNT, of those it saved)."""
+    the trial windows passed the workflow's checks, whether the run kept it, and a few of its
+    images, spread along the line (at most runs.TRIAL_IMAGE_COUNT, of those it saved)."""
 
     window_receiver_count: int
-    clean_count: int
+    passed_count: int
     compared_count: int
     kept: bool
     images: tuple[TrialImage, ...]

@@ -135,12 +135,12 @@ interface Choice {
   why: string;
 }
 
-/** A window length PACo's workflow tried, as its record says: its windows compared (their
- * folders) and each one's verdict there. */
+/** A window length PACo's workflow tried, as its record says: its trial windows (their folders)
+ * and whether each one's mode 0 passed the workflow's checks. */
 interface TriedLength {
   window_receiver_count: number;
   windows: string[];
-  clean: boolean[];
+  passed: boolean[];
 }
 
 /** A run of the backend's processing folder made of run `run` as PACo's workflow writes one
@@ -330,11 +330,11 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
   await expectTools(page.locator(".pick-grid").getByRole("group", { name: "What a drag does" }), ["Lasso", ...TOOLS], "Lasso");
 
-  // Auto-pick keeps wavelengths up to sigpipe's three window lengths until set otherwise; a wrong
+  // Auto-pick keeps every wavelength, as sigpipe's picking does, until set otherwise; a wrong
   // reach holds it back, an empty one is any.
   const autoPick = page.getByRole("button", { name: "Auto-pick rayleigh_0" });
   const reach = page.getByRole("spinbutton", { name: "Longest wavelength Auto-pick keeps" });
-  await expect(reach).toHaveValue("3");
+  await expect(reach).toHaveValue("");
   await reach.fill("0");
   await expect(autoPick).toBeDisabled();
   await reach.fill("");
@@ -661,17 +661,17 @@ test("a workflow's run card: the window lengths it tried in a fold, each one's i
   await expect(page.locator(".viz-tile").first()).toBeVisible();
   expect(asked).toEqual([]);
   await lengths.locator("summary").click();
-  // A row a length, shortest first, as its record says: its windows read clean of those compared,
-  // its images each said clean or not; the run's own (6 receivers) kept.
+  // A row a length, shortest first, as its record says: its trial windows passed of those tried,
+  // its images each said passed or not; the run's own (6 receivers) kept.
   const rows = lengths.locator(".viz-length");
   await expect(rows).toHaveCount(record.tried_lengths.length);
   for (const [index, length] of record.tried_lengths.entries()) {
     const row = rows.nth(index);
-    const clean = length.clean.filter(Boolean).length;
+    const passed = length.passed.filter(Boolean).length;
     await expect(row.locator(".viz-length-head b")).toHaveText(`${length.window_receiver_count} receivers`);
-    await expect(row.locator(".viz-length-head")).toContainText(`clean at ${clean} of ${length.windows.length}`);
+    await expect(row.locator(".viz-length-head")).toContainText(`${passed} of ${length.windows.length} windows passed`);
     await expect(row.getByText("Kept", { exact: true })).toHaveCount(length.window_receiver_count === 6 ? 1 : 0);
-    await expect(row.locator(".viz-length-caption")).toHaveText(length.clean.map((one) => (one ? /· clean$/ : /· not clean$/)));
+    await expect(row.locator(".viz-length-caption")).toHaveText(length.passed.map((one) => (one ? /· passed$/ : /· not passed$/)));
   }
   const image = rows.first().locator("img").first();
   await expect.poll(() => image.evaluate((shown: HTMLImageElement) => shown.naturalWidth)).toBeGreaterThan(0);

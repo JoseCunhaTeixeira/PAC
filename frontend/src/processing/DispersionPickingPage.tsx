@@ -56,7 +56,7 @@ import { railItems, useReceivers, useRun, useStageStates, xmidKey } from "./rail
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import type {
   SchemaDispersionImage as DispersionImage,
-  SchemaLineRules as LineRules,
+  SchemaPicking as Picking,
   SchemaWindowPicks as WindowPicks,
 } from "../schema";
 import { plural, useWrongCount, xmidText } from "../kit/numbers";
@@ -84,7 +84,7 @@ const PICKED = { auto: "Automatic", hand: "By hand" } as const;
 const REACH_KEY = "pac.picking.reach";
 
 /** Auto-pick, apart from the lasso's steps and wrapped with its "or": the window's mode 0 picked
- * from the line's labels, up to the longest wavelength set beside it (sigpipe's until changed);
+ * by sigpipe's tracker, up to the longest wavelength set beside it (sigpipe's until changed);
  * waiting while that field is wrong. */
 function AutoPick({
   disabled,
@@ -93,23 +93,23 @@ function AutoPick({
 }: {
   disabled: boolean;
   picking: boolean;
-  onPick: (rules: Partial<LineRules>) => void;
+  onPick: (picking: Partial<Picking>) => void;
 }) {
-  const defaults = useJson<LineRules>(`${API}/dispersion/defaults`).data;
+  const defaults = useJson<Picking>(`${API}/dispersion/defaults`).data;
   const [kept, setKept] = useStoredState<number | null>(REACH_KEY, null);
   const reach = kept ?? (defaults ? (defaults.max_wavelength_in_window_lengths ?? Number.NaN) : null);
   const wrong = useWrongCount() > 0;
   // Only what was changed: sigpipe's defaults for the rest.
-  const rules = kept === null ? {} : { max_wavelength_in_window_lengths: Number.isNaN(kept) ? null : kept };
+  const changed = kept === null ? {} : { max_wavelength_in_window_lengths: Number.isNaN(kept) ? null : kept };
   return (
     <span className="pick-auto">
       or
       <button
         type="button"
         className="tinted"
-        onClick={() => onPick(rules)}
+        onClick={() => onPick(changed)}
         disabled={disabled || picking || wrong}
-        data-tip={`Pick ${modeName(WAVE_TYPE, 0)} along the line\nReplaces the current one, keeps your other picks`}
+        data-tip={`Pick ${modeName(WAVE_TYPE, 0)} on this window's image\nReplaces the current one, keeps your other picks`}
       >
         <SparklesIcon size={14} /> {picking ? "Picking…" : `Auto-pick ${modeName(WAVE_TYPE, 0)}`}
       </button>
@@ -229,10 +229,10 @@ export default function DispersionPickingPage() {
     setPickCount((previousCount) => previousCount + 1);
   }
 
-  // The window's mode 0 picked automatically, as the workflow picks it: the run's windows
-  // labelled together by `rules` (sigpipe's defaults for what they leave out), its own mode 0
-  // replaced, its other curves kept.
-  function handleAutoPick(rules: Partial<LineRules>) {
+  // The window's mode 0 picked automatically, as the workflow picks it: by sigpipe's tracker with
+  // `picking` (sigpipe's defaults for what it leaves out), its own mode 0 replaced, its other
+  // curves kept.
+  function handleAutoPick(picking: Partial<Picking>) {
     if (!current) return;
     const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
     setAutoPicking(true);
@@ -240,7 +240,7 @@ export default function DispersionPickingPage() {
     fetchJson<WindowPicks>(`${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/auto`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(rules),
+      body: JSON.stringify(picking),
     })
       .then((data) => {
         pickedAt(here);

@@ -84,7 +84,10 @@ const METRICS: Record<string, [string, string]> = {
   // A curve
   sharpness: ["Sharpness", "How narrow the ridge is\nAgainst a plane wave's, 1 when as narrow"],
   prominence: ["Prominence", "How much the ridge stands out\nAt its frequency, against a plane wave"],
-  on_data_fraction: ["On-ridge points", "Points at their frequency's peak, within 10 %"],
+  on_data_fraction: [
+    "On-ridge points",
+    "Points within 10 % of their frequency's peak velocity\nMargin widens at long wavelengths, 25 % at most",
+  ],
   constant_wavelength_fraction: [
     "Constant-wavelength points",
     "Points where velocity grows like frequency\nSet by the window, not by the ground",

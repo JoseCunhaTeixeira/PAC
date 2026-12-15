@@ -21,22 +21,17 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sigpipe.algorithms.dispersion.picking.line import mode_curves
+from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
 from sigpipe.applications.line.inversion import RESULT_FILE
 from sigpipe.applications.line.manifest import MANIFEST_FILE
-from sigpipe.applications.line.picking import (
-    CURVES_FILE,
-    anchor_curves,
-    label_run,
-    load_curves,
-)
+from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode, read_record
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.acquisition.profile import Profile
 from sigpipe.objects.dispersion.dispersion import DispersionCurve, DispersionImage
-from sigpipe.objects.dispersion.picking import LineRules, Picking
+from sigpipe.objects.dispersion.picking import Picking
 from sigpipe.objects.dispersion.sections import ComparisonGrids, PseudoSection
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
@@ -70,7 +65,6 @@ from pac.api.main import app
 from pac.bookkeeping import locks
 from pac.bookkeeping.history import read_changes
 from pac.bookkeeping.locks import run_lock
-from pac.bookkeeping.origin import hand_modes
 from pac.io import silex_models
 from pac.io.paths import PROCESSING_DIR, RECORDS_DIR
 from pac.io.profiles import load_profile
@@ -90,6 +84,9 @@ from .synthetic import (
 )
 
 client = TestClient(app)
+# A reach Auto-pick is asked: wavelengths up to one window length, under those mode 0 reaches in
+# the test run's windows.
+REACH_IN_WINDOW_LENGTHS = 1.0
 # A layer 1 to 5 m thick over the half-space, each Vs 100 to 400 m/s, as the form sends it.
 TWO_LAYERS = {
     "kind": "fixed",
@@ -738,21 +735,10 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
 
     auto = client.post(f"/dispersion/{folder}/windows/5.5/picks/auto").json()
 
-    # Its mode 0 replaced by the line's (sigpipe.applications.line.picking: the run's windows
-    # labelled together, the curves a person picked their anchors, but the window's own mode 0 asked
-    # again), its mode 1 a person picked kept; the window said picked automatically.
+    # Its mode 0 replaced by the tracker's (sigpipe's pick_modes with its Picking, as PACo's
+    # workflow picks it), its mode 1 a person picked kept; the window said picked automatically.
     window = PROCESSING_DIR / folder / "xmid_5.50"
-    folders = [PROCESSING_DIR / folder / f"xmid_{xmid_m:.2f}" for xmid_m in (2.5, 5.5, 8.5)]
-    anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
-    anchors[window.name] = {n: one for n, one in anchors[window.name].items() if n != 0}
-    labels = label_run(folders, LineRules(), anchors)
-    expected = next(
-        curve
-        for curve in mode_curves(
-            load_image(window), labels[window.name], Picking().wavelength_step_m
-        )
-        if curve.mode == 0
-    )
+    expected = _mode_0(window, Picking())
     mode_0, mode_1 = auto["curves"]
     assert mode_0["mode"] == 0
     assert mode_0["frequencies_hz"] == pytest.approx(expected.frequencies_hz.tolist(), abs=1e-3)
@@ -769,10 +755,11 @@ def test_a_windows_mode_0_is_picked_automatically(run: str) -> None:
     assert client.post(f"/dispersion/{folder}/windows/9.5/picks/auto").status_code == 404
 
 
-def _mode_0(window: Path, labels: dict[str, Any]) -> DispersionCurve:
-    """Window folder `window`'s mode 0 made from the run's labels `labels`."""
-    curves = mode_curves(load_image(window), labels[window.name], Picking().wavelength_step_m)
-    return next(curve for curve in curves if curve.mode == 0)
+def _mode_0(window: Path, picking: Picking) -> DispersionCurve:
+    """Window folder `window`'s mode 0 as sigpipe's tracker picks it with `picking`."""
+    curves = pick_modes(load_image(window), picking)
+    assert curves is not None
+    return next(curve for curve in curves.curves if curve.mode == 0)
 
 
 def test_auto_pick_keeps_wavelengths_up_to_the_reach_asked(run: str) -> None:
@@ -780,26 +767,23 @@ def test_auto_pick_keeps_wavelengths_up_to_the_reach_asked(run: str) -> None:
     folder = f"{run}-reach"
     shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
     window = PROCESSING_DIR / folder / "xmid_5.50"
-    folders = [PROCESSING_DIR / folder / f"xmid_{xmid_m:.2f}" for xmid_m in (2.5, 5.5, 8.5)]
-    anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
-    anchors[window.name] = {}
-    # The page starts from sigpipe's rules: three window lengths of wavelength at most.
-    assert client.get("/dispersion/defaults").json() == LineRules().model_dump(mode="json")
-    assert LineRules().max_wavelength_in_window_lengths == 3.0
+    # The page starts from sigpipe's picking: any wavelength.
+    assert client.get("/dispersion/defaults").json() == Picking().model_dump(mode="json")
+    assert Picking().max_wavelength_in_window_lengths is None
 
-    # As the page asks it: only the rule changed.
-    asked = {"max_wavelength_in_window_lengths": None}
+    # As the page asks it: only the reach changed.
+    asked = {"max_wavelength_in_window_lengths": REACH_IN_WINDOW_LENGTHS}
     auto = client.post(f"/dispersion/{folder}/windows/5.5/picks/auto", json=asked).json()
 
-    unlimited = LineRules(max_wavelength_in_window_lengths=None)
-    expected = _mode_0(window, label_run(folders, unlimited, anchors))
-    within = _mode_0(window, label_run(folders, LineRules(), anchors))
+    within = Picking(max_wavelength_in_window_lengths=REACH_IN_WINDOW_LENGTHS)
+    expected = _mode_0(window, within)
+    unlimited = _mode_0(window, Picking())
     (mode_0,) = [one for one in auto["curves"] if one["mode"] == 0]
     assert mode_0["frequencies_hz"] == pytest.approx(expected.frequencies_hz.tolist(), abs=1e-3)
-    assert min(mode_0["frequencies_hz"]) < within.frequencies_hz.min()  # longer waves kept
-    # The rules it was picked by, in the window's history.
+    assert min(mode_0["frequencies_hz"]) > unlimited.frequencies_hz.min()  # longer waves left out
+    # The picking it ran with, in the window's history.
     (change,) = [one for one in read_changes(window) if one.how == "auto" and one.mode == 0]
-    assert change.inputs["modes"] == unlimited.model_dump(mode="json")
+    assert change.inputs == {"picking": within.model_dump(mode="json")}
     # A reach of nothing is refused, as sigpipe refuses it.
     refused = client.post(
         f"/dispersion/{folder}/windows/5.5/picks/auto", json={"max_wavelength_in_window_lengths": 0}

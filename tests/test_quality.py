@@ -2438,18 +2438,18 @@ def test_a_workflow_runs_card_lists_the_window_lengths_it_tried(run: str, workfl
 
     tried = client.get(f"/runs/{workflow}").json()["tried_lengths"]
 
-    # Every length it tried, shortest first, the run's own kept: each one's windows read clean of
-    # those compared and its images, each said clean or not, as its record says.
+    # Every length it tried, shortest first, the run's own kept: each one's trial windows passed
+    # of those tried and its images, each said passed or not, as its record says.
     assert [(one["window_receiver_count"], one["kept"]) for one in tried] == [
         (one.window_receiver_count, one.window_receiver_count == kept)
         for one in record.tried_lengths
     ]
     for one, length in zip(tried, record.tried_lengths, strict=True):
-        assert (one["clean_count"], one["compared_count"]) == (
-            sum(length.clean),
+        assert (one["passed_count"], one["compared_count"]) == (
+            sum(length.passed),
             len(length.windows),
         )
-        assert [image["clean"] for image in one["images"]] == list(length.clean)
+        assert [image["passed"] for image in one["images"]] == list(length.passed)
         assert [image["xmid_m"] for image in one["images"]] == [2.5, 5.5, 8.5]
     # A run PAC's pages made: none.
     assert client.get(f"/runs/{run}").json()["tried_lengths"] == []
@@ -2458,7 +2458,7 @@ def test_a_workflow_runs_card_lists_the_window_lengths_it_tried(run: str, workfl
 def test_a_lengths_images_are_a_few_spread_along_the_line_of_those_saved(run: str) -> None:
     # A length compared at seven windows, one's image not saved; another whose images are gone.
     windows = tuple(window_folder(1.5 + index) for index in range(7))
-    clean = (True, False, True, False, True, False, True)
+    passed = (True, False, True, False, True, False, True)
 
     def record(manifest: RunManifest) -> WorkflowRun:
         return WorkflowRun(
@@ -2466,8 +2466,8 @@ def test_a_lengths_images_are_a_few_spread_along_the_line_of_those_saved(run: st
             mode=ProcessingMode.ACTIVE,
             run_id=manifest.run_id,
             tried_lengths=(
-                TriedLength(window_receiver_count=4, windows=windows, clean=clean),
-                TriedLength(window_receiver_count=8, windows=windows[:2], clean=clean[:2]),
+                TriedLength(window_receiver_count=4, windows=windows, passed=passed),
+                TriedLength(window_receiver_count=8, windows=windows[:2], passed=passed[:2]),
             ),
         )
 
@@ -2482,14 +2482,14 @@ def test_a_lengths_images_are_a_few_spread_along_the_line_of_those_saved(run: st
 
     # Four of the six saved, the first and the last among them, each with its verdict; neither
     # length the run's own (6 receivers).
-    assert [(one["xmid_m"], one["clean"]) for one in shorter["images"]] == [
+    assert [(one["xmid_m"], one["passed"]) for one in shorter["images"]] == [
         (1.5, True),
         (4.5, False),
         (5.5, True),
         (7.5, True),
     ]
-    assert (shorter["clean_count"], shorter["compared_count"], shorter["kept"]) == (4, 7, False)
-    assert (longer["images"], longer["clean_count"], longer["kept"]) == ([], 1, False)
+    assert (shorter["passed_count"], shorter["compared_count"], shorter["kept"]) == (4, 7, False)
+    assert (longer["images"], longer["passed_count"], longer["kept"]) == ([], 1, False)
 
 
 def test_a_trial_image_is_served_and_nothing_else(workflow: str) -> None:

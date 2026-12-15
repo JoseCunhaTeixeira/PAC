@@ -5,8 +5,8 @@ import { Fold } from "./ui";
 import type { SchemaTriedLengthView as TriedLength } from "../../schema";
 
 // The window lengths PACo's workflow tried for a run, on its card, in a fold closed at first: a
-// row a length, its windows read clean of those compared, the one the run kept marked, and a few
-// of its images along the line, each said clean or not, loaded once the fold is open.
+// row a length, the trial windows that passed of those compared, the one the run kept marked, and
+// a few of its images along the line, each said passed or not, loaded once the fold is open.
 
 /** The image the workflow saved of the window at `xmidM` at `count` receivers, in run `folder`. */
 const trialUrl = (folder: string, count: number, xmidM: number) =>
@@ -21,8 +21,8 @@ export function TriedLengths({ folder, lengths }: { folder: string; lengths: Tri
           <div key={length.window_receiver_count} className="viz-length">
             <div className="viz-length-head">
               <b>{plural(length.window_receiver_count, "receiver")}</b>
-              <span data-tip="Mode 0 unbroken over most of the band">
-                clean at {length.clean_count} of {plural(length.compared_count, "window")}
+              <span data-tip="Trial windows whose fundamental-mode curve passed its checks">
+                {length.passed_count} of {plural(length.compared_count, "window")} passed
               </span>
               {length.kept && <Badge tone="accent">Kept</Badge>}
             </div>
@@ -36,8 +36,8 @@ export function TriedLengths({ folder, lengths }: { folder: string; lengths: Tri
                       <a href={url} target="_blank" rel="noreferrer">
                         <img src={url} alt={`Dispersion image at ${at}`} loading="lazy" />
                       </a>
-                      <span className={`viz-length-caption${image.clean ? " clean" : ""}`}>
-                        {at} · {image.clean ? "clean" : "not clean"}
+                      <span className={`viz-length-caption${image.passed ? " clean" : ""}`}>
+                        {at} · {image.passed ? "passed" : "not passed"}
                       </span>
                     </div>
                   );

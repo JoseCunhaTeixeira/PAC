@@ -244,7 +244,7 @@ app, Review group (the page is named **Visualization**).
    complete, how it ended. Its settings are tiles, each tagged **User** (you set it), **Workflow**
    (PACo's workflow chose it) or **Default** (the preset's). In a run the workflow made, the folds
    **Why** (its reason for each setting it chose) and **Window lengths tried** (each length with
-   "clean at N of M windows", the one kept marked **Kept**, and a few images) open under the tiles.
+   "N of M windows passed", the one kept marked **Kept**, and a few images) open under the tiles.
    Where the card says units lack their report or products are not saved, **Measure** makes them.
 3. Pick a stage in the tabs **Records**, **Dispersion**, **Seismic inversion** and **Petrophysics**,
    each with how many units are done. The line from above shows the shots, receivers and windows

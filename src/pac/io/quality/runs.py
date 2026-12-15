@@ -178,23 +178,24 @@ def _tried_lengths(
     run_folder: Path, manifest: RunManifest, record: WorkflowRun | None
 ) -> tuple[TriedLengthView, ...]:
     """The window lengths the workflow tried for the run in `run_folder` (`record`'s, shortest
-    first; none in a run it did not make): each one's windows read clean of those compared,
-    whether the run kept it (its windowing's length), and at most TRIAL_IMAGE_COUNT of its images
-    spread along the line, of those it saved (trial_figure)."""
+    first; none in a run it did not make): each one's trial windows whose mode 0 passed the
+    workflow's checks, of those tried, whether the run kept it (its windowing's length), and at
+    most TRIAL_IMAGE_COUNT of its images spread along the line, of those it saved
+    (trial_figure)."""
     if record is None:
         return ()
     kept = manifest.processing.windowing.receiver_count
     found: list[TriedLengthView] = []
     for one in record.tried_lengths:
         saved = [
-            TrialImage(xmid_m=xmid_of(window), clean=clean)
-            for window, clean in zip(one.windows, one.clean, strict=True)
+            TrialImage(xmid_m=xmid_of(window), passed=passed)
+            for window, passed in zip(one.windows, one.passed, strict=True)
             if trial_figure(run_folder, one.window_receiver_count, window).is_file()
         ]
         found.append(
             TriedLengthView(
                 window_receiver_count=one.window_receiver_count,
-                clean_count=sum(one.clean),
+                passed_count=sum(one.passed),
                 compared_count=len(one.windows),
                 kept=one.window_receiver_count == kept,
                 images=_spread(saved, TRIAL_IMAGE_COUNT),

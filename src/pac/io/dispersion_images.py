@@ -10,7 +10,7 @@ from typing import Any
 from pydantic import ValidationError
 from sigpipe.algorithms.dispersion.picking.box import pick_box as box
 from sigpipe.algorithms.dispersion.picking.lasso import pick_lasso as lasso
-from sigpipe.algorithms.dispersion.picking.line import labels_said
+from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     load_image,
@@ -19,11 +19,8 @@ from sigpipe.applications.line.folder import (
 )
 from sigpipe.applications.line.picking import (
     PseudoSections,
-    anchor_curves,
-    automatic_picks,
     load_curves,
     remove_pick,
-    save_modes,
     save_pick,
 )
 from sigpipe.objects.dispersion.dispersion import (
@@ -32,7 +29,7 @@ from sigpipe.objects.dispersion.dispersion import (
     WaveType,
     mode_name,
 )
-from sigpipe.objects.dispersion.picking import Box, LineRules
+from sigpipe.objects.dispersion.picking import Box, Picking
 from sigpipe.objects.dispersion.sections import PseudoSection
 
 from pac.bookkeeping.changes import record_pick
@@ -41,7 +38,6 @@ from pac.bookkeeping.locks import writing
 from pac.bookkeeping.origin import (
     Origin,
     curve_origin,
-    hand_modes,
     mark_auto,
     mark_edited,
     pick_origin,
@@ -187,39 +183,26 @@ class NoCurveFound(ValueError):
     """The automatic picking found no mode 0 in a window."""
 
 
-def auto_pick(folder: str, xmid_m: float, rules: LineRules) -> DispersionCurve:
-    """The window's mode 0 picked automatically, by sigpipe's automatic_picks as PACo's workflow
-    picks it: the run's windows labelled together by `rules` (the higher modes labelled only to
-    tell mode 0 apart, read from the neighbouring images too), the curves a person picked in the
-    others the labels' anchors. The window's mode 0 is replaced (the user asked it), the other
-    curves a person picked stay as they are; the curve marked picked automatically, and what the
-    replaced one led to forgotten (as a hand edit does). The curve saved; raises NoCurveFound
-    when the labels give the window no mode 0: its curves stay as they are."""
+def auto_pick(folder: str, xmid_m: float, picking: Picking) -> DispersionCurve:
+    """The window's mode 0 picked automatically, by sigpipe's tracker with `picking` (pick_modes)
+    as PACo's workflow picks it. The window's mode 0 is replaced (the user asked it), its other
+    curves stay as they are; the curve marked picked automatically, and what the replaced one led
+    to forgotten (as a hand edit does). The curve saved; raises NoCurveFound when the tracker finds
+    no mode 0: the window's curves stay as they are."""
     image = load_dispersion_image(folder, xmid_m)
     window = window_path(folder, xmid_m)
     run_folder = window.parent
-    folders = [
-        run_folder / unit
-        for unit in run_windows(folder)
-        if (run_folder / unit / IMAGE_FILE).exists()
-    ]
-    anchors = {one.name: anchor_curves(one, hand_modes(one)) for one in folders}
-    # The window's own mode 0 is asked again: no anchor of the labels.
-    anchors[window.name] = {n: curve for n, curve in anchors[window.name].items() if n != 0}
-    labels, curves = automatic_picks(folders, anchors, {window.name}, rules)[window.name]
-    if not curves:
+    picked = pick_modes(image, picking)
+    curve = next((one for one in picked.curves if one.mode == 0), None) if picked else None
+    if curve is None:
         raise NoCurveFound(
             f"Auto-pick found no {mode_name(image.wave_type, 0)} at {xmid_text(xmid_m)}."
         )
-    (curve,) = curves
     with writing(run_folder):
         aside = set_aside(window, "picking", copy=True)
-        save_modes(window, curves, set(anchors[window.name]))
+        save_pick(window, image, curve)
         mark_auto(window, wave_type=image.wave_type, modes=[curve.mode])
-        inputs = {
-            "modes": rules.model_dump(mode="json"),
-            "labels": labels_said(labels, wave_type=image.wave_type).model_dump(mode="json"),
-        }
+        inputs = {"picking": picking.model_dump(mode="json")}
         later = curve_changed(window, curve.mode)
         record_pick(window, "auto", curve.mode, inputs, curve, aside, later)
         line_changed(run_folder)
