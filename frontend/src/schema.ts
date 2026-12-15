@@ -4209,7 +4209,7 @@ export interface components {
             smoothness: number;
             /**
              * Min Mode Ratio
-             * @description A mode is kept if its kept points' median coherence reaches this multiple of the noise floor, 1/sqrt(N).
+             * @description A mode is kept if its kept points' median coherence, over the octaves they span, reaches this multiple of the noise floor, 1/sqrt(N).
              * @default 1.5
              */
             min_mode_ratio: number;
