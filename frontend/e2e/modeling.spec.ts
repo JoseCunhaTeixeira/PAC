@@ -1738,7 +1738,7 @@ test("a receiver on the model's side: the ground its run computes past that side
   await expectNothingRefused(page);
 });
 
-test("a zoom step over a long line, its mesh shown, takes the page less than a frame", async ({ page, request }) => {
+test("a zoom step over a long line, its mesh shown, takes the page little more than without it and less than a frame", async ({ page, request }) => {
   // A long line: 144 receivers 2 m apart over a soft layer and a lens, saved by PAC's route, then
   // opened, its first shot's mesh shown.
   const name = "long";
@@ -1763,29 +1763,41 @@ test("a zoom step over a long line, its mesh shown, takes the page less than a f
   await page.goto("/modeling/drawing");
   await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
   await expect(page.locator(".section .receiver")).toHaveCount(144);
-  await page.getByRole("button", { name: "Show the mesh" }).click();
-  const plain = page.locator(".mesh-lines path.plain");
-  await expect(plain).toHaveAttribute("d", /^M/, { timeout: 120_000 });
-  const edgeCount = await plain.evaluate((path) => (path.getAttribute("d") ?? "").split("M").length - 1);
 
   // The page's work for each wheel step (Chrome's tasks on its main thread), a frame drawn after
-  // each: zoomed in about the line's middle, then out again.
+  // each: zoomed in about the line's middle, then out again; the mesh hidden, then shown.
   const devTools = await page.context().newCDPSession(page);
   await devTools.send("Performance.enable");
   const taskDurationS = async () =>
     (await devTools.send("Performance.getMetrics")).metrics.find((metric) => metric.name === "TaskDuration")!.value;
   const { x, y } = await at(page, 0.5, 0.3);
-  await page.mouse.move(x, y);
   const stepCount = 20;
-  const beforeS = await taskDurationS();
-  for (let step = 0; step < stepCount; step++) {
-    await page.mouse.wheel(0, step < stepCount / 2 ? -120 : 120);
-    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
-  }
-  const stepMs = (((await taskDurationS()) - beforeS) / stepCount) * 1_000;
-  test.info().annotations.push({ type: "zoom step", description: `${stepMs.toFixed(1)} ms, ${edgeCount} mesh edges` });
+  const zoomStepMs = async () => {
+    await page.mouse.move(x, y);
+    const beforeS = await taskDurationS();
+    for (let step = 0; step < stepCount; step++) {
+      await page.mouse.wheel(0, step < stepCount / 2 ? -120 : 120);
+      await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    }
+    return (((await taskDurationS()) - beforeS) / stepCount) * 1_000;
+  };
+  const hiddenMs = await zoomStepMs();
+  await page.getByRole("button", { name: "Show the mesh" }).click();
+  const plain = page.locator(".mesh-lines path.plain");
+  await expect(plain).toHaveAttribute("d", /^M/, { timeout: 120_000 });
+  const edgeCount = await plain.evaluate((path) => (path.getAttribute("d") ?? "").split("M").length - 1);
+  const shownMs = await zoomStepMs();
+  test.info().annotations.push({
+    type: "zoom step",
+    description: `${shownMs.toFixed(1)} ms with the mesh, ${hiddenMs.toFixed(1)} ms without, ${edgeCount} mesh edges`,
+  });
   expect(edgeCount).toBeGreaterThan(5_000);
-  expect(stepMs).toBeLessThan(16);
+  // The mesh is drawn once and only moved: whatever the machine's speed, it adds little to a step
+  // (1.4 times the step without it here, at full speed and with the CPU four times slower).
+  expect(shownMs).toBeLessThan(2 * hiddenMs);
+  // A frame, on the machines PAC runs on: GitHub's shared runners do the same work about four times
+  // as slowly (20 ms, 2026-12-15).
+  if (!process.env.CI) expect(shownMs).toBeLessThan(16);
 });
 
 test("a line being made, found by a tab opened afresh with no drawing chosen: its drawing opened, the job followed", async ({
