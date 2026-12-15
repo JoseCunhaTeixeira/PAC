@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answered, digits, type LoadedWindow, nextMode, pickingCell, sameWindow, xmidIndex } from "./picking";
-import type {
-  SchemaCell as Cell,
-  SchemaDispersionImage as DispersionImage,
-  SchemaWindowPicks as WindowPicks,
-} from "../schema";
+import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as WindowPicks } from "../schema";
 
 // Where the image's traces were recorded (sigpipe's Acquisition): a shot and two receivers; and
 // where the image is (its position, between them).
@@ -86,46 +82,28 @@ describe("the lasso's mode", () => {
   });
 });
 
-const cellOf = (changes: Partial<Cell>): Cell => ({
-  key: "xmid_2.50",
-  x_m: 2.5,
-  status: "pass",
-  hover: ["xmid 2.5 m", "Image: within limits", "Curve: within limits", "rayleigh_0: 40 points", "Also picked: rayleigh_1"],
-  value: 12,
-  total: null,
-  parts: ["pass", "pass"],
-  modes: [0, 1],
-  ...changes,
-});
-
 describe("a window's cell on the picking page's rail", () => {
-  it("says what Visualization's says where its overview holds the picks as they are, each mode once", () => {
-    const cell = pickingCell({ xmid_m: 2.5, modes: [0, 1], picked_by: "auto" }, cellOf({}));
-    expect(cell.title).toBe(cellOf({}).hover.join("\n"));
-    expect(cell.title.split("\n").filter((line) => line.includes("rayleigh_1"))).toHaveLength(1);
-    expect([cell.tone, cell.parts, cell.modes]).toEqual(["pass", ["pass", "pass"], [0, 1]]);
+  it("says who picked its curve, and the modes picked", () => {
+    expect(pickingCell({ xmid_m: 2.5, modes: [0, 1], picked_by: "auto" })).toEqual({
+      xmidM: 2.5,
+      tone: "auto",
+      title: "xmid 2.5 m\nCurve: picked automatically\nPicked: rayleigh_0, rayleigh_1",
+      modes: [0, 1],
+    });
+    expect(pickingCell({ xmid_m: 2.5, modes: [0, 2], picked_by: "hand" })).toEqual({
+      xmidM: 2.5,
+      tone: "hand",
+      title: "xmid 2.5 m\nCurve: picked by hand\nPicked: rayleigh_0, rayleigh_2",
+      modes: [0, 2],
+    });
   });
 
-  it("says the picks as they are now where its overview is behind them, from their parts", () => {
-    // Picked by hand since the overview was read: its curve the user's.
-    const cell = pickingCell(
-      { xmid_m: 2.5, modes: [0, 2], picked_by: "hand" },
-      cellOf({ parts: ["note", "none"], modes: [], hover: ["xmid 2.5 m", "Image: beyond limits", "Curve: not picked"] }),
-    );
-    expect(cell.title).toBe("xmid 2.5 m\nCurve: picked by hand\nPicked: rayleigh_0, rayleigh_2");
-    expect([cell.tone, cell.parts]).toEqual(["hand", ["note", "hand"]]);
-  });
-
-  it("says a window without its overview's cell by its picks alone", () => {
-    expect(pickingCell({ xmid_m: 8.5, modes: [] }, undefined)).toEqual({
+  it("says a window without a curve not picked", () => {
+    expect(pickingCell({ xmid_m: 8.5, modes: [] })).toEqual({
       xmidM: 8.5,
       tone: "none",
       title: "xmid 8.5 m\nCurve: not picked",
-      parts: undefined,
       modes: [],
     });
-    expect(pickingCell({ xmid_m: 8.5, modes: [0], picked_by: "auto" }, undefined).title).toBe(
-      "xmid 8.5 m\nCurve: picked automatically\nPicked: rayleigh_0",
-    );
   });
 });

@@ -1,8 +1,8 @@
 """The quality of a run's seismic inversions: what sigpipe measures of each window's posterior
 (sigpipe.algorithms.measures.model: fits by band, R-hat, effective samples, autocorrelation,
 acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the
-model itself and the curve it gives back, the chains, and the prior and sampling it was inverted with.
-Shown along the line at each window's middle: the inversion strip of Visualization, and the
+model itself and the curve it gives back, the chains, and the prior and sampling it was inverted with,
+with why the assistant chose them (its record, assistant.json). Shown along the line at each window's middle: the inversion strip of Visualization, and the
 selected window's card. A window's inversion is read from its result (sigpipe's InversionResult),
 its measures from the report sigpipe saves beside it (its ModelReport), its chains from those
 sigpipe saves with it (load_chains)."""
@@ -11,7 +11,7 @@ import logging
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from paco.workflow.record import WorkflowRun, read_workflow_record
+from paco.assistant.record import Choice, read_assistant_record
 from pydantic import ValidationError
 from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
 from sigpipe.algorithms.inversion.dispersion.seismic.chains import series_order, series_priors
@@ -50,7 +50,7 @@ from sigpipe.objects.measures.report import (
 from pac.bookkeeping.history import read_changes
 from pac.io.paths import FileUnreadable, run_path, window_path
 from pac.io.quality.files import NeedsMeasuring, run_windows
-from pac.io.quality.runs import maker_of, set_by
+from pac.io.quality.settings import chosen, reasons
 from pac.io.quality.view import (
     NO_REPORT,
     States,
@@ -71,7 +71,6 @@ from pac.models.visualization import (
     InversionCard,
     Overview,
     Sentence,
-    SetBy,
     Setting,
     ShearVelocityProfile,
     Track,
@@ -94,8 +93,8 @@ FIGURES: dict[FigureName, str] = {
     "dispersion_image": IMAGE_FIGURE,
     "chains": CHAINS_FIGURE,
 }
-# What each setting of the card says, as the chat's settings and the workflow's choices name it
-# (set_by): the free layering's fields, the sampling's (any of them).
+# What each setting of the card says, as the chat's settings and the assistant's choices name it:
+# the free layering's fields, the sampling's (any of them).
 GIVEN_FIELDS: dict[str, tuple[str, ...]] = {
     "layers": ("prior.max_layer_count",),
     "vs": ("prior.min_shear_velocity_m_per_s", "prior.max_shear_velocity_m_per_s"),
@@ -195,16 +194,10 @@ def inversion_overview(folder: str) -> Overview:
 
 
 def inversion_settings(
-    prior: AnyPrior,
-    sampling: Sampling,
-    made_by: SetBy,
-    record: WorkflowRun | None,
-    window: str,
+    prior: AnyPrior, sampling: Sampling, choices: Sequence[Choice]
 ) -> tuple[Setting, ...]:
-    """What a window's inversion ran with (`prior`, `sampling`), made by `made_by`: the user on
-    PAC's inversion page, or PACo's workflow that made the run, each setting then as its `record`
-    says it (set_by: why the workflow chose it for `window`, its folder; the user's where they gave
-    it in the chat)."""
+    """What a window's inversion ran with (`prior`, `sampling`), each setting with why the
+    assistant chose it where it did (`choices`, its record's for the window: GIVEN_FIELDS)."""
     free = isinstance(prior, FreeLayers)
     if isinstance(prior, FreeLayers):
         layers = ("chosen by the data", f"{prior.max_layer_count} layers at most")
@@ -226,45 +219,33 @@ def inversion_settings(
             label="Layers",
             value=layers[0],
             details=(layers[1],),
-            why="",
-            origin=made_by,
         ),
         Setting(
             key="vs",
             label="Vs bounds",
             value=span(*shear_velocity_bounds_m_per_s, "m/s", 4),
-            why="",
-            origin=made_by,
         ),
         Setting(
             key="thickness",
             label="Shallowest interface" if free else "Thinnest layer",
             value=f"{number(thinnest_m)} m",
-            why="",
-            origin=made_by,
         ),
         Setting(
             key="depth",
             label="Deepest interface",
             value=f"{number(model_depth(prior))} m at most",
-            why="",
-            origin=made_by,
         ),
         Setting(
             key="drop",
             label="Vs drop",
             value=f"{number(100 * prior.max_shear_velocity_drop_fraction)} % at most",
             details=("from a layer to the next",),
-            why="",
-            origin=made_by,
         ),
         Setting(
             key="ratio",
             label="Vp/Vs",
             value=number(prior.compressional_to_shear_ratio),
             details=("in every layer",),
-            why="",
-            origin=made_by,
         ),
         Setting(
             key="effort",
@@ -274,27 +255,21 @@ def inversion_settings(
                 f"{grouped(sampling.discarded_count)} burn-in",
                 plural(sampling.chain_count, "chain"),
             ),
-            why="",
-            origin=made_by,
         ),
     )
-    if made_by != "workflow":
-        return settings
-    choices = () if record is None else record.windows.get(window, ())
-    said: list[Setting] = []
-    for one in settings:
-        where, why = set_by(record, choices, GIVEN_FIELDS[one.key], False, made_by)
-        said.append(one.replace(origin=where, why=why))
-    return tuple(said)
+    return tuple(
+        one.replace(why=reasons(chosen(choices, GIVEN_FIELDS[one.key]))) for one in settings
+    )
 
 
-def _inversion_maker(folder: str, window: Path) -> SetBy:
-    """Who inverted window `window` of run `folder`: the user where PAC's page inverted it (its
-    history holds the inversion), else the run's maker (maker_of: PACo's workflow inverts its
-    windows)."""
+def _assistant_choices(window: Path) -> tuple[Choice, ...]:
+    """The assistant's choices for window `window`'s inversion, as its run's record says them;
+    none where PAC's page inverted it again (its history holds the inversion), or where the
+    assistant did not invert it."""
     if any(change.stage == "inversion" for change in read_changes(window)):
-        return "you"
-    return maker_of(folder)
+        return ()
+    record = read_assistant_record(window.parent)
+    return () if record is None else record.windows.get(window.name, ())
 
 
 def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL) -> InversionCard:
@@ -306,7 +281,6 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         return _not_inverted(unit, title)
     report = window_report(window)
     prior, sampling = result.prior, result.sampling
-    made_by = _inversion_maker(folder, window)
     # What its files hold, shown; what only its report holds, none without it.
     measures = report.inversion if report is not None else None
     metrics = report.measures if report is not None else ()
@@ -320,9 +294,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     said += warnings(metrics)
     return InversionCard(
         key=unit,
-        settings=inversion_settings(
-            prior, sampling, made_by, read_workflow_record(window.parent), unit
-        ),
+        settings=inversion_settings(prior, sampling, _assistant_choices(window)),
         status=measured_status(metrics) if report is not None else "none",
         # The layers given: their count; chosen by the data, the ensemble has none of its own.
         title=f"{title} · {_layers(len(prior.layers))}"

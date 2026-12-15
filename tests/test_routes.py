@@ -23,15 +23,14 @@ client = TestClient(app)
 ROUTERS = Path(main.__file__).parent / "routers"
 
 # Every word a path names a thing by, each one thing: a profile, one of its records, a run
-# (<profile>/<run_id>), a window by its middle, a window length PACo's workflow tried (its
-# receivers), a curve's mode (or a processing's, sigpipe's word for both), a drawing, a mesh's
-# file, a frame of a shot's waves, a figure's file, a job, a conversation.
+# (<profile>/<run_id>), a window by its middle, a curve's mode (or a processing's, sigpipe's word
+# for both), a drawing, a mesh's file, a frame of a shot's waves, a figure's file, a job, a
+# conversation.
 VOCABULARY = {
     "profile",
     "record",
     "run",
     "xmid_m",
-    "window_receiver_count",
     "mode",
     "drawing",
     "file",

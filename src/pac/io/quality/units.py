@@ -1,23 +1,19 @@
-"""What a run's units ran with, and why: a record's trigger and mute, a window's shots, segments,
-segment selection, frequencies and phase velocities, each as the run's steps for that unit hold it
-(sigpipe's steps_of and steps_of_window: its own, else the line's), who set it and why the
-workflow chose it (runs.set_by: its record's choices for the unit before the line's), and how the
-line's other units spread where some hold their own ("other shots: slowest 95-130 m/s")."""
+"""What a run's units ran with: a record's trigger and mute, a window's shots, segments, segment
+selection, frequencies and phase velocities, each as the run's steps for that unit hold it
+(sigpipe's steps_of and steps_of_window: its own, else the line's), and how the line's other units
+spread where some hold their own ("other shots: slowest 95-130 m/s")."""
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from paco.workflow.record import Choice, WorkflowRun, read_workflow_record
 from sigpipe.applications.line.manifest import RunManifest, WindowOutcome
 from sigpipe.applications.line.processing import trigger_shift
 
-from pac.io.paths import run_path
 from pac.io.quality.files import run_manifest, shot_distances
-from pac.io.quality.runs import run_maker, same_reach, same_step, set_by
+from pac.io.quality.runs import same_reach, same_step
 from pac.io.quality.settings import (
     PART_WORDS,
     STAGES,
-    chosen,
     delays,
     frequencies,
     shots_used,
@@ -26,7 +22,7 @@ from pac.io.quality.settings import (
     velocities,
 )
 from pac.io.quality.view import span
-from pac.models.visualization import SetBy, Setting
+from pac.models.visualization import Setting
 from pac.presets import preset
 
 # A part of the line's other units, in words: what it is (PART_WORDS), its values, and how a range
@@ -42,12 +38,10 @@ SHOT_RANGE = ("windowing.min_distance_m", "windowing.max_distance_m")
 def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
     """The settings unit `unit` of run `folder` ran with: a record's (by its file's name) trigger
     and mute; a window's (by its folder, xmid_<x>) shots, segments and their selection, and its
-    image's frequencies and phase velocities. Each as the run's steps for that unit hold it, who
-    set it and why the workflow chose it (set_by), and how the line's other units spread where
-    some hold their own; a stage neither the unit's steps nor the preset hold, nor one the
-    workflow chose, is not said (a passive record's: none)."""
+    image's frequencies and phase velocities. Each as the run's steps for that unit hold it, and
+    how the line's other units spread where some hold their own; a stage neither the unit's steps
+    nor the preset hold is not said (a passive record's: none)."""
     manifest = run_manifest(folder)
-    record = read_workflow_record(run_path(folder))
     processing = manifest.processing
     default = preset(processing.mode)
     files = {one.name: one for one in manifest.profile.records}
@@ -58,14 +52,10 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
             processing.records,
             default.records,
         )
-        own = {} if record is None else record.records
     else:
         kind, units = "window", [one.folder for one in manifest.windows]
         steps_of, line_steps = processing.steps_of_window, processing.windows
         preset_steps = default.windows
-        own = {} if record is None else record.windows
-    choices = (*own.get(unit, ()), *(() if record is None else record.line))
-    maker = run_maker(manifest)
 
     def stage(
         key: str,
@@ -79,10 +69,8 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
         given), its values in the stage's words or `words`; how the other units' fields of
         `spread` range (each said so) where some hold a step of their own."""
         holder = STAGES[stage_key][1][0].__name__
-        names = tuple(f"{holder}.{field}" for field in fields) or (holder,)
         step = stage_step((steps_of(unit),), stage_key)
-        preset_step = stage_step((preset_steps,), stage_key)
-        if step is None and preset_step is None and not chosen(choices, names):
+        if step is None and stage_step((preset_steps,), stage_key) is None:
             return None
         value, *details = (words or STAGES[stage_key][2])(step.model_dump()) if step else ["none"]
         general = stage_step((line_steps,), stage_key)
@@ -101,17 +89,7 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
                     for field, said in spread.items()
                 ),
             )
-        where, why = set_by(
-            record, choices, names, same_step(step, preset_step, fields or None), maker
-        )
-        return Setting(
-            key=key,
-            label=label,
-            value=value,
-            details=(*details, *ranged),
-            why=why,
-            origin=where,
-        )
+        return Setting(key=key, label=label, value=value, details=(*details, *ranged))
 
     if kind == "shot":
         file = files[unit]
@@ -140,7 +118,7 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
         )
     else:
         found = (
-            _shots(manifest, record, choices, unit, maker),
+            _shots(manifest, unit),
             stage("slicing", "Segments", "slicing", {"segment_duration_s": _in("s")}),
             stage("selection", "Segment selection", "selection", {"threshold": _in("")}),
             stage(
@@ -156,13 +134,7 @@ def unit_settings(folder: str, unit: str) -> tuple[Setting, ...]:
     return tuple(one for one in found if one is not None)
 
 
-def _shots(
-    manifest: RunManifest,
-    record: WorkflowRun | None,
-    choices: Sequence[Choice],
-    folder: str,
-    maker: SetBy,
-) -> Setting | None:
+def _shots(manifest: RunManifest, folder: str) -> Setting | None:
     """The shots window `folder` stacks, by their distance from its middle (files.shot_distances:
     its own range, else the line's), and the other windows' where some hold their own: one range
     where they share it, else how their ends spread; None on a line without shots, or for a
@@ -185,22 +157,17 @@ def _shots(
                 (farthest, [far_m for _, far_m in others if far_m is not None], _in("m")),
             )
         )
-    same = not _own_range(window) and same_reach(
-        shot_distances(windowing), shot_distances(preset(manifest.processing.mode).windowing)
-    )
-    where, why = set_by(record, choices, SHOT_RANGE, same, maker)
     return Setting(
         key="reach",
         label="Shots used",
         value=shots_used(*shot_distances(windowing, window)),
         details=("from its center", *ranged),
-        why=why,
-        origin=where,
     )
 
 
 def _own_range(window: WindowOutcome) -> bool:
-    """Whether `window` holds a shot range of its own, as a workflow sets them window by window."""
+    """Whether `window` holds a shot range of its own, as an old workflow set them window by
+    window."""
     return (window.min_distance_m, window.max_distance_m) != (None, None)
 
 

@@ -4,10 +4,10 @@ import { stepLabel } from "./agentSteps";
 it("says a step by its tool's label in its state, each argument it names the call's", () => {
   const args = JSON.stringify({ profile: "line_a", mode: "active" });
 
-  expect(stepLabel("run_workflow", args, "done")).toBe("Processed line_a");
-  expect(stepLabel("run_workflow", args, "running")).toBe("Processing line_a");
-  expect(stepLabel("run_workflow", args, "failed")).toBe("Process line_a");
-  expect(stepLabel("run_workflow", args, "refused")).toBe("Process line_a");
+  expect(stepLabel("start", args, "done")).toBe("Started line_a's line");
+  expect(stepLabel("start", args, "running")).toBe("Starting line_a's line");
+  expect(stepLabel("start", args, "failed")).toBe("Start line_a's line");
+  expect(stepLabel("start", args, "refused")).toBe("Start line_a's line");
   expect(stepLabel("settings", JSON.stringify({ mode: "passive-active" }), "done")).toBe(
     "Read the settings for passive-active processing",
   );

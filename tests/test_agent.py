@@ -35,7 +35,12 @@ client = TestClient(app)
 TOOLS = {
     "profiles",
     "settings",
-    "run_workflow",
+    "start",
+    "keep",
+    "ask_again",
+    "give",
+    "fix_picks",
+    "invert",
     "run_status",
     "stop_run",
     "runs",

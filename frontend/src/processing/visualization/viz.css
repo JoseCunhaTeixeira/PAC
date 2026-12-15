@@ -156,12 +156,6 @@
   color: var(--text-muted);
 }
 
-.viz-tile .viz-origin {
-  margin-top: auto;
-  padding: 0 5px;
-  font-size: 0.66rem;
-}
-
 .viz-origin {
   display: inline-block;
   margin-top: 6px;
@@ -175,7 +169,7 @@
   color: var(--text-muted);
 }
 
-/* Who set a setting: the user in the app's indigo (as by hand), the preset's default in grey. */
+/* Who picked a curve (the picking page's tag): by hand in the app's indigo, automatically in grey. */
 .viz-origin.you {
   background: var(--accent-soft);
   color: var(--accent-fg);
@@ -585,144 +579,12 @@
   height: auto;
 }
 
-/* The window lengths tried: a row a length, its images smaller than a saved figure's, each said
-   clean (green) or not under it. */
-.viz-lengths {
-  display: grid;
-  gap: 16px;
-  margin-top: 12px;
-}
-
-.viz-length-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--fs-small);
-  color: var(--text-muted);
-}
-
-.viz-length-head b {
-  font-weight: 650;
-  color: var(--text);
-}
-
-.viz-length .viz-figures {
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-}
-
-.viz-length-caption {
-  display: block;
-  margin-top: 4px;
-  font-size: var(--fs-caption);
-  color: var(--text-muted);
-}
-
-.viz-length-caption.clean {
-  color: var(--ok);
-}
-
 /* The line's legend: the rest of it on hover. */
 .viz-legend-more {
   display: inline-flex;
   margin-left: auto;
   color: var(--text-faint);
   cursor: help;
-}
-
-/* A field beside its label, in a card's head (the model shown). */
-
-/* What was done: a step after another along a line, a column each, its number on the line in
-   the colour of who did it, its title and its facts under it; onto the next row when the line is
-   full, down a line on the left on a narrow screen. */
-.viz-timeline {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-  gap: 16px 0;
-}
-
-.viz-step {
-  position: relative;
-  padding-right: 14px;
-}
-
-.viz-step::before {
-  content: "";
-  position: absolute;
-  top: 10px;
-  left: 22px;
-  right: 0;
-  height: 2px;
-  background: var(--border);
-}
-
-.viz-step:last-child::before {
-  display: none;
-}
-
-.viz-step-node {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--blue);
-  color: #ffffff;
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-
-.viz-step-node.you {
-  background: var(--accent);
-}
-
-.viz-step-node.default {
-  background: var(--none);
-}
-
-.viz-step-title {
-  margin-top: 8px;
-  font-weight: 650;
-  font-size: var(--fs-small);
-  line-height: 1.35;
-}
-
-.viz-step-lines {
-  margin-top: 3px;
-  font-size: var(--fs-caption);
-}
-
-@media (max-width: 700px) {
-  .viz-timeline {
-    grid-template-columns: 1fr;
-  }
-
-  .viz-step {
-    padding: 0 0 0 34px;
-  }
-
-  .viz-step-node {
-    position: absolute;
-    left: 0;
-    top: 0;
-  }
-
-  .viz-step::before {
-    top: 22px;
-    bottom: -16px;
-    left: 10px;
-    right: auto;
-    width: 2px;
-    height: auto;
-  }
-
-  .viz-step-title {
-    margin-top: 2px;
-  }
 }
 
 /* The measuring's error, under the run's units saved without their report. */

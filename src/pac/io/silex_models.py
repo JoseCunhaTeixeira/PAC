@@ -11,7 +11,7 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 
-from paco.workflow.inversion import covering_silex_model
+from paco.assistant.inversion import covering_silex_model
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
     CARD_FILE,
     MODEL_FILES,

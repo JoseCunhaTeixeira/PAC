@@ -1,9 +1,8 @@
 """The Visualization page's data, as pac.io.quality fills it: the runs it lists (RunEntry,
-ProfileRuns); a run's card and line (RunCard, StageCount, LineWindow, LineGeometry) and the window
-lengths PACo's workflow tried for it (TriedLengthView, TrialImage); what every stage shows alike
-(Overview, Cell, Track, Card, Sentence, Setting, Part, PartLegend); and each stage's own: the
-records' (RecordCard, RecordMuting, RecordGather), a window's shots (WindowSources, Shot), the
-dispersion's (WindowReports, a window's history: Event), the seismic inversion's (InversionCard,
+ProfileRuns); a run's card and line (RunCard, StageCount, LineWindow, LineGeometry); what every
+stage shows alike (Overview, Cell, Track, Card, Sentence, Setting, PartLegend); and each stage's
+own: the records' (RecordCard, RecordMuting, RecordGather), a window's shots (WindowSources,
+Shot), the dispersion's (WindowReports), the seismic inversion's (InversionCard,
 ShearVelocityProfile, FitCurve, Convergence) and the petrophysical inversion's (PetroCard,
 SoilColumn); and a run measured again (MeasuringRequest)."""
 
@@ -13,7 +12,6 @@ from typing import Literal
 from pydantic import Field
 from sigpipe.applications.line.manifest import RunEnd
 from sigpipe.applications.line.processing import ProcessingMode
-from sigpipe.objects.coordinate import Coordinate
 from sigpipe.objects.dispersion.dispersion import VelocityType, WaveType
 from sigpipe.objects.inversion.inversion import AnyPrior, ModelName, Sampling
 from sigpipe.objects.inversion.silex import RangeGap
@@ -32,14 +30,13 @@ from pac.models.processing import RecordKind
 from pac.models.request import Request
 
 # A unit's state, read from its measures against their limits (sigpipe's): within them (pass),
-# beyond one (note), failed or left out (fail), without a result (none).
+# beyond one (note), failed or left out (fail), without a result or unjudged (none: a window's
+# card).
 type Status = Literal["pass", "note", "fail", "none"]
 # A part of a unit said apart (a window's image, its curve): its state, or picked by hand.
 type PartState = Literal["pass", "note", "fail", "none", "hand"]
 # A sentence's badge: within the limits, a warning, a failure, or what was done, unjudged.
 type Mark = Literal["pass", "warn", "fail", "info"]
-# Who set a setting: the user, PACo's workflow (in a run it made), or the preset.
-type SetBy = Literal["you", "workflow", "default"]
 type StageKey = Literal["records", "dispersion", "inversion", "petro"]
 # How a window uses a shot: stacks it (with all its receivers, or with some left out), or not,
 # and why.
@@ -48,29 +45,14 @@ type FigureName = Literal["marginals", "density_curves", "dispersion_image", "ch
 
 
 class Setting(Model):
-    """A value a stage ran with, and why."""
+    """A value a stage ran with, and why where something says it (the assistant's record of an
+    inversion's choices, a Silex model's coverage)."""
 
     key: str
     label: str
     value: str  # what to read first: "6 m"
     details: tuple[str, ...] = ()  # its other parameters, a line each: "every 3 receivers"
-    why: str
-    origin: SetBy | None  # None: no one to name (nothing made yet, or what a run left out)
-
-
-class Event(Model):
-    """A moment of a window's history: when (None: not known), who, and what was done."""
-
-    at: datetime | None
-    who: SetBy
-    text: str  # "rayleigh_0 picked by hand (box): 53 points, 6-41.5 Hz"
-
-
-class Part(Model):
-    """One of a unit's parts said apart (a window's image, its curve), and its state."""
-
-    label: str  # "image", "curve"
-    state: PartState
+    why: str = ""
 
 
 class PartLegend(Model):
@@ -124,18 +106,9 @@ class Overview(Model):
     track: Track | None = None
 
 
-class StackMeasures(Model):
-    """A window's stack of correlations as sigpipe measured it (passive and passive-active: a
-    stack each geometry, its report beside it): the `virtual_source` they are taken on (None: a
-    report from before it was said) and its measures against their limits."""
-
-    virtual_source: Coordinate | None
-    measures: tuple[Measure, ...]
-
-
 class Card(Model):
     """The selected unit's card: its state, a title, a few sentences, and folded under them its
-    measures and the settings it ran with."""
+    measures (an inversion's, the soils') and the settings it ran with."""
 
     key: str
     status: Status
@@ -143,13 +116,10 @@ class Card(Model):
     sentences: tuple[Sentence, ...]
     # Its measures against their limits (sigpipe's), each saying what it describes (`of`).
     measures: tuple[Measure, ...] = ()
-    stacks: tuple[StackMeasures, ...] = ()  # a window's stacks of correlations', each apart
     # Saved without its report: what its files hold shown, what only its report holds not (the
     # run's Measure saves it).
     no_report: bool = False
-    parts: tuple[Part, ...] = ()  # its parts said apart, as its cell's: for its badges
     settings: tuple[Setting, ...] = ()
-    history: tuple[Event, ...] = ()  # a window's, oldest first (its dispersion card's)
 
 
 class RunEntry(Model):
@@ -199,26 +169,6 @@ class LineWindow(Model):
     last_x_m: float
 
 
-class TrialImage(Model):
-    """A trial window the workflow imaged at a length it tried, by its middle, and whether its
-    mode 0 passed the workflow's checks there."""
-
-    xmid_m: float
-    passed: bool
-
-
-class TriedLengthView(Model):
-    """A window length the workflow tried (its record's TriedLength): its receivers, how many of
-    the trial windows passed the workflow's checks, whether the run kept it, and a few of its
-    images, spread along the line (at most runs.TRIAL_IMAGE_COUNT, of those it saved)."""
-
-    window_receiver_count: int
-    passed_count: int
-    compared_count: int
-    kept: bool
-    images: tuple[TrialImage, ...]
-
-
 class RunCard(Model):
     """What the page says of a run above its stages, and draws the profile from."""
 
@@ -251,8 +201,6 @@ class RunCard(Model):
     # The shots every window stacks: from, to this far from its middle (to None: any distance);
     # None on a passive line, or where they differ by window.
     reach_m: tuple[float, float | None] | None
-    # The window lengths PACo's workflow tried, shortest first; none in a run PAC's pages made.
-    tried_lengths: tuple[TriedLengthView, ...]
 
 
 class LineGeometry(Model):

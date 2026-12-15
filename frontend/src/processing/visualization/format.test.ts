@@ -10,7 +10,6 @@ import {
   moveWords,
   newestRun,
   objectTitle,
-  ORIGIN_LABELS,
   parameterLabel,
   RECORDS_ONLY,
   runEnded,
@@ -223,12 +222,6 @@ describe("a run in a selector", () => {
     // b's records gone, its last run erased: b leaves the list.
     expect(afterErasing([a, b], "b/run_3")).toEqual({ profile: "a", run: "a/run_2" });
     expect(afterErasing([b], "b/run_3")).toEqual({ profile: "", run: RECORDS_ONLY });
-  });
-});
-
-describe("who set a setting", () => {
-  it("names the workflow", () => {
-    expect(ORIGIN_LABELS.workflow).toBe("Workflow");
   });
 });
 

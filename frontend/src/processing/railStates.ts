@@ -13,8 +13,8 @@ import type {
 } from "../schema";
 
 // What the picking and inversion pages read of a run (its windows, modes and picks), and each
-// window's state at a stage, as Visualization shows it (within or beyond its limits; none: no
-// curve, or not inverted), for their position rails.
+// window's state at an inversion, as Visualization shows it (inverted or not), for their position
+// rails.
 
 // None yet: the same list from one render to the next.
 const NONE: never[] = [];
@@ -41,8 +41,7 @@ export function useRun(folder: string, version: unknown = 0) {
 /** A position's key: its middle, to the millimetre. */
 export const xmidKey = (xmidM: number) => xmidM.toFixed(3);
 
-/** The stage's cells by position, and its legends' words (the line's, its parts'); `loading`
- * until they come (empty for a run without them). */
+/** The stage's cells by position; `loading` until they come (empty for a run without them). */
 export function useStageStates(folder: string, stage: StageKey, version: unknown = 0) {
   const overview = useJson<Overview>(
     folder ? `${API}/visualization/${encodeURIComponent(folder)}/${stage}/overview` : null,
@@ -55,32 +54,19 @@ export function useStageStates(folder: string, stage: StageKey, version: unknown
       ),
     [overview.data],
   );
-  return {
-    states,
-    loading: overview.loading,
-    legend: overview.data?.legend ?? {},
-    parts: overview.data?.parts ?? [],
-  };
+  return { states, loading: overview.loading };
 }
 
-// An inversion's states on its rail, in Visualization's words when its legend lacks them.
+// An inversion's states on its rail, in the legend's order.
 export const INVERTED_TONES: [RailTone, string][] = [
-  ["pass", "within limits"],
-  ["note", "beyond limits"],
-];
-export const OTHER_TONES: [RailTone, string][] = [
+  ["inverted", "inverted"],
   ["none", "not inverted"],
   ["off", "not picked"],
 ];
 
-/** A rail's legend: the states present on it (`tones`), each in the words of Visualization's
- * legend (`said`, the overview's) where it has them, else in `fixed`'s. */
-export function railItems(
-  fixed: [RailTone, string][],
-  tones: Set<RailTone>,
-  said: Partial<Record<string, string>> = {},
-): [RailTone, string][] {
-  return fixed.filter(([tone]) => tones.has(tone)).map(([tone, word]) => [tone, said[tone] ?? word]);
+/** A rail's legend: those of `tones` (each with its words) present on it (`present`). */
+export function railItems(tones: [RailTone, string][], present: Set<RailTone>): [RailTone, string][] {
+  return tones.filter(([tone]) => present.has(tone));
 }
 
 const NO_RECEIVERS: number[] = [];
@@ -92,14 +78,9 @@ export function useReceivers(folder: string) {
   return { receiverPositionsM: card.data?.receiver_positions_m ?? NO_RECEIVERS, loading: card.loading };
 }
 
-/** A cell's state against its limits, or null when it has none (not picked, not inverted). */
-export function judged(cell: Cell | undefined): "pass" | "note" | null {
-  return cell && (cell.status === "pass" || cell.status === "note") ? cell.status : null;
-}
-
 /** A window's cell on an inversion page's rail (`state`: its inversion's, as Visualization shows
- * it): off where it cannot be inverted, saying why (`why`); else its inversion against its limits,
- * in Visualization's words, or not inverted yet, in the page's lines (`notInverted`), holding the
+ * it): off where it cannot be inverted, saying why (`why`); else inverted, whatever its checks, in
+ * Visualization's words, or not inverted yet, in the page's lines (`notInverted`), holding the
  * modes of its curves to invert (`modes`: their count written where more than one, as the picking
  * page's cell its picked ones). */
 export function invertedCell(
@@ -110,8 +91,7 @@ export function invertedCell(
   modes: number[] = [],
 ): RailCell {
   const position = xmidText(xmidM);
-  const measured = judged(state);
   if (why !== null) return { xmidM, tone: "off", title: [position, why].join("\n") };
-  if (state && measured) return { xmidM, tone: measured, title: state.hover.join("\n"), modes };
+  if (state && state.status !== "none") return { xmidM, tone: "inverted", title: state.hover.join("\n"), modes };
   return { xmidM, tone: "none", title: [position, ...notInverted].join("\n"), modes };
 }

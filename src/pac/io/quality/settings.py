@@ -1,13 +1,13 @@
 """A run's settings in the run card's words, a stage each in the order the records go through
 them: its name, and its step's values, its value first ("Mute": "102.5-1391 m/s"; "Shots used":
 "up to 31.6 m"). A stage is the step of one of its kinds a pipeline holds, or none. And the
-workflow's choices of them, as its record says them (PACo's Choice: a setting as the chat names
-it, its value, why), in a card's words."""
+assistant's choices of a window's inversion, as its record says them (PACo's Choice: a setting as
+the chat names it, its value, why), in a card's words."""
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
-from paco.workflow.record import Choice
+from paco.assistant.record import Choice
 from sigpipe.pipelines.pipeline import Pipeline
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import (
@@ -30,11 +30,10 @@ from sigpipe.pipelines.steps.records import (
 )
 
 from pac.io.quality.view import number, sentences, span
-from pac.models.visualization import SetBy
 
-# Each part of a setting the workflow chooses, by its name (the chat's and its record's,
-# <holder>.<field>), in the words of PAC's pages: a card says with them which of a setting's reasons
-# is for which part.
+# Each part of a setting, by its name (the chat's and the assistant's record's, <holder>.<field>),
+# in the words of PAC's pages: a card says with them which part the line's other units spread
+# over, and which of a setting's reasons is for which part.
 PART_WORDS: dict[str, str] = {
     "windowing.min_distance_m": "nearest shot",
     "windowing.max_distance_m": "farthest shot",
@@ -54,18 +53,12 @@ PART_WORDS: dict[str, str] = {
     "prior.min_shear_velocity_m_per_s": "lowest",
     "prior.max_shear_velocity_m_per_s": "highest",
 }
-# Who set a part of a setting, in a card's words, where its tag says another.
-SET_BY_WORDS: dict[SetBy, str] = {
-    "you": "set by the user",
-    "workflow": "set by the workflow",
-    "default": "the preset's",
-}
 
 
 def chosen(choices: Iterable[Choice], names: Iterable[str]) -> tuple[Choice, ...]:
-    """Of the workflow's `choices`, those of the settings `names`, as the chat and the record name
-    them: a holder's field (Mute.min_velocity_m_per_s), or a holder, any of its fields (Mute); the
-    first of each setting (a unit's choices given before the line's: the unit's)."""
+    """Of the assistant's `choices`, those of the settings `names`, as the chat and the record
+    name them: a holder's field (prior.max_depth_m), or a holder, any of its fields (sampling);
+    the first of each setting."""
     wanted = set(names)
     found: dict[str, Choice] = {}
     for choice in choices:
@@ -74,17 +67,13 @@ def chosen(choices: Iterable[Choice], names: Iterable[str]) -> tuple[Choice, ...
     return tuple(found.values())
 
 
-def reasons(choices: Sequence[Choice], given: Iterable[str] = (), named: bool = False) -> str:
-    """Why the workflow made `choices`, a setting's, in a card's words: each reason once, in their
-    order, after the parts it is for (PART_WORDS) where they are several, where the user gave some
-    of the setting's parts in the chat (`given`, as the chat names them: said theirs) or where
-    `named` (the card's value not saying which part they are for); "" for none."""
+def reasons(choices: Sequence[Choice]) -> str:
+    """Why the assistant made `choices`, a setting's, in a card's words: each reason once, in
+    their order, after the parts it is for (PART_WORDS) where they are several; "" for none."""
     found: dict[str, list[str]] = {}
     for choice in choices:
         found.setdefault(choice.why, []).append(choice.setting)
-    for name in given:
-        found.setdefault(SET_BY_WORDS["you"], []).append(name)
-    if len(found) <= 1 and not named:
+    if len(found) <= 1:
         return next(iter(found), "")
     said: list[str] = []
     for why, settings in found.items():

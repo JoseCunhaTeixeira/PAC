@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Card, Loading } from "../kit/kit";
 import { sameXmid, xmidIndex } from "./picking";
 import { PositionRail, RailLegend, type RailCell } from "./PositionRail";
-import { INVERTED_TONES, OTHER_TONES, railItems, useReceivers, useStageStates, xmidKey } from "./railStates";
+import { INVERTED_TONES, railItems, useReceivers, useStageStates, xmidKey } from "./railStates";
 import type { SchemaCell as Cell } from "../schema";
 
 // The inversion pages' first card: the windows to invert along the line, a rail of their states
@@ -38,7 +38,7 @@ export function WindowsToInvert({
   cellOf: (xmidM: number, state: Cell | undefined) => RailCell;
   children?: ReactNode;
 }) {
-  const { states, loading: statesLoading, legend } = useStageStates(folder, stage, version);
+  const { states, loading: statesLoading } = useStageStates(folder, stage, version);
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
   const cells = xmidsM.map((xmidM) => cellOf(xmidM, states.get(xmidKey(xmidM))));
@@ -50,10 +50,7 @@ export function WindowsToInvert({
       hint={hint}
       aside={
         <RailLegend
-          groups={[
-            { title: "Inverted", items: railItems(INVERTED_TONES, tones, legend) },
-            { items: railItems(OTHER_TONES, tones, legend) },
-          ].filter((group) => group.items.length > 0)}
+          groups={[{ items: railItems(INVERTED_TONES, tones) }]}
           modes={cells.some((cell) => (cell.modes?.length ?? 0) > 1)}
         />
       }

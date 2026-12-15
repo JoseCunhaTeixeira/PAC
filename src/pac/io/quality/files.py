@@ -58,8 +58,9 @@ def shot_distances(
     windowing: Windowing, window: Window | WindowOutcome | None = None
 ) -> tuple[float, float | None]:
     """The distances from a window's middle its shots lie within: the nearest (0 for none), the
-    farthest (None for none). The window's own range where it holds one (a bound of its own, as a
-    workflow sets them window by window; None there: no bound), else the line's (`windowing`)."""
+    farthest (None for none). The window's own range where it holds one (a bound of its own, as
+    PACo's old workflow set them window by window; None there: no bound), else the line's
+    (`windowing`)."""
     if window is not None and (window.min_distance_m, window.max_distance_m) != (None, None):
         min_distance_m, max_distance_m = window.min_distance_m, window.max_distance_m
     else:

@@ -8,22 +8,16 @@ import {
   metricTip,
   metricValue,
   objectTitle,
-  ORIGIN_LABELS,
-  runDate,
-  stackTitle,
   STATUS_LABELS,
 } from "./format";
 import type { SavedFigure } from "./runFigures";
 import "./viz.css";
 import type {
-  SchemaEvent as Event,
   SchemaMark as Mark,
   SchemaMeasure as Measure,
   SchemaPartState as PartState,
   SchemaSentence as Sentence,
-  SchemaSetBy as SetBy,
   SchemaSetting as Setting,
-  SchemaStackMeasures as StackMeasures,
   SchemaStageKey as StageKey,
   SchemaStatus as Status,
 } from "../../schema";
@@ -42,23 +36,6 @@ export function StatusBadge({ status }: { status: Status }) {
   return <Badge tone={STATE_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
 }
 
-// A part's state in words.
-const PART_WORDS: Record<PartState, string> = {
-  pass: "within limits",
-  note: "beyond limits",
-  fail: "failed",
-  hand: "picked by hand",
-  none: "not made",
-};
-const NONE_WORDS: Record<string, string> = { image: "not made", curve: "not picked" };
-
-/** One of a unit's parts said apart (a window's image, its curve): its state, in its colour
- * (indigo by hand). */
-export function PartBadge({ part }: { part: { label: string; state: PartState } }) {
-  const word = part.state === "none" ? (NONE_WORDS[part.label] ?? PART_WORDS.none) : PART_WORDS[part.state];
-  return <Badge tone={STATE_TONES[part.state]}>{`${part.label} ${word}`}</Badge>;
-}
-
 export function Sentences({ sentences }: { sentences: Sentence[] }) {
   return (
     <ul className="viz-sentences">
@@ -72,13 +49,8 @@ export function Sentences({ sentences }: { sentences: Sentence[] }) {
   );
 }
 
-/** Who set a setting, a tag. */
-export function OriginTag({ origin }: { origin: SetBy }) {
-  return <span className={`viz-origin ${origin}`}>{ORIGIN_LABELS[origin]}</span>;
-}
-
-/** Settings as a definition list: each its value and who set it, its other parameters a line
- * each, then why. */
+/** Settings as a definition list: each its value, its other parameters a line each, then why
+ * where something says it. */
 export function SettingsList({ settings }: { settings: Setting[] }) {
   return (
     <dl className="viz-settings">
@@ -87,7 +59,6 @@ export function SettingsList({ settings }: { settings: Setting[] }) {
           <dt>{setting.label}</dt>
           <dd>
             <b>{setting.value}</b>
-            {setting.origin && <OriginTag origin={setting.origin} />}
             {setting.details.map((line) => (
               <span key={line} className="viz-why">
                 {line}
@@ -98,26 +69,6 @@ export function SettingsList({ settings }: { settings: Setting[] }) {
         </div>
       ))}
     </dl>
-  );
-}
-
-/** A window's history, oldest first, in a fold: when (a date not known said so), what was done
- * and who did it; nothing without any. */
-export function History({ events }: { events: Event[] }) {
-  if (events.length === 0) return null;
-  return (
-    <Fold title="History">
-      <dl className="viz-settings">
-        {events.map((event, index) => (
-          <div key={index} style={{ display: "contents" }}>
-            <dt>{event.at ? runDate(event.at) : "Date not known"}</dt>
-            <dd>
-              {event.text} <OriginTag origin={event.who} />
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </Fold>
   );
 }
 
@@ -273,28 +224,11 @@ function MetricTable({ metrics, title }: { metrics: Measure[]; title?: string })
   );
 }
 
-/** A card's measures against their limits, folded: a table for each thing they describe (a
- * record's signal, its spectrum), titled when there are several, a window's stacks of
- * correlations' each apart, by its virtual shot; nothing without any. */
-export function MeasureTables({
-  measures,
-  stacks = [],
-  stage,
-}: {
-  measures: Measure[];
-  stacks?: StackMeasures[];
-  stage?: StageKey;
-}) {
+/** A card's measures against their limits (an inversion's, the soils'), folded: a table for each
+ * thing they describe, titled when there are several; nothing without any. */
+export function MeasureTables({ measures, stage }: { measures: Measure[]; stage?: StageKey }) {
   const title = (of: string) => (of ? objectTitle(of, stage) : "Check");
-  const tables = [
-    ...byObject(measures).map(([of, metrics]): [string, Measure[]] => [title(of), metrics]),
-    ...stacks.flatMap((stack) =>
-      byObject(stack.measures).map(([of, metrics]): [string, Measure[]] => [
-        stackTitle(stack.virtual_source?.x_m, title(of)),
-        metrics,
-      ]),
-    ),
-  ];
+  const tables = byObject(measures).map(([of, metrics]): [string, Measure[]] => [title(of), metrics]);
   if (tables.length === 0) return null;
   return (
     <Fold title="Checks">

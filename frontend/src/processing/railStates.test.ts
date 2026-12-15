@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { invertedCell } from "./railStates";
 import type { SchemaCell as Cell } from "../schema";
 
-// A window's cell on an inversion page's rail: its inversion's state against its limits, said as
-// Visualization says it; not inverted yet, the page's lines; not to be inverted, why.
+// A window's cell on an inversion page's rail: inverted, said as Visualization says it, whatever
+// its checks; not inverted yet, the page's lines; not to be inverted, why.
 
 const cell = (status: Cell["status"]): Cell => ({
   key: "xmid_2.5",
@@ -23,13 +23,14 @@ describe("a window's cell on an inversion's rail", () => {
     });
   });
 
-  it("is its inversion against its limits, in Visualization's words", () => {
-    expect(invertedCell(2.5, cell("note"), null, ["Not inverted"])).toEqual({
-      xmidM: 2.5,
-      tone: "note",
-      title: "xmid 2.5 m\nInverted: within limits",
-      modes: [],
-    });
+  it("is inverted whatever its checks, in Visualization's words", () => {
+    for (const status of ["pass", "note", "fail"] as const)
+      expect(invertedCell(2.5, cell(status), null, ["Not inverted"])).toEqual({
+        xmidM: 2.5,
+        tone: "inverted",
+        title: "xmid 2.5 m\nInverted: within limits",
+        modes: [],
+      });
   });
 
   it("is none, not inverted yet, in the page's lines", () => {

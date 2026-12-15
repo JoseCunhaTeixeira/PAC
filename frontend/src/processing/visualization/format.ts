@@ -5,7 +5,6 @@ import type {
   SchemaProfileRuns as ProfileRuns,
   SchemaRunEnd as RunEnd,
   SchemaRunEntry as RunEntry,
-  SchemaSetBy as SetBy,
   SchemaStageKey as StageKey,
   SchemaStatus as Status,
 } from "../../schema";
@@ -279,9 +278,6 @@ export function moveWords(move: string): [string, string] {
 /** The half-space's own series among the layers given (`layerCount` of them, the half-space
  * the last): its Vs. */
 export const halfSpaceSeries = (layerCount: number) => `${LAYER_SHEAR_VELOCITY_PREFIX}${layerCount}`;
-
-// Who set a setting, as the card tags it.
-export const ORIGIN_LABELS: Record<SetBy, string> = { you: "User", workflow: "Workflow", default: "Default" };
 
 export const STATUS_LABELS: Record<Status, string> = {
   pass: "within limits",

@@ -52,7 +52,7 @@ import {
   type RailTone,
 } from "./PositionRail";
 import { useStoredState } from "../kit/stored";
-import { railItems, useReceivers, useRun, useStageStates, xmidKey } from "./railStates";
+import { railItems, useReceivers, useRun } from "./railStates";
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import type {
   SchemaDispersionImage as DispersionImage,
@@ -62,17 +62,9 @@ import type {
 import { plural, useWrongCount, xmidText } from "../kit/numbers";
 import { useJson } from "../kit/useJson";
 
-// The rail's parts' states in words, in the legend's order: a window's image's, its curve's (by
-// its measures against their limits, or by hand).
-const IMAGE_TONES: [RailTone, string][] = [
-  ["pass", "within limits"],
-  ["note", "beyond limits"],
-  ["none", "not made"],
-];
+// A window's curve on the rail, in words, in the legend's order.
 const CURVE_TONES: [RailTone, string][] = [
-  ["pass", "within limits"],
-  ["note", "beyond limits"],
-  ["auto", "not measured"],
+  ["auto", "picked automatically"],
   ["hand", "picked by hand"],
   ["none", "not picked"],
 ];
@@ -199,12 +191,6 @@ export default function DispersionPickingPage() {
   const [pseudoMode, setPseudoMode] = useStoredState<
     "frequency" | "wavelength"
   >("pac.picking.axis", "frequency");
-  // Each window's checks, as Visualization shows them; again after every pick and deletion.
-  const { states, loading: statesLoading, parts } = useStageStates(
-    folder,
-    "dispersion",
-    pickCount,
-  );
   // The line's receivers: a window's cell is their spacing wide, whatever the step.
   const { receiverPositionsM, loading: receiversLoading } = useReceivers(folder);
 
@@ -298,17 +284,9 @@ export default function DispersionPickingPage() {
   });
 
   const picked = positionPicks.filter((position) => position.modes.length > 0);
-  // Each window's cell, as its picks are now (see pickingCell).
-  const cells: RailCell[] = positionPicks.map((position) => pickingCell(position, states.get(xmidKey(position.xmid_m))));
-  // What the rail's colours say, each part's states present: the image's, the curve's.
-  const imageTones = new Set(cells.flatMap((cell) => (cell.parts ? [cell.parts[0]] : [])));
-  const curveTones = new Set(cells.map((cell) => (cell.parts ? cell.parts[1] : cell.tone)));
-  // In Visualization's words where its legend has the state.
-  const words = (title: string) => parts.find((part) => part.title === title)?.legend;
-  const legend = [
-    ...(imageTones.size ? [{ title: "Image", items: railItems(IMAGE_TONES, imageTones, words("Image")) }] : []),
-    { title: "Curve", items: railItems(CURVE_TONES, curveTones, words("Curve")) },
-  ];
+  // Each window's cell, as its picks are now, and what the rail's colours say.
+  const cells: RailCell[] = positionPicks.map(pickingCell);
+  const legend = [{ title: "Curve", items: railItems(CURVE_TONES, new Set(cells.map((cell) => cell.tone))) }];
   const index = xmidM === null ? -1 : xmidIndex(xmidsM, xmidM);
   // The window `offset` away from the one shown, for the step arrows: its index, and its place.
   const stepTo = (offset: number) => {
@@ -348,10 +326,9 @@ export default function DispersionPickingPage() {
               </RailLegend>
             }
           >
-            {/* Once the checks and the receivers are in, so that no cell changes colour or size
-                as they come. */}
-            {statesLoading || receiversLoading ? (
-              <Loading what="Reading the windows' states…" height={57} />
+            {/* Once the receivers are in, so that no cell changes size as they come. */}
+            {receiversLoading ? (
+              <Loading what="Reading the windows…" height={57} />
             ) : (
               <PositionRail
                 cells={cells}

@@ -1,11 +1,8 @@
 import { modeName, WAVE_TYPE } from "../plots/modes";
-import type { RailCell, RailTone } from "./PositionRail";
-import { judged } from "./railStates";
+import type { RailCell } from "./PositionRail";
 import { xmidText } from "../kit/numbers";
 import type {
-  SchemaCell as Cell,
   SchemaDispersionImage as DispersionImage,
-  SchemaPartState as PartState,
   SchemaPositionPicks as PositionPicks,
   SchemaWindowPicks as WindowPicks,
 } from "../schema";
@@ -67,35 +64,19 @@ export function nextMode(curves: { mode: number }[]): string {
   return String(mode);
 }
 
-/** A part's state against its limits, else none. */
-const limited = (part: PartState | undefined) => (part === "pass" || part === "note" ? part : undefined);
-
-/** A window's cell on the rail, as its picks are now (`position`): its curve the user's by hand,
- * an automatic one by its measures against their limits (its overview's `cell`), none without a
- * curve; its image apart, above, once measured. Its hover Visualization's where the overview
- * holds the picks as they are (its modes, by hand or not), else the picks' own. */
-export function pickingCell(position: PositionPicks, cell: Cell | undefined): RailCell {
+/** A window's cell on the rail, as its picks are now (`position`): its curve picked by hand or
+ * automatically, else none; its hover the same in words, with the modes picked. */
+export function pickingCell(position: PositionPicks): RailCell {
   const picked = position.modes.length > 0;
   const hand = picked && position.picked_by === "hand";
-  const curve: RailTone = !picked ? "none" : hand ? "hand" : (limited(cell?.parts.at(-1)) ?? "auto");
-  const image: RailTone | undefined = cell && cell.parts.length > 1 ? (limited(cell.parts[0]) ?? "none") : undefined;
-  const current =
-    cell !== undefined &&
-    cell.modes.length === position.modes.length &&
-    cell.modes.every((mode, i) => mode === position.modes[i]) &&
-    (cell.parts.at(-1) === "hand") === hand;
-  const lines = current
-    ? cell.hover
-    : [
-        xmidText(position.xmid_m),
-        !picked ? "Curve: not picked" : hand ? "Curve: picked by hand" : "Curve: picked automatically",
-        ...(picked ? [`Picked: ${position.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ")}`] : []),
-      ];
   return {
     xmidM: position.xmid_m,
-    tone: image === undefined ? curve : hand ? "hand" : (judged(cell) ?? curve),
-    title: lines.join("\n"),
-    parts: image === undefined ? undefined : [image, curve],
+    tone: !picked ? "none" : hand ? "hand" : "auto",
+    title: [
+      xmidText(position.xmid_m),
+      !picked ? "Curve: not picked" : hand ? "Curve: picked by hand" : "Curve: picked automatically",
+      ...(picked ? [`Picked: ${position.modes.map((mode) => modeName(WAVE_TYPE, mode)).join(", ")}`] : []),
+    ].join("\n"),
     modes: position.modes,
   };
 }

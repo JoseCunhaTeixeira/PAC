@@ -14,7 +14,7 @@ import { SavedSpectrum } from "./RecordsPanel";
 import { Normalization } from "../../plots/Gather";
 import { runFigures, useRunFigures } from "./runFigures";
 import { PickedSection } from "./PickedSection";
-import { History, SavedFigures } from "./ui";
+import { SavedFigures } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson, useShownUnit } from "../../kit/useJson";
 import { useTheme } from "../../theme";
@@ -229,17 +229,14 @@ export function DispersionPanel({
             onSelect={onSelect}
             details={
               shown && (
-                <>
-                  <History events={shown.history} />
-                  <SavedFigures
-                    figures={runFigures(
-                      folder,
-                      figures,
-                      ["Selection_", "Stream_", "TraceSpectra_", "DispersionImage_"],
-                      place ?? {},
-                    )}
-                  />
-                </>
+                <SavedFigures
+                  figures={runFigures(
+                    folder,
+                    figures,
+                    ["Selection_", "Stream_", "TraceSpectra_", "DispersionImage_"],
+                    place ?? {},
+                  )}
+                />
               )
             }
           >

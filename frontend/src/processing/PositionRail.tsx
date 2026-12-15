@@ -5,28 +5,26 @@ import { capitalized } from "../kit/tips";
 
 // The windows along the line as a rail of cells across the card, each at its window's middle (a
 // window missing, a gap), a receiver's spacing wide whatever the windows' step (a larger step,
-// larger gaps): its state a colour, the selected ones outlined, in its curve's band how many modes
-// were picked in it when more than one; under them, the first, middle and last windows'
-// positions. The picking page selects one (a click); the inversion pages paint several: press on
+// larger gaps): its state a colour, the selected ones outlined, in it how many modes were picked
+// in it when more than one; under them, the first, middle and last windows' positions. The picking page selects one (a click); the inversion pages paint several: press on
 // a position and drag across the others, all set as the first one becomes.
 
-/** pass / note: within or beyond the limits of its measures; hand: picked by hand; auto: picked
- * automatically, not measured; none: not picked, or not inverted; off: cannot be chosen. */
-export type RailTone = "pass" | "note" | "hand" | "auto" | "none" | "off";
+/** inverted; hand: picked by hand; auto: picked automatically; none: not picked, or not inverted;
+ * off: cannot be chosen. */
+export type RailTone = "inverted" | "hand" | "auto" | "none" | "off";
 
 export interface RailCell {
   xmidM: number;
   tone: RailTone;
   title: string;
-  /** Its parts said apart, top down (a window's image, its curve): a band each. */
-  parts?: RailTone[];
   /** The modes picked in it: how many, written in its curve's band when more than one. */
   modes?: number[];
 }
 
-/** A swatch of the windows' legend: a window's state on a rail, one failed (Visualization's line),
- * or one using the record shown (the records' stage: in the series' blue). */
-export type LegendTone = RailTone | "fail" | "series";
+/** A swatch of the windows' legend: a window's state on a rail, or on Visualization's line (within
+ * or beyond the limits of its measures, failed), or one using the record shown (the records'
+ * stage: in the series' blue). */
+export type LegendTone = RailTone | "pass" | "note" | "fail" | "series";
 
 /** The windows' legend, the rails' and Visualization's line's: what their colours mean, in groups
  * of swatches, a titled group outlined (a window's "Image" or "Curve": its states), the others
@@ -146,8 +144,7 @@ export function PositionRail({
               aria-multiselectable={onPaint ? true : undefined}
             >
               {cells.map((cell) => {
-                // How many modes were picked in it, in its curve's band, when more than one (a
-                // cell wide enough).
+                // How many modes were picked in it, when more than one (a cell wide enough).
                 const modeCount = cell.modes?.length ?? 0;
                 const count = modeCount > 1 && cellWidthPx >= COUNT_MIN_W ? modeCount : null;
                 return (
@@ -159,7 +156,7 @@ export function PositionRail({
                     disabled={cell.tone === "off"}
                     data-tip={cell.title}
                     data-tip-place="above"
-                    className={`rail-cell ${cell.parts ? "split" : cell.tone}${isActive(cell.xmidM) ? " active" : ""}`}
+                    className={`rail-cell ${cell.tone}${isActive(cell.xmidM) ? " active" : ""}`}
                     style={{ left: left(cell.xmidM), width: cellWidthPx }}
                     onClick={onPaint ? undefined : () => onClick?.(cell.xmidM)}
                     onMouseDown={
@@ -180,13 +177,7 @@ export function PositionRail({
                         : undefined
                     }
                   >
-                    {cell.parts
-                      ? cell.parts.map((part, i, parts) => (
-                          <i key={i} className={part}>
-                            {i === parts.length - 1 && count}
-                          </i>
-                        ))
-                      : count}
+                    {count}
                   </button>
                 );
               })}

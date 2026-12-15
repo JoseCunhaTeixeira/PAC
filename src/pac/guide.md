@@ -156,8 +156,8 @@ inversions. Menu: Processing app, Analyze group.
 
 1. Choose **Profile** and **Run** (the newest run opens first; a run with no windows says "This run
    has no window.").
-2. The **Windows** card shows the run's windows along the line, each coloured by the state of its
-   image and of its curve (the legend names the colours), with a badge "N/M picked". Click a window,
+2. The **Windows** card shows the run's windows along the line, each coloured by how its curve was
+   picked: automatically, by hand, or not (the legend names the colours), with a badge "N/M picked". Click a window,
    or press ← and →, to open its image.
 3. To pick a curve by hand, work through the three steps under the image (its card's head holds four
    icon tools: Lasso, Select, Hand and Zoom; Lasso is on by default). **Lasso a ridge**: draw a loop
@@ -234,25 +234,23 @@ Results: each window's soil column is saved in its folder of the run,
 
 ## Processing's Visualization
 
-Reviews one run: its settings and who set each, its windows along the line coloured by their checks,
+Reviews one run: its settings, its windows along the line coloured by their checks,
 and, for the window or record you select, its image, picks, Vs model and soils. Menu: Processing
 app, Review group (the page is named **Visualization**).
 
 1. Choose **Profile** and **Run** (the newest run opens first). **Records only** shows a profile's
    records with no run.
 2. The run card gives the profile, its processing mode, when the run began and, if it did not
-   complete, how it ended. Its settings are tiles, each tagged **User** (you set it), **Workflow**
-   (PACo's workflow chose it) or **Default** (the preset's). In a run the workflow made, the folds
-   **Why** (its reason for each setting it chose) and **Window lengths tried** (each length with
-   "N of M windows passed", the one kept marked **Kept**, and a few images) open under the tiles.
-   Where the card says units lack their report or products are not saved, **Measure** makes them.
+   complete, how it ended. Its settings are tiles. Where the card says units lack their report or
+   products are not saved, **Measure** makes them.
 3. Pick a stage in the tabs **Records**, **Dispersion**, **Seismic inversion** and **Petrophysics**,
    each with how many units are done. The line from above shows the shots, receivers and windows
    coloured by their checks against their limits: click a window (a shot, on **Records**) to select
    it, or step with ← and →. The selected window marks its receivers and the shots it stacks.
-4. The selected unit's card has badges for its state and the folds **Details** (how it was made),
-   **Settings** (who set each), **Checks** (its measures against their limits), **History** (what
-   was done to a window, when and by whom) and **Saved figures**. Under it, by stage:
+4. The selected unit's card has the folds **Details** (how it was made), **Settings** (the values it
+   ran with, and why where the assistant chose them) and **Saved figures**. A record's card has a
+   badge for its state; a Vs model's and a soil column's have their badge and **Checks** (their
+   measures against their limits). Under it, by stage:
    - **Records**: the record's traces (**Normalization**: **By trace** or **Global**) and spectrum.
    - **Dispersion**: the image with its picks; for a passive window, its stacked correlations and
      f-k selection; **Pseudo-sections** (**Vertical axis**: **Frequency** or **Wavelength**).

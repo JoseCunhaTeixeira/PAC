@@ -1067,27 +1067,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/visualization/{run}/trials/{window_receiver_count}/{xmid_m}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Trial Figure
-         * @description The image PACo's workflow saved of a window it compared at a length it tried (the run's
-         *     card names them).
-         */
-        get: operations["get_trial_figure_visualization__run__trials__window_receiver_count___xmid_m__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/modeling/drawings": {
         parameters: {
             query?: never;
@@ -1956,7 +1935,7 @@ export interface components {
         /**
          * Card
          * @description The selected unit's card: its state, a title, a few sentences, and folded under them its
-         *     measures and the settings it ran with.
+         *     measures (an inversion's, the soils') and the settings it ran with.
          */
         Card: {
             /** Key */
@@ -1972,30 +1951,15 @@ export interface components {
              */
             measures: components["schemas"]["Measure"][];
             /**
-             * Stacks
-             * @default []
-             */
-            stacks: components["schemas"]["StackMeasures"][];
-            /**
              * No Report
              * @default false
              */
             no_report: boolean;
             /**
-             * Parts
-             * @default []
-             */
-            parts: components["schemas"]["Part"][];
-            /**
              * Settings
              * @default []
              */
             settings: components["schemas"]["Setting"][];
-            /**
-             * History
-             * @default []
-             */
-            history: components["schemas"]["Event"][];
         };
         /**
          * Cell
@@ -2628,17 +2592,6 @@ export interface components {
              */
             angle_degrees: number;
         };
-        /**
-         * Event
-         * @description A moment of a window's history: when (None: not known), who, and what was done.
-         */
-        Event: {
-            /** At */
-            at: string | null;
-            who: components["schemas"]["SetBy"];
-            /** Text */
-            text: string;
-        };
         /** @enum {string} */
         EventKind: "user" | "step" | "answer" | "error" | "stopped";
         FactorCurve: [
@@ -3026,30 +2979,15 @@ export interface components {
              */
             measures: components["schemas"]["Measure"][];
             /**
-             * Stacks
-             * @default []
-             */
-            stacks: components["schemas"]["StackMeasures"][];
-            /**
              * No Report
              * @default false
              */
             no_report: boolean;
             /**
-             * Parts
-             * @default []
-             */
-            parts: components["schemas"]["Part"][];
-            /**
              * Settings
              * @default []
              */
             settings: components["schemas"]["Setting"][];
-            /**
-             * History
-             * @default []
-             */
-            history: components["schemas"]["Event"][];
             /** Inverted */
             inverted: boolean;
             /** Prior */
@@ -3949,15 +3887,6 @@ export interface components {
             string | number | boolean
         ];
         /**
-         * Part
-         * @description One of a unit's parts said apart (a window's image, its curve), and its state.
-         */
-        Part: {
-            /** Label */
-            label: string;
-            state: components["schemas"]["PartState"];
-        };
-        /**
          * PartLegend
          * @description What one of the cells' parts says: what it is, and each of its states present.
          */
@@ -3989,30 +3918,15 @@ export interface components {
              */
             measures: components["schemas"]["Measure"][];
             /**
-             * Stacks
-             * @default []
-             */
-            stacks: components["schemas"]["StackMeasures"][];
-            /**
              * No Report
              * @default false
              */
             no_report: boolean;
             /**
-             * Parts
-             * @default []
-             */
-            parts: components["schemas"]["Part"][];
-            /**
              * Settings
              * @default []
              */
             settings: components["schemas"]["Setting"][];
-            /**
-             * History
-             * @default []
-             */
-            history: components["schemas"]["Event"][];
             /** Model */
             model: string | null;
             column: components["schemas"]["SoilColumn"] | null;
@@ -4588,30 +4502,15 @@ export interface components {
              */
             measures: components["schemas"]["Measure"][];
             /**
-             * Stacks
-             * @default []
-             */
-            stacks: components["schemas"]["StackMeasures"][];
-            /**
              * No Report
              * @default false
              */
             no_report: boolean;
             /**
-             * Parts
-             * @default []
-             */
-            parts: components["schemas"]["Part"][];
-            /**
              * Settings
              * @default []
              */
             settings: components["schemas"]["Setting"][];
-            /**
-             * History
-             * @default []
-             */
-            history: components["schemas"]["Event"][];
             /** X M */
             x_m: number | null;
             /** Windows */
@@ -4861,8 +4760,6 @@ export interface components {
                 number,
                 number | null
             ] | null;
-            /** Tried Lengths */
-            tried_lengths: components["schemas"]["TriedLengthView"][];
         };
         /** @enum {string} */
         RunEnd: "completed" | "stopped" | "failed";
@@ -5124,11 +5021,10 @@ export interface components {
             answer_count: number;
             tokens?: components["schemas"]["Tokens"] | null;
         };
-        /** @enum {string} */
-        SetBy: "you" | "workflow" | "default";
         /**
          * Setting
-         * @description A value a stage ran with, and why.
+         * @description A value a stage ran with, and why where something says it (the assistant's record of an
+         *     inversion's choices, a Silex model's coverage).
          */
         Setting: {
             /** Key */
@@ -5142,9 +5038,11 @@ export interface components {
              * @default []
              */
             details: string[];
-            /** Why */
+            /**
+             * Why
+             * @default
+             */
             why: string;
-            origin: components["schemas"]["SetBy"] | null;
         };
         /**
          * ShearVelocityPicture
@@ -5608,17 +5506,6 @@ export interface components {
             step: "StackLinear";
         };
         /**
-         * StackMeasures
-         * @description A window's stack of correlations as sigpipe measured it (passive and passive-active: a
-         *     stack each geometry, its report beside it): the `virtual_source` they are taken on (None: a
-         *     report from before it was said) and its measures against their limits.
-         */
-        StackMeasures: {
-            virtual_source: components["schemas"]["Coordinate"] | null;
-            /** Measures */
-            measures: components["schemas"]["Measure"][];
-        };
-        /**
          * StackPhaseWeighted
          * @description The streams stacked into one, each sample weighted by how well its phase agrees across
          *     them (stack_phase_weighted).
@@ -5730,35 +5617,6 @@ export interface components {
             limit?: number | null;
             /** Bound */
             bound?: ("min" | "max") | null;
-        };
-        /**
-         * TrialImage
-         * @description A trial window the workflow imaged at a length it tried, by its middle, and whether its
-         *     mode 0 passed the workflow's checks there.
-         */
-        TrialImage: {
-            /** Xmid M */
-            xmid_m: number;
-            /** Passed */
-            passed: boolean;
-        };
-        /**
-         * TriedLengthView
-         * @description A window length the workflow tried (its record's TriedLength): its receivers, how many of
-         *     the trial windows passed the workflow's checks, whether the run kept it, and a few of its
-         *     images, spread along the line (at most runs.TRIAL_IMAGE_COUNT, of those it saved).
-         */
-        TriedLengthView: {
-            /** Window Receiver Count */
-            window_receiver_count: number;
-            /** Passed Count */
-            passed_count: number;
-            /** Compared Count */
-            compared_count: number;
-            /** Kept */
-            kept: boolean;
-            /** Images */
-            images: components["schemas"]["TrialImage"][];
         };
         /** @enum {string} */
         Use: "used" | "part" | "excluded" | "failed" | "inside" | "near" | "far" | "traces";
@@ -6282,7 +6140,6 @@ export type SchemaEffectivePressure = components['schemas']['EffectivePressure']
 export type SchemaElastic = components['schemas']['Elastic'];
 export type SchemaElasticColumn = components['schemas']['ElasticColumn'];
 export type SchemaEllipse = components['schemas']['Ellipse'];
-export type SchemaEvent = components['schemas']['Event'];
 export type SchemaEventKind = components['schemas']['EventKind'];
 export type SchemaFactorCurve = components['schemas']['FactorCurve'];
 export type SchemaFigureName = components['schemas']['FigureName'];
@@ -6349,7 +6206,6 @@ export type SchemaOutline = components['schemas']['Outline'];
 export type SchemaOverview = components['schemas']['Overview'];
 export type SchemaPad = components['schemas']['Pad'];
 export type SchemaParFileEntry = components['schemas']['ParFileEntry'];
-export type SchemaPart = components['schemas']['Part'];
 export type SchemaPartLegend = components['schemas']['PartLegend'];
 export type SchemaPartState = components['schemas']['PartState'];
 export type SchemaPetroCard = components['schemas']['PetroCard'];
@@ -6402,7 +6258,6 @@ export type SchemaSelectionFk = components['schemas']['SelectionFK'];
 export type SchemaSentence = components['schemas']['Sentence'];
 export type SchemaSessionEvents = components['schemas']['SessionEvents'];
 export type SchemaSessionInfo = components['schemas']['SessionInfo'];
-export type SchemaSetBy = components['schemas']['SetBy'];
 export type SchemaSetting = components['schemas']['Setting'];
 export type SchemaShearVelocityPicture = components['schemas']['ShearVelocityPicture'];
 export type SchemaShearVelocityProfile = components['schemas']['ShearVelocityProfile'];
@@ -6428,7 +6283,6 @@ export type SchemaStackImagesLinear = components['schemas']['StackImagesLinear']
 export type SchemaStackImagesRidgeEntropy = components['schemas']['StackImagesRidgeEntropy'];
 export type SchemaStackImagesRoot = components['schemas']['StackImagesRoot'];
 export type SchemaStackLinear = components['schemas']['StackLinear'];
-export type SchemaStackMeasures = components['schemas']['StackMeasures'];
 export type SchemaStackPhaseWeighted = components['schemas']['StackPhaseWeighted'];
 export type SchemaStackRoot = components['schemas']['StackRoot'];
 export type SchemaStageCount = components['schemas']['StageCount'];
@@ -6438,8 +6292,6 @@ export type SchemaTerm = components['schemas']['Term'];
 export type SchemaTokens = components['schemas']['Tokens'];
 export type SchemaTraceSpectra = components['schemas']['TraceSpectra'];
 export type SchemaTrack = components['schemas']['Track'];
-export type SchemaTrialImage = components['schemas']['TrialImage'];
-export type SchemaTriedLengthView = components['schemas']['TriedLengthView'];
 export type SchemaUse = components['schemas']['Use'];
 export type SchemaValidationError = components['schemas']['ValidationError'];
 export type SchemaVariation = components['schemas']['Variation'];
@@ -8188,39 +8040,6 @@ export interface operations {
             path: {
                 run: string;
                 figure: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_trial_figure_visualization__run__trials__window_receiver_count___xmid_m__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                run: string;
-                window_receiver_count: number;
-                xmid_m: number;
             };
             cookie?: never;
         };

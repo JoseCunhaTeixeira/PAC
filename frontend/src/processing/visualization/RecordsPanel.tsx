@@ -164,8 +164,7 @@ export function RecordsPanel({
 }) {
   const place = card ? { record: card.key } : null;
   const figures = useRunFigures(folder, place);
-  // Every record's card alike, a passive line's too: its badge, what it says, its settings, its
-  // measures.
+  // Every record's card alike, a passive line's too: its badge, what it says, its settings.
   return (
     <>
       <div className="viz-section">

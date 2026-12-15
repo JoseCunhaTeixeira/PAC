@@ -2,9 +2,9 @@
 beside it: sigpipe.algorithms.measures.traces' dead, clipped and NaN traces, the SNR and usable
 band from a surface-wave window against a noise window, the neighbouring traces' coherence, the
 trigger the first breaks point to), against their limits, the records and traces the run left
-out, and what was done to each (its trigger and mute, and why: choices.unit_settings). Shown along
-the line at each record's shot: the records strip of Visualization, and the selected record's
-card."""
+out, and what was done to each (its trigger and mute: units.unit_settings). Shown along the line
+at each record's shot: the records strip of Visualization, and the selected record's card, its
+state and its measures' warnings."""
 
 from pathlib import Path
 
@@ -17,9 +17,9 @@ from sigpipe.objects.records.stream import Stream
 from sigpipe.pipelines.steps.records import Mute
 
 from pac.io.paths import run_path
-from pac.io.quality.choices import unit_settings
 from pac.io.quality.files import NeedsMeasuring, line_geometry, run_manifest
 from pac.io.quality.sources import stacking_windows
+from pac.io.quality.units import unit_settings
 from pac.io.quality.view import (
     NO_REPORT,
     States,
@@ -233,7 +233,6 @@ def record_card(folder: str, name: str) -> RecordCard:
         status=status,
         title=name + (f" · shot at {number(x_m, 4)} m" if x_m is not None else ""),
         sentences=tuple(said),
-        measures=metrics,
         no_report=record.status == "succeeded" and not left_out and report is None,
         settings=unit_settings(folder, name),
         x_m=x_m,
