@@ -1,5 +1,6 @@
-"""The chat page: conversations with PACo's agent (pac.agent), polled like PAC's jobs; and the
-agent's settings popup: its model and the model's test (pac.agent_settings)."""
+"""The chat page: conversations with PACo's agent (pac.agent), polled like PAC's jobs, and its
+assistant's questions with their sets' pictures (pac.io.assistant); and the agent's settings
+popup: its model and the model's test (pac.agent_settings)."""
 
 import logging
 import time
@@ -7,10 +8,14 @@ from typing import TYPE_CHECKING
 
 import anyio
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import FileResponse
+from paco.assistant.questions import Question
 from pydantic import ValidationError
 
 from pac import agent_settings
 from pac.agent import AgentUnavailable, SessionBusy, save_settings, sessions, status
+from pac.api.answers import answered
+from pac.io import assistant
 from pac.models.agent import (
     AgentSettings,
     AgentSettingsRequest,
@@ -54,13 +59,12 @@ def create_session() -> NewSession:
 
 @router.post("/agent/sessions/{session_id}/messages", status_code=202)
 def send_message(session_id: str, message: MessageRequest) -> Response:
+    """The message answered after those before it: at once, or once the answer running ends."""
     session = sessions.get(session_id)
     if session is None:
         raise HTTPException(status_code=404, detail=f"Unknown conversation: {session_id}")
     try:
         session.ask(message.text)
-    except SessionBusy as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except AgentUnavailable as exc:
         raise HTTPException(status_code=410, detail=str(exc)) from exc
     return Response(status_code=202)
@@ -74,6 +78,7 @@ def get_events(session_id: str, after: int = 0) -> SessionEvents:
     return SessionEvents(
         events=session.events_after(after),
         busy=session.busy,
+        queued=session.queued_messages(),
         stopping=session.stopping,
         progress=session.progress,
         closed=session.closed,
@@ -96,6 +101,20 @@ def close_session(session_id: str) -> Response:
     if not sessions.close(session_id):
         raise HTTPException(status_code=404, detail=f"Unknown conversation: {session_id}")
     return Response(status_code=204)
+
+
+@router.get("/agent/questions/{file:path}")
+def get_question(file: str) -> Question:
+    """A question of PACo's assistant, as it wrote it: by its file in the processing folder, a
+    question event's text."""
+    return answered(lambda: assistant.question(file))
+
+
+@router.get("/agent/pictures/{file:path}")
+def get_picture(file: str) -> FileResponse:
+    """A picture of a question's set: by its question's session and its own file
+    (<question.session>/<picture.file>)."""
+    return FileResponse(answered(lambda: assistant.picture_path(file)), media_type="image/png")
 
 
 @router.get("/agent/settings")

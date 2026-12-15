@@ -80,11 +80,13 @@ interface StepGroup {
   count: number;
 }
 
-// A question, the steps taken for it, and the answer, the error, or the stop.
+// A question, the steps taken for it, the assistant's question it ended on (its file in the
+// processing folder), and the answer, the error, or the stop.
 interface Turn {
   key: number;
   question: string | null;
   steps: Step[];
+  asked: string | null;
   answer: string | null;
   tokens: Tokens | null;
   error: string | null;
@@ -821,6 +823,7 @@ function turnsOf(events: ChatEvent[]): Turn[] {
         key: event.index,
         question: event.kind === "user" ? event.text : null,
         steps: [],
+        asked: null,
         answer: null,
         tokens: null,
         error: null,
@@ -838,6 +841,8 @@ function turnsOf(events: ChatEvent[]): Turn[] {
         last.state = "failed";
         last.note = event.text.slice("failed:".length).trim();
       }
+    } else if (event.kind === "question") {
+      turn.asked = event.text;
     } else if (event.kind === "answer") {
       turn.answer = event.text;
       turn.tokens = event.tokens ?? null;

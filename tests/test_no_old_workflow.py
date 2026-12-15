@@ -1,8 +1,8 @@
 """PAC without PACo's old workflow: PAC takes from PACo its chat, and what its pages show of
-PACo's assistant (a run's record, the Silex model covering a run's curves), and a run the old agent
-made (its QC log, its study's journal) opens in Visualization as any run does. PAC computing only
-what its pages draw that sigpipe does not give, in one module (pac/views.py): sigpipe reads the
-records and computes the rest."""
+PACo's assistant (a run's record, the Silex model covering a run's curves, a line's questions and
+their pictures), and a run the old agent made (its QC log, its study's journal) opens in
+Visualization as any run does. PAC computing only what its pages draw that sigpipe does not give,
+in one module (pac/views.py): sigpipe reads the records and computes the rest."""
 
 import ast
 import json
@@ -28,11 +28,20 @@ OLD_WORDS = re.compile(
 )
 # What PAC takes from PACo: its chat (its server's jobs among it, stopped as PAC stops), and what
 # PAC's pages show of PACo's assistant: a run's record (the inversion card), the Silex model
-# covering a run's curves (the petro page).
+# covering a run's curves (the petro page), a line's questions and their sets' pictures (the
+# chat: their files in its sessions' folders).
 CHAT = frozenset(
     {"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server", "paco.jobs"}
 )
-ASSISTANT = frozenset({"paco.assistant.record", "paco.assistant.inversion"})
+ASSISTANT = frozenset(
+    {
+        "paco.assistant.record",
+        "paco.assistant.inversion",
+        "paco.assistant.questions",
+        "paco.assistant.session",
+        "paco.assistant.sets",
+    }
+)
 # What PAC leaves to sigpipe: reading records, and every computation on them.
 COMPUTING = frozenset({"numpy", "scipy", "obspy"})
 # The one module that may import them: what PAC's pages draw that sigpipe does not give.

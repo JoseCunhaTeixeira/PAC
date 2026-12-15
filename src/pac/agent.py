@@ -1,11 +1,12 @@
 """PACo's agent in PAC: the chat page's conversations, each an agent in this process whose tools
-are PACo's server's (paco.server: its workflow's), called in-process on PAC's own folders, so that
-its runs are PAC's runs. Its model is a provider's API or the user's server (PACO_LLM_*: PACo's
-paco.llm), as the agent's settings say (pac.agent_settings).
+are PACo's server's (paco.server: its assistant's), called in-process on PAC's own folders, so that
+its runs are PAC's runs, its questions ending a turn as events of the conversation. Its model is
+a provider's API or the user's server (PACO_LLM_*: PACo's paco.llm), as the agent's settings say
+(pac.agent_settings).
 
 Without a model, with a model server that does not answer, or with a key or a model the
-provider's API refuses, `status` says what is wrong and the rest of PAC is unaffected: PACo is
-imported once a conversation starts or its model is checked."""
+provider's API refuses, `status` says what is wrong and the rest of PAC is unaffected: PACo's chat
+(its model, its server) is imported once a conversation starts or its model is checked."""
 
 from __future__ import annotations
 
@@ -160,8 +161,9 @@ def _settings() -> ModelSettings:
 
 def _use_pacs_folders() -> None:
     """PACo's tools read PAC's profiles (its field profiles and its drawings' lines), write PAC's
-    runs, invert with PAC's Silex models and read PAC's guide (GUIDE_FILE); its worker processes,
-    half the machine's cores unless PACO_WORKERS says otherwise (the environment, or .env)."""
+    runs and its assistant's sessions, invert with PAC's Silex models and read PAC's guide
+    (GUIDE_FILE); its worker processes PACo's default, sized from the machine (PACO_WORKERS, in
+    the environment or .env, sets them)."""
     from paco.settings import get_settings
 
     os.environ["PACO_RECORDS_DIR"] = str(RECORDS_DIR)
@@ -169,15 +171,14 @@ def _use_pacs_folders() -> None:
     os.environ["PACO_PROCESSING_DIR"] = str(PROCESSING_DIR)
     os.environ["PACO_SILEX_MODELS_DIR"] = str(SILEX_MODELS_DIR)
     os.environ["PACO_GUIDE_FILE"] = str(GUIDE_FILE)
-    if "PACO_WORKERS" not in os.environ and not agent_settings.dotenv(("PACO_WORKERS",)):
-        os.environ["PACO_WORKERS"] = str(max(1, (os.cpu_count() or 2) // 2))
     get_settings.cache_clear()
 
 
 class Session:
-    """One conversation: its agent answers in a thread of its own, one message at a time; the
-    page polls the events. An answer can be stopped: at once, and everything it started (see
-    paco.stopping), what had finished kept, nothing half-written."""
+    """One conversation: its agent answers in a thread of its own, one message at a time, a
+    message sent while it answers queued behind; the page polls the events. An answer can be
+    stopped: at once, and everything it started (see paco.stopping), what had finished kept,
+    nothing half-written; the messages queued behind it are answered after."""
 
     def __init__(
         self, model: ChatModel | None = None, settings: ModelSettings | None = None
@@ -188,7 +189,8 @@ class Session:
         # scripted `model`.
         self._settings = settings
         self.events: list[ChatEvent] = []
-        self.busy = False
+        self.busy = False  # answering, or a message waits to be
+        self._queued: list[str] = []  # the messages sent behind the answer running, in order
         self.stopping = False  # a stop was asked, and the answer has not ended yet
         self.progress: str | None = None  # the running tool's latest progress, while busy
         self.closed = False
@@ -196,7 +198,9 @@ class Session:
         self.tokens: Tokens | None = None  # the model's, for those answers
         self.started_at = self.updated_at = datetime.now(UTC)
         self._model = model
-        self._questions: queue.Queue[str | None] = queue.Queue()
+        # The messages to answer, each said sent behind an answer or not; None ends the
+        # conversation.
+        self._questions: queue.Queue[tuple[str, bool] | None] = queue.Queue()
         self._lock = threading.Lock()
         # Once the conversation runs: PACo's stop, the running answer's scope, and its loop.
         self._signal: Signal | None = None
@@ -206,18 +210,27 @@ class Session:
         self._thread.start()
 
     def ask(self, text: str) -> None:
+        """`text` answered after the messages sent before it: its turn begun at once, or, sent
+        behind an answer, queued until its own begins."""
         with self._lock:
             if self.closed:
                 raise AgentUnavailable("This conversation has ended. Start a new one.")
-            if self.busy:
-                raise SessionBusy("The agent is still answering the last message.")
+            behind = self.busy
+            if behind:
+                self._queued.append(text)
+            else:
+                self._add("user", text)
             self.busy = True
-            self._add("user", text)
-        self._questions.put(text)
+        self._questions.put((text, behind))
 
     def events_after(self, after: int) -> list[ChatEvent]:
         with self._lock:
             return self.events[after:]
+
+    def queued_messages(self) -> list[str]:
+        """The messages sent behind the answer running, in order."""
+        with self._lock:
+            return list(self._queued)
 
     def info(self) -> SessionInfo:
         with self._lock:
@@ -272,15 +285,21 @@ class Session:
             else:
                 self._add("step", text)
 
+    def _on_question(self, file: str) -> None:
+        """A question of PACo's assistant, which ends the answer: its file in the processing
+        folder, the page's to open."""
+        with self._lock:
+            self._add("question", file)
+
     def _finish(self, kind: EventKind, text: str, tokens: Tokens | None = None) -> None:
         """The answer ended (`kind`: answered, failed or stopped); `tokens`, the model's for
-        it."""
+        it. Busy still while a message waits."""
         with self._lock:
             self._add(kind, text, tokens)
             if tokens is not None:
                 self.tokens = tokens if self.tokens is None else self.tokens + tokens
             self.answer_count += 1
-            self.busy = False
+            self.busy = bool(self._queued)
             self.stopping = False
             self.progress = None
 
@@ -292,7 +311,7 @@ class Session:
         from paco.agent.loop import Agent, Limits
         from paco.agent.record import save_transcript
         from paco.llm.chat import chat_model
-        from paco.server import server
+        from paco.server import ASKING_TOOLS, server
         from paco.stopping import SIGNAL, Signal
 
         agent: Agent | None = None
@@ -316,8 +335,20 @@ class Session:
                 self._loop = anyio.lowlevel.current_token()
             async with Client(server) as tools:
                 limits = Limits.of(settings) if settings is not None else None
-                agent = await Agent.start(tools, model, on_event=self._on_event, limits=limits)
-                while (question := await anyio.to_thread.run_sync(self._questions.get)) is not None:
+                agent = await Agent.start(
+                    tools,
+                    model,
+                    on_event=self._on_event,
+                    limits=limits,
+                    asking_tools=ASKING_TOOLS,
+                    on_question=self._on_question,
+                )
+                while (sent := await anyio.to_thread.run_sync(self._questions.get)) is not None:
+                    question, behind = sent
+                    if behind:  # queued: its turn begins
+                        with self._lock:
+                            self._queued.pop(0)
+                            self._add("user", question)
                     signal.renew()
                     answer: str | None = None
                     failed: Exception | None = None
@@ -349,7 +380,10 @@ class Session:
             self._finish("error", f"{type(error).__name__}: {error}")
         finally:
             with self._lock:
+                # Ended: nothing answers, nor will a message left waiting by a failure.
                 self.closed = True
+                self.busy = False
+                self._queued.clear()
             if agent is not None and agent.steps:
                 try:
                     save_transcript(agent.transcript(name), CONVERSATIONS_DIR)

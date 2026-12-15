@@ -494,6 +494,28 @@ def test_a_box_bound_that_bounds_nothing_is_refused_naming_it(run: str) -> None:
     assert [one["loc"] for one in refused.json()["detail"]] == [["body", "max_frequency_hz"]]
 
 
+def test_the_curves_route_gives_every_window_s_current_curves(run: str) -> None:
+    # Every window's curves as saved, in order: after a lasso pick on one, its new curve, every
+    # other window's as before.
+    before = client.get(f"/dispersion/{run}/curves").json()
+    lasso = {
+        "lasso_vertices": [(10.0, 120.0), (60.0, 120.0), (60.0, 300.0), (10.0, 300.0)],
+        "mode": 3,
+    }
+
+    picked = client.post(f"/dispersion/{run}/windows/8.5/picks/lasso", json=lasso).json()
+    after = client.get(f"/dispersion/{run}/curves").json()
+
+    assert [window["xmid_m"] for window in after] == [2.5, 5.5, 8.5]
+    assert [window["xmid_m"] for window in before] == [2.5, 5.5, 8.5]
+    assert after[:2] == before[:2]
+    assert after[2]["curves"] == picked["curves"]
+    assert 3 in [curve["mode"] for curve in after[2]["curves"]]
+    assert 3 not in [curve["mode"] for curve in before[2]["curves"]]
+    assert client.delete(f"/dispersion/{run}/windows/8.5/picks/3").status_code == 200
+    assert client.get(f"/dispersion/{run}/curves").json() == before
+
+
 def test_the_picks_replace_their_modes_curve(run: str) -> None:
     picks = client.get(f"/dispersion/{run}/windows/2.5/picks").json()
     # Where the checks' flags start: two spacings, and three window lengths (6 receivers 1 m

@@ -1,6 +1,6 @@
 """The Dispersion picking page's data: a window's picks (WindowPicks), a curve picked with the
-lasso (LassoPickRequest; with a box, sigpipe's Box), and the modes picked along the line
-(ModeCount, PositionPicks)."""
+lasso (LassoPickRequest; with a box, sigpipe's Box), the modes picked along the line (ModeCount,
+PositionPicks), and every window's curves (WindowCurves)."""
 
 from pydantic import NonNegativeInt
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
@@ -37,6 +37,13 @@ class ModeCount(Model):
 
     mode: int
     window_count: int
+
+
+class WindowCurves(Model):
+    """A window's middle and its curves as saved (sigpipe's), in their modes' order."""
+
+    xmid_m: float
+    curves: list[DispersionCurve]
 
 
 class PositionPicks(Model):

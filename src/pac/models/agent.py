@@ -11,7 +11,7 @@ from sigpipe.objects.model import Model
 
 from pac.models.request import Request
 
-type EventKind = Literal["user", "step", "answer", "error", "stopped"]
+type EventKind = Literal["user", "step", "question", "answer", "error", "stopped"]
 
 
 class Tokens(Model):
@@ -34,7 +34,8 @@ class ChatEvent(Model):
     """A conversation's event, as the chat page shows it."""
 
     index: int
-    # The user's message, a tool call (or its failure), the answer, an error, a stop.
+    # The user's message, a tool call (or its failure), a question of the assistant's (its file
+    # in the processing folder), the answer, an error, a stop.
     kind: EventKind
     text: str
     # An answer's (or a failed or stopped one's): the model's tokens for it, when it told them.
@@ -82,6 +83,7 @@ class SessionEvents(Model):
 
     events: list[ChatEvent]
     busy: bool  # the agent is answering
+    queued: list[str]  # the messages sent behind the answer running, in order
     stopping: bool = False  # a stop was asked, and the answer has not ended yet
     progress: str | None  # the running tool's latest progress
     closed: bool  # the conversation ended (an error stopped it): start a new one

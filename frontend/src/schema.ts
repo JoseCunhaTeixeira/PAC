@@ -438,6 +438,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dispersion/{run}/curves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Curves
+         * @description Every window's curves as saved, in the windows' order: the picks' question reads them at
+         *     once.
+         */
+        get: operations["get_curves_dispersion__run__curves_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dispersion/{run}/pseudo_sections/{mode}": {
         parameters: {
             query?: never;
@@ -1446,7 +1467,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send Message */
+        /**
+         * Send Message
+         * @description The message answered after those before it: at once, or once the answer running ends.
+         */
         post: operations["send_message_agent_sessions__session_id__messages_post"];
         delete?: never;
         options?: never;
@@ -1504,6 +1528,48 @@ export interface paths {
         post?: never;
         /** Close Session */
         delete: operations["close_session_agent_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/questions/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Question
+         * @description A question of PACo's assistant, as it wrote it: by its file in the processing folder, a
+         *     question event's text.
+         */
+        get: operations["get_question_agent_questions__file__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/pictures/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Picture
+         * @description A picture of a question's set: by its question's session and its own file
+         *     (<question.session>/<picture.file>).
+         */
+        get: operations["get_picture_agent_pictures__file__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2593,7 +2659,7 @@ export interface components {
             angle_degrees: number;
         };
         /** @enum {string} */
-        EventKind: "user" | "step" | "answer" | "error" | "stopped";
+        EventKind: "user" | "step" | "question" | "answer" | "error" | "stopped";
         FactorCurve: [
             number,
             components["schemas"]["Term"][]
@@ -3157,6 +3223,16 @@ export interface components {
          * @enum {string}
          */
         JobState: "queued" | "running" | "succeeded" | "failed" | "stopped";
+        /**
+         * KeptView
+         * @description A row kept at a step, as the choosing page lists it: the step's title, the row's label.
+         */
+        KeptView: {
+            /** Title */
+            title: string;
+            /** Label */
+            label: string;
+        };
         /**
          * Klauder
          * @description A Klauder wavelet: a linear sweep's correlation with itself, at zero phase, the sweep from
@@ -4232,6 +4308,25 @@ export interface components {
             ][] | null;
         };
         /**
+         * Picture
+         * @description A window's image drawn alone: its PNG (`file`, in the set's folder), the window's middle
+         *     (`xmid_m`), and the image's grid it spans, its first and last frequencies and velocities.
+         */
+        Picture: {
+            /** File */
+            file: string;
+            /** Xmid M */
+            xmid_m: number;
+            /** Min Frequency Hz */
+            min_frequency_hz: number;
+            /** Max Frequency Hz */
+            max_frequency_hz: number;
+            /** Min Velocity M Per S */
+            min_velocity_m_per_s: number;
+            /** Max Velocity M Per S */
+            max_velocity_m_per_s: number;
+        };
+        /**
          * Pipeline
          * @description Steps run in order, each on what the one before it gave: sigpipe's (`Steps`, by default),
          *     or a program's own beside them. Its file is YAML, a person's to write: a step's name and its
@@ -4443,6 +4538,44 @@ export interface components {
             wavelengths_m: number[];
             /** Phase Velocities By Wavelength M Per S */
             phase_velocities_by_wavelength_m_per_s: (number | null)[][];
+        };
+        /**
+         * Question
+         * @description A question to the user, the `number`-th of its session (`session`: its folder, in the
+         *     processing folder): a set to keep a row of (`kind` "set", at `step`), or the line's picks
+         *     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
+         *     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
+         *     gave over every row (`given`, with_settings' names), and its rows' pictures at `places_m`.
+         */
+        Question: {
+            /** Number */
+            number: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "set" | "picks";
+            /** Session */
+            session: string;
+            step: components["schemas"]["StepName"] | null;
+            /** Step Number */
+            step_number: number;
+            /** Step Count */
+            step_count: number;
+            /** Title */
+            title: string;
+            /** Kept */
+            kept: components["schemas"]["KeptView"][];
+            /** Given */
+            given?: {
+                [key: string]: unknown;
+            };
+            /** Places M */
+            places_m: number[];
+            /** Rows */
+            rows: components["schemas"]["SetRow"][];
+            /** Run */
+            run: string | null;
         };
         /** @enum {string} */
         RangeGap: "starts_late" | "ends_early" | "too_slow" | "too_fast";
@@ -4981,6 +5114,8 @@ export interface components {
             events: components["schemas"]["ChatEvent"][];
             /** Busy */
             busy: boolean;
+            /** Queued */
+            queued: string[];
             /**
              * Stopping
              * @default false
@@ -5020,6 +5155,24 @@ export interface components {
              */
             answer_count: number;
             tokens?: components["schemas"]["Tokens"] | null;
+        };
+        /**
+         * SetRow
+         * @description A row of a set as the user sees it, its step's Row (its label, detail and settings, which
+         *     keeping it keeps) with its pictures, one a place, None where its window does not fit (past the
+         *     line's end, or no shot within its distances) or failed.
+         */
+        SetRow: {
+            /** Label */
+            label: string;
+            /** Detail */
+            detail: string;
+            /** Settings */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Pictures */
+            pictures: (components["schemas"]["Picture"] | null)[];
         };
         /**
          * Setting
@@ -5553,6 +5706,8 @@ export interface components {
         StageKey: "records" | "dispersion" | "inversion" | "petro";
         /** @enum {string} */
         Status: "pass" | "note" | "fail" | "none";
+        /** @enum {string} */
+        StepName: "window_length" | "shots_used" | "mute" | "image_stacking" | "correlation_stacking" | "slicing" | "segment_selection" | "whitening" | "normalization";
         Term: [
             number,
             number,
@@ -5980,6 +6135,16 @@ export interface components {
             water_level: number;
         };
         /**
+         * WindowCurves
+         * @description A window's middle and its curves as saved (sigpipe's), in their modes' order.
+         */
+        WindowCurves: {
+            /** Xmid M */
+            xmid_m: number;
+            /** Curves */
+            curves: components["schemas"]["DispersionCurve"][];
+        };
+        /**
          * WindowError
          * @description A window that failed: its middle, the error's type and message, and its traceback.
          */
@@ -6164,6 +6329,7 @@ export type SchemaInversionSilex = components['schemas']['InversionSilex'];
 export type SchemaJob = components['schemas']['Job'];
 export type SchemaJobKind = components['schemas']['JobKind'];
 export type SchemaJobState = components['schemas']['JobState'];
+export type SchemaKeptView = components['schemas']['KeptView'];
 export type SchemaKlauder = components['schemas']['Klauder'];
 export type SchemaLassoPickRequest = components['schemas']['LassoPickRequest'];
 export type SchemaLateralChange = components['schemas']['LateralChange'];
@@ -6217,6 +6383,7 @@ export type SchemaPickBox = components['schemas']['PickBox'];
 export type SchemaPickLasso = components['schemas']['PickLasso'];
 export type SchemaPickModes = components['schemas']['PickModes'];
 export type SchemaPicking = components['schemas']['Picking'];
+export type SchemaPicture = components['schemas']['Picture'];
 export type SchemaPipeline = components['schemas']['Pipeline'];
 export type SchemaPlanarAcquisition = components['schemas']['PlanarAcquisition'];
 export type SchemaPlot = components['schemas']['Plot'];
@@ -6232,6 +6399,7 @@ export type SchemaProfileRuns = components['schemas']['ProfileRuns'];
 export type SchemaPrograms = components['schemas']['Programs'];
 export type SchemaProgramsSource = components['schemas']['ProgramsSource'];
 export type SchemaPseudoSection = components['schemas']['PseudoSection'];
+export type SchemaQuestion = components['schemas']['Question'];
 export type SchemaRangeGap = components['schemas']['RangeGap'];
 export type SchemaReceivers = components['schemas']['Receivers'];
 export type SchemaRecord = components['schemas']['Record'];
@@ -6258,6 +6426,7 @@ export type SchemaSelectionFk = components['schemas']['SelectionFK'];
 export type SchemaSentence = components['schemas']['Sentence'];
 export type SchemaSessionEvents = components['schemas']['SessionEvents'];
 export type SchemaSessionInfo = components['schemas']['SessionInfo'];
+export type SchemaSetRow = components['schemas']['SetRow'];
 export type SchemaSetting = components['schemas']['Setting'];
 export type SchemaShearVelocityPicture = components['schemas']['ShearVelocityPicture'];
 export type SchemaShearVelocityProfile = components['schemas']['ShearVelocityProfile'];
@@ -6288,6 +6457,7 @@ export type SchemaStackRoot = components['schemas']['StackRoot'];
 export type SchemaStageCount = components['schemas']['StageCount'];
 export type SchemaStageKey = components['schemas']['StageKey'];
 export type SchemaStatus = components['schemas']['Status'];
+export type SchemaStepName = components['schemas']['StepName'];
 export type SchemaTerm = components['schemas']['Term'];
 export type SchemaTokens = components['schemas']['Tokens'];
 export type SchemaTraceSpectra = components['schemas']['TraceSpectra'];
@@ -6313,6 +6483,7 @@ export type SchemaWhitenOnebitApodized = components['schemas']['WhitenOnebitApod
 export type SchemaWhitenStftOnebit = components['schemas']['WhitenSTFTOnebit'];
 export type SchemaWhitenStftSavgol = components['schemas']['WhitenSTFTSavgol'];
 export type SchemaWhitenSavgol = components['schemas']['WhitenSavgol'];
+export type SchemaWindowCurves = components['schemas']['WindowCurves'];
 export type SchemaWindowError = components['schemas']['WindowError'];
 export type SchemaWindowPicks = components['schemas']['WindowPicks'];
 export type SchemaWindowSources = components['schemas']['WindowSources'];
@@ -6963,6 +7134,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PositionPicks"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_curves_dispersion__run__curves_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WindowCurves"][];
                 };
             };
             /** @description Validation Error */
@@ -8858,6 +9060,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_question_agent_questions__file__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Question"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_picture_agent_pictures__file__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

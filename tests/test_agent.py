@@ -6,13 +6,15 @@ import contextlib
 import http.server
 import json
 import re
+import shutil
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 from typing import Any
 
 import anyio
+import paco.server as paco_server
 import pytest
 from fastapi.testclient import TestClient
 from openai.types.chat import (
@@ -20,10 +22,15 @@ from openai.types.chat import (
     ChatCompletionMessageParam,
 )
 from paco.agent.loop import STOPPED as NOTED
+from paco.assistant import asking
+from paco.assistant.questions import Asked, Question, ask
+from paco.assistant.session import SESSIONS_FOLDER, AssistantSession
+from paco.assistant.session import start as start_line
+from paco.assistant.sets import Picture, SetRow
 from paco.jobs import JOBS, Job
-from paco.llm.protocol import Reply
+from paco.llm.protocol import Reply, ToolCall
 from paco.llm.settings import Provider
-from paco.server import server
+from sigpipe.applications.line.processing import ProcessingMode
 
 from pac import agent
 from pac.api.main import app
@@ -229,7 +236,7 @@ def test_the_chat_page_has_words_for_every_tool_pacos_server_offers() -> None:
     start = text.index("const LABELS")
     worded = set(re.findall(r"^  (\w+): \[", text[start : text.index("\n};", start)], re.MULTILINE))
 
-    assert {tool.name for tool in anyio.run(server.list_tools)} == worded == TOOLS
+    assert {tool.name for tool in anyio.run(paco_server.server.list_tools)} == worded == TOOLS
 
 
 def test_a_message_gets_the_model_s_answer() -> None:
@@ -287,15 +294,214 @@ def test_pac_stopping_stops_pacos_job_and_waits_for_its_end() -> None:
     assert job.stop.is_set() and job.done.is_set()
 
 
-def test_one_message_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    session = agent.sessions.create(Says())
-    monkeypatch.setattr(session, "busy", True)
-
-    busy = client.post(f"/agent/sessions/{session.id}/messages", json={"text": "and now?"})
-
-    assert busy.status_code == 409
+def test_a_message_to_no_conversation_is_refused() -> None:
     assert client.post("/agent/sessions/nope/messages", json={"text": "hi"}).status_code == 404
+
+
+# What PACo's stand-in for a set says, its question asked.
+SAID = "Window length, step 1 of 5: 3 rows at 3 places."
+
+
+class Calls(Says):
+    """Calls `tool` with `arguments` first, then says `text`; counts the calls made to it."""
+
+    def __init__(self, tool: str, arguments: dict[str, Any], text: str = "Not asked.") -> None:
+        super().__init__(text)
+        self.call = ToolCall(id="call_0", name=tool, arguments=json.dumps(arguments))
+        self.calls = 0
+
+    async def __call__(
+        self,
+        messages: list[ChatCompletionMessageParam],
+        tools: list[ChatCompletionFunctionToolParam],
+        *,
+        thinking: bool | None = None,  # noqa: ARG002
+    ) -> Reply:
+        self.calls += 1
+        said = await super().__call__(messages, tools)
+        return Reply(content="", tool_calls=(self.call,)) if self.calls == 1 else said
+
+
+class NextQuestion:
+    """PACo's next question (paco.assistant.asking.next_question) stood in for, no set made: the
+    session's first question's file and SAID, once `released` (at once, unless a test holds it);
+    `entered` set as it starts."""
+
+    def __init__(self) -> None:
+        self.entered = threading.Event()
+        self.released = threading.Event()
+        self.released.set()
+
+    def __call__(
+        self,
+        session: AssistantSession,
+        *args: object,  # noqa: ARG002
+        **kwargs: object,  # noqa: ARG002
+    ) -> tuple[AssistantSession, Asked]:
+        self.entered.set()
+        assert self.released.wait(30)
+        file = f"{session.profile}/{SESSIONS_FOLDER}/{session.id}/questions/1.json"
+        return session, Asked(question=file, said=SAID)
+
+
+@pytest.fixture
+def next_question(monkeypatch: pytest.MonkeyPatch) -> Iterator[NextQuestion]:
+    """The asking tools' sets stood in for; after the test, PACo's job ended, its conversations'
+    lines forgotten and the profiles' sessions gone."""
+    stand_in = NextQuestion()
+    monkeypatch.setattr(asking, "next_question", stand_in)
+    yield stand_in
+    stand_in.released.set()
+    if JOBS.last is not None:
+        assert JOBS.last.done.wait(30)
+    JOBS.last = None
+    paco_server.LINES.clear()
+    for profile in ("shots", "noise"):
+        shutil.rmtree(PROCESSING_DIR / profile / SESSIONS_FOLDER, ignore_errors=True)
+
+
+def test_a_question_event_follows_an_asking_tool(next_question: NextQuestion) -> None:
+    model = Calls("start", {"profile": "shots", "mode": "active"})
+    session = agent.sessions.create(model)
+
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Take shots, active."})
+    body = _events(session.id)
+
+    # The tool's step, its question (its file in the processing folder), then its line as the
+    # answer: the turn ended there, the model called once.
+    events = [(event["kind"], event["text"]) for event in body["events"]]
+    assert [kind for kind, _ in events] == ["user", "step", "question", "answer"]
+    assert events[1][1].startswith("-> start(")
+    assert re.fullmatch(rf"shots/{SESSIONS_FOLDER}/\d+/questions/1\.json", events[2][1])
+    assert events[3] == ("answer", SAID)
+    assert model.calls == 1
+    assert next_question.entered.is_set()
     agent.sessions.close(session.id)
+
+
+def test_a_message_while_busy_is_queued_and_no_question_shows(
+    next_question: NextQuestion,
+) -> None:
+    # A set being made (held), the user writes again: the message is taken, said waiting, and
+    # answered once the set's question is asked; no question shows before it is.
+    next_question.released.clear()
+    model = Calls("start", {"profile": "shots", "mode": "active"}, text="Three places, then.")
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Take shots, active."})
+    # Sent to an idle conversation, a message's turn begins at once.
+    begun = client.get(f"/agent/sessions/{session.id}/events").json()
+    assert (begun["events"][0]["text"], begun["queued"]) == ("Take shots, active.", [])
+    assert next_question.entered.wait(30)
+
+    queued = client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Only 3 places."})
+
+    # Taken and said waiting, its turn not begun; no question yet.
+    assert queued.status_code == 202
+    meanwhile = client.get(f"/agent/sessions/{session.id}/events").json()
+    assert (meanwhile["busy"], meanwhile["queued"]) == (True, ["Only 3 places."])
+    assert [event["kind"] for event in meanwhile["events"]] == ["user", "step"]
+    next_question.released.set()
+    body = _events(session.id)
+    said = [(event["kind"], event["text"]) for event in body["events"] if event["kind"] != "step"]
+    assert said == [
+        ("user", "Take shots, active."),
+        ("question", f"shots/{SESSIONS_FOLDER}/1/questions/1.json"),
+        ("answer", SAID),
+        ("user", "Only 3 places."),
+        ("answer", "Three places, then."),
+    ]
+    assert body["queued"] == []
+    assert model.calls == 2
+    assert session.info().answer_count == 2
+    agent.sessions.close(session.id)
+
+
+def _question(line: AssistantSession) -> Question:
+    """A question of `line`'s: a set of one row, pictured at two places, the second empty."""
+    picture = Picture(
+        file="pictures/0a1b.png",
+        xmid_m=2.5,
+        min_frequency_hz=5.0,
+        max_frequency_hz=60.0,
+        min_velocity_m_per_s=50.0,
+        max_velocity_m_per_s=600.0,
+    )
+    row = SetRow(
+        label="6 receivers",
+        detail="5 m",
+        settings={"windowing.receiver_count": 6},
+        pictures=(picture, None),
+    )
+    return Question(
+        number=1,
+        kind="set",
+        session=f"{line.profile}/{SESSIONS_FOLDER}/{line.id}",
+        step="window_length",
+        step_number=1,
+        step_count=5,
+        title="Window length",
+        kept=(),
+        given={"band.max_frequency_hz": 40.0},
+        places_m=(2.5, 8.5),
+        rows=(row,),
+        run=None,
+    )
+
+
+def test_the_question_route_reads_paco_s_file(next_question: NextQuestion) -> None:  # noqa: ARG001
+    line = start_line("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
+    question = _question(line)
+    _, path = ask(line, question, PROCESSING_DIR)
+
+    read = client.get(f"/agent/questions/{path.relative_to(PROCESSING_DIR).as_posix()}")
+
+    assert read.status_code == 200
+    assert Question.model_validate(read.json()) == question
+    # A question of an assistant's folder alone: not its session's file, nor one not asked, nor
+    # anything outside.
+    for elsewhere in (
+        f"shots/{SESSIONS_FOLDER}/{line.id}/session.json",
+        f"shots/{SESSIONS_FOLDER}/{line.id}/questions/2.json",
+        "../settings/agent.json",
+        "shots/questions/1.json",
+    ):
+        assert client.get(f"/agent/questions/{elsewhere}").status_code == 404, elsewhere
+
+
+def test_pictures_are_served_from_the_assistant_folder_only(
+    next_question: NextQuestion,  # noqa: ARG001
+) -> None:
+    line = start_line("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
+    folder = PROCESSING_DIR / "shots" / SESSIONS_FOLDER / line.id / "pictures"
+    folder.mkdir(parents=True)
+    drawn = b"\x89PNG\r\n\x1a\n a picture"
+    (folder / "0a1b.png").write_bytes(drawn)
+    (PROCESSING_DIR / "shots" / "elsewhere.png").write_bytes(drawn)
+
+    served = client.get(f"/agent/pictures/shots/{SESSIONS_FOLDER}/{line.id}/pictures/0a1b.png")
+
+    assert (served.status_code, served.content) == (200, drawn)
+    assert served.headers["content-type"] == "image/png"
+    for elsewhere in (
+        "shots/elsewhere.png",
+        f"shots/{SESSIONS_FOLDER}/{line.id}/session.json",
+        f"shots/{SESSIONS_FOLDER}/{line.id}/pictures/none.png",
+        f"shots/{SESSIONS_FOLDER}/..%2Felsewhere.png",
+    ):
+        assert client.get(f"/agent/pictures/{elsewhere}").status_code == 404, elsewhere
+    (PROCESSING_DIR / "shots" / "elsewhere.png").unlink()
+
+
+def test_run_lists_ignore_the_assistant_folder(next_question: NextQuestion) -> None:  # noqa: ARG001
+    # A line's session in its profile's folder, beside its runs, with a window of a set's: no run
+    # of it, nor a folder of an earlier PAC's to convert.
+    listed = client.get("/runs").json()
+    line = start_line("noise", ProcessingMode.PASSIVE, PROCESSING_DIR)
+    (PROCESSING_DIR / "noise" / SESSIONS_FOLDER / line.id / "windows" / "xmid_2.50").mkdir(
+        parents=True
+    )
+
+    assert client.get("/runs").json() == listed
 
 
 class CountsTokens(Says):

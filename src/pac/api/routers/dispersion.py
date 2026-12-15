@@ -1,7 +1,7 @@
 """The Dispersion picking page's routes: a run's windows (by their middles), the modes picked
-along it and what each window holds picked, a mode's pseudo-section; a window's image and its
-picks, a curve picked in it (with the lasso, a box or automatically, by sigpipe's tracker, the
-page starting from its picking's defaults) and a mode's curve deleted."""
+along it and what each window holds picked, every window's curves, a mode's pseudo-section; a
+window's image and its picks, a curve picked in it (with the lasso, a box or automatically, by
+sigpipe's tracker, the page starting from its picking's defaults) and a mode's curve deleted."""
 
 from collections.abc import Callable
 
@@ -22,7 +22,13 @@ from sigpipe.objects.dispersion.sections import PseudoSection
 from pac.api.answers import answered
 from pac.io import dispersion_images as io
 from pac.io.folders import window_positions_m
-from pac.models.picking import LassoPickRequest, ModeCount, PositionPicks, WindowPicks
+from pac.models.picking import (
+    LassoPickRequest,
+    ModeCount,
+    PositionPicks,
+    WindowCurves,
+    WindowPicks,
+)
 
 router = APIRouter(tags=["dispersion"])
 
@@ -72,6 +78,18 @@ def get_picked(run: str) -> list[PositionPicks]:
         PositionPicks(xmid_m=xmid_m, modes=modes, picked_by=origin)
         for xmid_m, modes, origin in picks
     ]
+
+
+@router.get("/dispersion/{run:path}/curves")
+def get_curves(run: str) -> list[WindowCurves]:
+    """Every window's curves as saved, in the windows' order: the picks' question reads them at
+    once."""
+    return answered(
+        lambda: [
+            WindowCurves(xmid_m=xmid_m, curves=list(io.window_curves(run, xmid_m)))
+            for xmid_m in window_positions_m(run)
+        ]
+    )
 
 
 @router.get("/dispersion/{run:path}/pseudo_sections/{mode}")
