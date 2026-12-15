@@ -103,7 +103,7 @@ def own_shots_and_window(source: Path, target: Path) -> WorkflowRun:
         assert steps is not None
         near_m, far_m = OWN_RANGE_M
         low_hz, high_hz = OWN_BAND_HZ
-        band = "the usable band common to its shots, within the preset's"
+        band = "the usable band most of its shots keep, within the preset's"
         windows = tuple(one.folder for one in manifest.windows)
         kept = manifest.processing.windowing.receiver_count
         for count in (SHORTER, kept):
@@ -125,7 +125,10 @@ def own_shots_and_window(source: Path, target: Path) -> WorkflowRun:
                 Choice(
                     setting="DispersionPhaseShift.max_velocity_m_per_s",
                     value=f"{steps.max_velocity_m_per_s:g}",
-                    why="the preset's, as mode 0 stays under 95% of it at every window tried",
+                    why=(
+                        "the preset's, as mode 0 stays under 95% of it at every window tried, at "
+                        "wavelengths under the window's length"
+                    ),
                 ),
                 Choice(
                     setting="windowing.receiver_count",
