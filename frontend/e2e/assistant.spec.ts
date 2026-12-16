@@ -391,3 +391,65 @@ test("a step's set opens read-only from the run's history, the row kept marked",
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
 });
+
+test("a kept row's label hides the images scrolled under it, as every row's does", async ({ page }) => {
+  await started(page);
+  await chooseButton(page).click();
+  const dialog = choosing(page);
+  await dialog.getByRole("radio").nth(1).check();
+  // Scrolled along, the images pass under the rows' labels: each label solid, the kept one too.
+  await dialog.locator(".question-table-wrap").evaluate((wrap) => {
+    wrap.scrollLeft = 260;
+  });
+  const labels = dialog.locator("tbody th");
+  await expect(labels.first()).toBeVisible();
+  for (const label of await labels.all()) {
+    const background = await label.evaluate((cell) => getComputedStyle(cell).backgroundColor);
+    expect(background, "a label's background lets what scrolls under it show").not.toMatch(/rgba\(.*,\s*0(\.\d+)?\)|\/\s*0(\.\d+)?\)/);
+  }
+});
+
+/** The pixels of the page's `clip` that hold a colour (an image's), not white, greys or a faint
+ * tint: decoded on the page itself. */
+async function colouredPixels(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+  const png = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate(async (base64) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    let count = 0;
+    for (let index = 0; index < data.length; index += 4) {
+      const channels = [data[index], data[index + 1], data[index + 2]];
+      if (Math.max(...channels) - Math.min(...channels) > 40) count += 1;
+    }
+    return count;
+  }, png);
+}
+
+test("no image shows between the table's top edge and the header stuck to it, at a zoom between device pixels", async ({
+  browser,
+}) => {
+  // At 125 %, the table's top edge falls between device pixels, as a browser's zoom may set it.
+  const context = await browser.newContext({ deviceScaleFactor: 1.25, viewport: { width: 1_440, height: 900 } });
+  const page = await context.newPage();
+  await started(page);
+  await chooseButton(page).click();
+  const wrap = choosing(page).locator(".question-table-wrap");
+  await expect(wrap.locator("tbody image").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const box = (await wrap.boundingBox())!;
+  const label = (await wrap.locator("tbody th").first().boundingBox())!;
+  // A strip from the edge into the header, short of its words, over the images' columns.
+  const strip = { x: label.x + label.width, y: box.y, width: box.x + box.width - label.x - label.width - 2, height: 5 };
+  const seen: number[] = [];
+  for (let offset = 30; offset <= 130; offset += 2) {
+    await wrap.evaluate((element, scrolled) => {
+      element.scrollTo(0, scrolled);
+    }, offset);
+    if ((await colouredPixels(page, strip)) > 0) seen.push(offset);
+  }
+  expect(seen, "the offsets scrolled down at which an image shows above the header").toEqual([]);
+  await context.close();
+});

@@ -41,12 +41,13 @@
   font-size: var(--fs-small);
 }
 
+/* Square: rounded, the browser cuts the images scrolled in it along a smoothed edge, which blends
+   them into the pixel row its edge shares with the header stuck to it, at some zooms. */
 .question-table-wrap {
   flex: 1;
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
 }
 
 .question-table {
@@ -69,10 +70,13 @@
   letter-spacing: 0;
 }
 
+/* Painted 2px over the table's top edge: at a zoom that sets the edge between device pixels, the
+   header stuck to it would leave a pixel's sliver where the images scrolled under it show. */
 .question-table thead th {
   position: sticky;
   top: 0;
   z-index: 2;
+  box-shadow: 0 -2px var(--surface);
   padding-left: 36px;
   font-weight: 600;
   color: var(--text-muted);
@@ -115,8 +119,10 @@
   background: var(--surface-hover);
 }
 
+/* The kept row's tint over the cells' surface, not in its place: its sticky label still hides the
+   images scrolled under it. */
 .question-table tbody tr.selected > * {
-  background: var(--accent-soft);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--surface);
 }
 
 .question-row {
