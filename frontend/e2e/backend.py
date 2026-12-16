@@ -4,8 +4,9 @@ the port given, SPECFEM2D's runs stood in for as PAC's own tests stand in for th
 and the AI agent's model by a scripted one (ScriptedAssistant), the chat set up and ready with
 it; all else PAC's own: a line made with its waves, and a shot's run made again for its waves, by
 PAC's jobs, into PAC's files, read by PAC's routes, and the assistant's sets and questions PACo's
-own. Its records folder holds PAC's tests' two small profiles (tests/synthetic.py: shots and
-noise), which Processing's pages compute, pick and invert, and the assistant asks."""
+own, but PACo's checks of a line's curves, stood in for (judged: the last window refused, the one
+before marked). Its records folder holds PAC's tests' two small profiles (tests/synthetic.py:
+shots and noise), which Processing's pages compute, pick and invert, and the assistant asks."""
 
 import itertools
 import json
@@ -16,15 +17,40 @@ from pathlib import Path
 
 import uvicorn
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
+from paco.assistant import finishing
+from paco.assistant.record import Mark, WindowCheck
 from paco.llm.protocol import Reply, ToolCall
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' stand-ins
 
 from sigpipe.algorithms.forward.waveform.fullwave import shots
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from tests.modeling import stub_simulate
 from tests.synthetic import write_profiles
 
 shots.simulate = stub_simulate
+
+
+def judged(run_folder: Path, checks: dict[str, WindowCheck], *_: object) -> dict[str, WindowCheck]:
+    """PACo's checks of a line's curves (check_line_curves) as the picks' tests read them, each
+    window's re-picks kept: the last window checked refused (the air wave), the one before marked
+    (a faint ridge), every other passed."""
+    windows = sorted(
+        RunManifest.load(run_folder / MANIFEST_FILE).windows, key=lambda one: one.xmid_m
+    )
+    *passed, marked, refused = [window.folder for window in windows if window.folder in checks]
+    faint = Mark(check="faint_ridge", said="Prominence 1.2, under 1.5: a faint ridge.")
+    air = Mark(
+        check="air_wave", said="40 % of its points at 300-380 m/s: the air wave.", refuses=True
+    )
+    return {
+        **{folder: checks[folder].replace(verdict="passed", marks=()) for folder in passed},
+        marked: checks[marked].replace(verdict="marked", marks=(faint,)),
+        refused: checks[refused].replace(verdict="refused", marks=(air,)),
+    }
+
+
+finishing.check_line_curves = judged
 
 # What the scripted model reads in a message: a line to start, "Take <profile>, <mode>.", and a
 # row kept, as the choosing page says it ("Row <n>: <label>").

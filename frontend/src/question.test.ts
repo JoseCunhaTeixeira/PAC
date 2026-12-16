@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerText, leftOutPlaces } from "./question";
+import { answerText, leftOutPlaces, PICKED_BY_YOU, windowCheck } from "./question";
 
 describe("answerText", () => {
   it("names a row kept by its number and its label", () => {
@@ -29,5 +29,31 @@ describe("leftOutPlaces", () => {
 
   it("follows the user's clicks over them", () => {
     expect([...leftOutPlaces(placesM, [6, 10], { 1: false, 2: true })].sort()).toEqual([2, 3]);
+  });
+});
+
+describe("windowCheck", () => {
+  const air = { check: "air_wave", said: "40 % of its points at 300-380 m/s: the air wave.", refuses: true };
+  const note = { check: "a_change", said: "A change shared with its right side.", refuses: false };
+
+  it("badges a refused or marked curve, its hover what it is and then each mark", () => {
+    expect(windowCheck({ verdict: "refused", marks: [air, note] })).toEqual({
+      badge: "Refused",
+      lines: ["Refused", air.said, note.said],
+    });
+    expect(windowCheck({ verdict: "marked", marks: [note] })).toEqual({ badge: "Marked", lines: ["Marked", note.said] });
+  });
+
+  it("badges no curve that passed, its notes still said", () => {
+    expect(windowCheck({ verdict: "passed", marks: [] })).toEqual({ badge: null, lines: [] });
+    expect(windowCheck({ verdict: "passed", marks: [note] })).toEqual({ badge: null, lines: ["Passed", note.said] });
+  });
+
+  it("says a curve picked by hand is yours, alone", () => {
+    expect(windowCheck(PICKED_BY_YOU)).toEqual({ badge: null, lines: ["Picked by you"] });
+  });
+
+  it("says nothing of a window not checked", () => {
+    expect(windowCheck(undefined)).toEqual({ badge: null, lines: [] });
   });
 });

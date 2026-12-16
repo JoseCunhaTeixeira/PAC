@@ -13,7 +13,7 @@ import {
 import type { SavedFigure } from "./runFigures";
 import "./viz.css";
 import type {
-  SchemaMark as Mark,
+  SchemaPacModelsVisualizationMark as Mark,
   SchemaMeasure as Measure,
   SchemaPartState as PartState,
   SchemaSentence as Sentence,

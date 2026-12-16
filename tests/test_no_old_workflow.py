@@ -21,11 +21,10 @@ from .synthetic import processing
 client = TestClient(app)
 SOURCE = Path(__file__).parents[1] / "src" / "pac"
 FRONTEND = Path(__file__).parents[1] / "frontend" / "src"
-# The old agent's words: its gates (the signal check, G1...), their verdicts and the states they
-# gave (passed, flagged, rejected).
-OLD_WORDS = re.compile(
-    r"\b(?:gates?|verdicts?|G[1-8]|signal check)\b|flagged, rejected", re.IGNORECASE
-)
+# The old agent's words: its gates (the signal check, G1...) and the states they gave (passed,
+# flagged, rejected). A verdict is PACo's checks' own since they came back: a curve's or a
+# model's, passed, marked or refused.
+OLD_WORDS = re.compile(r"\b(?:gates?|G[1-8]|signal check)\b|flagged, rejected", re.IGNORECASE)
 # What PAC takes from PACo: its chat (its server's jobs among it, stopped as PAC stops), and what
 # PAC's pages show of PACo's assistant: a run's record (the inversion card), the Silex model
 # covering a run's curves (the petro page), a line's questions and their sets' pictures (the

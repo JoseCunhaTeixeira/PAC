@@ -11,7 +11,7 @@ import { axisTicks } from "./plots/useZoom";
 import { PickingPopup } from "./processing/PickingPopup";
 import { useRun } from "./processing/railStates";
 import { PickedSection } from "./processing/visualization/PickedSection";
-import { type Answer, answerText, leftOutPlaces } from "./question";
+import { type Answer, answerText, leftOutPlaces, PICKED_BY_YOU, windowCheck } from "./question";
 import "./QuestionDialog.css";
 import type {
   SchemaDispersionCurve as DispersionCurve,
@@ -162,13 +162,16 @@ function SetTable({
 
 /** The picks' question: the line's picked pseudo-sections (a column's click picks the nearest of
  * the `pickable` windows, those with an image, by hand), then every window's picture along the
- * line with its curves as picked now, read again at each `version`; a click on a picture leaves
- * its window out, or takes it back. */
+ * line with its curves as picked now, read again at each `version`, and its check: PACo's, badged
+ * Refused or Marked, said on its hover, or yours where you picked it by hand here (`pickedHere`,
+ * by place: picked by you while its mode 0 is picked); the windows' head counts them. A click on
+ * a picture leaves its window out, or takes it back. */
 function Picks({
   question,
   widthPx,
   pickable,
   leftOut,
+  pickedHere,
   onLeaveOut,
   onPickByHand,
   version,
@@ -177,6 +180,7 @@ function Picks({
   widthPx: number;
   pickable: number[];
   leftOut: ReadonlySet<number>;
+  pickedHere: ReadonlySet<number>;
   onLeaveOut: (place: number) => void;
   onPickByHand: (xmidM: number) => void;
   version: number;
@@ -189,6 +193,15 @@ function Picks({
   const nearest = (positionM: number) =>
     pickable.reduce((best, xmidM) => (Math.abs(xmidM - positionM) < Math.abs(best - positionM) ? xmidM : best), pickable[0]);
   const curvesAt = (xmidM: number) => curves.data?.find((window) => samePosition(window.xmid_m, xmidM))?.curves ?? [];
+  // A window's check as it stands: yours where you picked it by hand here (none once its mode 0
+  // is gone), else PACo's.
+  const judgedAt = (xmidM: number, place: number) => {
+    if (!pickedHere.has(place)) return question.windows.find((state) => samePosition(state.xmid_m, xmidM));
+    return curvesAt(xmidM).some((curve) => curve.mode === 0) ? PICKED_BY_YOU : undefined;
+  };
+  const checks = question.places_m.map((xmidM, place) => windowCheck(judgedAt(xmidM, place)));
+  const counts = (["Refused", "Marked"] as const).map((badge) => ({ badge, count: checks.filter((check) => check.badge === badge).length }));
+  const head = [row.detail, ...counts.filter(({ count }) => count > 0).map(({ badge, count }) => `${count} ${badge.toLowerCase()}`)].join(", ");
   return (
     <>
       <section className="question-section">
@@ -225,12 +238,14 @@ function Picks({
       {curves.error && <Failed title="The curves could not be read">{curves.error}</Failed>}
       <div className="question-section-head">
         <h3>Windows</h3>
-        <span className="question-windows-count faint">{row.detail}</span>
+        <span className="question-windows-count faint">{head}</span>
       </div>
       <div className="question-windows">
         {question.places_m.map((xmidM, place) => {
           const picture = row.pictures[place];
           const out = leftOut.has(place);
+          const { badge, lines } = checks[place];
+          const clicking = out ? ["Left out", "Click to invert it again"] : ["Click to leave it out"];
           return (
             <figure key={xmidM} className={out ? "question-window left-out" : "question-window"}>
               {picture ? (
@@ -240,10 +255,15 @@ function Picks({
                   aria-pressed={out}
                   aria-label={xmidText(xmidM)}
                   data-xmid-m={xmidM}
-                  data-tip={out ? "Left out\nClick to invert it again" : "Click to leave it out"}
+                  data-tip={[...lines, ...clicking].join("\n")}
                   onClick={() => onLeaveOut(place)}
                 >
                   <PictureFrame url={pictureUrl(question, picture)} picture={picture} widthPx={widthPx} curves={curvesAt(xmidM)} />
+                  {badge !== null && (
+                    <span className="question-window-badge">
+                      <Badge tone={badge === "Refused" ? "bad" : "warn"}>{badge}</Badge>
+                    </span>
+                  )}
                   {out && <span className="question-left-out">Left out</span>}
                 </button>
               ) : (
@@ -269,8 +289,9 @@ function Picks({
  * one, or the picks to leave windows out and invert, and a remark typed at any step, sent alone in
  * place of the choice; Close and Escape (`onClose`) leave the row selected, the windows left out
  * and the remark as they are, until an answer, which `onAnswer` sends as the user's message. The
- * picks start from the windows the question leaves out, the user's clicks over them kept in the
- * tab while those stand. */
+ * picks start from the windows the question leaves out (yours and those PACo refused), the user's
+ * clicks over them kept in the tab while those stand; a window picked by hand in the popup is the
+ * user's from then on, and back in. */
 export function QuestionDialog({
   question,
   open,
@@ -291,6 +312,7 @@ export function QuestionDialog({
     {},
   );
   const leftOut = leftOutPlaces(question.places_m, question.left_out_m, clicked);
+  const [pickedHere, setPickedHere] = useStoredState<number[]>(`pac.assistant.picked-here.${question.session}.${question.number}`, []);
   const [typed, setTyped] = useState("");
   // The window picked by hand in the popup, and the picks made there, counted.
   const [pickingAt, setPickingAt] = useState<number | null>(null);
@@ -313,6 +335,15 @@ export function QuestionDialog({
 
   function leaveOut(place: number) {
     setClicked((previous) => ({ ...previous, [place]: !leftOut.has(place) }));
+  }
+
+  // A pick in the popup: its window's curve the user's (PACo's checks no longer judge it), in.
+  function pickedByHand() {
+    setPickCount((previousCount) => previousCount + 1);
+    const place = question.places_m.findIndex((placeM) => pickingAt !== null && samePosition(placeM, pickingAt));
+    if (place < 0) return;
+    setPickedHere((previous) => (previous.includes(place) ? previous : [...previous, place]));
+    setClicked((previous) => ({ ...previous, [place]: false }));
   }
 
   return (
@@ -372,6 +403,7 @@ export function QuestionDialog({
               widthPx={PICTURE_WIDTHS_PX[size]}
               pickable={pickable}
               leftOut={leftOut}
+              pickedHere={new Set(pickedHere)}
               onLeaveOut={leaveOut}
               onPickByHand={setPickingAt}
               version={pickCount}
@@ -415,7 +447,7 @@ export function QuestionDialog({
           xmidM={pickingAt}
           xmidsM={pickable}
           onWindow={setPickingAt}
-          onPicked={() => setPickCount((previousCount) => previousCount + 1)}
+          onPicked={pickedByHand}
           onClose={() => setPickingAt(null)}
         />
       )}

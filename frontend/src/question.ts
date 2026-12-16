@@ -1,4 +1,5 @@
 import { metresText, samePosition } from "./kit/numbers";
+import type { SchemaWindowState as WindowState } from "./schema";
 
 /** An answer to the assistant's question, as the choosing page gives it: a set's row kept, the
  * picks inverted with the windows left out, or text typed. */
@@ -36,6 +37,31 @@ export function leftOutPlaces(
     if (clicked[place] ?? leftOutM.some((leftM) => samePosition(leftM, placeM))) places.add(place);
   });
   return places;
+}
+
+/** A window's check at the picks: its verdict and what PACo's checks found (a WindowState's). */
+type Judged = Pick<WindowState, "verdict" | "marks">;
+
+// A curve picked by hand once PACo checked it: the user's, passed, as PACo judges it (its
+// BY_HAND: a curve saved after its checks).
+export const PICKED_BY_YOU: Judged = { verdict: "passed", marks: [{ check: "by_hand", said: "Picked by you", refuses: false }] };
+
+/** A window's check as the picks show it (`judged`; undefined, none): its badge, Refused or
+ * Marked, and its hover's lines, what it is and then each mark's own; a curve picked by hand its
+ * mark alone. */
+export function windowCheck(judged: Judged | undefined): { badge: "Refused" | "Marked" | null; lines: string[] } {
+  if (judged === undefined) return { badge: null, lines: [] };
+  const byHand = judged.marks.find((mark) => mark.check === "by_hand");
+  if (byHand !== undefined) return { badge: null, lines: [byHand.said] };
+  const said = judged.marks.map((mark) => mark.said);
+  switch (judged.verdict) {
+    case "refused":
+      return { badge: "Refused", lines: ["Refused", ...said] };
+    case "marked":
+      return { badge: "Marked", lines: ["Marked", ...said] };
+    case "passed":
+      return { badge: null, lines: said.length > 0 ? ["Passed", ...said] : [] };
+  }
 }
 
 /** "a", "a and b", "a, b and c". */

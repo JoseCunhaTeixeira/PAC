@@ -264,6 +264,13 @@ button.question-window-picture:active {
   opacity: 0.3;
 }
 
+/* Over the picture's top left, inside its ticks. */
+.question-window-badge {
+  position: absolute;
+  top: 8px;
+  left: 34px;
+}
+
 .question-left-out {
   position: absolute;
   top: 8px;

@@ -17,6 +17,10 @@ const picking = (page: Page) => page.locator("dialog.picking-popup");
 const userMessages = (page: Page) => page.locator('[data-kind="user"]');
 // A window of the picks: its picture, a click on which leaves it out (or back in).
 const windowPictures = (dialog: Locator) => dialog.locator(".question-window-picture");
+// The picks' windows with a picture, which PACo's checks judge as the backend's stand-in does
+// (e2e/backend.py): the last refused, the one before marked, every other passed.
+const judgedWindows = (page: Page) =>
+  choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") });
 
 async function say(page: Page, text: string) {
   const box = page.getByLabel("Your request");
@@ -241,13 +245,58 @@ test("the picks show every window, mark some left out, and invert", async ({ pag
   await second.click();
   await expect(second).toHaveAttribute("aria-pressed", "false");
   const leftOut = (await first.getAttribute("data-xmid-m"))!;
+  // The last refused by PACo's checks: left out from the start.
+  const refused = (await pictures.last().getAttribute("data-xmid-m"))!;
   // Closed and opened again: the marks kept.
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await picksButton(page).click();
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: "Invert", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(userMessages(page).last()).toHaveText(`Invert, leaving out ${leftOut} m`);
+  await expect(userMessages(page).last()).toHaveText(`Invert, leaving out ${leftOut} m and ${refused} m`);
+});
+
+test("a refused window starts left out and a click takes it back", async ({ page }) => {
+  await atThePicks(page);
+  const dialog = choosing(page);
+  const refused = judgedWindows(page).last();
+  await expect(refused.locator(".question-window-badge")).toHaveText("Refused");
+  await expect(judgedWindows(page).locator(".question-window-badge")).toHaveText(["Marked", "Refused"]);
+  // The windows' head counts them.
+  await expect(dialog.locator(".question-windows-count")).toContainText("1 refused, 1 marked");
+  const picture = refused.locator(".question-window-picture");
+  await expect(picture).toHaveAttribute("aria-pressed", "true");
+  await picture.click();
+  await expect(picture).toHaveAttribute("aria-pressed", "false");
+  await dialog.getByRole("button", { name: "Invert", exact: true }).click();
+  await expect(userMessages(page).last()).toHaveText("Invert, leaving none out");
+});
+
+test("a window's marks show on its hover", async ({ page }) => {
+  await atThePicks(page);
+  const windows = judgedWindows(page);
+  const count = await windows.count();
+  const [marked, refused] = [windows.nth(count - 2), windows.nth(count - 1)];
+  const picture = (window: Locator) => window.locator(".question-window-picture");
+  // What the check is, then each mark's line, then what a click does.
+  await expect(picture(refused)).toHaveAttribute(
+    "data-tip",
+    "Refused\n40 % of its points at 300-380 m/s: the air wave.\nLeft out\nClick to invert it again",
+  );
+  await expect(picture(marked)).toHaveAttribute(
+    "data-tip",
+    "Marked\nProminence 1.2, under 1.5: a faint ridge.\nClick to leave it out",
+  );
+  await expect(picture(windows.first())).toHaveAttribute("data-tip", "Click to leave it out");
+  // Picked by hand here: yours, passed, and back in.
+  await refused.getByRole("button", { name: "Pick by hand", exact: true }).click();
+  await picking(page).getByRole("textbox", { name: "Mode number" }).fill("0");
+  await lasso(page);
+  await picking(page).getByRole("button", { name: "3 Pick", exact: true }).click();
+  await picking(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(picture(refused)).toHaveAttribute("data-tip", "Picked by you\nClick to leave it out");
+  await expect(picture(refused)).toHaveAttribute("aria-pressed", "false");
+  await expect(refused.locator(".question-window-badge")).toHaveCount(0);
 });
 
 test("pick by hand opens the picking popup over the choosing page, and a lassoed curve shows on the window's picture", async ({

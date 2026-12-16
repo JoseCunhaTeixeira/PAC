@@ -3651,8 +3651,6 @@ export interface components {
             /** Counts */
             counts: number[][];
         };
-        /** @enum {string} */
-        Mark: "pass" | "warn" | "fail" | "info";
         Material: components["schemas"]["Elastic"] | components["schemas"]["Soil"];
         /**
          * Measure
@@ -4546,8 +4544,9 @@ export interface components {
          *     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
          *     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
          *     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
-         *     pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`) and
-         *     those left out (`left_out_m`), by their middles. A set whose row kept computes the line says
+         *     pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`),
+         *     those left out (`left_out_m`), by their middles, and each one's check (`windows`: the refused
+         *     start left out). A set whose row kept computes the line says
          *     so (`computes_line`): the last step's, or one whose every later step's setting the user gave
          *     (rows_to_ask keeps those without asking).
          */
@@ -4590,6 +4589,11 @@ export interface components {
              * @default []
              */
             left_out_m: number[];
+            /**
+             * Windows
+             * @default []
+             */
+            windows: components["schemas"]["WindowState"][];
             /**
              * Computes Line
              * @default false
@@ -5117,7 +5121,7 @@ export interface components {
          * @description One line of a card.
          */
         Sentence: {
-            mark: components["schemas"]["Mark"];
+            mark: components["schemas"]["pac__models__visualization__Mark"];
             /** Text */
             text: string;
             /**
@@ -5908,6 +5912,8 @@ export interface components {
         };
         /** @enum {string} */
         VelocityType: "phase" | "group";
+        /** @enum {string} */
+        Verdict: "passed" | "marked" | "refused";
         /**
          * WaterTable
          * @description The water table, an interface across the section: the soils' saturation is read from it.
@@ -6226,6 +6232,27 @@ export interface components {
             sentences: components["schemas"]["Sentence"][];
         };
         /**
+         * WindowState
+         * @description A window at the picks as PACo's checks judged its curve (a WindowCheck), by its middle
+         *     (`xmid_m`): its verdict, what they found (`marks`, why), and whether they picked it again
+         *     (`repicked`). A curve picked by hand passes, marked by_hand.
+         */
+        WindowState: {
+            /** Xmid M */
+            xmid_m: number;
+            verdict: components["schemas"]["Verdict"];
+            /**
+             * Marks
+             * @default []
+             */
+            marks: components["schemas"]["paco__assistant__record__Mark"][];
+            /**
+             * Repicked
+             * @default false
+             */
+            repicked: boolean;
+        };
+        /**
          * WindowSummary
          * @description A window as the processing form previews it: its middle, its first and last receivers (by
          *     index), the shots it stacks.
@@ -6269,6 +6296,24 @@ export interface components {
              * @description m; null: none
              */
             max_distance_m?: number | null;
+        };
+        /** @enum {string} */
+        pac__models__visualization__Mark: "pass" | "warn" | "fail" | "info";
+        /**
+         * Mark
+         * @description What a check found (`check`, its name: mode_jump, too_deep) and said of it (`said`);
+         *     whether it refuses the window (`refuses`).
+         */
+        paco__assistant__record__Mark: {
+            /** Check */
+            check: string;
+            /** Said */
+            said: string;
+            /**
+             * Refuses
+             * @default false
+             */
+            refuses: boolean;
         };
     };
     responses: never;
@@ -6367,7 +6412,6 @@ export type SchemaLinearAcquisition = components['schemas']['LinearAcquisition']
 export type SchemaListedProfile = components['schemas']['ListedProfile'];
 export type SchemaMachine = components['schemas']['Machine'];
 export type SchemaMarginal = components['schemas']['Marginal'];
-export type SchemaMark = components['schemas']['Mark'];
 export type SchemaMaterial = components['schemas']['Material'];
 export type SchemaMeasure = components['schemas']['Measure'];
 export type SchemaMeasureKind = components['schemas']['MeasureKind'];
@@ -6490,6 +6534,7 @@ export type SchemaVelocityGrid = components['schemas']['VelocityGrid'];
 export type SchemaVelocityModel = components['schemas']['VelocityModel'];
 export type SchemaVelocitySection = components['schemas']['VelocitySection'];
 export type SchemaVelocityType = components['schemas']['VelocityType'];
+export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaWaterTable = components['schemas']['WaterTable'];
 export type SchemaWaterTablePiece = components['schemas']['WaterTablePiece'];
 export type SchemaWaveType = components['schemas']['WaveType'];
@@ -6508,8 +6553,11 @@ export type SchemaWindowCurves = components['schemas']['WindowCurves'];
 export type SchemaWindowError = components['schemas']['WindowError'];
 export type SchemaWindowPicks = components['schemas']['WindowPicks'];
 export type SchemaWindowSources = components['schemas']['WindowSources'];
+export type SchemaWindowState = components['schemas']['WindowState'];
 export type SchemaWindowSummary = components['schemas']['WindowSummary'];
 export type SchemaWindowing = components['schemas']['Windowing'];
+export type SchemaPacModelsVisualizationMark = components['schemas']['pac__models__visualization__Mark'];
+export type SchemaPacoAssistantRecordMark = components['schemas']['paco__assistant__record__Mark'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_profiles_profiles_get: {
