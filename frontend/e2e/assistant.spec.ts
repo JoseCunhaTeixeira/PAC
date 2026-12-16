@@ -60,7 +60,7 @@ async function lasso(page: Page) {
   await page.mouse.up();
 }
 
-test("the chat's button opens the choosing page only while its question waits", async ({ page }) => {
+test("the chat's button opens the choosing page while its question waits", async ({ page }) => {
   await page.goto("/processing/agent");
   await say(page, START);
   // While the set is made, no button: the answer runs.
@@ -73,23 +73,26 @@ test("the chat's button opens the choosing page only while its question waits", 
   expect((await page.request.get(href!)).status()).toBe(200);
   await choosing(page).getByRole("button", { name: "Close", exact: true }).click();
   await expect(choosing(page)).toBeHidden();
-  // A message of yours in the chat: the question no longer waits for the page.
+  // A message of yours that answers nothing: the question still waits, its button under the
+  // answer.
   await say(page, "What does the mute do?");
   await expect(page.getByText("Noted: What does the mute do?")).toBeVisible();
-  await expect(chooseButton(page)).toHaveCount(0);
+  await expect(chooseButton(page)).toHaveCount(1);
+  await chooseButton(page).click();
+  await expect(choosing(page)).toBeVisible();
 });
 
-test("a message sent while a set is made waits its turn, and the set it follows shows no button", async ({ page }) => {
+test("a message sent while a set is made waits its turn, then the set's button shows", async ({ page }) => {
   await page.goto("/processing/agent");
   await say(page, START);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await say(page, "Only 3 places.");
   await expect(page.locator('[data-kind="queued"]')).toHaveText(/Only 3 places\./);
-  // Answered after the set's question, which it answers: no button for that question.
+  // Answered after the set's question, no button meanwhile; it asked nothing: the set waits.
   await expect(page.getByText("Noted: Only 3 places.")).toBeVisible({ timeout: ASKED_MS });
   await expect(page.locator('[data-kind="queued"]')).toHaveCount(0);
   await expect(userMessages(page)).toHaveText([START, "Only 3 places."]);
-  await expect(chooseButton(page)).toHaveCount(0);
+  await expect(chooseButton(page)).toHaveCount(1);
 });
 
 test("the choosing page never opens by itself", async ({ page }) => {
@@ -188,6 +191,19 @@ test("pick by hand opens the picking popup over the choosing page, and a lassoed
   await picking(page).getByRole("button", { name: "Close", exact: true }).click();
   await expect(picking(page)).toBeHidden();
   await expect(choosing(page)).toBeVisible();
+});
+
+test("the left-out marks outlive a message answered meanwhile", async ({ page }) => {
+  await atThePicks(page);
+  const pictures = windowPictures(choosing(page));
+  await pictures.first().click();
+  await expect(pictures.first()).toHaveAttribute("aria-pressed", "true");
+  await choosing(page).getByRole("button", { name: "Close", exact: true }).click();
+  // The page made again once the answer came: its marks as they were.
+  await say(page, "What does a pick show?");
+  await expect(page.getByText("Noted: What does a pick show?")).toBeVisible();
+  await picksButton(page).click();
+  await expect(pictures.first()).toHaveAttribute("aria-pressed", "true");
 });
 
 test("escape in the picking popup closes it alone, the left-out marks kept", async ({ page }) => {

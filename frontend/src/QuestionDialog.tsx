@@ -11,7 +11,7 @@ import { axisTicks } from "./plots/useZoom";
 import { PickingPopup } from "./processing/PickingPopup";
 import { useRun } from "./processing/railStates";
 import { PickedSection } from "./processing/visualization/PickedSection";
-import { type Answer, answerText } from "./question";
+import { type Answer, answerText, leftOutPlaces } from "./question";
 import "./QuestionDialog.css";
 import type {
   SchemaDispersionCurve as DispersionCurve,
@@ -268,7 +268,8 @@ function Picks({
 /** The choosing page: the assistant's `question` over the chat while `open`, a set's rows to keep
  * one, or the picks to leave windows out and invert, and an answer typed at any step; Close and
  * Escape (`onClose`) leave the row selected, the windows left out and the text typed as they are,
- * until an answer, which `onAnswer` sends as the user's message. */
+ * until an answer, which `onAnswer` sends as the user's message. The picks start from the windows
+ * the question leaves out, the user's clicks over them kept in the tab while those stand. */
 export function QuestionDialog({
   question,
   open,
@@ -284,7 +285,11 @@ export function QuestionDialog({
   const titleId = useId();
   const [size, setSize] = useStoredState<PictureSize>("pac.assistant.pictures", "M");
   const [selected, setSelected] = useState<number | null>(null);
-  const [leftOut, setLeftOut] = useState<ReadonlySet<number>>(new Set());
+  const [clicked, setClicked] = useStoredState<Record<number, boolean>>(
+    `pac.assistant.left-out.${question.run ?? ""}.${question.left_out_m.join(",")}`,
+    {},
+  );
+  const leftOut = leftOutPlaces(question.places_m, question.left_out_m, clicked);
   const [typed, setTyped] = useState("");
   // The window picked by hand in the popup, and the picks made there, counted.
   const [pickingAt, setPickingAt] = useState<number | null>(null);
@@ -303,12 +308,7 @@ export function QuestionDialog({
   const pickable = set ? [] : question.places_m.filter((_, place) => row.pictures[place] !== null);
 
   function leaveOut(place: number) {
-    setLeftOut((previous) => {
-      const next = new Set(previous);
-      if (next.has(place)) next.delete(place);
-      else next.add(place);
-      return next;
-    });
+    setClicked((previous) => ({ ...previous, [place]: !leftOut.has(place) }));
   }
 
   return (
@@ -331,6 +331,11 @@ export function QuestionDialog({
               {question.kept.map((kept) => (
                 <span key={kept.title} className="chip">
                   <CheckIcon size={12} /> {kept.title}: {kept.label}
+                </span>
+              ))}
+              {Object.entries(question.given ?? {}).map(([name, value]) => (
+                <span key={name} className="chip" data-tip="Your setting, over every row">
+                  {name} {typeof value === "string" ? value : JSON.stringify(value)}
                 </span>
               ))}
               <span className="chip on">{question.title}</span>

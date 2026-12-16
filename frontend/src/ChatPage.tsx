@@ -106,7 +106,7 @@ interface Progress {
 // Requests to start from.
 const EXAMPLES = [
   "Which profiles can I process?",
-  "Process a profile with a window length of 30 m",
+  "Process a profile step by step",
   "What does a dispersion image show?",
   "How do I pick a dispersion curve by hand?",
   "Invert the last run's curves into soils",
@@ -421,10 +421,11 @@ export default function ChatPage() {
 
   const turns = turnsOf(events);
   const running = progressOf(progress);
-  // The assistant's question the last answer ended on, while it waits: nothing sent or queued
-  // since, the conversation on. Its button opens the choosing page, never the page itself.
+  // The assistant's question that waits (waitingOf), while nothing is sent or queued, the
+  // conversation on. Its button, under the last answer, opens the choosing page, never the page
+  // itself.
   const last = turns.at(-1);
-  const waiting = !busy && !sending && !closed && queued.length === 0 ? (last?.asked ?? null) : null;
+  const waiting = !busy && !sending && !closed && queued.length === 0 ? waitingOf(turns) : null;
   const asked = useJson<Question>(
     waiting && `${API}/agent/questions/${waiting.split("/").map(encodeURIComponent).join("/")}`,
   );
@@ -920,6 +921,19 @@ function turnsOf(events: ChatEvent[]): Turn[] {
     }
   }
   return turns;
+}
+
+/** The question the assistant waits on: the last one asked, unless a later answer inverted its
+ * line (the inversion ends it). An answer that asks nothing, fails or is stopped leaves it
+ * waiting. */
+function waitingOf(turns: Turn[]): string | null {
+  let waiting: string | null = null;
+  for (const turn of turns) {
+    const inverted = turn.steps.some((step) => step.tool === "invert" && step.state === "done");
+    if (inverted && turn.stopped === null) waiting = null;
+    if (turn.asked) waiting = turn.asked;
+  }
+  return waiting;
 }
 
 /** The steps that read the same merged, each with how many, in the order of their last call:

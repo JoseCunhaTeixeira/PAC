@@ -4545,7 +4545,8 @@ export interface components {
          *     processing folder): a set to keep a row of (`kind` "set", at `step`), or the line's picks
          *     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
          *     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
-         *     gave over every row (`given`, with_settings' names), and its rows' pictures at `places_m`.
+         *     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
+         *     pictures at `places_m`, and at the picks the windows left out (`left_out_m`, their middles).
          */
         Question: {
             /** Number */
@@ -4576,6 +4577,11 @@ export interface components {
             rows: components["schemas"]["SetRow"][];
             /** Run */
             run: string | null;
+            /**
+             * Left Out M
+             * @default []
+             */
+            left_out_m: number[];
         };
         /** @enum {string} */
         RangeGap: "starts_late" | "ends_early" | "too_slow" | "too_fast";

@@ -317,16 +317,19 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
    right. **S**, **M** and **L** set their size. A hatched box: the row does not fit that place.
 3. Click the clearest row, then **Keep**: it holds for the whole line, and PACo asks the next step.
    To ask anything else (an earlier step again, other values, more places), type it in **Other** and
-   click **Send**. Values that do not fit the line are refused, with what fits.
+   click **Send**. Values that do not fit the line are refused, with what fits. A setting you give
+   (a window length in metres, a mute) is yours: its step is kept without asking, and the page
+   lists it. Ask that step again to choose it from the images.
 4. After the last step, PACo computes and picks the line: click **Check the picks**. The page shows
    the picks along the line, then every window's image with its curve. Click a window to leave it
-   out. **Pick by hand** opens it in a picking popup: lasso a ridge and pick it, or Auto-pick; ← →
-   for the next windows.
+   out, or to take it back. Windows you left out by typing are marked already. **Pick by hand**
+   opens it in a picking popup: lasso a ridge and pick it, or Auto-pick; ← → for the next windows.
 5. Click **Invert**. PACo inverts the line alone, choosing each window's settings. Their reasons are
    on the window's inversion card in Processing's Visualization.
 
 **Close** or Escape leaves the page as it was, with your row, marks and text; the button under
-PACo's answer opens it again. In the picking popup, Escape closes the popup alone. If PAC restarts
+PACo's last answer opens it again while the step waits, even after other questions. In the picking
+popup, Escape closes the popup alone. If PAC restarts
 while a step waits, ask PACo to process the same profile again: it resumes at that step. To start
 over, say so.
 
