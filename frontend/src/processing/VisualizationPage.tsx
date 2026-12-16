@@ -25,7 +25,6 @@ import { useTheme } from "../theme";
 import type { Range } from "../plots/useZoom";
 import type {
   SchemaOverview as Overview,
-  SchemaPartState as PartState,
   SchemaProfileRuns as ProfileRuns,
   SchemaRecordCard as RecordCard,
   SchemaRunCard as RunCard,
@@ -47,9 +46,8 @@ const TABS: { key: StageKey; label: string }[] = [
   { key: "petro", label: "Petrophysics" },
 ];
 
-const STATUSES: Status[] = ["pass", "note", "fail", "none"];
-// A part's states in the legend's order.
-const PART_STATES: PartState[] = ["pass", "note", "fail", "hand", "none"];
+// The states in the legend's order, a unit's and each of its parts'.
+const STATUSES: Status[] = ["pass", "note", "refused", "failed", "hand", "none"];
 
 const at = (folder: string) => encodeURIComponent(folder);
 // Where the page was: its address's query, for this tab.
@@ -87,7 +85,7 @@ function LineLegend({
     : overview.parts.length
       ? overview.parts.map((part) => ({
           title: part.title,
-          items: PART_STATES.filter((state) => part.legend[state]).map((state): [LegendTone, string] => [state, part.legend[state]]),
+          items: STATUSES.filter((state) => part.legend[state]).map((state): [LegendTone, string] => [state, part.legend[state]]),
         }))
       : [{ items: STATUSES.filter((status) => overview.legend[status]).map((status): [LegendTone, string] => [status, overview.legend[status]]) }];
   return (

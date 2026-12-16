@@ -2,16 +2,20 @@
 beside it): each window's image (sigpipe.algorithms.measures.image: the coherent band, peaks on the
 grid's edges, competing ridges; on a passive or passive-active line its stacked correlations and
 their fk selection with it) and its picked mode 0 (sigpipe.algorithms.measures.curve), against their
-limits; each picked curve's points and band, and who picked each: automatically, or a person by hand
-in PAC; and what the window was made with (units.unit_settings). Shown along the line at each
-window's middle: the dispersion strip of Visualization; and the selected window's card, what its
-image and curves hold and its settings, unjudged."""
+limits (a mode 0 picked by hand, as it is: the user's, not judged); each picked curve's points
+and band, and who picked each: automatically, or a person by hand in PAC; and what the window was
+made with (units.unit_settings). A run PACo checked: each curve as PACo's check of it stands (finishing's standing_checks: refused unless the user took it back,
+the user's once changed since). Shown along the line at each window's middle: the dispersion
+strip of Visualization; and the selected window's card, what its image and curves hold, their
+badges and its settings."""
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
+from paco.assistant.finishing import standing_checks
+from paco.assistant.record import AssistantRun, WindowCheck, read_assistant_record
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     load_selection,
@@ -43,6 +47,8 @@ from pac.io.quality.view import (
     NO_REPORT,
     WORDS,
     States,
+    checked,
+    checked_by_paco,
     informed,
     measured_status,
     number,
@@ -53,12 +59,12 @@ from pac.io.quality.view import (
     xmid_text,
 )
 from pac.models.visualization import (
-    Card,
+    Badge,
     Cell,
+    DispersionCard,
     Mark,
     Overview,
     PartLegend,
-    PartState,
     RecordGather,
     Sentence,
     Status,
@@ -90,9 +96,12 @@ def _window_reports(window: Path, picked: bool) -> WindowReports:
 
 
 def dispersion_overview(folder: str) -> Overview:
-    """Each window at its middle: its image and its mode 0 apart, each by its measures against their
-    limits (a mode 0 picked by hand, as it is), and the longest wavelength it picked."""
+    """Each window at its middle: its image and its mode 0 apart, each by its measures against
+    their limits (a mode 0 picked by hand, as it is), the curve as PACo's check of it stands
+    (_curve_badge), and the longest wavelength it picked."""
     run_folder = run_path(folder)
+    record = read_assistant_record(run_folder)
+    standing = standing_checks(run_folder, record) if checked_by_paco(record) else None
     cells: list[Cell] = []
     # Each part's states, and each window's, window by window.
     images = States(none="not made")
@@ -109,17 +118,24 @@ def dispersion_overview(folder: str) -> Overview:
             pickers[picked_by] += 1
         reports = _window_reports(window, mode_0 is not None)
         hover = [xmid_text(xmid_of(unit))]
-        parts: tuple[PartState, ...] = ()
+        parts: tuple[Status, ...] = ()
         if reports.no_report:
             status = windows.add_no_report()
             hover.append(NO_REPORT.capitalize())
         else:
-            image, picks = _parts(reports, mode_0, picked_by)
-            parts = (images.add(image), curves.add(picks))
-            status = windows.add(_status(image, picks))
+            image = _image_status(reports)
+            curve = (
+                _curve_badge(unit, reports.mode_0, picked_by, (record, standing))
+                if mode_0 is not None
+                else Badge(status="none")
+            )
+            parts = (images.add(image), curves.add(curve.status))
+            status = windows.add(_status(image, curve.status))
             # Its image and its curve apart, as its cell's parts, then its curve's figures.
             hover += _part_lines("Image", image, reports.image_measures)
-            hover += _part_lines("Curve", picks, _judged(reports.mode_0, picked_by))
+            hover += _part_lines(
+                "Curve", curve.status, _judged(reports.mode_0, picked_by), curve.why
+            )
         wavelengths_m = _wavelengths(reports.mode_0)
         longest_wavelength_m = wavelengths_m[1] if wavelengths_m is not None else None
         if mode_0 is not None:
@@ -156,45 +172,54 @@ def dispersion_overview(folder: str) -> Overview:
     )
 
 
-def _part_lines(part: str, state: PartState, measures: Iterable[Measure] = ()) -> list[str]:
-    """One of a window's parts on its cell's hover, as its legend says it: its state; its
-    measures' warnings, a line of their own."""
+def _part_lines(
+    part: str, state: Status, measures: Iterable[Measure] = (), why: str = ""
+) -> list[str]:
+    """One of a window's parts on its cell's hover, as its legend says it: its state, then why
+    (its badge's hover); its measures' warnings, a line of their own."""
     if state == "none":
         return [f"{part}: {'not picked' if part == 'Curve' else 'not made'}"]
-    lines = [f"{part}: {WORDS[state]}"]
+    lines = [f"{part}: {WORDS[state]}", *([why] if why else [])]
     if found := informed(measures):
         lines.append(f"Warning: {', '.join(found)}")
     return lines
 
 
-def _judged(mode_0: CurveReport | None, picked_by: Origin | None) -> tuple[Measure, ...]:
-    """The measures a window's mode 0 is judged by: none for a curve picked by hand, as it is."""
-    return mode_0.measures if mode_0 is not None and picked_by != "hand" else ()
+def _judged(report: CurveReport | None, picked_by: Origin | None) -> tuple[Measure, ...]:
+    """The measures a window's mode 0 is judged by, as its report holds them: none without it,
+    nor for a curve picked by hand, as it is."""
+    return report.measures if report is not None and picked_by != "hand" else ()
 
 
-def _parts(
-    reports: WindowReports, mode_0: DispersionCurve | None, picked_by: Origin | None
-) -> tuple[PartState, PartState]:
-    """A window's image and curve apart, each by its measures against their limits: its image
-    none when not made; its curve by hand, or none (not picked)."""
-    image: PartState = (
-        measured_status(reports.image_measures) if reports.image is not None else "none"
-    )
-    if mode_0 is None:
-        return image, "none"
+def _image_status(reports: WindowReports) -> Status:
+    """A window's image by its measures against their limits; none when not made."""
+    return measured_status(reports.image_measures) if reports.image is not None else "none"
+
+
+def _curve_badge(
+    unit: str,
+    report: CurveReport | None,
+    picked_by: Origin | None,
+    checks: tuple[AssistantRun | None, Mapping[str, WindowCheck] | None],
+) -> Badge:
+    """Window `unit`'s picked mode 0 as its badge says it: picked by hand (`picked_by`), as it is
+    (the user's, not judged); else by its measures (its `report`'s), as PACo's check of it stands
+    (`checks`: the run's record and standing_checks'), refused unless the user took it back."""
     if picked_by == "hand":
-        return image, "hand"
-    return image, measured_status(_judged(reports.mode_0, picked_by))
+        return Badge(status="hand")
+    status = measured_status(_judged(report, picked_by))
+    record, standing = checks
+    if record is None or standing is None:
+        return Badge(status=status)
+    return checked(status, standing.get(unit), unit in record.taken_back)
 
 
-def _status(image: PartState, curve: PartState) -> Status:
-    """A window as one state: a curve by hand, as it is, its image's state kept; without a
-    curve, none; else the worse of its image and its curve."""
+def _status(image: Status, curve: Status) -> Status:
+    """A window as one state: a curve picked by hand, as it is, its image's state kept (within
+    limits without one); without a curve, none; else the worse of its image and its curve."""
     if curve == "hand":
-        return "pass" if image in ("none", "hand") else cast(Status, image)
-    if curve == "none":
-        return "none"
-    return worst(cast(Status, image), cast(Status, curve))
+        return "pass" if image == "none" else image
+    return "none" if curve == "none" else worst(image, curve)
 
 
 def _image_sentences(image: ImageReport | None) -> list[Sentence]:
@@ -221,9 +246,11 @@ def _wavelengths(mode_0: CurveReport | None) -> tuple[float, float] | None:
     return float(mode_0.wavelengths_m[0]), float(mode_0.wavelengths_m[-1])
 
 
-def dispersion_card(folder: str, xmid_m: float) -> Card:
+def dispersion_card(folder: str, xmid_m: float) -> DispersionCard:
     window = window_path(folder, xmid_m)
     unit = window.name
+    record = read_assistant_record(window.parent)
+    standing = standing_checks(window.parent, record, (unit,)) if checked_by_paco(record) else None
     curves = load_curves(window)
     mode_0 = next((one for one in curves if one.mode == 0), None)
     picked_by = pick_origin(window, curves)
@@ -238,13 +265,22 @@ def dispersion_card(folder: str, xmid_m: float) -> Card:
     if not reports.no_report:
         said += warnings(reports.image_measures)
         said += warnings(_judged(reports.mode_0, picked_by))
-    return Card(
+    mode_0_report = None if reports.no_report else reports.mode_0
+    return DispersionCard(
         key=unit,
         status="none",
         title=title,
         sentences=tuple(said),
         no_report=reports.no_report,
         settings=unit_settings(folder, unit),
+        image_status="none" if reports.no_report else _image_status(reports),
+        curve_badges={
+            mode_name(mode_0.wave_type, mode_0.mode): _curve_badge(
+                unit, mode_0_report, picked_by, (record, standing)
+            )
+        }
+        if mode_0 is not None
+        else {},
     )
 
 

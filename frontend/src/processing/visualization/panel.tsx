@@ -11,12 +11,18 @@ import {
   StatusBadge,
 } from "./ui";
 import type {
-  SchemaCard as UnitCardData,
+  SchemaDispersionCard,
+  SchemaInversionCard,
+  SchemaPetroCard,
+  SchemaRecordCard,
   SchemaCell as Cell,
   SchemaOverview as Overview,
   SchemaSentence as Sentence,
   SchemaStageKey as StageKey,
 } from "../../schema";
+
+/** Any stage's unit card: what every one holds (its state, title, sentences, measures, settings). */
+type UnitCardData = SchemaRecordCard | SchemaDispersionCard | SchemaInversionCard | SchemaPetroCard;
 
 // What every stage's panel is made of: its summary, and the selected unit's card, with its
 // neighbours a click away. A card's badges say its state; it shows the unit, then, folded, what
@@ -98,7 +104,7 @@ export function UnitCard({
       {/* Its head: its title and badges, the arrows to the units before and after at their right,
           on one line (the user's). */}
       <UnitHead icon={stage && STAGE_ICONS[stage]} title={card.title} arrows={arrows}>
-        {card.status !== "none" && <StatusBadge status={card.status} />}
+        {card.status !== "none" && <StatusBadge status={card.status} why={card.why} />}
       </UnitHead>
       {children}
       {said.length > 0 && (

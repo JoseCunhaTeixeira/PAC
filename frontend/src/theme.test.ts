@@ -37,7 +37,14 @@ describe("the canvases' colours, the page's tokens read once", () => {
     it(`draws the states, the text, the series and the hand in the ${theme} theme's tokens, as the badges beside the plots`, () => {
       const page = cssTokens(theme);
       const palette = vizPalette(theme);
-      expect(palette.status).toEqual({ pass: CHANGED_OK, note: page["--note"], fail: page["--bad"], none: page["--none"] });
+      expect(palette.status).toEqual({
+        pass: CHANGED_OK,
+        note: page["--note"],
+        refused: page["--bad"],
+        failed: page["--warn"],
+        hand: page["--accent"],
+        none: page["--none"],
+      });
       expect([palette.warn, palette.series, palette.hand, palette.ink, palette.muted, palette.selectedEdge]).toEqual([
         page["--warn"],
         page["--blue"],

@@ -755,8 +755,8 @@ export function Failed({ title, action, children }: { title: string; action?: Re
   );
 }
 
-/** A badge's tones: a state's (ok within limits, note beyond them, bad failed), the app's accent,
- * a warning, or none. */
+/** A badge's tones: a state's (ok within limits, note beyond them, bad refused, warn failed, accent a pick by
+ * hand), the app's accent, a warning, or none. */
 export type BadgeTone = "neutral" | "accent" | "ok" | "note" | "warn" | "bad";
 
 export function Badge({ tone = "neutral", children, title }: { tone?: BadgeTone; children: ReactNode; title?: string }) {

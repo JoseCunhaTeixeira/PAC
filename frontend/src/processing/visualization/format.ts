@@ -280,9 +280,11 @@ export function moveWords(move: string): [string, string] {
 export const halfSpaceSeries = (layerCount: number) => `${LAYER_SHEAR_VELOCITY_PREFIX}${layerCount}`;
 
 export const STATUS_LABELS: Record<Status, string> = {
-  pass: "within limits",
-  note: "beyond limits",
-  fail: "not used",
+  pass: "Within limits",
+  note: "Beyond limits",
+  refused: "Refused",
+  failed: "Failed",
+  hand: "Picked by hand",
   none: "—",
 };
 

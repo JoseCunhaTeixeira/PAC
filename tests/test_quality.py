@@ -17,6 +17,7 @@ import h5py
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from paco.assistant.record import Failure, write_assistant_record
 from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
@@ -57,6 +58,7 @@ from sigpipe.applications.line.petro import (
 )
 from sigpipe.applications.line.petro import comparison_grids as petro_comparison_grids
 from sigpipe.applications.line.picking import (
+    CURVES_FILE,
     PseudoSections,
     load_curves,
     pseudo_sections,
@@ -78,10 +80,12 @@ from sigpipe.objects.inversion.chains import (
     NOISE_FACTOR,
 )
 from sigpipe.objects.measures.report import (
+    CurveReport,
     Measure,
     ModelReport,
     SignalReport,
     SoilReport,
+    report_path,
 )
 from sigpipe.objects.records.selection import Selection
 from sigpipe.pipelines.pipeline import Pipeline
@@ -107,14 +111,29 @@ from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
 from pac.io.quality.files import run_manifest, shot_distances
 from pac.io.quality.runs import SETTING_MARGIN_FRACTION, processing_settings
 from pac.io.quality.settings import step_words
-from pac.io.quality.view import DASH, INFORMATION, measured_status, state_lines, xmid_text
+from pac.io.quality.view import (
+    DASH,
+    INFORMATION,
+    capitalized,
+    informed,
+    measured_status,
+    state_lines,
+    xmid_text,
+)
 from pac.models.inversion import InversionRunConfig
 from pac.models.petro_inversion import PetroInversionRunConfig
 from pac.models.visualization import ThinnedProfile
 from pac.runners.inversion import run_inversion, run_petro_inversion
 from pac.views import thinned_profile
 
-from .assistant_runs import INVERSION_CHOICES, assistant_run, old_workflow_run
+from .assistant_runs import (
+    CURVE_REFUSAL,
+    INVERSION_CHOICES,
+    MODEL_REFUSAL,
+    assistant_run,
+    checked_run,
+    old_workflow_run,
+)
 from .growing import computed_so_far, finish_window
 from .synthetic import BUNDLED_MODEL, ZIP, processing, silex_model_zip
 
@@ -504,10 +523,12 @@ def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
 
     records = next(one for one in card["settings"] if one["key"] == "records")
     assert (records["value"], records["details"]) == ("1 of 2", ["1 left out"])
-    assert [one["status"] for one in overview["cells"]] == ["fail", "pass"]
-    assert overview["legend"]["fail"] == "not used"
-    assert overview["summary"] == "2 records · 1 within limits · 1 not used · 1 trace left out"
-    assert (left["status"], _texts(left)[0]) == ("fail", "Left out of every window.")
+    # The record left out by the cleaning refused, its badge saying why.
+    assert [one["status"] for one in overview["cells"]] == ["refused", "pass"]
+    assert overview["legend"]["refused"] == "refused"
+    assert overview["summary"] == "2 records · 1 within limits · 1 refused · 1 trace left out"
+    assert (left["status"], left["why"]) == ("refused", "Left out of every window by the cleaning")
+    assert _texts(left)[0] == "Left out of every window."
     assert _texts(kept)[0] == "Left out of the windows: its trace at 3 m."
     assert kept["excluded_traces"] == [3]
 
@@ -599,8 +620,8 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     ]
     image, curve = overview["parts"]
     assert image["title"] == "Image" and image["legend"] == {"pass": "within limits"}
-    assert curve["title"] == "Curve" and curve["legend"]["hand"] == "picked by hand"
-    assert curve["legend"]["none"] == "not picked" and "fail" not in curve["legend"]
+    assert curve["title"] == "Curve"
+    assert curve["legend"] == {"hand": "picked by hand", "none": "not picked"}
 
     card = client.get(f"/visualization/{run}/dispersion/2.5/card").json()
 
@@ -1808,6 +1829,150 @@ def test_a_run_card_names_the_windows_the_assistant_left_out(run: str) -> None:
     # Its window at 8.5 m left out by the user at the assistant's picks; a run of PAC's, none.
     assert card["left_out_m"] == [8.5]
     assert client.get(f"/runs/{run}").json()["left_out_m"] == []
+
+
+@pytest.fixture(scope="module")
+def checked(run: str) -> str:
+    """The run as PACo writes one once its checks judged it (tests/assistant_runs.py's
+    checked_run); its processing folder."""
+    folder = f"{run}-checked"
+    checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    return folder
+
+
+def _cells(folder: str, stage: str) -> dict[float, dict[str, Any]]:
+    """Run `folder`'s cells of `stage` along the line, by their middle."""
+    overview = client.get(f"/visualization/{folder}/{stage}/overview").json()
+    return {one["x_m"]: one for one in overview["cells"]}
+
+
+def test_a_refused_curve_says_refused_with_why(checked: str) -> None:
+    cell = _cells(checked, "dispersion")[5.5]
+    card = client.get(f"/visualization/{checked}/dispersion/5.5/card").json()
+
+    # Refused by PACo's check, its file as PACo saved it: the window refused, why said.
+    assert cell["status"] == "refused" and cell["parts"][1] == "refused"
+    assert "Curve: refused" in cell["hover"] and CURVE_REFUSAL in cell["hover"]
+    assert card["curve_badges"] == {"rayleigh_0": {"status": "refused", "why": CURVE_REFUSAL}}
+
+
+def test_a_curve_taken_back_says_its_measures_and_kept_by_you(checked: str) -> None:
+    kept = client.get(f"/visualization/{checked}/dispersion/2.5/card").json()
+    report = CurveReport.load(report_path(PROCESSING_DIR / checked / "xmid_2.50" / CURVES_FILE))
+
+    status = measured_status(report.measures)
+    assert kept["curve_badges"]["rayleigh_0"] == {"status": status, "why": "Kept by you"}
+    assert _cells(checked, "dispersion")[2.5]["parts"][1] == status
+
+
+def test_the_dispersion_card_badges_its_image_and_each_curve(checked: str) -> None:
+    card = client.get(f"/visualization/{checked}/dispersion/5.5/card").json()
+    cell = _cells(checked, "dispersion")[5.5]
+
+    # Its image by its measures, as its cell's first part; a badge for each curve measured, by its
+    # mode's name (its mode 0). The card's own none: its badges stand beside its image.
+    assert card["image_status"] == cell["parts"][0] and card["image_status"] in ("pass", "note")
+    assert list(card["curve_badges"]) == ["rayleigh_0"]
+    assert card["status"] == "none"
+
+
+def test_a_refused_model_says_refused_and_left_out_of_the_section(checked: str) -> None:
+    cell = _cells(checked, "inversion")[2.5]
+    card = client.get(f"/visualization/{checked}/inversion/2.5/card").json()
+
+    # Refused by PACo's check, its file as PACo saved it: why, and out of the line's section.
+    why = f"{MODEL_REFUSAL} Left out of the line's section."
+    assert (card["status"], card["why"]) == ("refused", why)
+    assert cell["status"] == "refused" and why in cell["hover"]
+
+
+def test_a_model_inverted_again_by_hand_says_its_measures_and_inverted_by_you(
+    run: str, checked: str
+) -> None:
+    again = client.get(f"/visualization/{checked}/inversion/5.5/card").json()
+    # The same model in PAC's own run: by its measures, nothing said.
+    own = client.get(f"/visualization/{run}/inversion/5.5/card").json()
+
+    # Its file no longer as PACo saved it: the user's, PACo's refusal gone.
+    assert (again["status"], again["why"]) == (own["status"], "Inverted by you")
+    assert own["why"] == ""
+    assert _cells(checked, "inversion")[5.5]["status"] == own["status"]
+
+
+def test_a_hand_pick_is_kept_apart_as_picked(run: str) -> None:
+    cell = _cells(run, "dispersion")[2.5]
+    card = client.get(f"/visualization/{run}/dispersion/2.5/card").json()
+    report = CurveReport.load(report_path(PROCESSING_DIR / run / "xmid_2.50" / CURVES_FILE))
+
+    # Picked by hand on PAC's page: the user's, as they picked it, not judged by its measures
+    # (its warnings unsaid); its window as its image is.
+    assert card["curve_badges"]["rayleigh_0"] == {"status": "hand", "why": ""}
+    assert cell["parts"][1] == "hand" and cell["status"] == cell["parts"][0]
+    curve_warnings = {f"{capitalized(said)}." for said in informed(report.measures)}
+    assert curve_warnings and not curve_warnings & set(_texts(card))
+
+
+def test_a_model_paco_failed_to_invert_says_failed(run: str) -> None:
+    # A copy of the run PACo checked, its inversion of the window at 8.5 m failed.
+    folder = f"{run}-failed-model"
+    record = checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    error = "ValueError: no mode 0 at its picks"
+    failed = record.replace(failures=(Failure(where="xmid_8.50", error=error),))
+    write_assistant_record(failed, PROCESSING_DIR / folder)
+
+    card = client.get(f"/visualization/{folder}/inversion/8.5/card").json()
+    cell = _cells(folder, "inversion")[8.5]
+
+    why = f"Failed to invert: {error}"
+    assert (card["status"], card["why"]) == ("failed", why)
+    assert cell["status"] == "failed" and why in cell["hover"]
+
+
+def test_a_record_that_failed_to_preprocess_says_failed(run: str) -> None:
+    folder = _copy(run, "record-failed")
+    path = PROCESSING_DIR / folder / "run.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["records"][0].update(status="failed", error="ValueError: unreadable")
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    overview = client.get(f"/visualization/{folder}/records/overview").json()
+    card = client.get(f"/visualization/{folder}/records/1.mseed/card").json()
+
+    why = "Failed to preprocess: ValueError: unreadable"
+    assert (card["status"], card["why"]) == ("failed", why)
+    assert overview["cells"][0]["status"] == "failed" and why in overview["cells"][0]["hover"]
+    assert overview["legend"]["failed"] == "failed"
+
+
+def test_a_window_outside_the_silex_models_range_says_refused(run: str) -> None:
+    # A copy of the run, its Silex model said not to cover the window at 8.5 m, which holds no
+    # soil column: the range check refused it.
+    folder = _copy(run, "soils-refused")
+    path = PROCESSING_DIR / folder / PetroComparison.FILE
+    comparison = PetroComparison.load(path)
+    comparison.replace(coverage={**comparison.coverage, "xmid_8.50": ("too_slow",)}).save(path)
+
+    card = client.get(f"/visualization/{folder}/petro/8.5/card").json()
+
+    assert comparison.card is not None
+    slowest_m_per_s, _ = comparison.card.velocities_allowed_m_per_s
+    why = f"Outside the model's range: slower than {slowest_m_per_s:.0f} m/s"
+    assert (card["status"], card["why"]) == ("refused", why)
+    assert _cells(folder, "petro")[8.5]["status"] == "refused"
+
+
+def test_an_older_run_badges_by_its_measures_alone(run: str) -> None:
+    # A run PACo wrote before its checks (assistant_run's: its record holds none).
+    folder = f"{run}-older"
+    assistant_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+
+    for stage in ("dispersion", "inversion"):
+        statuses = {xmid_m: cell["status"] for xmid_m, cell in _cells(run, stage).items()}
+        assert {
+            xmid_m: cell["status"] for xmid_m, cell in _cells(folder, stage).items()
+        } == statuses
+    # Its window inverted again on PAC's page: no model of PACo's to tell it from.
+    assert client.get(f"/visualization/{folder}/inversion/5.5/card").json()["why"] == ""
 
 
 def test_an_old_workflow_run_still_displays(workflow: str) -> None:

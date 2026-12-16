@@ -1806,6 +1806,19 @@ export interface components {
             seed: number;
         };
         /**
+         * Badge
+         * @description A state as its badge says it, `why` its hover: why a check refused it or it failed, or
+         *     whose it is (the user's: kept, picked or inverted by them).
+         */
+        Badge: {
+            status: components["schemas"]["Status"];
+            /**
+             * Why
+             * @default
+             */
+            why: string;
+        };
+        /**
          * BandFit
          * @description A model's fit to the picked curve over one band of wavelengths.
          */
@@ -1999,35 +2012,6 @@ export interface components {
             levels?: number[] | null;
         };
         /**
-         * Card
-         * @description The selected unit's card: its state, a title, a few sentences, and folded under them its
-         *     measures (an inversion's, the soils') and the settings it ran with.
-         */
-        Card: {
-            /** Key */
-            key: string;
-            status: components["schemas"]["Status"];
-            /** Title */
-            title: string;
-            /** Sentences */
-            sentences: components["schemas"]["Sentence"][];
-            /**
-             * Measures
-             * @default []
-             */
-            measures: components["schemas"]["Measure"][];
-            /**
-             * No Report
-             * @default false
-             */
-            no_report: boolean;
-            /**
-             * Settings
-             * @default []
-             */
-            settings: components["schemas"]["Setting"][];
-        };
-        /**
          * Cell
          * @description One unit on the strip: a window at its middle, or a record at its shot.
          */
@@ -2047,7 +2031,7 @@ export interface components {
              * Parts
              * @default []
              */
-            parts: components["schemas"]["PartState"][];
+            parts: components["schemas"]["Status"][];
             /** Modes */
             modes: number[];
         };
@@ -2323,6 +2307,46 @@ export interface components {
              * @enum {string}
              */
             step: "DetrendLinear";
+        };
+        /**
+         * DispersionCard
+         * @description A window's dispersion card: its own state none, its badges beside its image: the image's
+         *     (`image_status`, by its measures) and each measured curve's, by its mode's name (mode_name:
+         *     its mode 0's, rayleigh_0).
+         */
+        DispersionCard: {
+            /** Key */
+            key: string;
+            status: components["schemas"]["Status"];
+            /** Title */
+            title: string;
+            /** Sentences */
+            sentences: components["schemas"]["Sentence"][];
+            /**
+             * Measures
+             * @default []
+             */
+            measures: components["schemas"]["Measure"][];
+            /**
+             * No Report
+             * @default false
+             */
+            no_report: boolean;
+            /**
+             * Settings
+             * @default []
+             */
+            settings: components["schemas"]["Setting"][];
+            /**
+             * Why
+             * @default
+             */
+            why: string;
+            image_status: components["schemas"]["Status"];
+            /** Curve Badges */
+            curve_badges: {
+                [key: string]: components["schemas"]["Badge"];
+            };
         };
         /**
          * DispersionCurve
@@ -3054,6 +3078,11 @@ export interface components {
              * @default []
              */
             settings: components["schemas"]["Setting"][];
+            /**
+             * Why
+             * @default
+             */
+            why: string;
             /** Inverted */
             inverted: boolean;
             /** Prior */
@@ -3972,8 +4001,6 @@ export interface components {
                 [key: string]: string;
             };
         };
-        /** @enum {string} */
-        PartState: "pass" | "note" | "fail" | "none" | "hand";
         /**
          * PetroCard
          * @description A window's card: its soil column, its fit, whether the model covers its curve.
@@ -4001,6 +4028,11 @@ export interface components {
              * @default []
              */
             settings: components["schemas"]["Setting"][];
+            /**
+             * Why
+             * @default
+             */
+            why: string;
             /** Model */
             model: string | null;
             column: components["schemas"]["SoilColumn"] | null;
@@ -4667,6 +4699,11 @@ export interface components {
              * @default []
              */
             settings: components["schemas"]["Setting"][];
+            /**
+             * Why
+             * @default
+             */
+            why: string;
             /** X M */
             x_m: number | null;
             /** Windows */
@@ -5730,7 +5767,7 @@ export interface components {
         /** @enum {string} */
         StageKey: "records" | "dispersion" | "inversion" | "petro";
         /** @enum {string} */
-        Status: "pass" | "note" | "fail" | "none";
+        Status: "pass" | "note" | "refused" | "failed" | "hand" | "none";
         /** @enum {string} */
         StepName: "window_length" | "shots_used" | "mute" | "image_stacking" | "correlation_stacking" | "slicing" | "segment_selection" | "whitening" | "normalization";
         Term: [
@@ -6333,13 +6370,13 @@ export type SchemaApodizeHanning = components['schemas']['ApodizeHanning'];
 export type SchemaArrivalResidualPhase = components['schemas']['ArrivalResidualPhase'];
 export type SchemaBadKind = components['schemas']['BadKind'];
 export type SchemaBadTraces = components['schemas']['BadTraces'];
+export type SchemaBadge = components['schemas']['Badge'];
 export type SchemaBandFit = components['schemas']['BandFit'];
 export type SchemaBandWavelet = components['schemas']['BandWavelet'];
 export type SchemaBeamformCross = components['schemas']['BeamformCross'];
 export type SchemaBoundFraction = components['schemas']['BoundFraction'];
 export type SchemaBox = components['schemas']['Box'];
 export type SchemaBursts = components['schemas']['Bursts'];
-export type SchemaCard = components['schemas']['Card'];
 export type SchemaCell = components['schemas']['Cell'];
 export type SchemaChainTraces = components['schemas']['ChainTraces'];
 export type SchemaChains = components['schemas']['Chains'];
@@ -6358,6 +6395,7 @@ export type SchemaCorrelateCross = components['schemas']['CorrelateCross'];
 export type SchemaDensityPicture = components['schemas']['DensityPicture'];
 export type SchemaDetrendConstant = components['schemas']['DetrendConstant'];
 export type SchemaDetrendLinear = components['schemas']['DetrendLinear'];
+export type SchemaDispersionCard = components['schemas']['DispersionCard'];
 export type SchemaDispersionCurve = components['schemas']['DispersionCurve'];
 export type SchemaDispersionFtan = components['schemas']['DispersionFTAN'];
 export type SchemaDispersionImage = components['schemas']['DispersionImage'];
@@ -6438,7 +6476,6 @@ export type SchemaOverview = components['schemas']['Overview'];
 export type SchemaPad = components['schemas']['Pad'];
 export type SchemaParFileEntry = components['schemas']['ParFileEntry'];
 export type SchemaPartLegend = components['schemas']['PartLegend'];
-export type SchemaPartState = components['schemas']['PartState'];
 export type SchemaPetroCard = components['schemas']['PetroCard'];
 export type SchemaPetroGrid = components['schemas']['PetroGrid'];
 export type SchemaPetroGridPlot = components['schemas']['PetroGridPlot'];
@@ -7993,7 +8030,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Card"];
+                    "application/json": components["schemas"]["DispersionCard"];
                 };
             };
             /** @description Validation Error */

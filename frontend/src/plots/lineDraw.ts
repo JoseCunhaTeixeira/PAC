@@ -1,7 +1,7 @@
 import { CANVAS_FONT, canvasFont, tokens, withAlpha, type Theme } from "../theme";
 import { receiverSpacingM } from "../components/records";
 import { axisTicks } from "./useZoom";
-import type { SchemaPartState as PartState } from "../schema";
+import type { SchemaStatus as Status } from "../schema";
 
 // What every plot of a line from above shares, so that the computing pages' geometry and
 // Visualization's line look alike: the lanes, the line's extent (a window as wide on both), the
@@ -64,16 +64,17 @@ export const CELL = { gap: 2, radius: 4, bandGap: 1, bandRadius: 2, edge: 1, max
 const CELL_FONT = canvasFont(9, 600);
 export const COUNT_MIN_W = 5;
 
-/** A cell's tone: a state, a part's (by hand), picked but not measured (auto), or a window as the
- * computing pages show it (series). */
-export type CellTone = PartState | "auto" | "series";
+/** A cell's tone: a state (its own, or a part's: a curve by hand), picked but not measured (auto),
+ * or a window as the computing pages show it (series). */
+export type CellTone = Status | "auto" | "series";
 export type CellStrength = "rest" | "hover" | "active";
 
 // kit.css's mixes of each tone into the page, in %: at rest, under the pointer, selected.
 const MIXES: Record<Exclude<CellTone, "none">, readonly [number, number, number]> = {
   pass: [34, 58, 72],
   note: [42, 66, 80],
-  fail: [40, 64, 78],
+  refused: [40, 64, 78],
+  failed: [40, 64, 78],
   hand: [45, 70, 80],
   auto: [34, 55, 72],
   series: [34, 58, 80],
@@ -91,7 +92,8 @@ export function cellColour(theme: Theme, tone: CellTone, strength: CellStrength,
   const base = {
     pass: page.ok,
     note: page.note,
-    fail: page.bad,
+    refused: page.bad,
+    failed: page.warn,
     hand: page.accent,
     auto: page.textMuted,
     series: page.blue,

@@ -60,6 +60,7 @@ export function useStageStates(folder: string, stage: StageKey, version: unknown
 // An inversion's states on its rail, in the legend's order.
 export const INVERTED_TONES: [RailTone, string][] = [
   ["inverted", "inverted"],
+  ["refused", "refused"],
   ["none", "not inverted"],
   ["left", "left out"],
   ["off", "not picked"],
@@ -83,11 +84,11 @@ export function useReceivers(folder: string) {
 }
 
 /** A window's cell on an inversion page's rail (`state`: its inversion's, as Visualization shows
- * it): off where it cannot be inverted, saying why (`why`); else inverted, whatever its checks, in
- * Visualization's words, or not inverted yet, in the page's lines (`notInverted`), left out where
- * the user left it out at the assistant's picks (`leftOut`), holding the modes of its curves to
- * invert (`modes`: their count written where more than one, as the picking page's cell its picked
- * ones). */
+ * it): off where it cannot be inverted, saying why (`why`); else inverted, whatever its measures,
+ * or refused by a check, in Visualization's words; or not inverted yet, in the page's lines
+ * (`notInverted`; its inversion failed: in Visualization's), left out where the user left it out
+ * at the assistant's picks (`leftOut`), holding the modes of its curves to invert (`modes`: their
+ * count written where more than one, as the picking page's cell its picked ones). */
 export function invertedCell(
   xmidM: number,
   state: Cell | undefined,
@@ -98,7 +99,9 @@ export function invertedCell(
 ): RailCell {
   const position = xmidText(xmidM);
   if (why !== null) return { xmidM, tone: "off", title: [position, why].join("\n") };
-  if (state && state.status !== "none") return { xmidM, tone: "inverted", title: state.hover.join("\n"), modes };
+  if (state && state.status !== "none" && state.status !== "failed")
+    return { xmidM, tone: state.status === "refused" ? "refused" : "inverted", title: state.hover.join("\n"), modes };
+  const said = state?.status === "failed" ? state.hover : [position, ...notInverted];
   const left = leftOut ? ["Left out at the assistant's picks"] : [];
-  return { xmidM, tone: leftOut ? "left" : "none", title: [position, ...notInverted, ...left].join("\n"), modes };
+  return { xmidM, tone: leftOut ? "left" : "none", title: [...said, ...left].join("\n"), modes };
 }

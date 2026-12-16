@@ -14,12 +14,12 @@ import { SavedSpectrum } from "./RecordsPanel";
 import { Normalization } from "../../plots/Gather";
 import { runFigures, useRunFigures } from "./runFigures";
 import { PickedSection } from "./PickedSection";
-import { SavedFigures } from "./ui";
+import { SavedFigures, StatusBadge } from "./ui";
 import { nearestCell } from "./cells";
 import { useJson, useShownUnit } from "../../kit/useJson";
 import { useTheme } from "../../theme";
 import type {
-  SchemaCard as WindowCard,
+  SchemaDispersionCard as WindowCard,
   SchemaDispersionImage as DispersionImage,
   SchemaModeCount as ModeCount,
   SchemaOverview as Overview,
@@ -83,6 +83,24 @@ function WindowGather({ folder, xmidM }: { folder: string; xmidM: number }) {
         ))}
       </div>
     </PlotBox>
+  );
+}
+
+/** A window's badges beside its dispersion image's title: its image's, then each curve's measured,
+ * by its mode's name. */
+function ImageBadges({ card }: { card: WindowCard }) {
+  const curves = Object.entries(card.curve_badges).filter(([, badge]) => badge.status !== "none");
+  if (card.image_status === "none" && !curves.length) return null;
+  return (
+    <span className="viz-image-badges">
+      {card.image_status !== "none" && <StatusBadge status={card.image_status} />}
+      {curves.map(([name, badge]) => (
+        <span key={name} className="viz-curve-state">
+          {name}
+          <StatusBadge status={badge.status} why={badge.why} />
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -243,7 +261,12 @@ export function DispersionPanel({
             <PlotBox>
               <div className={imageLoading ? "stale" : undefined}>
                 <PlotHead
-                  title="Dispersion image"
+                  title={
+                    <>
+                      Dispersion image
+                      {shown && <ImageBadges card={shown} />}
+                    </>
+                  }
                 />
                 {shownImage ? (
                   <DispersionImageCanvas key={imaged} image={shownImage.image} picks={shownImage.picks} />

@@ -1,22 +1,27 @@
 """Runs as PACo writes them, made of runs PAC computed, for PAC's tests and its end-to-end tests
 (e2e/old_workflow_run.py): one the assistant inverted, its record (assistant.json) the inversion's
-choices, each with its reason; and one as PACo's old workflow wrote it, each shot's own trigger
+choices, each with its reason; one its checks judged, a curve and a model refused among them; and
+one as PACo's old workflow wrote it, each shot's own trigger
 and mute and a window's own shots and band, which PAC still shows, with its record
 (workflow.json) and the images of the lengths it tried, which PAC ignores."""
 
+import hashlib
 import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from paco.assistant.record import AssistantRun, Choice, write_assistant_record
+from paco.assistant.record import AssistantRun, Choice, Mark, WindowCheck, write_assistant_record
 from sigpipe.applications.line.folder import IMAGE_FILE
+from sigpipe.applications.line.inversion import RESULT_FILE, save_section_left_out
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.line.picking import CURVES_FILE
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 from sigpipe.pipelines.steps.files import Save
 from sigpipe.pipelines.steps.records import Mute, Shift
 
 from pac.bookkeeping.history import CHANGES_FILE
+from pac.bookkeeping.origin import EDITS_FILE
 
 # The window of a line of the stored profile `shots` (tests/synthetic.py's: a shot at each end,
 # windows at 2.5, 5.5 and 8.5 m) given a shot range and a band of its own: its shots 4.5 and
@@ -69,6 +74,48 @@ def assistant_run(source: Path, target: Path) -> AssistantRun:
         windows=dict.fromkeys(INVERTED_WINDOWS, INVERSION_CHOICES), left_out=(LEFT_OUT_WINDOW,)
     )
     write_assistant_record(record, target)
+    return record
+
+
+# The checks of a run PACo judged (checked_run): the curve at 2.5 m refused and taken back by the
+# user, the one at 5.5 m refused; the model at 2.5 m refused (left out of the line's section), the
+# one at 5.5 m inverted again by the user since PACo saved it.
+KEPT_WINDOW, REFUSED_WINDOW = INVERTED_WINDOWS
+CURVE_REFUSAL = "The curve follows the air wave's speed."
+MODEL_REFUSAL = "The data inform no depth."
+
+
+def _refused(check: str, said: str) -> WindowCheck:
+    return WindowCheck(verdict="refused", marks=(Mark(check=check, said=said, refuses=True),))
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def checked_run(source: Path, target: Path) -> AssistantRun:
+    """A copy of run `source` (as assistant_run's) at `target` as PACo writes one once its checks
+    judged it: its curves PACo's (no pick by hand recorded), KEPT_WINDOW's curve refused and taken
+    back, REFUSED_WINDOW's refused; KEPT_WINDOW's model refused and left out of the line's section,
+    REFUSED_WINDOW's inverted again by the user since (its file not as PACo saved it); its record,
+    written and returned."""
+    _as_paco_run(source, target)
+    for unit in INVERTED_WINDOWS:
+        (target / unit / EDITS_FILE).unlink()
+    (target / KEPT_WINDOW / CHANGES_FILE).unlink()
+    record = AssistantRun(
+        curves=dict.fromkeys(INVERTED_WINDOWS, _refused("air_wave", CURVE_REFUSAL)),
+        curve_digests={unit: _digest(target / unit / CURVES_FILE) for unit in INVERTED_WINDOWS},
+        models={unit: _refused("prior_only", MODEL_REFUSAL) for unit in INVERTED_WINDOWS},
+        model_digests={
+            KEPT_WINDOW: _digest(target / KEPT_WINDOW / RESULT_FILE),
+            REFUSED_WINDOW: hashlib.sha256(b"PACo's model, inverted again since").hexdigest(),
+        },
+        left_out=(REFUSED_WINDOW, LEFT_OUT_WINDOW),
+        taken_back=(KEPT_WINDOW,),
+    )
+    write_assistant_record(record, target)
+    save_section_left_out(target, [KEPT_WINDOW])
     return record
 
 

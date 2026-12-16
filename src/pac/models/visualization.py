@@ -29,12 +29,12 @@ from sigpipe.objects.model import Float64Array, Model
 from pac.models.processing import RecordKind
 from pac.models.request import Request
 
-# A unit's state, read from its measures against their limits (sigpipe's): within them (pass),
-# beyond one (note), failed or left out (fail), without a result or unjudged (none: a window's
-# card).
-type Status = Literal["pass", "note", "fail", "none"]
-# A part of a unit said apart (a window's image, its curve): its state, or picked by hand.
-type PartState = Literal["pass", "note", "fail", "none", "hand"]
+# A unit's state, or one of its parts' (a window's image, its curve), as its badge says it: by
+# its measures against their limits (sigpipe's), within them (pass) or beyond one (note); left
+# out by a check (refused: the cleaning, PACo's, the Silex model's range); its computing ended
+# in an error (failed); a curve picked by hand, as it is, not judged (hand); without a result
+# (none).
+type Status = Literal["pass", "note", "refused", "failed", "hand", "none"]
 # A sentence's badge: within the limits, a warning, a failure, or what was done, unjudged.
 type Mark = Literal["pass", "warn", "fail", "info"]
 type StageKey = Literal["records", "dispersion", "inversion", "petro"]
@@ -59,7 +59,7 @@ class PartLegend(Model):
     """What one of the cells' parts says: what it is, and each of its states present."""
 
     title: str
-    legend: dict[PartState, str]
+    legend: dict[Status, str]
 
 
 class Cell(Model):
@@ -72,7 +72,7 @@ class Cell(Model):
     value: float | None = None  # the stage's telling measure
     total: float | None = None  # what the measure is read against (the model's depth)
     # Its parts' states, top down, in the order of the overview's parts; none: `status`.
-    parts: tuple[PartState, ...] = ()
+    parts: tuple[Status, ...] = ()
     # The modes picked in it (a window, the dispersion stage), by number, in order: 0, 1...;
     # none in a stage that picks none.
     modes: tuple[int, ...]
@@ -100,15 +100,24 @@ class Overview(Model):
     """A stage's units along the line."""
 
     summary: str
-    legend: dict[PartState, str]  # what each colour says here
+    legend: dict[Status, str]  # what each colour says here
     cells: tuple[Cell, ...]
     parts: tuple[PartLegend, ...] = ()  # the cells' parts, when they say them apart
     track: Track | None = None
 
 
+class Badge(Model):
+    """A state as its badge says it, `why` its hover: why a check refused it or it failed, or
+    whose it is (the user's: kept, picked or inverted by them)."""
+
+    status: Status
+    why: str = ""
+
+
 class Card(Model):
-    """The selected unit's card: its state, a title, a few sentences, and folded under them its
-    measures (an inversion's, the soils') and the settings it ran with."""
+    """The selected unit's card: its state (its badge's, `why` its hover), a title, a few
+    sentences, and folded under them its measures (an inversion's, the soils') and the settings
+    it ran with."""
 
     key: str
     status: Status
@@ -120,6 +129,16 @@ class Card(Model):
     # run's Measure saves it).
     no_report: bool = False
     settings: tuple[Setting, ...] = ()
+    why: str = ""
+
+
+class DispersionCard(Card):
+    """A window's dispersion card: its own state none, its badges beside its image: the image's
+    (`image_status`, by its measures) and each measured curve's, by its mode's name (mode_name:
+    its mode 0's, rayleigh_0)."""
+
+    image_status: Status
+    curve_badges: dict[str, Badge]
 
 
 class RunEntry(Model):

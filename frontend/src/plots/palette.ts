@@ -1,24 +1,22 @@
 import { tokens, withAlpha, type Theme } from "../theme";
 import { COLOR_MAPS } from "./colormaps";
-import type { SchemaPartState as PartState, SchemaStatus as Status, SchemaUse as Use } from "../schema";
+import type { SchemaStatus as Status, SchemaUse as Use } from "../schema";
 
 // The plots' colours, both apps'. The page's tokens (theme.ts's tokens): the states (pass green,
-// note yellow, fail red, none grey, as the page's badges), the warning's orange, one series (blue)
-// for values and the shots a window stacks, a pick by hand's indigo, the text's; their shades
+// note yellow, refused red, failed orange, a pick by hand's indigo, none grey, as the page's badges), the warning's
+// orange, one series (blue) for values and the shots a window stacks, the text's; their shades
 // laid over a plot, each theme's alpha. The plot's own, chosen for its surface in each theme: its
 // limits and references, what is out of a window's reach, what is selected or pointed at,
 // and the chains' categorical colours in a fixed order.
 export function vizPalette(theme: Theme) {
   const dark = theme === "dark";
   const page = tokens(theme);
-  const status: Record<Status, string> = { pass: page.ok, note: page.note, fail: page.bad, none: page.none };
-  const series = page.blue;
   const hand = page.accent;
+  const status: Record<Status, string> = { pass: page.ok, note: page.note, refused: page.bad, failed: page.warn, hand, none: page.none };
+  const series = page.blue;
   return {
     status,
     hand,
-    /** A cell's part, by its state. */
-    part: (state: PartState) => (state === "hand" ? hand : status[state]),
     series,
     seriesSoft: withAlpha(series, dark ? 0.28 : 0.18),
     // The models' spread around their curve, drawn in the curve's red.
@@ -27,14 +25,14 @@ export function vizPalette(theme: Theme) {
     use: {
       used: series,
       part: series,
-      excluded: status.fail,
-      failed: status.fail,
+      excluded: status.refused,
+      failed: status.failed,
       inside: dark ? "#6b6f78" : "#a9abb2",
       near: dark ? "#6b6f78" : "#a9abb2",
       far: dark ? "#6b6f78" : "#a9abb2",
       traces: page.warn,
     } satisfies Record<Use, string>,
-    fail: status.fail,
+    fail: page.bad,
     warn: page.warn,
     band: withAlpha(page.ok, dark ? 0.16 : 0.1),
     reach: withAlpha(series, dark ? 0.12 : 0.08),

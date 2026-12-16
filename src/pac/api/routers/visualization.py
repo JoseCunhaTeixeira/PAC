@@ -19,7 +19,7 @@ from sigpipe.objects.records.spectra import TraceSpectra
 from pac.api.answers import answered
 from pac.io.quality import dispersion, figures, inversion, petro, records, sources
 from pac.models.visualization import (
-    Card,
+    DispersionCard,
     InversionCard,
     Overview,
     PetroCard,
@@ -67,7 +67,7 @@ def get_dispersion_overview(run: str) -> Overview:
 
 
 @router.get("/visualization/{run:path}/dispersion/{xmid_m}/card")
-def get_dispersion_card(run: str, xmid_m: float) -> Card:
+def get_dispersion_card(run: str, xmid_m: float) -> DispersionCard:
     return answered(lambda: dispersion.dispersion_card(run, xmid_m))
 
 

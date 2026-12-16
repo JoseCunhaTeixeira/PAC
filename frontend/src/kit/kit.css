@@ -1539,6 +1539,11 @@ button.rail-cell.inverted {
   background: color-mix(in srgb, var(--ok) 34%, transparent);
 }
 
+/* Inverted, its model refused by a check: in Visualization's red. */
+button.rail-cell.refused {
+  background: color-mix(in srgb, var(--bad) 40%, transparent);
+}
+
 button.rail-cell.hand {
   background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
@@ -1549,6 +1554,10 @@ button.rail-cell.auto {
 
 button.rail-cell.inverted:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ok) 58%, transparent);
+}
+
+button.rail-cell.refused:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 64%, transparent);
 }
 
 button.rail-cell.hand:hover:not(:disabled) {
@@ -1589,6 +1598,10 @@ button.rail-cell.hand.active {
 
 button.rail-cell.inverted.active {
   background: color-mix(in srgb, var(--ok) 72%, transparent);
+}
+
+button.rail-cell.refused.active {
+  background: color-mix(in srgb, var(--bad) 78%, transparent);
 }
 
 button.rail-cell.auto.active {
@@ -1674,8 +1687,12 @@ button.rail-cell:active {
   background: color-mix(in srgb, var(--note) 58%, transparent);
 }
 
-.rail-legend i.fail {
+.rail-legend i.refused {
   background: color-mix(in srgb, var(--bad) 55%, transparent);
+}
+
+.rail-legend i.failed {
+  background: color-mix(in srgb, var(--warn) 55%, transparent);
 }
 
 /* A window using the record shown (Visualization's records' stage): in the series' blue. */

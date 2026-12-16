@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { invertedCell } from "./railStates";
+import { INVERTED_TONES, invertedCell, railItems } from "./railStates";
+import type { RailTone } from "./PositionRail";
 import type { SchemaCell as Cell } from "../schema";
 
 // A window's cell on an inversion page's rail: inverted, said as Visualization says it, whatever
@@ -23,14 +24,41 @@ describe("a window's cell on an inversion's rail", () => {
     });
   });
 
-  it("is inverted whatever its checks, in Visualization's words", () => {
-    for (const status of ["pass", "note", "fail"] as const)
+  it("is inverted whatever its measures, in Visualization's words", () => {
+    for (const status of ["pass", "note"] as const)
       expect(invertedCell(2.5, cell(status), null, ["Not inverted"])).toEqual({
         xmidM: 2.5,
         tone: "inverted",
         title: "xmid 2.5 m\nInverted: within limits",
         modes: [],
       });
+  });
+
+  it("is refused where a check refused its model, in Visualization's words", () => {
+    expect(invertedCell(2.5, cell("refused"), null, ["Not inverted"])).toEqual({
+      xmidM: 2.5,
+      tone: "refused",
+      title: "xmid 2.5 m\nInverted: within limits",
+      modes: [],
+    });
+  });
+
+  it("is not inverted where its inversion failed, its hover Visualization's", () => {
+    const failed = { ...cell("failed"), hover: ["xmid 2.5 m", "Failed", "Failed to invert: no mode 0"] };
+    expect(invertedCell(2.5, failed, null, ["Not inverted"])).toEqual({
+      xmidM: 2.5,
+      tone: "none",
+      title: "xmid 2.5 m\nFailed\nFailed to invert: no mode 0",
+      modes: [],
+    });
+  });
+
+  it("lists in its legend the states present, refused and left out among them", () => {
+    expect(railItems(INVERTED_TONES, new Set<RailTone>(["left", "refused", "inverted"]))).toEqual([
+      ["inverted", "inverted"],
+      ["refused", "refused"],
+      ["left", "left out"],
+    ]);
   });
 
   it("is none, not inverted yet, in the page's lines", () => {

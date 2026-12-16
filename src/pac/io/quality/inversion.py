@@ -8,10 +8,11 @@ its measures from the report sigpipe saves beside it (its ModelReport), its chai
 sigpipe saves with it (load_chains)."""
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
-from paco.assistant.record import Choice, read_assistant_record
+from paco.assistant.finishing import standing_models
+from paco.assistant.record import AssistantRun, Choice, WindowCheck, read_assistant_record
 from pydantic import ValidationError
 from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
 from sigpipe.algorithms.inversion.dispersion.seismic.chains import series_order, series_priors
@@ -27,6 +28,7 @@ from sigpipe.applications.line.inversion import (
     is_inverted,
     load_chains,
     load_result,
+    load_section_left_out,
 )
 from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.inversion.chains import DEPTH_SERIES_PREFIX, NOISE_FACTOR, Chains
@@ -54,6 +56,8 @@ from pac.io.quality.settings import chosen, reasons
 from pac.io.quality.view import (
     NO_REPORT,
     States,
+    checked,
+    checked_by_paco,
     grouped,
     measured_status,
     number,
@@ -64,6 +68,7 @@ from pac.io.quality.view import (
     xmid_text,
 )
 from pac.models.visualization import (
+    Badge,
     Cell,
     Convergence,
     FigureName,
@@ -78,6 +83,9 @@ from pac.models.visualization import (
 from pac.views import thinned_profile
 
 logger = logging.getLogger(__name__)
+
+# What a refused model's badge adds where it is left out of the line's Vs section (Task 11's).
+OUT_OF_SECTION = "Left out of the line's section."
 
 # A model's name in a sentence.
 MODEL_WORDS: dict[str, str] = {
@@ -126,6 +134,9 @@ def inversion_overview(folder: str) -> Overview:
     """Each window at its middle: its measures against their limits, and how deep the data
     inform its model of the depth modeled."""
     run_folder = run_path(folder)
+    record = read_assistant_record(run_folder)
+    standing = standing_models(run_folder, record) if checked_by_paco(record) else None
+    left_out = load_section_left_out(run_folder)
     cells: list[Cell] = []
     informed_depths_m: list[float] = []
     states = States(none="not inverted")
@@ -134,27 +145,32 @@ def inversion_overview(folder: str) -> Overview:
         inverted = is_inverted(run_folder / unit)
         report = window_report(run_folder / unit) if inverted else None
         if report is None:
-            if not inverted:
-                states.add("none")
-                said = "Not inverted"
+            error = None if inverted else _failure(record, unit)
+            if error is not None:
+                status = states.add("failed")
+                said = state_lines(status, why=error)
+            elif not inverted:
+                status = states.add("none")
+                said = ["Not inverted"]
             else:
-                states.add_no_report()
-                said = NO_REPORT.capitalize()
+                status = states.add_no_report()
+                said = [NO_REPORT.capitalize()]
             cells.append(
                 Cell(
                     key=unit,
                     x_m=xmid_m,
-                    status="none",
-                    hover=(xmid_text(xmid_m), said),
+                    status=status,
+                    hover=(xmid_text(xmid_m), *said),
                     modes=(),
                 )
             )
             continue
         measures, metrics = report.inversion, report.measures
-        status = states.add(measured_status(metrics))
+        badge = _model_badge(unit, metrics, standing, left_out)
+        status = states.add(badge.status)
         bottom_depth_m = measures.max_depth_m
         informed_depth_m = informed_depth_or_bottom(measures)
-        hover = [xmid_text(xmid_m), *state_lines(status, metrics)]
+        hover = [xmid_text(xmid_m), *state_lines(status, metrics, badge.why)]
         layers = _layers(len(measures.layered_shear_velocities_m_per_s))
         hover.append(f"{layers[:1].upper()}{layers[1:]}, modeled to {number(bottom_depth_m)} m")
         informed_depths_m.append(informed_depth_m)
@@ -262,14 +278,35 @@ def inversion_settings(
     )
 
 
-def _assistant_choices(window: Path) -> tuple[Choice, ...]:
-    """The assistant's choices for window `window`'s inversion, as its run's record says them;
+def _assistant_choices(window: Path, record: AssistantRun | None) -> tuple[Choice, ...]:
+    """The assistant's choices for window `window`'s inversion, as its run's `record` says them;
     none where PAC's page inverted it again (its history holds the inversion), or where the
     assistant did not invert it."""
     if any(change.stage == "inversion" for change in read_changes(window)):
         return ()
-    record = read_assistant_record(window.parent)
     return () if record is None else record.windows.get(window.name, ())
+
+
+def _model_badge(
+    unit: str,
+    measures: Iterable[Measure],
+    standing: Mapping[str, WindowCheck] | None,
+    left_out: frozenset[str],
+) -> Badge:
+    """Window `unit`'s model as its badge says it: by its `measures`, as PACo's check of it
+    stands (standing_models'), refused, said out of the line's section where it is (`left_out`: the
+    section's, load_section_left_out); the user's since PACo saved it, said so."""
+    badge = checked(measured_status(measures), standing.get(unit) if standing is not None else None)
+    if badge.status == "refused" and unit in left_out:
+        return badge.replace(why=f"{badge.why} {OUT_OF_SECTION}".strip())
+    return badge
+
+
+def _failure(record: AssistantRun | None, unit: str) -> str | None:
+    """Why PACo's inversion of window `unit` failed, as its `record` says it; None where it did
+    not fail."""
+    errors = [one.error for one in record.failures if one.where == unit] if record else []
+    return f"Failed to invert: {errors[-1]}" if errors else None
 
 
 def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL) -> InversionCard:
@@ -277,8 +314,9 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     unit = window.name
     result = window_result(window)
     title = xmid_text(xmid_m)
+    record = read_assistant_record(window.parent)
     if result is None:
-        return _not_inverted(unit, title)
+        return _not_inverted(unit, title, _failure(record, unit))
     report = window_report(window)
     prior, sampling = result.prior, result.sampling
     # What its files hold, shown; what only its report holds, none without it.
@@ -292,10 +330,21 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     if fixed := _fixed(prior):
         said.append(Sentence(mark="info", text=f"Fixed, not sampled: {fixed}."))
     said += warnings(metrics)
+    badge = (
+        _model_badge(
+            unit,
+            metrics,
+            standing_models(window.parent, record, (unit,)) if checked_by_paco(record) else None,
+            load_section_left_out(window.parent),
+        )
+        if report is not None
+        else Badge(status="none")
+    )
     return InversionCard(
         key=unit,
-        settings=inversion_settings(prior, sampling, _assistant_choices(window)),
-        status=measured_status(metrics) if report is not None else "none",
+        settings=inversion_settings(prior, sampling, _assistant_choices(window, record)),
+        status=badge.status,
+        why=badge.why,
         # The layers given: their count; chosen by the data, the ensemble has none of its own.
         title=f"{title} · {_layers(len(prior.layers))}"
         if isinstance(prior, FixedLayers)
@@ -334,11 +383,12 @@ def inversion_chains(folder: str, xmid_m: float) -> Chains:
     return chains
 
 
-def _not_inverted(unit: str, title: str) -> InversionCard:
-    """The card of a window without an inversion."""
+def _not_inverted(unit: str, title: str, error: str | None) -> InversionCard:
+    """The card of a window without an inversion: failed where PACo's did (`error`)."""
     return InversionCard(
         key=unit,
-        status="none",
+        status="none" if error is None else "failed",
+        why=error or "",
         title=title,
         sentences=(Sentence(mark="info", text="Not inverted."),),
         inverted=False,

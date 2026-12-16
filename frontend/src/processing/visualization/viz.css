@@ -592,3 +592,20 @@
   margin-top: 6px;
   color: var(--danger-text);
 }
+
+/* A window's badges beside its dispersion image's title: its image's, then each curve's, named. */
+.viz-image-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-left: 10px;
+  vertical-align: middle;
+  font-weight: normal;
+}
+
+.viz-curve-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

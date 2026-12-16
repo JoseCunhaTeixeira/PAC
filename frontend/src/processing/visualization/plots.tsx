@@ -224,7 +224,7 @@ export function CurveFitPlot({
   aside?: ReactNode;
 }) {
   const palette = vizPalette(useTheme());
-  const { series, areas } = fitMarks(curves, axis, { picked: palette.series, modeled: palette.status.fail, spread: palette.modeledSoft });
+  const { series, areas } = fitMarks(curves, axis, { picked: palette.series, modeled: palette.fail, spread: palette.modeledSoft });
   const [first] = curves;
   // Their velocities' kind, as they share it (a run made by sigpipe can hold both).
   const velocityAxis = curves.every((curve) => curve.velocity_type === first.velocity_type) ? VELOCITY_AXES[first.velocity_type] : "Velocity (m/s)";
@@ -246,7 +246,7 @@ export function CurveFitPlot({
                 Picked, ± its uncertainty
               </span>
               <span>
-                <i className="dashed" style={{ color: palette.status.fail }} />
+                <i className="dashed" style={{ color: palette.fail }} />
                 {capitalized(modeled)}
               </span>
               {areas.length > 0 && (

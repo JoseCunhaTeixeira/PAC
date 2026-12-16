@@ -7,20 +7,26 @@ them; the page draws them all alike."""
 from collections.abc import Iterable
 from typing import Literal
 
+from paco.assistant.finishing import BY_HAND, INVERTED_BY_HAND
+from paco.assistant.record import AssistantRun, WindowCheck
 from sigpipe.objects.measures.report import Measure
 
-from pac.models.visualization import PartState, Sentence, Status
+from pac.models.visualization import Badge, Sentence, Status
 
 DASH = "\u2013"  # an en dash, between a range's ends
-RANK: dict[Status, int] = {"none": 0, "pass": 1, "note": 2, "fail": 3}
+# A curve picked by hand counts as accepted, as one within its limits.
+RANK: dict[Status, int] = {"none": 0, "pass": 1, "hand": 1, "note": 2, "refused": 3, "failed": 4}
 # A state in words, as a badge, a legend and a summary say it.
-WORDS: dict[PartState, str] = {
+WORDS: dict[Status, str] = {
     "pass": "within limits",
     "note": "beyond limits",
-    "fail": "failed",
-    "none": "not made",
+    "refused": "refused",
+    "failed": "failed",
     "hand": "picked by hand",
+    "none": "not made",
 }
+# A refused unit the user kept anyway, as its badge's hover says it.
+KEPT = "Kept by you"
 # The measures whose limit is information: a unit beyond it stays within its limits, a warning
 # said apart, in these words.
 INFORMATION: dict[str, str] = {
@@ -73,10 +79,33 @@ def warnings(measures: Iterable[Measure]) -> tuple[Sentence, ...]:
     return tuple(Sentence(mark="warn", text=f"{capitalized(said)}.") for said in informed(measures))
 
 
-def state_lines(status: Status, measures: Iterable[Measure] = ()) -> list[str]:
-    """A unit's state on its cell's hover, as its badge says it; its warnings, a line of their
-    own."""
-    lines = [capitalized(WORDS[status])] if status in ("pass", "note") else []
+def checked_by_paco(record: AssistantRun | None) -> bool:
+    """Whether PACo's checks judged the run of `record` (its curves checked): not a run of PAC's,
+    nor one PACo wrote before its checks."""
+    return record is not None and bool(record.curves)
+
+
+def checked(status: Status, check: WindowCheck | None, kept: bool = False) -> Badge:
+    """A curve's or a model's badge, by its measures (`status`), as PACo's check of it stands
+    (`check`: finishing's standing_checks, standing_models; none, unchecked): refused, its
+    refusing marks' words, unless the user took it back (`kept`); the user's since PACo saved it,
+    said so (BY_HAND, INVERTED_BY_HAND)."""
+    if check is None:
+        return Badge(status=status)
+    if check.verdict == "refused" and not kept:
+        return Badge(status="refused", why=" ".join(one.said for one in check.marks if one.refuses))
+    if check.verdict == "refused":
+        return Badge(status=status, why=KEPT)
+    return Badge(
+        status=status, why=check.marks[0].said if check in (BY_HAND, INVERTED_BY_HAND) else ""
+    )
+
+
+def state_lines(status: Status, measures: Iterable[Measure] = (), why: str = "") -> list[str]:
+    """A unit's state on its cell's hover, as its badge says it, then why (its badge's hover);
+    its warnings, a line of their own."""
+    lines = [capitalized(WORDS[status])] if status != "none" else []
+    lines += [why] if why else []
     if found := informed(measures):
         lines.append(f"Warning: {', '.join(found)}")
     return lines
@@ -84,18 +113,17 @@ def state_lines(status: Status, measures: Iterable[Measure] = ()) -> list[str]:
 
 class States:
     """A stage's units' states (or one of their parts'), said alike on every run: its legend (the
-    states on its line) and its summary's counts. `none`: the words of a unit without a result;
-    `failed`: of one that failed (a record failed to preprocess, or left out). A unit saved
-    without its report is none too, said so (NO_REPORT)."""
+    states on its line) and its summary's counts. `none`: the words of a unit without a result.
+    A unit saved without its report is none too, said so (NO_REPORT)."""
 
-    ORDER: tuple[PartState, ...] = ("pass", "note", "fail", "hand", "none")
+    ORDER: tuple[Status, ...] = ("pass", "note", "refused", "failed", "hand", "none")
 
-    def __init__(self, none: str, failed: str = "failed") -> None:
-        self.words: dict[PartState, str] = {**WORDS, "none": none, "fail": failed}
-        self.found: list[PartState] = []
+    def __init__(self, none: str) -> None:
+        self.words: dict[Status, str] = {**WORDS, "none": none}
+        self.found: list[Status] = []
         self.no_report = 0  # of the units none, those saved without their report
 
-    def add[S: PartState](self, state: S) -> S:
+    def add[S: Status](self, state: S) -> S:
         self.found.append(state)
         return state
 
@@ -104,7 +132,7 @@ class States:
         self.no_report += 1
         return self.add("none")
 
-    def legend(self) -> dict[PartState, str]:
+    def legend(self) -> dict[Status, str]:
         """What each colour on the line says: the states its units are in."""
         words = dict(self.words)
         if self.no_report:
@@ -113,11 +141,8 @@ class States:
         return {state: words[state] for state in self.ORDER if state in self.found}
 
     def counts(self) -> list[str]:
-        """How many units are in each state, in the legend's words: "47 within limits"; a
-        curve picked by hand left out, said by who picked it."""
-        counts: dict[PartState, int] = {
-            state: self.found.count(state) for state in self.ORDER if state != "hand"
-        }
+        """How many units are in each state, in the legend's words: "47 within limits"."""
+        counts: dict[Status, int] = {state: self.found.count(state) for state in self.ORDER}
         counts["none"] -= self.no_report
         said = [f"{count} {self.words[state]}" for state, count in counts.items() if count]
         return said + ([f"{self.no_report} without a report"] if self.no_report else [])

@@ -6,12 +6,13 @@ out, and what was done to each (its trigger and mute: units.unit_settings). Show
 at each record's shot: the records strip of Visualization, and the selected record's card, its
 state and its measures' warnings."""
 
+from collections.abc import Iterable
 from pathlib import Path
 
 from sigpipe.applications.line.folder import SPECTRA_FILE, STREAM_FILE, xmid_of
-from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.manifest import RecordOutcome, RunManifest
 from sigpipe.objects.acquisition.acquisition import known_acquisition
-from sigpipe.objects.measures.report import SignalReport, report_path, reported
+from sigpipe.objects.measures.report import Measure, SignalReport, report_path, reported
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
 from sigpipe.pipelines.steps.records import Mute
@@ -32,13 +33,13 @@ from pac.io.quality.view import (
     xmid_text,
 )
 from pac.models.visualization import (
+    Badge,
     Cell,
     Overview,
     RecordCard,
     RecordGather,
     RecordMuting,
     Sentence,
-    Status,
     Track,
 )
 from pac.views import GATHER_SAMPLES, gather_view
@@ -53,26 +54,20 @@ def records_overview(folder: str) -> Overview:
     cells: list[Cell] = []
     # The SNR's limit, as the reports judged it: none to draw when they were judged at others.
     snr_limits_db: set[float | None] = set()
-    # A record's red: failed to preprocess, or left out of every window.
-    states = States(none=NO_REPORT, failed="not used")
+    states = States(none=NO_REPORT)
     for record in manifest.records:
         report = _report(run_folder, manifest, record.name)
         metrics = report.measures if report is not None else ()
         snr_limits_db |= {one.threshold for one in metrics if one.name == "snr_db"}
         usable_band_hz = report.usable_band_hz if report is not None else None
         snr_db = next((one.value for one in metrics if one.name == "snr_db"), None)
-        if record.status == "failed":
-            status = states.add("fail")
-            said = ["Failed to preprocess"]
-        elif record.name in excluded:
-            status = states.add("fail")
-            said = ["Left out of every window"]
-        elif report is None:
+        if record.status == "succeeded" and record.name not in excluded and report is None:
             status = states.add_no_report()
             said = [NO_REPORT.capitalize()]
         else:
-            status = states.add(measured_status(metrics))
-            said = state_lines(status, metrics)
+            badge = _badge(record, record.name in excluded, metrics)
+            status = states.add(badge.status)
+            said = state_lines(status, metrics, badge.why)
         hover = [
             record.name
             + (
@@ -188,6 +183,22 @@ def record_spectra(folder: str, name: str) -> TraceSpectra:
     return found
 
 
+# Why a record is refused: PAC leaves none out, a workflow's cleaning does (PACo's).
+CLEANED_OUT = "Left out of every window by the cleaning"
+
+
+def _badge(record: RecordOutcome, left_out: bool, measures: Iterable[Measure]) -> Badge:
+    """A record's badge: failed to preprocess, its error said; refused where the cleaning left
+    it out of every window (`left_out`); else by its `measures`."""
+    if record.status == "failed":
+        return Badge(
+            status="failed", why=f"Failed to preprocess: {record.error or 'no error saved'}"
+        )
+    if left_out:
+        return Badge(status="refused", why=CLEANED_OUT)
+    return Badge(status=measured_status(measures))
+
+
 def record_card(folder: str, name: str) -> RecordCard:
     run_folder = run_path(folder)
     manifest = run_manifest(folder)
@@ -227,10 +238,11 @@ def record_card(folder: str, name: str) -> RecordCard:
             )
         )
     x_m = source_positions_m.get(name)
-    status: Status = "fail" if record.status == "failed" or left_out else measured_status(metrics)
+    badge = _badge(record, left_out, metrics)
     return RecordCard(
         key=name,
-        status=status,
+        status=badge.status,
+        why=badge.why,
         title=name + (f" · shot at {number(x_m, 4)} m" if x_m is not None else ""),
         sentences=tuple(said),
         no_report=record.status == "succeeded" and not left_out and report is None,

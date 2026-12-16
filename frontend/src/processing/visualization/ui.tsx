@@ -15,7 +15,6 @@ import "./viz.css";
 import type {
   SchemaPacModelsVisualizationMark as Mark,
   SchemaMeasure as Measure,
-  SchemaPartState as PartState,
   SchemaSentence as Sentence,
   SchemaSetting as Setting,
   SchemaStageKey as StageKey,
@@ -29,11 +28,16 @@ import type {
 const MARK_ICONS: Record<Mark, string> = { pass: "✓", warn: "!", fail: "✕", info: "i" };
 
 // A unit's state, and each of its parts', in the kit's badges' tones: within limits, beyond them,
-// failed, by hand (the app's indigo), none.
-const STATE_TONES: Record<PartState, BadgeTone> = { pass: "ok", note: "note", fail: "bad", hand: "accent", none: "neutral" };
+// refused (red), failed (orange: an error, not a judgment), none.
+const STATE_TONES: Record<Status, BadgeTone> = { pass: "ok", note: "note", refused: "bad", failed: "warn", hand: "accent", none: "neutral" };
 
-export function StatusBadge({ status }: { status: Status }) {
-  return <Badge tone={STATE_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
+/** A state's badge, `why` its hover: why a check refused it or it failed, or whose it is. */
+export function StatusBadge({ status, why = "" }: { status: Status; why?: string }) {
+  return (
+    <Badge tone={STATE_TONES[status]} title={why || undefined}>
+      {STATUS_LABELS[status]}
+    </Badge>
+  );
 }
 
 export function Sentences({ sentences }: { sentences: Sentence[] }) {

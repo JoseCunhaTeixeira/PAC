@@ -9,9 +9,10 @@ import { capitalized } from "../kit/tips";
 // in it when more than one; under them, the first, middle and last windows' positions. The picking page selects one (a click); the inversion pages paint several: press on
 // a position and drag across the others, all set as the first one becomes.
 
-/** inverted; hand: picked by hand; auto: picked automatically; none: not picked, or not inverted;
- * left: left out at the assistant's picks, not inverted since; off: cannot be chosen. */
-export type RailTone = "inverted" | "hand" | "auto" | "none" | "left" | "off";
+/** inverted; refused: inverted, its model refused by a check; hand: picked by hand; auto: picked
+ * automatically; none: not picked, or not inverted; left: left out at the assistant's picks, not
+ * inverted since; off: cannot be chosen. */
+export type RailTone = "inverted" | "refused" | "hand" | "auto" | "none" | "left" | "off";
 
 export interface RailCell {
   xmidM: number;
@@ -22,9 +23,9 @@ export interface RailCell {
 }
 
 /** A swatch of the windows' legend: a window's state on a rail, or on Visualization's line (within
- * or beyond the limits of its measures, failed), or one using the record shown (the records'
- * stage: in the series' blue). */
-export type LegendTone = RailTone | "pass" | "note" | "fail" | "series";
+ * or beyond the limits of its measures, refused, failed), or one using the record shown (the
+ * records' stage: in the series' blue). */
+export type LegendTone = RailTone | "pass" | "note" | "failed" | "series";
 
 /** The windows' legend, the rails' and Visualization's line's: what their colours mean, in groups
  * of swatches, a titled group outlined (a window's "Image" or "Curve": its states), the others

@@ -183,7 +183,7 @@ export function LineGather({
         ctx.closePath();
         ctx.fill();
       }
-      ctx.strokeStyle = out ? palette.status.fail : ink;
+      ctx.strokeStyle = out ? palette.fail : ink;
       ctx.globalAlpha = out ? 0.55 : 1;
       ctx.lineWidth = out ? 1 : 0.7;
       ctx.beginPath();
@@ -238,7 +238,7 @@ export function LineGather({
       const x = xOf(positionM);
       const on = i === pointed;
       const r = on ? 5 : 3.5;
-      ctx.fillStyle = excluded.has(i) ? palette.status.fail : on ? palette.ink : palette.muted;
+      ctx.fillStyle = excluded.has(i) ? palette.fail : on ? palette.ink : palette.muted;
       ctx.beginPath();
       ctx.moveTo(x - r, MARGIN_TOP_PX - 4 - r * 1.7);
       ctx.lineTo(x + r, MARGIN_TOP_PX - 4 - r * 1.7);

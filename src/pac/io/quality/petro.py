@@ -75,10 +75,10 @@ def petro_overview(folder: str) -> Overview:
         report = SoilReport.load(report_path(model_file)) if reported(model_file) else None
         hover = [xmid_text(xmid_m)]
         if column is None:
-            states.add("none")
-            cells.append(
-                Cell(key=unit, x_m=xmid_m, status="none", hover=(*hover, "Not inverted"), modes=())
-            )
+            why = _refusal(card, gaps)
+            status = states.add("refused" if why else "none")
+            said = state_lines(status, why=why) if why else ["Not inverted"]
+            cells.append(Cell(key=unit, x_m=xmid_m, status=status, hover=(*hover, *said), modes=()))
             continue
         if report is None:
             status = states.add_no_report()
@@ -149,10 +149,12 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
         fits = [one for one in metrics if one.name.startswith("normalized_rms_")]
         said.append(fit_sentence("The soil column", fits))
         said += warnings(metrics)
+    why = _refusal(card, gaps) if column is None else ""
     return PetroCard(
         key=unit,
         settings=_model_setting(comparison) if column is not None else (),
-        status=measured_status(metrics) if report is not None else "none",
+        status="refused" if why else (measured_status(metrics) if report is not None else "none"),
+        why=why,
         title=xmid_text(xmid_m),
         sentences=tuple(said),
         measures=metrics,
@@ -254,6 +256,15 @@ def _gap_text(card: SilexCard, gap: RangeGap) -> str:
 
 def _gaps_text(card: SilexCard, gaps: tuple[RangeGap, ...]) -> str:
     return " and ".join(_gap_text(card, gap) for gap in gaps)
+
+
+def _refusal(card: SilexCard | None, gaps: tuple[RangeGap, ...]) -> str:
+    """Why the Silex model of `card` refuses a window without a soil column: its curve outside
+    the model's range (`gaps`: the comparison's, sigpipe's range check refusing it so); "" where
+    it does not."""
+    if card is None or not gaps:
+        return ""
+    return f"Outside the model's range: {_gaps_text(card, gaps)}"
 
 
 def _column_sentences(column: SoilColumn) -> list[Sentence]:
