@@ -291,8 +291,10 @@ button.question-window-picture:active {
   font-size: var(--fs-caption);
 }
 
+/* The button level with the box, not with its label. */
 .question-foot {
   flex-wrap: nowrap;
+  align-items: flex-end;
 }
 
 .question-other {

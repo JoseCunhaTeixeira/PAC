@@ -516,6 +516,16 @@
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* Greyed while PACo computes. */
+.chat-composer.computing {
+  background: var(--surface-hover);
+  box-shadow: none;
+}
+
+.chat-composer textarea:disabled {
+  cursor: not-allowed;
+}
+
 .chat-composer textarea {
   flex: 1;
   max-height: 200px;

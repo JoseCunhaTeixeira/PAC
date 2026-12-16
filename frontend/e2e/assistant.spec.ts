@@ -31,18 +31,25 @@ async function started(page: Page) {
   await expect(chooseButton(page)).toBeVisible({ timeout: ASKED_MS });
 }
 
-/** Each set's first row kept until the picks are asked. */
-async function atThePicks(page: Page) {
+/** Each set's first row kept until the picks are asked: each set's button, as it read. */
+async function firstRowsKept(page: Page): Promise<string[]> {
   await started(page);
-  let kept = 0;
+  const words: string[] = [];
   while (!(await picksButton(page).isVisible())) {
     await chooseButton(page).click();
     await choosing(page).getByRole("radio").first().check();
-    await choosing(page).getByRole("button", { name: "Keep", exact: true }).click();
-    kept += 1;
-    await expect(userMessages(page)).toHaveCount(kept + 1);
+    const button = choosing(page).locator(".question-foot").getByRole("button");
+    words.push((await button.textContent()) ?? "");
+    await button.click();
+    await expect(userMessages(page)).toHaveCount(words.length + 1);
     await expect(chooseButton(page).or(picksButton(page))).toBeVisible({ timeout: ASKED_MS });
   }
+  return words;
+}
+
+/** The picks asked, open on the choosing page. */
+async function atThePicks(page: Page) {
+  await firstRowsKept(page);
   await picksButton(page).click();
   await expect(choosing(page)).toBeVisible();
 }
@@ -82,17 +89,17 @@ test("the chat's button opens the choosing page while its question waits", async
   await expect(choosing(page)).toBeVisible();
 });
 
-test("a message sent while a set is made waits its turn, then the set's button shows", async ({ page }) => {
+test("the box is greyed while PACo computes", async ({ page }) => {
   await page.goto("/processing/agent");
   await say(page, START);
+  const box = page.getByLabel("Your request");
+  // While the set is made: nothing sent, Stop there.
+  await expect(box).toBeDisabled();
+  await expect(box).toHaveAttribute("placeholder", "PACo is computing. Stop it to change course.");
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
-  await say(page, "Only 3 places.");
-  await expect(page.locator('[data-kind="queued"]')).toHaveText(/Only 3 places\./);
-  // Answered after the set's question, no button meanwhile; it asked nothing: the set waits.
-  await expect(page.getByText("Noted: Only 3 places.")).toBeVisible({ timeout: ASKED_MS });
-  await expect(page.locator('[data-kind="queued"]')).toHaveCount(0);
-  await expect(userMessages(page)).toHaveText([START, "Only 3 places."]);
-  await expect(chooseButton(page)).toHaveCount(1);
+  // The set asked: the box takes a message again.
+  await expect(chooseButton(page)).toBeVisible({ timeout: ASKED_MS });
+  await expect(box).toBeEnabled();
 });
 
 test("the chat keeps your place while an answer comes", async ({ page }) => {
@@ -135,7 +142,7 @@ test("the choosing page never opens by itself", async ({ page }) => {
 test("keeping a row closes the page and sends its answer", async ({ page }) => {
   await started(page);
   await chooseButton(page).click();
-  const keep = choosing(page).getByRole("button", { name: "Keep", exact: true });
+  const keep = choosing(page).getByRole("button", { name: "Send", exact: true });
   await expect(keep).toBeDisabled();
   const second = choosing(page).getByRole("radio").nth(1);
   await second.check();
@@ -148,10 +155,10 @@ test("keeping a row closes the page and sends its answer", async ({ page }) => {
   await expect(chooseButton(page).or(picksButton(page))).toBeVisible({ timeout: ASKED_MS });
 });
 
-test("typed text is the answer", async ({ page }) => {
+test("a remark alone is the answer", async ({ page }) => {
   await started(page);
   await chooseButton(page).click();
-  const other = choosing(page).getByRole("textbox", { name: "Other" });
+  const other = choosing(page).getByRole("textbox", { name: "Remark" });
   await other.fill("  Go back to the window length.  ");
   await choosing(page).getByRole("button", { name: "Send", exact: true }).click();
   await expect(choosing(page)).toBeHidden();
@@ -165,14 +172,54 @@ test("close returns to the chat, and the button opens the page again as it was l
   await chooseButton(page).click();
   const third = choosing(page).getByRole("radio").nth(2);
   await third.check();
-  await choosing(page).getByRole("textbox", { name: "Other" }).fill("Nearer shots too");
+  await choosing(page).getByRole("textbox", { name: "Remark" }).fill("Nearer shots too");
   await page.keyboard.press("Escape");
   await expect(choosing(page)).toBeHidden();
   // The chat as it was: its draft, its button.
   await expect(page.getByLabel("Your request")).toHaveValue("A draft of mine");
   await chooseButton(page).click();
   await expect(third).toBeChecked();
-  await expect(choosing(page).getByRole("textbox", { name: "Other" })).toHaveValue("Nearer shots too");
+  await expect(choosing(page).getByRole("textbox", { name: "Remark" })).toHaveValue("Nearer shots too");
+});
+
+test("a remark is sent alone, in place of the row chosen", async ({ page }) => {
+  await started(page);
+  await chooseButton(page).click();
+  await choosing(page).getByRole("radio").nth(1).check();
+  await choosing(page).getByRole("textbox", { name: "Remark" }).fill("  Nearer shots next.  ");
+  await choosing(page).getByRole("button", { name: "Send", exact: true }).click();
+  await expect(choosing(page)).toBeHidden();
+  await expect(userMessages(page).last()).toHaveText("Nearer shots next.");
+  // No row kept: the set still waits.
+  await expect(page.getByText("Noted: Nearer shots next.")).toBeVisible();
+  await expect(chooseButton(page)).toHaveCount(1);
+});
+
+test("at the picks a remark is sent alone, nothing inverted", async ({ page }) => {
+  await atThePicks(page);
+  const dialog = choosing(page);
+  await expect(dialog.getByRole("button", { name: "Invert", exact: true })).toBeEnabled();
+  await dialog.getByRole("textbox", { name: "Remark" }).fill("Pick 20 to 40 m again below 30 Hz.");
+  await expect(dialog.getByRole("button", { name: "Invert", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(userMessages(page).last()).toHaveText("Pick 20 to 40 m again below 30 Hz.");
+  await expect(page.getByText("Noted: Pick 20 to 40 m again below 30 Hz.")).toBeVisible();
+  await expect(picksButton(page)).toHaveCount(1);
+});
+
+test("the button reads Compute on the set that computes the line", async ({ page }) => {
+  const words = await firstRowsKept(page);
+  // Each set asks the next step, the last computes the line.
+  expect(words.length).toBeGreaterThan(1);
+  expect(words).toEqual([...Array<string>(words.length - 1).fill("Send"), "Compute"]);
+});
+
+test("the answer bar's button lines up with its box", async ({ page }) => {
+  await started(page);
+  await chooseButton(page).click();
+  const box = (await choosing(page).getByRole("textbox", { name: "Remark" }).boundingBox())!;
+  const button = (await choosing(page).locator(".question-foot").getByRole("button").boundingBox())!;
+  expect(Math.abs(box.y + box.height - (button.y + button.height))).toBeLessThanOrEqual(1);
 });
 
 test("the picks show every window, mark some left out, and invert", async ({ page }) => {

@@ -649,7 +649,8 @@ export default function ChatPage() {
 
       {status?.available && (
         <div className="chat-composer-wrap">
-          <div className="chat-composer">
+          {/* While a job's progress shows, nothing is sent: Stop changes course. */}
+          <div className={"chat-composer" + (progress !== null ? " computing" : "")}>
             <textarea
               ref={inputRef}
               rows={1}
@@ -661,7 +662,12 @@ export default function ChatPage() {
                   void send();
                 }
               }}
-              placeholder="Ask PACo to process a profile, or ask about MASW or how to use PAC…"
+              disabled={progress !== null}
+              placeholder={
+                progress !== null
+                  ? "PACo is computing. Stop it to change course."
+                  : "Ask PACo to process a profile, or ask about MASW or how to use PAC…"
+              }
               aria-label="Your request"
             />
             {busy && (
@@ -686,7 +692,7 @@ export default function ChatPage() {
             <button
               className="chat-send"
               onClick={() => void send()}
-              disabled={!text.trim()}
+              disabled={progress !== null || !text.trim()}
               aria-label="Send"
               data-tip={busy ? "Send\nAnswered after the answer running" : "Send"}
             >

@@ -4547,7 +4547,9 @@ export interface components {
          *     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
          *     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
          *     pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`) and
-         *     those left out (`left_out_m`), by their middles.
+         *     those left out (`left_out_m`), by their middles. A set whose row kept computes the line says
+         *     so (`computes_line`): the last step's, or one whose every later step's setting the user gave
+         *     (rows_to_ask keeps those without asking).
          */
         Question: {
             /** Number */
@@ -4588,6 +4590,11 @@ export interface components {
              * @default []
              */
             left_out_m: number[];
+            /**
+             * Computes Line
+             * @default false
+             */
+            computes_line: boolean;
         };
         /** @enum {string} */
         RangeGap: "starts_late" | "ends_early" | "too_slow" | "too_fast";

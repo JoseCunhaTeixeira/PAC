@@ -266,10 +266,11 @@ function Picks({
 }
 
 /** The choosing page: the assistant's `question` over the chat while `open`, a set's rows to keep
- * one, or the picks to leave windows out and invert, and an answer typed at any step; Close and
- * Escape (`onClose`) leave the row selected, the windows left out and the text typed as they are,
- * until an answer, which `onAnswer` sends as the user's message. The picks start from the windows
- * the question leaves out, the user's clicks over them kept in the tab while those stand. */
+ * one, or the picks to leave windows out and invert, and a remark typed at any step, sent alone in
+ * place of the choice; Close and Escape (`onClose`) leave the row selected, the windows left out
+ * and the remark as they are, until an answer, which `onAnswer` sends as the user's message. The
+ * picks start from the windows the question leaves out, the user's clicks over them kept in the
+ * tab while those stand. */
 export function QuestionDialog({
   question,
   open,
@@ -296,6 +297,7 @@ export function QuestionDialog({
   const [pickCount, setPickCount] = useState(0);
 
   const set = question.kind === "set";
+  // The remark typed, sent alone; else the choice: a set's row, or the picks inverted.
   const answer: Answer | null =
     typed.trim() !== ""
       ? { kind: "typed", text: typed }
@@ -304,6 +306,8 @@ export function QuestionDialog({
           ? null
           : { kind: "row", number: selected + 1, label: question.rows[selected].label }
         : { kind: "invert", leftOutM: [...leftOut].map((place) => question.places_m[place]) };
+  // The button says what it sends: a set's row computing the line reads Compute.
+  const sending = answer?.kind === "typed" ? "Send" : set ? (question.computes_line ? "Compute" : "Send") : "Invert";
   const [row] = question.rows;
   const pickable = set ? [] : question.places_m.filter((_, place) => row.pictures[place] !== null);
 
@@ -382,15 +386,14 @@ export function QuestionDialog({
           }}
         >
           {/* The kit's field, its text taken as typed (TextField's waits for a blur and drops its
-              draft on Escape): the button says what it sends, and the text stays when the page
-              closes. */}
+              draft on Escape): the text stays when the page closes. */}
           <label className="field question-other">
             <span
               className="field-label"
-              data-tip="Anything else, in your words: go back a step, other values, more places, a setting"
+              data-tip="Sent alone, in place of your choice: go back a step, other values, more places, a setting"
               data-tip-place="above"
             >
-              Other
+              Remark
             </span>
             <span className="field-control">
               <input
@@ -402,7 +405,7 @@ export function QuestionDialog({
             </span>
           </label>
           <button type="submit" disabled={answer === null}>
-            {answer?.kind === "typed" ? "Send" : set ? "Keep" : "Invert"}
+            {sending}
           </button>
         </form>
       </dialog>
