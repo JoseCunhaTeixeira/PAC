@@ -198,6 +198,15 @@ describe("every control a person presses", () => {
   });
 });
 
+describe("the chat", () => {
+  // The user's: an answer's tokens a line of their own, nothing on its hover.
+  it("says an answer's tokens without a hover", () => {
+    const chat = SOURCES["/src/ChatPage.tsx"];
+    expect(chat).toMatch(/className="chat-tokens"/);
+    expect(chat).not.toMatch(/className="chat-tokens"[^>]*\bdata-tip=/);
+  });
+});
+
 describe("what Processing's pages share", () => {
   it("is one computing form, its wrapper in the computing page", () => {
     expect(holding(SOURCES, /ConfigForm\b/)).toEqual([]);

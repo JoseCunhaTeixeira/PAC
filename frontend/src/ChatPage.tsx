@@ -838,9 +838,7 @@ function TurnView({
         <div className="chat-answer" data-kind="answer">
           <Markdown text={turn.answer} />
           {turn.tokens && (
-            <p className="chat-tokens" data-tip={"Tokens in (read) and out (written)\nCached: from the provider's cache"}>
-              {tokensSaid(turn.tokens)}
-            </p>
+            <p className="chat-tokens">{tokensSaid(turn.tokens)}</p>
           )}
         </div>
       )}
