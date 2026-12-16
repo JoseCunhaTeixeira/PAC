@@ -541,7 +541,8 @@
   color: var(--danger-text);
 }
 
-/* A window's badges beside its dispersion image's title: its image's, then each curve's, named. */
+/* A window's badges beside its dispersion image's title: its image's, then each curve's, named
+ * in the title's type. */
 .viz-image-badges {
   display: inline-flex;
   flex-wrap: wrap;
@@ -549,7 +550,6 @@
   gap: 4px 10px;
   margin-left: 10px;
   vertical-align: middle;
-  font-weight: normal;
 }
 
 .viz-curve-state {
