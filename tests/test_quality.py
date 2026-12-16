@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
@@ -17,7 +18,14 @@ import h5py
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from paco.assistant.record import Failure, Mark, WindowCheck, write_assistant_record
+from paco.assistant.record import (
+    Choice,
+    Event,
+    Failure,
+    Mark,
+    WindowCheck,
+    write_assistant_record,
+)
 from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
@@ -106,7 +114,7 @@ from sigpipe.running.tasks import Stopped
 from pac.api.main import app
 from pac.bookkeeping import history
 from pac.bookkeeping.changes import record_pick
-from pac.bookkeeping.history import read_changes
+from pac.bookkeeping.history import Change, read_changes, record_change
 from pac.bookkeeping.origin import mark_auto, mark_edited
 from pac.io.dispersion_images import pick_box
 from pac.io.paths import PROCESSING_DIR
@@ -331,7 +339,9 @@ def test_a_run_card_says_each_setting(run: str) -> None:
     card = client.get(f"/runs/{run}").json()
 
     assert (card["profile"], card["record_kind"]) == ("shots", "field")
-    assert not {"made_by", "tried", "reasons", "history", "tried_lengths"} & set(card)
+    # The old workflow's trials gone (a PACo run's history and reasons its own:
+    # test_a_paco_run_says_so_with_its_history_and_reasons).
+    assert not {"tried", "tried_lengths"} & set(card)
     settings = {one["key"]: one for one in card["settings"]}
     # In the order its records went through them: the windows, the records, the shots the windows
     # stack, then each step on (the mute and the filter off, as by default: not said), the curves
@@ -2612,3 +2622,82 @@ def test_a_line_with_one_window_left_needs_two_and_is_saved(run: str) -> None:
         answer = client.get(path)
         assert (answer.status_code, answer.json()) == (404, {"detail": sentence}), path
     assert client.get(f"/runs/{folder}").json()["unsaved"] == []
+
+
+def test_a_paco_run_says_so_with_its_history_and_reasons(run: str) -> None:
+    # A copy of the run PACo checked, its record its session's history (after every change PAC's
+    # pages made of the run copied) and the line's settings, each with why.
+    folder = f"{run}-history"
+    record = checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    at = datetime.now(UTC)
+    question = "shots/assistant/session/question_1.json"
+    history = (
+        Event(at=at, kind="cleaning", said="The cleaning leaves nothing out."),
+        Event(
+            at=at + timedelta(minutes=1),
+            kind="step",
+            said="Window length: 24 receivers",
+            question=question,
+        ),
+        Event(at=at + timedelta(minutes=2), kind="line", said="The line computed."),
+    )
+    settings = (
+        Choice(
+            setting="windowing.receiver_count",
+            value="24",
+            why="Window length: 24 receivers",
+            origin="row",
+        ),
+        Choice(
+            setting="phase_shift.max_frequency_hz", value="60", why="your setting", origin="you"
+        ),
+    )
+    write_assistant_record(
+        record.replace(history=history, settings=settings), PROCESSING_DIR / folder
+    )
+
+    card = client.get(f"/runs/{folder}").json()
+
+    # Made with PACo: its events, as its record says them, a step's question file to open again.
+    assert card["made_by"] == "paco"
+    assert [
+        (datetime.fromisoformat(one["at"]), one["kind"], one["said"], one["question"])
+        for one in card["history"]
+    ] == [(one.at, one.kind, one.said, one.question) for one in history]
+    assert card["reasons"] == [one.model_dump() for one in settings]
+
+
+def test_a_hand_pick_after_paco_joins_the_history(run: str) -> None:
+    # A copy of the run PACo checked, PACo's last word now; the curve at 8.5 m then picked by hand
+    # on PAC's page, its mode 0 deleted at 5.5 m and the model there inverted again.
+    folder = f"{run}-picked-after"
+    record = checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    at = datetime.now(UTC)
+    inverted = Event(at=at, kind="inversion", said="Inverted 2 windows.")
+    write_assistant_record(record.replace(history=(inverted,)), PROCESSING_DIR / folder)
+    changes = {
+        "xmid_8.50": Change(at=at + timedelta(minutes=3), stage="picking", how="lasso", mode=0),
+        "xmid_5.50": Change(at=at + timedelta(minutes=1), stage="picking", how="delete", mode=0),
+    }
+    for unit, change in changes.items():
+        record_change(PROCESSING_DIR / folder / unit, change)
+    later = Change(at=at + timedelta(minutes=2), stage="inversion", how="inversion")
+    record_change(PROCESSING_DIR / folder / "xmid_5.50", later)
+
+    card = client.get(f"/runs/{folder}").json()
+
+    # PACo's event, then the user's changes since, in time; those PAC's pages made before it
+    # (the run copied's) not.
+    assert [(one["kind"], one["said"], one["question"]) for one in card["history"]] == [
+        ("inversion", "Inverted 2 windows.", None),
+        ("pac", "xmid 5.5 m: rayleigh_0 deleted", None),
+        ("pac", "xmid 5.5 m: inverted", None),
+        ("pac", "xmid 8.5 m: rayleigh_0 picked by hand", None),
+    ]
+
+
+def test_a_pac_run_has_no_history(run: str) -> None:
+    card = client.get(f"/runs/{run}").json()
+
+    # Made on PAC's pages: nothing PACo did, nor why it chose.
+    assert (card["made_by"], card["history"], card["reasons"]) == ("pac", [], [])

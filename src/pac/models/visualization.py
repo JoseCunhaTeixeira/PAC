@@ -9,6 +9,7 @@ SoilColumn); and a run measured again (MeasuringRequest)."""
 from datetime import datetime
 from typing import Literal
 
+from paco.assistant.record import Choice
 from pydantic import Field
 from sigpipe.applications.line.manifest import RunEnd
 from sigpipe.applications.line.processing import ProcessingMode
@@ -197,6 +198,17 @@ class LineWindow(Model):
     last_x_m: float
 
 
+class HistoryLine(Model):
+    """A moment of a PACo run's history, as its card says it: when (`at`), what (`kind`: an event
+    of PACo's session, or "pac", a change made on PAC's pages since), said in a line; a step's
+    question file (`question`, in the processing folder), its set to open again."""
+
+    at: datetime
+    kind: str
+    said: str
+    question: str | None = None
+
+
 class RunCard(Model):
     """What the page says of a run above its stages, and draws the profile from."""
 
@@ -232,6 +244,12 @@ class RunCard(Model):
     # The shots every window stacks: from, to this far from its middle (to None: any distance);
     # None on a passive line, or where they differ by window.
     reach_m: tuple[float, float | None] | None
+    # Who made it: PACo's assistant, or PAC's pages (paco.folders.run_maker); a PACo run's history
+    # (its session's events, then the changes made on PAC's pages after the last) and the line's
+    # settings with why (its record's), none for PAC's.
+    made_by: Literal["pac", "paco"]
+    history: tuple[HistoryLine, ...]
+    reasons: tuple[Choice, ...]
 
 
 class LineGeometry(Model):

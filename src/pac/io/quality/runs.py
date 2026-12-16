@@ -7,7 +7,8 @@ from collections import Counter
 from collections.abc import Collection, Iterable
 from pathlib import Path
 
-from paco.assistant.record import read_assistant_record
+from paco.assistant.record import AssistantRun, read_assistant_record
+from paco.folders import run_maker
 from sigpipe.applications.line.folder import (
     LineProduct,
     being_computed,
@@ -25,7 +26,9 @@ from sigpipe.applications.line.picking import CURVES_FILE, PseudoSections, load_
 from sigpipe.applications.line.products import unsaved
 from sigpipe.objects.dispersion.dispersion import WaveType, mode_name
 from sigpipe.pipelines.step import Step
+from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 
+from pac.bookkeeping.history import Change, Method, read_changes
 from pac.bookkeeping.locks import RunBeingComputed
 from pac.io.folders import older_folders, run_folders
 from pac.io.paths import PROCESSING_DIR, FileUnreadable, run_path
@@ -44,8 +47,9 @@ from pac.io.quality.settings import (
     step_words,
     velocities,
 )
-from pac.io.quality.view import plural, receivers
+from pac.io.quality.view import plural, receivers, xmid_text
 from pac.models.visualization import (
+    HistoryLine,
     LineWindow,
     ProfileRuns,
     RunCard,
@@ -58,6 +62,16 @@ from pac.presets import preset
 # Two windows' shot ranges are one where their ends are this close (m): a range computed for each
 # window carries a float's noise.
 REACH_MARGIN_M = 0.001
+# A change made on PAC's pages, as a run's history says it, by how it was made.
+CHANGE_WORDS: dict[Method, str] = {
+    "lasso": "picked by hand",
+    "box": "picked by hand",
+    "auto": "picked automatically",
+    "tracker": "picked by an older agent",
+    "delete": "deleted",
+    "inversion": "inverted",
+    "petro": "soil column inverted",
+}
 # A run's setting and its preset's this close, a fraction of the larger, are one (as PACo's
 # CHOSEN_MARGIN_FRACTION): far over a float's rounding (1e-16), far under any change a user means.
 SETTING_MARGIN_FRACTION = 1e-9
@@ -128,6 +142,7 @@ def run_card(folder: str) -> RunCard:
     windows = _windows(run_folder, manifest, line.receiver_positions_m)
     record = read_assistant_record(run_folder)
     left_out = () if record is None else record.left_out
+    made_by = "paco" if run_maker(manifest) == "assistant" else "pac"
     settings = (
         *processing_settings(manifest),
         _curves(stages, _higher_modes(run_folder, manifest)),
@@ -153,7 +168,49 @@ def run_card(folder: str) -> RunCard:
         windows=windows,
         left_out_m=tuple(window.xmid_m for window in windows if window.key in left_out),
         reach_m=_reach_m(manifest) if line.source_positions_m else None,
+        made_by=made_by,
+        history=_history(run_folder, manifest, record, windows) if made_by == "paco" else (),
+        reasons=record.settings if made_by == "paco" and record is not None else (),
     )
+
+
+def _history(
+    run_folder: Path,
+    manifest: RunManifest,
+    record: AssistantRun | None,
+    windows: Iterable[LineWindow],
+) -> tuple[HistoryLine, ...]:
+    """A PACo run's history: its session's events (its `record`'s), then the changes made on PAC's
+    pages to its `windows` after the last, in time; none where its record holds no event."""
+    if record is None or not record.history:
+        return ()
+    events = [
+        HistoryLine(at=one.at, kind=one.kind, said=one.said, question=one.question)
+        for one in record.history
+    ]
+    last = record.history[-1].at
+    imaging = manifest.processing.windows.first(DispersionPhaseShift)
+    changes = [
+        HistoryLine(
+            at=change.at,
+            kind="pac",
+            said=f"{xmid_text(window.xmid_m)}: {_change_words(change, imaging)}",
+        )
+        for window in windows
+        for change in read_changes(run_folder / window.key)
+        if change.at > last
+    ]
+    return (*events, *sorted(changes, key=lambda line: line.at))
+
+
+def _change_words(change: Change, imaging: DispersionPhaseShift | None) -> str:
+    """What `change` did, in words: a curve's, its mode named by the wave the run's `imaging`
+    images (a mode's number without one)."""
+    done = CHANGE_WORDS[change.how]
+    if change.mode is None:
+        return done
+    mode = mode_name(imaging.wave_type, change.mode) if imaging else f"mode {change.mode}"
+    return f"{mode} {done}"
 
 
 def processing_settings(manifest: RunManifest) -> tuple[Setting, ...]:

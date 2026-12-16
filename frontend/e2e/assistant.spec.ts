@@ -355,3 +355,27 @@ test("escape in the picking popup closes it alone, the left-out marks kept", asy
   await expect(choosing(page)).toBeVisible();
   await expect(pictures.first()).toHaveAttribute("aria-pressed", "true");
 });
+
+test("a step's set opens read-only from the run's history, the row kept marked", async ({ page }) => {
+  // A line PACo computed, each set's first row kept: its run the newest, its history its steps.
+  await firstRowsKept(page);
+  await page.goto("/processing/visualization");
+  await page.getByRole("combobox", { name: "Profile", exact: true }).selectOption("shots");
+  await expect(page.locator(".viz-run-title .badge", { hasText: /^PACo$/ })).toHaveAttribute("data-tip", "Made with PACo");
+  await expect(page.locator("summary", { hasText: "Why these settings" })).toBeVisible();
+  await page.locator("summary", { hasText: "What was done" }).click();
+  const step = page.locator(".viz-history button").first();
+  await expect(step).toBeVisible();
+  await step.click();
+  // The set as it was asked, nothing to send: its first row kept, marked.
+  const dialog = choosing(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".question-foot")).toHaveCount(0);
+  const kept = dialog.locator("tr.selected");
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toContainText("Kept");
+  await expect(dialog.getByRole("radio").first()).toBeChecked();
+  for (const radio of await dialog.getByRole("radio").all()) await expect(radio).toBeDisabled();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
+});

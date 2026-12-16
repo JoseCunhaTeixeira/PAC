@@ -2098,6 +2098,22 @@ export interface components {
             holds: boolean;
         };
         /**
+         * Choice
+         * @description A setting chosen (`setting`, as the chat's settings name it, <holder>.<field>:
+         *     prior.max_depth_m, sampling.iteration_count), its `value` as written (written), why, and its
+         *     `origin`.
+         */
+        Choice: {
+            /** Setting */
+            setting: string;
+            /** Value */
+            value: string;
+            /** Why */
+            why: string;
+            /** @default rules */
+            origin: components["schemas"]["paco__assistant__record__Origin"];
+        };
+        /**
          * Circle
          * @description A circle around its `center_m` (x, depth), `radius_m` m.
          */
@@ -3072,6 +3088,25 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * HistoryLine
+         * @description A moment of a PACo run's history, as its card says it: when (`at`), what (`kind`: an event
+         *     of PACo's session, or "pac", a change made on PAC's pages since), said in a line; a step's
+         *     question file (`question`, in the processing folder), its set to open again.
+         */
+        HistoryLine: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Kind */
+            kind: string;
+            /** Said */
+            said: string;
+            /** Question */
+            question?: string | null;
+        };
+        /**
          * Interface
          * @description An interface across the section through its `points_m` (x, depth; one at least, x
          *     increasing), straight or `smooth`: between two layers, or the surface.
@@ -3951,8 +3986,6 @@ export interface components {
              */
             step: "NormalizeOnebit";
         };
-        /** @enum {string} */
-        Origin: "auto" | "hand";
         /**
          * Ormsby
          * @description An Ormsby wavelet: its spectrum a trapezoid at zero phase, nothing under its
@@ -4485,7 +4518,7 @@ export interface components {
             xmid_m: number;
             /** Modes */
             modes: number[];
-            picked_by?: components["schemas"]["Origin"] | null;
+            picked_by?: components["schemas"]["pac__bookkeeping__origin__Origin"] | null;
         };
         /** Preset */
         Preset: {
@@ -5030,6 +5063,15 @@ export interface components {
                 number,
                 number | null
             ] | null;
+            /**
+             * Made By
+             * @enum {string}
+             */
+            made_by: "pac" | "paco";
+            /** History */
+            history: components["schemas"]["HistoryLine"][];
+            /** Reasons */
+            reasons: components["schemas"]["Choice"][];
         };
         /** @enum {string} */
         RunEnd: "completed" | "stopped" | "failed";
@@ -6296,7 +6338,7 @@ export interface components {
             curves: components["schemas"]["DispersionCurve"][];
             /** Picked By */
             picked_by: {
-                [key: string]: components["schemas"]["Origin"];
+                [key: string]: components["schemas"]["pac__bookkeeping__origin__Origin"];
             };
             /** Min Wavelength M */
             min_wavelength_m: number | null;
@@ -6395,6 +6437,10 @@ export interface components {
              */
             max_distance_m?: number | null;
         };
+        /** @enum {string} */
+        pac__bookkeeping__origin__Origin: "auto" | "hand";
+        /** @enum {string} */
+        paco__assistant__record__Origin: "you" | "row" | "rules" | "check";
     };
     responses: never;
     parameters: never;
@@ -6426,6 +6472,7 @@ export type SchemaChains = components['schemas']['Chains'];
 export type SchemaChangingGround = components['schemas']['ChangingGround'];
 export type SchemaChatEvent = components['schemas']['ChatEvent'];
 export type SchemaCheck = components['schemas']['Check'];
+export type SchemaChoice = components['schemas']['Choice'];
 export type SchemaCircle = components['schemas']['Circle'];
 export type SchemaColumnGround = components['schemas']['ColumnGround'];
 export type SchemaComparisonGrids = components['schemas']['ComparisonGrids'];
@@ -6468,6 +6515,7 @@ export type SchemaFullWaveShots = components['schemas']['FullWaveShots'];
 export type SchemaGeneration = components['schemas']['Generation'];
 export type SchemaGridFile = components['schemas']['GridFile'];
 export type SchemaHttpValidationError = components['schemas']['HTTPValidationError'];
+export type SchemaHistoryLine = components['schemas']['HistoryLine'];
 export type SchemaInterface = components['schemas']['Interface'];
 export type SchemaInversionCard = components['schemas']['InversionCard'];
 export type SchemaInversionDefaults = components['schemas']['InversionDefaults'];
@@ -6515,7 +6563,6 @@ export type SchemaMute = components['schemas']['Mute'];
 export type SchemaNew = components['schemas']['New'];
 export type SchemaNewSession = components['schemas']['NewSession'];
 export type SchemaNormalizeOnebit = components['schemas']['NormalizeOnebit'];
-export type SchemaOrigin = components['schemas']['Origin'];
 export type SchemaOrmsby = components['schemas']['Ormsby'];
 export type SchemaOutline = components['schemas']['Outline'];
 export type SchemaOverview = components['schemas']['Overview'];
@@ -6638,6 +6685,8 @@ export type SchemaWindowSources = components['schemas']['WindowSources'];
 export type SchemaWindowState = components['schemas']['WindowState'];
 export type SchemaWindowSummary = components['schemas']['WindowSummary'];
 export type SchemaWindowing = components['schemas']['Windowing'];
+export type SchemaPacBookkeepingOriginOrigin = components['schemas']['pac__bookkeeping__origin__Origin'];
+export type SchemaPacoAssistantRecordOrigin = components['schemas']['paco__assistant__record__Origin'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_profiles_profiles_get: {

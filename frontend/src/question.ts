@@ -68,3 +68,10 @@ export function windowCheck(judged: Judged | undefined): { badge: "Refused" | "M
 function listed(items: string[]): string {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
+
+/** The row of a set (`question`) a step's line of a run's history kept (`said`, as PACo says it:
+ * "<the step's title>: <the row's label>"); null where it names none. */
+export function keptRow(question: { title: string; rows: { label: string }[] }, said: string): number | null {
+  const found = question.rows.findIndex((row) => said === `${question.title}: ${row.label}`);
+  return found < 0 ? null : found;
+}

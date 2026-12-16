@@ -1,6 +1,6 @@
 """PAC without PACo's old workflow: PAC takes from PACo its chat, and what its pages show of
 PACo's assistant (a run's record and its checks as they stand, the Silex model covering a run's
-curves, a line's questions and their pictures), and a run the old agent made (its QC log, its study's journal) opens in
+curves, a line's questions and their pictures, who made a run), and a run the old agent made (its QC log, its study's journal) opens in
 Visualization as any run does. PAC computing only what its pages draw that sigpipe does not give,
 in one module (pac/views.py): sigpipe reads the records and computes the rest."""
 
@@ -29,7 +29,8 @@ OLD_WORDS = re.compile(r"\b(?:gates?|G[1-8]|signal check)\b|flagged, rejected", 
 # PAC's pages show of PACo's assistant: a run's record (the inversion card) and its checks of the
 # curves and models as they stand (Visualization's badges), the Silex model covering a run's
 # curves (the petro page), a line's questions and their sets' pictures (the chat: their files in
-# its sessions' folders).
+# its sessions' folders), and who made a run (the run card's badge: folders.run_maker, as the
+# chat's tools say it).
 CHAT = frozenset(
     {"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server", "paco.jobs"}
 )
@@ -41,6 +42,7 @@ ASSISTANT = frozenset(
         "paco.assistant.questions",
         "paco.assistant.session",
         "paco.assistant.sets",
+        "paco.folders",
     }
 )
 # What PAC leaves to sigpipe: reading records, and every computation on them.

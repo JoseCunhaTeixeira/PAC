@@ -241,8 +241,10 @@ app, Review group (the page is named **Visualization**).
 1. Choose **Profile** and **Run** (the newest run opens first). **Records only** shows a profile's
    records with no run.
 2. The run card gives the profile, its processing mode, when the run began and, if it did not
-   complete, how it ended. Its settings are tiles. Where the card says units lack their report or
-   products are not saved, **Measure** makes them.
+   complete, how it ended. Its settings are tiles. A run PACo made says **PACo**, with the folds
+   **What was done** (its steps, then your changes on PAC's pages; a step opens its set as it was
+   asked, the row kept marked) and **Why these settings**. Where the card says units lack their
+   report or products are not saved, **Measure** makes them.
 3. Pick a stage in the tabs **Records**, **Dispersion**, **Seismic inversion** and **Petrophysics**,
    each with how many units are done. The line from above shows the shots, receivers and windows
    coloured by their checks against their limits: click a window (a shot, on **Records**) to select

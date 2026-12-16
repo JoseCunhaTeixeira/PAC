@@ -98,22 +98,25 @@ function NoPicture({ widthPx, tip }: { widthPx: number; tip: string }) {
 }
 
 /** A set's table: a row per value, its pictures at the places along the line, the row labels and
- * the places sticky; a click on a row selects it. */
+ * the places sticky; a click on a row selects it (`onSelect`; without it, read-only, the row
+ * `kept` marked). */
 function SetTable({
   question,
   widthPx,
   selected,
   onSelect,
+  kept = null,
 }: {
   question: Question;
   widthPx: number;
   selected: number | null;
-  onSelect: (row: number) => void;
+  onSelect?: (row: number) => void;
+  kept?: number | null;
 }) {
   const group = useId();
   return (
     <div className="question-table-wrap">
-      <table className="question-table">
+      <table className={onSelect ? "question-table" : "question-table read-only"}>
         <thead>
           <tr>
             <th scope="col">Row</th>
@@ -126,14 +129,19 @@ function SetTable({
         </thead>
         <tbody>
           {question.rows.map((row, index) => (
-            <tr key={index} className={selected === index ? "selected" : undefined} onClick={() => onSelect(index)}>
+            <tr
+              key={index}
+              className={selected === index ? "selected" : undefined}
+              onClick={onSelect && (() => onSelect(index))}
+            >
               <th scope="row">
                 <label className="question-row">
                   <input
                     type="radio"
                     name={group}
                     checked={selected === index}
-                    onChange={() => onSelect(index)}
+                    disabled={!onSelect}
+                    onChange={() => onSelect?.(index)}
                     aria-label={answerText({ kind: "row", number: index + 1, label: row.label })}
                   />
                   <span className="question-row-number">{index + 1}</span>
@@ -141,6 +149,7 @@ function SetTable({
                     <strong>{row.label}</strong>
                     {row.detail && <small>{row.detail}</small>}
                   </span>
+                  {kept === index && <Badge tone="ok">Kept</Badge>}
                 </label>
               </th>
               {row.pictures.map((picture, place) => (
@@ -291,18 +300,22 @@ function Picks({
  * and the remark as they are, until an answer, which `onAnswer` sends as the user's message. The
  * picks start from the windows the question leaves out (yours and those PACo refused), the user's
  * clicks over them kept in the tab while those stand; a window picked by hand in the popup is the
- * user's from then on, and back in. */
+ * user's from then on, and back in. Without `onAnswer`, a set as it was asked, read-only: the row
+ * kept (`kept`, a run's history's) marked, nothing to send. */
 export function QuestionDialog({
   question,
   open,
   onClose,
   onAnswer,
+  kept = null,
 }: {
   question: Question;
   open: boolean;
   onClose: () => void;
-  onAnswer: (text: string) => void;
+  onAnswer?: (text: string) => void;
+  kept?: number | null;
 }) {
+  const readOnly = onAnswer === undefined;
   const modal = useModal(open, onClose);
   const titleId = useId();
   const [size, setSize] = useStoredState<PictureSize>("pac.assistant.pictures", "M");
@@ -358,9 +371,11 @@ export function QuestionDialog({
               <h2 id={titleId}>{question.title}</h2>
             </div>
             <p>
-              {set
-                ? "Keep one row for the whole line. Its images run along the line, left to right."
-                : "Click a window to leave it out. Pick by hand to change its curve."}
+              {readOnly
+                ? "As it was asked. The row kept is marked."
+                : set
+                  ? "Keep one row for the whole line. Its images run along the line, left to right."
+                  : "Click a window to leave it out. Pick by hand to change its curve."}
             </p>
             <div className="chips question-steps">
               {question.kept.map((kept) => (
@@ -396,7 +411,13 @@ export function QuestionDialog({
             />
           </div>
           {set ? (
-            <SetTable question={question} widthPx={PICTURE_WIDTHS_PX[size]} selected={selected} onSelect={setSelected} />
+            <SetTable
+              question={question}
+              widthPx={PICTURE_WIDTHS_PX[size]}
+              selected={readOnly ? kept : selected}
+              onSelect={readOnly ? undefined : setSelected}
+              kept={readOnly ? kept : null}
+            />
           ) : (
             <Picks
               question={question}
@@ -410,36 +431,38 @@ export function QuestionDialog({
             />
           )}
         </div>
-        <form
-          className="modal-foot question-foot"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (answer !== null) onAnswer(answerText(answer));
-          }}
-        >
-          {/* The kit's field, its text taken as typed (TextField's waits for a blur and drops its
-              draft on Escape): the text stays when the page closes. */}
-          <label className="field question-other">
-            <span
-              className="field-label"
-              data-tip="Sent alone, in place of your choice: go back a step, other values, more places, a setting"
-              data-tip-place="above"
-            >
-              Remark
-            </span>
-            <span className="field-control">
-              <input
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                placeholder="Go back a step, other values, more places…"
-                spellCheck={false}
-              />
-            </span>
-          </label>
-          <button type="submit" disabled={answer === null}>
-            {sending}
-          </button>
-        </form>
+        {!readOnly && (
+          <form
+            className="modal-foot question-foot"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (answer !== null) onAnswer?.(answerText(answer));
+            }}
+          >
+            {/* The kit's field, its text taken as typed (TextField's waits for a blur and drops its
+                draft on Escape): the text stays when the page closes. */}
+            <label className="field question-other">
+              <span
+                className="field-label"
+                data-tip="Sent alone, in place of your choice: go back a step, other values, more places, a setting"
+                data-tip-place="above"
+              >
+                Remark
+              </span>
+              <span className="field-control">
+                <input
+                  value={typed}
+                  onChange={(event) => setTyped(event.target.value)}
+                  placeholder="Go back a step, other values, more places…"
+                  spellCheck={false}
+                />
+              </span>
+            </label>
+            <button type="submit" disabled={answer === null}>
+              {sending}
+            </button>
+          </form>
+        )}
       </dialog>
       {question.run !== null && (
         <PickingPopup

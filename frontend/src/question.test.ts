@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerText, leftOutPlaces, PICKED_BY_YOU, windowCheck } from "./question";
+import { answerText, keptRow, leftOutPlaces, PICKED_BY_YOU, windowCheck } from "./question";
 
 describe("answerText", () => {
   it("names a row kept by its number and its label", () => {
@@ -55,5 +55,18 @@ describe("windowCheck", () => {
 
   it("says nothing of a window not checked", () => {
     expect(windowCheck(undefined)).toEqual({ badge: null, lines: [] });
+  });
+});
+
+describe("keptRow", () => {
+  const set = { title: "Window length", rows: [{ label: "12 receivers" }, { label: "24 receivers" }] };
+
+  it("finds the row a step's line of the history kept, by the step's title and its label", () => {
+    expect(keptRow(set, "Window length: 24 receivers")).toBe(1);
+  });
+
+  it("finds none where the line names no row of the set", () => {
+    expect(keptRow(set, "Window length: 36 receivers")).toBeNull();
+    expect(keptRow(set, "Shot ranges: 24 receivers")).toBeNull();
   });
 });

@@ -566,3 +566,36 @@
   align-items: center;
   gap: 4px;
 }
+
+/* A PACo run's history: a line a moment, its time and kind muted before what was done; a step's
+   line a button opening its set. */
+.viz-history {
+  display: grid;
+  grid-template-columns: max-content max-content 1fr;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+}
+
+.viz-history li {
+  display: contents;
+}
+
+.viz-history-at,
+.viz-history-kind {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.viz-history button.ghost {
+  justify-self: start;
+  margin: -2px -6px;
+  padding: 2px 6px;
+  font-size: inherit;
+  font-weight: 400;
+  text-align: left;
+  color: var(--accent-fg);
+}

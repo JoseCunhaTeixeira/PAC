@@ -105,6 +105,12 @@
   cursor: pointer;
 }
 
+/* A set as it was asked (a run's history's): nothing to choose. */
+.question-table.read-only tbody tr,
+.question-table.read-only .question-row {
+  cursor: default;
+}
+
 .question-table tbody tr:hover > * {
   background: var(--surface-hover);
 }
