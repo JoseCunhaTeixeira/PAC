@@ -358,13 +358,25 @@ test("escape in the picking popup closes it alone, the left-out marks kept", asy
 
 test("a step's set opens read-only from the run's history, the row kept marked", async ({ page }) => {
   // A line PACo computed, each set's first row kept: its run the newest, its history its steps.
-  await firstRowsKept(page);
+  const answered = await firstRowsKept(page);
   await page.goto("/processing/visualization");
   await page.getByRole("combobox", { name: "Profile", exact: true }).selectOption("shots");
   await expect(page.locator(".viz-run-title .badge", { hasText: /^PACo$/ })).toHaveAttribute("data-tip", "Made with PACo");
-  await expect(page.locator("summary", { hasText: "Why these settings" })).toBeVisible();
-  await page.locator("summary", { hasText: "What was done" }).click();
-  const step = page.locator(".viz-history button").first();
+  await expect(page.locator("summary", { hasText: "Why these settings" })).toHaveCount(0);
+  await page.locator("summary", { hasText: /^History$/ }).click();
+  // A row a moment: when, where, who and what. Each set answered the user's, its set to see; a
+  // step of one row kept by PACo (the line's 12 receivers offer one window length), and the line
+  // it computed, PACo's, no set to see.
+  const history = page.locator("table.viz-history");
+  await expect(history.locator("thead th")).toHaveText(["When", "Where", "Who", "What"]);
+  const rows = history.locator("tbody tr");
+  const at = (where: string) => rows.filter({ has: page.locator("td:nth-child(2)", { hasText: new RegExp(`^${where}$`) }) });
+  const by = (who: string) => rows.filter({ has: page.locator(".badge", { hasText: new RegExp(`^${who}$`) }) });
+  await expect(by("User")).toHaveCount(answered.length);
+  await expect(at("Window length").locator(".badge")).toHaveText("PACo");
+  await expect(at("Line").locator(".badge")).toHaveText("PACo");
+  await expect(by("PACo").getByRole("button", { name: "See the set" })).toHaveCount(0);
+  const step = by("User").first().getByRole("button", { name: "See the set" });
   await expect(step).toBeVisible();
   await step.click();
   // The set as it was asked, nothing to send: its first row kept, marked.

@@ -12,6 +12,7 @@ import type {
   SchemaSetting as Setting,
   SchemaStageKey as StageKey,
   SchemaStatus as Status,
+  SchemaWho as Who,
 } from "../../schema";
 
 // The pieces every panel of Visualization says things with: a state's badge, the settings a
@@ -23,6 +24,18 @@ import type {
 function stateTone(status: Status): BadgeTone {
   const token = STATE_TOKENS[status];
   return token === "none" ? "neutral" : token;
+}
+
+/** Who made or decided something: PACo, or the user, in the colour of what is theirs (a curve
+ * picked by hand's); `title` its hover. */
+export function WhoBadge({ who, title }: { who: Who; title?: string }) {
+  return who === "paco" ? (
+    <Badge title={title}>PACo</Badge>
+  ) : (
+    <Badge tone={stateTone("hand")} title={title}>
+      User
+    </Badge>
+  );
 }
 
 /** A state's badge, `why` its hover: why a check refused it or it failed, or whose it is. */

@@ -8,7 +8,7 @@ Every unit is said in four levels: neutral, information (a limit for information
 note), a warning (a limit beyond, PACo's mark: Beyond limits) and an error (a check refused it,
 or its computing failed: Refused, Failed); its badge the highest of its rows'."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import Literal
 
 from paco.assistant.finishing import BY_HAND, INVERTED_BY_HAND
@@ -226,8 +226,22 @@ def xmid_text(xmid_m: float) -> str:
     """A window's place as every page says it: "xmid 103.25 m", to the millimetre (windows half a
     receiver spacing apart, float sums rounded), without trailing zeros, its thousands as SI writes
     them (the front end's xmidText)."""
+    return f"xmid {_metres(xmid_m)} m"
+
+
+def windows_text(xmids_m: Sequence[float]) -> str:
+    """Windows' places as a run's history says them: one's xmid ("xmid 2.5 m"), several's from the
+    first to the last, with their count ("xmid 2.5-5.5 m (2 windows)")."""
+    if len(xmids_m) == 1:
+        return xmid_text(xmids_m[0])
+    ends = f"{_metres(min(xmids_m))}{DASH}{_metres(max(xmids_m))}"
+    return f"xmid {ends} m ({plural(len(xmids_m), 'window')})"
+
+
+def _metres(xmid_m: float) -> str:
+    """An xmid in metres as xmid_text says it."""
     text = f"{xmid_m:,.3f}".rstrip("0").rstrip(".")
-    return f"xmid {text.replace(',', THOUSANDS if abs(xmid_m) >= 10_000 else '')} m"
+    return text.replace(",", THOUSANDS if abs(xmid_m) >= 10_000 else "")
 
 
 def span(low: float, high: float, unit: str, digits: int = 3) -> str:

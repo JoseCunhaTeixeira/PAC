@@ -5,11 +5,13 @@ import {
   colourBarLeftPx,
   drawAxes,
   drawGrid,
+  inkOn,
   SECTION_MARGINS,
   sectionHeight,
   sectionPanels,
   strokeWaterTable,
   WATER_TABLE_COLOUR,
+  writtenRow,
 } from "./plotDraw";
 import type { Range } from "./useZoom";
 
@@ -169,5 +171,36 @@ describe("the water table on a section", () => {
     expect(halo.width).toBeGreaterThan(line.width + 2);
     expect(line.style).toBe(WATER_TABLE_COLOUR);
     expect(line.dashes.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the ink on a colour", () => {
+  it("is dark on a light colour, white on a dark one: a soil's name readable on its band", () => {
+    expect(inkOn("#9481B6")).toBe("#1a1a1a");
+    expect(inkOn("#ECEBE6")).toBe("#1a1a1a");
+    expect(inkOn("#64252D")).toBe("#ffffff");
+    expect(inkOn("#023E68")).toBe("#ffffff");
+  });
+});
+
+describe("where a band's text goes", () => {
+  // Depths 20 px a metre from the plot's top, at 10 px; its bottom at 282 px.
+  const yOf = (depthM: number) => 10 + depthM * 20;
+  const band = (topM: number, bottomM: number): [number, number][] => [
+    [0, topM],
+    [1, topM],
+    [1, bottomM],
+    [0, bottomM],
+  ];
+
+  it("is the middle of what shows of it", () => {
+    expect(writtenRow(band(0, 2), yOf, 10, 282)).toBe(30);
+    // Above the plot's top in part: the middle of the part that shows.
+    expect(writtenRow(band(-5, 1), yOf, 10, 282)).toBe(20);
+  });
+
+  it("is none where less than a line of text shows of it", () => {
+    expect(writtenRow(band(2, 2.5), yOf, 10, 282)).toBeNull();
+    expect(writtenRow(band(20, 30), yOf, 10, 282)).toBeNull();
   });
 });

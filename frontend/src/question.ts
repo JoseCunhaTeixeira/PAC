@@ -69,9 +69,12 @@ function listed(items: string[]): string {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-/** The row of a set (`question`) a step's line of a run's history kept (`said`, as PACo says it:
- * "<the step's title>: <the row's label>"); null where it names none. */
-export function keptRow(question: { title: string; rows: { label: string }[] }, said: string): number | null {
-  const found = question.rows.findIndex((row) => said === `${question.title}: ${row.label}`);
+/** The row of a set (`question`) a step's line of a run's history kept (`line`: at the step's
+ * title, the row's label its what); null where it names none. */
+export function keptRow(
+  question: { title: string; rows: { label: string }[] },
+  line: { where: string; said: string },
+): number | null {
+  const found = line.where === question.title ? question.rows.findIndex((row) => row.label === line.said) : -1;
   return found < 0 ? null : found;
 }

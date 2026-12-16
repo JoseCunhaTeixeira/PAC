@@ -240,11 +240,13 @@ app, Review group (the page is named **Visualization**).
 
 1. Choose **Profile** and **Run** (the newest run opens first). **Records only** shows a profile's
    records with no run.
-2. The run card gives the profile, its processing mode, when the run began and, if it did not
-   complete, how it ended. Its settings are tiles. A run PACo made says **PACo**, with the folds
-   **What was done** (its steps and your changes on PAC's pages, in time; a step opens its set as
-   it was asked, the row kept marked) and **Why these settings**. Where the card says units lack their
-   report or products are not saved, **Measure** makes them.
+2. The run card gives the profile, who made the run (**PACo**, or **User** on PAC's pages; none
+   for a run made by code), its processing mode, when the run began and, if it did not complete,
+   how it ended. Its settings are tiles. **History** says when, where, who and what was done:
+   PACo's steps (or the line computed), then your changes on PAC's pages, the same change to
+   windows in a row one line; **See the set** opens a step's set as it was asked, the row kept
+   marked. Where the card says units lack their report or products are not saved, **Measure**
+   makes them.
 3. Pick a stage in the tabs **Records**, **Dispersion**, **Seismic inversion** and **Petrophysics**,
    each with how many units are done. The line from above shows the shots, receivers and windows
    coloured by their checks against their limits: click a window (a shot, on **Records**) to select
@@ -266,9 +268,9 @@ app, Review group (the page is named **Visualization**).
      **Wavelength**), the folds **Model and sampling** and **Chains and marginals**, then along the
      line the **Vs, uncertainty and interface sections** (**Depth informed**, **Lateral smoothing**)
      and the **Picked and modeled pseudo-sections**.
-   - **Petrophysics**: the soil column and its fit, then the
-     **Soil type and coordination number (N) sections**, the **Shear modulus and Vs sections** and
-     the **Picked and modeled pseudo-sections**.
+   - **Petrophysics**: the soil column (each layer's soil, thickness and N written in it) and its
+     fit, then the **Soil type and coordination number (N) sections**, the
+     **Shear modulus and Vs sections** and the **Picked and modeled pseudo-sections**.
 5. To erase the run shown, click the bin ("Erase the run shown"), then **Erase the run** (or
    **Keep it**). It is erased for good, with its windows, picks, inversions and figures, and refused
    while the run is being computed, inverted or measured.

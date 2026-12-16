@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CANVAS_FONT, canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, type PlotRect, type Range } from "./useZoom";
-import { drawAxes, drawAxisTitles, drawGrid } from "./plotDraw";
+import { areaAt, drawAxes, drawAxisTitles, drawGrid, inkOn, strokeWaterTable, writtenRow } from "./plotDraw";
 import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
@@ -10,8 +10,9 @@ import { num } from "../kit/numbers";
 import { alongLine } from "./line";
 
 // One plot of lines, points and shaded areas against two axes, sized to its column: the plots
-// of a selected window's card (its Vs against depth, its curve against the model's). Zooms like
-// every plot of PAC; its readout gives the nearest point.
+// of a selected window's card (its Vs against depth, its curve against the model's, its soil
+// column). Zooms like every plot of PAC; its readout gives the named area under the pointer and
+// the nearest point.
 
 export interface PlotSeries {
   label: string;
@@ -30,6 +31,10 @@ export interface PlotSeries {
 export interface PlotArea {
   color: string;
   polygon: [number, number][];
+  /** Named in the readout where the pointer is over it (a soil column's layer). */
+  label?: string;
+  /** Its label written across it too, where it fits (a soil column's layer). */
+  written?: boolean;
 }
 
 export interface PlotRef {
@@ -38,7 +43,10 @@ export interface PlotRef {
   label: string;
   color: string;
   dash?: number[];
+  /** A depth's (axis y) water table, drawn as every plot draws it (strokeWaterTable). */
+  waterTable?: boolean;
 }
+
 
 const MARGIN_LEFT_PX = 54, MARGIN_RIGHT_PX = 12, MARGIN_TOP_PX = 10, MARGIN_BOTTOM_PX = 38;
 
@@ -56,6 +64,7 @@ export function LinePlot({
   minWidth = 240,
   depthLink,
   yAxis = true,
+  xAxis = true,
   legend,
 }: {
   series: PlotSeries[];
@@ -75,6 +84,8 @@ export function LinePlot({
   depthLink?: { y: Range | null; setY: (y: Range | null) => void };
   /** Its y axis drawn (ticks, title); without, a plot beside another sharing it. */
   yAxis?: boolean;
+  /** Its x axis drawn and read; without, a column whose width means nothing (a soil column). */
+  xAxis?: boolean;
   /** Under the plot, on the left: what its marks are. */
   legend?: ReactNode;
 }) {
@@ -126,8 +137,9 @@ export function LinePlot({
   const [viewMinX, viewMaxX] = zoom.view.x;
   const [viewMinY, viewMaxY] = zoom.view.y;
 
-  // What the pointer reads: the nearest point of a series, when one is that near (its name, its
-  // x and its y, a pick's y with its uncertainty), else the place under it.
+  // What the pointer reads: the named area under it (areaAt), then the nearest point of a series,
+  // when one is that near (its name, its x and its y, a pick's y with its uncertainty), else the
+  // place under it.
   const readout = useMemo((): Readout | null => {
     if (!mouse || mouse.x < marginLeftPx || mouse.x > marginLeftPx + plotW || mouse.y < MARGIN_TOP_PX || mouse.y > MARGIN_TOP_PX + plotH) return null;
     const xOf = (x: number) => marginLeftPx + ((x - viewMinX) / (viewMaxX - viewMinX)) * plotW;
@@ -147,10 +159,12 @@ export function LinePlot({
     const y = yDown ? viewMinY + t * (viewMaxY - viewMinY) : viewMaxY - t * (viewMaxY - viewMinY);
     const [px, py] = best ? best.point : [x, y];
     const error = best?.error != null ? ` ± ${num(best.error)}` : "";
-    const values = [reading(xLabel, num(px)), reading(yLabel, `${num(py)}${error}`)];
+    const values = [...(xAxis ? [reading(xLabel, num(px))] : []), reading(yLabel, `${num(py)}${error}`)];
+    const over = areaAt(areas, x, y);
     // The point's series named where the plot has more than one.
-    return best && series.filter((one) => !one.quiet).length > 1 ? [best.label, ...values] : values;
-  }, [mouse, series, viewMinX, viewMaxX, viewMinY, viewMaxY, plotW, plotH, yDown, xLabel, yLabel, marginLeftPx]);
+    const named = best && series.filter((one) => !one.quiet).length > 1 ? [best.label] : [];
+    return [...(over?.label ? [over.label] : []), ...named, ...values];
+  }, [mouse, series, areas, viewMinX, viewMaxX, viewMinY, viewMaxY, plotW, plotH, yDown, xLabel, yLabel, marginLeftPx, xAxis]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -172,7 +186,7 @@ export function LinePlot({
     const plot = { left: marginLeftPx, top: MARGIN_TOP_PX, width: plotW, height: plotH };
     const horizontal = { view: [viewMinX, viewMaxX] as Range, at: xOf };
     const vertical = { view: [viewMinY, viewMaxY] as Range, at: yOf };
-    drawGrid(ctx, plot, horizontal, vertical, palette.grid);
+    drawGrid(ctx, plot, xAxis ? horizontal : null, vertical, palette.grid);
 
     ctx.save();
     ctx.beginPath();
@@ -186,19 +200,34 @@ export function LinePlot({
       ctx.closePath();
       ctx.fill();
     }
+    // A band's label written across it, at the plot's middle, where it fits.
+    ctx.font = CANVAS_FONT;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const area of areas) {
+      if (!area.written || !area.label) continue;
+      const row = writtenRow(area.polygon, yOf, MARGIN_TOP_PX, MARGIN_TOP_PX + plotH);
+      if (row === null || ctx.measureText(area.label).width > plotW - 8) continue;
+      ctx.fillStyle = inkOn(area.color);
+      ctx.fillText(area.label, marginLeftPx + plotW / 2, row);
+    }
     for (const ref of refs) {
-      ctx.strokeStyle = ref.color;
-      ctx.lineWidth = 1.3;
-      ctx.setLineDash(ref.dash ?? [5, 4]);
-      ctx.beginPath();
-      if (ref.axis === "x") {
-        ctx.moveTo(xOf(ref.at), MARGIN_TOP_PX);
-        ctx.lineTo(xOf(ref.at), MARGIN_TOP_PX + plotH);
+      if (ref.waterTable) {
+        strokeWaterTable(ctx, [[marginLeftPx, marginLeftPx + plotW, yOf(ref.at)]]);
       } else {
-        ctx.moveTo(marginLeftPx, yOf(ref.at));
-        ctx.lineTo(marginLeftPx + plotW, yOf(ref.at));
+        ctx.strokeStyle = ref.color;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash(ref.dash ?? [5, 4]);
+        ctx.beginPath();
+        if (ref.axis === "x") {
+          ctx.moveTo(xOf(ref.at), MARGIN_TOP_PX);
+          ctx.lineTo(xOf(ref.at), MARGIN_TOP_PX + plotH);
+        } else {
+          ctx.moveTo(marginLeftPx, yOf(ref.at));
+          ctx.lineTo(marginLeftPx + plotW, yOf(ref.at));
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = ref.color;
       ctx.font = CANVAS_FONT;
@@ -248,9 +277,9 @@ export function LinePlot({
 
     // Axes, as every plot's: the values up its left edge where it has its own (a profile's panels
     // beside it share its depths).
-    drawAxes(ctx, plot, horizontal, yAxis ? vertical : null, palette);
-    drawAxisTitles(ctx, plot, height, { x: xLabel, y: yAxis ? yLabel : undefined }, palette.title);
-  }, [series, areas, refs, width, height, plotW, plotH, viewMinX, viewMaxX, viewMinY, viewMaxY, yDown, palette, xLabel, yLabel, marginLeftPx, yAxis]);
+    drawAxes(ctx, plot, xAxis ? horizontal : null, yAxis ? vertical : null, palette);
+    drawAxisTitles(ctx, plot, height, { x: xAxis ? xLabel : undefined, y: yAxis ? yLabel : undefined }, palette.title);
+  }, [series, areas, refs, width, height, plotW, plotH, viewMinX, viewMaxX, viewMinY, viewMaxY, yDown, palette, xLabel, yLabel, marginLeftPx, yAxis, xAxis]);
 
   return (
     <Plot readout={readout} legend={legend}>

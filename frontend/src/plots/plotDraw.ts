@@ -2,7 +2,8 @@ import { CANVAS_FONT } from "../theme";
 import { axisTicks, type PlotRect, type Range } from "./useZoom";
 
 // What the plots share beside a line's lanes (lineDraw.ts): a plot's frame, ticks and grid, a
-// section's margins and its stacked panels, a colour bar, the axes' titles.
+// section's margins and its stacked panels, a colour bar, the axes' titles, the water table, the
+// named area under the pointer and a band's text.
 
 /** The axes PAC's plots share, as their titles name them (and their readouts read them). */
 export const AXES = {
@@ -253,6 +254,64 @@ export function strokeWaterTable(ctx: CanvasRenderingContext2D, steps: readonly 
   ctx.strokeStyle = WATER_TABLE_COLOUR;
   ctx.lineWidth = 1.5;
   ctx.stroke();
+}
+
+/** The last of the named `areas` holding the place (`x`, `y`, in the plot's units), the one drawn
+ * over the others; null where none does. */
+export function areaAt<Area extends { polygon: readonly (readonly [number, number])[]; label?: string }>(
+  areas: readonly Area[],
+  x: number,
+  y: number,
+): Area | null {
+  for (let k = areas.length - 1; k >= 0; k--) {
+    const { polygon, label } = areas[k];
+    if (label === undefined) continue;
+    // Inside where a ray from the place crosses the polygon's edges an odd number of times.
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [xi, yi] = polygon[i];
+      const [xj, yj] = polygon[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    if (inside) return areas[k];
+  }
+  return null;
+}
+
+// A text's ink on a fill: sigpipe's figures' dark ink, or white on a dark fill.
+const DARK_INK = "#1a1a1a";
+const LIGHT_INK = "#ffffff";
+// The relative luminance under which white reads better on a fill than the dark ink (their
+// contrasts with it equal there).
+const DARK_FILL_LUMINANCE = 0.2;
+// A line of a plot's text (px): the least of a band that holds its text.
+const TEXT_ROW_PX = 16;
+
+/** The ink that reads on `colour` (#rrggbb): the dark one, or white on a dark colour, by its
+ * relative luminance; the dark one on a colour written otherwise. */
+export function inkOn(colour: string): string {
+  const channels = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour);
+  if (!channels) return DARK_INK;
+  const [red, green, blue] = channels.slice(1).map((hex) => {
+    const value = parseInt(hex, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue < DARK_FILL_LUMINANCE ? LIGHT_INK : DARK_INK;
+}
+
+/** Where a band's text goes down a plot (px): the middle of what shows of the band `polygon` (its
+ * extent along y, placed by `yOf`) between the plot's `top` and `bottom`; null where less than a
+ * line of text shows of it. */
+export function writtenRow(
+  polygon: readonly (readonly [number, number])[],
+  yOf: (y: number) => number,
+  top: number,
+  bottom: number,
+): number | null {
+  const pxs = polygon.map(([, y]) => yOf(y));
+  const from = Math.max(top, Math.min(...pxs));
+  const to = Math.min(bottom, Math.max(...pxs));
+  return to - from >= TEXT_ROW_PX ? (from + to) / 2 : null;
 }
 
 // A context measuring text in the plots' font, made at the first measure.

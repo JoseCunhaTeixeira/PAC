@@ -9,7 +9,7 @@ SoilColumn); and a run measured again (MeasuringRequest)."""
 from datetime import datetime
 from typing import Literal
 
-from paco.assistant.record import Choice
+from paco.assistant.record import Who
 from pydantic import Field
 from sigpipe.applications.line.manifest import RunEnd
 from sigpipe.applications.line.processing import ProcessingMode
@@ -199,12 +199,15 @@ class LineWindow(Model):
 
 
 class HistoryLine(Model):
-    """A moment of a PACo run's history, as its card says it: when (`at`), what (`kind`: an event
-    of PACo's session, or "pac", a change made on PAC's pages since), said in a line; a step's
-    question file (`question`, in the processing folder), its set to open again."""
+    """A moment of a run's history, as its card says it: when (`at`), where (`where`: a step,
+    the settings, the records, the line, the picks, the inversion, or a window), who decided it
+    (`who`: PACo, or the user, in the chat or on PAC's pages; None where PACo's record does not
+    say), and what (`said`); a step's question file (`question`, in the processing folder), its
+    set to open again."""
 
     at: datetime
-    kind: str
+    where: str
+    who: Who | None
     said: str
     question: str | None = None
 
@@ -244,12 +247,11 @@ class RunCard(Model):
     # The shots every window stacks: from, to this far from its middle (to None: any distance);
     # None on a passive line, or where they differ by window.
     reach_m: tuple[float, float | None] | None
-    # Who made it: PACo's assistant, or PAC's pages (paco.folders.run_maker); a PACo run's history
-    # (its session's events, then the changes made on PAC's pages after the last) and the line's
-    # settings with why (its record's), none for PAC's.
-    made_by: Literal["pac", "paco"]
+    # Who made it: PACo, or the user on PAC's pages; None not known (paco.folders.run_maker). Its
+    # history: PACo's session's events where PACo made it, else its line computed; then the changes
+    # made on PAC's pages since.
+    made_by: Who | None
     history: tuple[HistoryLine, ...]
-    reasons: tuple[Choice, ...]
 
 
 class LineGeometry(Model):

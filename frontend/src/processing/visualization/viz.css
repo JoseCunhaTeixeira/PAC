@@ -436,57 +436,6 @@
   gap: 8px;
 }
 
-/* Soil column. */
-
-.viz-column-wrap {
-  position: relative;
-}
-
-.viz-column {
-  display: flex;
-  flex-direction: column;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-}
-
-.viz-column > div {
-  flex: none;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 3px 10px 0;
-  font-size: var(--fs-small);
-  color: #1a1a1a;
-  overflow: hidden;
-}
-
-.viz-column > div + div {
-  border-top: 1px solid rgba(0, 0, 0, 0.14);
-}
-
-.viz-water {
-  position: absolute;
-  left: -4px;
-  right: -4px;
-  height: 0;
-  border-top: 2px dashed #1f5fbf;
-}
-
-.viz-water span {
-  position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  top: 0;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.85);
-  color: #1f5fbf;
-  font-size: var(--fs-caption);
-  font-weight: 650;
-}
-
 /* The chains' small multiples. */
 
 .viz-legend {
@@ -567,35 +516,14 @@
   gap: 4px;
 }
 
-/* A PACo run's history: a line a moment, its time and kind muted before what was done; a step's
-   line a button opening its set. */
-.viz-history {
-  display: grid;
-  grid-template-columns: max-content max-content 1fr;
-  gap: 4px 12px;
-  align-items: baseline;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-small);
-}
-
-.viz-history li {
-  display: contents;
-}
-
-.viz-history-at,
-.viz-history-kind {
+/* A run's history: a row a moment, its time muted; a step's row a button opening its set. */
+.viz-history .viz-history-at {
   color: var(--text-muted);
   white-space: nowrap;
 }
 
-.viz-history button.ghost {
-  justify-self: start;
-  margin: -2px -6px;
-  padding: 2px 6px;
-  font-size: inherit;
-  font-weight: 400;
-  text-align: left;
-  color: var(--accent-fg);
+.viz-history button.secondary {
+  margin-left: 8px;
+  padding: 1px 8px;
+  font-size: var(--fs-small);
 }

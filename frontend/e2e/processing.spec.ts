@@ -596,7 +596,12 @@ test("an old workflow's run: its cards without why, lengths tried nor history, t
     page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: new RegExp(`^${title}$`) }) });
   await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}&tab=records&rec=1.mseed`);
 
-  // The run's card: its settings' tiles, none said set by whom, no why nor lengths tried.
+  // The run's card: PACo's, its settings' tiles, none said set by whom, no why nor lengths tried;
+  // its history its line, computed by PACo.
+  await expect(page.locator(".viz-run-title .badge", { hasText: /^PACo$/ })).toHaveAttribute("data-tip", "Made with PACo");
+  await fold("History").locator("summary").click();
+  await expect(fold("History").locator("tbody tr").first()).toContainText("Line");
+  await expect(fold("History").locator("tbody tr").first().locator(".badge")).toHaveText("PACo");
   await expect(page.locator(".viz-tile").first()).toBeVisible();
   await expect(page.locator(".viz-origin")).toHaveCount(0);
   await expect(fold("Why")).toHaveCount(0);
@@ -618,23 +623,68 @@ test("an old workflow's run: its cards without why, lengths tried nor history, t
   await expect(readout).not.toContainText("Muted");
   await page.screenshot({ path: test.info().outputPath("old-workflow-run-record.png"), fullPage: true });
 
-  // A window's card: its own settings and checks, no history.
+  // A window's card: its own settings and checks, no history (the run's card holds the run's).
   await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}&tab=dispersion&x=xmid_2.50`);
   await expect(fold("Settings")).toBeVisible();
-  await expect(fold("History")).toHaveCount(0);
+  await expect(page.locator(".viz-section details.viz-fold > summary", { hasText: /^History$/ })).toHaveCount(0);
   await expect(fold("Checks")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("old-workflow-run-window.png"), fullPage: true });
 });
 
-test("no card shows a Details fold, each shows its Checks", async ({ page, request }) => {
+test("a window's soil column: each layer's soil, thickness and N in it and under the pointer, no axis across, its soils and water table in its legend, as tall as the fit beside it", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  const [bundled] = (await (await request.get(`${API_URL}/petro_inversion/models`)).json()) as { card: { name: string } }[];
+  const posted = await request.post(`${API_URL}/jobs/petro_inversion`, {
+    data: { folder: run, positions_m: [2.5], model_name: bundled.card.name, workers: 1 },
+  });
+  let job = await posted.json();
+  await expect
+    .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 120_000 })
+    .not.toMatch(/^(queued|running)$/);
+  expect(job.state).toBe("succeeded");
+
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=petro&x=xmid_2.50`);
+  const plot = (title: RegExp) => page.locator(".plot-head", { hasText: title }).locator("xpath=following-sibling::figure[1]");
+  const column = plot(/^Soil column$/);
+  await expect(column.locator(".plot-legend")).toContainText("Water table,");
+  await expect(column.locator(".plot-legend > span", { hasText: /^N$/ })).toHaveCount(0);
+  // As tall as the fit beside it.
+  const height = async (figure: ReturnType<typeof plot>) => (await figure.locator("canvas").boundingBox())?.height;
+  expect(await height(column)).toBe(await height(plot(/^Picked and modeled curve/)));
+  // Under the pointer, near the column's top: the layer there, its soil, thickness and N, and the
+  // depth.
+  const box = await wheelToMiddle(page, column.locator("canvas"));
+  await page.mouse.move(box.x + box.width / 2, box.y + 24);
+  const readout = column.locator(".plot-readout");
+  await expect(readout).toContainText(" m · N ");
+  await expect(readout).toContainText("Depth");
+  // No axis across: the depth alone read beside the layer.
+  await expect(readout).not.toContainText("; N ");
+  await page.screenshot({ path: test.info().outputPath("soil-column.png"), fullPage: true });
+});
+
+test("a run made by hand says so, its history its line and your pick; no card shows a Details fold, each shows its Checks", async ({ page, request }) => {
   const run = await computed(request);
   await boxed(request, run, 2.5);
   const fold = (title: string) =>
     page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: new RegExp(`^${title}$`) }) });
   const titled = (title: string) => fold("Checks").locator("th", { hasText: new RegExp(`^${title}$`) });
 
-  // A record's card: its signal's measures and the windows it serves, in its Checks.
+  // The run's card: made on PAC's pages, by the user; its history its line, then the curve picked.
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=records&rec=1.mseed`);
+  await expect(page.locator(".viz-run-title .badge", { hasText: /^User$/ })).toHaveAttribute("data-tip", "Made on PAC's pages");
+  await fold("History").locator("summary").click();
+  const rows = fold("History").locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Line");
+  await expect(rows.nth(1)).toContainText("xmid 2.5 m");
+  await expect(rows.nth(1)).toContainText("picked by hand");
+  for (const row of await rows.all()) await expect(row.locator(".badge")).toHaveText("User");
+  // A record's card: its signal's measures and the windows it serves, in its Checks.
   await expect(fold("Checks")).toBeVisible();
   await expect(fold("Details")).toHaveCount(0);
   await fold("Checks").locator("summary").click();

@@ -1,11 +1,12 @@
 import { useTheme } from "../../theme";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Plot, PlotBox, PlotHead } from "../../kit/kit";
 import { VELOCITY_AXES } from "../../plots/modes";
 import type { Range } from "../../plots/useZoom";
 import { LinePlot, type PlotArea, type PlotRef, type PlotSeries } from "../../plots/LinePlot";
 import { DEPTH_INFORMED_TIP, informedAbove, MODEL_LABELS } from "./format";
 import { fitMarks, type CurveAxis } from "./fit";
+import { soilColumnMarks, steps } from "./layers";
 import { num } from "../../kit/numbers";
 import { capitalized } from "../../kit/tips";
 import { vizPalette } from "../../plots/palette";
@@ -14,21 +15,10 @@ import type {
   SchemaShearVelocityProfile as ShearVelocityProfile,
   SchemaSoilColumn as SoilColumn,
 } from "../../schema";
-import { AXES } from "../../plots/plotDraw";
+import { AXES, WATER_TABLE_COLOUR } from "../../plots/plotDraw";
 
 // The plots of a selected window's card: its model's Vs against depth, with the depth its data
 // inform; its picked curve against the one its model gives back; its soil column.
-
-/** Points of a step profile: each layer's value from its top to the next one's, the last down
- * to `bottom`. */
-function steps(tops: number[], values: number[], bottom: number): [number, number][] {
-  const points: [number, number][] = [];
-  tops.forEach((top, i) => {
-    const next = i + 1 < tops.length ? tops[i + 1] : bottom;
-    points.push([values[i], top], [values[i], next]);
-  });
-  return points;
-}
 
 export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityProfile }) {
   const palette = vizPalette(useTheme());
@@ -263,51 +253,46 @@ export function CurveFitPlot({
   );
 }
 
+// A soil column's width, its bands across it: no axis.
+const COLUMN_ACROSS: Range = [0, 1];
+
+/** A window's soil column against depth, as sigpipe's figure draws it (soilColumnMarks): each
+ * layer in its soil's colour, its soil, thickness and N written in it and under the pointer; the
+ * water table dashed; no axis across. As tall as the fit plot beside it. */
 export function SoilColumnView({ column }: { column: SoilColumn }) {
-  const height = 280;
-  const totalThicknessM = column.thicknesses_m.reduce((a, b) => a + b, 0) || 1;
-  // Each layer as tall as its thickness, at least a label's height; the half-space a fifth
-  // more; all scaled into the column.
-  const wanted = column.soils.map((_, i) => {
-    const thicknessM = column.thicknesses_m[i];
-    return Math.max(20, ((thicknessM ?? totalThicknessM * 0.2) / (totalThicknessM * 1.2)) * height);
-  });
-  const scale = height / wanted.reduce((a, b) => a + b, 0);
-  const boxes = wanted.map((wantedHeightPx) => wantedHeightPx * scale);
-  const tops = boxes.map((_, i) => boxes.slice(0, i).reduce((a, b) => a + b, 0));
-  // The water table in the box of the layer it lies in.
-  let water: number | null = null;
-  let depthM = 0;
-  for (let i = 0; i < column.soils.length; i++) {
-    const thicknessM = column.thicknesses_m[i] ?? Infinity;
-    if (column.water_table_depth_m <= depthM + thicknessM || i === column.soils.length - 1) {
-      const within = Number.isFinite(thicknessM) ? (column.water_table_depth_m - depthM) / thicknessM : 0;
-      water = tops[i] + Math.min(1, Math.max(0, within)) * boxes[i];
-      break;
-    }
-    depthM += thicknessM;
-  }
+  const marks = useMemo(() => soilColumnMarks(column), [column]);
   return (
-    <div>
-      <PlotHead title="Soil column" />
-      <div className="viz-column-wrap" style={{ height }}>
-        <div className="viz-column" style={{ height }}>
-          {column.soils.map((soil, i) => (
-            <div key={i} style={{ background: column.soil_colors[soil], height: boxes[i] }}>
-              <span>{soil}</span>
+    <PlotBox>
+      <div>
+        <PlotHead title="Soil column" />
+        <LinePlot
+          series={[]}
+          areas={marks.areas}
+          refs={marks.refs}
+          xLabel=""
+          xAxis={false}
+          yLabel={AXES.depth}
+          yDown
+          height={320}
+          xRange={COLUMN_ACROSS}
+          yRange={marks.depthRangeM}
+          resetKey={column}
+          legend={
+            <>
+              {[...new Set(column.soils)].map((soil) => (
+                <span key={soil}>
+                  <i className="area" style={{ background: column.soil_colors[soil] }} />
+                  {soil}
+                </span>
+              ))}
               <span>
-                {column.thicknesses_m[i] !== undefined ? `${num(column.thicknesses_m[i])} m` : "below"}
-                {column.coordination_numbers[i] !== undefined ? ` · N ${column.coordination_numbers[i]}` : ""}
+                <i className="dashed" style={{ color: WATER_TABLE_COLOUR }} />
+                Water table, {num(column.water_table_depth_m)} m
               </span>
-            </div>
-          ))}
-        </div>
-        {water !== null && (
-          <div className="viz-water" style={{ top: water }}>
-            <span>water table {num(column.water_table_depth_m)} m</span>
-          </div>
-        )}
+            </>
+          }
+        />
       </div>
-    </div>
+    </PlotBox>
   );
 }

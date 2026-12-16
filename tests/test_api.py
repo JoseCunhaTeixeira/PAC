@@ -1092,6 +1092,10 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     assert smoothed.positions_m[0] == 2.5 and smoothed.positions_m[-1] == 5.5
     assert len(smoothed.positions_m) == len(smoothed.soil_names) > 2
     assert {str(soil) for soil in smoothed.soil_names.ravel() if soil} <= soils
+    # N smoothed as the soils, by its classes: none that no window holds.
+    numbers = section.coordination_numbers[np.isfinite(section.coordination_numbers)]
+    smoothed_numbers = smoothed.coordination_numbers[np.isfinite(smoothed.coordination_numbers)]
+    assert set(smoothed_numbers.tolist()) <= set(np.round(numbers).tolist())
     smoothed_velocities = RockPhysicsGrid.model_validate(
         client.get(
             f"/petro_inversion/{run}/shear_velocity_section", params={"lateral_smoothing": True}

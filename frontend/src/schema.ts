@@ -2098,22 +2098,6 @@ export interface components {
             holds: boolean;
         };
         /**
-         * Choice
-         * @description A setting chosen (`setting`, as the chat's settings name it, <holder>.<field>:
-         *     prior.max_depth_m, sampling.iteration_count), its `value` as written (written), why, and its
-         *     `origin`.
-         */
-        Choice: {
-            /** Setting */
-            setting: string;
-            /** Value */
-            value: string;
-            /** Why */
-            why: string;
-            /** @default rules */
-            origin: components["schemas"]["paco__assistant__record__Origin"];
-        };
-        /**
          * Circle
          * @description A circle around its `center_m` (x, depth), `radius_m` m.
          */
@@ -3089,9 +3073,11 @@ export interface components {
         };
         /**
          * HistoryLine
-         * @description A moment of a PACo run's history, as its card says it: when (`at`), what (`kind`: an event
-         *     of PACo's session, or "pac", a change made on PAC's pages since), said in a line; a step's
-         *     question file (`question`, in the processing folder), its set to open again.
+         * @description A moment of a run's history, as its card says it: when (`at`), where (`where`: a step,
+         *     the settings, the records, the line, the picks, the inversion, or a window), who decided it
+         *     (`who`: PACo, or the user, in the chat or on PAC's pages; None where PACo's record does not
+         *     say), and what (`said`); a step's question file (`question`, in the processing folder), its
+         *     set to open again.
          */
         HistoryLine: {
             /**
@@ -3099,8 +3085,9 @@ export interface components {
              * Format: date-time
              */
             at: string;
-            /** Kind */
-            kind: string;
+            /** Where */
+            where: string;
+            who: components["schemas"]["Who"] | null;
             /** Said */
             said: string;
             /** Question */
@@ -3986,6 +3973,8 @@ export interface components {
              */
             step: "NormalizeOnebit";
         };
+        /** @enum {string} */
+        Origin: "auto" | "hand";
         /**
          * Ormsby
          * @description An Ormsby wavelet: its spectrum a trapezoid at zero phase, nothing under its
@@ -4518,7 +4507,7 @@ export interface components {
             xmid_m: number;
             /** Modes */
             modes: number[];
-            picked_by?: components["schemas"]["pac__bookkeeping__origin__Origin"] | null;
+            picked_by?: components["schemas"]["Origin"] | null;
         };
         /** Preset */
         Preset: {
@@ -5063,15 +5052,9 @@ export interface components {
                 number,
                 number | null
             ] | null;
-            /**
-             * Made By
-             * @enum {string}
-             */
-            made_by: "pac" | "paco";
+            made_by: components["schemas"]["Who"] | null;
             /** History */
             history: components["schemas"]["HistoryLine"][];
-            /** Reasons */
-            reasons: components["schemas"]["Choice"][];
         };
         /** @enum {string} */
         RunEnd: "completed" | "stopped" | "failed";
@@ -6301,6 +6284,8 @@ export interface components {
              */
             water_level: number;
         };
+        /** @enum {string} */
+        Who: "paco" | "user";
         /**
          * WindowCurves
          * @description A window's middle and its curves as saved (sigpipe's), in their modes' order.
@@ -6338,7 +6323,7 @@ export interface components {
             curves: components["schemas"]["DispersionCurve"][];
             /** Picked By */
             picked_by: {
-                [key: string]: components["schemas"]["pac__bookkeeping__origin__Origin"];
+                [key: string]: components["schemas"]["Origin"];
             };
             /** Min Wavelength M */
             min_wavelength_m: number | null;
@@ -6437,10 +6422,6 @@ export interface components {
              */
             max_distance_m?: number | null;
         };
-        /** @enum {string} */
-        pac__bookkeeping__origin__Origin: "auto" | "hand";
-        /** @enum {string} */
-        paco__assistant__record__Origin: "you" | "row" | "rules" | "check";
     };
     responses: never;
     parameters: never;
@@ -6472,7 +6453,6 @@ export type SchemaChains = components['schemas']['Chains'];
 export type SchemaChangingGround = components['schemas']['ChangingGround'];
 export type SchemaChatEvent = components['schemas']['ChatEvent'];
 export type SchemaCheck = components['schemas']['Check'];
-export type SchemaChoice = components['schemas']['Choice'];
 export type SchemaCircle = components['schemas']['Circle'];
 export type SchemaColumnGround = components['schemas']['ColumnGround'];
 export type SchemaComparisonGrids = components['schemas']['ComparisonGrids'];
@@ -6563,6 +6543,7 @@ export type SchemaMute = components['schemas']['Mute'];
 export type SchemaNew = components['schemas']['New'];
 export type SchemaNewSession = components['schemas']['NewSession'];
 export type SchemaNormalizeOnebit = components['schemas']['NormalizeOnebit'];
+export type SchemaOrigin = components['schemas']['Origin'];
 export type SchemaOrmsby = components['schemas']['Ormsby'];
 export type SchemaOutline = components['schemas']['Outline'];
 export type SchemaOverview = components['schemas']['Overview'];
@@ -6678,6 +6659,7 @@ export type SchemaWhitenOnebitApodized = components['schemas']['WhitenOnebitApod
 export type SchemaWhitenStftOnebit = components['schemas']['WhitenSTFTOnebit'];
 export type SchemaWhitenStftSavgol = components['schemas']['WhitenSTFTSavgol'];
 export type SchemaWhitenSavgol = components['schemas']['WhitenSavgol'];
+export type SchemaWho = components['schemas']['Who'];
 export type SchemaWindowCurves = components['schemas']['WindowCurves'];
 export type SchemaWindowError = components['schemas']['WindowError'];
 export type SchemaWindowPicks = components['schemas']['WindowPicks'];
@@ -6685,8 +6667,6 @@ export type SchemaWindowSources = components['schemas']['WindowSources'];
 export type SchemaWindowState = components['schemas']['WindowState'];
 export type SchemaWindowSummary = components['schemas']['WindowSummary'];
 export type SchemaWindowing = components['schemas']['Windowing'];
-export type SchemaPacBookkeepingOriginOrigin = components['schemas']['pac__bookkeeping__origin__Origin'];
-export type SchemaPacoAssistantRecordOrigin = components['schemas']['paco__assistant__record__Origin'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_profiles_profiles_get: {

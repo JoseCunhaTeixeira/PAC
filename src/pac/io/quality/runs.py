@@ -5,9 +5,10 @@ geometry for the profile plot (every receiver, every shot, every window's receiv
 import math
 from collections import Counter
 from collections.abc import Collection, Iterable
+from datetime import datetime
 from pathlib import Path
 
-from paco.assistant.record import AssistantRun, read_assistant_record
+from paco.assistant.record import AssistantRun, Event, Who, read_assistant_record
 from paco.folders import run_maker
 from sigpipe.applications.line.folder import (
     LineProduct,
@@ -19,7 +20,7 @@ from sigpipe.applications.line.inversion import (
     InversionSection,
     is_inverted,
 )
-from sigpipe.applications.line.manifest import RunManifest
+from sigpipe.applications.line.manifest import RunEnd, RunManifest
 from sigpipe.applications.line.measuring import unmeasured
 from sigpipe.applications.line.petro import MODEL_FILE, PetroComparison, PetroSections
 from sigpipe.applications.line.picking import CURVES_FILE, PseudoSections, load_curves
@@ -47,7 +48,7 @@ from pac.io.quality.settings import (
     step_words,
     velocities,
 )
-from pac.io.quality.view import plural, receivers, xmid_text
+from pac.io.quality.view import plural, receivers, windows_text, xmid_text
 from pac.models.visualization import (
     HistoryLine,
     LineWindow,
@@ -72,6 +73,16 @@ CHANGE_WORDS: dict[Method, str] = {
     "inversion": "inverted",
     "petro": "soil column inverted",
 }
+# Where each kind of PACo's events happened, as a run's history says it (a step at its title).
+EVENT_PLACES: dict[str, str] = {
+    "given": "Settings",
+    "cleaning": "Records",
+    "line": "Line",
+    "picks": "Picks",
+    "inversion": "Inversion",
+}
+# How a run's line ended, in its history.
+LINE_ENDS: dict[RunEnd, str] = {"completed": "computed", "stopped": "stopped", "failed": "failed"}
 # A run's setting and its preset's this close, a fraction of the larger, are one (as PACo's
 # CHOSEN_MARGIN_FRACTION): far over a float's rounding (1e-16), far under any change a user means.
 SETTING_MARGIN_FRACTION = 1e-9
@@ -142,7 +153,8 @@ def run_card(folder: str) -> RunCard:
     windows = _windows(run_folder, manifest, line.receiver_positions_m)
     record = read_assistant_record(run_folder)
     left_out = () if record is None else record.left_out
-    made_by = "paco" if run_maker(manifest) == "assistant" else "pac"
+    made_by = run_maker(manifest)
+    finished_at, ended = (None, None) if computed else (manifest.finished_at, manifest.ended)
     settings = (
         *processing_settings(manifest),
         _curves(stages, _higher_modes(run_folder, manifest)),
@@ -154,9 +166,9 @@ def run_card(folder: str) -> RunCard:
         run_id=manifest.run_id,
         mode=manifest.processing.mode,
         started_at=manifest.started_at,
-        finished_at=None if computed else manifest.finished_at,
+        finished_at=finished_at,
         being_computed=computed,
-        ended=None if computed else manifest.ended,
+        ended=ended,
         error=manifest.error,
         record_kind=record_kinds().get(manifest.profile.name),
         settings=settings,
@@ -169,8 +181,7 @@ def run_card(folder: str) -> RunCard:
         left_out_m=tuple(window.xmid_m for window in windows if window.key in left_out),
         reach_m=_reach_m(manifest) if line.source_positions_m else None,
         made_by=made_by,
-        history=_history(run_folder, manifest, record, windows) if made_by == "paco" else (),
-        reasons=record.settings if made_by == "paco" and record is not None else (),
+        history=_history(run_folder, manifest, record, windows, made_by, finished_at, ended),
     )
 
 
@@ -179,30 +190,73 @@ def _history(
     manifest: RunManifest,
     record: AssistantRun | None,
     windows: Iterable[LineWindow],
+    made_by: Who | None,
+    finished_at: datetime | None,
+    ended: RunEnd | None,
 ) -> tuple[HistoryLine, ...]:
-    """A PACo run's history: its session's events (its `record`'s) and the changes made on PAC's
-    pages to its `windows` since the first (a pick in the picks' popup, a change after PACo's last
-    word), in time; none where its record holds no event."""
-    if record is None or not record.history:
-        return ()
-    events = [
-        HistoryLine(at=one.at, kind=one.kind, said=one.said, question=one.question)
-        for one in record.history
+    """A run's history, in time: PACo's session's events where its `record` holds them, else its
+    line computed (by its maker `made_by`, None not known, once it ended: `finished_at`, `ended`);
+    then each change
+    made on PAC's pages to its `windows` since (a pick in the picks' popup, a change after PACo's
+    last word; an older agent's picks PACo's), the same change to several windows in a row one
+    line (_joined)."""
+    events = record.history if record is not None else ()
+    lines: list[tuple[HistoryLine, LineWindow | None]] = [
+        (_event_line(event), None) for event in events
     ]
-    first = record.history[0].at
+    if not events and finished_at is not None and ended is not None:
+        count = plural(len(manifest.windows), "window")
+        said = f"The line {LINE_ENDS[ended]}: {count}."
+        lines.append((HistoryLine(at=finished_at, where="Line", who=made_by, said=said), None))
+    since = events[0].at if events else None
     imaging = manifest.processing.windows.first(DispersionPhaseShift)
-    changes = [
-        HistoryLine(
-            at=change.at,
-            kind="pac",
-            said=f"{xmid_text(window.xmid_m)}: {_change_words(change, imaging)}",
+    lines += [
+        (
+            HistoryLine(
+                at=change.at,
+                where=xmid_text(window.xmid_m),
+                who="paco" if change.how == "tracker" else "user",
+                said=_change_words(change, imaging),
+            ),
+            window,
         )
         for window in windows
         for change in read_changes(run_folder / window.key)
-        if change.at > first
+        if since is None or change.at > since
     ]
     # Stable: an event and a change at the same time keep the event first.
-    return tuple(sorted((*events, *changes), key=lambda line: line.at))
+    return _joined(sorted(lines, key=lambda line: line[0].at))
+
+
+def _joined(lines: Iterable[tuple[HistoryLine, LineWindow | None]]) -> tuple[HistoryLine, ...]:
+    """A run's history `lines` in time, each with the window it changed (None: an event or the
+    line): the same change by the same hand to several windows in a row one line, at the first's
+    time, where they are; a window changed again starts a line of its own."""
+    joined: list[tuple[HistoryLine, list[LineWindow]]] = []
+    for line, window in lines:
+        if window is not None and joined:
+            last, together = joined[-1]
+            same = together and (last.who, last.said) == (line.who, line.said)
+            if same and all(one.key != window.key for one in together):
+                together.append(window)
+                continue
+        joined.append((line, [] if window is None else [window]))
+    return tuple(
+        line.replace(where=windows_text([one.xmid_m for one in together]))
+        if len(together) > 1
+        else line
+        for line, together in joined
+    )
+
+
+def _event_line(event: Event) -> HistoryLine:
+    """PACo's `event` as a run's history says it: where it happened (a step at its title, the row
+    kept its what), who decided it and what."""
+    if event.kind == "step":
+        where, _, said = event.said.partition(": ")
+    else:
+        where, said = EVENT_PLACES[event.kind], event.said
+    return HistoryLine(at=event.at, where=where, who=event.by, said=said, question=event.question)
 
 
 def _change_words(change: Change, imaging: DispersionPhaseShift | None) -> str:

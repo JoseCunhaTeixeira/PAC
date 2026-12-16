@@ -61,12 +61,12 @@ describe("windowCheck", () => {
 describe("keptRow", () => {
   const set = { title: "Window length", rows: [{ label: "12 receivers" }, { label: "24 receivers" }] };
 
-  it("finds the row a step's line of the history kept, by the step's title and its label", () => {
-    expect(keptRow(set, "Window length: 24 receivers")).toBe(1);
+  it("finds the row a step's line of the history kept, at its step and by its label", () => {
+    expect(keptRow(set, { where: "Window length", said: "24 receivers" })).toBe(1);
   });
 
-  it("finds none where the line names no row of the set", () => {
-    expect(keptRow(set, "Window length: 36 receivers")).toBeNull();
-    expect(keptRow(set, "Shot ranges: 24 receivers")).toBeNull();
+  it("finds none where the line names no row of the set, or another step", () => {
+    expect(keptRow(set, { where: "Window length", said: "36 receivers" })).toBeNull();
+    expect(keptRow(set, { where: "Shots used", said: "24 receivers" })).toBeNull();
   });
 });
