@@ -5,19 +5,22 @@ and the AI agent's model by a scripted one (ScriptedAssistant), the chat set up 
 it; all else PAC's own: a line made with its waves, and a shot's run made again for its waves, by
 PAC's jobs, into PAC's files, read by PAC's routes, and the assistant's sets and questions PACo's
 own, but PACo's checks of a line's curves, stood in for (judged: the last window refused, the one
-before marked). Its records folder holds PAC's tests' two small profiles (tests/synthetic.py:
-shots and noise), which Processing's pages compute, pick and invert, and the assistant asks."""
+before marked), and each set held a moment once made (held). Its records folder holds PAC's
+tests' two small profiles (tests/synthetic.py: shots and noise), which Processing's pages compute,
+pick and invert, and the assistant asks."""
 
 import itertools
 import json
 import os
 import re
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import uvicorn
 from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
-from paco.assistant import finishing
+from paco.assistant import asking, finishing
 from paco.assistant.record import Mark, WindowCheck
 from paco.llm.protocol import Reply, ToolCall
 
@@ -51,6 +54,24 @@ def judged(run_folder: Path, checks: dict[str, WindowCheck], *_: object) -> dict
 
 
 finishing.check_line_curves = judged
+
+# How long an assistant's set stays computing once made, s: the small profiles' sets are made in
+# under the chat's poll (a second) on an idle machine, its page then never seeing PACo compute.
+SET_HOLD_S = 2.0
+
+
+def held[**P, T](make: Callable[P, T]) -> Callable[P, T]:
+    """`make` (PACo's make_set), its set held SET_HOLD_S once made, its progress still shown."""
+
+    def making(*args: P.args, **kwargs: P.kwargs) -> T:
+        made = make(*args, **kwargs)
+        time.sleep(SET_HOLD_S)
+        return made
+
+    return making
+
+
+asking.make_set = held(asking.make_set)
 
 # What the scripted model reads in a message: a line to start, "Take <profile>, <mode>.", and a
 # row kept, as the choosing page says it ("Row <n>: <label>").
