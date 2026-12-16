@@ -27,8 +27,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sigpipe.running.workers import one_thread_each
 
-from pac import agent_settings
-from pac.agent import sessions, write_choices
+from pac import agent_settings, assistant_choices
+from pac.agent import sessions
 from pac.api.routers import (
     agent,
     dispersion,
@@ -66,7 +66,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     # The agent's settings its page saved, over compose's; the assistant's choices, PAC's file of
     # them there to change.
     agent_settings.load()
-    write_choices()
+    assistant_choices.write_where_missing()
     logger.info("PAC API starting")
     yield
     logger.info("PAC API shutting down")

@@ -9,10 +9,11 @@ from typing import TYPE_CHECKING
 import anyio
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import FileResponse
+from paco.assistant.choices import Choices
 from paco.assistant.questions import Question
 from pydantic import ValidationError
 
-from pac import agent_settings
+from pac import agent_settings, assistant_choices
 from pac.agent import AgentUnavailable, SessionBusy, save_settings, sessions, status
 from pac.api.answers import answered
 from pac.io import assistant
@@ -20,6 +21,7 @@ from pac.models.agent import (
     AgentSettings,
     AgentSettingsRequest,
     AgentStatus,
+    AssistantChoices,
     ConnectionTest,
     MessageRequest,
     NewSession,
@@ -133,6 +135,23 @@ def put_settings(given: AgentSettingsRequest) -> AgentSettings:
         return save_settings(given)
     except SessionBusy as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.get("/agent/choices")
+def get_choices() -> AssistantChoices:
+    """What the assistant's sets try and PACo's own, as the popup shows them: refused (422),
+    naming the file and the key, while PAC's file of them cannot be read."""
+    try:
+        return assistant_choices.current()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.put("/agent/choices")
+def put_choices(given: Choices) -> AssistantChoices:
+    """What the assistant's sets try, saved in PAC's file once PACo's model takes them (a 422
+    naming each value it refuses): from each line's next set on, the conversations kept."""
+    return assistant_choices.save(given)
 
 
 @router.post("/agent/settings/test")

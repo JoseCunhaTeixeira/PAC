@@ -31,7 +31,8 @@ OLD_WORDS = re.compile(r"\b(?:gates?|G[1-8]|signal check)\b|flagged, rejected", 
 # curves (the petro page), a line's questions and their sets' pictures (the chat: their files in
 # its sessions' folders), who made a run (the run card's badge: folders.run_maker, as the
 # chat's tools say it), the runs they read inverted (the chat's buttons to Visualization: their
-# summaries), and what its sets try (PAC's file of the choices, PACo's commented out).
+# summaries), and what its sets try (PAC's file of the choices, PACo's commented out, which the
+# AI agent's settings popup reads and saves).
 CHAT = frozenset(
     {"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server", "paco.jobs"}
 )

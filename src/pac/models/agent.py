@@ -1,12 +1,13 @@
 """The AI agent page's data: its conversations (SessionInfo, NewSession), their events
 (ChatEvent, SessionEvents), the model's tokens (Tokens) and the runs an answer links
 (InvertedRun), a message sent (MessageRequest), and whether the chat can run (AgentStatus); its
-settings popup's: the settings (AgentSettings, AgentSettingsRequest) and their connection test
-(ConnectionTest)."""
+settings popup's: the settings (AgentSettings, AgentSettingsRequest), their connection test
+(ConnectionTest) and what the assistant tries (AssistantChoices)."""
 
 from datetime import datetime
 from typing import Literal
 
+from paco.assistant.choices import Choices
 from pydantic import Field
 from sigpipe.objects.model import Model
 
@@ -113,6 +114,14 @@ class AgentSettings(Model):
     base_url: str = ""
     context_token_count: int | None = None  # the model's context, in tokens
     key_set: bool = False
+
+
+class AssistantChoices(Model):
+    """What the assistant's sets try (`values`: PAC's file over PACo's) and PACo's own
+    (`defaults`), as the popup shows them."""
+
+    values: Choices
+    defaults: Choices
 
 
 class AgentSettingsRequest(Request):

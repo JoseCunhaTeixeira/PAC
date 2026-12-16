@@ -25,8 +25,6 @@ from paco import folders as paco_folders
 from paco.agent.loop import STOPPED as NOTED
 from paco.agent.record import ToolStep
 from paco.assistant import asking
-from paco.assistant.choices import CHOICES_FILE as PACOS_CHOICES_FILE
-from paco.assistant.choices import Choices, choices
 from paco.assistant.questions import Asked, Question, ask
 from paco.assistant.session import SESSIONS_FOLDER, AssistantSession
 from paco.assistant.session import start as start_line
@@ -36,9 +34,8 @@ from paco.jobs import JOBS, Job
 from paco.llm.protocol import Reply, ToolCall
 from paco.llm.settings import Provider
 from sigpipe.applications.line.processing import ProcessingMode
-from sigpipe.objects.model import load_yaml
 
-from pac import agent
+from pac import agent, assistant_choices
 from pac.api.main import app
 from pac.io.paths import PROCESSING_DIR, SETTINGS_DIR
 from pac.io.private import is_private, write_private
@@ -916,39 +913,13 @@ def test_the_popups_settings_win_over_a_dotenv(
     assert ModelSettings().context() == 131_072  # pyright: ignore[reportCallIssue]
 
 
-def test_pac_writes_its_assistant_choices_when_it_starts() -> None:
-    agent.CHOICES_FILE.unlink(missing_ok=True)
+def test_choices_saved_keep_the_conversations() -> None:
+    session = agent.sessions.create(Says("Noted.")).id
+    dumped = client.get("/agent/choices").json()["defaults"]
 
-    with TestClient(app):
-        assert agent.CHOICES_FILE.is_file()
+    saved = client.put("/agent/choices", json=dumped | {"mute_cone_widening": 2.0})
 
-
-def test_pacs_assistant_choices_are_pacos_commented_out_each_one_uncommented_in_pacos_place() -> (
-    None
-):
-    pacos = load_yaml(PACOS_CHOICES_FILE, Choices, "assistant choices")
-    agent.CHOICES_FILE.unlink(missing_ok=True)
-
-    agent.write_choices()
-
-    written = agent.CHOICES_FILE.read_text(encoding="utf-8")
-    listed = [
-        line[1:].partition(":")[0] for line in written.splitlines() if re.match(r"#\w+:", line)
-    ]
-    assert sorted(listed) == sorted(Choices.model_fields)
-    agent._use_pacs_folders()  # pyright: ignore[reportPrivateUsage]  # PACo reads PAC's file
-    try:
-        assert choices() == pacos
-        # Each line valid alone, its # removed: PACo's value, until changed.
-        agent.CHOICES_FILE.write_text(
-            re.sub(r"^#(\w+:)", r"\1", written, flags=re.M), encoding="utf-8"
-        )
-        assert choices() == pacos
-        changed = written.replace("#mute_cone_widening: 1.5", "mute_cone_widening: 2.0")
-        agent.CHOICES_FILE.write_text(changed, encoding="utf-8")
-        assert choices() == pacos.replace(mute_cone_widening=2.0)
-        # Written once: the user's file kept.
-        agent.write_choices()
-        assert agent.CHOICES_FILE.read_text(encoding="utf-8") == changed
-    finally:
-        agent.CHOICES_FILE.unlink()
+    assert saved.status_code == 200
+    assert session in [one["id"] for one in client.get("/agent/sessions").json()]
+    agent.sessions.close(session)
+    assistant_choices.FILE.unlink()

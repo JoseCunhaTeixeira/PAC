@@ -29,7 +29,7 @@ import anyio.lowlevel
 import anyio.to_thread
 from pydantic import ValidationError
 
-from pac import agent_settings
+from pac import agent_settings, assistant_choices
 from pac.io.paths import (
     MODELING_DIR,
     PROCESSING_DIR,
@@ -63,15 +63,6 @@ logger = logging.getLogger(__name__)
 CONVERSATIONS_DIR = SETTINGS_DIR / "conversations"
 # PAC's user guide, a `## ` section a page, which the chat reads (PACo's guide tool).
 GUIDE_FILE = Path(__file__).with_name("guide.md")
-# What the assistant's sets try, PAC's (write_choices), each value it gives in PACo's place; and
-# what heads it.
-CHOICES_FILE = SETTINGS_DIR / "assistant_choices.yaml"
-CHOICES_HEADER = """\
-# What PAC's assistant tries, a row each value: each line below PACo's own (its choices.yaml),
-# commented out. Remove a line's # to change its value, from the next set on; a line left
-# commented follows PACo's.
-
-"""
 # Why the settings cannot change now.
 ANSWERING = "An answer is running. Let it finish or stop it to change settings."
 # Conversations kept at once: a new one past this closes the oldest idle one.
@@ -170,36 +161,20 @@ def _settings() -> ModelSettings:
         ) from error
 
 
-def write_choices() -> None:
-    """PAC's file of the assistant's choices (CHOICES_FILE) written where missing, when PAC starts
-    and as a conversation does: PACo's (paco/assistant/choices.yaml) under PAC's header in place
-    of its own (its first paragraph), each line of a value commented out, so that a line
-    uncommented gives its value in PACo's place, every other PACo's."""
-    from paco.assistant.choices import CHOICES_FILE as PACOS
-    from sigpipe.objects.model import write_atomic
-
-    if CHOICES_FILE.exists():
-        return
-    lines = PACOS.read_text(encoding="utf-8").partition("\n\n")[2].splitlines()
-    commented = (line if not line or line.startswith("#") else f"#{line}" for line in lines)
-    CHOICES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    write_atomic(CHOICES_FILE, CHOICES_HEADER + "\n".join(commented) + "\n")
-
-
 def _use_pacs_folders() -> None:
     """PACo's tools read PAC's profiles (its field profiles and its drawings' lines), write PAC's
     runs and its assistant's sessions, invert with PAC's Silex models, read PAC's guide
-    (GUIDE_FILE) and try PAC's choices (CHOICES_FILE); its worker processes PACo's default, sized
+    (GUIDE_FILE) and try PAC's choices (pac.assistant_choices); its worker processes PACo's default, sized
     from the machine (PACO_WORKERS, in the environment or .env, sets them)."""
     from paco.settings import get_settings
 
-    write_choices()
+    assistant_choices.write_where_missing()
     os.environ["PACO_RECORDS_DIR"] = str(RECORDS_DIR)
     os.environ["PACO_MODELING_DIR"] = str(MODELING_DIR)
     os.environ["PACO_PROCESSING_DIR"] = str(PROCESSING_DIR)
     os.environ["PACO_SILEX_MODELS_DIR"] = str(SILEX_MODELS_DIR)
     os.environ["PACO_GUIDE_FILE"] = str(GUIDE_FILE)
-    os.environ["PACO_ASSISTANT_CHOICES_FILE"] = str(CHOICES_FILE)
+    os.environ["PACO_ASSISTANT_CHOICES_FILE"] = str(assistant_choices.FILE)
     get_settings.cache_clear()
 
 

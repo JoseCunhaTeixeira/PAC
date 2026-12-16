@@ -1601,6 +1601,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Choices
+         * @description What the assistant's sets try and PACo's own, as the popup shows them: refused (422),
+         *     naming the file and the key, while PAC's file of them cannot be read.
+         */
+        get: operations["get_choices_agent_choices_get"];
+        /**
+         * Put Choices
+         * @description What the assistant's sets try, saved in PAC's file once PACo's model takes them (a 422
+         *     naming each value it refuses): from each line's next set on, the conversations kept.
+         */
+        put: operations["put_choices_agent_choices_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/settings/test": {
         parameters: {
             query?: never;
@@ -1782,6 +1808,15 @@ export interface components {
              * @description Hz
              */
             frequency_hz: number;
+        };
+        /**
+         * AssistantChoices
+         * @description What the assistant's sets try (`values`: PAC's file over PACo's) and PACo's own
+         *     (`defaults`), as the popup shows them.
+         */
+        AssistantChoices: {
+            values: components["schemas"]["Choices"];
+            defaults: components["schemas"]["Choices"];
         };
         /** @enum {string} */
         BadKind: "ringing" | "reversed" | "clipped" | "dead";
@@ -2098,6 +2133,38 @@ export interface components {
             found: string;
             /** Holds */
             holds: boolean;
+        };
+        /**
+         * Choices
+         * @description What the assistant's sets try, a row each value of a list (choices.yaml's keys, each said
+         *     there), null a step's usual rule or none; no list empty, a set needing a row.
+         */
+        Choices: {
+            /** Place Count */
+            place_count: number;
+            /** Window Receiver Counts */
+            window_receiver_counts: number[];
+            /** Reach Fractions */
+            reach_fractions: ([
+                number,
+                number
+            ] | null)[];
+            /** Nearest Window Lengths */
+            nearest_window_lengths: (number | null)[];
+            /** Correlated Nearest Window Lengths */
+            correlated_nearest_window_lengths: number[];
+            /** Correlated Farthest Window Lengths */
+            correlated_farthest_window_lengths: number[];
+            /** Standard Mute Min Velocity M Per S */
+            standard_mute_min_velocity_m_per_s: number;
+            /** Standard Mute Max Velocity M Per S */
+            standard_mute_max_velocity_m_per_s: number;
+            /** Mute Cone Widening */
+            mute_cone_widening: number;
+            /** Segment Crossing Counts */
+            segment_crossing_counts: number[];
+            /** Selection Thresholds */
+            selection_thresholds: (number | null)[];
         };
         /**
          * Circle
@@ -6452,6 +6519,7 @@ export type SchemaAnyShape = components['schemas']['AnyShape'];
 export type SchemaAnyWavelet = components['schemas']['AnyWavelet'];
 export type SchemaApodizeHanning = components['schemas']['ApodizeHanning'];
 export type SchemaArrivalResidualPhase = components['schemas']['ArrivalResidualPhase'];
+export type SchemaAssistantChoices = components['schemas']['AssistantChoices'];
 export type SchemaBadKind = components['schemas']['BadKind'];
 export type SchemaBadTraces = components['schemas']['BadTraces'];
 export type SchemaBadge = components['schemas']['Badge'];
@@ -6467,6 +6535,7 @@ export type SchemaChains = components['schemas']['Chains'];
 export type SchemaChangingGround = components['schemas']['ChangingGround'];
 export type SchemaChatEvent = components['schemas']['ChatEvent'];
 export type SchemaCheck = components['schemas']['Check'];
+export type SchemaChoices = components['schemas']['Choices'];
 export type SchemaCircle = components['schemas']['Circle'];
 export type SchemaColumnGround = components['schemas']['ColumnGround'];
 export type SchemaComparisonGrids = components['schemas']['ComparisonGrids'];
@@ -9368,6 +9437,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_choices_agent_choices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantChoices"];
+                };
+            };
+        };
+    };
+    put_choices_agent_choices_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Choices"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantChoices"];
                 };
             };
             /** @description Validation Error */
