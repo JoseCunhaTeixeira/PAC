@@ -9,7 +9,8 @@ import { vizPalette } from "../../plots/palette";
 import { num } from "../../kit/numbers";
 import { LinePlot } from "../../plots/LinePlot";
 import { useTheme } from "../../theme";
-import { api, isWithin, refusalsOf, refusedAt, type Refusal, said } from "../api";
+import { refusalsOf, type Refusal } from "../../api";
+import { api, isWithin, refusedAt, said } from "../api";
 import type { WaveletKind } from "../model";
 import { Group } from "./Group";
 import type {

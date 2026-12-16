@@ -119,6 +119,47 @@
   gap: 14px 16px;
 }
 
+/* What the assistant tries: folded under the model, the count of its values not PACo's beside its
+   name; open, what a change does and Defaults at its right, then a field a choice, an arrow
+   beside its text back to PACo's value. */
+.settings-tries-own {
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.settings-tries {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.settings-tries-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-tries-head p {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.settings-try {
+  gap: 4px;
+}
+
+.settings-try button {
+  flex: none;
+}
+
+/* An arrow shows beside a value only while it differs from PACo's. */
+.settings-try button:disabled {
+  visibility: hidden;
+}
+
 .settings-fields .field-label svg {
   vertical-align: -2px;
   margin-right: 3px;

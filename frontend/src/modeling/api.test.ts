@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Refused } from "../api";
-import { refusalsOf, refusedAt, rowWorded, said, shownIn, standingRefusals, within } from "./api";
+import { drawingRefusalsOf, refusedAt, rowWorded, said, shownIn, standingRefusals, within } from "./api";
 
 const REFUSAL = new Refused(422, [
   {
@@ -22,7 +22,7 @@ const REFUSAL = new Refused(422, [
 const NAMED = { layers: [{ name: "ground" }], shapes: [{ name: "block" }, { name: "lens" }] };
 
 it("keeps a refusal's reasons at their places: a layer's, a shape's, an interface's by its index, past the kinds", () => {
-  expect(refusalsOf(REFUSAL)).toEqual([
+  expect(drawingRefusalsOf(REFUSAL)).toEqual([
     { place: ["drawing", "shapes", 1, "shear_velocity_m_per_s"], reason: "Input should be greater than 0" },
     {
       place: ["drawing", "shapes", 1, "material"],
@@ -32,8 +32,8 @@ it("keeps a refusal's reasons at their places: a layer's, a shape's, an interfac
     { place: ["drawing", "interfaces", 1, "points_m", 0, 1], reason: "Input should be a finite number" },
     { place: ["drawing"], reason: "Soils take their velocities from the water table. Draw one" },
   ]);
-  expect(refusalsOf(new Refused(404, "No drawing named a"))).toEqual([{ place: [], reason: "No drawing named a" }]);
-  expect(refusalsOf(new Error("Failed to fetch"))).toEqual([{ place: [], reason: "Failed to fetch" }]);
+  expect(drawingRefusalsOf(new Refused(404, "No drawing named a"))).toEqual([{ place: [], reason: "No drawing named a" }]);
+  expect(drawingRefusalsOf(new Error("Failed to fetch"))).toEqual([{ place: [], reason: "Failed to fetch" }]);
 });
 
 it("says a refusal's reasons after where they are: a layer or a shape at its name, an interface by its number", () => {
@@ -47,7 +47,7 @@ it("says a refusal's reasons after where they are: a layer or a shape at its nam
 });
 
 it("finds the reasons at a place by its path: a layer's or a shape's by its index, whatever it is named", () => {
-  const refusals = refusalsOf(
+  const refusals = drawingRefusalsOf(
     new Refused(422, [
       { loc: ["body", "drawing", "layers", 0, "material", "elastic", "density_kg_per_m3"], msg: "Input should be greater than 0" },
       { loc: ["body", "drawing", "shapes", 0, "outline", "material", "elastic"], msg: "Value error, Vp/Vs must be above √2" },

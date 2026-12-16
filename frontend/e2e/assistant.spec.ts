@@ -482,3 +482,66 @@ test("no image shows between the table's top edge and the header stuck to it, at
   expect(seen, "the offsets scrolled down at which an image shows above the header").toEqual([]);
   await context.close();
 });
+
+const settings = (page: Page) => page.locator("dialog.settings-dialog");
+const choiceField = (page: Page, label: string) => settings(page).getByRole("textbox", { name: new RegExp(`^${label}`) });
+const settingsButton = (page: Page, name: string) => settings(page).getByRole("button", { name, exact: true });
+const triesFold = (page: Page) => settings(page).locator("summary", { hasText: "What the assistant tries" });
+
+/** The agent's settings popup, opened from the chat's model badge. */
+async function openSettings(page: Page) {
+  await page.getByRole("button", { name: /Scripted/ }).click();
+  await expect(settings(page)).toBeVisible();
+}
+
+test("the assistant's choices change in the agent's settings, one field or all back to PACo's", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  const segments = choiceField(page, "Segments, passive line");
+  const reset = settingsButton(page, "Segments, passive line: back to PACo's value");
+  await expect(segments).toBeHidden(); // folded until opened
+  await triesFold(page).click();
+  await expect(segments).toHaveValue("3, 5, 7, 10, 15");
+  await expect(reset).toBeHidden(); // an arrow only beside a value not PACo's
+
+  await segments.fill("3, 20");
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+  await openSettings(page);
+  await expect(triesFold(page)).toContainText("1 changed");
+  await triesFold(page).click();
+  await expect(segments).toHaveValue("3, 20");
+
+  await reset.click();
+  await expect(segments).toHaveValue("3, 5, 7, 10, 15");
+  await segments.fill("4");
+  await settingsButton(page, "Defaults").click();
+  await expect(segments).toHaveValue("3, 5, 7, 10, 15");
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+  await openSettings(page);
+  await expect(triesFold(page)).not.toContainText("changed");
+  await triesFold(page).click();
+  await expect(segments).toHaveValue("3, 5, 7, 10, 15");
+  await expect(reset).toBeHidden();
+});
+
+test("a choice PACo refuses is said under its field and nothing is saved", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await triesFold(page).click();
+  const lengths = choiceField(page, "Window lengths");
+
+  await lengths.fill("2, 5");
+  await settingsButton(page, "Save").click();
+  await expect(settings(page).getByRole("alert").filter({ hasText: "Input should be greater than or equal to 3" })).toBeVisible();
+  await choiceField(page, "Farthest shot, passive-active line").fill("1, 1,5, 2");
+  await triesFold(page).click(); // folded again: the refusal opens it
+  await settingsButton(page, "Save").click();
+  await expect(settings(page).getByRole("alert").filter({ hasText: "Write 1.5, not 1,5; a space after each comma" })).toBeVisible();
+
+  await settingsButton(page, "Cancel").click();
+  await openSettings(page);
+  await triesFold(page).click();
+  await expect(lengths).toHaveValue("5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47");
+});

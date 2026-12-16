@@ -2,13 +2,13 @@
 // surface), its records, source and noise, and its file (JSON, which YAML reads) for every other
 // setting.
 
-import { messageOf } from "../../api";
+import { messageOf, type Place, type Refusal } from "../../api";
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
 import { Failed, NumberField, NumberInput, Refusals, SegmentedField, Toggle } from "../../kit/kit";
 import { bound } from "../../kit/numbers";
 import { receiverSpacingM } from "../../components/records";
-import { isWithin, type Place, refusedAt, type Refusal } from "../api";
+import { isWithin, refusedAt } from "../api";
 import {
   editLine,
   editShotRule,
@@ -37,7 +37,7 @@ interface Props {
   drawing: DrawingAndLine;
   preview: Preview | null;
   selection: Selection;
-  /** What the server refused, each reason at its place (api.refusalsOf). */
+  /** What the server refused, each reason at its place (drawingRefusalsOf). */
   refusals: Refusal[];
   onSelect(selection: Selection): void;
   onEdit(next: DrawingAndLine): void;

@@ -9,7 +9,8 @@ import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
 import { FieldError, NumberField, Refusals, SegmentedField, TextField } from "../../kit/kit";
 import { bound } from "../../kit/numbers";
-import { isWithin, refusedAt, type Refusal } from "../api";
+import type { Refusal } from "../../api";
+import { isWithin, refusedAt } from "../api";
 import { cpuWarning, parText, parValue } from "../edit";
 import { Group } from "./Group";
 import type {

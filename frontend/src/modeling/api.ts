@@ -4,7 +4,7 @@
 // line's files are read (lineUrls); a shot's run made again for its waves by a PAC job (a wavefield
 // job), for a line made before PAC kept them.
 
-import { API, fetchJson, Refused, sent } from "../api";
+import { API, fetchJson, type Place, type Refusal, refusalsOf, sent } from "../api";
 import { MODEL_FIELDS } from "./model";
 import type {
   SchemaAnyWavelet as Wavelet,
@@ -68,17 +68,6 @@ export const api = {
     ),
 };
 
-/** Where a refusal's reason holds: the request's path to it, past "body"; within a layer, past
- * its material's kind, within a shape past its kind too (a material's own reason, a bound between
- * its fields, at "material"); none for a refusal of no field. */
-export type Place = (string | number)[];
-
-/** One of the reasons the server refused a drawing for, at its place. */
-export interface Refusal {
-  place: Place;
-  reason: string;
-}
-
 /** The names a refusal's place reads: a drawing's layers' and shapes', each by its index. */
 export interface Named {
   layers: readonly { name: string }[];
@@ -95,13 +84,11 @@ function withinPart(path: Place, at: number): Place {
   return path.length > at + 2 ? path.slice(at + 2) : ["material"];
 }
 
-/** What a failure says: a refusal's reasons, each at its place (a layer's, a shape's, an
- * interface's by its index); any other failure, its message at no place. */
-export function refusalsOf(error: unknown): Refusal[] {
-  if (!(error instanceof Refused)) return [{ place: [], reason: error instanceof Error ? error.message : String(error) }];
-  if (typeof error.detail === "string") return [{ place: [], reason: error.detail }];
-  return error.detail.map(({ loc, msg }) => {
-    const path = loc.slice(1); // past "body"
+/** What a drawing's failure says: its refusals (refusalsOf's), each at its place (a layer's, a
+ * shape's, an interface's by its index): within a layer past its material's kind, within a shape
+ * past its kind too (a material's own reason, a bound between its fields, at "material"). */
+export function drawingRefusalsOf(error: unknown): Refusal[] {
+  return refusalsOf(error).map(({ place: path, reason }) => {
     const [whole, part, index] = path;
     const held = whole === "drawing" && typeof index === "number";
     const place =
@@ -110,7 +97,7 @@ export function refusalsOf(error: unknown): Refusal[] {
         : held && part === "shapes"
           ? [...path.slice(0, 3), ...withinPart(path, 4)]
           : path;
-    return { place, reason: msg.replace(/^Value error, /, "") };
+    return { place, reason };
   });
 }
 
@@ -151,9 +138,9 @@ export function rowWorded(refusal: Refusal): string {
   return place.length === 1 && place[0] === "material" ? reason : worded(refusal);
 }
 
-/** What a failure says, in words (see refusalsOf, worded). */
+/** What a failure says, in words (see drawingRefusalsOf, worded). */
 export function said(error: unknown, named?: Named): string[] {
-  return refusalsOf(error).map((refusal) => worded(refusal, named));
+  return drawingRefusalsOf(error).map((refusal) => worded(refusal, named));
 }
 
 /** The reasons at `place` or within it, their places from it on. */

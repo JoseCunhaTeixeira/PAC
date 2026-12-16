@@ -9,7 +9,7 @@
 
 import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { API } from "../api";
+import { API, type Refusal } from "../api";
 import {
   AddPointIcon,
   ArrowRightIcon,
@@ -42,7 +42,7 @@ import { RunPanel, WorkersField } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
-import { api, namedIn, type Refusal, refusalsOf, said, shownIn, standingRefusals } from "./api";
+import { api, drawingRefusalsOf, namedIn, said, shownIn, standingRefusals } from "./api";
 import {
   amend,
   begin,
@@ -528,7 +528,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
           setPreview(found);
           setRefusals([]);
         } catch (failure) {
-          setRefusals(refusalsOf(failure));
+          setRefusals(drawingRefusalsOf(failure));
         }
       }
       busy.current = false;
@@ -550,7 +550,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         (failure) => {
           if (!current) return;
           setDomain(null);
-          setDomainRefusals(refusalsOf(failure));
+          setDomainRefusals(drawingRefusalsOf(failure));
         },
       );
     }, DOMAIN_WAIT_S * 1_000);

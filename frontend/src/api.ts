@@ -49,6 +49,24 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
 /** What a failure says: a refusal's reason, any other error's message. */
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** Where a refusal's reason holds: the request's path to it, past "body"; none for a refusal of no
+ * field. */
+export type Place = (string | number)[];
+
+/** One of the reasons the server refused a request for, at its place. */
+export interface Refusal {
+  place: Place;
+  reason: string;
+}
+
+/** What a failure says: a refusal's reasons, each at its place (pydantic's "Value error, " left
+ * out); any other failure, its message at no place. */
+export function refusalsOf(error: unknown): Refusal[] {
+  if (!(error instanceof Refused)) return [{ place: [], reason: messageOf(error) }];
+  if (typeof error.detail === "string") return [{ place: [], reason: error.detail }];
+  return error.detail.map(({ loc, msg }) => ({ place: loc.slice(1), reason: msg.replace(/^Value error, /, "") }));
+}
+
 /** `body` as a request's JSON, POSTed (or sent by `method`). */
 export const sent = (body: unknown, method = "POST"): RequestInit => ({
   method,

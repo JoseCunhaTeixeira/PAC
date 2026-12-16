@@ -17,6 +17,8 @@ dependencies = [
     # The agent's conversations: PACo's server in PAC's process, asked through MCP's client.
     "anyio",
     "mcp",
+    # PAC's file of what the assistant tries, its values written in YAML as sigpipe reads them.
+    "pyyaml",
     # silex: the petro page's model; fullwave: Gmsh, which meshes the Modeling page's shots.
     "sigpipe[silex,fullwave] @ git+https://github.com/JoseCunhaTeixeira/sigpipe",
     # Named here only to take its CPU build (tool.uv.sources): sigpipe's Silex model runs on it.

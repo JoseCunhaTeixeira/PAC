@@ -1,7 +1,7 @@
 /** What the assistant tries, as the AI agent's settings popup shows it: a field of text a choice
  * (CHOICE_FIELDS), its values written (textsOf) and read back (choicesOf) the way people type them,
  * PACo's refusal sorted by field (reasonsOf). PACo's model checks the values themselves. */
-import { refusalsOf } from "../modeling/api";
+import { refusalsOf } from "../api";
 import type { SchemaChoices as Choices } from "../schema";
 
 export type ChoiceKey = keyof Choices;
@@ -19,7 +19,7 @@ export interface ChoiceField {
 
 /** Every choice, in PACo's order (its choices.yaml's). */
 export const CHOICE_FIELDS: readonly ChoiceField[] = [
-  { key: "place_count", label: "Windows per set", hint: "Places along the line; a shorter line shows each once", kind: "number" },
+  { key: "place_count", label: "Windows per set", hint: "Along the line; each once on a short line", kind: "number" },
   { key: "window_receiver_counts", label: "Window lengths", hint: "Receivers", kind: "numbers" },
   {
     key: "reach_fractions",

@@ -5,7 +5,7 @@ import { AlertIcon, CheckIcon, CpuIcon } from "../../kit/icons";
 import { Card, Failed, Fields, SelectField } from "../../kit/kit";
 import { num } from "../../kit/numbers";
 import { editLine, lineCostWarning } from "../edit";
-import type { Refusal } from "../api";
+import type { Refusal } from "../../api";
 import { SpecfemSettings } from "./Specfem";
 import type {
   SchemaCheck as Check,
@@ -22,7 +22,7 @@ interface Props {
   checking: boolean;
   /** Why the drawing could not be checked, said under the button (null: nothing failed). */
   checkFailure: string | null;
-  /** What the server refused of SPECFEM2D's settings, each reason at its place (api.refusalsOf). */
+  /** What the server refused of SPECFEM2D's settings, each reason at its place (drawingRefusalsOf). */
   refusals: Refusal[];
   onEdit(next: DrawingAndLine, step?: "new" | "same"): void;
   onCheck(): void;

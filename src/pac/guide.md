@@ -301,9 +301,18 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
    With your server, give **Address** (its URL), **Model**, **API key (optional)** if the server
    asks for one, and **Context (optional)**, the tokens the model reads at once (empty: 16 384).
 4. **Test the connection** makes one short call to the model and counts down the minute it may take.
-   **Save** stores the settings and clears the conversations (their transcripts stay); it cannot be
-   used while an answer runs, and reads "Current settings" when nothing changed. **Cancel** closes
-   the popup.
+   **Save** stores what changed: another model clears the conversations (their transcripts stay),
+   what the assistant tries keeps them. It cannot be used while an answer runs, and reads "Current
+   settings" when nothing changed. **Cancel** closes the popup.
+
+### Change what it tries
+
+**What the assistant tries**, folded under the model in the same popup (closed, it says how many
+values you changed), lists what each step's set tries: the windows a set shows along the line (a
+line holding fewer shows each once), the window lengths, shots, mutes, segments and thresholds.
+Open it and change a value; **Defaults**, or the arrow beside a changed value, gives PACo's back.
+A change applies to every line, from the next set on. The same values are in
+`data/settings/assistant_choices.yaml`.
 
 ### Talk to it
 
@@ -367,9 +376,7 @@ read its settings file, `data/settings/assistant.env`, where the key is kept.
 Results: the runs PACo makes are ordinary runs in `data/processing/`, shown in Processing's
 Visualization. A line's steps, with their images, are in `data/processing/<profile>/assistant/`.
 The settings are in `data/settings/assistant.env`; the conversations' transcripts are in
-`data/settings/conversations`. What each step's set tries (window lengths, shots, mutes, segments,
-thresholds) is in `data/settings/assistant_choices.yaml`: remove a line's # there to change it,
-from the next set on.
+`data/settings/conversations`.
 
 ## Drawing
 

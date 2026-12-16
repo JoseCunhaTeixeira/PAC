@@ -1,16 +1,33 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { API, messageOf, fetchJson, sent } from "./api";
-import { Callout, Failed, Loading } from "./kit/kit";
+import {
+  CHOICE_FIELDS,
+  choicesOf,
+  reasonsOf,
+  textsOf,
+  type ChoiceField,
+  type ChoiceReasons,
+  type ChoiceTexts,
+} from "./components/assistantChoices";
+import { Callout, Failed, FieldError, Loading, Refusals } from "./kit/kit";
 import { useJson } from "./kit/useJson";
 import { useModal } from "./kit/modal";
-import { CrossIcon, LockIcon } from "./kit/icons";
+import { CrossIcon, LockIcon, UndoIcon } from "./kit/icons";
 import { thousands } from "./kit/numbers";
 import "./AgentSettingsPopup.css";
-import type { SchemaAgentSettings as AgentSettings, SchemaConnectionTest as ConnectionTest } from "./schema";
+import type {
+  SchemaAgentSettings as AgentSettings,
+  SchemaAssistantChoices as AssistantChoices,
+  SchemaConnectionTest as ConnectionTest,
+} from "./schema";
 
-// The agent's settings, in a popup over any page (GET/PUT /agent/settings): its model. Nothing
-// is chosen for the user: the popup starts from what is set (saved here, or in .env), and saves
-// once a model is chosen.
+// The agent's settings, in a popup over any page: its model (GET/PUT /agent/settings) and what the
+// assistant tries (GET/PUT /agent/choices). Nothing is chosen for the user: the popup starts from
+// what is set (saved here, or in .env); a model is saved once one is chosen, the choices on their
+// own.
+
+// No reason to show of the choices.
+const NO_REASONS: ChoiceReasons = { byKey: {}, whole: [] };
 
 // Where the model is: a provider's API, or the user's server.
 type Way = "api" | "server";
@@ -121,6 +138,15 @@ function SettingsForm({
   const [testing, setTesting] = useState(false);
   const [leftS, setLeftS] = useState(TEST_S);
   const [tested, setTested] = useState<ConnectionTest | null>(null);
+  const choices = useJson<AssistantChoices>(`${API}/agent/choices`);
+  // What the assistant tries as saved here, over what the popup read.
+  const [savedChoices, setSavedChoices] = useState<AssistantChoices | null>(null);
+  const inForce = savedChoices ?? choices.data;
+  // The choices' texts as the user typed them; untouched, those in force. Why they were not saved.
+  const [typed, setTyped] = useState<ChoiceTexts | null>(null);
+  const [reasons, setReasons] = useState<ChoiceReasons>(NO_REASONS);
+  // The choices folded until opened, or until a refusal of them is said.
+  const [triesOpen, setTriesOpen] = useState(false);
 
   // The test's countdown, a second at a time while it runs.
   useEffect(() => {
@@ -149,16 +175,31 @@ function SettingsForm({
     return { ...bodyOf(form), api_key: key.trim() !== "" ? key.trim() : sameProvider ? null : "" };
   }
   // The settings in force, unchanged: nothing to save. Saved changes clear the conversations, so
-  // never while an answer runs.
+  // never while an answer runs; changed choices keep them.
   const unchanged =
     saved !== null && key.trim() === "" && JSON.stringify(bodyOf(form)) === JSON.stringify(bodyOf(formOf(saved)));
-  const current = unchanged && reachable;
-  const canSave = reachable && !unchanged && !answering && !saving;
+  const modelChanged = saved !== null && !unchanged;
+  const texts = inForce ? textsOf(inForce.values) : null;
+  const pacos = inForce ? textsOf(inForce.defaults) : null;
+  const shown = typed ?? texts;
+  // The values in force not PACo's, said on the fold.
+  const ownCount = texts !== null && pacos !== null ? CHOICE_FIELDS.filter(({ key }) => texts[key] !== pacos[key]).length : 0;
+  const choicesChanged = typed !== null && texts !== null && CHOICE_FIELDS.some(({ key }) => typed[key] !== texts[key]);
+  const current = unchanged && reachable && !choicesChanged;
+  const canSave = (modelChanged || choicesChanged) && (!modelChanged || reachable) && !answering && !saving;
 
   function change(patch: Partial<Form>) {
     setChanged({ ...form, ...patch });
     setTested(null);
     setError(null);
+    setReasons(NO_REASONS);
+  }
+
+  function edit(given: Partial<ChoiceTexts>) {
+    if (shown === null) return;
+    setTyped({ ...shown, ...given });
+    setError(null);
+    setReasons(NO_REASONS);
   }
 
   // Another model's place: its own settings again if it is the one saved, else none.
@@ -181,18 +222,40 @@ function SettingsForm({
     }
   }
 
+  // The choices first, each field's text read, then PACo's model taking them; then the model.
   async function save() {
     if (!canSave) return;
     setSaving(true);
     setError(null);
-    try {
-      await fetchJson<AgentSettings>(`${API}/agent/settings`, sent(body(), "PUT"));
-    } catch (err) {
-      setError(messageOf(err));
-      setSaving(false);
-      return;
+    setReasons(NO_REASONS);
+    if (typed !== null && choicesChanged) {
+      const read = choicesOf(typed);
+      if (read.choices === null) {
+        setReasons({ byKey: read.unreadable, whole: [] });
+        setTriesOpen(true);
+        setSaving(false);
+        return;
+      }
+      try {
+        setSavedChoices(await fetchJson<AssistantChoices>(`${API}/agent/choices`, sent(read.choices, "PUT")));
+        setTyped(null);
+      } catch (err) {
+        setReasons(reasonsOf(err));
+        setTriesOpen(true);
+        setSaving(false);
+        return;
+      }
     }
-    onSaved();
+    if (modelChanged) {
+      try {
+        await fetchJson<AgentSettings>(`${API}/agent/settings`, sent(body(), "PUT"));
+      } catch (err) {
+        setError(messageOf(err));
+        setSaving(false);
+        return;
+      }
+      onSaved();
+    }
     onClose();
   }
 
@@ -207,7 +270,7 @@ function SettingsForm({
       <header className="modal-head">
         <div>
           <h2 id="settings-title">Agent settings</h2>
-          <p>The AI agent's model.</p>
+          <p>The AI agent's model, and what it tries.</p>
         </div>
         <button type="button" className="ghost modal-close" aria-label="Close" onClick={onClose}>
           <CrossIcon size={16} />
@@ -217,8 +280,8 @@ function SettingsForm({
       <div className="modal-body settings-body">
         {settings.loading && <Loading what="Reading the settings…" height={160} />}
         {settings.error && <Failed title="The settings could not be read">{settings.error}</Failed>}
-        {saved !== null && (
-          <fieldset className="settings-sections" disabled={answering}>
+        <fieldset className="settings-sections" disabled={answering}>
+          {saved !== null && (
             <section>
               <h3>Model</h3>
               <Choices
@@ -290,11 +353,47 @@ function SettingsForm({
                 </div>
               )}
             </section>
-          </fieldset>
-        )}
+          )}
+          {choices.error && <Failed title="The choices could not be read">{choices.error}</Failed>}
+          <details className="fold" open={triesOpen} onToggle={(event) => setTriesOpen(event.currentTarget.open)}>
+            <summary>
+              What the assistant tries
+              {ownCount > 0 && <span className="settings-tries-own">{ownCount} changed</span>}
+            </summary>
+            <div className="settings-tries">
+              <div className="settings-tries-head">
+                <p>For every line, from the next set on.</p>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={shown === null || pacos === null || CHOICE_FIELDS.every(({ key }) => shown[key] === pacos[key])}
+                  onClick={() => pacos !== null && edit(pacos)}
+                >
+                  Defaults
+                </button>
+              </div>
+              {choices.loading && <Loading what="Reading what the assistant tries…" height={120} />}
+              {shown !== null && pacos !== null && (
+                <div className="settings-fields">
+                  {CHOICE_FIELDS.map((field) => (
+                    <ChoiceInput
+                      key={field.key}
+                      field={field}
+                      text={shown[field.key]}
+                      pacos={pacos[field.key]}
+                      reason={reasons.byKey[field.key]}
+                      onEdit={(text) => edit({ [field.key]: text })}
+                    />
+                  ))}
+                </div>
+              )}
+              <Refusals reasons={reasons.whole} />
+            </div>
+          </details>
+        </fieldset>
         {answering && (
           <Callout tone="warn" title="An answer is running">
-            Let it finish or stop it to change settings. Saving clears the conversations.
+            Let it finish or stop it to change settings. Saving a model clears the conversations.
           </Callout>
         )}
         {error && <Failed title="The settings were not saved">{error}</Failed>}
@@ -355,6 +454,58 @@ function Choices<T extends string>({
           {option.note && <span>{option.note}</span>}
         </label>
       ))}
+    </div>
+  );
+}
+
+/** A choice's field: its text, an arrow beside it back to PACo's value (out of its label: a button
+ * in a label would be labelled by it), and why the text was refused under it. */
+function ChoiceInput({
+  field,
+  text,
+  pacos,
+  reason,
+  onEdit,
+}: {
+  field: ChoiceField;
+  text: string;
+  pacos: string;
+  reason: string | undefined;
+  onEdit: (text: string) => void;
+}) {
+  const id = `choice-${field.key}`;
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}>
+        {field.label}
+      </label>
+      <span className="field-control settings-try">
+        <input
+          id={id}
+          type="text"
+          value={text}
+          spellCheck={false}
+          autoComplete="off"
+          aria-describedby={`${id}-hint`}
+          aria-invalid={reason !== undefined}
+          className={reason !== undefined ? "invalid" : ""}
+          onChange={(e) => onEdit(e.target.value)}
+        />
+        <button
+          type="button"
+          className="ghost icon"
+          aria-label={`${field.label}: back to PACo's value`}
+          data-tip="Back to PACo's value"
+          disabled={text === pacos}
+          onClick={() => onEdit(pacos)}
+        >
+          <UndoIcon size={14} />
+        </button>
+      </span>
+      <span className="field-hint" id={`${id}-hint`}>
+        {field.hint}
+      </span>
+      {reason !== undefined && <FieldError>{reason}</FieldError>}
     </div>
   );
 }

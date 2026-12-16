@@ -8,7 +8,8 @@ import { ArrowDownIcon, ArrowUpIcon, CrossIcon, ScissorsIcon, OutlineIcon } from
 import { Card, Empty, Fields, NumberField, NumberInput, Refusals, TextInput, Toggle } from "../../kit/kit";
 import { bound, type Bounds } from "../../kit/numbers";
 import { COORDINATION_NUMBER_TIP } from "../../plots/PetroSectionCanvas";
-import { isWithin, namedIn, type Place, refusedAt, type Refusal, rowWorded, within, worded } from "../api";
+import type { Place, Refusal } from "../../api";
+import { isWithin, namedIn, refusedAt, rowWorded, within, worded } from "../api";
 import { shearVelocityColor } from "../colors";
 import {
   editInterface,

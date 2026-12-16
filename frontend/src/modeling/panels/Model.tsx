@@ -3,7 +3,8 @@
 // of them under it. Its cells are sigpipe's, shown nowhere: the mesh follows the interfaces.
 
 import { NumberInput, Refusals } from "../../kit/kit";
-import { type Refusal, within } from "../api";
+import type { Refusal } from "../../api";
+import { within } from "../api";
 import { editDrawing } from "../edit";
 import { MODEL_FIELDS } from "../model";
 import { Value } from "./Group";
