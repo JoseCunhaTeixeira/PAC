@@ -177,9 +177,28 @@
   word-break: break-word;
 }
 
+/* A message sent behind the answer running: answered after it. */
+.chat-queued {
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+}
+
+.chat-queued-tag {
+  margin-left: 10px;
+  color: var(--text-faint);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+
 .chat-answer {
   line-height: 1.6;
   word-break: break-word;
+}
+
+/* The assistant's question, while it waits: its button opens the choosing page. */
+.chat-choose {
+  align-self: flex-start;
 }
 
 .chat-answer p {

@@ -10,15 +10,13 @@ import { TOOL_CURSORS, type DragTool } from "../kit/plotBox";
 import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
-import { modeName, VELOCITY_AXES } from "./modes";
+import { CURVE_COLORS, modeName, VELOCITY_AXES } from "./modes";
 import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as WindowPicks } from "../schema";
 
 // The top margin holds the colour bar.
 const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 38;
 const BASE_W = 716; // the drawing's width until its card is measured
 const FONT = CANVAS_FONT;
-
-const CURVE_COLORS = ["#ffffff", "#ff5050", "#50ff90", "#ffd24d", "#5ab8ff", "#ff8cf0"];
 
 export function DispersionImageCanvas({
   image,

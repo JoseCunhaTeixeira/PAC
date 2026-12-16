@@ -21,6 +21,8 @@ import {
   TrashIcon,
 } from "./kit/icons";
 import { PageHero } from "./kit/kit";
+import { useJson } from "./kit/useJson";
+import { QuestionDialog } from "./QuestionDialog";
 import { complete, useSettingsPopup } from "./components/agentSettings";
 import { stepLabel } from "./components/agentSteps";
 import { usePageTitle } from "./kit/pageTitle";
@@ -31,6 +33,7 @@ import type {
   SchemaAgentStatus as AgentStatus,
   SchemaChatEvent as ChatEvent,
   SchemaNewSession as NewSession,
+  SchemaQuestion as Question,
   SchemaSessionEvents as SessionEvents,
   SchemaSessionInfo as SessionInfo,
   SchemaTokens as Tokens,
@@ -127,7 +130,13 @@ export default function ChatPage() {
   const [session, setSession] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [events, setEvents] = useState<ChatEvent[]>([]);
+  // The messages sent behind the answer running, answered after it, in order.
+  const [queued, setQueued] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // A message on its way: the question it answers no longer waits.
+  const [sending, setSending] = useState(false);
+  // The question the choosing page was opened for (its file), until it closes.
+  const [openFor, setOpenFor] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
@@ -213,12 +222,6 @@ export default function ChatPage() {
     };
   }, [listOpen]);
 
-  // The newest message in view.
-  useLayoutEffect(() => {
-    const box = scrollRef.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [events, busy, progress]);
-
   // The text box grows with its text, up to its maximum height.
   useLayoutEffect(() => {
     const box = inputRef.current;
@@ -238,6 +241,7 @@ export default function ChatPage() {
             seenRef.current += body.events.length;
             setEvents((previous) => [...previous, ...body.events]);
           }
+          setQueued(body.queued);
           setBusy(body.busy);
           setStopping(body.stopping);
           setProgress(body.progress);
@@ -275,6 +279,7 @@ export default function ChatPage() {
       setUnfolded(new Set());
       seenRef.current = body.events.length;
       setEvents(body.events);
+      setQueued(body.queued);
       setBusy(body.busy);
       setStopping(body.stopping ?? false);
       setProgress(body.progress);
@@ -315,39 +320,51 @@ export default function ChatPage() {
     remember(id);
     setSession(id);
     setEvents([]);
+    setQueued([]);
     setUnfolded(new Set());
     seenRef.current = 0;
     setClosed(false);
     return id;
   }
 
+  // The text typed sent, then cleared.
   async function send() {
     const message = text.trim();
-    if (!message || busy) return;
+    if (message && (await post(message))) setText("");
+  }
+
+  /** `message` sent in the conversation shown, else in a new one: answered at once, or after the
+   * answers running and queued. Whether it was sent. */
+  async function post(message: string): Promise<boolean> {
     setError(null);
-    let id = session && !closed ? session : await begin();
-    if (!id) return;
-    // Sent: nothing; refused: why.
-    const ask = (to: string) =>
-      fetchJson<null>(`${API}/agent/sessions/${to}/messages`, sent({ text: message })).then(
-        () => null,
-        (err: unknown) => err,
-      );
-    let refused = await ask(id);
-    // Cleared or ended meanwhile (the settings changed): the message starts a new conversation.
-    if (refused instanceof Refused && (refused.status === 404 || refused.status === 410)) {
-      id = await begin();
-      if (!id) return;
-      refused = await ask(id);
+    setSending(true);
+    try {
+      let id = session && !closed ? session : await begin();
+      if (!id) return false;
+      // Sent: nothing; refused: why.
+      const ask = (to: string) =>
+        fetchJson<null>(`${API}/agent/sessions/${to}/messages`, sent({ text: message })).then(
+          () => null,
+          (err: unknown) => err,
+        );
+      let refused = await ask(id);
+      // Cleared or ended meanwhile (the settings changed): the message starts a new conversation.
+      if (refused instanceof Refused && (refused.status === 404 || refused.status === 410)) {
+        id = await begin();
+        if (!id) return false;
+        refused = await ask(id);
+      }
+      if (refused) {
+        setError(messageOf(refused));
+        return false;
+      }
+      setBusy(true);
+      poll(id);
+      void refreshList();
+      return true;
+    } finally {
+      setSending(false);
     }
-    if (refused) {
-      setError(messageOf(refused));
-      return;
-    }
-    setText("");
-    setBusy(true);
-    poll(id);
-    void refreshList();
   }
 
   // The answer running, and all it started: at once, what had finished kept.
@@ -370,6 +387,7 @@ export default function ChatPage() {
     remember(null);
     setSession(null);
     setEvents([]);
+    setQueued([]);
     setUnfolded(new Set());
     seenRef.current = 0;
     setBusy(false);
@@ -403,6 +421,19 @@ export default function ChatPage() {
 
   const turns = turnsOf(events);
   const running = progressOf(progress);
+  // The assistant's question the last answer ended on, while it waits: nothing sent or queued
+  // since, the conversation on. Its button opens the choosing page, never the page itself.
+  const last = turns.at(-1);
+  const waiting = !busy && !sending && !closed && queued.length === 0 ? (last?.asked ?? null) : null;
+  const asked = useJson<Question>(
+    waiting && `${API}/agent/questions/${waiting.split("/").map(encodeURIComponent).join("/")}`,
+  );
+
+  // The newest message in view, a question's button too once it is read.
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [events, queued, busy, progress, asked.data]);
 
   const listed = sessions.filter((one) => one.title || one.id === session);
   const answering = sessions.some((one) => one.busy);
@@ -545,7 +576,18 @@ export default function ChatPage() {
             progress={running}
             unfolded={unfolded.has(turn.key)}
             onToggle={() => toggle(turn.key)}
+            asked={turn === last && waiting ? asked.data : null}
+            askedError={turn === last && waiting ? asked.error : null}
+            onChoose={() => setOpenFor(waiting)}
           />
+        ))}
+        {queued.map((message, i) => (
+          <section key={i} className="chat-turn">
+            <div className="chat-question chat-queued" data-kind="queued">
+              {message}
+              <span className="chat-queued-tag">Queued</span>
+            </div>
+          </section>
         ))}
         {closed && (
           <p className="chat-note">
@@ -554,6 +596,19 @@ export default function ChatPage() {
         )}
         {error && <div className="chat-error">{error}</div>}
       </div>
+
+      {waiting && asked.data && (
+        <QuestionDialog
+          key={waiting}
+          question={asked.data}
+          open={openFor === waiting}
+          onClose={() => setOpenFor(null)}
+          onAnswer={(answer) => {
+            setOpenFor(null);
+            void post(answer);
+          }}
+        />
+      )}
 
       {status?.available && (
         <div className="chat-composer-wrap">
@@ -572,7 +627,7 @@ export default function ChatPage() {
               placeholder="Ask PACo to process a profile, or ask about MASW or how to use PAC…"
               aria-label="Your request"
             />
-            {busy ? (
+            {busy && (
               <button
                 className="chat-send chat-stop"
                 onClick={stop}
@@ -590,17 +645,16 @@ export default function ChatPage() {
                   <StopIcon size={16} />
                 )}
               </button>
-            ) : (
-              <button
-                className="chat-send"
-                onClick={() => void send()}
-                disabled={!text.trim()}
-                aria-label="Send"
-                data-tip="Send"
-              >
-                <SendIcon size={18} />
-              </button>
             )}
+            <button
+              className="chat-send"
+              onClick={() => void send()}
+              disabled={!text.trim()}
+              aria-label="Send"
+              data-tip={busy ? "Send\nAnswered after the answer running" : "Send"}
+            >
+              <SendIcon size={18} />
+            </button>
           </div>
           <p className="chat-hint">
             Enter to send, Shift+Enter for a new line.
@@ -669,12 +723,19 @@ function TurnView({
   progress,
   unfolded,
   onToggle,
+  asked,
+  askedError,
+  onChoose,
 }: {
   turn: Turn;
   live: boolean;
   progress: Progress | null;
   unfolded: boolean;
   onToggle: () => void;
+  // The question the turn ended on, while it waits (read), or why it could not be read.
+  asked: Question | null;
+  askedError: string | null;
+  onChoose: () => void;
 }) {
   const count = turn.steps.length;
   const last = turn.steps[count - 1];
@@ -740,6 +801,12 @@ function TurnView({
           )}
         </div>
       )}
+      {asked && (
+        <button type="button" className="chat-choose" onClick={onChoose}>
+          {asked.kind === "set" ? "Choose" : "Check the picks"}
+        </button>
+      )}
+      {askedError && <div className="chat-error">The question could not be read: {askedError}</div>}
       {turn.error !== null && (
         <div className="chat-error" data-kind="error">
           {turn.error}

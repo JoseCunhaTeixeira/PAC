@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { TooltipLines } from "../kit/TipLines";
 
 // Every element with a `data-tip` says it on hover, and on a keyboard's focus (the field reached by
@@ -8,7 +9,8 @@ import { TooltipLines } from "../kit/TipLines";
 // leftward (an element at a card's right edge), `data-tip-place="above"` over the element,
 // `data-tip-place="right"` beside it (a tool rail's, off what it draws on; on a container, every
 // tip in it: the collapsed sidebar's), `data-tip-tone="danger"` says what is wrong (a number
-// field's issue) in red. A tip that would leave the window's bottom opens over its element.
+// field's issue) in red. A tip that would leave the window's bottom opens over its element. An
+// element's in a modal dialog is drawn in that dialog: the browser shows the dialog over the page.
 
 interface Shown {
   lines: string[];
@@ -19,6 +21,8 @@ interface Shown {
   align: "center" | "right";
   place: "below" | "above" | "right";
   danger: boolean;
+  // The modal dialog its element is in, which the tip is drawn in: over it, never under.
+  dialog: HTMLDialogElement | null;
   width?: number; // the tip's own, once drawn
 }
 
@@ -54,6 +58,7 @@ export function TipLayer() {
         align: right ? "right" : "center",
         place: asked === "above" || asked === "right" ? asked : "below",
         danger: element.dataset.tipTone === "danger",
+        dialog: element.closest("dialog"),
       });
     }
     function hide() {
@@ -114,9 +119,10 @@ export function TipLayer() {
           bottom: above ? window.innerHeight - (shown.top - GAP) : undefined,
           transform: shown.align === "right" ? undefined : "translateX(-50%)",
         };
-  return (
+  const drawn = (
     <div ref={tip} className={shown.danger ? "tip-layer danger" : "tip-layer"} role="tooltip" style={style}>
       <TooltipLines lines={shown.lines} />
     </div>
   );
+  return shown.dialog ? createPortal(drawn, shown.dialog) : drawn;
 }

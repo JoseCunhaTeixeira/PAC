@@ -24,13 +24,13 @@ def picture_path(file: str) -> Path:
 
 
 def _session_file(file: str, folder: str, suffix: str) -> Path:
-    """File `file` of the processing folder: one of `folder`'s files (`suffix`) in a line's
-    session's folder. ValueError for any other (one leading out of the processing folder too),
-    FileNotFoundError for one not there."""
+    """File `file` of the processing folder: a file (`suffix`) in `folder` of a line's session's
+    folder, at any depth (a picks' picture: pictures/<run id>/<window>.png). ValueError for any
+    other (one leading out of the processing folder too), FileNotFoundError for one not there."""
     root = PROCESSING_DIR.resolve()
     path = (PROCESSING_DIR / file).resolve()
     parts = path.relative_to(root).parts if path.is_relative_to(root) else ()
-    if len(parts) != 5 or (parts[1], parts[3], path.suffix) != (SESSIONS_FOLDER, folder, suffix):
+    if len(parts) < 5 or (parts[1], parts[3], path.suffix) != (SESSIONS_FOLDER, folder, suffix):
         raise ValueError(f"Not a file of the assistant's {folder}: {file}")
     if not path.is_file():
         raise FileNotFoundError(2, "No such file", file)

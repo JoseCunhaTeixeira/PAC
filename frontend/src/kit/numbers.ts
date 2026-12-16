@@ -45,10 +45,11 @@ export const TIME_MARGIN_S = 1e-9;
 /** Whether `oneS` and `otherS` (s) are one time, within TIME_MARGIN_S. */
 export const sameTime = (oneS: number, otherS: number): boolean => Math.abs(oneS - otherS) <= TIME_MARGIN_S;
 
-/** A window's place as every page says it: "xmid 103.25 m", to the millimetre (windows half a
- * receiver spacing apart, float sums rounded), without trailing zeros, its thousands as SI writes
- * them (the backend's xmid_text). */
-export const xmidText = (xmidM: number) => `xmid ${thousands(String(+xmidM.toFixed(3)))} m`;
+/** A place in metres as the pages write it: "103.25 m", to the millimetre (windows half a receiver
+ * spacing apart, float sums rounded), without trailing zeros, its thousands as SI writes them. */
+export const metresText = (valueM: number) => `${thousands(String(+valueM.toFixed(3)))} m`;
+/** A window's place as every page says it: "xmid 103.25 m" (the backend's xmid_text). */
+export const xmidText = (xmidM: number) => `xmid ${metresText(xmidM)}`;
 
 /** "1 window", "3 windows": `word` for one, `many` (`word` and an s) for any other count, the
  * count's thousands as SI writes them (the backend's plural). */

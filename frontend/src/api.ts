@@ -33,16 +33,17 @@ export class Refused extends Error {
   }
 }
 
-/** `url`'s JSON (`init`: the request, a POST's or a DELETE's), nothing for a 204; a failed
- * answer Refused, saying what the server detailed, else its status. */
+/** `url`'s JSON (`init`: the request, a POST's or a DELETE's), nothing for an answer with no
+ * body (a 204; a message accepted, 202); a failed answer Refused, saying what the server
+ * detailed, else its status. */
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Refused(res.status, body?.detail ?? `HTTP ${res.status}`, body?.needs_measuring === true);
   }
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  const text = await res.text();
+  return (text === "" ? undefined : JSON.parse(text)) as T;
 }
 
 /** What a failure says: a refusal's reason, any other error's message. */

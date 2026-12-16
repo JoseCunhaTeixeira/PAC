@@ -28,8 +28,10 @@ export default defineConfig({
   // Modeling's Computing page would list and, while its line is made, open: its tests run once
   // the others have.
   projects: [
-    { name: "pages", testIgnore: /modeling-visualization\.spec\.ts$/ },
+    { name: "pages", testIgnore: /(modeling-visualization|assistant)\.spec\.ts$/ },
     { name: "made lines", testMatch: /modeling-visualization\.spec\.ts$/, dependencies: ["pages"] },
+    // The assistant's lines are runs of the profile the pages' tests compute and pick: after them.
+    { name: "assistant", testMatch: /assistant\.spec\.ts$/, dependencies: ["pages"] },
   ],
   webServer: [
     {

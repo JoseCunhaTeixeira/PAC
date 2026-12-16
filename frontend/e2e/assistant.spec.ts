@@ -1,0 +1,204 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+// The AI agent's assistant on the backend's stored profile "shots", in active mode: PACo's own
+// sets and questions, asked for the backend's scripted model (e2e/backend.py), which starts the
+// line on "Take shots, active.", keeps the row a "Row n: …" names and notes anything else. Its
+// questions open on the choosing page from the chat's button; the picks' windows open in a
+// picking popup over it.
+
+const START = "Take shots, active.";
+// The longest a set or the line takes to come, on a slow runner.
+const ASKED_MS = 120_000;
+
+const chooseButton = (page: Page) => page.getByRole("button", { name: "Choose", exact: true });
+const picksButton = (page: Page) => page.getByRole("button", { name: "Check the picks", exact: true });
+const choosing = (page: Page) => page.locator("dialog.question-dialog");
+const picking = (page: Page) => page.locator("dialog.picking-popup");
+const userMessages = (page: Page) => page.locator('[data-kind="user"]');
+// A window of the picks: its picture, a click on which leaves it out (or back in).
+const windowPictures = (dialog: Locator) => dialog.locator(".question-window-picture");
+
+async function say(page: Page, text: string) {
+  const box = page.getByLabel("Your request");
+  await box.fill(text);
+  await box.press("Enter");
+}
+
+/** The chat, a line started: its first set asked, the chat's button there. */
+async function started(page: Page) {
+  await page.goto("/processing/agent");
+  await say(page, START);
+  await expect(chooseButton(page)).toBeVisible({ timeout: ASKED_MS });
+}
+
+/** Each set's first row kept until the picks are asked. */
+async function atThePicks(page: Page) {
+  await started(page);
+  let kept = 0;
+  while (!(await picksButton(page).isVisible())) {
+    await chooseButton(page).click();
+    await choosing(page).getByRole("radio").first().check();
+    await choosing(page).getByRole("button", { name: "Keep", exact: true }).click();
+    kept += 1;
+    await expect(userMessages(page)).toHaveCount(kept + 1);
+    await expect(chooseButton(page).or(picksButton(page))).toBeVisible({ timeout: ASKED_MS });
+  }
+  await picksButton(page).click();
+  await expect(choosing(page)).toBeVisible();
+}
+
+/** A lasso drawn around most of the popup's window image, its ridges inside. */
+async function lasso(page: Page) {
+  const canvas = picking(page).locator(".pick-grid canvas").first();
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  const corners = [at(0.2, 0.15), at(0.8, 0.15), at(0.8, 0.85), at(0.2, 0.85), at(0.2, 0.15)];
+  await page.mouse.move(...corners[0]);
+  await page.mouse.down();
+  for (const corner of corners.slice(1)) await page.mouse.move(...corner, { steps: 6 });
+  await page.mouse.up();
+}
+
+test("the chat's button opens the choosing page only while its question waits", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await say(page, START);
+  // While the set is made, no button: the answer runs.
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await expect(chooseButton(page)).toHaveCount(0);
+  await expect(chooseButton(page)).toBeVisible({ timeout: ASKED_MS });
+  await chooseButton(page).click();
+  await expect(choosing(page)).toBeVisible();
+  const href = await choosing(page).locator(".question-picture image").first().getAttribute("href");
+  expect((await page.request.get(href!)).status()).toBe(200);
+  await choosing(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(choosing(page)).toBeHidden();
+  // A message of yours in the chat: the question no longer waits for the page.
+  await say(page, "What does the mute do?");
+  await expect(page.getByText("Noted: What does the mute do?")).toBeVisible();
+  await expect(chooseButton(page)).toHaveCount(0);
+});
+
+test("a message sent while a set is made waits its turn, and the set it follows shows no button", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await say(page, START);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await say(page, "Only 3 places.");
+  await expect(page.locator('[data-kind="queued"]')).toHaveText(/Only 3 places\./);
+  // Answered after the set's question, which it answers: no button for that question.
+  await expect(page.getByText("Noted: Only 3 places.")).toBeVisible({ timeout: ASKED_MS });
+  await expect(page.locator('[data-kind="queued"]')).toHaveCount(0);
+  await expect(userMessages(page)).toHaveText([START, "Only 3 places."]);
+  await expect(chooseButton(page)).toHaveCount(0);
+});
+
+test("the choosing page never opens by itself", async ({ page }) => {
+  await started(page);
+  // The question waits, the chat polled meanwhile: the page stays closed until the button.
+  await page.waitForTimeout(2_000);
+  await expect(choosing(page)).toBeHidden();
+  await expect(page.getByLabel("Your request")).toBeEditable();
+});
+
+test("keeping a row closes the page and sends its answer", async ({ page }) => {
+  await started(page);
+  await chooseButton(page).click();
+  const keep = choosing(page).getByRole("button", { name: "Keep", exact: true });
+  await expect(keep).toBeDisabled();
+  const second = choosing(page).getByRole("radio").nth(1);
+  await second.check();
+  const answer = (await second.getAttribute("aria-label"))!;
+  expect(answer).toMatch(/^Row 2: \S/);
+  await keep.click();
+  await expect(choosing(page)).toBeHidden();
+  await expect(userMessages(page).last()).toHaveText(answer);
+  // The next step's set asked: nothing left running for the next test.
+  await expect(chooseButton(page).or(picksButton(page))).toBeVisible({ timeout: ASKED_MS });
+});
+
+test("typed text is the answer", async ({ page }) => {
+  await started(page);
+  await chooseButton(page).click();
+  const other = choosing(page).getByRole("textbox", { name: "Other" });
+  await other.fill("  Go back to the window length.  ");
+  await choosing(page).getByRole("button", { name: "Send", exact: true }).click();
+  await expect(choosing(page)).toBeHidden();
+  await expect(userMessages(page).last()).toHaveText("Go back to the window length.");
+  await expect(page.getByText("Noted: Go back to the window length.")).toBeVisible();
+});
+
+test("close returns to the chat, and the button opens the page again as it was left", async ({ page }) => {
+  await started(page);
+  await page.getByLabel("Your request").fill("A draft of mine");
+  await chooseButton(page).click();
+  const third = choosing(page).getByRole("radio").nth(2);
+  await third.check();
+  await choosing(page).getByRole("textbox", { name: "Other" }).fill("Nearer shots too");
+  await page.keyboard.press("Escape");
+  await expect(choosing(page)).toBeHidden();
+  // The chat as it was: its draft, its button.
+  await expect(page.getByLabel("Your request")).toHaveValue("A draft of mine");
+  await chooseButton(page).click();
+  await expect(third).toBeChecked();
+  await expect(choosing(page).getByRole("textbox", { name: "Other" })).toHaveValue("Nearer shots too");
+});
+
+test("the picks show every window, mark some left out, and invert", async ({ page }) => {
+  await atThePicks(page);
+  const dialog = choosing(page);
+  // The line's picked pseudo-section, then every window along the line.
+  await expect(dialog.locator(".question-section")).toBeVisible();
+  const detail = await dialog.locator(".question-windows-count").textContent();
+  const windowCount = Number(/(\d+) windows/.exec(detail ?? "")?.[1]);
+  await expect(dialog.locator(".question-window")).toHaveCount(windowCount);
+  // Each picture served: the windows' pictures of the line's run, as a set's.
+  for (const image of await dialog.locator(".question-picture image").all())
+    expect((await page.request.get((await image.getAttribute("href"))!)).status()).toBe(200);
+  const pictures = windowPictures(dialog);
+  const [first, second] = [pictures.nth(0), pictures.nth(1)];
+  await first.click();
+  await second.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await second.click();
+  await expect(second).toHaveAttribute("aria-pressed", "false");
+  const leftOut = (await first.getAttribute("data-xmid-m"))!;
+  // Closed and opened again: the marks kept.
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await picksButton(page).click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Invert", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(userMessages(page).last()).toHaveText(`Invert, leaving out ${leftOut} m`);
+});
+
+test("pick by hand opens the picking popup over the choosing page, and a lassoed curve shows on the window's picture", async ({
+  page,
+}) => {
+  await atThePicks(page);
+  const window = choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") }).first();
+  await window.getByRole("button", { name: "Pick by hand", exact: true }).click();
+  await expect(picking(page)).toBeVisible();
+  await expect(choosing(page)).toBeVisible();
+  // A curve of a mode of its own lassoed: shown in the popup, then on the window's picture.
+  await picking(page).getByRole("textbox", { name: "Mode number" }).fill("1");
+  await lasso(page);
+  await picking(page).getByRole("button", { name: "3 Pick", exact: true }).click();
+  await expect(picking(page).locator(".curve-list").getByText("rayleigh_1")).toBeVisible();
+  await expect(window.locator('[data-mode="1"]')).toHaveCount(1);
+  await picking(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(picking(page)).toBeHidden();
+  await expect(choosing(page)).toBeVisible();
+});
+
+test("escape in the picking popup closes it alone, the left-out marks kept", async ({ page }) => {
+  await atThePicks(page);
+  const pictures = windowPictures(choosing(page));
+  await pictures.first().click();
+  const window = choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") }).nth(1);
+  await window.getByRole("button", { name: "Pick by hand", exact: true }).click();
+  await expect(picking(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picking(page)).toBeHidden();
+  await expect(choosing(page)).toBeVisible();
+  await expect(pictures.first()).toHaveAttribute("aria-pressed", "true");
+});

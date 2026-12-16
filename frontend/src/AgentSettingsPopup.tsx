@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { API, messageOf, fetchJson, sent } from "./api";
 import { Callout, Failed, Loading } from "./kit/kit";
 import { useJson } from "./kit/useJson";
+import { useModal } from "./kit/modal";
 import { CrossIcon, LockIcon } from "./kit/icons";
 import { thousands } from "./kit/numbers";
 import "./AgentSettingsPopup.css";
@@ -90,15 +91,9 @@ export default function AgentSettingsPopup({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
-  }, [open]);
+  const modal = useModal(open, onClose);
   return (
-    <dialog ref={ref} className="settings-dialog" aria-labelledby="settings-title" onClose={onClose}>
+    <dialog {...modal} className="modal settings-dialog" aria-labelledby="settings-title">
       {open && <SettingsForm answering={answering} onClose={onClose} onSaved={onSaved} />}
     </dialog>
   );
@@ -209,17 +204,17 @@ function SettingsForm({
         void save();
       }}
     >
-      <header className="settings-head">
+      <header className="modal-head">
         <div>
           <h2 id="settings-title">Agent settings</h2>
           <p>The AI agent's model.</p>
         </div>
-        <button type="button" className="ghost settings-close" aria-label="Close" onClick={onClose}>
+        <button type="button" className="ghost modal-close" aria-label="Close" onClick={onClose}>
           <CrossIcon size={16} />
         </button>
       </header>
 
-      <div className="settings-body">
+      <div className="modal-body settings-body">
         {settings.loading && <Loading what="Reading the settings…" height={160} />}
         {settings.error && <Failed title="The settings could not be read">{settings.error}</Failed>}
         {saved !== null && (
@@ -305,7 +300,7 @@ function SettingsForm({
         {error && <Failed title="The settings were not saved">{error}</Failed>}
       </div>
 
-      <footer className="settings-foot">
+      <footer className="modal-foot">
         <div className="settings-test">
           <button type="button" className="secondary" onClick={() => void test()} disabled={testing || !reachable}>
             {testing ? `Testing… ${leftS} s` : "Test the connection"}

@@ -23,3 +23,9 @@ it("refuses a failed answer with what the server detailed, and whether only Meas
   expect(refused).toBeInstanceOf(Refused);
   expect(refused).toMatchObject({ status: 404, message: "Not measured", needsMeasuring: true });
 });
+
+it("takes an answer with no body, as a message accepted (202) answers, for none", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 202 })));
+
+  await expect(fetchJson("/somewhere", { method: "POST" })).resolves.toBeUndefined();
+});

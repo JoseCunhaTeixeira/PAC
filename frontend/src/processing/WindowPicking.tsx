@@ -1,0 +1,355 @@
+import { useEffect, useState } from "react";
+import { API, fetchJson, messageOf, Refused } from "../api";
+import { DispersionImageCanvas } from "../plots/DispersionImageCanvas";
+import { PICK_TOOLS } from "../kit/dragTools";
+import { ArrowRightIcon, CheckIcon, ImageIcon, SparklesIcon, SpectrumIcon, TrashIcon } from "../kit/icons";
+import { Callout, Card, Failed, Loading, NumberInput, PlotBox, StepArrows } from "../kit/kit";
+import { useArrowKeys } from "../kit/useArrowKeys";
+import type { DragTool } from "../kit/plotBox";
+import { answered, digits, type Lasso, type LoadedWindow, nextMode, sameWindow, type WindowAt, xmidIndex } from "./picking";
+import { useStoredState } from "../kit/stored";
+import { modeName, WAVE_TYPE } from "../plots/modes";
+import type {
+  SchemaDispersionImage as DispersionImage,
+  SchemaPicking as Picking,
+  SchemaWindowPicks as WindowPicks,
+} from "../schema";
+import { plural, useWrongCount, xmidText } from "../kit/numbers";
+import { useJson } from "../kit/useJson";
+
+// How a curve was picked, its badge.
+const PICKED = { auto: "Automatic", hand: "By hand" } as const;
+
+
+// The longest wavelength Auto-pick keeps, as set on the page (NaN: no limit), kept for the tab.
+const REACH_KEY = "pac.picking.reach";
+
+/** Auto-pick, apart from the lasso's steps and wrapped with its "or": the window's mode 0 picked
+ * by sigpipe's tracker, up to the longest wavelength set beside it (sigpipe's until changed);
+ * waiting while that field is wrong. */
+function AutoPick({
+  disabled,
+  picking,
+  onPick,
+}: {
+  disabled: boolean;
+  picking: boolean;
+  onPick: (picking: Partial<Picking>) => void;
+}) {
+  const defaults = useJson<Picking>(`${API}/dispersion/defaults`).data;
+  const [kept, setKept] = useStoredState<number | null>(REACH_KEY, null);
+  const reach = kept ?? (defaults ? (defaults.max_wavelength_in_window_lengths ?? Number.NaN) : null);
+  const wrong = useWrongCount() > 0;
+  // Only what was changed: sigpipe's defaults for the rest.
+  const changed = kept === null ? {} : { max_wavelength_in_window_lengths: Number.isNaN(kept) ? null : kept };
+  return (
+    <span className="pick-auto">
+      or
+      <button
+        type="button"
+        className="tinted"
+        onClick={() => onPick(changed)}
+        disabled={disabled || picking || wrong}
+        data-tip={`Pick ${modeName(WAVE_TYPE, 0)} on this window's image\nReplaces the current one, keeps your other picks`}
+      >
+        <SparklesIcon size={14} /> {picking ? "Picking…" : `Auto-pick ${modeName(WAVE_TYPE, 0)}`}
+      </button>
+      {reach !== null && (
+        <label className="pick-reach">
+          λ ≤
+          <NumberInput
+            value={reach}
+            onChange={setKept}
+            gt={0}
+            optional="any"
+            unit="window lengths"
+            title={"Longest wavelength to pick\nEmpty means any"}
+            aria-label="Longest wavelength Auto-pick keeps"
+          />
+          window lengths
+        </label>
+      )}
+    </span>
+  );
+}
+
+/** A run's window picked, as the Dispersion picking page and the assistant's picking popup pick
+ * it: its image with the lasso (its mode, Pick, Clear lasso), Auto-pick and the arrows to the
+ * windows `xmidsM` beside it (← → too), then its picked curves, each deletable. `onWindow` asks
+ * another window; `onPicked` runs after each pick, Auto-pick and deletion. */
+export function WindowPicking({
+  folder,
+  xmidM,
+  xmidsM,
+  onWindow,
+  onPicked,
+}: {
+  folder: string;
+  xmidM: number;
+  xmidsM: number[];
+  onWindow: (xmidM: number) => void;
+  onPicked: () => void;
+}) {
+  // The window asked: the card shows it once its image and picks are in.
+  const at: WindowAt = { folder, xmidM };
+
+  // The window's image and its picks, loaded together with the window they are of. While the
+  // next window's load, the last one stays, dimmed, titled by its own position, nothing done on
+  // it; a load that fails, said for its window.
+  const [loaded, setLoaded] = useState<LoadedWindow | null>(null);
+  const [failedLoad, setFailedLoad] = useState<{ at: WindowAt; message: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const windowUrl = `${API}/dispersion/${encodeURIComponent(folder)}/windows/${xmidM}`;
+    Promise.all([fetchJson<DispersionImage>(`${windowUrl}/image`), fetchJson<WindowPicks>(`${windowUrl}/picks`)]).then(
+      ([image, picks]) => {
+        if (!cancelled) setLoaded({ folder, xmidM, image, picks });
+      },
+      (err) => {
+        if (!cancelled) setFailedLoad({ at: { folder, xmidM }, message: messageOf(err) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [folder, xmidM]);
+  // The run's own window, the one asked or the last one while it loads.
+  const shown = loaded !== null && loaded.folder === folder ? loaded : null;
+  const current = shown !== null && sameWindow(shown, at);
+  const loadError = failedLoad !== null && sameWindow(failedLoad.at, at) ? failedLoad.message : null;
+
+  // The lasso, drawn on the window shown: dropped once another is asked.
+  const [lasso, setLasso] = useState<Lasso | null>(null);
+  if (lasso !== null && !sameWindow(lasso, at)) setLasso(null);
+  const pendingPolygon = lasso?.vertices ?? null;
+  // The lasso's mode, as typed (a number, 0 the fundamental mode); none while its field is
+  // empty: the window's next free mode once its picks come or change.
+  const [modeText, setModeText] = useState("0");
+  const [modeOf, setModeOf] = useState<WindowPicks | null>(null);
+  if (shown !== null && shown.picks !== modeOf) {
+    setModeOf(shown.picks);
+    setModeText(nextMode(shown.picks.curves));
+  }
+  const mode = modeText === "" ? null : Number(modeText);
+  // What a drag on the image does, the lasso first (picking is the page's work); the zoom
+  // itself stays from one position to the next.
+  const [dragMode, setDragMode] = useStoredState<DragTool>(
+    "pac.picking.drag",
+    "lasso",
+  );
+
+  // What a pick, an automatic picking or a deletion could not do, and why.
+  const [actionError, setActionError] = useState<{ title: string; reason: string } | null>(null);
+  // The window's mode 0 being picked automatically.
+  const [autoPicking, setAutoPicking] = useState(false);
+  // The positions ("run|xmid") where the automatic picking found no curve, until one is picked.
+  const [autoFailed, setAutoFailed] = useState<ReadonlySet<string>>(new Set());
+  const failedHere = current && autoFailed.has(`${folder}|${xmidM}`);
+  function pickedAt(here: WindowAt) {
+    setAutoFailed((failed) => {
+      const next = new Set(failed);
+      next.delete(`${here.folder}|${here.xmidM}`);
+      return next;
+    });
+  }
+
+  // An answer's picks: shown where its window still is, the run's lists read again either way.
+  function onAnswer(here: WindowAt, picks: WindowPicks) {
+    setLoaded((now) => answered(now, here, picks));
+    onPicked();
+  }
+
+  // The window's mode 0 picked automatically, as the workflow picks it: by sigpipe's tracker with
+  // `picking` (sigpipe's defaults for what it leaves out), its own mode 0 replaced, its other
+  // curves kept.
+  function handleAutoPick(picking: Partial<Picking>) {
+    if (!current) return;
+    const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
+    setAutoPicking(true);
+    setActionError(null);
+    fetchJson<WindowPicks>(`${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/auto`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(picking),
+    })
+      .then((data) => {
+        pickedAt(here);
+        onAnswer(here, data);
+      })
+      .catch((err: unknown) => {
+        // No mode found: said beside the image, to be picked by hand.
+        if (err instanceof Refused && err.status === 422) setAutoFailed((failed) => new Set(failed).add(`${here.folder}|${here.xmidM}`));
+        else setActionError({ title: "Auto-pick failed", reason: messageOf(err) });
+      })
+      .finally(() => setAutoPicking(false));
+  }
+
+  function handlePick() {
+    if (!current || lasso === null || mode === null) return;
+    const here: WindowAt = { folder: lasso.folder, xmidM: lasso.xmidM };
+    setActionError(null);
+    fetchJson<WindowPicks>(
+      `${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/lasso`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lasso_vertices: lasso.vertices, mode }),
+      },
+    )
+      .then((data) => {
+        pickedAt(here);
+        setLasso((now) => (now !== null && sameWindow(now, here) ? null : now));
+        onAnswer(here, data);
+      })
+      .catch((err) => setActionError({ title: "The lassoed curve was not picked", reason: messageOf(err) }));
+  }
+
+  function handleDelete(curveMode: number) {
+    if (!current) return;
+    const here: WindowAt = { folder: shown.folder, xmidM: shown.xmidM };
+    setActionError(null);
+    fetchJson<WindowPicks>(
+      `${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/${curveMode}`,
+      {
+        method: "DELETE",
+      },
+    )
+      .then((data) => onAnswer(here, data))
+      .catch((err) =>
+        setActionError({ title: `${modeName(WAVE_TYPE, curveMode)}'s curve was not deleted`, reason: messageOf(err) }),
+      );
+  }
+
+  // ← and → step along the line, unless a field has the focus.
+  useArrowKeys((direction) => {
+    if (xmidsM.length === 0) return;
+    const index = xmidIndex(xmidsM, xmidM);
+    onWindow(xmidsM[direction > 0 ? Math.min(xmidsM.length - 1, index + 1) : Math.max(0, index - 1)]);
+  });
+
+  const index = xmidIndex(xmidsM, xmidM);
+  // The window `offset` away from the one shown, for the step arrows: its index, and its place.
+  const stepTo = (offset: number) => {
+    const at = index + offset;
+    return index >= 0 && at >= 0 && at < xmidsM.length ? { key: String(at), name: xmidText(xmidsM[at]) } : null;
+  };
+
+  return (
+    <>
+      {actionError && <Failed title={actionError.title}>{actionError.reason}</Failed>}
+      {loadError && <Failed title="Image and picks could not be read">{loadError}</Failed>}
+      {shown === null && !loadError && <Loading what="Reading the window…" height={480} />}
+      {shown !== null && (
+        <div className={`pick-grid${current ? "" : " pick-stale"}`} aria-busy={!current}>
+          <PlotBox tool={dragMode} onTool={setDragMode}>
+          <Card
+            icon={<ImageIcon size={17} />}
+            title={xmidText(shown.xmidM)}
+            plots
+            tools={PICK_TOOLS}
+            arrows={<StepArrows before={stepTo(-1)} after={stepTo(1)} onSelect={(key) => onWindow(xmidsM[Number(key)])} />}
+          >
+            <DispersionImageCanvas
+              image={shown.image}
+              picks={shown.picks}
+              pendingPolygon={pendingPolygon}
+              onLassoComplete={(polygon) => {
+                if (current) setLasso({ folder: shown.folder, xmidM: shown.xmidM, vertices: polygon });
+              }}
+              dragMode={dragMode}
+            />
+            <div className="pick-bar" aria-label="Pick a new curve">
+              <button
+                type="button"
+                className={`pick-step${pendingPolygon ? " done" : dragMode === "lasso" ? " current" : ""}`}
+                data-tip={
+                  "Lasso a ridge\nDraw around one mode: the picker follows its ridge"
+                }
+                onClick={() => setDragMode("lasso")}
+              >
+                <i>{pendingPolygon ? <CheckIcon size={12} /> : 1}</i> Lasso
+                a ridge
+              </button>
+              <ArrowRightIcon size={14} />
+              <label
+                className={`pick-step${pendingPolygon && mode !== null ? " done" : pendingPolygon ? " current" : ""}`}
+                data-tip={`Mode number\n0 is ${modeName(WAVE_TYPE, 0)}, the fundamental mode. 1 is ${modeName(WAVE_TYPE, 1)}, the next`}
+              >
+                <i>
+                  {pendingPolygon && mode !== null ? (
+                    <CheckIcon size={12} />
+                  ) : (
+                    2
+                  )}
+                </i>{" "}
+                Its mode {WAVE_TYPE}_
+                <input
+                  value={modeText}
+                  inputMode="numeric"
+                  aria-label="Mode number"
+                  onChange={(e) => setModeText(digits(e.target.value))}
+                />
+              </label>
+              <ArrowRightIcon size={14} />
+              <button
+                type="button"
+                onClick={handlePick}
+                disabled={!current || !pendingPolygon || mode === null}
+              >
+                <span className="pick-number">3</span> Pick
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setLasso(null)}
+                disabled={!pendingPolygon}
+              >
+                Clear lasso
+              </button>
+              <AutoPick disabled={!current} picking={autoPicking} onPick={handleAutoPick} />
+            </div>
+            {/* Under the button that failed: nothing above it moves. */}
+            {failedHere && (
+              <Callout tone="warn" title={`Auto-pick found no ${modeName(WAVE_TYPE, 0)}`}>
+                Lasso a mode on the image to pick it by hand.
+              </Callout>
+            )}
+          </Card>
+          </PlotBox>
+
+          <Card icon={<SpectrumIcon size={17} />} title="Picked curves">
+            {shown.picks.curves.length === 0 ? (
+              <p className="faint">None yet.</p>
+            ) : (
+              <ul className="curve-list">
+                {shown.picks.curves.map((curve) => (
+                  <li key={curve.mode}>
+                    <span className="curve-dot" />
+                    <strong>{modeName(curve.wave_type, curve.mode)}</strong>
+                    <span className="faint">
+                      {plural(curve.frequencies_hz.length, "point")}
+                    </span>
+                    <span className="curve-made">
+                      <span className={`viz-origin ${shown.picks.picked_by[curve.mode] === "hand" ? "you" : "default"}`}>
+                        {PICKED[shown.picks.picked_by[curve.mode]]}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="danger icon"
+                      data-tip={`Delete ${modeName(curve.wave_type, curve.mode)}`}
+                      disabled={!current}
+                      onClick={() => handleDelete(curve.mode)}
+                    >
+                      <TrashIcon size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      )}
+    </>
+  );
+}

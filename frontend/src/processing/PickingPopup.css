@@ -1,0 +1,5 @@
+/* The picking popup (PickingPopup.tsx): the kit's .modal, wide enough for the picking page's
+   window part. */
+.picking-popup {
+  width: min(1180px, calc(100vw - 48px));
+}

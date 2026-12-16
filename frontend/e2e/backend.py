@@ -1,16 +1,22 @@
 """PAC's backend as the end-to-end tests serve it (playwright.config.ts): pac.api.main's app on
 the port given, SPECFEM2D's runs stood in for as PAC's own tests stand in for them
 (tests/modeling.py's stub_simulate: the stub's seismograms, and its dumps for the runs' waves),
-all else PAC's own: a line made with its waves, and a shot's run made again for its waves, by
-PAC's jobs, into PAC's files, read by PAC's routes. Its records folder holds PAC's tests' two
-small profiles (tests/synthetic.py: shots and noise), which Processing's pages compute, pick and
-invert."""
+and the AI agent's model by a scripted one (ScriptedAssistant), the chat set up and ready with
+it; all else PAC's own: a line made with its waves, and a shot's run made again for its waves, by
+PAC's jobs, into PAC's files, read by PAC's routes, and the assistant's sets and questions PACo's
+own. Its records folder holds PAC's tests' two small profiles (tests/synthetic.py: shots and
+noise), which Processing's pages compute, pick and invert, and the assistant asks."""
 
+import itertools
+import json
 import os
+import re
 import sys
 from pathlib import Path
 
 import uvicorn
+from openai.types.chat import ChatCompletionFunctionToolParam, ChatCompletionMessageParam
+from paco.llm.protocol import Reply, ToolCall
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: its tests' stand-ins
 
@@ -20,7 +26,65 @@ from tests.synthetic import write_profiles
 
 shots.simulate = stub_simulate
 
+# What the scripted model reads in a message: a line to start, "Take <profile>, <mode>.", and a
+# row kept, as the choosing page says it ("Row <n>: <label>").
+START = re.compile(r"Take (\w+), ([\w-]+)\.")
+ROW = re.compile(r"Row (\d+): ")
+
+
+class ScriptedAssistant:
+    """The AI agent's model, scripted for the assistant's tests: a line started afresh, a row
+    kept, anything else noted in a line; a tool's result followed by "Done."."""
+
+    name = "Scripted"
+    context = None
+
+    def __init__(self) -> None:
+        self._call_ids = itertools.count(1)
+
+    async def __call__(
+        self,
+        messages: list[ChatCompletionMessageParam],
+        tools: list[ChatCompletionFunctionToolParam],  # noqa: ARG002
+        *,
+        thinking: bool | None = None,  # noqa: ARG002
+    ) -> Reply:
+        last = messages[-1]
+        if last["role"] != "user":
+            return Reply(content="Done.", tool_calls=())
+        text = str(last.get("content", ""))
+        if started := START.fullmatch(text):
+            return self._calling("start", profile=started[1], mode=started[2], afresh=True)
+        if kept := ROW.match(text):
+            return self._calling("keep", row=int(kept[1]))
+        return Reply(content=f"Noted: {text}", tool_calls=())
+
+    def _calling(self, tool: str, **arguments: object) -> Reply:
+        call = ToolCall(
+            id=f"call_{next(self._call_ids)}", name=tool, arguments=json.dumps(arguments)
+        )
+        return Reply(content="", tool_calls=(call,))
+
+
+def _chat_ready() -> None:
+    """The chat set up (its page opens no settings by itself), ready, its conversations
+    ScriptedAssistant's."""
+    from pac import agent, agent_settings
+    from pac.api.routers import agent as agent_routes
+    from pac.models.agent import AgentSettingsRequest, AgentStatus
+
+    agent_settings.save(
+        AgentSettingsRequest(
+            provider="server", model=ScriptedAssistant.name, base_url="http://127.0.0.1:9"
+        )
+    )
+    create = agent.sessions.create
+    agent.sessions.create = lambda model=None: create(model or ScriptedAssistant())
+    agent_routes.status = lambda: AgentStatus(available=True, model=ScriptedAssistant.name)
+
+
 # Not in the processes a processing job starts, which import this module again.
 if __name__ == "__main__":
     write_profiles(Path(os.environ["PAC_RECORDS_DIR"]))
+    _chat_ready()
     uvicorn.run("pac.api.main:app", host="127.0.0.1", port=int(sys.argv[1]))

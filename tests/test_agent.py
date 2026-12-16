@@ -476,12 +476,16 @@ def test_pictures_are_served_from_the_assistant_folder_only(
     folder.mkdir(parents=True)
     drawn = b"\x89PNG\r\n\x1a\n a picture"
     (folder / "0a1b.png").write_bytes(drawn)
+    # A window's of the line's run, as the picks' question draws them: by run, then window.
+    (folder / "20261216_000000").mkdir()
+    (folder / "20261216_000000" / "xmid_2.50.png").write_bytes(drawn)
     (PROCESSING_DIR / "shots" / "elsewhere.png").write_bytes(drawn)
 
-    served = client.get(f"/agent/pictures/shots/{SESSIONS_FOLDER}/{line.id}/pictures/0a1b.png")
+    for picture in ("0a1b.png", "20261216_000000/xmid_2.50.png"):
+        served = client.get(f"/agent/pictures/shots/{SESSIONS_FOLDER}/{line.id}/pictures/{picture}")
 
-    assert (served.status_code, served.content) == (200, drawn)
-    assert served.headers["content-type"] == "image/png"
+        assert (served.status_code, served.content) == (200, drawn), picture
+        assert served.headers["content-type"] == "image/png"
     for elsewhere in (
         "shots/elsewhere.png",
         f"shots/{SESSIONS_FOLDER}/{line.id}/session.json",

@@ -1,0 +1,301 @@
+/* The choosing page (QuestionDialog.tsx): the kit's .modal over the chat, nearly the whole window;
+   a set's table scrolling both ways between its head and its answer, or the picks' windows. */
+.question-dialog {
+  width: calc(100vw - 32px);
+  height: calc(100dvh - 32px);
+}
+
+.question-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.question-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.question-steps .chip {
+  cursor: default;
+}
+
+.question-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* A set's own scroller is its table, both ways, so that its row labels and places stay. */
+.question-body-set {
+  overflow: hidden;
+}
+
+.question-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--fs-small);
+}
+
+.question-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.question-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.question-table th,
+.question-table td {
+  padding: 6px 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+/* Rows' labels and places as written, not the page tables' capitals: "xmid 2 m". */
+.question-table th {
+  font-size: var(--fs-small);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.question-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-left: 36px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.question-table tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 190px;
+  max-width: 260px;
+  color: var(--text);
+  font-weight: inherit;
+  text-align: left;
+}
+
+.question-table thead th:first-child {
+  left: 0;
+  z-index: 3;
+  padding-left: 8px;
+}
+
+.question-table th:first-child {
+  border-right: 1px solid var(--border);
+}
+
+.question-table tbody tr {
+  cursor: pointer;
+}
+
+.question-table tbody tr:hover > * {
+  background: var(--surface-hover);
+}
+
+.question-table tbody tr.selected > * {
+  background: var(--accent-soft);
+}
+
+.question-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.question-row input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.question-row-number {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+}
+
+.question-table tr.selected .question-row-number {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.question-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.question-table tr.selected .question-row-text strong {
+  color: var(--accent-fg);
+}
+
+.question-row-text small {
+  color: var(--text-faint);
+  font-size: var(--fs-caption);
+}
+
+/* A picture in its frame, ticked from its extents (PictureFrame). */
+.question-picture {
+  display: block;
+  overflow: visible;
+}
+
+.question-picture polyline {
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.question-picture-frame {
+  fill: none;
+  stroke: var(--border-strong);
+}
+
+.question-picture line {
+  stroke: var(--text-faint);
+}
+
+.question-picture text {
+  fill: var(--text-muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* No picture there: a row's window that does not fit, a window that failed. As a picture is,
+   its ticks' room around it. */
+.question-none {
+  padding: 0 1px 15px 28px;
+}
+
+.question-none span {
+  display: block;
+  border: 1px dashed var(--border-strong);
+  background: repeating-linear-gradient(45deg, transparent 0 6px, var(--border) 6px 7px);
+}
+
+/* The picks: the line's pseudo-sections, then its windows. */
+.question-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.question-section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.question-section-head h3 {
+  margin: 0;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.question-section-head .segmented {
+  margin-left: auto;
+}
+
+.question-windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.question-window {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+/* `button.` outweighs the kit's `button:hover`: a picture, not the accent's button. */
+button.question-window-picture {
+  position: relative;
+  padding: 4px;
+  border: 1px solid transparent;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+}
+
+button.question-window-picture:hover {
+  border-color: var(--border-strong);
+  background: none;
+}
+
+button.question-window-picture:active {
+  transform: none;
+}
+
+.question-window.left-out button.question-window-picture {
+  border-color: var(--bad);
+}
+
+.question-window.left-out .question-picture image,
+.question-window.left-out .question-picture polyline {
+  opacity: 0.3;
+}
+
+.question-left-out {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+}
+
+.question-window figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 32px;
+  font-size: var(--fs-small);
+  color: var(--text-muted);
+}
+
+.question-window figcaption button {
+  padding: 2px 8px;
+  font-size: var(--fs-caption);
+}
+
+.question-foot {
+  flex-wrap: nowrap;
+}
+
+.question-other {
+  flex: 1;
+  min-width: 0;
+}
