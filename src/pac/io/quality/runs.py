@@ -180,15 +180,16 @@ def _history(
     record: AssistantRun | None,
     windows: Iterable[LineWindow],
 ) -> tuple[HistoryLine, ...]:
-    """A PACo run's history: its session's events (its `record`'s), then the changes made on PAC's
-    pages to its `windows` after the last, in time; none where its record holds no event."""
+    """A PACo run's history: its session's events (its `record`'s) and the changes made on PAC's
+    pages to its `windows` since the first (a pick in the picks' popup, a change after PACo's last
+    word), in time; none where its record holds no event."""
     if record is None or not record.history:
         return ()
     events = [
         HistoryLine(at=one.at, kind=one.kind, said=one.said, question=one.question)
         for one in record.history
     ]
-    last = record.history[-1].at
+    first = record.history[0].at
     imaging = manifest.processing.windows.first(DispersionPhaseShift)
     changes = [
         HistoryLine(
@@ -198,9 +199,10 @@ def _history(
         )
         for window in windows
         for change in read_changes(run_folder / window.key)
-        if change.at > last
+        if change.at > first
     ]
-    return (*events, *sorted(changes, key=lambda line: line.at))
+    # Stable: an event and a change at the same time keep the event first.
+    return tuple(sorted((*events, *changes), key=lambda line: line.at))
 
 
 def _change_words(change: Change, imaging: DispersionPhaseShift | None) -> str:

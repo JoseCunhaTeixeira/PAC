@@ -2696,6 +2696,30 @@ def test_a_hand_pick_after_paco_joins_the_history(run: str) -> None:
     ]
 
 
+def test_a_hand_pick_in_the_session_joins_its_history_in_time(run: str) -> None:
+    # A copy of the run PACo checked: its line computed, a curve then picked by hand in the picks'
+    # popup, then PACo's inversion.
+    folder = f"{run}-picked-in-session"
+    record = checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    at = datetime.now(UTC)
+    computed = Event(at=at, kind="line", said="The line computed.")
+    inverted = Event(at=at + timedelta(minutes=2), kind="inversion", said="Inverted 2 windows.")
+    write_assistant_record(record.replace(history=(computed, inverted)), PROCESSING_DIR / folder)
+    record_change(
+        PROCESSING_DIR / folder / "xmid_8.50",
+        Change(at=at + timedelta(minutes=1), stage="picking", how="lasso", mode=0),
+    )
+
+    card = client.get(f"/runs/{folder}").json()
+
+    # The pick where it was made, between PACo's words; the run copied's own changes not.
+    assert [(one["kind"], one["said"]) for one in card["history"]] == [
+        ("line", "The line computed."),
+        ("pac", "xmid 8.5 m: rayleigh_0 picked by hand"),
+        ("inversion", "Inverted 2 windows."),
+    ]
+
+
 def test_a_pac_run_has_no_history(run: str) -> None:
     card = client.get(f"/runs/{run}").json()
 
