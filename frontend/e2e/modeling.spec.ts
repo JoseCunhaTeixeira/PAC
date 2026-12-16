@@ -210,15 +210,19 @@ async function placeLine(page: Page, firstM: number, spacingM: number, count: nu
   await expect(page.locator(".section .shot")).toHaveCount(2);
 }
 
-test("a field reached by the keyboard says what it means and its bounds, as a hover does", async ({ page }) => {
-  await page.goto("/modeling/drawing");
-  await page.getByLabel("Name", { exact: true }).click();
+test("a field reached by the keyboard says what it means and its bounds, as a hover does", async ({ page, request }) => {
+  await beginDrawing(page, "keyboard");
+  await tab(page, "Line");
+  const receivers = part(page, /^Receivers, /);
+  await receivers.getByRole("spinbutton", { name: "First at x" }).click();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("combobox", { name: "Begin from" })).toBeFocused();
-  await expect(page.getByText("Blank, or a file in data/modeling")).toBeVisible();
+  await expect(receivers.getByRole("spinbutton", { name: "Spacing" })).toBeFocused();
+  await expect(page.getByText("Distance between two receivers")).toBeVisible();
   // Left, it says nothing.
   await page.keyboard.press("Tab");
-  await expect(page.getByText("Blank, or a file in data/modeling")).toHaveCount(0);
+  await expect(page.getByText("Distance between two receivers")).toHaveCount(0);
+  // Its drawing erased: the page's next tests begin from none.
+  expect((await request.delete(`${API_URL}/modeling/drawings/keyboard`)).ok()).toBe(true);
 });
 
 // The two records of a made line as PAC's gather route gives them: a pulse crossing 25 receivers a

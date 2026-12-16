@@ -84,7 +84,6 @@ export default function ModelingVisualizationPage() {
             <>
               <SelectField
                 label="Line"
-                title="The made line shown"
                 value={line ?? ""}
                 onChange={(next) => update({ line: next, shot: null })}
                 icon={<FolderIcon size={15} />}

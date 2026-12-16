@@ -289,3 +289,20 @@ test("an address no page answers opens its app's first page, else the home page"
     await expect(page).toHaveURL(opened);
   }
 });
+
+test("the selectors of what a page shows or edits say nothing on hover: its profile, run, drawing", async ({ page }) => {
+  /** The field of the selector named `name` (its hint after it, where it has one): its label and
+   * its box, neither with a hover. */
+  const saysNothing = async (name: string) => {
+    const field = page.locator("label.field").filter({ has: page.getByRole("combobox", { name: new RegExp(`^${name}`) }) });
+    await expect(field).toBeVisible();
+    await expect(field.locator("[data-tip]")).toHaveCount(0);
+  };
+  await page.goto("/processing/active");
+  await saysNothing("Profile");
+  await page.goto("/processing/visualization");
+  await page.getByRole("combobox", { name: "Profile", exact: true }).selectOption("shots");
+  for (const name of ["Profile", "Run"]) await saysNothing(name);
+  await page.goto("/modeling/drawing");
+  await saysNothing("Begin from");
+});

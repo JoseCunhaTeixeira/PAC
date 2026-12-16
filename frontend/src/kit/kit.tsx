@@ -534,8 +534,9 @@ export function SelectField({
   value: string;
   onChange: (value: string) => void;
   children: ReactNode;
-  /** What the choice means, on hover and focus. */
-  title: string;
+  /** What the choice means, on hover and focus; none for a selector of what the page shows or
+   * edits (its profile, run, drawing). */
+  title?: string;
   hint?: ReactNode;
   icon?: ReactNode;
   disabled?: boolean;

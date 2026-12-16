@@ -30,7 +30,6 @@ export function RunPicker({
     <>
       <SelectField
         label="Profile"
-        title="The profile whose runs are shown"
         value={profile}
         icon={<FolderIcon size={15} />}
         disabled={disabled}
@@ -50,7 +49,6 @@ export function RunPicker({
       {current && (
         <SelectField
           label="Run"
-        title="The run shown, or the records alone"
           value={folder}
           icon={<ClockIcon size={15} />}
           disabled={disabled}

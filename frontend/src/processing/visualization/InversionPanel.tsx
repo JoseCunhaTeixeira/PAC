@@ -264,7 +264,6 @@ function ChainsView({ folder, xmidM, measured }: { folder: string; xmidM: number
         <PlotHead title="Samples along each chain">
           <SelectField
             label="Parameter"
-            title="Parameter plotted along the chains"
             value={traces?.parameter ?? ""}
             onChange={setParameter}
           >

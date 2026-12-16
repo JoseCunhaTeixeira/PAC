@@ -60,7 +60,6 @@ export function MakingPanel({
           <Fields min={140}>
             <SelectField
               label="Meshes of shot"
-          title="The shot whose meshes are checked"
               value={String(drawing.shot)}
               onChange={(shot) => onEdit({ ...drawing, shot: Number(shot) }, "same")}
             >

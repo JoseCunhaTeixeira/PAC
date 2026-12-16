@@ -103,7 +103,6 @@ export function ComputingPage({
       art={art}
       actions={
         <SelectField
-          title="The profile whose records are computed"
           label="Profile"
           value={selected}
           onChange={select}

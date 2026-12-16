@@ -293,7 +293,6 @@ export default function DrawingPage() {
         <>
           <SelectField
             label="Drawing"
-            title="The drawing being edited"
             value={name}
             onChange={choose}
             icon={<FolderIcon size={15} />}
@@ -406,7 +405,6 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
         </label>
         <SelectField
           label="Begin from"
-              title="Blank, or a file in data/modeling"
           value={start}
           onChange={setStart}
           hint="A line file gives the drawing and line. A grid or section gives the background."
