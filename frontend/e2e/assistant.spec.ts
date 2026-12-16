@@ -95,6 +95,35 @@ test("a message sent while a set is made waits its turn, then the set's button s
   await expect(chooseButton(page)).toHaveCount(1);
 });
 
+test("the chat keeps your place while an answer comes", async ({ page }) => {
+  await page.goto("/processing/agent");
+  // A long message and its answer: the log scrolls.
+  await say(page, Array.from({ length: 30 }, (_, i) => `Paragraph ${i + 1}.`).join("\n\n"));
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+  const log = page.getByRole("log");
+  const latest = page.getByRole("button", { name: "Latest", exact: true });
+  // A line started, then read from above while its set is made.
+  await say(page, START);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await expect(async () => {
+    await log.evaluate((box) => {
+      box.scrollTop = 100;
+    });
+    await expect(latest).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
+  const kept = await log.evaluate((box) => box.scrollTop);
+  // The set came: your place kept, the button's dot saying something came.
+  await expect(chooseButton(page)).toHaveCount(1, { timeout: ASKED_MS });
+  expect(Math.abs((await log.evaluate((box) => box.scrollTop)) - kept)).toBeLessThanOrEqual(1);
+  await expect(latest.locator(".chat-to-bottom-dot")).toBeVisible();
+  // Down to the latest, followed again: neither the button nor its dot.
+  await latest.click();
+  await expect
+    .poll(() => log.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop))
+    .toBeLessThanOrEqual(1);
+  await expect(latest).toHaveCount(0);
+});
+
 test("the choosing page never opens by itself", async ({ page }) => {
   await started(page);
   // The question waits, the chat polled meanwhile: the page stays closed until the button.

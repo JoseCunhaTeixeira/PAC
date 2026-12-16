@@ -147,6 +147,49 @@
   color: var(--text-faint);
 }
 
+/* The log and, while you read above its bottom, the button to the latest at its bottom right. */
+.chat-log {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-to-bottom {
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-md);
+}
+
+.chat-to-bottom:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+/* Something new came while you read above. */
+.chat-to-bottom-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .chat-scroll {
   flex: 1;
   display: flex;

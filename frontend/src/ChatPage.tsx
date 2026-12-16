@@ -10,6 +10,7 @@ import {
 import { API, fetchJson, messageOf, Refused, sent } from "./api";
 import { follow } from "./components/jobs";
 import {
+  ArrowDownIcon,
   CheckIcon,
   ChevronIcon,
   CrossIcon,
@@ -20,6 +21,7 @@ import {
   StopIcon,
   TrashIcon,
 } from "./kit/icons";
+import { atBottom } from "./kit/following";
 import { PageHero } from "./kit/kit";
 import { useJson } from "./kit/useJson";
 import { QuestionDialog } from "./QuestionDialog";
@@ -150,6 +152,22 @@ export default function ChatPage() {
   const seenRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The log follows the newest message while you are at its bottom; scrolled up, it keeps your
+  // place, and the Latest button's dot says something came meanwhile.
+  const followingRef = useRef(true);
+  const [following, setFollowing] = useState(true);
+  const [unseen, setUnseen] = useState(false);
+  const follows = useCallback((yes: boolean) => {
+    followingRef.current = yes;
+    setFollowing(yes);
+    if (yes) setUnseen(false);
+  }, []);
+  // Down to the newest message, followed again.
+  const toLatest = () => {
+    follows(true);
+    const box = scrollRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  };
 
   const stopPolling = () => {
     pollRef.current?.();
@@ -268,6 +286,7 @@ export default function ChatPage() {
     async (id: string) => {
       stopPolling();
       setError(null);
+      follows(true);
       const body = await fetchJson<SessionEvents>(`${API}/agent/sessions/${id}/events?after=0`).catch(() => null);
       if (!body) {
         remember(null);
@@ -286,7 +305,7 @@ export default function ChatPage() {
       setClosed(body.closed);
       if (body.busy) poll(id);
     },
-    [poll],
+    [poll, follows],
   );
 
   // Back on the page: the conversation this tab showed, else one still answering.
@@ -338,6 +357,7 @@ export default function ChatPage() {
   async function post(message: string): Promise<boolean> {
     setError(null);
     setSending(true);
+    toLatest();
     try {
       let id = session && !closed ? session : await begin();
       if (!id) return false;
@@ -384,6 +404,7 @@ export default function ChatPage() {
   // A new conversation; the others stay in the list.
   function newConversation() {
     stopPolling();
+    follows(true);
     remember(null);
     setSession(null);
     setEvents([]);
@@ -430,10 +451,16 @@ export default function ChatPage() {
     waiting && `${API}/agent/questions/${waiting.split("/").map(encodeURIComponent).join("/")}`,
   );
 
-  // The newest message in view, a question's button too once it is read.
-  useLayoutEffect(() => {
+  // The newest message in view, a question's button too once it is read, while you follow;
+  // else the Latest button's dot.
+  const arrived = useEffectEvent(() => {
     const box = scrollRef.current;
-    if (box) box.scrollTop = box.scrollHeight;
+    if (!box) return;
+    if (followingRef.current) box.scrollTop = box.scrollHeight;
+    else setUnseen(true);
+  });
+  useLayoutEffect(() => {
+    arrived();
   }, [events, queued, busy, progress, asked.data]);
 
   const listed = sessions.filter((one) => one.title || one.id === session);
@@ -541,61 +568,70 @@ export default function ChatPage() {
         )}
       </div>
 
-      <div
-        className="chat-scroll"
-        ref={scrollRef}
-        role="log"
-        aria-live="polite"
-      >
-        {status && !status.available && (
-          <div className="chat-unavailable">
-            <p style={{ margin: "0 0 6px", fontWeight: 600 }}>
-              The AI agent is not available.
-            </p>
-            <p style={{ margin: "0 0 6px" }}>{status.reason}</p>
-            <p style={{ margin: "0 0 12px" }}>
-              The rest of PAC works without it.
-            </p>
-            <span className="chat-unavailable-actions">
-              <button className="chat-quiet" onClick={settings.open}>
-                Open the agent&apos;s settings
-              </button>
-              <button className="chat-quiet" onClick={recheck}>
-                Check again
-              </button>
-            </span>
-          </div>
-        )}
-        {status?.available && turns.length === 0 && (
-          <Welcome onPick={start} />
-        )}
-        {turns.map((turn, i) => (
-          <TurnView
-            key={turn.key}
-            turn={turn}
-            live={busy && i === turns.length - 1}
-            progress={running}
-            unfolded={unfolded.has(turn.key)}
-            onToggle={() => toggle(turn.key)}
-            asked={turn === last && waiting ? asked.data : null}
-            askedError={turn === last && waiting ? asked.error : null}
-            onChoose={() => setOpenFor(waiting)}
-          />
-        ))}
-        {queued.map((message, i) => (
-          <section key={i} className="chat-turn">
-            <div className="chat-question chat-queued" data-kind="queued">
-              {message}
-              <span className="chat-queued-tag">Queued</span>
+      <div className="chat-log">
+        <div
+          className="chat-scroll"
+          ref={scrollRef}
+          role="log"
+          aria-live="polite"
+          onScroll={(event) => follows(atBottom(event.currentTarget))}
+        >
+          {status && !status.available && (
+            <div className="chat-unavailable">
+              <p style={{ margin: "0 0 6px", fontWeight: 600 }}>
+                The AI agent is not available.
+              </p>
+              <p style={{ margin: "0 0 6px" }}>{status.reason}</p>
+              <p style={{ margin: "0 0 12px" }}>
+                The rest of PAC works without it.
+              </p>
+              <span className="chat-unavailable-actions">
+                <button className="chat-quiet" onClick={settings.open}>
+                  Open the agent&apos;s settings
+                </button>
+                <button className="chat-quiet" onClick={recheck}>
+                  Check again
+                </button>
+              </span>
             </div>
-          </section>
-        ))}
-        {closed && (
-          <p className="chat-note">
-            This conversation has ended. Your next message starts a new one.
-          </p>
+          )}
+          {status?.available && turns.length === 0 && (
+            <Welcome onPick={start} />
+          )}
+          {turns.map((turn, i) => (
+            <TurnView
+              key={turn.key}
+              turn={turn}
+              live={busy && i === turns.length - 1}
+              progress={running}
+              unfolded={unfolded.has(turn.key)}
+              onToggle={() => toggle(turn.key)}
+              asked={turn === last && waiting ? asked.data : null}
+              askedError={turn === last && waiting ? asked.error : null}
+              onChoose={() => setOpenFor(waiting)}
+            />
+          ))}
+          {queued.map((message, i) => (
+            <section key={i} className="chat-turn">
+              <div className="chat-question chat-queued" data-kind="queued">
+                {message}
+                <span className="chat-queued-tag">Queued</span>
+              </div>
+            </section>
+          ))}
+          {closed && (
+            <p className="chat-note">
+              This conversation has ended. Your next message starts a new one.
+            </p>
+          )}
+          {error && <div className="chat-error">{error}</div>}
+        </div>
+        {!following && (
+          <button className="chat-to-bottom" onClick={toLatest} aria-label="Latest" data-tip="Latest">
+            <ArrowDownIcon size={18} />
+            {unseen && <span className="chat-to-bottom-dot" aria-hidden="true" />}
+          </button>
         )}
-        {error && <div className="chat-error">{error}</div>}
       </div>
 
       {waiting && asked.data && (
