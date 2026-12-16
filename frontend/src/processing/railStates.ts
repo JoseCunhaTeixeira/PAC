@@ -61,6 +61,7 @@ export function useStageStates(folder: string, stage: StageKey, version: unknown
 export const INVERTED_TONES: [RailTone, string][] = [
   ["inverted", "inverted"],
   ["none", "not inverted"],
+  ["left", "left out"],
   ["off", "not picked"],
 ];
 
@@ -69,29 +70,35 @@ export function railItems(tones: [RailTone, string][], present: Set<RailTone>): 
   return tones.filter(([tone]) => present.has(tone));
 }
 
-const NO_RECEIVERS: number[] = [];
-
 /** The line's receivers (its run card's), so that a rail's cells are their spacing wide whatever
- * the windows' step; none without a card, `loading` until it comes. */
+ * the windows' step, and the windows the user left out at the assistant's picks; none without a
+ * card, `loading` until it comes. */
 export function useReceivers(folder: string) {
   const card = useJson<RunCard>(folder ? `${API}/runs/${encodeURIComponent(folder)}` : null);
-  return { receiverPositionsM: card.data?.receiver_positions_m ?? NO_RECEIVERS, loading: card.loading };
+  return {
+    receiverPositionsM: card.data?.receiver_positions_m ?? NONE,
+    leftOutM: card.data?.left_out_m ?? NONE,
+    loading: card.loading,
+  };
 }
 
 /** A window's cell on an inversion page's rail (`state`: its inversion's, as Visualization shows
  * it): off where it cannot be inverted, saying why (`why`); else inverted, whatever its checks, in
- * Visualization's words, or not inverted yet, in the page's lines (`notInverted`), holding the
- * modes of its curves to invert (`modes`: their count written where more than one, as the picking
- * page's cell its picked ones). */
+ * Visualization's words, or not inverted yet, in the page's lines (`notInverted`), left out where
+ * the user left it out at the assistant's picks (`leftOut`), holding the modes of its curves to
+ * invert (`modes`: their count written where more than one, as the picking page's cell its picked
+ * ones). */
 export function invertedCell(
   xmidM: number,
   state: Cell | undefined,
   why: string | null,
   notInverted: string[],
   modes: number[] = [],
+  leftOut = false,
 ): RailCell {
   const position = xmidText(xmidM);
   if (why !== null) return { xmidM, tone: "off", title: [position, why].join("\n") };
   if (state && state.status !== "none") return { xmidM, tone: "inverted", title: state.hover.join("\n"), modes };
-  return { xmidM, tone: "none", title: [position, ...notInverted].join("\n"), modes };
+  const left = leftOut ? ["Left out at the assistant's picks"] : [];
+  return { xmidM, tone: leftOut ? "left" : "none", title: [position, ...notInverted, ...left].join("\n"), modes };
 }

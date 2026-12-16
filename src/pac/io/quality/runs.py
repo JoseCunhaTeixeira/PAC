@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable
 from pathlib import Path
 
+from paco.assistant.record import read_assistant_record
 from sigpipe.applications.line.folder import (
     LineProduct,
     being_computed,
@@ -124,6 +125,9 @@ def run_card(folder: str) -> RunCard:
     manifest = run_manifest(folder)
     line = line_geometry(manifest)
     stages = _stages(run_folder, manifest)
+    windows = _windows(run_folder, manifest, line.receiver_positions_m)
+    record = read_assistant_record(run_folder)
+    left_out = () if record is None else record.left_out
     settings = (
         *processing_settings(manifest),
         _curves(stages, _higher_modes(run_folder, manifest)),
@@ -146,7 +150,8 @@ def run_card(folder: str) -> RunCard:
         unsaved=tuple(PRODUCT_NAMES[kind] for kind in unsaved(run_folder)),
         receiver_positions_m=line.receiver_positions_m,
         source_positions_m=line.source_positions_m,
-        windows=_windows(run_folder, manifest, line.receiver_positions_m),
+        windows=windows,
+        left_out_m=tuple(window.xmid_m for window in windows if window.key in left_out),
         reach_m=_reach_m(manifest) if line.source_positions_m else None,
     )
 

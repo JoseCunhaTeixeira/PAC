@@ -4546,7 +4546,8 @@ export interface components {
          *     ("picks", of run `run`: <profile>/<run id>); the step's place among the method's and the picks
          *     (`step_number` of `step_count`), its `title`, the rows kept before it and the settings the user
          *     gave over every row that no step asks (`given`, with_settings' names: given_view), its rows'
-         *     pictures at `places_m`, and at the picks the windows left out (`left_out_m`, their middles).
+         *     pictures at `places_m`, and at the picks the windows whose mode 0 is picked (`picked_m`) and
+         *     those left out (`left_out_m`), by their middles.
          */
         Question: {
             /** Number */
@@ -4577,6 +4578,11 @@ export interface components {
             rows: components["schemas"]["SetRow"][];
             /** Run */
             run: string | null;
+            /**
+             * Picked M
+             * @default []
+             */
+            picked_m: number[];
             /**
              * Left Out M
              * @default []
@@ -4894,6 +4900,8 @@ export interface components {
             };
             /** Windows */
             windows: components["schemas"]["LineWindow"][];
+            /** Left Out M */
+            left_out_m: number[];
             /** Reach M */
             reach_m: [
                 number,

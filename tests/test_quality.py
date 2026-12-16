@@ -1799,6 +1799,17 @@ def test_the_inversion_card_keeps_its_checks_and_reasons(run: str) -> None:
     assert by_hand["measures"] and not any(one["why"] for one in by_hand["settings"])
 
 
+def test_a_run_card_names_the_windows_the_assistant_left_out(run: str) -> None:
+    folder = f"{run}-left-out"
+    assistant_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+
+    card = client.get(f"/runs/{folder}").json()
+
+    # Its window at 8.5 m left out by the user at the assistant's picks; a run of PAC's, none.
+    assert card["left_out_m"] == [8.5]
+    assert client.get(f"/runs/{run}").json()["left_out_m"] == []
+
+
 def test_an_old_workflow_run_still_displays(workflow: str) -> None:
     # A run PACo's old workflow made: its card, every stage and every unit shown, its record
     # (workflow.json) and the lengths it tried ignored, nothing deleted from it.

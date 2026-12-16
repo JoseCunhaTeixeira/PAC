@@ -32,6 +32,21 @@ export function Page({
 }) {
   usePageTitle(title);
   // The page's wrong number fields: its run bar waits until none is left.
+  return (
+    <NumberChecks>
+      <div className="page">
+        <PageHero icon={icon} title={title} subtitle={subtitle} art={art} />
+        {actions && <div className="page-toolbar">{actions}</div>}
+        {children}
+      </div>
+    </NumberChecks>
+  );
+}
+
+/** The number fields in `children` checked together: what waits on them (a run bar, Auto-pick)
+ * waits until none is wrong. A page holds them (Page); a popup over a page of another kind, its
+ * own. */
+export function NumberChecks({ children }: { children: ReactNode }) {
   const [wrong, setWrong] = useState<ReadonlySet<string>>(new Set());
   const mark = useCallback(
     (id: string, is: boolean) =>
@@ -45,15 +60,7 @@ export function Page({
     [],
   );
   const numbers = useMemo(() => ({ count: wrong.size, mark }), [wrong, mark]);
-  return (
-    <WrongNumbers.Provider value={numbers}>
-    <div className="page">
-      <PageHero icon={icon} title={title} subtitle={subtitle} art={art} />
-      {actions && <div className="page-toolbar">{actions}</div>}
-      {children}
-    </div>
-    </WrongNumbers.Provider>
-  );
+  return <WrongNumbers.Provider value={numbers}>{children}</WrongNumbers.Provider>;
 }
 
 /** A page's header: its icon, title and subtitle, its small artwork, and in it what a page of its

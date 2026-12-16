@@ -188,7 +188,7 @@ group.
 2. In **Curves to invert**, switch on the modes to invert (one chip per picked mode, such as
    **rayleigh_0**, with its number of windows), then choose the windows on the rail: click a window,
    or press and drag across several; **All** and **None** set them all. The counter reads "N of M
-   windows".
+   windows". A window you left out at PACo's picks is marked **left out**.
 3. In **Layers**, choose how the layers are found:
    - **By the data**: the inversion finds the number, thickness and Vs of the layers. **Vs from**
      and **Vs to** (m/s; empty: half the slowest pick, and 3 × the fastest), **Deepest interface**
@@ -310,20 +310,24 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
 
 ### Process a profile
 
-1. Ask, for example, "Process ge_active_p1 in active mode". PACo asks the first step. A step with a
-   single choice is kept without asking.
+1. Ask, for example, "Process active_profile_1 in active mode", with any setting of yours (a window
+   length in metres, a mute). PACo says what the cleaning left out and why, then asks the first
+   step; a line left unfinished goes on where it stood, and PACo says so. A step with a single
+   choice is kept without asking.
 2. Under its answer, click **Choose**. The page shows a row per choice of the step (window length,
    shots used, mute, stacking...), each row's dispersion images at places along the line, left to
    right. **S**, **M** and **L** set their size. A hatched box: the row does not fit that place.
 3. Click the clearest row, then **Keep**: it holds for the whole line, and PACo asks the next step.
-   To ask anything else (an earlier step again, other values, more places), type it in **Other** and
-   click **Send**. Values that do not fit the line are refused, with what fits. A setting you give
+   To ask anything else (an earlier step again, other values, more places, a record the cleaning
+   left out to keep), type it in **Other** and click **Send**. Values that do not fit the line are refused, with what fits. A setting you give
    (a window length in metres, a mute) is yours: its step is kept without asking, and the page
    lists it. Ask that step again to choose it from the images.
 4. After the last step, PACo computes and picks the line: click **Check the picks**. The page shows
    the picks along the line, then every window's image with its curve. Click a window to leave it
    out, or to take it back. Windows you left out by typing are marked already. **Pick by hand**
    opens it in a picking popup: lasso a ridge and pick it, or Auto-pick; ← → for the next windows.
+   In **Other**, you can also have a stretch picked again below a frequency ("pick 20 to 40 m again
+   below 30 Hz") or left out.
 5. Click **Invert**. PACo inverts the line alone, choosing each window's settings. Their reasons are
    on the window's inversion card in Processing's Visualization.
 

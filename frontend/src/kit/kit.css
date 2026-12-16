@@ -1559,6 +1559,11 @@ button.rail-cell.auto:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text-muted) 55%, transparent);
 }
 
+/* Left out at the assistant's picks: pale as a position not yet inverted, its edge dashed. */
+button.rail-cell.left {
+  border: 1px dashed var(--text-muted);
+}
+
 /* Nothing to choose: hatched, unlike a position not yet inverted (pale). Faded by colour, not
    opacity: a tooltip inherits opacity, and must stay readable. */
 button.rail-cell.off {
@@ -1697,6 +1702,11 @@ button.rail-cell:active {
 .rail-legend i.none {
   background: var(--surface-hover);
   border: 1px solid var(--border-strong);
+}
+
+.rail-legend i.left {
+  background: var(--surface-hover);
+  border: 1px dashed var(--text-muted);
 }
 
 .rail-legend i.on {

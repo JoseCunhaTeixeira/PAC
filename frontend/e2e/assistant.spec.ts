@@ -193,6 +193,18 @@ test("pick by hand opens the picking popup over the choosing page, and a lassoed
   await expect(choosing(page)).toBeVisible();
 });
 
+test("a wrong reach holds Auto-pick back in the picking popup, as on the picking page", async ({ page }) => {
+  await atThePicks(page);
+  const window = choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") }).first();
+  await window.getByRole("button", { name: "Pick by hand", exact: true }).click();
+  const autoPick = picking(page).getByRole("button", { name: "Auto-pick rayleigh_0" });
+  const reach = picking(page).getByRole("spinbutton", { name: "Longest wavelength Auto-pick keeps" });
+  await reach.fill("0");
+  await expect(autoPick).toBeDisabled();
+  await reach.fill("");
+  await expect(autoPick).toBeEnabled();
+});
+
 test("the left-out marks outlive a message answered meanwhile", async ({ page }) => {
   await atThePicks(page);
   const pictures = windowPictures(choosing(page));

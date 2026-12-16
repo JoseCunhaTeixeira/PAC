@@ -43,6 +43,17 @@ describe("a window's cell on an inversion's rail", () => {
       });
   });
 
+  it("is left out where the user left it out at the assistant's picks, until it is inverted", () => {
+    for (const state of [undefined, cell("none")])
+      expect(invertedCell(2.5, state, null, ["rayleigh_0", "Not inverted"], [], true)).toEqual({
+        xmidM: 2.5,
+        tone: "left",
+        title: "xmid 2.5 m\nrayleigh_0\nNot inverted\nLeft out at the assistant's picks",
+        modes: [],
+      });
+    expect(invertedCell(2.5, cell("pass"), null, ["Not inverted"], [], true).tone).toBe("inverted");
+  });
+
   it("holds the modes of its curves to invert, as the picking page's cell its picked ones; none where it cannot be inverted", () => {
     for (const state of [undefined, cell("pass")])
       expect(invertedCell(2.5, state, null, ["Not inverted"], [0, 1]).modes).toEqual([0, 1]);

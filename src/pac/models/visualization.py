@@ -198,6 +198,9 @@ class RunCard(Model):
     # Each record's shot x, by file name; none on a passive line.
     source_positions_m: dict[str, float]
     windows: tuple[LineWindow, ...]
+    # The windows the user left out of the assistant's inversion, at its picks, by middle; none
+    # where the assistant did not invert the run.
+    left_out_m: tuple[float, ...]
     # The shots every window stacks: from, to this far from its middle (to None: any distance);
     # None on a passive line, or where they differ by window.
     reach_m: tuple[float, float | None] | None

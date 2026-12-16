@@ -30,6 +30,8 @@ SHOTS = {"1.mseed": (0.004, 150.0, 0.02, 10), "2.mseed": (0.006, 180.0, 0.03, 10
 # The assistant's choices for the inversions of the windows at 2.5 and 5.5 m, as its record says
 # them: the bounds the curves gave, the iterations the chains took.
 INVERTED_WINDOWS = ("xmid_2.50", "xmid_5.50")
+# The window the user left out of the assistant's inversion, at its picks.
+LEFT_OUT_WINDOW = "xmid_8.50"
 INVERSION_CHOICES = (
     Choice(setting="prior.min_shear_velocity_m_per_s", value="80", why="from its slowest pick"),
     Choice(setting="prior.max_shear_velocity_m_per_s", value="600", why="from its fastest pick"),
@@ -59,10 +61,13 @@ def assistant_run(source: Path, target: Path) -> AssistantRun:
     """A copy of run `source`, the stored profile `shots` processed in active mode with the
     windows of INVERTED_WINDOWS inverted, at `target` as the assistant makes one: the first
     inverted by the assistant (no inversion in its history), the second again on PAC's page (its
-    history holds it); its record each one's choices (INVERSION_CHOICES), written and returned."""
+    history holds it); its record each one's choices (INVERSION_CHOICES) and the window left out
+    (LEFT_OUT_WINDOW), written and returned."""
     _as_paco_run(source, target)
     (target / INVERTED_WINDOWS[0] / CHANGES_FILE).unlink()
-    record = AssistantRun(windows=dict.fromkeys(INVERTED_WINDOWS, INVERSION_CHOICES))
+    record = AssistantRun(
+        windows=dict.fromkeys(INVERTED_WINDOWS, INVERSION_CHOICES), left_out=(LEFT_OUT_WINDOW,)
+    )
     write_assistant_record(record, target)
     return record
 

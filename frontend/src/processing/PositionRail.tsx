@@ -10,8 +10,8 @@ import { capitalized } from "../kit/tips";
 // a position and drag across the others, all set as the first one becomes.
 
 /** inverted; hand: picked by hand; auto: picked automatically; none: not picked, or not inverted;
- * off: cannot be chosen. */
-export type RailTone = "inverted" | "hand" | "auto" | "none" | "off";
+ * left: left out at the assistant's picks, not inverted since; off: cannot be chosen. */
+export type RailTone = "inverted" | "hand" | "auto" | "none" | "left" | "off";
 
 export interface RailCell {
   xmidM: number;
