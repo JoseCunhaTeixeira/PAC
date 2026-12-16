@@ -23,7 +23,7 @@ from pac.io.quality.files import (
     window_ends,
 )
 from pac.io.quality.view import number, plural, span
-from pac.models.visualization import LineGeometry, Sentence, Shot, WindowSources
+from pac.models.visualization import Fact, LineGeometry, Shot, WindowSources
 
 
 def window_sources(folder: str, xmid_m: float) -> WindowSources:
@@ -46,7 +46,7 @@ def window_sources(folder: str, xmid_m: float) -> WindowSources:
         passive=passive,
         record_count=len(window.records),
         shots=shots,
-        sentences=_sentences(manifest, window, shots),
+        facts=_facts(manifest, window, shots),
     )
 
 
@@ -134,48 +134,35 @@ def _shots(
     return tuple(sorted(shots, key=lambda shot: shot.x_m))
 
 
-def _sentences(
+def _facts(
     manifest: RunManifest,
     window: Window,
     shots: tuple[Shot, ...],
-) -> tuple[Sentence, ...]:
+) -> tuple[Fact, ...]:
+    """What the window's image stacks, its card's table of its shots: how many, where they lie,
+    those with bad traces left out and, for each reason, how many it leaves out; in a passive
+    profile, its records (every record serves every window)."""
     if manifest.profile.kind == "passive":
-        return (
-            Sentence(
-                mark="info",
-                text="Its dispersion image stacks the cross-correlations of "
-                f"{plural(len(window.records), 'record')}.",
-            ),
-            Sentence(mark="info", text="In a passive profile, every record serves every window."),
-        )
+        every = "In a passive profile, every record serves every window"
+        stacked = plural(len(window.records), "record")
+        return (Fact(label="Stacked", value=stacked, of="records", tip=every),)
     used = [shot for shot in shots if shot.use in ("used", "part")]
-    what = "correlation gathers" if manifest.processing.mode == "passive-active" else "images"
-    said: list[Sentence] = []
+    facts = [Fact(label="Stacked", value=plural(len(used), "shot") if used else "none", of="shots")]
     if used:
         distances_m = [abs(shot.x_m - window.xmid_m) for shot in used]
         left = sum(shot.x_m < window.xmid_m for shot in used)
-        sides = (
-            ("all on its left" if left else "all on its right")
-            if left in (0, len(used))
-            else f"{left} on its left, {len(used) - left} on its right"
-        )
-        said.append(
-            Sentence(
-                mark="info",
-                text=f"Its dispersion image stacks the {what} of {plural(len(used), 'shot')}. "
-                f"They lie {span(min(distances_m), max(distances_m), 'm', digits=4)} from its "
-                f"center, {sides}.",
-            )
-        )
-    part = [shot for shot in used if shot.use == "part"]
-    if part:
-        gives = "gives" if len(part) == 1 else "give"
-        said.append(
-            Sentence(
-                mark="info",
-                text=f"{plural(len(part), 'shot')} {gives} only some of the window's "
-                f"{len(window.receiver_indices)} receivers. Their bad traces are left out.",
-            )
+        facts += [
+            Fact(
+                label="From its center",
+                value=span(min(distances_m), max(distances_m), "m", digits=4),
+                of="shots",
+            ),
+            Fact(label="On its left", value=str(left), of="shots"),
+            Fact(label="On its right", value=str(len(used) - left), of="shots"),
+        ]
+    if part := [shot for shot in used if shot.use == "part"]:
+        facts.append(
+            Fact(label="With bad traces left out", value=plural(len(part), "shot"), of="shots")
         )
     near_m, far_m = shot_distances(manifest.processing.windowing, window)
     reasons = {
@@ -186,16 +173,12 @@ def _sentences(
         "failed": "failed to preprocess",
         "traces": "left with too few receivers",
     }
-    left_out = [
-        f"{count} {reason}"
+    facts += [
+        Fact(label=f"Not used: {reason}", value=plural(count, "shot"), of="shots")
         for use, reason in reasons.items()
         if (count := sum(shot.use == use for shot in shots))
     ]
-    if left_out:
-        said.append(Sentence(mark="info", text=f"Shots not used: {', '.join(left_out)}."))
-    elif not used:
-        said.append(Sentence(mark="fail", text="No shot used."))
-    return tuple(said)
+    return tuple(facts)
 
 
 def _traces_text(dropped: list[int], line: LineGeometry) -> str:

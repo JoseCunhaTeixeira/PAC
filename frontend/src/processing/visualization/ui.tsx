@@ -13,19 +13,16 @@ import {
 import type { SavedFigure } from "./runFigures";
 import "./viz.css";
 import type {
-  SchemaPacModelsVisualizationMark as Mark,
+  SchemaFact as Fact,
   SchemaMeasure as Measure,
-  SchemaSentence as Sentence,
   SchemaSetting as Setting,
   SchemaStageKey as StageKey,
   SchemaStatus as Status,
 } from "../../schema";
 
-// The pieces every panel of Visualization says things with: a state's badge, a card's
-// sentences, the settings a stage ran with, and folded under a card, its measures against their
-// limits.
-
-const MARK_ICONS: Record<Mark, string> = { pass: "✓", warn: "!", fail: "✕", info: "i" };
+// The pieces every panel of Visualization says things with: a state's badge, the settings a
+// stage ran with, and folded under a card, its Checks: its measures against their limits, and its
+// facts beside them.
 
 // A unit's state, and each of its parts', in the kit's badges' tones: within limits, beyond them,
 // refused (red), failed (orange: an error, not a judgment), none.
@@ -37,19 +34,6 @@ export function StatusBadge({ status, why = "" }: { status: Status; why?: string
     <Badge tone={STATE_TONES[status]} title={why || undefined}>
       {STATUS_LABELS[status]}
     </Badge>
-  );
-}
-
-export function Sentences({ sentences }: { sentences: Sentence[] }) {
-  return (
-    <ul className="viz-sentences">
-      {sentences.map((sentence, i) => (
-        <li key={i} data-tip={sentence.detail || undefined}>
-          <span className={`viz-mark ${sentence.mark}`}>{MARK_ICONS[sentence.mark]}</span>
-          <span>{sentence.text}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -178,20 +162,30 @@ function band(low: Measure, high: Measure): string {
   return `${unit && from.endsWith(` ${unit}`) ? from.slice(0, -unit.length - 1) : from} to ${to}`;
 }
 
-/** Measures by the thing they describe (a record's signal, its spectrum; "" where not said), in
- * the order measured. */
-function byObject(metrics: Measure[]): [string, Measure[]][] {
-  const objects = new Map<string, Measure[]>();
-  for (const metric of metrics) {
-    const of = metric.of ?? "";
-    objects.set(of, [...(objects.get(of) ?? []), metric]);
-  }
-  return [...objects];
+/** Facts as rows: each its label, a few words on its hover where it has them, its value, and no
+ * limit. */
+function factRows(facts: Fact[]): MetricRow[] {
+  return facts.map((fact) => ({ label: fact.label, tip: fact.tip, value: fact.value, limit: "", state: null }));
 }
 
-/** Measures against their limits: each its name, what it is on the name's hover, its value
- * and its limit; one beyond its limit in the colour of a unit beyond its limits. */
-function MetricTable({ metrics, title }: { metrics: Measure[]; title?: string }) {
+/** A card's rows by the thing they describe (a record's signal, its spectrum; "" where not
+ * said), in the order measured, the things only facts describe after: each thing's facts, then
+ * its measures. */
+function byObject(metrics: Measure[], facts: Fact[]): [string, MetricRow[]][] {
+  const objects = new Map<string, { facts: Fact[]; metrics: Measure[] }>();
+  const rowsOf = (of: string) => {
+    const found = objects.get(of) ?? { facts: [], metrics: [] };
+    objects.set(of, found);
+    return found;
+  };
+  for (const metric of metrics) rowsOf(metric.of ?? "").metrics.push(metric);
+  for (const fact of facts) rowsOf(fact.of).facts.push(fact);
+  return [...objects].map(([of, rows]) => [of, [...factRows(rows.facts), ...metricRows(rows.metrics)]]);
+}
+
+/** A table of rows: each its name, what it is on the name's hover, its value and its limit; a
+ * measure beyond its limit in the colour of a unit beyond its limits. */
+function MetricTable({ rows, title }: { rows: MetricRow[]; title?: string }) {
   // The same columns in every table, their values aligned from one to the next.
   return (
     <div className="table-wrap">
@@ -209,7 +203,7 @@ function MetricTable({ metrics, title }: { metrics: Measure[]; title?: string })
           </tr>
         </thead>
         <tbody>
-          {metricRows(metrics).map((row, i) => (
+          {rows.map((row, i) => (
             <tr key={i} className={row.state ?? undefined}>
               <td>
                 <span className={row.tip ? "viz-term" : undefined} data-tip={row.tip || undefined}>
@@ -228,17 +222,17 @@ function MetricTable({ metrics, title }: { metrics: Measure[]; title?: string })
   );
 }
 
-/** A card's measures against their limits (an inversion's, the soils'), folded: a table for each
+/** A card's Checks, folded: its measures against their limits and its facts, a table for each
  * thing they describe, titled when there are several; nothing without any. */
-export function MeasureTables({ measures, stage }: { measures: Measure[]; stage?: StageKey }) {
+export function MeasureTables({ measures, facts = [], stage }: { measures: Measure[]; facts?: Fact[]; stage?: StageKey }) {
   const title = (of: string) => (of ? objectTitle(of, stage) : "Check");
-  const tables = byObject(measures).map(([of, metrics]): [string, Measure[]] => [title(of), metrics]);
+  const tables = byObject(measures, facts).map(([of, rows]): [string, MetricRow[]] => [title(of), rows]);
   if (tables.length === 0) return null;
   return (
     <Fold title="Checks">
       <div className="viz-measure-tables">
-        {tables.map(([name, metrics], i) => (
-          <MetricTable key={`${i} ${name}`} metrics={metrics} title={tables.length > 1 ? name : undefined} />
+        {tables.map(([name, rows], i) => (
+          <MetricTable key={`${i} ${name}`} rows={rows} title={tables.length > 1 ? name : undefined} />
         ))}
       </div>
     </Fold>

@@ -247,14 +247,14 @@ app, Review group (the page is named **Visualization**).
    each with how many units are done. The line from above shows the shots, receivers and windows
    coloured by their checks against their limits: click a window (a shot, on **Records**) to select
    it, or step with ← and →. The selected window marks its receivers and the shots it stacks.
-4. The selected unit's card has the folds **Details** (how it was made), **Settings** (the values it
-   ran with, and why where the assistant chose them) and **Saved figures**. Its badge says its
-   state: **Within limits**, **Beyond limits**, **Refused** (left out by a check: the cleaning,
-   PACo's, the Silex model's range; why on hover) or **Failed** (an error). A dispersion card has
-   two beside its image: the image's and its curve's. A curve you picked by hand says
-   **Picked by hand**: yours as you picked it, not judged. A curve you kept, or a model you
-   inverted yourself, shows its measures' badge, said on hover. A Vs model's and a soil column's cards have
-   **Checks** (their measures against their limits). Under it, by stage:
+4. The selected unit's card has the folds **Settings** (the values it ran with, and why where the
+   assistant chose them), **Checks** (its measures against their limits, and what it holds: a
+   table for each thing they describe, as the image, the curve and the shots of a window) and
+   **Saved figures**. Its badge says its state: **Within limits**, **Beyond limits**, **Refused**
+   (left out by a check: the cleaning, PACo's, the Silex model's range; why on hover) or
+   **Failed** (an error). A dispersion card has two beside its image: the image's and its curve's.
+   A curve you picked by hand says **Picked by hand**: yours as you picked it, not judged. A curve
+   you kept, or a model you inverted yourself, shows its measures' badge, said on hover. Under it, by stage:
    - **Records**: the record's traces (**Normalization**: **By trace** or **Global**) and spectrum.
    - **Dispersion**: the image with its picks; for a passive window, its stacked correlations and
      f-k selection; **Pseudo-sections** (**Vertical axis**: **Frequency** or **Wavelength**).

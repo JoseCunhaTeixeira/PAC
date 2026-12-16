@@ -26,7 +26,7 @@ from sigpipe.objects.measures.report import SoilReport, report_path, reported
 
 from pac.io.paths import FileUnreadable, run_path, window_path
 from pac.io.quality.files import fundamental, run_windows
-from pac.io.quality.inversion import fit_curve, fit_sentence
+from pac.io.quality.inversion import fit_curve
 from pac.io.quality.view import (
     NO_REPORT,
     States,
@@ -35,15 +35,14 @@ from pac.io.quality.view import (
     plural,
     span,
     state_lines,
-    warnings,
     xmid_text,
 )
 from pac.models.visualization import (
     Cell,
+    Fact,
     FitCurve,
     Overview,
     PetroCard,
-    Sentence,
     Setting,
     SoilColumn,
     Track,
@@ -138,17 +137,14 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
     model_file = window / MODEL_FILE
     report = SoilReport.load(report_path(model_file)) if reported(model_file) else None
     metrics = report.measures if report is not None else ()
-    said: list[Sentence] = []
-    if card is not None and curve is not None:
-        said.append(_coverage(card, curve, gaps))
-    if column is None:
-        said.append(Sentence(mark="info", text="Not inverted."))
-    else:
-        said += _column_sentences(column)
-    if report is not None:
-        fits = [one for one in metrics if one.name.startswith("normalized_rms_")]
-        said.append(fit_sentence("The soil column", fits))
-        said += warnings(metrics)
+    # What no measure holds: whether the Silex model's range covers its curve, its soils and water
+    # table.
+    facts = [_coverage(card, gaps)] if card is not None and curve is not None else []
+    facts += (
+        [Fact(label="Soil column", value="not inverted", of="soil")]
+        if column is None
+        else _column_facts(column)
+    )
     why = _refusal(card, gaps) if column is None else ""
     return PetroCard(
         key=unit,
@@ -156,7 +152,7 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
         status="refused" if why else (measured_status(metrics) if report is not None else "none"),
         why=why,
         title=xmid_text(xmid_m),
-        sentences=tuple(said),
+        facts=tuple(facts),
         measures=metrics,
         no_report=column is not None and report is None,
         model=card.name if card is not None else None,
@@ -227,19 +223,11 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
     )
 
 
-def _coverage(card: SilexCard, curve: DispersionCurve, gaps: tuple[RangeGap, ...]) -> Sentence:
-    min_frequency_hz, max_frequency_hz = curve.frequency_band_hz
-    if not gaps:
-        return Sentence(
-            mark="pass",
-            text=f"The Silex model {card.name} covers its curve, {number(min_frequency_hz)} to "
-            f"{number(max_frequency_hz)} Hz.",
-        )
-    return Sentence(
-        mark="warn",
-        text=f"Its curve, {_gaps_text(card, gaps)}, is outside the range "
-        f"{card.name} was trained on.",
-    )
+def _coverage(card: SilexCard, gaps: tuple[RangeGap, ...]) -> Fact:
+    """Whether the range the Silex model of `card` was trained on covers the window's curve, or
+    how the curve falls outside it (`gaps`)."""
+    value = f"outside: {_gaps_text(card, gaps)}" if gaps else "covers its curve"
+    return Fact(label="Silex model's range", value=value, of="soil")
 
 
 def _gap_text(card: SilexCard, gap: RangeGap) -> str:
@@ -267,20 +255,20 @@ def _refusal(card: SilexCard | None, gaps: tuple[RangeGap, ...]) -> str:
     return f"Outside the model's range: {_gaps_text(card, gaps)}"
 
 
-def _column_sentences(column: SoilColumn) -> list[Sentence]:
-    """The soil column top down, each layer with its thickness and N; its water table."""
+def _column_facts(column: SoilColumn) -> list[Fact]:
+    """The soil column top down, a row a layer: its soil, its thickness and N; its water table."""
     layers = [
-        f"{soil} {number(thickness_m)} m (N {number(coordination_number)})"
-        for soil, thickness_m, coordination_number in zip(
-            column.soils, column.thicknesses_m, column.coordination_numbers, strict=False
+        Fact(
+            label=f"Layer {place}",
+            value=f"{soil}, {number(thickness_m)} m, N {number(coordination_number)}",
+            of="soil",
+        )
+        for place, (soil, thickness_m, coordination_number) in enumerate(
+            zip(column.soils, column.thicknesses_m, column.coordination_numbers, strict=True), 1
         )
     ]
-    if len(column.soils) > len(column.thicknesses_m):
-        layers.append(f"{column.soils[-1]} below")
-    return [
-        Sentence(mark="info", text=f"Soil column, top down: {', '.join(layers)}."),
-        Sentence(mark="info", text=f"Water table at {number(column.water_table_depth_m)} m."),
-    ]
+    water_table = f"{number(column.water_table_depth_m)} m"
+    return [*layers, Fact(label="Water table", value=water_table, of="soil")]
 
 
 def _curves(window: Path, observed: DispersionCurve | None) -> tuple[FitCurve, ...]:

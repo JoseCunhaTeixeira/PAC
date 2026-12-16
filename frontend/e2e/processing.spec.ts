@@ -587,7 +587,7 @@ test("a run being computed opens as it grows, each window shown as it finishes, 
   }
 });
 
-test("an old workflow's run: its cards without why, lengths tried, history nor checks; a record's own mute on its card and over its traces", async ({
+test("an old workflow's run: its cards without why, lengths tried nor history, their checks shown; a record's own mute on its card and over its traces", async ({
   page,
   request,
 }) => {
@@ -601,11 +601,11 @@ test("an old workflow's run: its cards without why, lengths tried, history nor c
   await expect(page.locator(".viz-origin")).toHaveCount(0);
   await expect(fold("Why")).toHaveCount(0);
   await expect(fold("Window lengths tried")).toHaveCount(0);
-  // The record's card: its own mute among its settings, no checks.
+  // The record's card: its own mute among its settings, its checks sigpipe's, as every run's.
   const settings = fold("Settings");
   await settings.locator("summary").click();
   await expect(settings).toContainText("from 150 m/s");
-  await expect(fold("Checks")).toHaveCount(0);
+  await expect(fold("Checks")).toBeVisible();
   // Its traces: what its mute removed veiled, said so where the pointer is on it (its last
   // second, past every trace's slowest arrival), not before (its first milliseconds).
   const gather = page.locator(".plot-head", { hasText: "preprocessed, as the windows used it" }).locator("xpath=following-sibling::figure[1]");
@@ -618,12 +618,36 @@ test("an old workflow's run: its cards without why, lengths tried, history nor c
   await expect(readout).not.toContainText("Muted");
   await page.screenshot({ path: test.info().outputPath("old-workflow-run-record.png"), fullPage: true });
 
-  // A window's card: its own settings, no history nor checks.
+  // A window's card: its own settings and checks, no history.
   await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}&tab=dispersion&x=xmid_2.50`);
   await expect(fold("Settings")).toBeVisible();
   await expect(fold("History")).toHaveCount(0);
-  await expect(fold("Checks")).toHaveCount(0);
+  await expect(fold("Checks")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("old-workflow-run-window.png"), fullPage: true });
+});
+
+test("no card shows a Details fold, each shows its Checks", async ({ page, request }) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  const fold = (title: string) =>
+    page.locator("details.viz-fold").filter({ has: page.locator("summary", { hasText: new RegExp(`^${title}$`) }) });
+  const titled = (title: string) => fold("Checks").locator("th", { hasText: new RegExp(`^${title}$`) });
+
+  // A record's card: its signal's measures and the windows it serves, in its Checks.
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=records&rec=1.mseed`);
+  await expect(fold("Checks")).toBeVisible();
+  await expect(fold("Details")).toHaveCount(0);
+  await fold("Checks").locator("summary").click();
+  for (const title of ["Signal", "Windows"]) await expect(titled(title)).toBeVisible();
+  await expect(fold("Checks")).toContainText("Used by");
+  // A window's card: its image's, its curve's (by its mode's name) and its shots', a table each.
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=dispersion&x=xmid_2.50`);
+  await expect(fold("Checks")).toBeVisible();
+  await expect(fold("Details")).toHaveCount(0);
+  await fold("Checks").locator("summary").click();
+  for (const title of ["Image", "rayleigh_0", "Shots"]) await expect(titled(title)).toBeVisible();
+  await expect(fold("Checks")).toContainText("Coherent band");
+  await page.screenshot({ path: test.info().outputPath("checks-window.png"), fullPage: true });
 });
 
 test("a run erased on Visualization: asked on the page, kept or erased, gone from the picker and the processing folder", async ({

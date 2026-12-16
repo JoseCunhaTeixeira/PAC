@@ -64,18 +64,17 @@ from pac.io.quality.view import (
     plural,
     span,
     state_lines,
-    warnings,
     xmid_text,
 )
 from pac.models.visualization import (
     Badge,
     Cell,
     Convergence,
+    Fact,
     FigureName,
     FitCurve,
     InversionCard,
     Overview,
-    Sentence,
     Setting,
     ShearVelocityProfile,
     Track,
@@ -84,17 +83,9 @@ from pac.views import thinned_profile
 
 logger = logging.getLogger(__name__)
 
-# What a refused model's badge adds where it is left out of the line's Vs section (Task 11's).
+# What a refused model's badge adds where the line's Vs section leaves it out.
 OUT_OF_SECTION = "Left out of the line's section."
 
-# A model's name in a sentence.
-MODEL_WORDS: dict[str, str] = {
-    "ensemble": "The median of the ensemble",
-    "median": "The layered median",
-    "smooth_median": "The smooth median",
-    "best": "The layered best model",
-    "smooth_best": "The smooth best model",
-}
 FIGURES: dict[FigureName, str] = {
     "marginals": MARGINALS_FIGURE,
     "density_curves": WINDOW_FIGURE,
@@ -322,14 +313,14 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     # What its files hold, shown; what only its report holds, none without it.
     measures = report.inversion if report is not None else None
     metrics = report.measures if report is not None else ()
-    said: list[Sentence] = []
+    # What no measure holds: how deep it models, the picked points it cannot fit, the values it
+    # did not sample.
+    facts: list[Fact] = []
     if report is not None:
-        said += _depth_sentences(report)
-        said += _fit_sentences(report, model)
-        said.append(_convergence_sentence(report))
-    if fixed := _fixed(prior):
-        said.append(Sentence(mark="info", text=f"Fixed, not sampled: {fixed}."))
-    said += warnings(metrics)
+        depth_m = report.inversion.max_depth_m
+        facts.append(Fact(label="Depth modeled", value=f"{number(depth_m)} m", of="model"))
+        facts += _missing_points(report, model)
+    facts += _fixed(prior)
     badge = (
         _model_badge(
             unit,
@@ -349,7 +340,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         title=f"{title} · {_layers(len(prior.layers))}"
         if isinstance(prior, FixedLayers)
         else title,
-        sentences=tuple(said),
+        facts=tuple(facts),
         measures=metrics,
         no_report=report is None,
         inverted=True,
@@ -390,7 +381,7 @@ def _not_inverted(unit: str, title: str, error: str | None) -> InversionCard:
         status="none" if error is None else "failed",
         why=error or "",
         title=title,
-        sentences=(Sentence(mark="info", text="Not inverted."),),
+        facts=(Fact(label="Model", value="not inverted", of="model"),),
         inverted=False,
         prior=None,
         sampling=None,
@@ -405,122 +396,37 @@ def _not_inverted(unit: str, title: str, error: str | None) -> InversionCard:
     )
 
 
-def _depth_sentences(report: ModelReport) -> list[Sentence]:
-    """How much of the model the data inform: down to where the kept models' relative
-    uncertainty of Vs, U(z) = (P90 - P10) / (2 P50), gets above a limit, but at an interface they
-    place at depths a little apart (sigpipe's informed_depth_m), enough or not as the report judged
-    it (its measure of that name: no limit when the data chose the layers); its definition, on the
-    measure's hover."""
-    bottom_depth_m = report.inversion.max_depth_m
-    informed_depth_m = report.inversion.informed_depth_m
-    enough = next(
-        (one.passed for one in report.measures if one.name == "informed_depth_m"), report.informed
-    )
-    if informed_depth_m is None:
-        return [
-            Sentence(
-                mark="pass",
-                text=f"The data inform the whole model, down to {number(bottom_depth_m)} m.",
-            )
-        ]
-    if informed_depth_m <= 0:
-        return [
-            Sentence(
-                mark="warn",
-                text=f"The data inform none of the {number(bottom_depth_m)} m modeled.",
-            )
-        ]
-    return [
-        Sentence(
-            mark="pass" if enough else "warn",
-            text=f"The data inform the model down to {number(informed_depth_m)} m of the "
-            f"{number(bottom_depth_m)} m modeled.",
-        )
-    ]
-
-
-def fit_sentence(who: str, fits: Sequence[Measure]) -> Sentence:
-    """How `who` fits its curve as its report judged it: its normalized RMS (sigpipe's measures,
-    by band of wavelength or one over the whole curve), the worst beyond its limit or, all
-    within, the worst, with the limit they were judged at."""
-    measured = [(one.value, one) for one in fits if one.value is not None]
-    if not measured:
-        return Sentence(mark="warn", text=f"{who} could not be compared with its curve.")
-    beyond = [(value, one) for value, one in measured if not one.passed]
-    value, worst = max(beyond or measured, key=lambda pair: pair[0])
-    allowed = f", {number(worst.threshold)} allowed" if worst.threshold is not None else ""
-    if not beyond:
-        at = " at worst" if len(measured) > 1 else ""
-        return Sentence(mark="pass", text=f"{who} fits its curve: misfit {value:.2f}{at}{allowed}.")
-    band = worst.name.removeprefix("normalized_rms_")
-    where = f" at the {band} wavelengths" if len(fits) > 1 else ""
-    return Sentence(
-        mark="warn", text=f"{who} does not fit its curve: misfit {value:.2f}{where}{allowed}."
-    )
-
-
-def _fit_sentences(report: ModelReport, model: ModelName) -> list[Sentence]:
-    """How `model` fits its curve when measured, else the monitored model, named, as the report
-    judged it: the monitored model by band, the layered median over its whole curve; the picked
-    points it has no fundamental mode at."""
+def _missing_points(report: ModelReport, model: ModelName) -> list[Fact]:
+    """The picked points `model` (else the monitored model) has no fundamental mode at, as its
+    report counted them; none where it has one at every point."""
     fit = next(
         (one for one in report.inversion.fits if one.model == model), report.inversion.fits[0]
     )
-    layered = fit.model == "median"
-    fits = [
-        one
-        for one in report.measures
-        if one.name.startswith("normalized_rms_")
-        and (one.name == "normalized_rms_layered") == layered
-    ]
-    said = [fit_sentence(MODEL_WORDS.get(fit.model, fit.model), fits)]
-    if fit.missing_point_count:
-        below = (
-            f" below {number(fit.lowest_missing_frequency_hz)} Hz"
-            if fit.lowest_missing_frequency_hz is not None
-            else ""
-        )
-        said.append(
-            Sentence(
-                mark="warn",
-                text="The model has no fundamental mode at "
-                f"{plural(fit.missing_point_count, 'picked point')}{below}.",
-            )
-        )
-    return said
+    if not fit.missing_point_count:
+        return []
+    below = (
+        f" below {number(fit.lowest_missing_frequency_hz)} Hz"
+        if fit.lowest_missing_frequency_hz is not None
+        else ""
+    )
+    missing = f"{plural(fit.missing_point_count, 'point')}{below}"
+    return [Fact(label="No fundamental mode at", value=missing, of="fit")]
 
 
-def _convergence_sentence(report: ModelReport) -> Sentence:
-    """Whether the chains agree on Vs at the depths watched, each with enough samples, and hold
-    enough independent samples, as the report judged them; their numbers in the measures."""
-    watched = len(report.inversion.watched_series)
-    at = f" on Vs at the {plural(watched, 'depth')} watched" if watched else ""
-    if report.converged:
-        return Sentence(mark="pass", text=f"The chains agree{at}.")
-    if report.chains_agree:
-        return Sentence(
-            mark="warn", text=f"The chains agree{at}, but hold few independent samples."
-        )
-    if any(not one.passed for one in report.measures if one.name == "sample_count_per_chain"):
-        return Sentence(
-            mark="warn",
-            text=f"Each chain holds too few samples to tell whether the chains agree{at}.",
-        )
-    return Sentence(mark="warn", text=f"The chains disagree{at}.")
-
-
-def _fixed(prior: AnyPrior) -> str:
-    """The values fixed, not sampled, top down: "layer 1's thickness 3 m, layer 2's Vs 450 m/s"."""
-    said: list[str] = []
+def _fixed(prior: AnyPrior) -> list[Fact]:
+    """The values fixed, not sampled, top down, a row each: "Layer 1's thickness, fixed": 3 m."""
+    facts: list[Fact] = []
     if not isinstance(prior, FixedLayers):
-        return ""
+        return facts
     for place, layer in enumerate(prior.layers, 1):
-        name = "the half-space's" if layer.is_half_space else f"layer {place}'s"
+        name = "Half-space's" if layer.is_half_space else f"Layer {place}'s"
         if layer.fixed_thickness_m is not None:
-            said.append(f"{name} thickness {number(layer.fixed_thickness_m)} m")
+            thickness = f"{number(layer.fixed_thickness_m)} m"
+            facts.append(Fact(label=f"{name} thickness, fixed", value=thickness, of="model"))
         if layer.fixed_shear_velocity_m_per_s is not None:
-            said.append(f"{name} Vs {number(layer.fixed_shear_velocity_m_per_s)} m/s")
-    return ", ".join(said)
+            velocity = f"{number(layer.fixed_shear_velocity_m_per_s)} m/s"
+            facts.append(Fact(label=f"{name} Vs, fixed", value=velocity, of="model"))
+    return facts
 
 
 def _profile(

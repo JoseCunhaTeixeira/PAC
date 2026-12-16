@@ -3,30 +3,24 @@ import { DepthIcon, ImageIcon, OutcropIcon, PulseIcon } from "../../kit/icons";
 import { Card, Failed, Loading, StepArrows, type Step, UnitHead } from "../../kit/kit";
 import { neighbours } from "./cells";
 import { MeasureCallout } from "./Measure";
-import {
-  Fold,
-  MeasureTables,
-  Sentences,
-  SettingsList,
-  StatusBadge,
-} from "./ui";
+import { Fold, MeasureTables, SettingsList, StatusBadge } from "./ui";
 import type {
   SchemaDispersionCard,
   SchemaInversionCard,
   SchemaPetroCard,
   SchemaRecordCard,
   SchemaCell as Cell,
+  SchemaFact as Fact,
   SchemaOverview as Overview,
-  SchemaSentence as Sentence,
   SchemaStageKey as StageKey,
 } from "../../schema";
 
-/** Any stage's unit card: what every one holds (its state, title, sentences, measures, settings). */
+/** Any stage's unit card: what every one holds (its state, title, facts, measures, settings). */
 type UnitCardData = SchemaRecordCard | SchemaDispersionCard | SchemaInversionCard | SchemaPetroCard;
 
 // What every stage's panel is made of: its summary, and the selected unit's card, with its
-// neighbours a click away. A card's badges say its state; it shows the unit, then, folded, what
-// it says, the settings it ran with and its measures against their limits.
+// neighbours a click away. A card's badges say its state; it shows the unit, then, folded, the
+// settings it ran with and its Checks: its measures against their limits, and its facts.
 
 /** The stage along the line in a line. */
 export function StageHead({ overview, error }: { overview: Overview | null; error: string | null }) {
@@ -54,7 +48,7 @@ export function UnitCard({
   error,
   selected,
   loading = false,
-  lead = [],
+  facts = [],
   cells,
   onSelect,
   children,
@@ -67,8 +61,8 @@ export function UnitCard({
    * stays in its place, faded (`loading`), so the page does not move. */
   selected: string | null;
   loading?: boolean;
-  /** Sentences said before the card's own (the window's shots). */
-  lead?: Sentence[];
+  /** Facts beside the card's own (the window's shots). */
+  facts?: Fact[];
   cells: Cell[];
   onSelect: (key: string) => void;
   children?: ReactNode;
@@ -94,11 +88,6 @@ export function UnitCard({
       </Card>
     );
   }
-  // Folded under the unit, what it says: its first sentence (how it was made), what it was made
-  // from (`lead`), then the rest; the measures in their tables, the sentences say what they do
-  // not.
-  const [made, ...rest] = card.sentences;
-  const said = [...(made ? [made] : []), ...lead, ...rest];
   return (
     <Card className={loading ? "stale" : ""}>
       {/* Its head: its title and badges, the arrows to the units before and after at their right,
@@ -107,23 +96,17 @@ export function UnitCard({
         {card.status !== "none" && <StatusBadge status={card.status} why={card.why} />}
       </UnitHead>
       {children}
-      {said.length > 0 && (
-        <Fold title="Details">
-          <Sentences sentences={said} />
-        </Fold>
-      )}
       {card.settings.length > 0 && (
         <Fold title="Settings">
           <SettingsList settings={card.settings} />
         </Fold>
       )}
-      {/* Its measures, or in their place, without its report, the run's Measure. */}
-      {card.no_report ? (
+      {/* Its measures and facts; without its report, what its files hold, and the run's Measure. */}
+      <MeasureTables measures={card.measures} facts={[...card.facts, ...facts]} stage={stage} />
+      {card.no_report && (
         <MeasureCallout>
           <strong>No report</strong>
         </MeasureCallout>
-      ) : (
-        <MeasureTables measures={card.measures} stage={stage} />
       )}
       {details}
     </Card>

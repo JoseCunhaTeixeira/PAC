@@ -1,8 +1,8 @@
 """What Visualization shows of every stage alike: one summary line, one strip of coloured cells
 along the line (a window or a shot each, its hover and its stage's one telling measure), and the
-selected unit's card: its state, a few sentences each with its badge, and folded under them its
-measures against their limits (sigpipe's) and the settings it ran with. The stage's modules fill
-them; the page draws them all alike."""
+selected unit's card: its state and, folded under it, its Checks (its measures against their
+limits, sigpipe's, and the facts beside them) and the settings it ran with. The stage's modules
+fill them; the page draws them all alike."""
 
 from collections.abc import Iterable
 from typing import Literal
@@ -11,7 +11,7 @@ from paco.assistant.finishing import BY_HAND, INVERTED_BY_HAND
 from paco.assistant.record import AssistantRun, WindowCheck
 from sigpipe.objects.measures.report import Measure
 
-from pac.models.visualization import Badge, Sentence, Status
+from pac.models.visualization import Badge, Status
 
 DASH = "\u2013"  # an en dash, between a range's ends
 # A curve picked by hand counts as accepted, as one within its limits.
@@ -72,11 +72,6 @@ def informed(measures: Iterable[Measure]) -> list[str]:
             if one.threshold is not None and not one.passed and one.name in INFORMATION
         )
     )
-
-
-def warnings(measures: Iterable[Measure]) -> tuple[Sentence, ...]:
-    """A unit's measures beyond a limit that is information, as its card's warnings."""
-    return tuple(Sentence(mark="warn", text=f"{capitalized(said)}.") for said in informed(measures))
 
 
 def checked_by_paco(record: AssistantRun | None) -> bool:

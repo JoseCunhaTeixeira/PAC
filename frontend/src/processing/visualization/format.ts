@@ -169,6 +169,9 @@ export const MODEL_LABELS: Record<string, string> = {
 // The things measured, titled within a card's measures when it holds several; a window's signal
 // is its stacked correlations (the virtual shot's).
 const OBJECT_TITLES: Record<string, string> = {
+  windows: "Windows",
+  shots: "Shots",
+  records: "Records",
   signal: "Signal",
   spectrum: "Spectrum",
   selection: "FK selection",
@@ -190,8 +193,12 @@ export function stackTitle(sourceM: number | null | undefined, what = "Stacked c
   return sourceM == null ? what : `${what} · virtual shot at ${num(sourceM)} m`;
 }
 
-/** The title of the measures of one thing measured, at `stage`. */
+// A mode's name, as sigpipe names it (mode_name: rayleigh_0), its curve's table titled by it.
+const MODE_NAME = /^[a-z]+_\d+$/;
+
+/** The title of the rows of one thing measured or said, at `stage`: a curve's, its mode's name. */
 export function objectTitle(of: string, stage?: StageKey): string {
+  if (MODE_NAME.test(of)) return of;
   return (stage ? STAGE_OBJECTS[stage]?.[of] : undefined) ?? OBJECT_TITLES[of] ?? capitalized(of);
 }
 

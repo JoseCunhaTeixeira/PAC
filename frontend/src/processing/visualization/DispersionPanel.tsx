@@ -242,7 +242,7 @@ export function DispersionPanel({
             error={card.error}
             selected={selected}
             loading={card.loading}
-            lead={sources && shown && sources.key === shown.key ? sources.sentences : []}
+            facts={sources && shown && sources.key === shown.key ? sources.facts : []}
             cells={overview?.cells ?? []}
             onSelect={onSelect}
             details={

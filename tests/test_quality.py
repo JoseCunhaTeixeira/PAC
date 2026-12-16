@@ -33,6 +33,8 @@ from sigpipe.algorithms.measures.soil import measure_petro, measure_soil
 from sigpipe.algorithms.measures.traces import trace_snrs
 from sigpipe.algorithms.records.spectra import stream_spectra
 from sigpipe.applications.line.folder import (
+    IMAGE_FILE,
+    STREAM_FILE,
     computing,
     load_image,
 )
@@ -81,6 +83,7 @@ from sigpipe.objects.inversion.chains import (
 )
 from sigpipe.objects.measures.report import (
     CurveReport,
+    ImageReport,
     Measure,
     ModelReport,
     SignalReport,
@@ -114,9 +117,8 @@ from pac.io.quality.settings import step_words
 from pac.io.quality.view import (
     DASH,
     INFORMATION,
-    capitalized,
-    informed,
     measured_status,
+    number,
     state_lines,
     xmid_text,
 )
@@ -214,8 +216,9 @@ def _wait(job: dict[str, Any]) -> dict[str, Any]:
     raise AssertionError("the job did not end")
 
 
-def _texts(card: dict[str, Any]) -> list[str]:
-    return [sentence["text"] for sentence in card["sentences"]]
+def _facts(card: dict[str, Any]) -> dict[tuple[str, str], str]:
+    """A card's facts (or a window's shots'), by what each describes and its label: its value."""
+    return {(one["of"], one["label"]): one["value"] for one in card["facts"]}
 
 
 def _computing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -376,10 +379,12 @@ def test_a_window_says_which_shots_it_stacks(run: str) -> None:
         ("1.mseed", "used", 6),
         ("2.mseed", "used", 6),
     ]
-    assert _texts(sources) == [
-        "Its dispersion image stacks the images of 2 shots. They lie 7.5 m from its center, "
-        "1 on its left, 1 on its right."
-    ]
+    assert _facts(sources) == {
+        ("shots", "Stacked"): "2 shots",
+        ("shots", "From its center"): "7.5 m",
+        ("shots", "On its left"): "1",
+        ("shots", "On its right"): "1",
+    }
 
 
 def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
@@ -404,9 +409,12 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     )
     assert shots["2.mseed"]["use"] == "far"
     assert shots["2.mseed"]["why"] == "10.5 m from its center, too far (beyond 10 m)"
-    # Each reason in full, in its sentence: no hover to say it again.
-    assert _texts(sources) == ["Shots not used: 1 farther than 10 m, 1 left out of every window."]
-    assert sources["sentences"][0]["detail"] == ""
+    # Each reason in full, in its row: no hover to say it again.
+    assert _facts(sources) == {
+        ("shots", "Stacked"): "none",
+        ("shots", "Not used: farther than 10 m"): "1 shot",
+        ("shots", "Not used: left out of every window"): "1 shot",
+    }
     card = client.get(f"/runs/{folder}").json()
     reach = next(one for one in card["settings"] if one["key"] == "reach")
     assert reach["value"] == "up to 10 m"
@@ -479,7 +487,7 @@ def test_an_old_workflow_run_whose_windows_hold_their_own_shot_range_is_said_so(
     assert shots["1.mseed"]["use"] == "used"
     assert shots["2.mseed"]["use"] == "far"
     assert shots["2.mseed"]["why"] == "10.5 m from its center, too far (beyond 6 m)"
-    assert _texts(sources)[-1] == "Shots not used: 1 farther than 6 m."
+    assert _facts(sources)[("shots", "Not used: farther than 6 m")] == "1 shot"
     # The run's card: the ranges told window by window, and no one reach drawn.
     settings = {one["key"]: one for one in card["settings"]}
     reach = settings["reach"]
@@ -528,8 +536,7 @@ def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
     assert overview["legend"]["refused"] == "refused"
     assert overview["summary"] == "2 records · 1 within limits · 1 refused · 1 trace left out"
     assert (left["status"], left["why"]) == ("refused", "Left out of every window by the cleaning")
-    assert _texts(left)[0] == "Left out of every window."
-    assert _texts(kept)[0] == "Left out of the windows: its trace at 3 m."
+    assert _facts(kept)[("windows", "Traces left out at")] == "3 m"
     assert kept["excluded_traces"] == [3]
 
 
@@ -576,7 +583,9 @@ def test_a_passive_window_stacks_every_record() -> None:
     sources = client.get(f"/visualization/{job['run']}/sources/{xmid_m}").json()
 
     assert sources["passive"] is True and sources["shots"] == []
-    assert _texts(sources)[1] == "In a passive profile, every record serves every window."
+    (stacked,) = sources["facts"]
+    assert (stacked["of"], stacked["label"]) == ("records", "Stacked")
+    assert stacked["tip"] == "In a passive profile, every record serves every window"
     # Its stacked correlations' spectra, as the job saved them: each trace's, 0 to 1.
     spectra = client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/spectra").json()
     assert len(spectra["amplitudes"]) == len(spectra["positions_m"]) > 1
@@ -584,13 +593,14 @@ def test_a_passive_window_stacks_every_record() -> None:
     assert max(max(one) for one in spectra["amplitudes"]) == 1.0
     assert spectra["min_frequency_hz"] is None and spectra["max_frequency_hz"] is None
     # Its fk selection, as the job saved it: every segment's ratio, kept or not; measured on its
-    # card, in its table, not said again in a sentence.
+    # card, in its table, not said again in a row of its own.
     selection = Selection.model_validate(
         client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/selection").json()
     )
     assert selection.threshold == 0.0 and selection.segment_count > 0
     window = client.get(f"/visualization/{job['run']}/dispersion/{xmid_m}/card").json()
-    assert not any("fk selection" in text for text in _texts(window))
+    assert any(one["of"] == "selection" for one in window["measures"])
+    assert all(of != "selection" for of, _ in _facts(window))
 
 
 def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
@@ -631,13 +641,13 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
         "Frequencies",
         "Phase velocities",
     ]
-    assert any(text.startswith("rayleigh_0 picked by hand: ") for text in _texts(card))
-    # Its image's warnings: a sentence each.
-    warned = [one["text"] for one in card["sentences"] if one["mark"] == "warn"]
-    assert warned and all(text.endswith(".") for text in warned)
+    facts = _facts(card)
+    assert facts[("rayleigh_0", "Picked")] == "by hand" and ("rayleigh_0", "Points") in facts
+    # Its image's measures in its table, those beyond limits that are information among them.
+    assert any(one["of"] == "image" and not one["passed"] for one in card["measures"])
 
     unpicked = client.get(f"/visualization/{run}/dispersion/8.5/card").json()
-    assert unpicked["status"] == "none" and "Not picked." in _texts(unpicked)
+    assert unpicked["status"] == "none" and _facts(unpicked)[("curve", "Picked")] == "no"
 
 
 def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) -> None:
@@ -669,25 +679,27 @@ def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) 
     for curve in (mode_0, mode_1):
         record_pick(window, "auto", curve.mode, {"labels": labels}, curve, None, ())
 
-    texts = _texts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
+    facts = _facts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
+    names = ("rayleigh_0", "rayleigh_1")
 
-    assert any(text.startswith("rayleigh_0 picked automatically: ") for text in texts)
-    assert any(
-        text.startswith("Also picked automatically: rayleigh_1 (11 points") for text in texts
+    assert facts[("rayleigh_0", "Picked")] == "automatically"
+    assert (facts[("rayleigh_1", "Picked")], facts[("rayleigh_1", "Points")]) == (
+        "automatically",
+        "11",
     )
-    assert (
-        f"Modes labeled along the line: rayleigh_0 at 8{DASH}50 Hz (margin 12.5), "
-        f"rayleigh_1 at "
-        f"30{DASH}50 Hz (margin 0.4)." in texts
-    )
-    assert any(text.startswith("rayleigh_1: the images leave the label open") for text in texts)
+    labeled = [(facts[(mode, "Labeled at")], facts[(mode, "Label margin")]) for mode in names]
+    assert labeled == [(f"8{DASH}50 Hz", "12.5"), (f"30{DASH}50 Hz", "0.4")]
+    assert facts[("rayleigh_1", "Label")] == "open: relabel by hand"
+    assert ("rayleigh_0", "Label") not in facts
 
     # Mode 1 changed by hand: the user's, no label of the line's said for it.
     mark_edited(window, wave_type="rayleigh", mode=mode_1.mode)
-    texts = _texts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
-    assert any(text.startswith("Also picked by hand: rayleigh_1") for text in texts)
-    assert f"Modes labeled along the line: rayleigh_0 at 8{DASH}50 Hz (margin 12.5)." in texts
-    assert not any("leave open" in text for text in texts)
+    facts = _facts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
+    assert facts[("rayleigh_1", "Picked")] == "by hand"
+    assert facts[("rayleigh_0", "Labeled at")] == f"8{DASH}50 Hz"
+    assert {("rayleigh_1", label) for label in ("Labeled at", "Label margin", "Label")}.isdisjoint(
+        facts
+    )
 
 
 def test_a_label_without_its_band_is_said_not_recorded_never_read_from_zero(run: str) -> None:
@@ -704,11 +716,12 @@ def test_a_label_without_its_band_is_said_not_recorded_never_read_from_zero(run:
     }
     record_pick(window, "auto", mode_0.mode, said, mode_0, None, ())
 
-    texts = _texts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
+    facts = _facts(client.get(f"/visualization/{folder}/dispersion/2.5/card").json())
 
     # Said as it is: no band recorded, none made up for it (not 0 to 50 Hz).
-    assert "Modes labeled along the line: rayleigh_0 with no band recorded (margin 3)." in texts
-    assert not any(f"0{DASH}50 Hz" in text for text in texts)
+    labeled = (facts[("rayleigh_0", "Labeled at")], facts[("rayleigh_0", "Label margin")])
+    assert labeled == ("no band recorded", "3")
+    assert not any(f"0{DASH}50 Hz" in value for value in facts.values())
 
 
 def test_an_inversion_saves_its_report_beside_it(run: str) -> None:
@@ -775,7 +788,8 @@ def test_an_inversion_newer_than_its_report_shows_its_files_and_no_report(run: s
         == card["acceptance_fractions"]
         == []
     )
-    assert set(_texts(card)) < set(_texts(measured))  # how it ran: here, nothing tuned or fixed
+    # What its files hold (here nothing fixed); the depth modeled, its report's, not shown.
+    assert _facts(card).items() < _facts(measured).items()
     assert (
         path.read_text(encoding="utf-8") == saved and path.stat().st_mtime_ns == older
     )  # never measured here
@@ -811,9 +825,9 @@ def test_what_an_older_inversion_lacks_is_neither_shown_nor_made(run: str) -> No
     # The depth informed is the one it measured, as in the run's own card and section.
     current = client.get(f"/visualization/{run}/inversion/5.5/card").json()
     assert profile["informed_depth_m"] == current["profile"]["informed_depth_m"]
-    sentences = [text for text in _texts(card) if text.startswith("The data inform")]
-    assert sentences == [text for text in _texts(current) if text.startswith("The data inform")]
-    assert sentences
+    informed = [one for one in card["measures"] if one["name"] == "informed_depth_m"]
+    assert informed == [one for one in current["measures"] if one["name"] == "informed_depth_m"]
+    assert informed
     column = next(one for one in section["windows"] if one["position_m"] == 5.5)
     own = client.get(f"/inversion/{run}/velocity_section").json()
     assert column["informed_depth_m"] == next(
@@ -935,25 +949,19 @@ def test_the_cards_say_what_their_reports_judged_at_their_own_limits(run: str) -
         signal.replace(measures=tuple(map(judged, signal.measures))).save(path)
 
     inversion = client.get(f"/visualization/{folder}/inversion/2.5/card").json()
-    petro = _texts(client.get(f"/visualization/{folder}/petro/2.5/card").json())
+    petro = client.get(f"/visualization/{folder}/petro/2.5/card").json()
     records = client.get(f"/visualization/{folder}/records/overview").json()
 
-    # Each verdict the report's, said with the limit it was judged at.
-    marks = {one["text"]: one["mark"] for one in inversion["sentences"]}
-    (fit,) = (text for text in marks if text.startswith("The median of the ensemble"))
-    assert fit.startswith("The median of the ensemble does not fit its curve: misfit ")
-    assert fit.endswith(" wavelengths, 0.01 allowed.") and marks[fit] == "warn"
-    (chains,) = (text for text in marks if text.startswith("Each chain"))
-    assert chains.startswith("Each chain holds too few samples to tell whether the chains agree")
-    (depth,) = (text for text in marks if text.startswith("The data inform"))
-    assert (
-        depth.startswith("The data inform the model down to 0.5 m of the ")
-        and marks[depth] == "pass"
-    )
-    (fit,) = (text for text in petro if text.startswith("The soil column"))
-    assert fit.startswith("The soil column does not fit its curve: misfit ") and fit.endswith(
-        ", 0.01 allowed."
-    )
+    # Each verdict the report's, at the limit it was judged at: its measures, its table's rows.
+    assert [Measure.model_validate(one) for one in inversion["measures"]] == [
+        judged(one) for one in model.measures
+    ]
+    assert [Measure.model_validate(one) for one in petro["measures"]] == [
+        judged(one) for one in soil.measures
+    ]
+    # The depth modeled, its report's, a row beside the depth informed.
+    depth_m = model.inversion.max_depth_m
+    assert _facts(inversion)[("model", "Depth modeled")] == f"{number(depth_m)} m"
     assert records["track"]["limit"] == 50.0
 
 
@@ -972,10 +980,7 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     profile = card["profile"]
     # The ensemble by default: each depth's median of the kept models; its fit named.
     assert profile["model"] == "ensemble" and profile["top_depths_m"][0] == 0
-    assert any(
-        text.startswith(("The median of the ensemble fits", "The median of the ensemble misfits"))
-        for text in _texts(card)
-    )
+    assert any(one["of"] == "fit" for one in card["measures"])
     assert len(profile["top_depths_m"]) == len(profile["shear_velocities_m_per_s"]) <= 401
     # The kept models' 10th and 90th percentiles at each depth (sigpipe's band, every 5 cm), as
     # the curve's band.
@@ -1026,13 +1031,12 @@ def test_an_inversion_card_shows_the_model_its_fit_and_its_chains(run: str) -> N
     assert vs1["prior"] == [100, 400] and 100 <= vs1["low"] <= vs1["median"] <= vs1["high"] <= 400
     assert vs1["step"] > 0 and vs1["step_relative"] is False  # m/s, as the layer's own
     assert list(card["figures"]) == ["marginals", "density_curves", "dispersion_image", "chains"]
-    # The median of the ensemble alone said: no layered median.
-    assert not any(text.startswith("Layered median") for text in _texts(card))
     best = client.get(f"/visualization/{run}/inversion/2.5/card?model=best").json()
     assert best["profile"]["model"] == "best"
     assert client.get(f"/visualization/{run}/inversion/2.5/card?model=nope").status_code == 422
     unmodeled = client.get(f"/visualization/{run}/inversion/8.5/card").json()
-    assert unmodeled["inverted"] is False and _texts(unmodeled) == ["Not inverted."]
+    assert unmodeled["inverted"] is False
+    assert _facts(unmodeled) == {("model", "Model"): "not inverted"}
 
     chains = client.get(f"/visualization/{run}/inversion/2.5/chains").json()
     assert [one["parameter"] for one in chains["traces"]] == rows
@@ -1540,9 +1544,11 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     }
     assert set(extensions) == {"low_frequency_extension_hz", "high_frequency_extension_hz"}
     assert all(one["unit"] == "Hz" and one["value"] >= 0 for one in extensions.values())
-    sentence = next(text for text in _texts(card) if text.startswith("Soil column, top down: "))
-    # Each layer's N as a number is written: a whole one without decimals.
-    assert all(f"(N {n:g})" in sentence for n in column["coordination_numbers"])
+    layers = [value for (_, label), value in _facts(card).items() if label.startswith("Layer ")]
+    # A row a layer, its N as a number is written: a whole one without decimals.
+    numbers = column["coordination_numbers"]
+    assert len(layers) == len(column["soils"]) == len(numbers)
+    assert all(value.endswith(f", N {n:g}") for value, n in zip(layers, numbers, strict=True))
 
 
 def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
@@ -1564,8 +1570,8 @@ def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
     for key in ("column", "curves", "model", "settings", "gaps"):
         assert card[key] == measured[key], key
     assert card["fit"] is None and card["measures"] == []
-    assert _texts(card) and set(_texts(card)) < set(_texts(measured))
-    assert any(text.startswith("Soil column, top down: ") for text in _texts(card))
+    # Its facts its files' alone: as its measured card says them.
+    assert _facts(card) == _facts(measured) and ("soil", "Layer 1") in _facts(card)
 
 
 def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> None:
@@ -1777,20 +1783,51 @@ def test_no_card_names_who_set_a_setting(run: str, workflow: str) -> None:
         assert settings and all("origin" not in setting for setting in settings)
 
 
-def test_a_window_card_has_no_history_nor_checks(run: str, workflow: str) -> None:
-    # A window's card: what its image and curves hold and its settings, no history, no checks
-    # tables, no badge within or beyond limits.
+def test_a_window_card_has_no_history_nor_badge_of_its_own(run: str, workflow: str) -> None:
+    # A window's card: what its image and curves hold, their measures and its settings, no
+    # history, no badge of its own (its image's and its curves' stand beside its image).
     for folder in (run, workflow):
         card = client.get(f"/visualization/{folder}/dispersion/2.5/card").json()
-        assert card["sentences"] and card["settings"]
+        assert card["facts"] and card["measures"] and card["settings"]
         assert {"history", "parts", "stacks"}.isdisjoint(card)
-        assert (card["measures"], card["status"]) == ([], "none")
+        assert card["status"] == "none"
 
 
-def test_a_record_card_has_no_checks(run: str) -> None:
-    card = client.get(f"/visualization/{run}/records/1.mseed/card").json()
+def test_every_card_holds_its_measures(run: str, checked: str) -> None:
+    manifest = RunManifest.load(PROCESSING_DIR / run / MANIFEST_FILE)
+    (record,) = (one for one in manifest.records if one.name == "1.mseed")
+    signal = SignalReport.load(report_path(PROCESSING_DIR / run / record.folder / STREAM_FILE))
+    window = PROCESSING_DIR / checked / "xmid_5.50"
+    image = ImageReport.load(report_path(window / IMAGE_FILE))
+    curve = CurveReport.load(report_path(window / CURVES_FILE))
 
-    assert card["sentences"] and card["measures"] == []
+    records = client.get(f"/visualization/{run}/records/1.mseed/card").json()
+    windows = client.get(f"/visualization/{checked}/dispersion/5.5/card").json()
+
+    # A record's: its signal report's. A window's: its image's, then its mode 0's under the
+    # mode's name, which titles its table.
+    assert signal.measures and image.measures and curve.measures
+    assert [Measure.model_validate(one) for one in records["measures"]] == list(signal.measures)
+    assert [Measure.model_validate(one) for one in windows["measures"]] == [
+        *image.measures,
+        *(one.replace(of="rayleigh_0") for one in curve.measures),
+    ]
+
+
+def test_no_card_holds_sentences(run: str) -> None:
+    # What a card says that no measure holds is a fact, a row of its tables (its value, no
+    # limit): no sentence on any card, nor on a window's shots, which its card shows.
+    units = {"records": "1.mseed", "dispersion": "2.5", "inversion": "2.5", "petro": "2.5"}
+    answers = [
+        *(
+            client.get(f"/visualization/{run}/{stage}/{unit}/card").json()
+            for stage, unit in units.items()
+        ),
+        client.get(f"/visualization/{run}/sources/5.5").json(),
+    ]
+
+    for answer in answers:
+        assert "sentences" not in answer and answer["facts"]
 
 
 def test_the_inversion_card_keeps_its_checks_and_reasons(run: str) -> None:
@@ -1905,11 +1942,11 @@ def test_a_hand_pick_is_kept_apart_as_picked(run: str) -> None:
     report = CurveReport.load(report_path(PROCESSING_DIR / run / "xmid_2.50" / CURVES_FILE))
 
     # Picked by hand on PAC's page: the user's, as they picked it, not judged by its measures
-    # (its warnings unsaid); its window as its image is.
+    # (none in its table); its window as its image is.
     assert card["curve_badges"]["rayleigh_0"] == {"status": "hand", "why": ""}
     assert cell["parts"][1] == "hand" and cell["status"] == cell["parts"][0]
-    curve_warnings = {f"{capitalized(said)}." for said in informed(report.measures)}
-    assert curve_warnings and not curve_warnings & set(_texts(card))
+    assert report.measures and all(one["of"] != "rayleigh_0" for one in card["measures"])
+    assert _facts(card)[("rayleigh_0", "Picked")] == "by hand"
 
 
 def test_a_model_paco_failed_to_invert_says_failed(run: str) -> None:
@@ -2297,7 +2334,7 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
         assert card["status"] == "none" and card["measures"] == [], stage
         assert card["no_report"] is True, stage
     assert cards["records"]["windows"] == ["xmid_2.50", "xmid_5.50", "xmid_8.50"]
-    assert _texts(cards["dispersion"])[0].startswith("rayleigh_0 picked by hand: ")
+    assert _facts(cards["dispersion"])[("rayleigh_0", "Picked")] == "by hand"
     assert cards["inversion"]["profile"] and cards["inversion"]["curves"]
     assert cards["petro"]["column"] and cards["petro"]["curves"]
 
@@ -2317,9 +2354,8 @@ def test_a_run_saved_without_its_reports_says_so_until_it_is_measured(run: str) 
             == client.get(f"/visualization/{run}/{stage}/overview").json()["summary"]
         ), stage
         card = client.get(f"/visualization/{folder}/{stage}/{unit}/card").json()
-        # Its checks where the card shows them: an inversion's, the soils'.
-        assert card["no_report"] is False, stage
-        assert bool(card["measures"]) is (stage in ("inversion", "petro")), stage
+        # Its checks, on every card.
+        assert card["no_report"] is False and card["measures"], stage
 
 
 def test_the_runs_jobs_leave_its_line_saved(run: str) -> None:

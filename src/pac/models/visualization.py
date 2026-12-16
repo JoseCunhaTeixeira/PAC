@@ -1,6 +1,6 @@
 """The Visualization page's data, as pac.io.quality fills it: the runs it lists (RunEntry,
 ProfileRuns); a run's card and line (RunCard, StageCount, LineWindow, LineGeometry); what every
-stage shows alike (Overview, Cell, Track, Card, Sentence, Setting, PartLegend); and each stage's
+stage shows alike (Overview, Cell, Track, Card, Fact, Setting, PartLegend); and each stage's
 own: the records' (RecordCard, RecordMuting, RecordGather), a window's shots (WindowSources,
 Shot), the dispersion's (WindowReports), the seismic inversion's (InversionCard,
 ShearVelocityProfile, FitCurve, Convergence) and the petrophysical inversion's (PetroCard,
@@ -35,8 +35,6 @@ from pac.models.request import Request
 # in an error (failed); a curve picked by hand, as it is, not judged (hand); without a result
 # (none).
 type Status = Literal["pass", "note", "refused", "failed", "hand", "none"]
-# A sentence's badge: within the limits, a warning, a failure, or what was done, unjudged.
-type Mark = Literal["pass", "warn", "fail", "info"]
 type StageKey = Literal["records", "dispersion", "inversion", "petro"]
 # How a window uses a shot: stacks it (with all its receivers, or with some left out), or not,
 # and why.
@@ -88,12 +86,15 @@ class Track(Model):
     bound: Literal["min", "max"] | None = None
 
 
-class Sentence(Model):
-    """One line of a card."""
+class Fact(Model):
+    """What a card says of its unit that no measure holds (the coherent band, how a curve was
+    picked): a row of its Checks, its value and no limit, in the table of what it describes
+    (`of`, as a measure's), a few words on its label's hover where it needs them (`tip`)."""
 
-    mark: Mark
-    text: str
-    detail: str = ""  # the whole of it, on hover, when the text is its short form
+    label: str
+    value: str
+    of: str = ""
+    tip: str = ""
 
 
 class Overview(Model):
@@ -115,14 +116,14 @@ class Badge(Model):
 
 
 class Card(Model):
-    """The selected unit's card: its state (its badge's, `why` its hover), a title, a few
-    sentences, and folded under them its measures (an inversion's, the soils') and the settings
-    it ran with."""
+    """The selected unit's card: its state (its badge's, `why` its hover), a title, its Checks
+    (its measures against their limits, its facts beside them, a table of each thing they
+    describe) and the settings it ran with."""
 
     key: str
     status: Status
     title: str
-    sentences: tuple[Sentence, ...]
+    facts: tuple[Fact, ...] = ()
     # Its measures against their limits (sigpipe's), each saying what it describes (`of`).
     measures: tuple[Measure, ...] = ()
     # Saved without its report: what its files hold shown, what only its report holds not (the
@@ -254,7 +255,7 @@ class WindowSources(Model):
     passive: bool  # every record serves every window: no shot to choose
     record_count: int  # the records it stacks
     shots: tuple[Shot, ...]  # every shot of the line, by position
-    sentences: tuple[Sentence, ...]
+    facts: tuple[Fact, ...]  # what it stacks, its card's table of its shots (its records')
 
 
 class RecordMuting(Model):

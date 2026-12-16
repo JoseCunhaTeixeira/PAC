@@ -2320,8 +2320,11 @@ export interface components {
             status: components["schemas"]["Status"];
             /** Title */
             title: string;
-            /** Sentences */
-            sentences: components["schemas"]["Sentence"][];
+            /**
+             * Facts
+             * @default []
+             */
+            facts: components["schemas"]["Fact"][];
             /**
              * Measures
              * @default []
@@ -2684,6 +2687,28 @@ export interface components {
         };
         /** @enum {string} */
         EventKind: "user" | "step" | "question" | "answer" | "error" | "stopped";
+        /**
+         * Fact
+         * @description What a card says of its unit that no measure holds (the coherent band, how a curve was
+         *     picked): a row of its Checks, its value and no limit, in the table of what it describes
+         *     (`of`, as a measure's), a few words on its label's hover where it needs them (`tip`).
+         */
+        Fact: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /**
+             * Of
+             * @default
+             */
+            of: string;
+            /**
+             * Tip
+             * @default
+             */
+            tip: string;
+        };
         FactorCurve: [
             number,
             components["schemas"]["Term"][]
@@ -3061,8 +3086,11 @@ export interface components {
             status: components["schemas"]["Status"];
             /** Title */
             title: string;
-            /** Sentences */
-            sentences: components["schemas"]["Sentence"][];
+            /**
+             * Facts
+             * @default []
+             */
+            facts: components["schemas"]["Fact"][];
             /**
              * Measures
              * @default []
@@ -3680,6 +3708,22 @@ export interface components {
             /** Counts */
             counts: number[][];
         };
+        /**
+         * Mark
+         * @description What a check found (`check`, its name: mode_jump, too_deep) and said of it (`said`);
+         *     whether it refuses the window (`refuses`).
+         */
+        Mark: {
+            /** Check */
+            check: string;
+            /** Said */
+            said: string;
+            /**
+             * Refuses
+             * @default false
+             */
+            refuses: boolean;
+        };
         Material: components["schemas"]["Elastic"] | components["schemas"]["Soil"];
         /**
          * Measure
@@ -4011,8 +4055,11 @@ export interface components {
             status: components["schemas"]["Status"];
             /** Title */
             title: string;
-            /** Sentences */
-            sentences: components["schemas"]["Sentence"][];
+            /**
+             * Facts
+             * @default []
+             */
+            facts: components["schemas"]["Fact"][];
             /**
              * Measures
              * @default []
@@ -4682,8 +4729,11 @@ export interface components {
             status: components["schemas"]["Status"];
             /** Title */
             title: string;
-            /** Sentences */
-            sentences: components["schemas"]["Sentence"][];
+            /**
+             * Facts
+             * @default []
+             */
+            facts: components["schemas"]["Fact"][];
             /**
              * Measures
              * @default []
@@ -5152,20 +5202,6 @@ export interface components {
              * @default false
              */
             flip_negatives: boolean;
-        };
-        /**
-         * Sentence
-         * @description One line of a card.
-         */
-        Sentence: {
-            mark: components["schemas"]["pac__models__visualization__Mark"];
-            /** Text */
-            text: string;
-            /**
-             * Detail
-             * @default
-             */
-            detail: string;
         };
         /**
          * SessionEvents
@@ -6265,8 +6301,8 @@ export interface components {
             record_count: number;
             /** Shots */
             shots: components["schemas"]["Shot"][];
-            /** Sentences */
-            sentences: components["schemas"]["Sentence"][];
+            /** Facts */
+            facts: components["schemas"]["Fact"][];
         };
         /**
          * WindowState
@@ -6282,7 +6318,7 @@ export interface components {
              * Marks
              * @default []
              */
-            marks: components["schemas"]["paco__assistant__record__Mark"][];
+            marks: components["schemas"]["Mark"][];
             /**
              * Repicked
              * @default false
@@ -6333,24 +6369,6 @@ export interface components {
              * @description m; null: none
              */
             max_distance_m?: number | null;
-        };
-        /** @enum {string} */
-        pac__models__visualization__Mark: "pass" | "warn" | "fail" | "info";
-        /**
-         * Mark
-         * @description What a check found (`check`, its name: mode_jump, too_deep) and said of it (`said`);
-         *     whether it refuses the window (`refuses`).
-         */
-        paco__assistant__record__Mark: {
-            /** Check */
-            check: string;
-            /** Said */
-            said: string;
-            /**
-             * Refuses
-             * @default false
-             */
-            refuses: boolean;
         };
     };
     responses: never;
@@ -6410,6 +6428,7 @@ export type SchemaElastic = components['schemas']['Elastic'];
 export type SchemaElasticColumn = components['schemas']['ElasticColumn'];
 export type SchemaEllipse = components['schemas']['Ellipse'];
 export type SchemaEventKind = components['schemas']['EventKind'];
+export type SchemaFact = components['schemas']['Fact'];
 export type SchemaFactorCurve = components['schemas']['FactorCurve'];
 export type SchemaFigureName = components['schemas']['FigureName'];
 export type SchemaFileWavelet = components['schemas']['FileWavelet'];
@@ -6450,6 +6469,7 @@ export type SchemaLinearAcquisition = components['schemas']['LinearAcquisition']
 export type SchemaListedProfile = components['schemas']['ListedProfile'];
 export type SchemaMachine = components['schemas']['Machine'];
 export type SchemaMarginal = components['schemas']['Marginal'];
+export type SchemaMark = components['schemas']['Mark'];
 export type SchemaMaterial = components['schemas']['Material'];
 export type SchemaMeasure = components['schemas']['Measure'];
 export type SchemaMeasureKind = components['schemas']['MeasureKind'];
@@ -6525,7 +6545,6 @@ export type SchemaSectionFile = components['schemas']['SectionFile'];
 export type SchemaSectionWindow = components['schemas']['SectionWindow'];
 export type SchemaSelection = components['schemas']['Selection'];
 export type SchemaSelectionFk = components['schemas']['SelectionFK'];
-export type SchemaSentence = components['schemas']['Sentence'];
 export type SchemaSessionEvents = components['schemas']['SessionEvents'];
 export type SchemaSessionInfo = components['schemas']['SessionInfo'];
 export type SchemaSetRow = components['schemas']['SetRow'];
@@ -6593,8 +6612,6 @@ export type SchemaWindowSources = components['schemas']['WindowSources'];
 export type SchemaWindowState = components['schemas']['WindowState'];
 export type SchemaWindowSummary = components['schemas']['WindowSummary'];
 export type SchemaWindowing = components['schemas']['Windowing'];
-export type SchemaPacModelsVisualizationMark = components['schemas']['pac__models__visualization__Mark'];
-export type SchemaPacoAssistantRecordMark = components['schemas']['paco__assistant__record__Mark'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_profiles_profiles_get: {

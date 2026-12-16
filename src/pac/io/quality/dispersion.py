@@ -54,7 +54,6 @@ from pac.io.quality.view import (
     number,
     plural,
     span,
-    warnings,
     worst,
     xmid_text,
 )
@@ -62,11 +61,10 @@ from pac.models.visualization import (
     Badge,
     Cell,
     DispersionCard,
-    Mark,
+    Fact,
     Overview,
     PartLegend,
     RecordGather,
-    Sentence,
     Status,
     Track,
     WindowReports,
@@ -75,6 +73,9 @@ from pac.models.visualization import (
 # A mode's label the images leave open: the next best labelling of the line costs less than this
 # more (about one point's disagreement with a neighbour).
 OPEN_MARGIN = 1.0
+# A label's margin, and one the images leave open, on their rows' hover.
+MARGIN = "How much worse the next best labeling is\nIt gives one piece of the line another mode"
+OPEN = f"The images leave it open (margin under {OPEN_MARGIN:g}): relabel it in Dispersion picking"
 
 
 def _window_reports(window: Path, picked: bool) -> WindowReports:
@@ -222,20 +223,14 @@ def _status(image: Status, curve: Status) -> Status:
     return "none" if curve == "none" else worst(image, curve)
 
 
-def _image_sentences(image: ImageReport | None) -> list[Sentence]:
-    """What a window's image report says of it: the band where it is coherent (its measures,
-    the fraction of its columns coherent, in its table)."""
+def _image_facts(image: ImageReport | None) -> list[Fact]:
+    """What a window's image report says of it that no measure holds: the band where it is
+    coherent (the fraction of its columns coherent, among its measures)."""
     if image is None:
-        return [Sentence(mark="fail", text="No dispersion image.")]
-    if image.coherent_band_hz is None:
-        return [Sentence(mark="warn", text="No coherent band in its dispersion image.")]
-    return [
-        Sentence(
-            mark="info",
-            text=f"Its dispersion image is coherent from {number(image.coherent_band_hz[0])} to "
-            f"{number(image.coherent_band_hz[1])} Hz.",
-        )
-    ]
+        return [Fact(label="Image", value="not made", of="image")]
+    band_hz = image.coherent_band_hz
+    coherent = span(*band_hz, "Hz") if band_hz is not None else "none"
+    return [Fact(label="Coherent band", value=coherent, of="image")]
 
 
 def _wavelengths(mode_0: CurveReport | None) -> tuple[float, float] | None:
@@ -258,19 +253,24 @@ def dispersion_card(folder: str, xmid_m: float) -> DispersionCard:
     reports = _window_reports(window, mode_0 is not None)
     title = xmid_text(xmid_m)
     # What its files hold, shown; what only its reports hold, none without them.
-    said = [] if reports.no_report else _image_sentences(reports.image)
-    said += _picks(curves, picked_by, None if reports.no_report else reports.mode_0, origins)
-    automatic = [curve for curve in curves if origins[curve.mode] == "auto"]
-    said += _labels(_latest_labels(window, automatic))
-    if not reports.no_report:
-        said += warnings(reports.image_measures)
-        said += warnings(_judged(reports.mode_0, picked_by))
     mode_0_report = None if reports.no_report else reports.mode_0
+    facts = [] if reports.no_report else _image_facts(reports.image)
+    facts += _picks(curves, picked_by, mode_0_report, origins)
+    automatic = [curve for curve in curves if origins[curve.mode] == "auto"]
+    facts += _labels(_latest_labels(window, automatic))
+    # Its image's measures (its stacks' with them), then its mode 0's under the mode's name: none
+    # for a curve picked by hand, as it is.
+    measures: tuple[Measure, ...] = ()
+    if not reports.no_report:
+        named = mode_name(mode_0.wave_type, mode_0.mode) if mode_0 is not None else ""
+        curve = tuple(one.replace(of=named) for one in _judged(mode_0_report, picked_by))
+        measures = (*reports.image_measures, *curve)
     return DispersionCard(
         key=unit,
         status="none",
         title=title,
-        sentences=tuple(said),
+        facts=tuple(facts),
+        measures=measures,
         no_report=reports.no_report,
         settings=unit_settings(folder, unit),
         image_status="none" if reports.no_report else _image_status(reports),
@@ -294,54 +294,47 @@ def _picks(
     picked_by: Origin | None,
     mode_0: CurveReport | None,
     origins: Mapping[int, Origin],
-) -> list[Sentence]:
+) -> list[Fact]:
     """What was picked and how (`picked_by`: the first curve's; each higher mode's, `origins`, by
-    its mode); with its mode 0's report (`mode_0`), the wavelengths it spans and where they may
-    alias."""
+    its mode), each curve under its mode's name; with its mode 0's report (`mode_0`), the
+    wavelengths it spans and where they may alias."""
     if not curves:
-        return [Sentence(mark="info", text="Not picked.")]
+        return [Fact(label="Picked", value="no", of="curve")]
     first, *others = curves
-    # The pick's state as its sentence's mark: beyond its limits, a warning.
-    marks: dict[Status, Mark] = {"pass": "pass", "note": "warn"}
-    mark = marks.get(measured_status(_judged(mode_0, picked_by)), "info")
     named = mode_name(first.wave_type, first.mode)
-    said = [
-        Sentence(mark=mark, text=f"{named} picked {PICKED[picked_by or 'hand']}: {_points(first)}.")
-    ]
+    facts = _curve_facts(first, picked_by or "hand")
     if (wavelengths_m := _wavelengths(mode_0)) is not None:
         shortest_wavelength_m, longest_wavelength_m = wavelengths_m
-        said.append(
-            Sentence(
-                mark="info",
-                text=f"Its wavelengths go from {number(shortest_wavelength_m)} to "
-                f"{number(longest_wavelength_m)} m (λmax / 2 = "
-                f"{number(longest_wavelength_m / 2)} m).",
-            )
-        )
+        facts += [
+            Fact(
+                label="Wavelengths",
+                value=span(shortest_wavelength_m, longest_wavelength_m, "m"),
+                of=named,
+            ),
+            Fact(label="λmax / 2", value=f"{number(longest_wavelength_m / 2)} m", of=named),
+        ]
     if mode_0 is not None and mode_0.min_wavelength_m is not None:
-        said.append(
-            Sentence(
-                mark="info",
-                text=f"Under {number(mode_0.min_wavelength_m)} m, wavelengths may alias at this "
-                "receiver spacing.",
+        facts.append(
+            Fact(
+                label="May alias under",
+                value=f"{number(mode_0.min_wavelength_m)} m",
+                of=named,
+                tip="At this receiver spacing",
             )
         )
-    grouped: dict[str, list[DispersionCurve]] = {}
     for one in others:
-        how = "by hand" if origins.get(one.mode) == "hand" else "automatically"
-        grouped.setdefault(how, []).append(one)
-    for how, modes in grouped.items():
-        said.append(
-            Sentence(
-                mark="info",
-                text=f"Also picked {how}: "
-                + ", ".join(
-                    f"{mode_name(one.wave_type, one.mode)} ({_points(one)})" for one in modes
-                )
-                + ".",
-            )
-        )
-    return said
+        facts += _curve_facts(one, "hand" if origins.get(one.mode) == "hand" else "auto")
+    return facts
+
+
+def _curve_facts(curve: DispersionCurve, picked_by: Origin) -> list[Fact]:
+    """How a curve was picked (`picked_by`), its points and band, under its mode's name."""
+    named = mode_name(curve.wave_type, curve.mode)
+    return [
+        Fact(label="Picked", value=PICKED[picked_by], of=named),
+        Fact(label="Points", value=str(len(curve.frequencies_hz)), of=named),
+        Fact(label="Band", value=span(*curve.frequency_band_hz, "Hz"), of=named),
+    ]
 
 
 def _latest_labels(
@@ -363,45 +356,25 @@ def _latest_labels(
     return {name: latest[name] for name in names if name in latest}
 
 
-def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Sentence]:
-    """The line's labels of the window's automatic curves: each mode's band and margin (how much
-    worse the next best labelling is), a label the images leave open said apart. A band a record
-    holds no end of is said not recorded, none made up."""
-    if not labels:
-        return []
-    parts: list[str] = []
-    open_: list[str] = []
+def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Fact]:
+    """The line's labels of the window's automatic curves, under each mode's name: its band and
+    margin (how much worse the next best labelling is), a label the images leave open said so. A
+    band a record holds no end of is said not recorded, none made up."""
+    facts: list[Fact] = []
     for label, said in labels.items():
         low, high = said.get("min_frequency_hz"), said.get("max_frequency_hz")
         where = (
-            f"at {span(float(low), float(high), 'Hz', 4)}"
+            span(float(low), float(high), "Hz", 4)
             if isinstance(low, int | float) and isinstance(high, int | float)
-            else "with no band recorded"
+            else "no band recorded"
         )
-        value = said.get("margin")
-        if isinstance(value, int | float):
-            parts.append(f"{label} {where} (margin {number(value)})")
-            if value < OPEN_MARGIN:
-                open_.append(label)
-        else:
-            parts.append(f"{label} {where}")
-    sentences = [
-        Sentence(
-            mark="info",
-            text="Modes labeled along the line: " + ", ".join(parts) + ".",
-            detail="Margin: how much worse the next best labeling is\n"
-            "It gives one piece of the line another mode",
-        )
-    ]
-    if open_:
-        sentences.append(
-            Sentence(
-                mark="warn",
-                text=f"{', '.join(open_)}: the images leave the label open (margin under "
-                f"{number(OPEN_MARGIN)}). Relabel by hand in Dispersion picking.",
-            )
-        )
-    return sentences
+        facts.append(Fact(label="Labeled at", value=where, of=label))
+        margin = said.get("margin")
+        if isinstance(margin, int | float):
+            facts.append(Fact(label="Label margin", value=number(margin), of=label, tip=MARGIN))
+            if margin < OPEN_MARGIN:
+                facts.append(Fact(label="Label", value="open: relabel by hand", of=label, tip=OPEN))
+    return facts
 
 
 def window_selection(folder: str, xmid_m: float) -> Selection:

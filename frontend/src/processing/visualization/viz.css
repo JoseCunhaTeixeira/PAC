@@ -333,58 +333,6 @@
   font-weight: 550;
 }
 
-/* The selected unit's card: its title and its badges, the arrows to the units before and after
-   at their right, on one line (the user's). */
-
-.viz-sentences {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 7px;
-}
-
-.viz-sentences li {
-  display: grid;
-  grid-template-columns: 20px 1fr;
-  gap: 8px;
-  align-items: start;
-  font-size: var(--fs-body);
-  line-height: 1.45;
-}
-
-.viz-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border-radius: 50%;
-  font-size: var(--fs-micro);
-  font-weight: 800;
-}
-
-.viz-mark.pass {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-
-.viz-mark.warn {
-  background: var(--note-soft);
-  color: var(--note);
-}
-
-.viz-mark.fail {
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-
-.viz-mark.info {
-  background: var(--blue-soft);
-  color: var(--blue);
-}
-
 .viz-plots-2 {
   display: grid;
   grid-template-columns: 1fr;

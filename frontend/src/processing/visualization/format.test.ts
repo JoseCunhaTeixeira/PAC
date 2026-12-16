@@ -231,6 +231,13 @@ describe("Visualization's words", () => {
     expect(objectTitle("signal", "dispersion")).toBe("Stacked correlations");
     expect(objectTitle("unknown_thing")).toBe("Unknown_thing");
   });
+
+  it("title a curve's rows by its mode's name, as it is, and a window's shots as Shots", () => {
+    expect(objectTitle("rayleigh_0", "dispersion")).toBe("rayleigh_0");
+    expect(objectTitle("rayleigh_12")).toBe("rayleigh_12");
+    expect(objectTitle("shots", "dispersion")).toBe("Shots");
+    expect(objectTitle("windows", "records")).toBe("Windows");
+  });
 });
 
 describe("a model's depth informed", () => {

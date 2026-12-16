@@ -4,7 +4,7 @@ band from a surface-wave window against a noise window, the neighbouring traces'
 trigger the first breaks point to), against their limits, the records and traces the run left
 out, and what was done to each (its trigger and mute: units.unit_settings). Shown along the line
 at each record's shot: the records strip of Visualization, and the selected record's card, its
-state and its measures' warnings."""
+state, its measures and the windows it serves."""
 
 from collections.abc import Iterable
 from pathlib import Path
@@ -29,17 +29,15 @@ from pac.io.quality.view import (
     plural,
     span,
     state_lines,
-    warnings,
-    xmid_text,
 )
 from pac.models.visualization import (
     Badge,
     Cell,
+    Fact,
     Overview,
     RecordCard,
     RecordGather,
     RecordMuting,
-    Sentence,
     Track,
 )
 from pac.views import GATHER_SAMPLES, gather_view
@@ -211,32 +209,21 @@ def record_card(folder: str, name: str) -> RecordCard:
     windows = stacking_windows(run_folder).get(name, ())
     excluded_traces = manifest.exclusions.traces.get(name, ())
     left_out = name in manifest.exclusions.records
-    said: list[Sentence] = []
-    if record.status == "failed":
-        said.append(Sentence(mark="fail", text=f"Failed to preprocess: {record.error}."))
-    elif left_out:
-        said.append(Sentence(mark="fail", text="Left out of every window."))
-    if excluded_traces:
-        said.append(_traces(excluded_traces, manifest))
-    said += warnings(metrics)
+    # The windows it serves, its traces they leave out; why it serves none, its badge's hover.
+    facts: list[Fact] = []
     if windows:
         xmids_m = [xmid_of(unit) for unit in windows]
-        said.append(
-            Sentence(
-                mark="info",
-                text=f"Used by the {plural(len(windows), 'window')} from "
-                f"{xmid_text(min(xmids_m))} to {xmid_text(max(xmids_m))}."
-                if len(windows) > 1
-                else f"Used by the window at {xmid_text(xmids_m[0])}.",
-            )
-        )
+        facts += [
+            Fact(label="Used by", value=plural(len(windows), "window"), of="windows"),
+            Fact(
+                label="Xmids", value=span(min(xmids_m), max(xmids_m), "m", digits=4), of="windows"
+            ),
+        ]
     elif record.status == "succeeded" and not left_out:
-        said.append(
-            Sentence(
-                mark="info",
-                text="Used by no window. Its shot is outside every window's shot range.",
-            )
-        )
+        outside = "Its shot is outside every window's shot range"
+        facts.append(Fact(label="Used by", value="none", of="windows", tip=outside))
+    if excluded_traces:
+        facts.append(_traces(excluded_traces, manifest))
     x_m = source_positions_m.get(name)
     badge = _badge(record, left_out, metrics)
     return RecordCard(
@@ -244,7 +231,8 @@ def record_card(folder: str, name: str) -> RecordCard:
         status=badge.status,
         why=badge.why,
         title=name + (f" · shot at {number(x_m, 4)} m" if x_m is not None else ""),
-        sentences=tuple(said),
+        facts=tuple(facts),
+        measures=metrics,
         no_report=record.status == "succeeded" and not left_out and report is None,
         settings=unit_settings(folder, name),
         x_m=x_m,
@@ -282,7 +270,8 @@ def _report(run_folder: Path, manifest: RunManifest, name: str) -> SignalReport 
     return SignalReport.load(report_path(unit)) if reported(unit) else None
 
 
-def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Sentence:
+def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Fact:
+    """A record's traces the windows leave out, at their receivers."""
     receiver_positions_m = line_geometry(manifest).receiver_positions_m
     where = ", ".join(
         f"{number(receiver_positions_m[trace], 4)} m"
@@ -290,8 +279,4 @@ def _traces(traces: tuple[int, ...], manifest: RunManifest) -> Sentence:
         else f"#{trace}"
         for trace in traces
     )
-    return Sentence(
-        mark="info",
-        text=f"Left out of the windows: its {'trace' if len(traces) == 1 else 'traces'} "
-        f"at {where}.",
-    )
+    return Fact(label="Traces left out at", value=where, of="windows")
