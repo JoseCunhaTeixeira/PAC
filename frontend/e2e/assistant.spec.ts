@@ -487,6 +487,11 @@ const settings = (page: Page) => page.locator("dialog.settings-dialog");
 const choiceField = (page: Page, label: string) => settings(page).getByRole("textbox", { name: new RegExp(`^${label}`) });
 const settingsButton = (page: Page, name: string) => settings(page).getByRole("button", { name, exact: true });
 const triesFold = (page: Page) => settings(page).locator("summary", { hasText: "What the assistant tries" });
+// Why a choice was refused, under its field.
+const choiceError = (page: Page, label: string) =>
+  settings(page)
+    .locator(".field", { has: page.getByRole("textbox", { name: new RegExp(`^${label}`) }) })
+    .getByRole("alert");
 
 /** The agent's settings popup, opened from the chat's model badge. */
 async function openSettings(page: Page) {
@@ -544,4 +549,46 @@ test("a choice PACo refuses is said under its field and nothing is saved", async
   await openSettings(page);
   await triesFold(page).click();
   await expect(lengths).toHaveValue("5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47");
+});
+
+test("a refusal out of view is brought into view on Save, its field ready to be typed", async ({ page }) => {
+  await page.setViewportSize({ width: 1_280, height: 680 }); // the popup's settings scroll
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await triesFold(page).click();
+  const places = choiceField(page, "Windows per set");
+
+  await places.fill("1");
+  await choiceField(page, "Segment selection, passive line").scrollIntoViewIfNeeded();
+  await expect(places).not.toBeInViewport();
+  await settingsButton(page, "Save").click();
+  await expect(choiceError(page, "Windows per set")).toBeInViewport();
+  await expect(places).toBeFocused();
+});
+
+test("a standard mute's slowest over its fastest is said under the fastest", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await triesFold(page).click();
+
+  await choiceField(page, "Standard mute, slowest").fill("2000");
+  await settingsButton(page, "Save").click();
+  await expect(choiceError(page, "Standard mute, fastest")).toHaveText("Input should be greater than the slowest");
+  await expect(choiceError(page, "Standard mute, fastest")).toBeInViewport();
+  await expect(settings(page).locator(".settings-tries .refusals")).toHaveCount(0);
+});
+
+test("each choice shows PACo's whole value in its field, a longer list ending in an ellipsis", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await triesFold(page).click();
+  const fields = settings(page).locator(".settings-tries").getByRole("textbox");
+  await expect(fields.first()).toBeVisible();
+
+  // An input's client width is its text's room, its padding aside.
+  const cut = await fields.evaluateAll((inputs) =>
+    inputs.filter((input) => input.scrollWidth > input.clientWidth).map((input) => input.id),
+  );
+  expect(cut).toEqual([]);
+  await expect(choiceField(page, "Window lengths")).toHaveCSS("text-overflow", "ellipsis");
 });

@@ -627,17 +627,18 @@ button.box-reset:hover {
   color: var(--text-faint);
 }
 
-/* A caution on a field's value (a high Vp/Vs): a sign at the right end of its name, its text on
-   hover. It stands over the name's row, so nothing in the field's box moves when it comes. */
-.field:has(> .field-warning) {
+/* A sign at the right end of a field's name: a caution on its value (a high Vp/Vs), its text on
+   hover, or a button back to its usual value. It stands over the name's row, so nothing in the
+   field's box moves when it comes. */
+.field:has(> .field-sign) {
   position: relative;
 }
 
-.field:has(> .field-warning) > .field-label {
+.field:has(> .field-sign) > .field-label {
   padding-right: 24px;
 }
 
-.field-warning {
+.field-sign {
   position: absolute;
   top: -2px;
   right: 0;
@@ -645,8 +646,12 @@ button.box-reset:hover {
   place-items: center;
   width: 20px;
   height: 20px;
-  color: var(--warn);
+  padding: 0;
   border-radius: 6px;
+}
+
+.field-warning {
+  color: var(--warn);
   cursor: help;
 }
 

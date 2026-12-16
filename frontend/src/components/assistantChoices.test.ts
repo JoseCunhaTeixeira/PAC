@@ -68,12 +68,12 @@ test("PACo's refusal sorted by field, a field's first reason, the rest whole", (
   const refused = new Refused(422, [
     { loc: ["body", "window_receiver_counts", 0], msg: "Input should be greater than or equal to 3" },
     { loc: ["body", "window_receiver_counts"], msg: "Tuple should have at least 1 item after validation, not 0" },
-    { loc: ["body"], msg: "Value error, standard_mute_min_velocity_m_per_s lies under standard_mute_max_velocity_m_per_s" },
+    { loc: ["body"], msg: "Input should be a valid dictionary or object to extract fields from" },
   ]);
 
   expect(reasonsOf(refused)).toEqual({
     byKey: { window_receiver_counts: "Input should be greater than or equal to 3" },
-    whole: ["standard_mute_min_velocity_m_per_s lies under standard_mute_max_velocity_m_per_s"],
+    whole: ["Input should be a valid dictionary or object to extract fields from"],
   });
 });
 

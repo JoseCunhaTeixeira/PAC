@@ -120,8 +120,8 @@
 }
 
 /* What the assistant tries: folded under the model, the count of its values not PACo's beside its
-   name; open, what a change does and Defaults at its right, then a field a choice, an arrow
-   beside its text back to PACo's value. */
+   name; open, what a change does and Defaults at its right, then a field a choice, an arrow at
+   the right end of its name back to PACo's value while it differs (the kit's .field-sign). */
 .settings-tries-own {
   font-weight: 400;
   color: var(--text-faint);
@@ -147,17 +147,9 @@
   color: var(--text-muted);
 }
 
-.settings-try {
-  gap: 4px;
-}
-
-.settings-try button {
-  flex: none;
-}
-
-/* An arrow shows beside a value only while it differs from PACo's. */
-.settings-try button:disabled {
-  visibility: hidden;
+/* A list longer than its field ends in an ellipsis, never cut where a value seems whole. */
+.settings-tries input {
+  text-overflow: ellipsis;
 }
 
 .settings-fields .field-label svg {

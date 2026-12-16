@@ -390,7 +390,7 @@ export function NumberField({
  * moves when it comes or goes. */
 function WarningSign({ warning }: { warning: string | undefined }) {
   return warning ? (
-    <span className="field-warning" role="img" aria-label="Warning" tabIndex={0} data-tip={warning}>
+    <span className="field-sign field-warning" role="img" aria-label="Warning" tabIndex={0} data-tip={warning}>
       <AlertIcon size={15} />
     </span>
   ) : null;

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import { API, fetchJson, sent, messageOf } from "../api";
 import { AlertCircleIcon, CheckIcon, CpuIcon, PlayIcon, StopIcon } from "../kit/icons";
 import { followJob, jobUrl, live, runningJob, storedJobKey } from "./jobs";
+import { bringFirstWrong } from "../kit/firstWrong";
 import { Card, Failed, NumberInput } from "../kit/kit";
 import { boundsOf, plural, tipOf, useWrongCount } from "../kit/numbers";
 import { readStored, writeStored } from "../kit/stored";
@@ -367,19 +368,9 @@ function listed(items: string[]): string {
  * first refused is said, brought into view once drawn. */
 function toFirstWrong(event: MouseEvent<HTMLElement>, show?: () => void) {
   const page = event.currentTarget.closest(".page");
-  const first = () => page?.querySelector<HTMLElement>('input[aria-invalid="true"], .refusals');
-  const brought = (found: HTMLElement) => {
-    found.scrollIntoView({ block: "center", behavior: "smooth" });
-    if (found instanceof HTMLInputElement) found.focus({ preventScroll: true });
-  };
-  const found = first();
-  if (found) return brought(found);
-  if (!show) return;
+  if (bringFirstWrong(page) || !show) return;
   show();
-  requestAnimationFrame(() => {
-    const drawn = first();
-    if (drawn) brought(drawn);
-  });
+  requestAnimationFrame(() => bringFirstWrong(page));
 }
 
 /** Whether a number anywhere in `value` is NaN: a field left empty. */

@@ -310,7 +310,7 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
 **What the assistant tries**, folded under the model in the same popup (closed, it says how many
 values you changed), lists what each step's set tries: the windows a set shows along the line (a
 line holding fewer shows each once), the window lengths, shots, mutes, segments and thresholds.
-Open it and change a value; **Defaults**, or the arrow beside a changed value, gives PACo's back.
+Open it and change a value; **Defaults**, or the arrow by a changed value's name, gives PACo's back.
 A change applies to every line, from the next set on. The same values are in
 `data/settings/assistant_choices.yaml`.
 

@@ -1376,7 +1376,7 @@ wheels = [
 [[package]]
 name = "paco"
 version = "1.0.0"
-source = { git = "https://github.com/JoseCunhaTeixeira/PACo#583e39cf769c8a3a11795758b4c72a7cb432b8a5" }
+source = { git = "https://github.com/JoseCunhaTeixeira/PACo#11dec4e4b82c8fb3534b39614fe26dcfc866abbd" }
 dependencies = [
     { name = "anthropic" },
     { name = "anyio" },

@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { API, messageOf, fetchJson, sent } from "./api";
 import {
   CHOICE_FIELDS,
@@ -9,6 +10,7 @@ import {
   type ChoiceReasons,
   type ChoiceTexts,
 } from "./components/assistantChoices";
+import { bringFirstWrong } from "./kit/firstWrong";
 import { Callout, Failed, FieldError, Loading, Refusals } from "./kit/kit";
 import { useJson } from "./kit/useJson";
 import { useModal } from "./kit/modal";
@@ -147,6 +149,7 @@ function SettingsForm({
   const [reasons, setReasons] = useState<ChoiceReasons>(NO_REASONS);
   // The choices folded until opened, or until a refusal of them is said.
   const [triesOpen, setTriesOpen] = useState(false);
+  const triesRef = useRef<HTMLDetailsElement>(null);
 
   // The test's countdown, a second at a time while it runs.
   useEffect(() => {
@@ -223,6 +226,17 @@ function SettingsForm({
   }
 
   // The choices first, each field's text read, then PACo's model taking them; then the model.
+  /** Why the choices were not saved, at their fields, the fold opened: drawn at once (flushSync),
+   * so that the first is brought into view, its field ready to be typed. */
+  function refuse(given: ChoiceReasons) {
+    flushSync(() => {
+      setReasons(given);
+      setTriesOpen(true);
+      setSaving(false);
+    });
+    bringFirstWrong(triesRef.current);
+  }
+
   async function save() {
     if (!canSave) return;
     setSaving(true);
@@ -231,18 +245,14 @@ function SettingsForm({
     if (typed !== null && choicesChanged) {
       const read = choicesOf(typed);
       if (read.choices === null) {
-        setReasons({ byKey: read.unreadable, whole: [] });
-        setTriesOpen(true);
-        setSaving(false);
+        refuse({ byKey: read.unreadable, whole: [] });
         return;
       }
       try {
         setSavedChoices(await fetchJson<AssistantChoices>(`${API}/agent/choices`, sent(read.choices, "PUT")));
         setTyped(null);
       } catch (err) {
-        setReasons(reasonsOf(err));
-        setTriesOpen(true);
-        setSaving(false);
+        refuse(reasonsOf(err));
         return;
       }
     }
@@ -355,7 +365,12 @@ function SettingsForm({
             </section>
           )}
           {choices.error && <Failed title="The choices could not be read">{choices.error}</Failed>}
-          <details className="fold" open={triesOpen} onToggle={(event) => setTriesOpen(event.currentTarget.open)}>
+          <details
+            ref={triesRef}
+            className="fold"
+            open={triesOpen}
+            onToggle={(event) => setTriesOpen(event.currentTarget.open)}
+          >
             <summary>
               What the assistant tries
               {ownCount > 0 && <span className="settings-tries-own">{ownCount} changed</span>}
@@ -479,7 +494,18 @@ function ChoiceInput({
       <label className="field-label" htmlFor={id}>
         {field.label}
       </label>
-      <span className="field-control settings-try">
+      {text !== pacos && (
+        <button
+          type="button"
+          className="ghost field-sign"
+          aria-label={`${field.label}: back to PACo's value`}
+          data-tip="Back to PACo's value"
+          onClick={() => onEdit(pacos)}
+        >
+          <UndoIcon size={14} />
+        </button>
+      )}
+      <span className="field-control">
         <input
           id={id}
           type="text"
@@ -491,16 +517,6 @@ function ChoiceInput({
           className={reason !== undefined ? "invalid" : ""}
           onChange={(e) => onEdit(e.target.value)}
         />
-        <button
-          type="button"
-          className="ghost icon"
-          aria-label={`${field.label}: back to PACo's value`}
-          data-tip="Back to PACo's value"
-          disabled={text === pacos}
-          onClick={() => onEdit(pacos)}
-        >
-          <UndoIcon size={14} />
-        </button>
       </span>
       <span className="field-hint" id={`${id}-hint`}>
         {field.hint}
