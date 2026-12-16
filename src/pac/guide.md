@@ -345,9 +345,10 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
    40 m again below 30 Hz") or left out.
 5. Click **Invert**. PACo inverts the line alone, choosing each window's settings, and checks each
    model: it inverts again where a check asks, and leaves a model it cannot trust out of the line's
-   Vs section (inverted again by hand, it comes back). The session ends there. Each window's
-   reasons are on its inversion card in Processing's Visualization, and the run card says what was
-   done.
+   Vs section (inverted again by hand, it comes back). The session ends there: **See the models**,
+   under the answer, opens the run in Processing's Visualization (**See the sections** after a
+   petrophysical inversion). Each window's reasons are on its inversion card there, and the run card
+   says what was done.
 
 **Close** or Escape leaves the page as it was, with your row, marks and text; the button under
 PACo's last answer opens it again while the step waits, even after other questions. In the picking
@@ -366,7 +367,9 @@ read its settings file, `data/settings/assistant.env`, where the key is kept.
 Results: the runs PACo makes are ordinary runs in `data/processing/`, shown in Processing's
 Visualization. A line's steps, with their images, are in `data/processing/<profile>/assistant/`.
 The settings are in `data/settings/assistant.env`; the conversations' transcripts are in
-`data/settings/conversations`.
+`data/settings/conversations`. What each step's set tries (window lengths, shots, mutes, segments,
+thresholds) is in `data/settings/assistant_choices.yaml`: remove a line's # there to change it,
+from the next set on.
 
 ## Drawing
 

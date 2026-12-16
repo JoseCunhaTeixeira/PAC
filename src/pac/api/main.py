@@ -28,7 +28,7 @@ from fastapi.responses import JSONResponse
 from sigpipe.running.workers import one_thread_each
 
 from pac import agent_settings
-from pac.agent import sessions
+from pac.agent import sessions, write_choices
 from pac.api.routers import (
     agent,
     dispersion,
@@ -63,8 +63,10 @@ __version__ = _pkg_version("PAC")
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     setup_logging()
-    # The agent's settings its page saved, over compose's.
+    # The agent's settings its page saved, over compose's; the assistant's choices, PAC's file of
+    # them there to change.
     agent_settings.load()
+    write_choices()
     logger.info("PAC API starting")
     yield
     logger.info("PAC API shutting down")

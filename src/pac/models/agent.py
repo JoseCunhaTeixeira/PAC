@@ -1,7 +1,8 @@
 """The AI agent page's data: its conversations (SessionInfo, NewSession), their events
-(ChatEvent, SessionEvents) and the model's tokens (Tokens), a message sent (MessageRequest), and
-whether the chat can run (AgentStatus); its settings popup's: the settings (AgentSettings,
-AgentSettingsRequest) and their connection test (ConnectionTest)."""
+(ChatEvent, SessionEvents), the model's tokens (Tokens) and the runs an answer links
+(InvertedRun), a message sent (MessageRequest), and whether the chat can run (AgentStatus); its
+settings popup's: the settings (AgentSettings, AgentSettingsRequest) and their connection test
+(ConnectionTest)."""
 
 from datetime import datetime
 from typing import Literal
@@ -30,6 +31,18 @@ class Tokens(Model):
         )
 
 
+# What a run was inverted for, as Visualization's stage showing it: its Vs, its soils.
+type InvertedStage = Literal["inversion", "petro"]
+
+
+class InvertedRun(Model):
+    """A run an answer's tools read inverted: its folder (<profile>/<run_id>) and what was
+    inverted (`stage`)."""
+
+    folder: str
+    stage: InvertedStage
+
+
 class ChatEvent(Model):
     """A conversation's event, as the chat page shows it."""
 
@@ -38,8 +51,10 @@ class ChatEvent(Model):
     # in the processing folder), the answer, an error, a stop.
     kind: EventKind
     text: str
-    # An answer's (or a failed or stopped one's): the model's tokens for it, when it told them.
+    # An answer's (or a failed or stopped one's): the model's tokens for it, when it told them,
+    # and the runs its tools read inverted, each linked to Visualization.
     tokens: Tokens | None = None
+    runs: list[InvertedRun] = Field(default_factory=list)
 
 
 class SessionInfo(Model):

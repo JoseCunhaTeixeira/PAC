@@ -7,10 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { Link } from "react-router-dom";
 import { API, fetchJson, messageOf, Refused, sent } from "./api";
 import { follow } from "./components/jobs";
 import {
   ArrowDownIcon,
+  ArrowRightIcon,
   CheckIcon,
   ChevronIcon,
   CrossIcon,
@@ -34,6 +36,7 @@ import type {
   SchemaAgentSettings as AgentSettings,
   SchemaAgentStatus as AgentStatus,
   SchemaChatEvent as ChatEvent,
+  SchemaInvertedRun as InvertedRun,
   SchemaNewSession as NewSession,
   SchemaQuestion as Question,
   SchemaSessionEvents as SessionEvents,
@@ -86,7 +89,8 @@ interface StepGroup {
 }
 
 // A question, the steps taken for it, the assistant's question it ended on (its file in the
-// processing folder), and the answer, the error, or the stop.
+// processing folder), and the answer, the error, or the stop, with the runs its tools read
+// inverted.
 interface Turn {
   key: number;
   question: string | null;
@@ -96,6 +100,7 @@ interface Turn {
   tokens: Tokens | null;
   error: string | null;
   stopped: string | null;
+  runs: InvertedRun[];
 }
 
 // A running tool's progress, as PACo reports it: "<tool>: 3 of 4 windows".
@@ -858,7 +863,28 @@ function TurnView({
           <StopIcon size={12} /> {turn.stopped}
         </p>
       )}
+      <RunLinks runs={turn.runs} />
     </section>
+  );
+}
+
+/** The runs an answer's tools read inverted, each where the inversion pages link it: its models,
+ * its soils' sections, in Visualization; each named when the answer read several. */
+function RunLinks({ runs }: { runs: InvertedRun[] }) {
+  if (runs.length === 0) return null;
+  const several = new Set(runs.map((run) => run.folder)).size > 1;
+  return (
+    <span className="run-next chat-runs">
+      {runs.map((run) => (
+        <Link
+          key={`${run.folder} ${run.stage}`}
+          to={`/processing/visualization?run=${encodeURIComponent(run.folder)}&tab=${run.stage}`}
+        >
+          {run.stage === "inversion" ? "See the models" : "See the sections"}
+          {several && ` of ${run.folder}`} <ArrowRightIcon size={13} />
+        </Link>
+      ))}
+    </span>
   );
 }
 
@@ -936,6 +962,7 @@ function turnsOf(events: ChatEvent[]): Turn[] {
         tokens: null,
         error: null,
         stopped: null,
+        runs: [],
       });
       if (event.kind === "user") continue;
     }
@@ -954,10 +981,13 @@ function turnsOf(events: ChatEvent[]): Turn[] {
     } else if (event.kind === "answer") {
       turn.answer = event.text;
       turn.tokens = event.tokens ?? null;
+      turn.runs = event.runs ?? [];
     } else if (event.kind === "stopped") {
       turn.stopped = event.text;
+      turn.runs = event.runs ?? [];
     } else {
       turn.error = event.text;
+      turn.runs = event.runs ?? [];
     }
   }
   return turns;

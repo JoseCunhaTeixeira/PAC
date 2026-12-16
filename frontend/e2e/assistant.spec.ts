@@ -93,6 +93,35 @@ test("the chat's button opens the choosing page while its question waits", async
   await expect(choosing(page)).toBeVisible();
 });
 
+test("an answer links each run its tools read inverted, its models and its sections, in Visualization", async ({
+  page,
+}) => {
+  // The answer's runs stood in for: the scripted model inverts nothing.
+  const folder = "shots/20261216-120000-abcd";
+  await page.route(
+    (url) => url.pathname.endsWith("/events"),
+    async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const event of body.events) {
+        if (event.kind === "answer") event.runs = [{ folder, stage: "inversion" }, { folder, stage: "petro" }];
+      }
+      await route.fulfill({ response, json: body });
+    },
+  );
+  await page.goto("/processing/agent");
+  await say(page, "Is it inverted?");
+  const run = `/processing/visualization?run=${encodeURIComponent(folder)}`;
+  const models = page.getByRole("link", { name: "See the models", exact: true });
+  await expect(models).toHaveAttribute("href", `${run}&tab=inversion`);
+  await expect(page.getByRole("link", { name: "See the sections", exact: true })).toHaveAttribute(
+    "href",
+    `${run}&tab=petro`,
+  );
+  await models.click();
+  await expect(page).toHaveURL(/\/processing\/visualization\?run=shots%2F20261216-120000-abcd&tab=inversion$/);
+});
+
 test("the box is greyed while PACo computes", async ({ page }) => {
   await page.goto("/processing/agent");
   await say(page, START);

@@ -21,21 +21,28 @@ from openai.types.chat import (
     ChatCompletionFunctionToolParam,
     ChatCompletionMessageParam,
 )
+from paco import folders as paco_folders
 from paco.agent.loop import STOPPED as NOTED
+from paco.agent.record import ToolStep
 from paco.assistant import asking
+from paco.assistant.choices import CHOICES_FILE as PACOS_CHOICES_FILE
+from paco.assistant.choices import Choices, choices
 from paco.assistant.questions import Asked, Question, ask
 from paco.assistant.session import SESSIONS_FOLDER, AssistantSession
 from paco.assistant.session import start as start_line
 from paco.assistant.sets import Picture, SetRow
+from paco.folders import RunSummary, SoilsSummary
 from paco.jobs import JOBS, Job
 from paco.llm.protocol import Reply, ToolCall
 from paco.llm.settings import Provider
 from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.objects.model import load_yaml
 
 from pac import agent
 from pac.api.main import app
 from pac.io.paths import PROCESSING_DIR, SETTINGS_DIR
 from pac.io.private import is_private, write_private
+from pac.models.agent import InvertedRun
 
 client = TestClient(app)
 # PACo's tools, as the chat page names their steps (AGENT_STEPS).
@@ -560,6 +567,86 @@ def test_each_answer_and_its_conversation_say_the_tokens() -> None:
     }
 
 
+# A run of shots PACo's tools read: three windows, those inverted asked.
+RUN_ID = "20261216-120000-abcd"
+
+
+def _run_summary(inverted_window_count: int) -> RunSummary:
+    return RunSummary(
+        run_id=RUN_ID,
+        profile="shots",
+        mode=ProcessingMode.ACTIVE,
+        state="completed",
+        error=None,
+        made_by="paco",
+        window_receiver_count=6,
+        window_length_m=15.0,
+        window_count=3,
+        mode_0_window_count=3,
+        inverted_window_count=inverted_window_count,
+        failure_count=0,
+        failures=(),
+        informed_depth_range_m=None,
+        shear_velocity_range_m_per_s=None,
+        shown_in=f"Processing's Visualization: profile shots, run {RUN_ID}",
+    )
+
+
+def _tool_step(name: str, result: str, *, is_error: bool = False) -> ToolStep:
+    return ToolStep(
+        name=name, arguments="{}", called=True, is_error=is_error, duration_s=0.1, result=result
+    )
+
+
+def test_an_answer_links_each_run_its_tools_read_inverted_once_by_what_was_inverted() -> None:
+    soils = SoilsSummary(
+        run_id=RUN_ID,
+        profile="shots",
+        silex_model="bundled",
+        chosen="named by the user",
+        state="completed",
+        mode_0_window_count=3,
+        covered_window_count=3,
+        inverted_window_count=3,
+        failure_count=0,
+        failures=(),
+        shown_in=f"Processing's Visualization: profile shots, run {RUN_ID}",
+    )
+    steps = [
+        _tool_step("run_status", _run_summary(0).model_dump_json()),  # nothing inverted yet
+        _tool_step("invert", _run_summary(3).model_dump_json()),
+        _tool_step("run_status", _run_summary(3).model_dump_json()),  # the same run again
+        _tool_step("invert_petro", soils.model_dump_json()),
+        _tool_step("invert", "The run is busy.", is_error=True),
+        _tool_step("guide", "PAC's guide."),
+    ]
+
+    # Its Vs and its soils, each where PAC's pages link them: Visualization's stage.
+    assert agent.inverted_runs(steps) == [
+        InvertedRun(folder=f"shots/{RUN_ID}", stage="inversion"),
+        InvertedRun(folder=f"shots/{RUN_ID}", stage="petro"),
+    ]
+
+
+def test_an_answer_whose_tool_read_a_run_inverted_links_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    # PACo's run_status on the run, its summary stood in for: no such run on disk.
+    def find_run(run_id: str, folder: Path) -> Path:
+        return folder / "shots" / run_id
+
+    def run_summary(run_folder: Path) -> RunSummary:  # noqa: ARG001
+        return _run_summary(3)
+
+    monkeypatch.setattr(paco_server, "find_run", find_run)
+    monkeypatch.setattr(paco_folders, "run_summary", run_summary)
+    session = agent.sessions.create(Calls("run_status", {"run_id": RUN_ID}, "Inverted.")).id
+    client.post(f"/agent/sessions/{session}/messages", json={"text": "Is it inverted?"})
+    answer = next(one for one in _events(session)["events"] if one["kind"] == "answer")
+    agent.sessions.close(session)
+
+    assert answer["text"] == "Inverted."
+    assert answer["runs"] == [{"folder": f"shots/{RUN_ID}", "stage": "inversion"}]
+
+
 def test_an_answer_stopped_midway_leaves_a_conversation_that_goes_on() -> None:
     model = Thinking()
     session = agent.sessions.create(model).id
@@ -827,3 +914,41 @@ def test_the_popups_settings_win_over_a_dotenv(
 
     # The popup left the context empty: the provider's own, not .env's.
     assert ModelSettings().context() == 131_072  # pyright: ignore[reportCallIssue]
+
+
+def test_pac_writes_its_assistant_choices_when_it_starts() -> None:
+    agent.CHOICES_FILE.unlink(missing_ok=True)
+
+    with TestClient(app):
+        assert agent.CHOICES_FILE.is_file()
+
+
+def test_pacs_assistant_choices_are_pacos_commented_out_each_one_uncommented_in_pacos_place() -> (
+    None
+):
+    pacos = load_yaml(PACOS_CHOICES_FILE, Choices, "assistant choices")
+    agent.CHOICES_FILE.unlink(missing_ok=True)
+
+    agent.write_choices()
+
+    written = agent.CHOICES_FILE.read_text(encoding="utf-8")
+    listed = [
+        line[1:].partition(":")[0] for line in written.splitlines() if re.match(r"#\w+:", line)
+    ]
+    assert sorted(listed) == sorted(Choices.model_fields)
+    agent._use_pacs_folders()  # pyright: ignore[reportPrivateUsage]  # PACo reads PAC's file
+    try:
+        assert choices() == pacos
+        # Each line valid alone, its # removed: PACo's value, until changed.
+        agent.CHOICES_FILE.write_text(
+            re.sub(r"^#(\w+:)", r"\1", written, flags=re.M), encoding="utf-8"
+        )
+        assert choices() == pacos
+        changed = written.replace("#mute_cone_widening: 1.5", "mute_cone_widening: 2.0")
+        agent.CHOICES_FILE.write_text(changed, encoding="utf-8")
+        assert choices() == pacos.replace(mute_cone_widening=2.0)
+        # Written once: the user's file kept.
+        agent.write_choices()
+        assert agent.CHOICES_FILE.read_text(encoding="utf-8") == changed
+    finally:
+        agent.CHOICES_FILE.unlink()

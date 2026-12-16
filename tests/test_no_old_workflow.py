@@ -29,14 +29,16 @@ OLD_WORDS = re.compile(r"\b(?:gates?|G[1-8]|signal check)\b|flagged, rejected", 
 # PAC's pages show of PACo's assistant: a run's record (the inversion card) and its checks of the
 # curves and models as they stand (Visualization's badges), the Silex model covering a run's
 # curves (the petro page), a line's questions and their sets' pictures (the chat: their files in
-# its sessions' folders), and who made a run (the run card's badge: folders.run_maker, as the
-# chat's tools say it).
+# its sessions' folders), who made a run (the run card's badge: folders.run_maker, as the
+# chat's tools say it), the runs they read inverted (the chat's buttons to Visualization: their
+# summaries), and what its sets try (PAC's file of the choices, PACo's commented out).
 CHAT = frozenset(
     {"paco.agent", "paco.llm", "paco.settings", "paco.stopping", "paco.server", "paco.jobs"}
 )
 ASSISTANT = frozenset(
     {
         "paco.assistant.record",
+        "paco.assistant.choices",
         "paco.assistant.finishing",
         "paco.assistant.inversion",
         "paco.assistant.questions",

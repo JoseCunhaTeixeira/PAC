@@ -43,6 +43,8 @@ from pac.models.agent import (
     AgentStatus,
     ChatEvent,
     EventKind,
+    InvertedRun,
+    InvertedStage,
     SessionInfo,
     Tokens,
 )
@@ -61,6 +63,15 @@ logger = logging.getLogger(__name__)
 CONVERSATIONS_DIR = SETTINGS_DIR / "conversations"
 # PAC's user guide, a `## ` section a page, which the chat reads (PACo's guide tool).
 GUIDE_FILE = Path(__file__).with_name("guide.md")
+# What the assistant's sets try, PAC's (write_choices), each value it gives in PACo's place; and
+# what heads it.
+CHOICES_FILE = SETTINGS_DIR / "assistant_choices.yaml"
+CHOICES_HEADER = """\
+# What PAC's assistant tries, a row each value: each line below PACo's own (its choices.yaml),
+# commented out. Remove a line's # to change its value, from the next set on; a line left
+# commented follows PACo's.
+
+"""
 # Why the settings cannot change now.
 ANSWERING = "An answer is running. Let it finish or stop it to change settings."
 # Conversations kept at once: a new one past this closes the oldest idle one.
@@ -159,18 +170,36 @@ def _settings() -> ModelSettings:
         ) from error
 
 
+def write_choices() -> None:
+    """PAC's file of the assistant's choices (CHOICES_FILE) written where missing, when PAC starts
+    and as a conversation does: PACo's (paco/assistant/choices.yaml) under PAC's header in place
+    of its own (its first paragraph), each line of a value commented out, so that a line
+    uncommented gives its value in PACo's place, every other PACo's."""
+    from paco.assistant.choices import CHOICES_FILE as PACOS
+    from sigpipe.objects.model import write_atomic
+
+    if CHOICES_FILE.exists():
+        return
+    lines = PACOS.read_text(encoding="utf-8").partition("\n\n")[2].splitlines()
+    commented = (line if not line or line.startswith("#") else f"#{line}" for line in lines)
+    CHOICES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(CHOICES_FILE, CHOICES_HEADER + "\n".join(commented) + "\n")
+
+
 def _use_pacs_folders() -> None:
     """PACo's tools read PAC's profiles (its field profiles and its drawings' lines), write PAC's
-    runs and its assistant's sessions, invert with PAC's Silex models and read PAC's guide
-    (GUIDE_FILE); its worker processes PACo's default, sized from the machine (PACO_WORKERS, in
-    the environment or .env, sets them)."""
+    runs and its assistant's sessions, invert with PAC's Silex models, read PAC's guide
+    (GUIDE_FILE) and try PAC's choices (CHOICES_FILE); its worker processes PACo's default, sized
+    from the machine (PACO_WORKERS, in the environment or .env, sets them)."""
     from paco.settings import get_settings
 
+    write_choices()
     os.environ["PACO_RECORDS_DIR"] = str(RECORDS_DIR)
     os.environ["PACO_MODELING_DIR"] = str(MODELING_DIR)
     os.environ["PACO_PROCESSING_DIR"] = str(PROCESSING_DIR)
     os.environ["PACO_SILEX_MODELS_DIR"] = str(SILEX_MODELS_DIR)
     os.environ["PACO_GUIDE_FILE"] = str(GUIDE_FILE)
+    os.environ["PACO_ASSISTANT_CHOICES_FILE"] = str(CHOICES_FILE)
     get_settings.cache_clear()
 
 
@@ -271,8 +300,17 @@ class Session:
         self._thread.join(duration_s)
         return not self._thread.is_alive()
 
-    def _add(self, kind: EventKind, text: str, tokens: Tokens | None = None) -> None:
-        self.events.append(ChatEvent(index=len(self.events), kind=kind, text=text, tokens=tokens))
+    def _add(
+        self,
+        kind: EventKind,
+        text: str,
+        tokens: Tokens | None = None,
+        runs: Sequence[InvertedRun] = (),
+    ) -> None:
+        index = len(self.events)
+        self.events.append(
+            ChatEvent(index=index, kind=kind, text=text, tokens=tokens, runs=list(runs))
+        )
         self.updated_at = datetime.now(UTC)
 
     def _on_event(self, line: str) -> None:
@@ -291,11 +329,17 @@ class Session:
         with self._lock:
             self._add("question", file)
 
-    def _finish(self, kind: EventKind, text: str, tokens: Tokens | None = None) -> None:
+    def _finish(
+        self,
+        kind: EventKind,
+        text: str,
+        tokens: Tokens | None = None,
+        runs: Sequence[InvertedRun] = (),
+    ) -> None:
         """The answer ended (`kind`: answered, failed or stopped); `tokens`, the model's for
-        it. Busy still while a message waits."""
+        it; `runs`, those its tools read inverted. Busy still while a message waits."""
         with self._lock:
-            self._add(kind, text, tokens)
+            self._add(kind, text, tokens, runs)
             if tokens is not None:
                 self.tokens = tokens if self.tokens is None else self.tokens + tokens
             self.answer_count += 1
@@ -367,12 +411,14 @@ class Session:
                     with self._lock:
                         self._scope = None
                     spent = _tokens(agent.steps[first:])
+                    inverted = inverted_runs(agent.steps[first:])
                     if failed is not None:
-                        self._finish("error", f"{type(failed).__name__}: {failed}", spent)
+                        error = f"{type(failed).__name__}: {failed}"
+                        self._finish("error", error, spent, inverted)
                     elif answer is None:
-                        self._finish("stopped", STOPPED, spent)
+                        self._finish("stopped", STOPPED, spent, inverted)
                     else:
-                        self._finish("answer", answer, spent)
+                        self._finish("answer", answer, spent, inverted)
         except AgentUnavailable as error:
             self._finish("error", str(error))
         except Exception as error:
@@ -389,6 +435,31 @@ class Session:
                     save_transcript(agent.transcript(name), CONVERSATIONS_DIR)
                 except Exception:
                     logger.exception("Could not save the conversation of session %s", self.id)
+
+
+def inverted_runs(steps: Sequence[object]) -> list[InvertedRun]:
+    """The runs PACo's tools read inverted among `steps`: a run's summary with windows inverted,
+    its Vs or its soils, each once, as first read."""
+    from paco.agent.record import ToolStep
+    from paco.folders import RunSummary, SoilsSummary
+
+    summaries: dict[InvertedStage, type[RunSummary] | type[SoilsSummary]] = {
+        "inversion": RunSummary,
+        "petro": SoilsSummary,
+    }
+    found: list[InvertedRun] = []
+    for step in steps:
+        if not isinstance(step, ToolStep) or step.is_error:
+            continue
+        for stage, kind in summaries.items():
+            try:
+                summary = kind.model_validate_json(step.result)
+            except ValidationError:
+                continue
+            run = InvertedRun(folder=f"{summary.profile}/{summary.run_id}", stage=stage)
+            if summary.inverted_window_count > 0 and run not in found:
+                found.append(run)
+    return found
 
 
 def _tokens(steps: Sequence[object]) -> Tokens | None:

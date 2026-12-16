@@ -2083,6 +2083,8 @@ export interface components {
             /** Text */
             text: string;
             tokens?: components["schemas"]["Tokens"] | null;
+            /** Runs */
+            runs?: components["schemas"]["InvertedRun"][];
         };
         /**
          * Check
@@ -3269,6 +3271,18 @@ export interface components {
             model_folder: string;
         };
         /**
+         * InvertedRun
+         * @description A run an answer's tools read inverted: its folder (<profile>/<run_id>) and what was
+         *     inverted (`stage`).
+         */
+        InvertedRun: {
+            /** Folder */
+            folder: string;
+            stage: components["schemas"]["InvertedStage"];
+        };
+        /** @enum {string} */
+        InvertedStage: "inversion" | "petro";
+        /**
          * Job
          * @description A job as the pages follow it: what it runs on, its state and progress, and its errors.
          */
@@ -3747,7 +3761,7 @@ export interface components {
         };
         /**
          * Mark
-         * @description What a check found (`check`, its name: mode_jump, too_deep) and said of it (`said`);
+         * @description What a check found (`check`, its name: mode_jump, prior_only) and said of it (`said`);
          *     whether it refuses the window (`refuses`).
          */
         Mark: {
@@ -6502,6 +6516,8 @@ export type SchemaInversionDefaults = components['schemas']['InversionDefaults']
 export type SchemaInversionMcmc = components['schemas']['InversionMCMC'];
 export type SchemaInversionRunConfig = components['schemas']['InversionRunConfig'];
 export type SchemaInversionSilex = components['schemas']['InversionSilex'];
+export type SchemaInvertedRun = components['schemas']['InvertedRun'];
+export type SchemaInvertedStage = components['schemas']['InvertedStage'];
 export type SchemaJob = components['schemas']['Job'];
 export type SchemaJobKind = components['schemas']['JobKind'];
 export type SchemaJobState = components['schemas']['JobState'];
