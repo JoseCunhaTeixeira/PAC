@@ -14,7 +14,7 @@ PAC runs entirely **on your own computer**. You start it once, then use it throu
 - **Seismic inversion:** turns dispersion curves into shear-wave velocity profiles by Bayesian inversion (sigpipe). The number of layers is chosen by the data, or set by you; each model's dispersion curve is computed by sigpipe's compiled core (surf96, in Rust).
 - **Petrophysical inversion:** computes soil profiles from dispersion data using the AI inversion model from [silex](https://github.com/JoseCunhaTeixeira/silex): the model bundled with sigpipe, or your site's own, imported on the page as a zip of its folder.
 - **User-friendly interface:** streamlined workflow with visualization capabilities.
-- **Agent:** PACo, an AI agent you ask in plain words to process a profile, about MASW, or how to use PAC. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
+- **Agent:** PACo, an AI assistant that takes a profile through its processing with you, step by step (you choose among dispersion images at each step, check the picks, and it inverts the line), and answers in plain words about MASW or how to use PAC. It uses the language model you choose: a provider's API (Claude, OpenAI, Gemini, Mistral) or your own server. See [The agent](#the-agent).
 
 ## Overview
 <img width="1643" height="1738" alt="pac-home" src="https://github.com/user-attachments/assets/c060f45f-52aa-4c34-a6b5-7689c2f9b046" />
@@ -216,7 +216,7 @@ PAC looks for your recordings in `data/records/` and writes its results to `data
 
 The Dispersion Picking, Seismic Inversion, Petrophysical Inversion and Visualization pages list the runs, the most recent first, and open on it. Results computed by earlier versions of PAC (straight in `processing/<profile>/`, or a run whose `run.json` this PAC does not read) are listed to be converted: nothing reads them until they are.
 
-The **Visualization** page shows one run: its settings; the line, with its windows coloured by their measures against their limits at each stage; and for the record or window you select what it ran with (a shot's trigger and mute, the mute drawn over its traces; a window's shots, band and velocity grid, and its segments and their selection on a passive line), its image, picks, velocity model and soils, an inversion's and a soil column's measures against their limits, and why the assistant chose an inversion's bounds where it ran it. On the **Dispersion Picking** page, each curve says whether it was picked automatically or by hand. **Auto-pick rayleigh_0** picks the selected window's mode 0 on that window's own image, as the agent's workflow does, up to the longest wavelength set beside the button, in window lengths (empty by default: any): it replaces the window's rayleigh_0, your other curves stay as they are. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder. The bin beside the run on the Visualization page erases it, once you confirm: its folder leaves `data/processing` for good, with its windows and all they hold (picks, inversions, figures); a run is not erased while it is computed, inverted or measured, nor while another program writes it, and one from an earlier PAC is converted first.
+The **Visualization** page shows one run: its settings; the line, with its windows coloured by their measures against their limits at each stage; and for the record or window you select what it ran with (a shot's trigger and mute, the mute drawn over its traces; a window's shots, band and velocity grid, and its segments and their selection on a passive line), its image, picks, velocity model and soils, an inversion's and a soil column's measures against their limits, and why the assistant chose an inversion's bounds where it ran it. On the **Dispersion Picking** page, each curve says whether it was picked automatically or by hand. **Auto-pick rayleigh_0** picks the selected window's mode 0 on that window's own image, as PACo picks a line, up to the longest wavelength set beside the button, in window lengths (empty by default: any): it replaces the window's rayleigh_0, your other curves stay as they are. Nothing PAC replaces is deleted: it goes to the window's `replaced/` folder. The bin beside the run on the Visualization page erases it, once you confirm: its folder leaves `data/processing` for good, with its windows and all they hold (picks, inversions, figures); a run is not erased while it is computed, inverted or measured, nor while another program writes it, and one from an earlier PAC is converted first.
 
 To process your own data, simply drop a profile folder like the above into `data/records/` — no restart needed. PAC's guide, which the agent reads, says the same in its [Your data](src/pac/guide.md#your-data) section.
 
@@ -318,18 +318,18 @@ A line's file is sigpipe's `LineDescription`, each key and what it does said in 
 
 ## The agent
 
-The agent, **PACo**, processes your profiles and answers your questions on MASW and on how to use PAC, in plain words. Asked to process a profile, it runs its workflow end to end, from the records to the Vs section: the settings you give (a window length, in receivers or in metres; a band) hold for the whole line, and it chooses the rest from the data along the line. Asked how a page of PAC works, it reads the page's section of [PAC's guide](src/pac/guide.md) first. Its runs show on the Visualization page as any other. On request, it inverts a run's curves into soils with the Silex model covering the most of them, unless you name one; the Petrophysical inversion page starts from that model too, until you choose another.
+The agent, **PACo**, processes your profiles with you and answers your questions on MASW and on how to use PAC, in plain words. Asked to process a profile, it takes the line step by step, in the order of the processing page's settings: at each step it shows a set of dispersion images, a row per choice (the window length, the shots used, the mute, the stacking...), each row imaged at places along the line, and you keep the clearest row for the whole line; a step with one choice is kept without asking. It then computes and picks the line, and shows every window's picks: you leave windows out or pick them by hand in a popup, then it inverts the line alone, each window's settings chosen with their reasons. If PAC restarts while a step waits, asking for the same profile again resumes the line at that step. Asked how a page of PAC works, it reads the page's section of [PAC's guide](src/pac/guide.md) first. Its runs show on the Visualization page as any other. On request, it inverts a run's curves into soils with the Silex model covering the most of them, unless you name one; the Petrophysical inversion page starts from that model too, until you choose another.
 
 It needs a language model, which you choose in its settings (below): a provider's API (Claude, OpenAI, Gemini or Mistral, with your key), or your own server, any server speaking OpenAI's chat API (vLLM, Ollama, LM Studio, OpenRouter, a company's gateway). Running a model server is up to you: see its own documentation. Until a model is set, the rest of PAC works as usual.
 
 ### Talk to the agent
 
 Open the **AI agent** page, type your request and press Enter, for example:
-- *Process active_profile_1 with a window length of 24 receivers*
+- *Process active_profile_1 in active mode*
 - *How do I choose the window length of an active line?*
 - *How do I pick a dispersion curve by hand?*
 
-Under each answer, the tokens the model read and wrote for it; the list of conversations gives each one's total. The AI agent entry of the menu shows when it is answering, and when a new answer is in.
+When PACo asks a step, a button under its answer (**Choose**, or **Check the picks**) opens the choosing page; **Keep** sends the row you clicked, **Invert** the windows you left out, and **Other** anything you type instead (an earlier step again, other values, more places). A message sent while PACo answers waits, marked *Queued*, and is answered next. Under each answer, the tokens the model read and wrote for it; the list of conversations gives each one's total. The AI agent entry of the menu shows when it is answering, and when a new answer is in.
 
 ### The agent's settings
 
@@ -341,7 +341,7 @@ The popup keeps its settings in `data/settings/assistant.env`, the API key with 
 
 ### What the model's provider receives
 
-Your messages to the agent and its answers, with PACo's instructions to the model and what its tools give it: your profiles' and runs' names, settings and summaries, and the pages of PAC's guide it reads. With a provider's API, check that this suits your data's rules. Providers charge by use: each answer shows the tokens it took.
+Your messages to the agent and its answers, with PACo's instructions to the model and what its tools give it: your profiles' and runs' names, settings and summaries, and the pages of PAC's guide it reads; never the images. With a provider's API, check that this suits your data's rules. Providers charge by use: each answer shows the tokens it took.
 
 ### If something goes wrong
 

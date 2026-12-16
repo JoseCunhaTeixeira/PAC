@@ -164,8 +164,8 @@ inversions. Menu: Processing app, Analyze group.
    around one mode on the image, and the picker follows its ridge. Then type the mode number in the
    field after **Its mode rayleigh_** (0 is rayleigh_0, the fundamental mode; the field opens on the
    window's next free mode). Then click **Pick**. **Clear lasso** drops the loop.
-4. Or click **Auto-pick rayleigh_0**: it picks the window's fundamental mode as PACo's workflow
-   does, replaces the window's rayleigh_0 and keeps your other curves. The field **λ ≤** beside it
+4. Or click **Auto-pick rayleigh_0**: it picks the window's fundamental mode as PACo picks a
+   line, replaces the window's rayleigh_0 and keeps your other curves. The field **λ ≤** beside it
    is the longest wavelength it keeps, in window lengths (empty: any). If it finds none, it says so:
    lasso the mode instead.
 5. **Picked curves** lists the window's curves, each with its number of points and **Automatic** or
@@ -270,10 +270,11 @@ erases a run on request.
 
 ## AI agent
 
-Chat with PACo, PAC's agent. It processes a profile end to end, from the records to the Vs section,
-with the settings you give (a window length in receivers or metres, a band) and chooses the rest
-along the line. It also lists profiles and runs, follows or stops a run, inverts a run's curves into
-soils, and answers questions on MASW and on how to use PAC. Menu: Processing app, Automate group.
+Chat with PACo, PAC's assistant. It takes a profile through its processing with you, step by step:
+at each step you choose among dispersion images, then you check the picks, and it inverts the line
+into a Vs section. It also lists profiles and runs, follows or stops a run, inverts a run's curves
+into soils, and answers questions on MASW and on how to use PAC. Menu: Processing app, Automate
+group.
 
 ### Set the model (once)
 
@@ -297,6 +298,7 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
 ### Talk to it
 
 1. Type a request and press Enter (Shift+Enter: a new line), or click one of the suggested requests.
+   A message sent while PACo answers is marked **Queued** and answered next.
 2. The page lists each step PACo takes (done, under way or not done), with its progress for a run.
    **Stop** ends the answer and all it started; what finished is kept. Under each answer, the tokens
    the model read and wrote.
@@ -306,17 +308,40 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
    model name it does not know, a server that does not answer). Click **Open the agent's settings**,
    fix it and test the connection, or click **Check again**.
 
+### Process a profile
+
+1. Ask, for example, "Process ge_active_p1 in active mode". PACo asks the first step. A step with a
+   single choice is kept without asking.
+2. Under its answer, click **Choose**. The page shows a row per choice of the step (window length,
+   shots used, mute, stacking...), each row's dispersion images at places along the line, left to
+   right. **S**, **M** and **L** set their size. A hatched box: the row does not fit that place.
+3. Click the clearest row, then **Keep**: it holds for the whole line, and PACo asks the next step.
+   To ask anything else (an earlier step again, other values, more places), type it in **Other** and
+   click **Send**. Values that do not fit the line are refused, with what fits.
+4. After the last step, PACo computes and picks the line: click **Check the picks**. The page shows
+   the picks along the line, then every window's image with its curve. Click a window to leave it
+   out. **Pick by hand** opens it in a picking popup: lasso a ridge and pick it, or Auto-pick; ← →
+   for the next windows.
+5. Click **Invert**. PACo inverts the line alone, choosing each window's settings. Their reasons are
+   on the window's inversion card in Processing's Visualization.
+
+**Close** or Escape leaves the page as it was, with your row, marks and text; the button under
+PACo's answer opens it again. In the picking popup, Escape closes the popup alone. If PAC restarts
+while a step waits, ask PACo to process the same profile again: it resumes at that step. To start
+over, say so.
+
 What the model's provider receives: your messages and the agent's answers, with PACo's instructions
 to the model and what its tools give it (your profiles' and runs' names, settings and summaries, and
-the pages of this guide it reads). Providers charge by use; with a provider's API, check that this
-suits your data's rules.
+the pages of this guide it reads), never the images. Providers charge by use; with a provider's
+API, check that this suits your data's rules.
 
 When PAC is handed to other people, each should use an API key of their own: whoever runs PAC can
 read its settings file, `data/settings/assistant.env`, where the key is kept.
 
 Results: the runs PACo makes are ordinary runs in `data/processing/`, shown in Processing's
-Visualization. The settings are in `data/settings/assistant.env`; the conversations' transcripts are
-in `data/settings/conversations`.
+Visualization. A line's steps, with their images, are in `data/processing/<profile>/assistant/`.
+The settings are in `data/settings/assistant.env`; the conversations' transcripts are in
+`data/settings/conversations`.
 
 ## Drawing
 
