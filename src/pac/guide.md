@@ -325,19 +325,27 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
 2. Under its answer, click **Choose**. The page shows a row per choice of the step (window length,
    shots used, mute, stacking...), each row's dispersion images at places along the line, left to
    right. **S**, **M** and **L** set their size. A hatched box: the row does not fit that place.
-3. Click the clearest row, then **Keep**: it holds for the whole line, and PACo asks the next step.
-   To ask anything else (an earlier step again, other values, more places, a record the cleaning
-   left out to keep), type it in **Other** and click **Send**. Values that do not fit the line are refused, with what fits. A setting you give
-   (a window length in metres, a mute) is yours: its step is kept without asking, and the page
-   lists it. Ask that step again to choose it from the images.
-4. After the last step, PACo computes and picks the line: click **Check the picks**. The page shows
-   the picks along the line, then every window's image with its curve. Click a window to leave it
-   out, or to take it back. Windows you left out by typing are marked already. **Pick by hand**
-   opens it in a picking popup: lasso a ridge and pick it, or Auto-pick; ← → for the next windows.
-   In **Other**, you can also have a stretch picked again below a frequency ("pick 20 to 40 m again
-   below 30 Hz") or left out.
-5. Click **Invert**. PACo inverts the line alone, choosing each window's settings. Their reasons are
-   on the window's inversion card in Processing's Visualization.
+3. Click the clearest row, then **Send** (**Compute** on the step that computes the line): it holds
+   for the whole line, and PACo asks the next step. To ask anything else (an earlier step again,
+   other values, more places, a record the cleaning left out to keep), type it in **Remark** and
+   click **Send**: a remark goes alone, in place of a row. Values that do not fit the line are
+   refused, with what fits. A setting you give (a window length in metres, a mute) is yours: its
+   step is kept without asking, and the page lists it. Ask that step again to choose it from the
+   images.
+4. After the last step, PACo computes and picks the line, then checks each curve: it picks a window
+   again where a check asks, marks what it finds and refuses what it cannot trust (the air wave,
+   too few points, no curve, a ridge standing out nowhere). Click **Check the picks**. The page
+   shows the picks along the line, then every window's image with its curve, its marks on hover. A
+   refused window starts left out. Click a window to leave it out, or to take it back. Windows you
+   left out by typing are marked already. **Pick by hand** opens it in a picking popup: lasso a
+   ridge and pick it, or Auto-pick; ← → for the next windows. A curve you pick is yours, not
+   judged. In **Remark**, you can also have a stretch picked again below a frequency ("pick 20 to
+   40 m again below 30 Hz") or left out.
+5. Click **Invert**. PACo inverts the line alone, choosing each window's settings, and checks each
+   model: it inverts again where a check asks, and leaves a model it cannot trust out of the line's
+   Vs section (inverted again by hand, it comes back). The session ends there. Each window's
+   reasons are on its inversion card in Processing's Visualization, and the run card says what was
+   done.
 
 **Close** or Escape leaves the page as it was, with your row, marks and text; the button under
 PACo's last answer opens it again while the step waits, even after other questions. In the picking
