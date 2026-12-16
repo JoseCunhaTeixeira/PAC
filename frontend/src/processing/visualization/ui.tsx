@@ -1,15 +1,9 @@
 import type { ReactNode } from "react";
 import { Badge, Toggle, type BadgeTone } from "../../kit/kit";
 import { capitalized } from "../../kit/tips";
-import {
-  measured,
-  metricLabel,
-  metricLimit,
-  metricTip,
-  metricValue,
-  objectTitle,
-  STATUS_LABELS,
-} from "./format";
+import { STATE_TOKENS } from "../../theme";
+import { objectTitle, STATUS_LABELS } from "./format";
+import { byObject, type MetricRow } from "./rows";
 import type { SavedFigure } from "./runFigures";
 import "./viz.css";
 import type {
@@ -22,16 +16,19 @@ import type {
 
 // The pieces every panel of Visualization says things with: a state's badge, the settings a
 // stage ran with, and folded under a card, its Checks: its measures against their limits, and its
-// facts beside them.
+// facts beside them, each row at its level.
 
-// A unit's state, and each of its parts', in the kit's badges' tones: within limits, beyond them,
-// refused (red), failed (orange: an error, not a judgment), none.
-const STATE_TONES: Record<Status, BadgeTone> = { pass: "ok", note: "note", refused: "bad", failed: "warn", hand: "accent", none: "neutral" };
+/** A unit's state, or one of its parts', in the kit's badges' tones: its token's (theme.ts's
+ * STATE_TOKENS), none neutral. */
+function stateTone(status: Status): BadgeTone {
+  const token = STATE_TOKENS[status];
+  return token === "none" ? "neutral" : token;
+}
 
 /** A state's badge, `why` its hover: why a check refused it or it failed, or whose it is. */
 export function StatusBadge({ status, why = "" }: { status: Status; why?: string }) {
   return (
-    <Badge tone={STATE_TONES[status]} title={why || undefined}>
+    <Badge tone={stateTone(status)} title={why || undefined}>
       {STATUS_LABELS[status]}
     </Badge>
   );
@@ -100,91 +97,9 @@ export function Fold({
   );
 }
 
-interface MetricRow {
-  label: string;
-  tip: string;
-  value: string;
-  limit: string;
-  /** Against its limit: within it, or beyond it; null when reported only, or not measured. */
-  state: "pass" | "beyond" | null;
-}
 
-/** Measures as rows, a measure held between a floor and a ceiling (the acceptance between 20
- * and 30 %) in one row, its band as its limit. */
-function metricRows(metrics: Measure[]): MetricRow[] {
-  const state = (judged: boolean, passed: boolean): MetricRow["state"] =>
-    !judged ? null : passed ? "pass" : "beyond";
-  const rows: MetricRow[] = [];
-  const merged = new Set<number>();
-  metrics.forEach((metric, i) => {
-    if (merged.has(i)) return;
-    const j = metrics.findIndex(
-      (other, k) =>
-        k > i &&
-        other.name === metric.name &&
-        other.value === metric.value &&
-        other.threshold != null &&
-        metric.threshold != null &&
-        other.bound != null &&
-        metric.bound != null &&
-        other.bound !== metric.bound,
-    );
-    const label = metricLabel(metric.name);
-    const tip = metricTip(metric.name);
-    if (j >= 0) {
-      merged.add(j);
-      const [low, high] = metric.bound === "min" ? [metric, metrics[j]] : [metrics[j], metric];
-      rows.push({
-        label,
-        tip,
-        value: metricValue(metric),
-        limit: band(low, high),
-        state: state(measured(metric), low.passed && high.passed),
-      });
-      return;
-    }
-    rows.push({
-      label,
-      tip,
-      value: metricValue(metric),
-      limit: metricLimit(metric),
-      state: state(metric.threshold != null && metric.bound != null && measured(metric), metric.passed),
-    });
-  });
-  return rows;
-}
-
-/** A floor and a ceiling as one band: "20 to 30 %". */
-function band(low: Measure, high: Measure): string {
-  const from = metricValue(low, low.threshold);
-  const to = metricValue(high, high.threshold);
-  const unit = / (\S+)$/.exec(to)?.[1];
-  return `${unit && from.endsWith(` ${unit}`) ? from.slice(0, -unit.length - 1) : from} to ${to}`;
-}
-
-/** Facts as rows: each its label, a few words on its hover where it has them, its value, and no
- * limit. */
-function factRows(facts: Fact[]): MetricRow[] {
-  return facts.map((fact) => ({ label: fact.label, tip: fact.tip, value: fact.value, limit: "", state: null }));
-}
-
-/** A card's rows by the thing they describe (a record's signal, its spectrum; "" where not
- * said), in the order measured, the things only facts describe after: each thing's facts, then
- * its measures. */
-function byObject(metrics: Measure[], facts: Fact[]): [string, MetricRow[]][] {
-  const objects = new Map<string, { facts: Fact[]; metrics: Measure[] }>();
-  const rowsOf = (of: string) => {
-    const found = objects.get(of) ?? { facts: [], metrics: [] };
-    objects.set(of, found);
-    return found;
-  };
-  for (const metric of metrics) rowsOf(metric.of ?? "").metrics.push(metric);
-  for (const fact of facts) rowsOf(fact.of).facts.push(fact);
-  return [...objects].map(([of, rows]) => [of, [...factRows(rows.facts), ...metricRows(rows.metrics)]]);
-}
-
-/** A table of rows: each its name, what it is on the name's hover, its value and its limit; a
- * measure beyond its limit in the colour of a unit beyond its limits. */
+/** A table of rows: each its name, what it is on the name's hover, its value and its limit, in
+ * its level's colour (viz.css). */
 function MetricTable({ rows, title }: { rows: MetricRow[]; title?: string }) {
   // The same columns in every table, their values aligned from one to the next.
   return (
@@ -224,9 +139,20 @@ function MetricTable({ rows, title }: { rows: MetricRow[]; title?: string }) {
 
 /** A card's Checks, folded: its measures against their limits and its facts, a table for each
  * thing they describe, titled when there are several; nothing without any. */
-export function MeasureTables({ measures, facts = [], stage }: { measures: Measure[]; facts?: Fact[]; stage?: StageKey }) {
+export function MeasureTables({
+  measures,
+  facts = [],
+  information = [],
+  stage,
+}: {
+  measures: Measure[];
+  facts?: Fact[];
+  /** The measures whose limit is information, by name (the card's). */
+  information?: string[];
+  stage?: StageKey;
+}) {
   const title = (of: string) => (of ? objectTitle(of, stage) : "Check");
-  const tables = byObject(measures, facts).map(([of, rows]): [string, MetricRow[]] => [title(of), rows]);
+  const tables = byObject(measures, facts, information).map(([of, rows]): [string, MetricRow[]] => [title(of), rows]);
   if (tables.length === 0) return null;
   return (
     <Fold title="Checks">

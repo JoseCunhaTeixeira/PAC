@@ -1,9 +1,9 @@
-import { tokens, withAlpha, type Theme } from "../theme";
+import { STATE_TOKENS, tokens, withAlpha, type Theme } from "../theme";
 import { COLOR_MAPS } from "./colormaps";
 import type { SchemaStatus as Status, SchemaUse as Use } from "../schema";
 
-// The plots' colours, both apps'. The page's tokens (theme.ts's tokens): the states (pass green,
-// note yellow, refused red, failed orange, a pick by hand's indigo, none grey, as the page's badges), the warning's
+// The plots' colours, both apps'. The page's tokens (theme.ts's tokens): the states (theme.ts's
+// STATE_TOKENS, as the page's badges), the warning's
 // orange, one series (blue) for values and the shots a window stacks, the text's; their shades
 // laid over a plot, each theme's alpha. The plot's own, chosen for its surface in each theme: its
 // limits and references, what is out of a window's reach, what is selected or pointed at,
@@ -12,7 +12,9 @@ export function vizPalette(theme: Theme) {
   const dark = theme === "dark";
   const page = tokens(theme);
   const hand = page.accent;
-  const status: Record<Status, string> = { pass: page.ok, note: page.note, refused: page.bad, failed: page.warn, hand, none: page.none };
+  const status = Object.fromEntries(
+    Object.entries(STATE_TOKENS).map(([state, token]) => [state, page[token]]),
+  ) as Record<Status, string>;
   const series = page.blue;
   return {
     status,

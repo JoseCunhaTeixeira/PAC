@@ -24,6 +24,7 @@ from pac.io.quality.units import unit_settings
 from pac.io.quality.view import (
     NO_REPORT,
     States,
+    information,
     measured_status,
     number,
     plural,
@@ -209,8 +210,11 @@ def record_card(folder: str, name: str) -> RecordCard:
     windows = stacking_windows(run_folder).get(name, ())
     excluded_traces = manifest.exclusions.traces.get(name, ())
     left_out = name in manifest.exclusions.records
-    # The windows it serves, its traces they leave out; why it serves none, its badge's hover.
+    # Left out by the cleaning, the check that refused it; the windows it serves, its traces they
+    # leave out; why it serves none, on its row's hover.
     facts: list[Fact] = []
+    if left_out:
+        facts.append(Fact(label="Left out by", value="the cleaning", of="windows", level="error"))
     if windows:
         xmids_m = [xmid_of(unit) for unit in windows]
         facts += [
@@ -233,6 +237,7 @@ def record_card(folder: str, name: str) -> RecordCard:
         title=name + (f" · shot at {number(x_m, 4)} m" if x_m is not None else ""),
         facts=tuple(facts),
         measures=metrics,
+        information=information(metrics),
         no_report=record.status == "succeeded" and not left_out and report is None,
         settings=unit_settings(folder, name),
         x_m=x_m,

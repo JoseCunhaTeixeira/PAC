@@ -30,11 +30,15 @@ from pac.models.processing import RecordKind
 from pac.models.request import Request
 
 # A unit's state, or one of its parts' (a window's image, its curve), as its badge says it: by
-# its measures against their limits (sigpipe's), within them (pass) or beyond one (note); left
-# out by a check (refused: the cleaning, PACo's, the Silex model's range); its computing ended
-# in an error (failed); a curve picked by hand, as it is, not judged (hand); without a result
-# (none).
-type Status = Literal["pass", "note", "refused", "failed", "hand", "none"]
+# its measures against their limits (sigpipe's) and PACo's checks, within them (pass) or beyond
+# one (beyond: a warning); left out by a check (refused: the cleaning, PACo's, the Silex model's
+# range) or its computing ended in an error (failed): an error; a curve picked by hand, as it is,
+# not judged (hand); without a result (none).
+type Status = Literal["pass", "beyond", "refused", "failed", "hand", "none"]
+# A row of a card's Checks, its level: neutral (within its limit, without one, a fact), information
+# (beyond a limit for information, PACo's note), a warning (beyond a limit, PACo's mark) or an
+# error (the check that refused its unit).
+type Level = Literal["neutral", "info", "warning", "error"]
 type StageKey = Literal["records", "dispersion", "inversion", "petro"]
 # How a window uses a shot: stacks it (with all its receivers, or with some left out), or not,
 # and why.
@@ -88,13 +92,15 @@ class Track(Model):
 
 class Fact(Model):
     """What a card says of its unit that no measure holds (the coherent band, how a curve was
-    picked): a row of its Checks, its value and no limit, in the table of what it describes
-    (`of`, as a measure's), a few words on its label's hover where it needs them (`tip`)."""
+    picked, PACo's checks of it): a row of its Checks, its value and no limit, in the table of what
+    it describes (`of`, as a measure's), a few words on its label's hover where it needs them
+    (`tip`), at its level."""
 
     label: str
     value: str
     of: str = ""
     tip: str = ""
+    level: Level = "neutral"
 
 
 class Overview(Model):
@@ -124,8 +130,10 @@ class Card(Model):
     status: Status
     title: str
     facts: tuple[Fact, ...] = ()
-    # Its measures against their limits (sigpipe's), each saying what it describes (`of`).
+    # Its measures against their limits (sigpipe's), each saying what it describes (`of`); those
+    # whose limit is information (view.INFORMATION), by name: beyond it, a row of information.
     measures: tuple[Measure, ...] = ()
+    information: tuple[str, ...] = ()
     # Saved without its report: what its files hold shown, what only its report holds not (the
     # run's Measure saves it).
     no_report: bool = False

@@ -47,9 +47,11 @@ from pac.io.quality.view import (
     NO_REPORT,
     WORDS,
     States,
+    check_facts,
     checked,
     checked_by_paco,
-    informed,
+    information,
+    information_lines,
     measured_status,
     number,
     plural,
@@ -177,13 +179,10 @@ def _part_lines(
     part: str, state: Status, measures: Iterable[Measure] = (), why: str = ""
 ) -> list[str]:
     """One of a window's parts on its cell's hover, as its legend says it: its state, then why
-    (its badge's hover); its measures' warnings, a line of their own."""
+    (its badge's hover); its measures beyond a limit for information, a line of their own."""
     if state == "none":
         return [f"{part}: {'not picked' if part == 'Curve' else 'not made'}"]
-    lines = [f"{part}: {WORDS[state]}", *([why] if why else [])]
-    if found := informed(measures):
-        lines.append(f"Warning: {', '.join(found)}")
-    return lines
+    return [f"{part}: {WORDS[state]}", *([why] if why else []), *information_lines(measures)]
 
 
 def _judged(report: CurveReport | None, picked_by: Origin | None) -> tuple[Measure, ...]:
@@ -258,6 +257,9 @@ def dispersion_card(folder: str, xmid_m: float) -> DispersionCard:
     facts += _picks(curves, picked_by, mode_0_report, origins)
     automatic = [curve for curve in curves if origins[curve.mode] == "auto"]
     facts += _labels(_latest_labels(window, automatic))
+    # PACo's checks of its mode 0 as they stand, none for a curve picked by hand.
+    if record is not None and standing is not None and picked_by != "hand":
+        facts += check_facts(standing.get(unit), unit in record.taken_back)
     # Its image's measures (its stacks' with them), then its mode 0's under the mode's name: none
     # for a curve picked by hand, as it is.
     measures: tuple[Measure, ...] = ()
@@ -271,6 +273,7 @@ def dispersion_card(folder: str, xmid_m: float) -> DispersionCard:
         title=title,
         facts=tuple(facts),
         measures=measures,
+        information=information(measures),
         no_report=reports.no_report,
         settings=unit_settings(folder, unit),
         image_status="none" if reports.no_report else _image_status(reports),

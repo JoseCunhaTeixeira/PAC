@@ -25,7 +25,7 @@ describe("a window's cell on an inversion's rail", () => {
   });
 
   it("is inverted whatever its measures, in Visualization's words", () => {
-    for (const status of ["pass", "note"] as const)
+    for (const status of ["pass", "beyond"] as const)
       expect(invertedCell(2.5, cell(status), null, ["Not inverted"])).toEqual({
         xmidM: 2.5,
         tone: "inverted",

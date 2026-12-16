@@ -47,7 +47,7 @@ const TABS: { key: StageKey; label: string }[] = [
 ];
 
 // The states in the legend's order, a unit's and each of its parts'.
-const STATUSES: Status[] = ["pass", "note", "refused", "failed", "hand", "none"];
+const STATUSES: Status[] = ["pass", "beyond", "refused", "failed", "hand", "none"];
 
 const at = (folder: string) => encodeURIComponent(folder);
 // Where the page was: its address's query, for this tab.

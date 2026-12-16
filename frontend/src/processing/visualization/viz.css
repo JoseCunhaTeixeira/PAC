@@ -384,9 +384,18 @@
   white-space: nowrap;
 }
 
-/* A measure beyond its limit, in the colour of a unit beyond its limits. */
-.viz table.viz-measures tr.beyond td {
+/* A row of Checks at its level: information yellow, a warning orange (a unit beyond its limits'),
+   an error red (a refused unit's); within its limit or a fact said, the text's. */
+.viz table.viz-measures tr.info td {
   color: var(--note);
+}
+
+.viz table.viz-measures tr.warning td {
+  color: var(--warn);
+}
+
+.viz table.viz-measures tr.error td {
+  color: var(--bad);
 }
 
 /* Every table of measures with the same columns: its values under the others'. */

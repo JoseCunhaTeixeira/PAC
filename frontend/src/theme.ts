@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { readStored, writeStored } from "./kit/stored";
+import type { SchemaStatus as Status } from "./schema";
 
 export type Theme = "light" | "dark";
 
@@ -54,6 +55,18 @@ const TOKEN_NAMES: Record<keyof Tokens, string> = {
   blue: "--blue",
 };
 const TOKENS_READ: Partial<Record<Theme, Tokens>> = {};
+
+/** Each state's token, a unit's and its parts' (the badges', the rails', the plots'): within
+ * limits green, beyond them orange (a warning), refused and failed red (errors), picked by hand
+ * indigo, none grey. A row of Checks says its level so too, information in yellow (viz.css). */
+export const STATE_TOKENS = {
+  pass: "ok",
+  beyond: "warn",
+  refused: "bad",
+  failed: "bad",
+  hand: "accent",
+  none: "none",
+} as const satisfies Record<Status, keyof Tokens>;
 
 /** `theme`'s tokens, as the page computes them (a canvas cannot take a CSS variable), read once:
  * a token changed in the CSS changes every plot, a badge and the plot beside it one colour. Read

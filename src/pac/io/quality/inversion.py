@@ -56,9 +56,11 @@ from pac.io.quality.settings import chosen, reasons
 from pac.io.quality.view import (
     NO_REPORT,
     States,
+    check_facts,
     checked,
     checked_by_paco,
     grouped,
+    information,
     measured_status,
     number,
     plural,
@@ -313,21 +315,19 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     # What its files hold, shown; what only its report holds, none without it.
     measures = report.inversion if report is not None else None
     metrics = report.measures if report is not None else ()
+    standing = standing_models(window.parent, record, (unit,)) if checked_by_paco(record) else None
     # What no measure holds: how deep it models, the picked points it cannot fit, the values it
-    # did not sample.
+    # did not sample; PACo's checks of it as they stand.
     facts: list[Fact] = []
     if report is not None:
         depth_m = report.inversion.max_depth_m
         facts.append(Fact(label="Depth modeled", value=f"{number(depth_m)} m", of="model"))
         facts += _missing_points(report, model)
     facts += _fixed(prior)
+    if report is not None and standing is not None:
+        facts += check_facts(standing.get(unit))
     badge = (
-        _model_badge(
-            unit,
-            metrics,
-            standing_models(window.parent, record, (unit,)) if checked_by_paco(record) else None,
-            load_section_left_out(window.parent),
-        )
+        _model_badge(unit, metrics, standing, load_section_left_out(window.parent))
         if report is not None
         else Badge(status="none")
     )
@@ -342,6 +342,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         else title,
         facts=tuple(facts),
         measures=metrics,
+        information=information(metrics),
         no_report=report is None,
         inverted=True,
         prior=prior,

@@ -59,7 +59,6 @@
   --warn: #d4660a;
   --warn-soft: rgba(212, 102, 10, 0.13);
   --note: #a38600;
-  --note-soft: rgba(196, 162, 0, 0.16);
   --bad: #d63c3c;
   --bad-soft: rgba(214, 60, 60, 0.12);
   --none: #8a8a90;
@@ -120,7 +119,6 @@
   --warn: #f5964a;
   --warn-soft: rgba(245, 150, 74, 0.16);
   --note: #e3c94b;
-  --note-soft: rgba(227, 201, 75, 0.16);
   --bad: #f06a6a;
   --bad-soft: rgba(240, 106, 106, 0.16);
   --none: #8d9099;

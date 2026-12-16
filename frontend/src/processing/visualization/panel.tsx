@@ -102,7 +102,12 @@ export function UnitCard({
         </Fold>
       )}
       {/* Its measures and facts; without its report, what its files hold, and the run's Measure. */}
-      <MeasureTables measures={card.measures} facts={[...card.facts, ...facts]} stage={stage} />
+      <MeasureTables
+        measures={card.measures}
+        facts={[...card.facts, ...facts]}
+        information={card.information}
+        stage={stage}
+      />
       {card.no_report && (
         <MeasureCallout>
           <strong>No report</strong>

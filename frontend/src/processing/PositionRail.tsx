@@ -25,7 +25,7 @@ export interface RailCell {
 /** A swatch of the windows' legend: a window's state on a rail, or on Visualization's line (within
  * or beyond the limits of its measures, refused, failed), or one using the record shown (the
  * records' stage: in the series' blue). */
-export type LegendTone = RailTone | "pass" | "note" | "failed" | "series";
+export type LegendTone = RailTone | "pass" | "beyond" | "failed" | "series";
 
 /** The windows' legend, the rails' and Visualization's line's: what their colours mean, in groups
  * of swatches, a titled group outlined (a window's "Image" or "Curve": its states), the others

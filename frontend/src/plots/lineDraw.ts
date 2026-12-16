@@ -1,4 +1,4 @@
-import { CANVAS_FONT, canvasFont, tokens, withAlpha, type Theme } from "../theme";
+import { CANVAS_FONT, STATE_TOKENS, canvasFont, tokens, withAlpha, type Theme } from "../theme";
 import { receiverSpacingM } from "../components/records";
 import { axisTicks } from "./useZoom";
 import type { SchemaStatus as Status } from "../schema";
@@ -72,7 +72,7 @@ export type CellStrength = "rest" | "hover" | "active";
 // kit.css's mixes of each tone into the page, in %: at rest, under the pointer, selected.
 const MIXES: Record<Exclude<CellTone, "none">, readonly [number, number, number]> = {
   pass: [34, 58, 72],
-  note: [42, 66, 80],
+  beyond: [40, 64, 78],
   refused: [40, 64, 78],
   failed: [40, 64, 78],
   hand: [45, 70, 80],
@@ -89,15 +89,7 @@ export function cellColour(theme: Theme, tone: CellTone, strength: CellStrength,
   if (tone === "none") {
     return band ? withAlpha(page.borderStrong, BAND_MIXES[i] / 100) : i === 0 ? page.surfaceHover : page.borderStrong;
   }
-  const base = {
-    pass: page.ok,
-    note: page.note,
-    refused: page.bad,
-    failed: page.warn,
-    hand: page.accent,
-    auto: page.textMuted,
-    series: page.blue,
-  }[tone];
+  const base = tone === "auto" ? page.textMuted : tone === "series" ? page.blue : page[STATE_TOKENS[tone]];
   return withAlpha(base, (band ? BAND_MIXES : MIXES[tone])[i] / 100);
 }
 

@@ -1017,11 +1017,6 @@ button:has(svg) {
   color: var(--ok);
 }
 
-.badge.note {
-  background: var(--note-soft);
-  color: var(--note);
-}
-
 .badge.warn {
   background: var(--warn-soft);
   color: var(--warn);
@@ -1683,16 +1678,15 @@ button.rail-cell:active {
   background: color-mix(in srgb, var(--ok) 50%, transparent);
 }
 
-.rail-legend i.note {
-  background: color-mix(in srgb, var(--note) 58%, transparent);
-}
-
-.rail-legend i.refused {
-  background: color-mix(in srgb, var(--bad) 55%, transparent);
-}
-
-.rail-legend i.failed {
+/* The states as the badges say them (theme.ts's STATE_TOKENS): beyond limits orange, refused and
+   failed red. */
+.rail-legend i.beyond {
   background: color-mix(in srgb, var(--warn) 55%, transparent);
+}
+
+.rail-legend i.refused,
+.rail-legend i.failed {
+  background: color-mix(in srgb, var(--bad) 55%, transparent);
 }
 
 /* A window using the record shown (Visualization's records' stage): in the series' blue. */

@@ -37,11 +37,13 @@ describe("the canvases' colours, the page's tokens read once", () => {
     it(`draws the states, the text, the series and the hand in the ${theme} theme's tokens, as the badges beside the plots`, () => {
       const page = cssTokens(theme);
       const palette = vizPalette(theme);
+      // The four levels: a warning (beyond limits) orange, an error (refused, failed) red; within
+      // limits green, picked by hand indigo, none grey.
       expect(palette.status).toEqual({
         pass: CHANGED_OK,
-        note: page["--note"],
+        beyond: page["--warn"],
         refused: page["--bad"],
-        failed: page["--warn"],
+        failed: page["--bad"],
         hand: page["--accent"],
         none: page["--none"],
       });

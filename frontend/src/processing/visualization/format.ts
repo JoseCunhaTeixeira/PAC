@@ -181,6 +181,7 @@ const OBJECT_TITLES: Record<string, string> = {
   chains: "Chains",
   model: "Model",
   soil: "Soil column",
+  paco: "PACo's checks",
 };
 const STAGE_OBJECTS: Partial<Record<StageKey, Record<string, string>>> = {
   dispersion: { signal: "Stacked correlations", spectrum: "Their spectrum" },
@@ -288,7 +289,7 @@ export const halfSpaceSeries = (layerCount: number) => `${LAYER_SHEAR_VELOCITY_P
 
 export const STATUS_LABELS: Record<Status, string> = {
   pass: "Within limits",
-  note: "Beyond limits",
+  beyond: "Beyond limits",
   refused: "Refused",
   failed: "Failed",
   hand: "Picked by hand",

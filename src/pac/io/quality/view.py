@@ -1,25 +1,29 @@
 """What Visualization shows of every stage alike: one summary line, one strip of coloured cells
 along the line (a window or a shot each, its hover and its stage's one telling measure), and the
 selected unit's card: its state and, folded under it, its Checks (its measures against their
-limits, sigpipe's, and the facts beside them) and the settings it ran with. The stage's modules
-fill them; the page draws them all alike."""
+limits, sigpipe's, PACo's checks of it and the facts beside them) and the settings it ran with.
+The stage's modules fill them; the page draws them all alike.
+
+Every unit is said in four levels: neutral, information (a limit for information beyond, PACo's
+note), a warning (a limit beyond, PACo's mark: Beyond limits) and an error (a check refused it,
+or its computing failed: Refused, Failed); its badge the highest of its rows'."""
 
 from collections.abc import Iterable
 from typing import Literal
 
 from paco.assistant.finishing import BY_HAND, INVERTED_BY_HAND
-from paco.assistant.record import AssistantRun, WindowCheck
+from paco.assistant.record import NOTES, AssistantRun, Mark, WindowCheck
 from sigpipe.objects.measures.report import Measure
 
-from pac.models.visualization import Badge, Status
+from pac.models.visualization import Badge, Fact, Level, Status
 
 DASH = "\u2013"  # an en dash, between a range's ends
 # A curve picked by hand counts as accepted, as one within its limits.
-RANK: dict[Status, int] = {"none": 0, "pass": 1, "hand": 1, "note": 2, "refused": 3, "failed": 4}
+RANK: dict[Status, int] = {"none": 0, "pass": 1, "hand": 1, "beyond": 2, "refused": 3, "failed": 4}
 # A state in words, as a badge, a legend and a summary say it.
 WORDS: dict[Status, str] = {
     "pass": "within limits",
-    "note": "beyond limits",
+    "beyond": "beyond limits",
     "refused": "refused",
     "failed": "failed",
     "hand": "picked by hand",
@@ -27,8 +31,8 @@ WORDS: dict[Status, str] = {
 }
 # A refused unit the user kept anyway, as its badge's hover says it.
 KEPT = "Kept by you"
-# The measures whose limit is information: a unit beyond it stays within its limits, a warning
-# said apart, in these words.
+# The measures whose limit is information: a unit beyond it stays within its limits, said apart
+# as information, in these words.
 INFORMATION: dict[str, str] = {
     "band_at_min_frequency": "coherent band reaches the lowest frequency",
     "band_at_max_frequency": "coherent band reaches the highest frequency",
@@ -53,13 +57,13 @@ def worst(*statuses: Status) -> Status:
 
 
 def measured_status(measures: Iterable[Measure]) -> Status:
-    """A unit by its measures: beyond a limit that is not information (note), else within them
+    """A unit by its measures: beyond a limit that is not information (beyond), else within them
     (pass); none without a measure against a limit."""
     judged = [one for one in measures if one.threshold is not None]
     if not judged:
         return "none"
     beyond = [one for one in judged if not one.passed and one.name not in INFORMATION]
-    return "note" if beyond else "pass"
+    return "beyond" if beyond else "pass"
 
 
 def informed(measures: Iterable[Measure]) -> list[str]:
@@ -82,28 +86,71 @@ def checked_by_paco(record: AssistantRun | None) -> bool:
 
 def checked(status: Status, check: WindowCheck | None, kept: bool = False) -> Badge:
     """A curve's or a model's badge, by its measures (`status`), as PACo's check of it stands
-    (`check`: finishing's standing_checks, standing_models; none, unchecked): refused, its
-    refusing marks' words, unless the user took it back (`kept`); the user's since PACo saved it,
-    said so (BY_HAND, INVERTED_BY_HAND)."""
+    (`check`: finishing's standing_checks, standing_models; none, unchecked), the highest of its
+    rows (check_facts): refused, its refusing marks' words, unless the user took it back (`kept`:
+    then beyond limits, said so); marked, beyond limits, its marks' words; its notes, as its
+    measures say it. The user's since PACo saved it, said so (BY_HAND, INVERTED_BY_HAND)."""
     if check is None:
         return Badge(status=status)
+    if check in (BY_HAND, INVERTED_BY_HAND):
+        return Badge(status=status, why=check.marks[0].said)
     if check.verdict == "refused" and not kept:
         return Badge(status="refused", why=" ".join(one.said for one in check.marks if one.refuses))
     if check.verdict == "refused":
-        return Badge(status=status, why=KEPT)
-    return Badge(
-        status=status, why=check.marks[0].said if check in (BY_HAND, INVERTED_BY_HAND) else ""
+        return Badge(status=worst(status, "beyond"), why=KEPT)
+    flags = [one.said for one in check.marks if _level(one) == "warning"]
+    return (
+        Badge(status=worst(status, "beyond"), why=" ".join(flags))
+        if flags
+        else Badge(status=status)
     )
+
+
+# What PACo's checks' rows describe: a table of their own in a card's Checks.
+PACO = "paco"
+
+
+def check_facts(check: WindowCheck | None, kept: bool = False) -> list[Fact]:
+    """PACo's marks of a curve or a model, as its check of it stands (`check`, as checked takes
+    it), a row each of its table: its words, what it did, at its level (a note information, a mark
+    a warning, a refusal an error, a warning once the user took it back: `kept`); none unchecked,
+    nor for one the user's since PACo saved it."""
+    if check is None or check in (BY_HAND, INVERTED_BY_HAND):
+        return []
+    facts: list[Fact] = []
+    for mark in check.marks:
+        level = _level(mark)
+        did = {"info": "note", "warning": "marked", "error": "refused"}[level]
+        if level == "error" and kept:
+            level, did = "warning", "refused, kept by you"
+        facts.append(Fact(label=mark.said, value=did, of=PACO, level=level))
+    return facts
+
+
+def _level(mark: Mark) -> Level:
+    """A mark's level: a refusal an error, a note information, any other mark a warning."""
+    if mark.refuses:
+        return "error"
+    return "info" if mark.check in NOTES else "warning"
+
+
+def information(measures: Iterable[Measure]) -> tuple[str, ...]:
+    """The names of `measures` whose limit is information, once each, in their order: beyond it,
+    a row of information, the unit within its limits."""
+    return tuple(dict.fromkeys(one.name for one in measures if one.name in INFORMATION))
 
 
 def state_lines(status: Status, measures: Iterable[Measure] = (), why: str = "") -> list[str]:
     """A unit's state on its cell's hover, as its badge says it, then why (its badge's hover);
-    its warnings, a line of their own."""
+    its measures beyond a limit for information, a line of their own."""
     lines = [capitalized(WORDS[status])] if status != "none" else []
-    lines += [why] if why else []
-    if found := informed(measures):
-        lines.append(f"Warning: {', '.join(found)}")
-    return lines
+    return lines + ([why] if why else []) + information_lines(measures)
+
+
+def information_lines(measures: Iterable[Measure]) -> list[str]:
+    """A unit's measures beyond a limit for information, as a hover says them: a line, or none."""
+    found = informed(measures)
+    return [f"For information: {', '.join(found)}"] if found else []
 
 
 class States:
@@ -111,7 +158,7 @@ class States:
     states on its line) and its summary's counts. `none`: the words of a unit without a result.
     A unit saved without its report is none too, said so (NO_REPORT)."""
 
-    ORDER: tuple[Status, ...] = ("pass", "note", "refused", "failed", "hand", "none")
+    ORDER: tuple[Status, ...] = ("pass", "beyond", "refused", "failed", "hand", "none")
 
     def __init__(self, none: str) -> None:
         self.words: dict[Status, str] = {**WORDS, "none": none}

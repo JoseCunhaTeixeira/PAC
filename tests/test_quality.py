@@ -17,7 +17,7 @@ import h5py
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from paco.assistant.record import Failure, write_assistant_record
+from paco.assistant.record import Failure, Mark, WindowCheck, write_assistant_record
 from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
@@ -219,6 +219,18 @@ def _wait(job: dict[str, Any]) -> dict[str, Any]:
 def _facts(card: dict[str, Any]) -> dict[tuple[str, str], str]:
     """A card's facts (or a window's shots'), by what each describes and its label: its value."""
     return {(one["of"], one["label"]): one["value"] for one in card["facts"]}
+
+
+def _levels(card: dict[str, Any]) -> dict[tuple[str, str], tuple[str, str]]:
+    """A card's facts, by what each describes and its label: its value and its level."""
+    return {(one["of"], one["label"]): (one["value"], one["level"]) for one in card["facts"]}
+
+
+def _paco(card: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """A card's rows of PACo's checks: each mark's words, what it did, its level."""
+    return [
+        (one["label"], one["value"], one["level"]) for one in card["facts"] if one["of"] == "paco"
+    ]
 
 
 def _computing_raises(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -536,6 +548,7 @@ def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
     assert overview["legend"]["refused"] == "refused"
     assert overview["summary"] == "2 records · 1 within limits · 1 refused · 1 trace left out"
     assert (left["status"], left["why"]) == ("refused", "Left out of every window by the cleaning")
+    assert _levels(left)[("windows", "Left out by")] == ("the cleaning", "error")
     assert _facts(kept)[("windows", "Traces left out at")] == "3 m"
     assert kept["excluded_traces"] == [3]
 
@@ -610,11 +623,11 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
     cells = {one["x_m"]: one for one in overview["cells"]}
     assert cells[8.5]["status"] == "none" and cells[8.5]["value"] is None
     # A curve picked by hand, as it is; its image by its measures: beyond limits that are
-    # information, still within its limits, the warning a line of its own.
+    # information, still within its limits, the information a line of its own.
     assert cells[2.5]["status"] == "pass" and cells[2.5]["value"] > 0
     image_lines = cells[2.5]["hover"][1:3]
     assert image_lines[0] == "Image: within limits"
-    assert image_lines[1].startswith("Warning: ")
+    assert image_lines[1].startswith("For information: ")
     assert cells[2.5]["hover"][3] == "Curve: picked by hand"
     assert (
         cells[2.5]["hover"][4].startswith("rayleigh_0: ")
@@ -1537,7 +1550,7 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     (curve,) = card["curves"]
     assert curve["mode"] == 0 and len(curve["predicted_frequencies_hz"]) > 0
     # Its fit and its water table against sigpipe's soil limits.
-    assert card["measures"] and card["status"] in ("pass", "note")
+    assert card["measures"] and card["status"] in ("pass", "beyond")
     # How far its pick was extended to the model's band at each end, in Hz, reported.
     extensions = {
         one["name"]: one for one in card["measures"] if one["name"].endswith("_extension_hz")
@@ -1586,15 +1599,17 @@ def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> 
             kind="number",
         )
 
-    # The coherent band at the image's top, a second ridge: information, said as warnings.
+    # The coherent band at the image's top, a second ridge: information, said so.
     warned = [measure("band_at_max_frequency", 1.0, 0.0), measure("competing_ridges", 0.75, 0.7)]
     assert measured_status(warned) == "pass"
     assert state_lines("pass", warned) == [
         "Within limits",
-        "Warning: coherent band reaches the highest frequency, competing ridges",
+        "For information: coherent band reaches the highest frequency, competing ridges",
     ]
     # A ridge at the velocity range's top: beyond a limit.
-    assert measured_status([*warned, measure("ridge_at_max_velocity_fraction", 0.5, 0.2)]) == "note"
+    assert (
+        measured_status([*warned, measure("ridge_at_max_velocity_fraction", 0.5, 0.2)]) == "beyond"
+    )
     # Nothing against a limit: no state.
     assert (
         measured_status([Measure(name="pulse_s", value=0.02, unit="s", passed=True, kind="number")])
@@ -1814,6 +1829,15 @@ def test_every_card_holds_its_measures(run: str, checked: str) -> None:
     ]
 
 
+def test_a_card_names_its_measures_whose_limit_is_information(run: str) -> None:
+    card = client.get(f"/visualization/{run}/dispersion/2.5/card").json()
+
+    # Its image's coherent band at its frequencies' ends: information, its rows said so.
+    names = list(dict.fromkeys(one["name"] for one in card["measures"]))
+    assert card["information"] == [name for name in names if name in INFORMATION]
+    assert {"band_at_min_frequency", "band_at_max_frequency"} <= set(card["information"])
+
+
 def test_no_card_holds_sentences(run: str) -> None:
     # What a card says that no measure holds is a fact, a row of its tables (its value, no
     # limit): no sentence on any card, nor on a window's shots, which its card shows.
@@ -1891,15 +1915,45 @@ def test_a_refused_curve_says_refused_with_why(checked: str) -> None:
     assert cell["status"] == "refused" and cell["parts"][1] == "refused"
     assert "Curve: refused" in cell["hover"] and CURVE_REFUSAL in cell["hover"]
     assert card["curve_badges"] == {"rayleigh_0": {"status": "refused", "why": CURVE_REFUSAL}}
+    # PACo's check a row of its Checks, an error.
+    assert _paco(card) == [(CURVE_REFUSAL, "refused", "error")]
 
 
-def test_a_curve_taken_back_says_its_measures_and_kept_by_you(checked: str) -> None:
+def test_a_curve_taken_back_says_beyond_limits_and_kept_by_you(checked: str) -> None:
     kept = client.get(f"/visualization/{checked}/dispersion/2.5/card").json()
-    report = CurveReport.load(report_path(PROCESSING_DIR / checked / "xmid_2.50" / CURVES_FILE))
 
-    status = measured_status(report.measures)
-    assert kept["curve_badges"]["rayleigh_0"] == {"status": status, "why": "Kept by you"}
-    assert _cells(checked, "dispersion")[2.5]["parts"][1] == status
+    # PACo's refusal overruled: a warning, its row and its badge.
+    assert kept["curve_badges"]["rayleigh_0"] == {"status": "beyond", "why": "Kept by you"}
+    assert _paco(kept) == [(CURVE_REFUSAL, "refused, kept by you", "warning")]
+    assert _cells(checked, "dispersion")[2.5]["parts"][1] == "beyond"
+
+
+def test_paco_s_marks_are_rows_at_their_level_a_flag_beyond_limits(run: str) -> None:
+    # A copy of the run PACo checked, its curve at 5.5 m flagged with a faint ridge and noted for
+    # its aliasing zone.
+    folder = f"{run}-marked"
+    record = checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    flag, note = "Its ridge is faint.", "Under 4 m, its wavelengths may alias."
+    marked = WindowCheck(
+        verdict="marked",
+        marks=(Mark(check="faint_ridge", said=flag), Mark(check="aliasing_zone", said=note)),
+    )
+    noted = WindowCheck(verdict="passed", marks=(Mark(check="aliasing_zone", said=note),))
+    curves = {**record.curves, "xmid_5.50": marked, "xmid_2.50": noted}
+    write_assistant_record(record.replace(curves=curves, taken_back=()), PROCESSING_DIR / folder)
+
+    flagged = client.get(f"/visualization/{folder}/dispersion/5.5/card").json()
+    informed = client.get(f"/visualization/{folder}/dispersion/2.5/card").json()
+    measured = CurveReport.load(report_path(PROCESSING_DIR / folder / "xmid_2.50" / CURVES_FILE))
+
+    # A flag a warning, its badge beyond limits and its words on hover; a note an information,
+    # the curve as its measures are.
+    assert _paco(flagged) == [(flag, "marked", "warning"), (note, "note", "info")]
+    assert flagged["curve_badges"]["rayleigh_0"] == {"status": "beyond", "why": flag}
+    assert _cells(folder, "dispersion")[5.5]["parts"][1] == "beyond"
+    assert _paco(informed) == [(note, "note", "info")]
+    status = measured_status(measured.measures)
+    assert informed["curve_badges"]["rayleigh_0"] == {"status": status, "why": ""}
 
 
 def test_the_dispersion_card_badges_its_image_and_each_curve(checked: str) -> None:
@@ -1908,7 +1962,7 @@ def test_the_dispersion_card_badges_its_image_and_each_curve(checked: str) -> No
 
     # Its image by its measures, as its cell's first part; a badge for each curve measured, by its
     # mode's name (its mode 0). The card's own none: its badges stand beside its image.
-    assert card["image_status"] == cell["parts"][0] and card["image_status"] in ("pass", "note")
+    assert card["image_status"] == cell["parts"][0] and card["image_status"] in ("pass", "beyond")
     assert list(card["curve_badges"]) == ["rayleigh_0"]
     assert card["status"] == "none"
 
@@ -1921,6 +1975,7 @@ def test_a_refused_model_says_refused_and_left_out_of_the_section(checked: str) 
     why = f"{MODEL_REFUSAL} Left out of the line's section."
     assert (card["status"], card["why"]) == ("refused", why)
     assert cell["status"] == "refused" and why in cell["hover"]
+    assert _paco(card) == [(MODEL_REFUSAL, "refused", "error")]
 
 
 def test_a_model_inverted_again_by_hand_says_its_measures_and_inverted_by_you(
@@ -1930,9 +1985,9 @@ def test_a_model_inverted_again_by_hand_says_its_measures_and_inverted_by_you(
     # The same model in PAC's own run: by its measures, nothing said.
     own = client.get(f"/visualization/{run}/inversion/5.5/card").json()
 
-    # Its file no longer as PACo saved it: the user's, PACo's refusal gone.
+    # Its file no longer as PACo saved it: the user's, PACo's refusal gone, its row too.
     assert (again["status"], again["why"]) == (own["status"], "Inverted by you")
-    assert own["why"] == ""
+    assert own["why"] == "" and _paco(again) == []
     assert _cells(checked, "inversion")[5.5]["status"] == own["status"]
 
 
@@ -1996,6 +2051,7 @@ def test_a_window_outside_the_silex_models_range_says_refused(run: str) -> None:
     why = f"Outside the model's range: slower than {slowest_m_per_s:.0f} m/s"
     assert (card["status"], card["why"]) == ("refused", why)
     assert _cells(folder, "petro")[8.5]["status"] == "refused"
+    assert _levels(card)[("soil", "Silex model's range")][1] == "error"
 
 
 def test_an_older_run_badges_by_its_measures_alone(run: str) -> None:

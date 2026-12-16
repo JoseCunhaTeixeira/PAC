@@ -30,11 +30,13 @@ from pac.io.quality.inversion import fit_curve
 from pac.io.quality.view import (
     NO_REPORT,
     States,
+    information,
     measured_status,
     number,
     plural,
     span,
     state_lines,
+    worst,
     xmid_text,
 )
 from pac.models.visualization import (
@@ -137,23 +139,29 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
     model_file = window / MODEL_FILE
     report = SoilReport.load(report_path(model_file)) if reported(model_file) else None
     metrics = report.measures if report is not None else ()
+    why = _refusal(card, gaps) if column is None else ""
     # What no measure holds: whether the Silex model's range covers its curve, its soils and water
     # table.
-    facts = [_coverage(card, gaps)] if card is not None and curve is not None else []
-    facts += (
+    # Said with its curve, or where its range refused it without one.
+    shown = card is not None and (curve is not None or bool(gaps))
+    covered = [_coverage(card, gaps, bool(why))] if card is not None and shown else []
+    facts = covered + (
         [Fact(label="Soil column", value="not inverted", of="soil")]
         if column is None
         else _column_facts(column)
     )
-    why = _refusal(card, gaps) if column is None else ""
+    measured = measured_status(metrics) if report is not None else "none"
+    # Inverted outside the range all the same: a warning.
+    status = "refused" if why else (worst(measured, "beyond") if gaps and column else measured)
     return PetroCard(
         key=unit,
         settings=_model_setting(comparison) if column is not None else (),
-        status="refused" if why else (measured_status(metrics) if report is not None else "none"),
+        status=status,
         why=why,
         title=xmid_text(xmid_m),
         facts=tuple(facts),
         measures=metrics,
+        information=information(metrics),
         no_report=column is not None and report is None,
         model=card.name if card is not None else None,
         column=column,
@@ -223,11 +231,15 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
     )
 
 
-def _coverage(card: SilexCard, gaps: tuple[RangeGap, ...]) -> Fact:
+def _coverage(card: SilexCard, gaps: tuple[RangeGap, ...], refused: bool) -> Fact:
     """Whether the range the Silex model of `card` was trained on covers the window's curve, or
-    how the curve falls outside it (`gaps`)."""
-    value = f"outside: {_gaps_text(card, gaps)}" if gaps else "covers its curve"
-    return Fact(label="Silex model's range", value=value, of="soil")
+    how the curve falls outside it (`gaps`): the check that refused it (`refused`), else a
+    warning."""
+    if not gaps:
+        return Fact(label="Silex model's range", value="covers its curve", of="soil")
+    level = "error" if refused else "warning"
+    outside = f"outside: {_gaps_text(card, gaps)}"
+    return Fact(label="Silex model's range", value=outside, of="soil", level=level)
 
 
 def _gap_text(card: SilexCard, gap: RangeGap) -> str:

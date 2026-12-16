@@ -2331,6 +2331,11 @@ export interface components {
              */
             measures: components["schemas"]["Measure"][];
             /**
+             * Information
+             * @default []
+             */
+            information: string[];
+            /**
              * No Report
              * @default false
              */
@@ -2690,8 +2695,9 @@ export interface components {
         /**
          * Fact
          * @description What a card says of its unit that no measure holds (the coherent band, how a curve was
-         *     picked): a row of its Checks, its value and no limit, in the table of what it describes
-         *     (`of`, as a measure's), a few words on its label's hover where it needs them (`tip`).
+         *     picked, PACo's checks of it): a row of its Checks, its value and no limit, in the table of what
+         *     it describes (`of`, as a measure's), a few words on its label's hover where it needs them
+         *     (`tip`), at its level.
          */
         Fact: {
             /** Label */
@@ -2708,6 +2714,8 @@ export interface components {
              * @default
              */
             tip: string;
+            /** @default neutral */
+            level: components["schemas"]["Level"];
         };
         FactorCurve: [
             number,
@@ -3097,6 +3105,11 @@ export interface components {
              */
             measures: components["schemas"]["Measure"][];
             /**
+             * Information
+             * @default []
+             */
+            information: string[];
+            /**
              * No Report
              * @default false
              */
@@ -3395,6 +3408,8 @@ export interface components {
              */
             fixed_thickness_m?: number | null;
         };
+        /** @enum {string} */
+        Level: "neutral" | "info" | "warning" | "error";
         /**
          * LineDescription
          * @description A line's description, its sections each a model: the `ground` (a column, a changing
@@ -4065,6 +4080,11 @@ export interface components {
              * @default []
              */
             measures: components["schemas"]["Measure"][];
+            /**
+             * Information
+             * @default []
+             */
+            information: string[];
             /**
              * No Report
              * @default false
@@ -4739,6 +4759,11 @@ export interface components {
              * @default []
              */
             measures: components["schemas"]["Measure"][];
+            /**
+             * Information
+             * @default []
+             */
+            information: string[];
             /**
              * No Report
              * @default false
@@ -5803,7 +5828,7 @@ export interface components {
         /** @enum {string} */
         StageKey: "records" | "dispersion" | "inversion" | "petro";
         /** @enum {string} */
-        Status: "pass" | "note" | "refused" | "failed" | "hand" | "none";
+        Status: "pass" | "beyond" | "refused" | "failed" | "hand" | "none";
         /** @enum {string} */
         StepName: "window_length" | "shots_used" | "mute" | "image_stacking" | "correlation_stacking" | "slicing" | "segment_selection" | "whitening" | "normalization";
         Term: [
@@ -6458,6 +6483,7 @@ export type SchemaLassoPickRequest = components['schemas']['LassoPickRequest'];
 export type SchemaLateralChange = components['schemas']['LateralChange'];
 export type SchemaLayer = components['schemas']['Layer'];
 export type SchemaLayerPrior = components['schemas']['LayerPrior'];
+export type SchemaLevel = components['schemas']['Level'];
 export type SchemaLineDescription = components['schemas']['LineDescription'];
 export type SchemaLineGround = components['schemas']['LineGround'];
 export type SchemaLineModel = components['schemas']['LineModel'];

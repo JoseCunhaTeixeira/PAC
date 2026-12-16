@@ -248,13 +248,15 @@ app, Review group (the page is named **Visualization**).
    coloured by their checks against their limits: click a window (a shot, on **Records**) to select
    it, or step with ← and →. The selected window marks its receivers and the shots it stacks.
 4. The selected unit's card has the folds **Settings** (the values it ran with, and why where the
-   assistant chose them), **Checks** (its measures against their limits, and what it holds: a
-   table for each thing they describe, as the image, the curve and the shots of a window) and
-   **Saved figures**. Its badge says its state: **Within limits**, **Beyond limits**, **Refused**
-   (left out by a check: the cleaning, PACo's, the Silex model's range; why on hover) or
-   **Failed** (an error). A dispersion card has two beside its image: the image's and its curve's.
-   A curve you picked by hand says **Picked by hand**: yours as you picked it, not judged. A curve
-   you kept, or a model you inverted yourself, shows its measures' badge, said on hover. Under it, by stage:
+   assistant chose them), **Checks** (its measures against their limits, PACo's checks and what
+   it holds: a table for each thing they describe, as the image, the curve and the shots of a
+   window; a row yellow for information, orange beyond its limit or marked by PACo, red where a
+   check refused it) and **Saved figures**. Its badge says its most serious row: **Within
+   limits**, **Beyond limits** (orange), **Refused** (red: left out by a check: the cleaning,
+   PACo's, the Silex model's range; why on hover) or **Failed** (red: an error). A dispersion card
+   has two beside its image: the image's and its curve's. A curve you picked by hand says
+   **Picked by hand**: yours as you picked it, not judged. A curve you kept says **Beyond
+   limits**, a model you inverted yourself its measures' badge, said on hover. Under it, by stage:
    - **Records**: the record's traces (**Normalization**: **By trace** or **Global**) and spectrum.
    - **Dispersion**: the image with its picks; for a passive window, its stacked correlations and
      f-k selection; **Pseudo-sections** (**Vertical axis**: **Frequency** or **Wavelength**).
