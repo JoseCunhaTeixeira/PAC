@@ -10,6 +10,7 @@ import { PositionRail, RailLegend, type RailCell, type RailTone } from "./Positi
 import { useStoredState } from "../kit/stored";
 import { railItems, useReceivers, useRun } from "./railStates";
 import { WindowPicking } from "./WindowPicking";
+import { holdSaid, shownAtEnd, useRunHold } from "./runHold";
 
 // A window's curve on the rail, in words, in the legend's order.
 const CURVE_TONES: [RailTone, string][] = [
@@ -30,10 +31,14 @@ export default function DispersionPickingPage() {
   const chooseRun = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
   const chooseWindow = (next: number) => update({ xmid: String(next) });
 
-  // The run's windows, modes and picks by position, its modes and picks read again after every
-  // pick and deletion.
+  // What holds the run: nothing picked or deleted meanwhile, its window seen.
+  const hold = useRunHold(folder);
+  const held = hold !== null;
+  // The run's windows, modes and picks by position, read again after every pick and deletion, and
+  // as a job holding the run ends.
   const [pickCount, setPickCount] = useState(0);
-  const run = useRun(folder, pickCount);
+  const version = `${pickCount}:${held}`;
+  const run = useRun(folder, version);
   const { xmidsM, modeCounts, positionPicks } = run;
 
   const [pseudoMode, setPseudoMode] = useStoredState<
@@ -57,8 +62,9 @@ export default function DispersionPickingPage() {
       title="Dispersion picking"
       subtitle="Pick the curves on each dispersion image"
       art="picking"
-      actions={<RunSelect folder={folder} onChange={chooseRun} />}
+      actions={<RunSelect folder={folder} onChange={chooseRun} version={held} />}
     >
+      {hold !== null && <Callout>{holdSaid(hold)}</Callout>}
       {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.windows.data && xmidsM.length === 0 && (
         <Callout tone="warn">This run has no window.</Callout>
@@ -103,6 +109,8 @@ export default function DispersionPickingPage() {
               xmidsM={xmidsM}
               onWindow={chooseWindow}
               onPicked={() => setPickCount((previousCount) => previousCount + 1)}
+              frozen={held}
+              version={held}
             />
           )}
 
@@ -134,7 +142,7 @@ export default function DispersionPickingPage() {
                     count={counted.window_count}
                     windows={xmidsM.length}
                     axis={pseudoMode}
-                    version={pickCount}
+                    version={version}
                     marker={xmidM ?? undefined}
                     onPick={(position) =>
                       chooseWindow(
@@ -147,7 +155,7 @@ export default function DispersionPickingPage() {
                         ),
                       )
                     }
-                    notSaved="Not saved yet. Your next pick saves it."
+                    notSaved={hold !== null ? shownAtEnd(hold) : "Not saved yet. Your next pick saves it."}
                   />
                 ))}
               </div>

@@ -781,6 +781,11 @@ button.danger:hover:not(:disabled) {
   background: var(--danger-bg);
 }
 
+/* Disabled, greyed as every button is (its red is for what it can do). */
+button.danger:disabled {
+  color: var(--text-faint);
+}
+
 button.icon {
   display: inline-grid;
   place-items: center;

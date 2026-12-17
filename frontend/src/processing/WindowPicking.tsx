@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { API, fetchJson, messageOf, Refused } from "../api";
 import { DispersionImageCanvas } from "../plots/DispersionImageCanvas";
-import { PICK_TOOLS } from "../kit/dragTools";
+import { DRAG_TOOLS, PICK_TOOLS } from "../kit/dragTools";
 import { ArrowRightIcon, CheckIcon, ImageIcon, SparklesIcon, SpectrumIcon, TrashIcon } from "../kit/icons";
 import { Callout, Card, Failed, Loading, NumberInput, PlotBox, StepArrows } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
@@ -76,19 +76,25 @@ function AutoPick({
 /** A run's window picked, as the Dispersion picking page and the assistant's picking popup pick
  * it: its image with the lasso (its mode, Pick, Clear lasso), Auto-pick and the arrows to the
  * windows `xmidsM` beside it (← → too), then its picked curves, each deletable. `onWindow` asks
- * another window; `onPicked` runs after each pick, Auto-pick and deletion. */
+ * another window; `onPicked` runs after each pick, Auto-pick and deletion. While `frozen` (a job
+ * holds the run), its window seen, nothing on it changed: no lasso, its controls greyed. Read
+ * again at each `version`. */
 export function WindowPicking({
   folder,
   xmidM,
   xmidsM,
   onWindow,
   onPicked,
+  frozen = false,
+  version = 0,
 }: {
   folder: string;
   xmidM: number;
   xmidsM: number[];
   onWindow: (xmidM: number) => void;
   onPicked: () => void;
+  frozen?: boolean;
+  version?: unknown;
 }) {
   // The window asked: the card shows it once its image and picks are in.
   const at: WindowAt = { folder, xmidM };
@@ -112,7 +118,7 @@ export function WindowPicking({
     return () => {
       cancelled = true;
     };
-  }, [folder, xmidM]);
+  }, [folder, xmidM, version]);
   // The run's own window, the one asked or the last one while it loads.
   const shown = loaded !== null && loaded.folder === folder ? loaded : null;
   const current = shown !== null && sameWindow(shown, at);
@@ -137,6 +143,8 @@ export function WindowPicking({
     "pac.picking.drag",
     "lasso",
   );
+  // Frozen: the lasso's drag the hand's, as the lasso pans the image when it is none.
+  const tool = frozen && dragMode === "lasso" ? "pan" : dragMode;
 
   // What a pick, an automatic picking or a deletion could not do, and why.
   const [actionError, setActionError] = useState<{ title: string; reason: string } | null>(null);
@@ -241,23 +249,28 @@ export function WindowPicking({
       {shown === null && !loadError && <Loading what="Reading the window…" height={480} />}
       {shown !== null && (
         <div className={`pick-grid${current ? "" : " pick-stale"}`} aria-busy={!current}>
-          <PlotBox tool={dragMode} onTool={setDragMode}>
+          <PlotBox tool={tool} onTool={setDragMode}>
           <Card
             icon={<ImageIcon size={17} />}
             title={xmidText(shown.xmidM)}
             plots
-            tools={PICK_TOOLS}
+            tools={frozen ? DRAG_TOOLS : PICK_TOOLS}
             arrows={<StepArrows before={stepTo(-1)} after={stepTo(1)} onSelect={(key) => onWindow(xmidsM[Number(key)])} />}
           >
             <DispersionImageCanvas
               image={shown.image}
               picks={shown.picks}
               pendingPolygon={pendingPolygon}
-              onLassoComplete={(polygon) => {
-                if (current) setLasso({ folder: shown.folder, xmidM: shown.xmidM, vertices: polygon });
-              }}
-              dragMode={dragMode}
+              onLassoComplete={
+                frozen
+                  ? undefined
+                  : (polygon) => {
+                      if (current) setLasso({ folder: shown.folder, xmidM: shown.xmidM, vertices: polygon });
+                    }
+              }
+              dragMode={tool}
             />
+            <fieldset className="frozen" disabled={frozen}>
             <div className="pick-bar" aria-label="Pick a new curve">
               <button
                 type="button"
@@ -308,6 +321,7 @@ export function WindowPicking({
               </button>
               <AutoPick disabled={!current} picking={autoPicking} onPick={handleAutoPick} />
             </div>
+            </fieldset>
             {/* Under the button that failed: nothing above it moves. */}
             {failedHere && (
               <Callout tone="warn" title={`Auto-pick found no ${modeName(WAVE_TYPE, 0)}`}>
@@ -338,7 +352,7 @@ export function WindowPicking({
                       type="button"
                       className="danger icon"
                       data-tip={`Delete ${modeName(curve.wave_type, curve.mode)}`}
-                      disabled={!current}
+                      disabled={!current || frozen}
                       onClick={() => handleDelete(curve.mode)}
                     >
                       <TrashIcon size={15} />

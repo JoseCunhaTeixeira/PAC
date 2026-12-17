@@ -587,6 +587,119 @@ test("a run being computed opens as it grows, each window shown as it finishes, 
   }
 });
 
+test("a run being computed changes nowhere until it ends: no Measure, pick nor inversion; each page then reads it again, without a reload", async ({
+  page,
+  request,
+}) => {
+  // Its three windows picked, the line saved of them; its copy computed, two windows finished:
+  // its pseudo-section not saved for those two.
+  const source = await computed(request);
+  const xmidsM = (await (await request.get(`${API_URL}/dispersion/${encodeURIComponent(source)}/windows`)).json()) as number[];
+  for (const xmidM of xmidsM) await boxed(request, source, xmidM);
+  const run = await growing(source);
+  try {
+    await run.next("finish");
+    const at = encodeURIComponent(run.folder);
+    const computing = (shown: Page) => shown.getByText(/^Being computed\./);
+    const atEnd = (shown: Page) => shown.getByText("Shown when the run ends.");
+
+    // Visualization: the pseudo-section said shown at the end, no Measure.
+    await page.goto(`/processing/visualization?run=${at}&tab=dispersion`);
+    await expect(atEnd(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Measure" })).toHaveCount(0);
+    await expect(page.getByText(/Measure the run/)).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("visualization-computing.png"), fullPage: true });
+
+    // The picking page: its window seen, nothing lassoed, picked nor deleted.
+    const picking = await page.context().newPage();
+    await picking.goto(`/processing/dispersion-picking?run=${at}&xmid=${xmidsM[0]}`);
+    await expect(computing(picking)).toBeVisible();
+    await expect(windowTitle(picking)).toHaveText(`xmid ${xmidsM[0]} m`);
+    const autoPick = picking.getByRole("button", { name: "Auto-pick rayleigh_0" });
+    await expect(autoPick).toBeDisabled();
+    await expect(picking.locator(".curve-list button")).toBeDisabled();
+    await expectTools(picking.locator(".pick-grid").getByRole("group", { name: "What a drag does" }), TOOLS, "Hand");
+    await expect(atEnd(picking)).toBeVisible();
+    await picking.screenshot({ path: test.info().outputPath("picking-computing.png"), fullPage: true });
+
+    // The seismic inversion page: its Invert held.
+    const inversion = await page.context().newPage();
+    await inversion.goto(`/processing/seismic-inversion?run=${at}`);
+    await expect(computing(inversion)).toBeVisible();
+    await expect(inversion.locator(".run-issue", { hasText: "the run's end" })).toBeVisible();
+    await expect(inversion.getByRole("button", { name: "Invert" })).toBeDisabled();
+    await inversion.screenshot({ path: test.info().outputPath("inversion-computing.png"), fullPage: true });
+
+    // Its end: each page reads the run again.
+    await run.next("end");
+    await expect(atEnd(page)).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.locator(".viz-section", { hasText: "Pseudo-sections" }).locator("canvas").first()).toBeVisible();
+    await expect(computing(picking)).toHaveCount(0, { timeout: 15_000 });
+    await expect(autoPick).toBeEnabled();
+    await expect(atEnd(picking)).toHaveCount(0);
+    await expect(computing(inversion)).toHaveCount(0, { timeout: 15_000 });
+    await expect(inversion.locator(".run-issue", { hasText: "the run's end" })).toHaveCount(0);
+    // Each page's run selector says the run ended too.
+    for (const shown of [picking, inversion]) {
+      const chosen = shown.getByRole("combobox", { name: "Run", exact: true }).locator("option:checked");
+      await expect(chosen).not.toContainText("being computed");
+    }
+    await picking.screenshot({ path: test.info().outputPath("picking-ended.png"), fullPage: true });
+  } finally {
+    run.stop();
+  }
+});
+
+test("a run a job works on changes nowhere else until it ends: its picking frozen, its other inversion held; free again once it stops, without a reload", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await boxed(request, run, 5.5);
+  // An inversion long enough to be watched (a million iterations a chain), stopped once seen.
+  const prior = {
+    kind: "fixed",
+    layers: [
+      { max_shear_velocity_m_per_s: 400, max_thickness_m: 5 },
+      { max_shear_velocity_m_per_s: 400, min_thickness_m: null, max_thickness_m: null },
+    ],
+  };
+  const sampling = { iteration_count: 1_000_000, burn_in_count: 100, chain_count: 2 };
+  const posted = await request.post(`${API_URL}/jobs/inversion`, {
+    data: { folder: run, positions_m: [2.5, 5.5], workers: 1, modes: [0], prior, sampling },
+  });
+  let job = await posted.json();
+  await expect
+    .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 60_000 })
+    .toBe("running");
+  const at = encodeURIComponent(run);
+  const held = (shown: Page) => shown.getByText(/^In use by an inversion job\./);
+  const autoPick = page.getByRole("button", { name: "Auto-pick rayleigh_0" });
+  const petro = await page.context().newPage();
+  try {
+    // The picking page: its window seen, nothing picked nor deleted.
+    await page.goto(`/processing/dispersion-picking?run=${at}&xmid=2.5`);
+    await expect(held(page)).toBeVisible();
+    await expect(autoPick).toBeDisabled();
+    await expect(page.locator(".curve-list button")).toBeDisabled();
+    await page.screenshot({ path: test.info().outputPath("picking-inverted.png"), fullPage: true });
+    // The petrophysical inversion: its Invert waits for the job's end.
+    await petro.goto(`/processing/petro-inversion?run=${at}`);
+    await expect(held(petro)).toBeVisible();
+    await expect(petro.locator(".run-issue", { hasText: "the job's end" })).toBeVisible();
+    await expect(petro.getByRole("button", { name: "Invert" })).toBeDisabled();
+  } finally {
+    await request.post(`${API_URL}/jobs/${job.id}/stop`);
+  }
+  // Stopped: each page free again.
+  await expect(held(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(autoPick).toBeEnabled();
+  await expect(page.locator(".curve-list button")).toBeEnabled();
+  await expect(held(petro)).toHaveCount(0, { timeout: 15_000 });
+  await expect(petro.locator(".run-issue", { hasText: "the job's end" })).toHaveCount(0);
+});
+
 test("an old workflow's run: its cards without why, lengths tried nor history, their checks shown; a record's own mute on its card and over its traces", async ({
   page,
   request,

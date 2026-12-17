@@ -16,6 +16,7 @@ import { plural, range } from "../kit/numbers";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { useStoredByRun, useStoredState } from "../kit/stored";
 import { RunSelect } from "./RunSelect";
+import { holderEnd, holdSaid, useRunHold } from "./runHold";
 import { useJson } from "../kit/useJson";
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import type { SchemaCell as Cell, SchemaSilexModel as SilexModel } from "../schema";
@@ -34,8 +35,14 @@ export default function PetroInversionPage() {
   const folder = params.get("run") ?? "";
   // The window is the run's own: another run clears it.
   const setFolder = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
+  // Which positions are inverted, and their checks, read again after a run.
+  const [runs, setRuns] = useState(0);
+  // What holds the run: Invert waits for its end, the run read again then; asked again as the
+  // page's own job ends.
+  const hold = useRunHold(folder, runs);
+  const held = hold !== null;
   // The run's windows and picks by position.
-  const run = useRun(folder);
+  const run = useRun(folder, held);
   const { xmidsM, positionPicks } = run;
   // Each run's positions and model, and the workers, kept when the page is left.
   const [chosenXmidsM, chooseWindows] = useStoredByRun<number[]>("pac.petro.selections", folder, NONE);
@@ -65,8 +72,6 @@ export default function PetroInversionPage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [workerCount, setWorkerCount] = useStoredState("pac.petro.workers", 1);
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
-  // Which positions are inverted, and their checks, read again after a run.
-  const [runs, setRuns] = useState(0);
 
   // Sends the zip of a model's folder: sigpipe checks it, PAC keeps it and lists it, and it is
   // the model chosen; or the check says what is wrong with it.
@@ -110,7 +115,7 @@ export default function PetroInversionPage() {
     workers: workerCount,
   };
   const chosenModel = models.find((model) => model.card.name === modelName);
-  const missing: string[] = [];
+  const missing: string[] = hold !== null ? [holderEnd(hold)] : [];
   if (!modelName) missing.push("a Silex model");
   if (selectedXmidsM.length === 0) missing.push("a window");
 
@@ -121,10 +126,11 @@ export default function PetroInversionPage() {
       subtitle="Invert the fundamental mode into soil columns"
       art="petro"
       actions={
-        <RunSelect folder={folder} onChange={setFolder} disabled={running} />
+        <RunSelect folder={folder} onChange={setFolder} disabled={running} version={held} />
       }
     >
       {modelsLoad.error && <Failed title="Silex models could not be listed">{modelsLoad.error}</Failed>}
+      {hold !== null && !running && <Callout>{holdSaid(hold)}</Callout>}
       {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.windows.data && run.picked.data && eligible.length === 0 && (
         <Callout tone="warn" title="No fundamental mode picked in this run">
@@ -139,7 +145,7 @@ export default function PetroInversionPage() {
               <WindowsToInvert
                 folder={folder}
                 stage="petro"
-                version={runs}
+                version={`${runs}:${held}`}
                 hint={`Fundamental-mode curves (${modeName(WAVE_TYPE, 0)}) only.`}
                 xmidsM={xmidsM}
                 eligibleXmidsM={eligible}

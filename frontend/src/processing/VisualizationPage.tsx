@@ -7,6 +7,7 @@ import { InversionPanel } from "./visualization/InversionPanel";
 import { MeasureProvider } from "./visualization/Measure";
 import { neighbours } from "./visualization/cells";
 import { PetroPanel } from "./visualization/PetroPanel";
+import { HOLD_EVERY_MS, useRunHold } from "./runHold";
 import { ProfilePlot } from "../plots/ProfilePlot";
 import { RecordsPanel } from "./visualization/RecordsPanel";
 import { RecordsOnly } from "../plots/Gather";
@@ -52,10 +53,6 @@ const STATUSES: Status[] = ["pass", "beyond", "refused", "failed", "hand", "none
 const at = (folder: string) => encodeURIComponent(folder);
 // Where the page was: its address's query, for this tab.
 const VIEW_KEY = "pac.visualization.view";
-// How often a run being computed is read again (its card, the tab's overview, the runs): each
-// window shown as it finishes, by PAC's job or another program.
-const COMPUTED_EVERY_MS = 3_000;
-
 // The selected window's shots in the legend, by how it uses them: only the uses it has, and
 // not those it leaves out by the geometry (inside it, out of its reach: grey, said in the readout).
 const SHOT_KEYS: { uses: Use[]; label: string; hollow?: boolean }[] = [
@@ -134,14 +131,15 @@ export default function VisualizationPage() {
     profiles[0]?.profile ??
     "";
 
-  // Bumped once the run is measured again: what reads its units' reports reads them again (its
-  // card, its overview, the unit's card, a record's spectra), what was shown staying until the
-  // answer replaces it.
+  // Bumped once the run is measured again, and as a job holding it ends: what reads its units'
+  // reports and its line reads them again (its card, its overview, the unit's card, a record's
+  // spectra, the sections), what was shown staying until the answer replaces it.
   const [measured, setMeasured] = useState(0);
   const onMeasured = useCallback(() => setMeasured((count) => count + 1), []);
-  // A run sigpipe's line runner computes (as its card says, the runs' list until it is read): read
-  // as it grows, its windows as they finish, every COMPUTED_EVERY_MS and once more as it ends; a
-  // pick, a measure or an inversion on it waits for its end. Nothing to read before its run.json.
+  // A run sigpipe's line runner computes (as its card says, the runs' list until it is read), or
+  // one a job holds (useRunHold): read as it grows, its windows as they finish, every HOLD_EVERY_MS
+  // and once more as it ends; a pick, a measure or an inversion on it waits for its end. Nothing
+  // to read before its run.json.
   const entry = profiles.flatMap((one) => one.runs).find((run) => run.folder === folder);
   const starting = entry?.being_computed === true && entry.started_at === null;
   const card = useJson<RunCard>(
@@ -149,6 +147,8 @@ export default function VisualizationPage() {
     `${measured}:${reads}`,
   );
   const computing = card.data?.being_computed ?? entry?.being_computed ?? false;
+  const hold = useRunHold(folder === RECORDS_ONLY ? "" : folder, measured);
+  const held = computing ? "computing" : hold;
   // The run asked to be erased (asked on the page first), and why its erase was refused.
   const [erasing, setErasing] = useState(false);
   const [notErased, setNotErased] = useState<string | null>(null);
@@ -163,14 +163,16 @@ export default function VisualizationPage() {
       (failure: unknown) => setNotErased(messageOf(failure)),
     );
   };
+  const busy = held !== null;
   useEffect(() => {
-    if (!computing) return;
-    const timer = window.setInterval(() => setReads((count) => count + 1), COMPUTED_EVERY_MS);
+    if (!busy) return;
+    const timer = window.setInterval(() => setReads((count) => count + 1), HOLD_EVERY_MS);
     return () => {
       window.clearInterval(timer);
       setReads((count) => count + 1);
+      onMeasured();
     };
-  }, [computing]);
+  }, [busy, onMeasured]);
   const run = card.data;
   const stages = run?.stages ?? [];
   const furthest =
@@ -319,8 +321,8 @@ export default function VisualizationPage() {
                   });
                 }}
               />
-              {/* A run PAC reads, not while it is computed: its job stopped or ended first. */}
-              {entry && !entry.to_convert && !computing && (
+              {/* A run PAC reads, not while a job holds it: the job stopped or ended first. */}
+              {entry && !entry.to_convert && !busy && (
                 <button
                   type="button"
                   className="icon danger toolbar-icon"
@@ -378,8 +380,8 @@ export default function VisualizationPage() {
         )}
         {/* The run's Measure job, its button wherever what only Measure saves is missing. */}
         {run && (
-          <MeasureProvider key={folder} folder={folder} onMeasured={onMeasured}>
-            <RunSummary card={run} />
+          <MeasureProvider key={folder} folder={folder} holder={held} onMeasured={onMeasured}>
+            <RunSummary card={run} holder={held} />
             {/* The stages' tabs, the line, and the stage along it in a line, in one card; while
                 another stage's loads, the last one's, dimmed. */}
             <Card className={`viz-stage${overview.loading ? " stale" : ""}`}>

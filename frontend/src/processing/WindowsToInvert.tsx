@@ -25,8 +25,8 @@ export function WindowsToInvert({
   folder: string;
   /** The inversion: its windows' states, as Visualization shows them. */
   stage: "inversion" | "petro";
-  /** Bumped once a run has ended: the states read again. */
-  version: number;
+  /** Bumped once a run has ended, or a job holding the run: the states read again. */
+  version: unknown;
   /** What the curves inverted are. */
   hint: string;
   /** The run's windows, those that can be inverted, and those chosen among them. */

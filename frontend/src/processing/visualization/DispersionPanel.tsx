@@ -196,8 +196,8 @@ export function DispersionPanel({
   selected: string | null;
   /** The selected window's middle (m), as the run's card sends it with its key. */
   xmidM: number | null;
-  /** Bumped once the run is measured again: its card reads its report again, the line its
-   * pseudo-sections. */
+  /** Bumped once the run is measured again, or as a job holding it ends: its card reads its
+   * report again, the window its picks, the line its modes and pseudo-sections. */
   measured: number;
   overview: Overview | null;
   sources: WindowSources | null;
@@ -208,7 +208,10 @@ export function DispersionPanel({
     measured,
   );
   const image = useJson<DispersionImage>(xmidM !== null ? `${API}/dispersion/${at(folder)}/windows/${xmidM}/image` : null);
-  const picks = useJson<WindowPicks>(xmidM !== null ? `${API}/dispersion/${at(folder)}/windows/${xmidM}/picks` : null);
+  const picks = useJson<WindowPicks>(
+    xmidM !== null ? `${API}/dispersion/${at(folder)}/windows/${xmidM}/picks` : null,
+    measured,
+  );
   const shown = card.shown;
   // The image and the picks of a window, shown together: while the next window's load, the last
   // pair stays, never the picks over another window's image.
@@ -220,7 +223,7 @@ export function DispersionPanel({
   const shownImage = useShownUnit(imageData, imageLoading);
   // The image's own zoom, back to the whole image with the next window's.
   const imaged = useShownUnit(xmidM, imageLoading);
-  const counts = useJson<ModeCount[]>(`${API}/dispersion/${at(folder)}/modes`);
+  const counts = useJson<ModeCount[]>(`${API}/dispersion/${at(folder)}/modes`, measured);
   const modes = counts.data ?? [];
   const windows = overview?.cells.length ?? 0;
   const place = xmidM !== null ? { xmidM } : null;

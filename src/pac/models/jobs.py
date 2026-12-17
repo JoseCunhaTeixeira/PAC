@@ -1,5 +1,5 @@
-"""The jobs every page that starts one follows (Job), and a window a job failed
-(WindowError)."""
+"""The jobs every page that starts one follows (Job), a window a job failed (WindowError), and
+what holds a run while it changes it (RunHold)."""
 
 from enum import StrEnum
 from typing import Literal
@@ -10,6 +10,11 @@ from sigpipe.objects.model import Model
 type JobKind = Literal[
     "processing", "inversion", "petro_inversion", "measuring", "modeling", "wavefield"
 ]
+# The jobs that work on a run, named by its folder (Job.target): its inversions and its measuring.
+type RunJobKind = Literal["inversion", "petro_inversion", "measuring"]
+# What holds a run while it changes it: sigpipe's line runner computing it (PAC's processing job,
+# PACo's), or PAC's job of a kind that works on a run.
+type RunHolder = Literal["computing"] | RunJobKind
 
 
 class JobState(StrEnum):
@@ -46,3 +51,10 @@ class Job(Model):
     error: str | None = None
     errors: tuple[WindowError, ...] = ()  # per-window failures
     run: str | None = None  # a processing job's run, <profile>/<run_id>, once it has ended
+
+
+class RunHold(Model):
+    """What holds a run while it changes it, nothing else changing it until it ends (its pages
+    frozen, a change refused); None while none does."""
+
+    holder: RunHolder | None

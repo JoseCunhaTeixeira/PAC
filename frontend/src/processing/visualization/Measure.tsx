@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { fetchJson, messageOf, sent } from "../../api";
-import { Callout } from "../../kit/kit";
+import { Callout, Empty } from "../../kit/kit";
 import { followJob, jobUrl, live, runningJob } from "../../components/jobs";
-import type { SchemaJob as Job } from "../../schema";
+import { shownAtEnd } from "../runHold";
+import type { SchemaJob as Job, SchemaRunHolder as RunHolder } from "../../schema";
 
 // The run's Measure job, one for the run wherever its button shows: its card, a unit's card
-// without its report, a view of what only Measure saves. Its progress and its error alike in each.
+// without its report, a view of what only Measure saves. Its progress and its error alike in each;
+// none while a job holds the run.
 
 const EVERY_MS = 1_000; // how often a measuring job is asked how it goes
 
@@ -13,18 +15,22 @@ interface Measuring {
   running: boolean;
   error: string | null;
   measure: () => void;
+  holder: RunHolder | null;
 }
 
 const MeasuringContext = createContext<Measuring | null>(null);
 
 /** Run `folder`'s Measure job, for every button under it; `onMeasured` once it is done. A page
- * left while it measured finds it again. */
+ * left while it measured finds it again. While `holder` holds the run (useRunHold), no button:
+ * its own Measure followed, nothing else measured. */
 export function MeasureProvider({
   folder,
+  holder,
   onMeasured,
   children,
 }: {
   folder: string;
+  holder: RunHolder | null;
   onMeasured: () => void;
   children: ReactNode;
 }) {
@@ -65,14 +71,18 @@ export function MeasureProvider({
     fetchJson<Job>(jobUrl("measuring"), sent({ folder })).then(setJob, (err: unknown) => setError(messageOf(err)));
   }, [folder]);
 
-  const measuring = useMemo(() => ({ running, error, measure }), [running, error, measure]);
+  const measuring = useMemo(() => ({ running, error, measure, holder }), [running, error, measure, holder]);
   return <MeasuringContext.Provider value={measuring}>{children}</MeasuringContext.Provider>;
 }
 
 /** What only the run's Measure shows, said (`children`), with its button on its right; without
- * a run to measure (a profile's records alone), said alone. */
+ * a run to measure (a profile's records alone), said alone; while a job holds the run, said shown
+ * once it ends (its own Measure still followed). */
 export function MeasureCallout({ children }: { children: ReactNode }) {
   const measuring = useContext(MeasuringContext);
+  if (measuring !== null && !measuring.running && measuring.holder !== null) {
+    return <Empty title={shownAtEnd(measuring.holder)} />;
+  }
   const button = measuring && (
     <button type="button" className="secondary" onClick={measuring.measure} disabled={measuring.running}>
       {measuring.running ? (

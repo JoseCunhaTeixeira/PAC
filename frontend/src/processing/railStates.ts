@@ -20,11 +20,12 @@ import type {
 const NONE: never[] = [];
 
 /** A run's windows (their middles), its modes with how many windows picked each, and each
- * window's modes picked: its windows read once, its modes and picks again at each `version` (a
- * pick saved); each the run's own (another run's late answer is none), none while it loads. */
+ * window's modes picked, read again at each `version` (a pick saved, a job holding the run ended:
+ * a run computed grows); each the run's own (another run's late answer is none), none while it
+ * loads. */
 export function useRun(folder: string, version: unknown = 0) {
   const run = folder ? encodeURIComponent(folder) : null;
-  const windows = useJson<number[]>(run && `${API}/dispersion/${run}/windows`);
+  const windows = useJson<number[]>(run && `${API}/dispersion/${run}/windows`, version);
   const modes = useJson<ModeCount[]>(run && `${API}/dispersion/${run}/modes`, version);
   const picked = useJson<PositionPicks[]>(run && `${API}/dispersion/${run}/picked`, version);
   return {

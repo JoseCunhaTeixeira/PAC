@@ -1,16 +1,18 @@
 import { useId } from "react";
 import { CrossIcon } from "../kit/icons";
-import { NumberChecks } from "../kit/kit";
+import { Callout, NumberChecks } from "../kit/kit";
 import { useModal } from "../kit/modal";
 import { xmidText } from "../kit/numbers";
 import { WindowPicking } from "./WindowPicking";
+import { holdSaid, useRunHold } from "./runHold";
 import "./PickingPopup.css";
 
 /** A run's window picked by hand in a popup over the page (the assistant's choosing page), with
  * the Dispersion picking page's own window part, its fields checked as on that page: open while
  * `xmidM` names a window of `run`, its
  * arrows (and ← →) stepping along `xmidsM` (`onWindow`); `onPicked` after each pick, Auto-pick
- * and deletion. Close and Escape close it alone. */
+ * and deletion; frozen while a job holds the run, as the picking page. Close and Escape close it
+ * alone. */
 export function PickingPopup({
   run,
   xmidM,
@@ -28,6 +30,8 @@ export function PickingPopup({
 }) {
   const modal = useModal(xmidM !== null, onClose);
   const titleId = useId();
+  // Asked while it is open.
+  const hold = useRunHold(xmidM !== null ? run : "");
   return (
     <dialog {...modal} className="modal picking-popup" aria-labelledby={titleId}>
       {xmidM !== null && (
@@ -42,9 +46,18 @@ export function PickingPopup({
             </button>
           </header>
           <div className="modal-body stack">
+            {hold !== null && <Callout>{holdSaid(hold)}</Callout>}
             {/* Its own fields' checks: the chat's page holds none. */}
             <NumberChecks>
-              <WindowPicking folder={run} xmidM={xmidM} xmidsM={xmidsM} onWindow={onWindow} onPicked={onPicked} />
+              <WindowPicking
+                folder={run}
+                xmidM={xmidM}
+                xmidsM={xmidsM}
+                onWindow={onWindow}
+                onPicked={onPicked}
+                frozen={hold !== null}
+                version={hold !== null}
+              />
             </NumberChecks>
           </div>
         </>

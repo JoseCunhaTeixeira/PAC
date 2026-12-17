@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { API_URL } from "../playwright.config";
 
 // The AI agent's assistant on the backend's stored profile "shots", in active mode: PACo's own
 // sets and questions, asked for the backend's scripted model (e2e/backend.py), which starts the
@@ -357,6 +358,50 @@ test("a wrong reach holds Auto-pick back in the picking popup, as on the picking
   await expect(autoPick).toBeDisabled();
   await reach.fill("");
   await expect(autoPick).toBeEnabled();
+});
+
+test("the picking popup changes nothing while a job works on the line's run, and is free again once it stops", async ({
+  page,
+  request,
+}) => {
+  await atThePicks(page);
+  // The line's run, the profile's newest; an inversion of its first window long enough to be
+  // watched (a million iterations a chain), stopped once seen.
+  const profiles: { profile: string; runs: { folder: string }[] }[] = await (await request.get(`${API_URL}/runs`)).json();
+  const run = profiles.find((one) => one.profile === "shots")!.runs[0].folder;
+  const window = judgedWindows(page).first();
+  const xmidM = Number(await window.locator(".question-window-picture").getAttribute("data-xmid-m"));
+  const prior = {
+    kind: "fixed",
+    layers: [
+      { max_shear_velocity_m_per_s: 400, max_thickness_m: 5 },
+      { max_shear_velocity_m_per_s: 400, min_thickness_m: null, max_thickness_m: null },
+    ],
+  };
+  const sampling = { iteration_count: 1_000_000, burn_in_count: 100, chain_count: 2 };
+  const posted = await request.post(`${API_URL}/jobs/inversion`, {
+    data: { folder: run, positions_m: [xmidM], workers: 1, modes: [0], prior, sampling },
+  });
+  expect(posted.ok()).toBe(true);
+  let job = await posted.json();
+  await expect
+    .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 60_000 })
+    .toBe("running");
+  const held = picking(page).getByText(/^In use by an inversion job\./);
+  const autoPick = picking(page).getByRole("button", { name: "Auto-pick rayleigh_0" });
+  const deletion = picking(page).locator(".curve-list button").first();
+  try {
+    await window.getByRole("button", { name: "Pick by hand", exact: true }).click();
+    await expect(held).toBeVisible();
+    await expect(autoPick).toBeDisabled();
+    await expect(deletion).toBeDisabled();
+    await page.screenshot({ path: test.info().outputPath("popup-held.png") });
+  } finally {
+    await request.post(`${API_URL}/jobs/${job.id}/stop`);
+  }
+  await expect(held).toHaveCount(0, { timeout: 15_000 });
+  await expect(autoPick).toBeEnabled();
+  await expect(deletion).toBeEnabled();
 });
 
 test("the left-out marks outlive a message answered meanwhile", async ({ page }) => {

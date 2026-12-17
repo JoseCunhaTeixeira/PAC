@@ -29,6 +29,7 @@ import { RunPanel, WorkersField } from "../components/RunPanel";
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import { useStoredByRun, useStoredState } from "../kit/stored";
 import { RunSelect } from "./RunSelect";
+import { holderEnd, holdSaid, useRunHold } from "./runHold";
 import { useJson } from "../kit/useJson";
 import { sameXmid, xmidIndex } from "./picking";
 import { WindowsToInvert } from "./WindowsToInvert";
@@ -87,8 +88,14 @@ export default function InversionPage() {
   const folder = params.get("run") ?? "";
   // The window is the run's own: another run clears it.
   const setFolder = useCallback((next: string) => update({ run: next, xmid: null }), [update]);
+  // Which positions are inverted, and their checks, read again after a run.
+  const [runs, setRuns] = useState(0);
+  // What holds the run: Invert waits for its end, the run read again then; asked again as the
+  // page's own job ends.
+  const hold = useRunHold(folder, runs);
+  const held = hold !== null;
   // The run's windows, modes and picks by position.
-  const run = useRun(folder);
+  const run = useRun(folder, held);
   const { xmidsM, modeCounts, positionPicks } = run;
   // Each run's modes and positions, kept when the page is left: every mode, to begin with.
   const [selection, setSelection] = useStoredByRun("pac.inversion.selections@2", folder, NO_SELECTION);
@@ -129,8 +136,6 @@ export default function InversionPage() {
   const setSampling = (change: Partial<Sampling>) =>
     setSettings((current) => ({ ...current, sampling: { ...current.sampling, ...change } }));
   const [running, setRunning] = useState(false); // the settings frozen while their job runs
-  // Which positions are inverted, and their checks, read again after a run.
-  const [runs, setRuns] = useState(0);
 
   function toggleMode(mode: number) {
     setSelection((previous) => {
@@ -184,7 +189,7 @@ export default function InversionPage() {
     workers: workerCount,
   };
 
-  const missing: string[] = [];
+  const missing: string[] = hold !== null ? [holderEnd(hold)] : [];
   if (!defaults || !settings) missing.push("the defaults (loading)");
   if (selectedModes.length === 0) missing.push("a mode");
   if (selectedXmidsM.length === 0) missing.push("a window");
@@ -247,10 +252,11 @@ export default function InversionPage() {
       subtitle="Invert dispersion curves into Vs profiles"
       art="inversion"
       actions={
-        <RunSelect folder={folder} onChange={setFolder} disabled={running} />
+        <RunSelect folder={folder} onChange={setFolder} disabled={running} version={held} />
       }
     >
       {defaultsLoad.error && <Failed title="Inversion defaults could not be read">{defaultsLoad.error}</Failed>}
+      {hold !== null && !running && <Callout>{holdSaid(hold)}</Callout>}
       {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.modes.data && allModes.length === 0 && (
         <Callout tone="warn" title="No curve picked in this run">
@@ -265,7 +271,7 @@ export default function InversionPage() {
               <WindowsToInvert
                 folder={folder}
                 stage="inversion"
-                version={runs}
+                version={`${runs}:${held}`}
                 hint="Modes and windows to invert."
                 xmidsM={xmidsM}
                 eligibleXmidsM={eligible}

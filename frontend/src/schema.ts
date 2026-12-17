@@ -331,6 +331,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Hold
+         * @description What holds the run while it changes it, nothing else changing it until it ends: sigpipe's
+         *     line runner computing it (as it starts too), else PAC's job queued or running on it (an
+         *     inversion, its measuring); none while it is free. 404 where it is none.
+         */
+        get: operations["get_hold_runs__run__hold_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{run}": {
         parameters: {
             query?: never;
@@ -5225,6 +5247,17 @@ export interface components {
             ended?: components["schemas"]["RunEnd"] | null;
         };
         /**
+         * RunHold
+         * @description What holds a run while it changes it, nothing else changing it until it ends (its pages
+         *     frozen, a change refused); None while none does.
+         */
+        RunHold: {
+            holder: components["schemas"]["RunHolder"] | null;
+        };
+        RunHolder: "computing" | components["schemas"]["RunJobKind"];
+        /** @enum {string} */
+        RunJobKind: "inversion" | "petro_inversion" | "measuring";
+        /**
          * RunMesh
          * @description A made line's SPECFEM2D run's mesh as Visualization draws it, along the line: laid at its
          *     shot, a `folded` run's (in its own frame, the same at each shot it makes) at the first it
@@ -6736,6 +6769,9 @@ export type SchemaRockPhysicsQuantity = components['schemas']['RockPhysicsQuanti
 export type SchemaRunCard = components['schemas']['RunCard'];
 export type SchemaRunEnd = components['schemas']['RunEnd'];
 export type SchemaRunEntry = components['schemas']['RunEntry'];
+export type SchemaRunHold = components['schemas']['RunHold'];
+export type SchemaRunHolder = components['schemas']['RunHolder'];
+export type SchemaRunJobKind = components['schemas']['RunJobKind'];
 export type SchemaRunMesh = components['schemas']['RunMesh'];
 export type SchemaSampling = components['schemas']['Sampling'];
 export type SchemaSave = components['schemas']['Save'];
@@ -7292,6 +7328,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileRuns"][];
+                };
+            };
+        };
+    };
+    get_hold_runs__run__hold_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunHold"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

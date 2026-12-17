@@ -1,14 +1,15 @@
 """The run's lock between programs, sigpipe's lock file in the run's folder (RUN_LOCK).
 
-PAC's pages and jobs writing a run hold it shared (`writing`): beside each other (a curve picked
-while the run is inverted), keeping an exclusive holder out. sigpipe's line runner holds it
-exclusively while it computes the run (PAC's processing job, PACo's workflow: sigpipe's
-computing), the upgrade script while it converts one and PAC while it erases one (`erasing`); each
-keeps them out meanwhile. A run being computed (sigpipe's being_computed) is read as it grows, its
-windows as they finish, and written by nothing until it ends: a pick, a measure, an inversion or
-an erase is refused at once (check_not_computed). A writer that finds the run held otherwise waits
-up to `wait_s`, then is refused with the exclusive holder's name. A thread holding the run takes it
-again freely, in the hold it has (a job's history written while the job holds the run)."""
+PAC's pages and jobs writing a run hold it shared (`writing`), keeping an exclusive holder out
+(PAC's routes keep a page's change out while a job works on the run: pac.api.checks's
+check_no_job). sigpipe's line runner holds it exclusively while it computes the run (PAC's
+processing job, PACo's workflow: sigpipe's computing), the upgrade script while it converts one
+and PAC while it erases one (`erasing`); each keeps them out meanwhile. A run being computed
+(sigpipe's being_computed) is read as it grows, its windows as they finish, and written by nothing
+until it ends: a pick, a measure, an inversion or an erase is refused at once
+(check_not_computed). A writer that finds the run held otherwise waits up to `wait_s`, then is
+refused with the exclusive holder's name. A thread holding the run takes it again freely, in the
+hold it has (a job's history written while the job holds the run)."""
 
 import threading
 import time

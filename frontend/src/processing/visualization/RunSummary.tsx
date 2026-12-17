@@ -7,11 +7,13 @@ import { useJson } from "../../kit/useJson";
 import { QuestionDialog } from "../../QuestionDialog";
 import { keptRow } from "../../question";
 import { MeasureCallout } from "./Measure";
+import { holdSaid } from "../runHold";
 import { Fold, WhoBadge } from "./ui";
 import type {
   SchemaHistoryLine as HistoryLine,
   SchemaQuestion as Question,
   SchemaRunCard as RunCard,
+  SchemaRunHolder as RunHolder,
   SchemaSetting as Setting,
 } from "../../schema";
 import { plural } from "../../kit/numbers";
@@ -104,7 +106,9 @@ function History({ lines }: { lines: HistoryLine[] }) {
   );
 }
 
-export function RunSummary({ card }: { card: RunCard }) {
+/** The run's card: who made it, its state, `holder` what holds it (its card's computing first),
+ * its Measure where it lacks reports, its settings and its history. */
+export function RunSummary({ card, holder }: { card: RunCard; holder: RunHolder | null }) {
   const state = runState(card.being_computed, card.ended);
   const ended = card.being_computed ? null : runEnded(card.ended, card.error);
   return (
@@ -128,13 +132,12 @@ export function RunSummary({ card }: { card: RunCard }) {
           </Badge>
         )}
       </div>
-      {card.being_computed && (
-        <Callout>
-          Being computed. Its windows show here as they finish. Picking, measuring and inversion wait for its end.
-        </Callout>
+      {holder !== null && (
+        <Callout>{holdSaid(holder, holder === "computing" ? "Its windows show here as they finish." : undefined)}</Callout>
       )}
       {ended && <Callout tone={card.ended === "failed" ? "error" : "warn"}>{ended}</Callout>}
-      {!card.being_computed && (card.unmeasured_count > 0 || card.unsaved.length > 0) && (
+      {/* Measured by nothing while a job holds it: its own Measure still followed. */}
+      {(holder === null || holder === "measuring") && (card.unmeasured_count > 0 || card.unsaved.length > 0) && (
         <MeasureCallout>
           <strong>{lacking(card.unmeasured_count, card.unsaved)}.</strong>
         </MeasureCallout>

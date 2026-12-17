@@ -20,6 +20,7 @@ from sigpipe.objects.dispersion.picking import (
 from sigpipe.objects.dispersion.sections import PseudoSection
 
 from pac.api.answers import answered
+from pac.api.checks import check_no_job, works_on_run
 from pac.io import dispersion_images as io
 from pac.io.folders import window_positions_m
 from pac.models.picking import (
@@ -34,7 +35,10 @@ router = APIRouter(tags=["dispersion"])
 
 
 def _picks(run: str, xmid_m: float, change: Callable[[], object] | None = None) -> WindowPicks:
-    """The window's picks as saved, once `change` (a pick, a deletion) has made them."""
+    """The window's picks as saved, once `change` (a pick, a deletion) has made them: none made
+    while a job works on the run (check_no_job, a 409 naming it)."""
+    if change is not None:
+        check_no_job(f"Run {run}", lambda job: works_on_run(job, run), "try again")
 
     def read() -> WindowPicks:
         if change is not None:

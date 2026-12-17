@@ -2,8 +2,8 @@
 409 or 422), not by a job that fails, nor by files written where there is none: a profile's
 processing (check_processing), a run and its windows (check_run), a drawing and the files it
 names (drawing_folder, edited_folder), a drawing's line placed before its shots are meshed or made
-(check_placed), a made line and its shot (made_line, shot_of); and, before a page erases a run or a
-drawing, that no job works on it (check_no_job)."""
+(check_placed), a made line and its shot (made_line, shot_of); and, before a page changes or erases
+a run, or erases a drawing, that no job works on it (check_no_job)."""
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -30,9 +30,13 @@ from pac.io.paths import MODELING_DIR, PROCESSING_DIR
 from pac.io.profiles import load_profile
 from pac.io.quality.files import run_manifest
 from pac.io.silex_models import model_folder
-from pac.models.jobs import Job, JobState
+from pac.models.jobs import Job, JobState, RunJobKind
 from pac.models.modeling import DrawingAndLine
 from pac.models.processing import ProcessingRequest
+
+# The jobs that work on a run, named by its folder: its inversions and its measuring. A processing
+# job computes its run under the run's lock (sigpipe's computing: check_not_computed).
+RUN_JOBS: tuple[RunJobKind, ...] = ("inversion", "petro_inversion", "measuring")
 
 
 def check_processing(request: ProcessingRequest) -> None:
@@ -50,7 +54,8 @@ def check_run(
     """Run `folder` (a 404 when it is none, a 409 when it is an earlier PAC's: FileUnreadable,
     pac.api.main, or while it is computed: check_not_computed), with a window at each of
     `positions_m` (a 422 naming those it has not) and, where one is named, the Silex model
-    `model_name` among PAC's (a 422 naming those there are)."""
+    `model_name` among PAC's (a 422 naming those there are); then no other job working on it (a
+    409 naming it: check_no_job)."""
     manifest = answered(lambda: run_manifest(folder))
     answered(lambda: check_not_computed(PROCESSING_DIR / folder))
     if missing := [
@@ -64,22 +69,40 @@ def check_run(
         )
     if model_name is not None:
         answered(lambda: model_folder(model_name), refused_status=422)
+    # The request's own mistakes first, then the run's state.
+    check_no_job(f"Run {folder}", lambda job: works_on_run(job, folder), "try again")
 
 
-def check_no_job(what: str, works_on: Callable[[Job], bool]) -> None:
-    """409 while a job queued or running works on `what` (a job `works_on` holds of): erased
-    once the job is stopped or ended."""
-    for job in job_manager.jobs():
-        if job.state in (JobState.QUEUED, JobState.RUNNING) and works_on(job):
-            kind = job.kind.replace("_", " ")
-            article = "an" if kind[0] in "aeiou" else "a"
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    f"{what} is in use by {article} {kind} job that is {job.state}. "
-                    "Stop it or let it end, then erase."
-                ),
-            )
+def live_job(works_on: Callable[[Job], bool]) -> Job | None:
+    """The job queued or running that `works_on` holds of; None while none is."""
+    return next(
+        (
+            job
+            for job in job_manager.jobs()
+            if job.state in (JobState.QUEUED, JobState.RUNNING) and works_on(job)
+        ),
+        None,
+    )
+
+
+def works_on_run(job: Job, folder: str) -> bool:
+    """Whether `job` inverts or measures run `folder` (RUN_JOBS)."""
+    return job.kind in RUN_JOBS and job.target == folder
+
+
+def check_no_job(what: str, works_on: Callable[[Job], bool], then: str = "erase") -> None:
+    """409 while a job queued or running works on `what` (live_job: a job `works_on` holds of):
+    `then` (what was asked: erase, by default) once the job is stopped or ended."""
+    if (job := live_job(works_on)) is not None:
+        kind = job.kind.replace("_", " ")
+        article = "an" if kind[0] in "aeiou" else "a"
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"{what} is in use by {article} {kind} job that is {job.state}. "
+                f"Stop it or let it end, then {then}."
+            ),
+        )
 
 
 def works_on_drawing(job: Job, drawing: str) -> bool:

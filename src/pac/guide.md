@@ -155,7 +155,8 @@ Picks the dispersion curves on the image of each window of a run, by hand or wit
 inversions. Menu: Processing app, Analyze group.
 
 1. Choose **Profile** and **Run** (the newest run opens first; a run with no windows says "This run
-   has no window.").
+   has no window."). While the run is being computed, or a job inverts or measures it, the page
+   says so and nothing is picked or deleted; it is free again when that ends.
 2. The **Windows** card shows the run's windows along the line, each coloured by how its curve was
    picked: automatically, by hand, or not (the legend names the colours), with a badge "N/M picked". Click a window,
    or press ← and →, to open its image.
@@ -184,7 +185,8 @@ Inverts the picked curves of a run into Vs profiles, window by window. Menu: Pro
 group.
 
 1. Choose **Profile** and **Run** (the newest run opens first). A run with no picked curve says "No
-   curve picked in this run": pick first, in Dispersion picking.
+   curve picked in this run": pick first, in Dispersion picking. While the run is being computed, or
+   another job works on it, **Invert** waits for its end.
 2. In **Curves to invert**, switch on the modes to invert (one chip per picked mode, such as
    **rayleigh_0**, with its number of windows), then choose the windows on the rail: click a window,
    or press and drag across several; **All** and **None** set them all. The counter reads "N of M
@@ -216,7 +218,8 @@ Inverts the fundamental mode (rayleigh_0) of each window into a soil column, wit
 trained network). Menu: Processing app, Analyze group.
 
 1. Choose **Profile** and **Run** (the newest run opens first). A run with no rayleigh_0 picked says
-   "No fundamental mode picked in this run": pick it first, in Dispersion picking.
+   "No fundamental mode picked in this run": pick it first, in Dispersion picking. While the run is
+   being computed, or another job works on it, **Invert** waits for its end.
 2. In **Curves to invert**, choose the windows on the rail: click a window, or press and drag across
    several; **All** and **None** set them all. The counter reads "N of M windows".
 3. In **Silex model**, choose the model in the list ("Each model is trained for one site"); a line
@@ -246,7 +249,8 @@ app, Review group (the page is named **Visualization**).
    PACo's steps (or the line computed), then your changes on PAC's pages, the same change to
    windows in a row one line; **See the set** opens a step's set as it was asked, the row kept
    marked. Where the card says units lack their report or products are not saved, **Measure**
-   makes them.
+   makes them. While the run is being computed, or a job works on it, the card says so: no
+   **Measure** until it ends, and the line's sections show then.
 3. Pick a stage in the tabs **Records**, **Dispersion**, **Seismic inversion** and **Petrophysics**,
    each with how many units are done. The line from above shows the shots, receivers and windows
    coloured by their checks against their limits: click a window (a shot, on **Records**) to select
@@ -272,8 +276,8 @@ app, Review group (the page is named **Visualization**).
      fit, then the **Soil type and coordination number (N) sections**, the
      **Shear modulus and Vs sections** and the **Picked and modeled pseudo-sections**.
 5. To erase the run shown, click the bin ("Erase the run shown"), then **Erase the run** (or
-   **Keep it**). It is erased for good, with its windows, picks, inversions and figures, and refused
-   while the run is being computed, inverted or measured.
+   **Keep it**). It is erased for good, with its windows, picks, inversions and figures. The bin is
+   not offered while the run is being computed, inverted or measured.
 
 Results: this page reads `data/processing/`. It writes only what **Measure** saves in the run, and
 erases a run on request.

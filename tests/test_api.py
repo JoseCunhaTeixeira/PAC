@@ -930,8 +930,10 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     assert not list((PROCESSING_DIR / folder).rglob(".partial"))
 
 
-def test_a_pick_during_an_inversion_leaves_no_model_of_the_older_curve(run: str) -> None:
-    # A copy of the run, its two windows picked afresh: nothing older made of their curves.
+def test_a_pick_during_an_inversion_is_refused_the_job_inverting_the_curves_it_read(
+    run: str,
+) -> None:
+    # A copy of the run, its two windows picked afresh.
     folder = f"{run}-picked-meanwhile"
     shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
     window = PROCESSING_DIR / folder / "xmid_5.50"
@@ -951,7 +953,7 @@ def test_a_pick_during_an_inversion_leaves_no_model_of_the_older_curve(run: str)
         "positions_m": [2.5, 5.5],
         "modes": [0],
         "prior": TWO_LAYERS,
-        # Seconds a window, one after the other: the pick lands before either is kept.
+        # Seconds a window, one after the other: the pick asked while the job runs.
         "sampling": {"iteration_count": 40_000, "burn_in_count": 1_000, "chain_count": 2},
         "workers": 1,
     }
@@ -959,24 +961,22 @@ def test_a_pick_during_an_inversion_leaves_no_model_of_the_older_curve(run: str)
         lambda one: one["state"] == "running", client.post("/jobs/inversion", json=config).json()
     )
 
-    # 5.5's curve picked again, narrower, while the job inverts the curves it read at its start.
+    # 5.5's curve picked again, narrower, while the job inverts it: refused, naming the job.
     narrower = box | {"min_frequency_hz": 25, "max_frequency_hz": 40}
     repicked = client.post(f"/dispersion/{folder}/windows/5.5/picks/box", json=narrower)
     picked_while = client.get(f"/jobs/{job['id']}").json()
     job = _wait(job)
 
-    assert repicked.status_code == 200
-    assert picked_while["state"] == "running" and picked_while["completed"] < 2
-    assert job["state"] == "succeeded"
-    (error,) = job["errors"]
-    assert (error["xmid_m"], error["error_type"]) == (5.5, "CurvesChanged")
-    assert error["message"] == "The window's curves changed during its inversion. Invert it again."
-    # Its two picks recorded, and no inversion: none was kept of the older curve.
-    assert [change.stage for change in read_changes(window)][earlier:] == ["picking", "picking"]
-    card = client.get(f"/visualization/{folder}/inversion/5.5/card").json()
-    assert not card["inverted"] and card["profile"] is None
-    # The other window, its curve the one inverted, kept its model.
-    assert _inverted(folder, "inversion") == [True, False, False]
+    assert repicked.status_code == 409
+    assert repicked.json()["detail"] == (
+        f"Run {folder} is in use by an inversion job that is running. Stop it or let it end, "
+        "then try again."
+    )
+    assert picked_while["state"] == "running"
+    assert job["state"] == "succeeded" and job["errors"] == []
+    # Its pick recorded, then its inversion: both windows inverted with the curves picked first.
+    assert [change.stage for change in read_changes(window)][earlier:] == ["picking", "inversion"]
+    assert _inverted(folder, "inversion") == [True, True, False]
 
 
 def test_a_window_done_again_by_hand_keeps_nothing_older(run: str) -> None:
@@ -1358,6 +1358,75 @@ def test_a_run_computed_written_or_worked_on_by_a_job_is_not_erased(
     )
     # The job that runs computes another profile's run: the run erased beside it.
     assert unused.status_code == 204 and not (PROCESSING_DIR / "busy").exists()
+
+
+def test_a_run_says_what_holds_it_and_a_job_on_it_keeps_every_other_change_out(
+    run: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = f"held/{run.partition('/')[2]}"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    box = {
+        "min_frequency_hz": 10,
+        "max_frequency_hz": 60,
+        "min_velocity_m_per_s": 100,
+        "max_velocity_m_per_s": 400,
+        "mode": 0,
+    }
+    sampling = {"iteration_count": 1_000, "burn_in_count": 100, "chain_count": 2}
+    inversion = {"folder": folder, "positions_m": [2.5], "workers": 1, "modes": [0]}
+    inversion |= {"prior": TWO_LAYERS, "sampling": sampling}
+    free = client.get(f"/runs/{folder}/hold").json()
+    unknown = client.get("/runs/shots/none/hold")
+    # sigpipe's line runner computing it, and another as it starts (its run.json not yet written).
+    let_go = _holding(computing(PROCESSING_DIR / folder))
+    try:
+        computed = client.get(f"/runs/{folder}/hold").json()
+    finally:
+        let_go()
+    starting = f"{folder}-starting"
+    (PROCESSING_DIR / starting).mkdir()
+    let_go = _holding(computing(PROCESSING_DIR / starting))
+    try:
+        started = client.get(f"/runs/{starting}/hold").json()
+    finally:
+        let_go()
+    # An inversion of it running: nothing else changes it, neither a pick, a deletion nor
+    # another job.
+    began, release = threading.Event(), threading.Event()
+
+    def held(*_: object) -> list[WindowError]:
+        began.set()
+        assert release.wait(10)
+        return []
+
+    monkeypatch.setattr(jobs, "run_inversion", held)
+    inverting = client.post("/jobs/inversion", json=inversion).json()
+    assert began.wait(10)
+    try:
+        inverted = client.get(f"/runs/{folder}/hold").json()
+        refused = [
+            client.post(f"/dispersion/{folder}/windows/2.5/picks/box", json=box),
+            client.delete(f"/dispersion/{folder}/windows/2.5/picks/0"),
+            client.post("/jobs/measuring", json={"folder": folder}),
+        ]
+    finally:
+        release.set()
+    _wait(inverting)
+    picked = client.post(f"/dispersion/{folder}/windows/2.5/picks/box", json=box)
+    ended = client.get(f"/runs/{folder}/hold").json()
+    shutil.rmtree(PROCESSING_DIR / "held")
+
+    assert free == ended == {"holder": None}
+    assert unknown.status_code == 404
+    assert computed == started == {"holder": "computing"}
+    assert inverted == {"holder": "inversion"}
+    for answer in refused:
+        assert answer.status_code == 409, answer.json()
+        assert answer.json()["detail"] == (
+            f"Run {folder} is in use by an inversion job that is running. Stop it or let it end, "
+            "then try again."
+        )
+    assert picked.status_code == 200, picked.json()
 
 
 # Stopping: at once, what finished kept, nothing half-written (sigpipe.running.stopping).
