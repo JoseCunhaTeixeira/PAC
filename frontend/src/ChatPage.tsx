@@ -726,13 +726,7 @@ function StatusBadge({
   const ready = status?.available === true;
   const label = status === null ? `Checking… ${leftS} s` : ready ? (status.model ?? "Ready") : "Unavailable";
   return (
-    <button
-      type="button"
-      className="chat-status"
-      aria-haspopup="dialog"
-      data-tip="Click for the agent's settings"
-      onClick={onClick}
-    >
+    <button type="button" className="chat-status" aria-haspopup="dialog" onClick={onClick}>
       <span className={ready ? "chat-status-dot ready" : "chat-status-dot"} />
       {label}
       <SlidersIcon size={13} />

@@ -705,17 +705,22 @@ def test_the_conversations_are_listed_the_latest_first() -> None:
 
 
 @pytest.fixture
-def fresh_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def fresh_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """No settings saved, none in the environment or in a .env: as a new install. Whatever a
-    save puts in the environment is taken away when the test ends."""
+    save puts in the environment is taken away when the test ends, PACo's settings read again."""
+    from paco.settings import get_settings
+
     from pac import agent_settings
 
     monkeypatch.chdir(tmp_path)  # away from a developer's own .env
     agent_settings.SETTINGS_FILE.unlink(missing_ok=True)
-    for name in (*agent_settings.NAMES.values(), agent_settings.KEY):
+    for name in (*agent_settings.NAMES.values(), agent_settings.KEY, agent_settings.WORKERS):
         monkeypatch.setenv(name, "")  # its value before the test kept, to be put back after it
         monkeypatch.delenv(name)
-    return agent_settings.SETTINGS_FILE
+    get_settings.cache_clear()
+    yield agent_settings.SETTINGS_FILE
+    agent_settings.SETTINGS_FILE.unlink(missing_ok=True)
+    get_settings.cache_clear()
 
 
 def test_the_settings_are_saved_applied_and_the_key_never_shown(fresh_settings: Path) -> None:
@@ -911,6 +916,76 @@ def test_the_popups_settings_win_over_a_dotenv(
 
     # The popup left the context empty: the provider's own, not .env's.
     assert ModelSettings().context() == 131_072  # pyright: ignore[reportCallIssue]
+
+
+GIGABYTE = 1_000_000_000
+
+
+@pytest.fixture
+def machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A machine of 12 cores and 8 GB, as PACo's rule reads it: 4 workers in half its memory."""
+    import paco.settings
+
+    monkeypatch.setattr(paco.settings, "core_count", lambda: 12)
+    monkeypatch.setattr(paco.settings, "memory_bytes", lambda: 8 * GIGABYTE)
+
+
+@pytest.mark.usefixtures("machine")
+def test_the_workers_follow_paco_s_rule_until_set_and_keep_the_conversations(
+    fresh_settings: Path,
+) -> None:
+    from paco.settings import get_settings
+
+    session = agent.sessions.create(Says("Noted.")).id
+    # PACo's rule in force: the cores less one, no more than half the memory holds at 1 GB each.
+    assert client.get("/agent/workers").json() == {
+        "worker_count": 4,
+        "default_worker_count": 4,
+        "memory_worker_count": 4,
+    }
+
+    saved = client.put("/agent/workers", json={"worker_count": 2})
+
+    assert saved.status_code == 200 and saved.json()["worker_count"] == 2
+    # Kept beside the model's settings, PACo's next job taking them; the conversations kept.
+    assert "PACO_WORKERS=2" in fresh_settings.read_text(encoding="utf-8")
+    assert get_settings().workers == 2
+    assert session in [one["id"] for one in client.get("/agent/sessions").json()]
+    # PACo's rule's count: none kept, the rule in force again (it follows the machine).
+    assert client.put("/agent/workers", json={"worker_count": 4}).json()["worker_count"] == 4
+    assert "PACO_WORKERS" not in fresh_settings.read_text(encoding="utf-8")
+    assert get_settings().workers == 4
+    assert client.put("/agent/workers", json={"worker_count": 0}).status_code == 422
+    agent.sessions.close(session)
+
+
+@pytest.mark.usefixtures("machine")
+def test_the_model_and_the_workers_each_keep_the_other(fresh_settings: Path) -> None:
+    sent = {"provider": "anthropic", "model": "claude-opus-5-5", "api_key": "sk-ant-secret"}
+    assert client.put("/agent/settings", json=sent).status_code == 200
+
+    assert client.put("/agent/workers", json={"worker_count": 2}).status_code == 200
+    assert client.put("/agent/settings", json={**sent, "api_key": None}).status_code == 200
+
+    kept = fresh_settings.read_text(encoding="utf-8")
+    assert "PACO_WORKERS=2" in kept and "PACO_LLM_API_KEY=sk-ant-secret" in kept
+
+
+@pytest.mark.usefixtures("machine")
+def test_the_popups_workers_win_over_a_dotenv(
+    fresh_settings: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from paco.settings import Settings, get_settings
+
+    del fresh_settings  # nothing saved
+    # PAC run from a folder whose .env names 3 workers: in force, PACo's rule apart.
+    (tmp_path / ".env").write_text("PACO_WORKERS=3\n", encoding="utf-8")
+    monkeypatch.setitem(Settings.model_config, "env_file", ".env")
+    assert client.get("/agent/workers").json()["worker_count"] == 3
+
+    # PACo's rule's count saved: kept, over the .env's.
+    assert client.put("/agent/workers", json={"worker_count": 4}).json()["worker_count"] == 4
+    assert get_settings().workers == 4
 
 
 def test_choices_saved_keep_the_conversations() -> None:

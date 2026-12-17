@@ -302,16 +302,23 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
    asks for one, and **Context (optional)**, the tokens the model reads at once (empty: 16 384).
 4. **Test the connection** makes one short call to the model and counts down the minute it may take.
    **Save** stores what changed: another model clears the conversations (their transcripts stay),
-   what the assistant tries keeps them. It cannot be used while an answer runs, and reads "Current
+   the advanced settings keep them. It cannot be used while an answer runs, and reads "Current
    settings" when nothing changed. **Cancel** closes the popup.
 
-### Change what it tries
+### Change its advanced settings
 
-**What the assistant tries**, folded under the model in the same popup (closed, it says how many
-values you changed), lists what each step's set tries: the windows a set shows along the line (a
-line holding fewer shows each once), the window lengths, shots, mutes, segments and thresholds.
-Open it and change a value; **Defaults**, or the arrow by a changed value's name, gives PACo's back.
-A change applies to every line, from the next set on. The same values are in
+**Advanced settings**, folded under the model in the same popup (closed, it says how many values
+you changed), holds:
+- **Workers**: the windows PACo computes at once, a core each. By default PACo's rule: the cores
+  less one, no more than half the memory holds at 1 GB each. At most the machine's cores; a sign by
+  the name cautions when the memory may run short.
+- What each step's set tries: the windows a set shows along the line (a line holding fewer shows
+  each once), the window lengths, shots, mutes, segments and thresholds.
+- The images' frequencies and phase velocities: by default 0 to 100 Hz and 1 to 1000 m/s, the
+  frequencies still cut to each line's usable band.
+
+Change a value; **Defaults**, or the arrow by a changed value's name, gives PACo's back. A change
+applies to every line, from what PACo runs next. What the sets try and the images' ranges are in
 `data/settings/assistant_choices.yaml`.
 
 ### Talk to it

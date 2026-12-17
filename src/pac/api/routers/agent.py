@@ -1,6 +1,7 @@
 """The chat page: conversations with PACo's agent (pac.agent), polled like PAC's jobs, and its
 assistant's questions with their sets' pictures (pac.io.assistant); and the agent's settings
-popup: its model and the model's test (pac.agent_settings)."""
+popup: its model and the model's test, the assistant's workers (pac.agent_settings) and what it
+tries (pac.assistant_choices)."""
 
 import logging
 import time
@@ -22,6 +23,8 @@ from pac.models.agent import (
     AgentSettingsRequest,
     AgentStatus,
     AssistantChoices,
+    AssistantWorkers,
+    AssistantWorkersRequest,
     ConnectionTest,
     MessageRequest,
     NewSession,
@@ -152,6 +155,19 @@ def put_choices(given: Choices) -> AssistantChoices:
     """What the assistant's sets try, saved in PAC's file once PACo's model takes them (a 422
     naming each value it refuses): from each line's next set on, the conversations kept."""
     return assistant_choices.save(given)
+
+
+@router.get("/agent/workers")
+def get_workers() -> AssistantWorkers:
+    """The worker processes the assistant's jobs take, PACo's rule's and the memory's."""
+    return agent_settings.workers()
+
+
+@router.put("/agent/workers")
+def put_workers(given: AssistantWorkersRequest) -> AssistantWorkers:
+    """The worker processes the assistant's jobs take, kept: from PACo's next job on, the
+    conversations kept."""
+    return agent_settings.save_workers(given.worker_count)
 
 
 @router.post("/agent/settings/test")

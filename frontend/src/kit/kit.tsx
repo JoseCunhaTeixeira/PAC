@@ -388,7 +388,7 @@ export function NumberField({
  * title), one way for every field: a sign at the right end of the field's name, its text on hover
  * and on a keyboard's focus (TipLayer). It stands over the name's row: nothing in the field's box
  * moves when it comes or goes. */
-function WarningSign({ warning }: { warning: string | undefined }) {
+export function WarningSign({ warning }: { warning: string | undefined }) {
   return warning ? (
     <span className="field-sign field-warning" role="img" aria-label="Warning" tabIndex={0} data-tip={warning}>
       <AlertIcon size={15} />

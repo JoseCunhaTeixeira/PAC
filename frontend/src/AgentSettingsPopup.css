@@ -119,36 +119,37 @@
   gap: 14px 16px;
 }
 
-/* What the assistant tries: folded under the model, the count of its values not PACo's beside its
-   name; open, what a change does and Defaults at its right, then a field a choice, an arrow at
-   the right end of its name back to PACo's value while it differs (the kit's .field-sign). */
-.settings-tries-own {
+/* The advanced settings (the workers, what the assistant tries): folded under the model, the count
+   of its values not PACo's beside its name; open, what a change does and Defaults at its right,
+   then a field a value, at the right end of its name a caution it calls for and an arrow back to
+   PACo's value while it differs (the kit's .field-sign). */
+.settings-advanced-own {
   font-weight: 400;
   color: var(--text-faint);
 }
 
-.settings-tries {
+.settings-advanced {
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin-top: 12px;
 }
 
-.settings-tries-head {
+.settings-advanced-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.settings-tries-head p {
+.settings-advanced-head p {
   margin: 0;
   font-size: var(--fs-small);
   color: var(--text-muted);
 }
 
 /* A list longer than its field ends in an ellipsis, never cut where a value seems whole. */
-.settings-tries input {
+.settings-advanced input {
   text-overflow: ellipsis;
 }
 

@@ -2,7 +2,8 @@
 (ChatEvent, SessionEvents), the model's tokens (Tokens) and the runs an answer links
 (InvertedRun), a message sent (MessageRequest), and whether the chat can run (AgentStatus); its
 settings popup's: the settings (AgentSettings, AgentSettingsRequest), their connection test
-(ConnectionTest) and what the assistant tries (AssistantChoices)."""
+(ConnectionTest), what the assistant tries (AssistantChoices) and the workers its jobs take
+(AssistantWorkers, AssistantWorkersRequest)."""
 
 from datetime import datetime
 from typing import Literal
@@ -122,6 +123,23 @@ class AssistantChoices(Model):
 
     values: Choices
     defaults: Choices
+
+
+class AssistantWorkers(Model):
+    """The worker processes the assistant's jobs take, as the popup shows them: those in force
+    (`worker_count`: the popup's, else PACo's rule's), PACo's rule's (`default_worker_count`: the
+    cores less one, no more than the memory holds) and as many as half the memory holds at 1 GB
+    each (`memory_worker_count`; None where the memory is not known), over which it cautions."""
+
+    worker_count: int
+    default_worker_count: int
+    memory_worker_count: int | None
+
+
+class AssistantWorkersRequest(Request):
+    """The worker processes the assistant's jobs take, as the popup sends them."""
+
+    worker_count: int = Field(gt=0)
 
 
 class AgentSettingsRequest(Request):

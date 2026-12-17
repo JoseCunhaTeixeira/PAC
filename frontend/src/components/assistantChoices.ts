@@ -36,6 +36,10 @@ export const CHOICE_FIELDS: readonly ChoiceField[] = [
   { key: "mute_cone_widening", label: "Mute cone's widening", hint: "A factor over 1", kind: "number" },
   { key: "segment_crossing_counts", label: "Segments, passive line", hint: "Times the slowest wave crosses the window", kind: "numbers" },
   { key: "selection_thresholds", label: "Segment selection, passive line", hint: "f-k energy thresholds, or off", kind: "numbers", empty: "off" },
+  { key: "image_min_frequency_hz", label: "Images, lowest frequency", hint: "Hz, within each line's usable band", kind: "number" },
+  { key: "image_max_frequency_hz", label: "Images, highest frequency", hint: "Hz, within each line's usable band", kind: "number" },
+  { key: "image_min_velocity_m_per_s", label: "Images, slowest phase velocity", hint: "m/s", kind: "number" },
+  { key: "image_max_velocity_m_per_s", label: "Images, fastest phase velocity", hint: "m/s", kind: "number" },
 ];
 
 /** Why a text with a comma between two digits is refused: a decimal comma, never two values. */

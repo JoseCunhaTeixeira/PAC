@@ -164,8 +164,8 @@ def _settings() -> ModelSettings:
 def _use_pacs_folders() -> None:
     """PACo's tools read PAC's profiles (its field profiles and its drawings' lines), write PAC's
     runs and its assistant's sessions, invert with PAC's Silex models, read PAC's guide
-    (GUIDE_FILE) and try PAC's choices (pac.assistant_choices); its worker processes PACo's default, sized
-    from the machine (PACO_WORKERS, in the environment or .env, sets them)."""
+    (GUIDE_FILE) and try PAC's choices (pac.assistant_choices); its worker processes the popup's
+    (pac.agent_settings), else PACo's rule's, sized from the machine."""
     from paco.settings import get_settings
 
     assistant_choices.write_where_missing()

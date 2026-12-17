@@ -6,12 +6,12 @@ import {
   choicesOf,
   reasonsOf,
   textsOf,
-  type ChoiceField,
   type ChoiceReasons,
   type ChoiceTexts,
 } from "./components/assistantChoices";
+import { memoryWarning, workerCountOf, workerReasonOf } from "./components/assistantWorkers";
 import { bringFirstWrong } from "./kit/firstWrong";
-import { Callout, Failed, FieldError, Loading, Refusals } from "./kit/kit";
+import { Callout, Failed, FieldError, Loading, Refusals, WarningSign } from "./kit/kit";
 import { useJson } from "./kit/useJson";
 import { useModal } from "./kit/modal";
 import { CrossIcon, LockIcon, UndoIcon } from "./kit/icons";
@@ -20,12 +20,15 @@ import "./AgentSettingsPopup.css";
 import type {
   SchemaAgentSettings as AgentSettings,
   SchemaAssistantChoices as AssistantChoices,
+  SchemaAssistantWorkers as AssistantWorkers,
   SchemaConnectionTest as ConnectionTest,
+  SchemaMachine as Machine,
 } from "./schema";
 
-// The agent's settings, in a popup over any page: its model (GET/PUT /agent/settings) and what the
-// assistant tries (GET/PUT /agent/choices). Nothing is chosen for the user: the popup starts from
-// what is set (saved here, or in .env); a model is saved once one is chosen, the choices on their
+// The agent's settings, in a popup over any page: its model (GET/PUT /agent/settings), and folded
+// under it the advanced settings: the workers the assistant's jobs take (GET/PUT /agent/workers)
+// and what it tries (GET/PUT /agent/choices). Nothing is chosen for the user: the popup starts from
+// what is set (saved here, or in .env); a model is saved once one is chosen, the others on their
 // own.
 
 // No reason to show of the choices.
@@ -147,9 +150,17 @@ function SettingsForm({
   // The choices' texts as the user typed them; untouched, those in force. Why they were not saved.
   const [typed, setTyped] = useState<ChoiceTexts | null>(null);
   const [reasons, setReasons] = useState<ChoiceReasons>(NO_REASONS);
-  // The choices folded until opened, or until a refusal of them is said.
-  const [triesOpen, setTriesOpen] = useState(false);
-  const triesRef = useRef<HTMLDetailsElement>(null);
+  // The assistant's workers, as saved here over what the popup read; as typed; why not saved. Their
+  // top the machine's cores, as every computing page's.
+  const workers = useJson<AssistantWorkers>(`${API}/agent/workers`);
+  const [savedWorkers, setSavedWorkers] = useState<AssistantWorkers | null>(null);
+  const workersInForce = savedWorkers ?? workers.data;
+  const [typedWorkers, setTypedWorkers] = useState<string | null>(null);
+  const [workersReason, setWorkersReason] = useState<string | undefined>(undefined);
+  const cores = useJson<Machine>(`${API}/machine`).data?.core_count;
+  // The advanced settings folded until opened, or until a refusal of them is said.
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const advancedRef = useRef<HTMLDetailsElement>(null);
 
   // The test's countdown, a second at a time while it runs.
   useEffect(() => {
@@ -185,11 +196,21 @@ function SettingsForm({
   const texts = inForce ? textsOf(inForce.values) : null;
   const pacos = inForce ? textsOf(inForce.defaults) : null;
   const shown = typed ?? texts;
+  const workersText = workersInForce ? String(workersInForce.worker_count) : null;
+  const pacosWorkers = workersInForce ? String(workersInForce.default_worker_count) : null;
+  const shownWorkers = typedWorkers ?? workersText;
+  const shownCount = shownWorkers === null ? null : workerCountOf(shownWorkers, cores);
   // The values in force not PACo's, said on the fold.
-  const ownCount = texts !== null && pacos !== null ? CHOICE_FIELDS.filter(({ key }) => texts[key] !== pacos[key]).length : 0;
+  const ownCount =
+    (texts !== null && pacos !== null ? CHOICE_FIELDS.filter(({ key }) => texts[key] !== pacos[key]).length : 0) +
+    (workersText !== pacosWorkers ? 1 : 0);
+  // Nothing to give back: every value shown PACo's (one not read, nothing).
+  const atPacos =
+    (shown === null || pacos === null || CHOICE_FIELDS.every(({ key }) => shown[key] === pacos[key])) && shownWorkers === pacosWorkers;
   const choicesChanged = typed !== null && texts !== null && CHOICE_FIELDS.some(({ key }) => typed[key] !== texts[key]);
-  const current = unchanged && reachable && !choicesChanged;
-  const canSave = (modelChanged || choicesChanged) && (!modelChanged || reachable) && !answering && !saving;
+  const workersChanged = typedWorkers !== null && typedWorkers !== workersText;
+  const current = unchanged && reachable && !choicesChanged && !workersChanged;
+  const canSave = (modelChanged || choicesChanged || workersChanged) && (!modelChanged || reachable) && !answering && !saving;
 
   function change(patch: Partial<Form>) {
     setChanged({ ...form, ...patch });
@@ -201,8 +222,19 @@ function SettingsForm({
   function edit(given: Partial<ChoiceTexts>) {
     if (shown === null) return;
     setTyped({ ...shown, ...given });
+    unrefused();
+  }
+
+  function editWorkers(text: string) {
+    setTypedWorkers(text);
+    unrefused();
+  }
+
+  // An advanced setting edited: the refusals said of them gone.
+  function unrefused() {
     setError(null);
     setReasons(NO_REASONS);
+    setWorkersReason(undefined);
   }
 
   // Another model's place: its own settings again if it is the one saved, else none.
@@ -225,23 +257,25 @@ function SettingsForm({
     }
   }
 
-  // The choices first, each field's text read, then PACo's model taking them; then the model.
-  /** Why the choices were not saved, at their fields, the fold opened: drawn at once (flushSync),
-   * so that the first is brought into view, its field ready to be typed. */
-  function refuse(given: ChoiceReasons) {
+  /** Why the advanced settings were not saved, at their fields (the choices', the workers'), the
+   * fold opened: drawn at once (flushSync), so that the first is brought into view, its field ready
+   * to be typed. */
+  function refuse(given: ChoiceReasons, workerReason?: string) {
     flushSync(() => {
       setReasons(given);
-      setTriesOpen(true);
+      setWorkersReason(workerReason);
+      setAdvancedOpen(true);
       setSaving(false);
     });
-    bringFirstWrong(triesRef.current);
+    bringFirstWrong(advancedRef.current);
   }
 
+  // The choices first, each field's text read, then PACo's model taking them; the workers; then the
+  // model.
   async function save() {
     if (!canSave) return;
     setSaving(true);
-    setError(null);
-    setReasons(NO_REASONS);
+    unrefused();
     if (typed !== null && choicesChanged) {
       const read = choicesOf(typed);
       if (read.choices === null) {
@@ -253,6 +287,20 @@ function SettingsForm({
         setTyped(null);
       } catch (err) {
         refuse(reasonsOf(err));
+        return;
+      }
+    }
+    if (typedWorkers !== null && workersChanged) {
+      const read = workerCountOf(typedWorkers, cores);
+      if ("reason" in read) {
+        refuse(NO_REASONS, read.reason);
+        return;
+      }
+      try {
+        setSavedWorkers(await fetchJson<AssistantWorkers>(`${API}/agent/workers`, sent({ worker_count: read.count }, "PUT")));
+        setTypedWorkers(null);
+      } catch (err) {
+        refuse(NO_REASONS, workerReasonOf(err));
         return;
       }
     }
@@ -280,7 +328,7 @@ function SettingsForm({
       <header className="modal-head">
         <div>
           <h2 id="settings-title">Agent settings</h2>
-          <p>The AI agent's model, and what it tries.</p>
+          <p>The AI agent's model, and its advanced settings.</p>
         </div>
         <button type="button" className="ghost modal-close" aria-label="Close" onClick={onClose}>
           <CrossIcon size={16} />
@@ -365,43 +413,65 @@ function SettingsForm({
             </section>
           )}
           {choices.error && <Failed title="The choices could not be read">{choices.error}</Failed>}
+          {workers.error && <Failed title="The workers could not be read">{workers.error}</Failed>}
           <details
-            ref={triesRef}
+            ref={advancedRef}
             className="fold"
-            open={triesOpen}
-            onToggle={(event) => setTriesOpen(event.currentTarget.open)}
+            open={advancedOpen}
+            onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
           >
             <summary>
-              What the assistant tries
-              {ownCount > 0 && <span className="settings-tries-own">{ownCount} changed</span>}
+              Advanced settings
+              {ownCount > 0 && <span className="settings-advanced-own">{ownCount} changed</span>}
             </summary>
-            <div className="settings-tries">
-              <div className="settings-tries-head">
-                <p>For every line, from the next set on.</p>
+            <div className="settings-advanced">
+              <div className="settings-advanced-head">
+                <p>For every line, from what PACo runs next.</p>
                 <button
                   type="button"
                   className="secondary"
-                  disabled={shown === null || pacos === null || CHOICE_FIELDS.every(({ key }) => shown[key] === pacos[key])}
-                  onClick={() => pacos !== null && edit(pacos)}
+                  disabled={atPacos}
+                  onClick={() => {
+                    if (pacos !== null) edit(pacos);
+                    if (pacosWorkers !== null) editWorkers(pacosWorkers);
+                  }}
                 >
                   Defaults
                 </button>
               </div>
-              {choices.loading && <Loading what="Reading what the assistant tries…" height={120} />}
-              {shown !== null && pacos !== null && (
-                <div className="settings-fields">
-                  {CHOICE_FIELDS.map((field) => (
-                    <ChoiceInput
+              {(choices.loading || workers.loading) && <Loading what="Reading the advanced settings…" height={120} />}
+              <div className="settings-fields">
+                {shownWorkers !== null && pacosWorkers !== null && workersInForce && (
+                  <SettingInput
+                    id="assistant-workers"
+                    label="Workers"
+                    hint={cores === undefined ? "Windows computed at once" : `Windows computed at once, 1 to ${cores}`}
+                    text={shownWorkers}
+                    pacos={pacosWorkers}
+                    reason={workersReason}
+                    warning={
+                      shownCount !== null && "count" in shownCount
+                        ? memoryWarning(shownCount.count, workersInForce.memory_worker_count)
+                        : undefined
+                    }
+                    onEdit={editWorkers}
+                  />
+                )}
+                {shown !== null &&
+                  pacos !== null &&
+                  CHOICE_FIELDS.map((field) => (
+                    <SettingInput
                       key={field.key}
-                      field={field}
+                      id={`choice-${field.key}`}
+                      label={field.label}
+                      hint={field.hint}
                       text={shown[field.key]}
                       pacos={pacos[field.key]}
                       reason={reasons.byKey[field.key]}
                       onEdit={(text) => edit({ [field.key]: text })}
                     />
                   ))}
-                </div>
-              )}
+              </div>
               <Refusals reasons={reasons.whole} />
             </div>
           </details>
@@ -473,32 +543,39 @@ function Choices<T extends string>({
   );
 }
 
-/** A choice's field: its text, an arrow beside it back to PACo's value (out of its label: a button
+/** An advanced setting's field (`id`): its text, at the right end of its name a caution the value
+ * calls for (the kit's WarningSign) and an arrow back to PACo's value (out of its label: a button
  * in a label would be labelled by it), and why the text was refused under it. */
-function ChoiceInput({
-  field,
+function SettingInput({
+  id,
+  label,
+  hint,
   text,
   pacos,
   reason,
+  warning,
   onEdit,
 }: {
-  field: ChoiceField;
+  id: string;
+  label: string;
+  hint: string;
   text: string;
   pacos: string;
   reason: string | undefined;
+  warning?: string;
   onEdit: (text: string) => void;
 }) {
-  const id = `choice-${field.key}`;
   return (
     <div className="field">
       <label className="field-label" htmlFor={id}>
-        {field.label}
+        {label}
       </label>
+      <WarningSign warning={warning} />
       {text !== pacos && (
         <button
           type="button"
           className="ghost field-sign"
-          aria-label={`${field.label}: back to PACo's value`}
+          aria-label={`${label}: back to PACo's value`}
           data-tip="Back to PACo's value"
           onClick={() => onEdit(pacos)}
         >
@@ -519,7 +596,7 @@ function ChoiceInput({
         />
       </span>
       <span className="field-hint" id={`${id}-hint`}>
-        {field.hint}
+        {hint}
       </span>
       {reason !== undefined && <FieldError>{reason}</FieldError>}
     </div>

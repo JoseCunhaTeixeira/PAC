@@ -16,6 +16,10 @@ const PACOS: Choices = {
   mute_cone_widening: 1.5,
   segment_crossing_counts: [3, 5, 7, 10, 15],
   selection_thresholds: [null, 0.05, 0.1, 0.2, 0.3, 0.4],
+  image_min_frequency_hz: 0.0,
+  image_max_frequency_hz: 100.0,
+  image_min_velocity_m_per_s: 1.0,
+  image_max_velocity_m_per_s: 1000.0,
 };
 
 test("every choice a field, in PACo's order", () => {
@@ -30,6 +34,7 @@ test("PACo's values as text", () => {
   expect(texts.nearest_window_lengths).toBe("none, 0.5, 1");
   expect(texts.selection_thresholds).toBe("off, 0.05, 0.1, 0.2, 0.3, 0.4");
   expect([texts.standard_mute_min_velocity_m_per_s, texts.mute_cone_widening, texts.place_count]).toEqual(["80", "1.5", "12"]);
+  expect([texts.image_min_frequency_hz, texts.image_max_frequency_hz, texts.image_max_velocity_m_per_s]).toEqual(["0", "100", "1000"]);
 });
 
 test("text read back gives the values", () => {

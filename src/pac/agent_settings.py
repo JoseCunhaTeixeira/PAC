@@ -1,8 +1,9 @@
 """The agent's settings, as its settings popup sets them: its model, on a provider's API (its
 name and the key) or on a server speaking OpenAI's chat API, the user's or any other (its address,
-its name, its key, its context). Kept in PAC's settings folder (SETTINGS_FILE, its owner's alone
-on every system: it holds the API key) and applied over the environment's (compose's .env), where
-PACo reads them as PACO_LLM_*."""
+its name, its key, its context), and the worker processes the assistant's jobs take. Kept in PAC's
+settings folder (SETTINGS_FILE, its owner's alone on every system: it holds the API key) and
+applied over the environment's (compose's .env), where PACo reads them as PACO_LLM_* and
+PACO_WORKERS."""
 
 import logging
 import os
@@ -11,11 +12,12 @@ from collections.abc import Collection
 from pathlib import Path
 
 from paco.llm.settings import NO_KEY
+from paco.settings import default_workers, get_settings, memory_workers
 from sigpipe.io.text import read_hand_written
 
 from pac.io.paths import SETTINGS_DIR
 from pac.io.private import is_private, make_private, write_private
-from pac.models.agent import AgentSettings, AgentSettingsRequest
+from pac.models.agent import AgentSettings, AgentSettingsRequest, AssistantWorkers
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,8 @@ NAMES = {
     "context_token_count": "PACO_LLM_CONTEXT",
 }
 KEY = "PACO_LLM_API_KEY"
+# The worker processes the assistant's jobs take, kept only where not PACo's rule's.
+WORKERS = "PACO_WORKERS"
 
 
 def load() -> None:
@@ -58,7 +62,7 @@ def kept() -> dict[str, str]:
     found: dict[str, str] = {}
     for line in SETTINGS_FILE.read_text(encoding="utf-8").splitlines():
         name, sep, value = line.partition("=")
-        if sep and name.strip() in (*NAMES.values(), KEY):
+        if sep and name.strip() in (*NAMES.values(), KEY, WORKERS):
             found[name.strip()] = value.strip()
     return found
 
@@ -122,12 +126,43 @@ def values_of(given: AgentSettingsRequest) -> dict[str, str]:
 
 
 def save(given: AgentSettingsRequest) -> AgentSettings:
-    """`given` kept, in a file its owner alone may read or write (pac.io.private: private from
-    its creation, before the key is written in it), and applied. The file is written whole
-    beside, then put in place: never read half-written."""
+    """`given` kept, the workers kept as they were (_write), and applied."""
     values = values_of(given)
-    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     with LOCK:
-        write_private(SETTINGS_FILE, "".join(f"{name}={value}\n" for name, value in values.items()))
+        workers = kept().get(WORKERS)
+        _write(values if workers is None else values | {WORKERS: workers})
         load()
         return current()
+
+
+def workers() -> AssistantWorkers:
+    """The worker processes the assistant's jobs take, as PACo reads them (the kept ones applied
+    over the environment's, else the .env file's, else its rule's), its rule's and the memory's."""
+    return AssistantWorkers(
+        worker_count=get_settings().workers,
+        default_worker_count=default_workers(),
+        memory_worker_count=memory_workers(),
+    )
+
+
+def save_workers(worker_count: int) -> AssistantWorkers:
+    """`worker_count` the workers of PACo's next job on (one running keeps its own), kept with the
+    model's settings (_write): none kept where PACo's rule gives it (it then follows the machine),
+    unless the .env file of the folder PAC runs from names others (the popup's win over them)."""
+    with LOCK:
+        values = {name: value for name, value in kept().items() if name != WORKERS}
+        if worker_count != default_workers() or dotenv((WORKERS,)):
+            values[WORKERS] = str(worker_count)
+        _write(values)
+        os.environ.pop(WORKERS, None)
+        load()
+        get_settings.cache_clear()
+        return workers()
+
+
+def _write(values: dict[str, str]) -> None:
+    """`values` kept, by PACo's names, in a file its owner alone may read or write
+    (pac.io.private: private from its creation, before the key is written in it). Written whole
+    beside, then put in place: never read half-written."""
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    write_private(SETTINGS_FILE, "".join(f"{name}={value}\n" for name, value in values.items()))

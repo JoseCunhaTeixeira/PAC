@@ -638,6 +638,15 @@ button.box-reset:hover {
   padding-right: 24px;
 }
 
+/* Two signs (a caution, then an arrow back): the caution left of the arrow, the name clear of both. */
+.field:has(> .field-sign ~ .field-sign) > .field-label {
+  padding-right: 46px;
+}
+
+.field-sign:has(~ .field-sign) {
+  right: 22px;
+}
+
 .field-sign {
   position: absolute;
   top: -2px;

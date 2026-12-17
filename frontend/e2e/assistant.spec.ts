@@ -486,7 +486,7 @@ test("no image shows between the table's top edge and the header stuck to it, at
 const settings = (page: Page) => page.locator("dialog.settings-dialog");
 const choiceField = (page: Page, label: string) => settings(page).getByRole("textbox", { name: new RegExp(`^${label}`) });
 const settingsButton = (page: Page, name: string) => settings(page).getByRole("button", { name, exact: true });
-const triesFold = (page: Page) => settings(page).locator("summary", { hasText: "What the assistant tries" });
+const advancedFold = (page: Page) => settings(page).locator("summary", { hasText: "Advanced settings" });
 // Why a choice was refused, under its field.
 const choiceError = (page: Page, label: string) =>
   settings(page)
@@ -505,7 +505,7 @@ test("the assistant's choices change in the agent's settings, one field or all b
   const segments = choiceField(page, "Segments, passive line");
   const reset = settingsButton(page, "Segments, passive line: back to PACo's value");
   await expect(segments).toBeHidden(); // folded until opened
-  await triesFold(page).click();
+  await advancedFold(page).click();
   await expect(segments).toHaveValue("3, 5, 7, 10, 15");
   await expect(reset).toBeHidden(); // an arrow only beside a value not PACo's
 
@@ -513,8 +513,8 @@ test("the assistant's choices change in the agent's settings, one field or all b
   await settingsButton(page, "Save").click();
   await expect(settings(page)).toBeHidden();
   await openSettings(page);
-  await expect(triesFold(page)).toContainText("1 changed");
-  await triesFold(page).click();
+  await expect(advancedFold(page)).toContainText("1 changed");
+  await advancedFold(page).click();
   await expect(segments).toHaveValue("3, 20");
 
   await reset.click();
@@ -525,8 +525,8 @@ test("the assistant's choices change in the agent's settings, one field or all b
   await settingsButton(page, "Save").click();
   await expect(settings(page)).toBeHidden();
   await openSettings(page);
-  await expect(triesFold(page)).not.toContainText("changed");
-  await triesFold(page).click();
+  await expect(advancedFold(page)).not.toContainText("changed");
+  await advancedFold(page).click();
   await expect(segments).toHaveValue("3, 5, 7, 10, 15");
   await expect(reset).toBeHidden();
 });
@@ -534,20 +534,20 @@ test("the assistant's choices change in the agent's settings, one field or all b
 test("a choice PACo refuses is said under its field and nothing is saved", async ({ page }) => {
   await page.goto("/processing/agent");
   await openSettings(page);
-  await triesFold(page).click();
+  await advancedFold(page).click();
   const lengths = choiceField(page, "Window lengths");
 
   await lengths.fill("2, 5");
   await settingsButton(page, "Save").click();
   await expect(settings(page).getByRole("alert").filter({ hasText: "Input should be greater than or equal to 3" })).toBeVisible();
   await choiceField(page, "Farthest shot, passive-active line").fill("1, 1,5, 2");
-  await triesFold(page).click(); // folded again: the refusal opens it
+  await advancedFold(page).click(); // folded again: the refusal opens it
   await settingsButton(page, "Save").click();
   await expect(settings(page).getByRole("alert").filter({ hasText: "Write 1.5, not 1,5; a space after each comma" })).toBeVisible();
 
   await settingsButton(page, "Cancel").click();
   await openSettings(page);
-  await triesFold(page).click();
+  await advancedFold(page).click();
   await expect(lengths).toHaveValue("5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47");
 });
 
@@ -555,7 +555,7 @@ test("a refusal out of view is brought into view on Save, its field ready to be 
   await page.setViewportSize({ width: 1_280, height: 680 }); // the popup's settings scroll
   await page.goto("/processing/agent");
   await openSettings(page);
-  await triesFold(page).click();
+  await advancedFold(page).click();
   const places = choiceField(page, "Windows per set");
 
   await places.fill("1");
@@ -569,20 +569,20 @@ test("a refusal out of view is brought into view on Save, its field ready to be 
 test("a standard mute's slowest over its fastest is said under the fastest", async ({ page }) => {
   await page.goto("/processing/agent");
   await openSettings(page);
-  await triesFold(page).click();
+  await advancedFold(page).click();
 
   await choiceField(page, "Standard mute, slowest").fill("2000");
   await settingsButton(page, "Save").click();
   await expect(choiceError(page, "Standard mute, fastest")).toHaveText("Input should be greater than the slowest");
   await expect(choiceError(page, "Standard mute, fastest")).toBeInViewport();
-  await expect(settings(page).locator(".settings-tries .refusals")).toHaveCount(0);
+  await expect(settings(page).locator(".settings-advanced .refusals")).toHaveCount(0);
 });
 
 test("each choice shows PACo's whole value in its field, a longer list ending in an ellipsis", async ({ page }) => {
   await page.goto("/processing/agent");
   await openSettings(page);
-  await triesFold(page).click();
-  const fields = settings(page).locator(".settings-tries").getByRole("textbox");
+  await advancedFold(page).click();
+  const fields = settings(page).locator(".settings-advanced").getByRole("textbox");
   await expect(fields.first()).toBeVisible();
 
   // An input's client width is its text's room, its padding aside.
@@ -591,4 +591,82 @@ test("each choice shows PACo's whole value in its field, a longer list ending in
   );
   expect(cut).toEqual([]);
   await expect(choiceField(page, "Window lengths")).toHaveCSS("text-overflow", "ellipsis");
+  // The images' band and phase velocities, the presets'.
+  await expect(choiceField(page, "Images, lowest frequency")).toHaveValue("0");
+  await expect(choiceField(page, "Images, highest frequency")).toHaveValue("100");
+  await expect(choiceField(page, "Images, slowest phase velocity")).toHaveValue("1");
+  await expect(choiceField(page, "Images, fastest phase velocity")).toHaveValue("1000");
+});
+
+test("the assistant's workers are PACo's rule's until changed, and back to it", async ({ page }) => {
+  await page.goto("/processing/agent");
+  // The model's badge opens the settings, no hover said over it.
+  await expect(page.getByRole("button", { name: /Scripted/ })).not.toHaveAttribute("data-tip");
+  await openSettings(page);
+  await advancedFold(page).click();
+  const workers = choiceField(page, "Workers");
+  const back = settingsButton(page, "Workers: back to PACo's value");
+  const rule = await workers.inputValue();
+  const other = rule === "1" ? "2" : "1";
+  await expect(back).toBeHidden();
+
+  await workers.fill(other);
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+  await openSettings(page);
+  await expect(advancedFold(page)).toContainText("1 changed");
+  await advancedFold(page).click();
+  await expect(workers).toHaveValue(other);
+
+  await back.click();
+  await expect(workers).toHaveValue(rule);
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+  await openSettings(page);
+  await expect(advancedFold(page)).not.toContainText("changed");
+});
+
+test("workers out of 1 to the machine's cores are said under their field", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await advancedFold(page).click();
+  const workers = choiceField(page, "Workers");
+  await expect(workers).not.toHaveValue("");
+
+  await workers.fill("0");
+  await settingsButton(page, "Save").click();
+  await expect(choiceError(page, "Workers")).toHaveText(/^A whole number from 1 to \d+$/);
+  await expect(workers).toBeFocused();
+  await workers.fill("100000");
+  await settingsButton(page, "Save").click();
+  await expect(choiceError(page, "Workers")).toHaveText(/^At most \d+, this machine's cores$/);
+});
+
+test("workers over what the memory holds call for a caution by their name", async ({ page }) => {
+  // A machine whose half memory holds 4 workers of 1 GB.
+  await page.route("**/agent/workers", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { worker_count: 4, default_worker_count: 4, memory_worker_count: 4 } })
+      : route.continue(),
+  );
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await advancedFold(page).click();
+  const workers = choiceField(page, "Workers");
+  const caution = settings(page)
+    .locator(".field", { has: page.getByRole("textbox", { name: /^Workers/ }) })
+    .getByRole("img", { name: "Warning" });
+  await expect(workers).toHaveValue("4");
+  await expect(caution).toBeHidden();
+
+  await workers.fill("5");
+
+  await expect(caution).toBeVisible();
+  await expect(caution).toHaveAttribute("data-tip", /^Over what the memory holds\n/);
+  // Beside the arrow back, never under it.
+  const sign = (await caution.boundingBox())!;
+  const arrow = (await settingsButton(page, "Workers: back to PACo's value").boundingBox())!;
+  expect(sign.x + sign.width).toBeLessThanOrEqual(arrow.x);
+  await workers.fill("4");
+  await expect(caution).toBeHidden();
 });

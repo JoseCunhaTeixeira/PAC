@@ -1627,6 +1627,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workers
+         * @description The worker processes the assistant's jobs take, PACo's rule's and the memory's.
+         */
+        get: operations["get_workers_agent_workers_get"];
+        /**
+         * Put Workers
+         * @description The worker processes the assistant's jobs take, kept: from PACo's next job on, the
+         *     conversations kept.
+         */
+        put: operations["put_workers_agent_workers_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/settings/test": {
         parameters: {
             query?: never;
@@ -1817,6 +1842,29 @@ export interface components {
         AssistantChoices: {
             values: components["schemas"]["Choices"];
             defaults: components["schemas"]["Choices"];
+        };
+        /**
+         * AssistantWorkers
+         * @description The worker processes the assistant's jobs take, as the popup shows them: those in force
+         *     (`worker_count`: the popup's, else PACo's rule's), PACo's rule's (`default_worker_count`: the
+         *     cores less one, no more than the memory holds) and as many as half the memory holds at 1 GB
+         *     each (`memory_worker_count`; None where the memory is not known), over which it cautions.
+         */
+        AssistantWorkers: {
+            /** Worker Count */
+            worker_count: number;
+            /** Default Worker Count */
+            default_worker_count: number;
+            /** Memory Worker Count */
+            memory_worker_count: number | null;
+        };
+        /**
+         * AssistantWorkersRequest
+         * @description The worker processes the assistant's jobs take, as the popup sends them.
+         */
+        AssistantWorkersRequest: {
+            /** Worker Count */
+            worker_count: number;
         };
         /** @enum {string} */
         BadKind: "ringing" | "reversed" | "clipped" | "dead";
@@ -2136,8 +2184,9 @@ export interface components {
         };
         /**
          * Choices
-         * @description What the assistant's sets try, a row each value of a list (choices.yaml's keys, each said
-         *     there), null a step's usual rule or none; no list empty, a set needing a row.
+         * @description What the assistant's sets try, a row each value of a list, and what every set takes
+         *     (choices.yaml's keys, each said there), null a step's usual rule or none; no list empty, a set
+         *     needing a row.
          */
         Choices: {
             /** Place Count */
@@ -2165,6 +2214,14 @@ export interface components {
             segment_crossing_counts: number[];
             /** Selection Thresholds */
             selection_thresholds: (number | null)[];
+            /** Image Min Frequency Hz */
+            image_min_frequency_hz: number;
+            /** Image Max Frequency Hz */
+            image_max_frequency_hz: number;
+            /** Image Min Velocity M Per S */
+            image_min_velocity_m_per_s: number;
+            /** Image Max Velocity M Per S */
+            image_max_velocity_m_per_s: number;
         };
         /**
          * Circle
@@ -6520,6 +6577,8 @@ export type SchemaAnyWavelet = components['schemas']['AnyWavelet'];
 export type SchemaApodizeHanning = components['schemas']['ApodizeHanning'];
 export type SchemaArrivalResidualPhase = components['schemas']['ArrivalResidualPhase'];
 export type SchemaAssistantChoices = components['schemas']['AssistantChoices'];
+export type SchemaAssistantWorkers = components['schemas']['AssistantWorkers'];
+export type SchemaAssistantWorkersRequest = components['schemas']['AssistantWorkersRequest'];
 export type SchemaBadKind = components['schemas']['BadKind'];
 export type SchemaBadTraces = components['schemas']['BadTraces'];
 export type SchemaBadge = components['schemas']['Badge'];
@@ -9490,6 +9549,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantChoices"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workers_agent_workers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantWorkers"];
+                };
+            };
+        };
+    };
+    put_workers_agent_workers_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantWorkersRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantWorkers"];
                 };
             };
             /** @description Validation Error */

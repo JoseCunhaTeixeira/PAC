@@ -12,9 +12,10 @@ from pac.models.agent import AssistantChoices
 
 FILE = SETTINGS_DIR / "assistant_choices.yaml"
 HEADER = """\
-# What PAC's assistant tries, a row each value: each line below PACo's own (its choices.yaml),
-# commented out. Remove a line's # to change its value, from the next set on; a line left
-# commented follows PACo's. Saving the AI agent's settings writes this file anew.
+# What PAC's assistant tries, a row each value of a list, and what every set takes: each line
+# below PACo's own (its choices.yaml), commented out. Remove a line's # to change its value, from
+# the next set on; a line left commented follows PACo's. Saving the AI agent's settings writes this
+# file anew.
 
 """
 # What load_yaml names the files.
