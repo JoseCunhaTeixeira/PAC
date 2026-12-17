@@ -643,12 +643,16 @@ test("workers out of 1 to the machine's cores are said under their field", async
 });
 
 test("workers over what the memory holds call for a caution by their name", async ({ page }) => {
-  // A machine whose half memory holds 4 workers of 1 GB.
+  // A machine of 16 cores whose half memory holds 4 workers of 1 GB, whatever runs the test.
   await page.route("**/agent/workers", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ json: { worker_count: 4, default_worker_count: 4, memory_worker_count: 4 } })
       : route.continue(),
   );
+  await page.route("**/machine", async (route) => {
+    const machine = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...machine, core_count: 16 } });
+  });
   await page.goto("/processing/agent");
   await openSettings(page);
   await advancedFold(page).click();
