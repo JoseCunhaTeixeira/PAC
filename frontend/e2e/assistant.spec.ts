@@ -378,6 +378,48 @@ test("pick by hand opens the picking popup over the choosing page, and a lassoed
   await expect(choosing(page)).toBeVisible();
 });
 
+test("a lasso in the picking popup draws though the page's selection holds its image, and selects nothing", async ({
+  page,
+}) => {
+  await atThePicks(page);
+  const pickable = choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") }).first();
+  await pickable.getByRole("button", { name: "Pick by hand", exact: true }).click();
+  const canvas = picking(page).locator(".pick-grid canvas").first();
+  await canvas.scrollIntoViewIfNeeded();
+  const image = (await canvas.boundingBox())!;
+  const title = (await picking(page).locator(".modal-head h2").boundingBox())!;
+  const pick = picking(page).getByRole("button", { name: "3 Pick", exact: true });
+  const picked = () => page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/picks/lasso"));
+  await picking(page).getByRole("textbox", { name: "Mode number" }).fill("1");
+
+  // The image in the page's selection (a drag from the title down past it, a slip of the hand):
+  // a lasso on it still draws, never the browser's drag of the selection, and picks.
+  await page.mouse.move(title.x - 20, title.y + title.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(image.x + image.width / 2, image.y + image.height + 20, { steps: 10 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toContain("xmid");
+  await lasso(page);
+  await expect(pick).toBeEnabled();
+  let sent = picked();
+  await pick.click();
+  await sent;
+  // After a double-click on the image, too.
+  await canvas.dblclick({ position: { x: image.width / 2, y: image.height / 2 } });
+  await lasso(page);
+  await expect(pick).toBeEnabled();
+  sent = picked();
+  await pick.click();
+  await sent;
+  // A drag from the image across the popup's title selects nothing.
+  await page.evaluate(() => document.getSelection()?.removeAllRanges());
+  await page.mouse.move(image.x + image.width / 2, image.y + image.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(title.x + title.width / 2, title.y + title.height / 2, { steps: 10 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => document.getSelection()?.isCollapsed ?? true)).toBe(true);
+});
+
 test("a wrong reach holds Auto-pick back in the picking popup, as on the picking page", async ({ page }) => {
   await atThePicks(page);
   const window = choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") }).first();

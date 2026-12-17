@@ -275,6 +275,9 @@ export function DispersionImageCanvas({
       zoom.onMouseDown(e);
       return;
     }
+    // No text selection while drawing, nor the browser's drag of one the image is in (a
+    // see-through copy following the pointer, the lasso then given no more moves).
+    e.preventDefault();
     draggingRef.current = true;
     dragPointsRef.current = [clampedDataPoint(e.nativeEvent.offsetX, e.nativeEvent.offsetY)];
   }
