@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Literal
 
 from paco.assistant.choices import Choices
+from paco.assistant.questions import Answering
 from pydantic import Field
 from sigpipe.objects.model import Model
 
@@ -90,9 +91,11 @@ class NewSession(Model):
 
 
 class MessageRequest(Request):
-    """A message to the agent."""
+    """A message to the agent; sent from the choosing page, what its answer names (`answering`:
+    its question, the row kept or the windows left out), which PACo's tools check."""
 
     text: str = Field(min_length=1)
+    answering: Answering | None = None
 
 
 class SessionEvents(Model):

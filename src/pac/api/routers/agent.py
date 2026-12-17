@@ -64,12 +64,13 @@ def create_session() -> NewSession:
 
 @router.post("/agent/sessions/{session_id}/messages", status_code=202)
 def send_message(session_id: str, message: MessageRequest) -> Response:
-    """The message answered after those before it: at once, or once the answer running ends."""
+    """The message answered after those before it: at once, or once the answer running ends;
+    its turn's tool calls carry what a choosing page's answer names."""
     session = sessions.get(session_id)
     if session is None:
         raise HTTPException(status_code=404, detail=f"Unknown conversation: {session_id}")
     try:
-        session.ask(message.text)
+        session.ask(message.text, message.answering)
     except AgentUnavailable as exc:
         raise HTTPException(status_code=410, detail=str(exc)) from exc
     return Response(status_code=202)

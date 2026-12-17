@@ -51,6 +51,7 @@ from pac.models.agent import (
 
 if TYPE_CHECKING:
     from paco.agent.loop import Agent
+    from paco.assistant.questions import Answering
     from paco.jobs import Job
     from paco.llm.protocol import ChatModel
     from paco.llm.settings import ModelSettings
@@ -202,9 +203,9 @@ class Session:
         self.tokens: Tokens | None = None  # the model's, for those answers
         self.started_at = self.updated_at = datetime.now(UTC)
         self._model = model
-        # The messages to answer, each said sent behind an answer or not; None ends the
-        # conversation.
-        self._questions: queue.Queue[tuple[str, bool] | None] = queue.Queue()
+        # The messages to answer, each with what a choosing page's answer names and said sent
+        # behind an answer or not; None ends the conversation.
+        self._questions: queue.Queue[tuple[str, Answering | None, bool] | None] = queue.Queue()
         self._lock = threading.Lock()
         # Once the conversation runs: PACo's stop, the running answer's scope, and its loop.
         self._signal: Signal | None = None
@@ -213,9 +214,10 @@ class Session:
         self._thread = threading.Thread(target=self._run, name=f"agent-{self.id[:8]}", daemon=True)
         self._thread.start()
 
-    def ask(self, text: str) -> None:
+    def ask(self, text: str, answering: Answering | None = None) -> None:
         """`text` answered after the messages sent before it: its turn begun at once, or, sent
-        behind an answer, queued until its own begins."""
+        behind an answer, queued until its own begins; each tool call of its turn carrying
+        `answering`, what a choosing page's answer names (PACo checks it)."""
         with self._lock:
             if self.closed:
                 raise AgentUnavailable("This conversation has ended. Start a new one.")
@@ -225,7 +227,7 @@ class Session:
             else:
                 self._add("user", text)
             self.busy = True
-        self._questions.put((text, behind))
+        self._questions.put((text, answering, behind))
 
     def events_after(self, after: int) -> list[ChatEvent]:
         with self._lock:
@@ -363,7 +365,7 @@ class Session:
                     on_question=self._on_question,
                 )
                 while (sent := await anyio.to_thread.run_sync(self._questions.get)) is not None:
-                    question, behind = sent
+                    question, answering, behind = sent
                     if behind:  # queued: its turn begins
                         with self._lock:
                             self._queued.pop(0)
@@ -379,7 +381,7 @@ class Session:
                                 signal.stop()
                                 scope.cancel()
                         try:
-                            answer = await agent.answer(question)
+                            answer = await agent.answer(question, answering)
                         except Exception as error:
                             logger.exception("The agent failed to answer in session %s", self.id)
                             failed = error

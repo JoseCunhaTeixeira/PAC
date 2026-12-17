@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { API, fetchJson, messageOf, Refused, sent } from "./api";
+import { mergedEvents } from "./chatEvents";
 import { follow } from "./components/jobs";
 import {
   ArrowDownIcon,
@@ -27,6 +28,7 @@ import { atBottom } from "./kit/following";
 import { PageHero } from "./kit/kit";
 import { useJson } from "./kit/useJson";
 import { QuestionDialog } from "./QuestionDialog";
+import { answeringOf, answerText } from "./question";
 import { complete, useSettingsPopup } from "./components/agentSettings";
 import { stepLabel } from "./components/agentSteps";
 import { usePageTitle } from "./kit/pageTitle";
@@ -35,6 +37,7 @@ import "./ChatPage.css";
 import type {
   SchemaAgentSettings as AgentSettings,
   SchemaAgentStatus as AgentStatus,
+  SchemaAnswering as Answering,
   SchemaChatEvent as ChatEvent,
   SchemaInvertedRun as InvertedRun,
   SchemaNewSession as NewSession,
@@ -154,7 +157,12 @@ export default function ChatPage() {
   const menuRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const pollRef = useRef<(() => void) | null>(null);
-  const seenRef = useRef(0);
+  // The events shown, which the next poll asks after: each taken once, in order (mergedEvents).
+  const heldRef = useRef<ChatEvent[]>([]);
+  const hold = useCallback((held: ChatEvent[]) => {
+    heldRef.current = held;
+    setEvents(held);
+  }, []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // The log follows the newest message while you are at its bottom; scrolled up, it keeps your
@@ -257,13 +265,10 @@ export default function ChatPage() {
     (id: string) => {
       stopPolling();
       pollRef.current = follow<SessionEvents>(
-        () => `${API}/agent/sessions/${id}/events?after=${seenRef.current}`,
+        () => `${API}/agent/sessions/${id}/events?after=${heldRef.current.length}`,
         FOLLOW_EVERY_MS,
         (body) => {
-          if (body.events.length > 0) {
-            seenRef.current += body.events.length;
-            setEvents((previous) => [...previous, ...body.events]);
-          }
+          hold(mergedEvents(heldRef.current, body.events));
           setQueued(body.queued);
           setBusy(body.busy);
           setStopping(body.stopping);
@@ -283,7 +288,7 @@ export default function ChatPage() {
         },
       );
     },
-    [refreshList],
+    [refreshList, hold],
   );
 
   // A conversation shown whole, and followed while it answers.
@@ -301,8 +306,7 @@ export default function ChatPage() {
       remember(id);
       setSession(id);
       setUnfolded(new Set());
-      seenRef.current = body.events.length;
-      setEvents(body.events);
+      hold(body.events);
       setQueued(body.queued);
       setBusy(body.busy);
       setStopping(body.stopping ?? false);
@@ -310,7 +314,7 @@ export default function ChatPage() {
       setClosed(body.closed);
       if (body.busy) poll(id);
     },
-    [poll, follows],
+    [poll, follows, hold],
   );
 
   // Back on the page: the conversation this tab showed, else one still answering.
@@ -343,10 +347,9 @@ export default function ChatPage() {
     const id = created.id;
     remember(id);
     setSession(id);
-    setEvents([]);
+    hold([]);
     setQueued([]);
     setUnfolded(new Set());
-    seenRef.current = 0;
     setClosed(false);
     return id;
   }
@@ -358,8 +361,9 @@ export default function ChatPage() {
   }
 
   /** `message` sent in the conversation shown, else in a new one: answered at once, or after the
-   * answers running and queued. Whether it was sent. */
-  async function post(message: string): Promise<boolean> {
+   * answers running and queued; from the choosing page, with what its answer names (`answering`).
+   * Whether it was sent. */
+  async function post(message: string, answering?: Answering): Promise<boolean> {
     setError(null);
     setSending(true);
     toLatest();
@@ -368,7 +372,7 @@ export default function ChatPage() {
       if (!id) return false;
       // Sent: nothing; refused: why.
       const ask = (to: string) =>
-        fetchJson<null>(`${API}/agent/sessions/${to}/messages`, sent({ text: message })).then(
+        fetchJson<null>(`${API}/agent/sessions/${to}/messages`, sent({ text: message, answering })).then(
           () => null,
           (err: unknown) => err,
         );
@@ -412,10 +416,9 @@ export default function ChatPage() {
     follows(true);
     remember(null);
     setSession(null);
-    setEvents([]);
+    hold([]);
     setQueued([]);
     setUnfolded(new Set());
-    seenRef.current = 0;
     setBusy(false);
     setStopping(false);
     setProgress(null);
@@ -647,7 +650,7 @@ export default function ChatPage() {
           onClose={() => setOpenFor(null)}
           onAnswer={(answer) => {
             setOpenFor(null);
-            void post(answer);
+            void post(answerText(answer), answeringOf(waiting, answer));
           }}
         />
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerText, keptRow, leftOutPlaces, PICKED_BY_YOU, windowCheck } from "./question";
+import { answeringOf, answerText, keptRow, leftOutPlaces, PICKED_BY_YOU, windowCheck } from "./question";
 
 describe("answerText", () => {
   it("names a row kept by its number and its label", () => {
@@ -17,6 +17,17 @@ describe("answerText", () => {
 
   it("sends the text typed, trimmed", () => {
     expect(answerText({ kind: "typed", text: "  Go back to the mute.\n" })).toBe("Go back to the mute.");
+  });
+});
+
+describe("answeringOf", () => {
+  const question = "shots/assistant/3/questions/2.json";
+
+  it("names the question as given, and the row kept or the windows left out; a remark nothing more", () => {
+    expect(answeringOf(question, { kind: "row", number: 4, label: "11 receivers" })).toEqual({ question, row: 4 });
+    expect(answeringOf(question, { kind: "invert", leftOutM: [42, 39] })).toEqual({ question, left_out_m: [42, 39] });
+    expect(answeringOf(question, { kind: "invert", leftOutM: [] })).toEqual({ question, left_out_m: [] });
+    expect(answeringOf(question, { kind: "typed", text: "Go back a step" })).toEqual({ question });
   });
 });
 

@@ -27,6 +27,7 @@ from paco.agent.record import ToolStep
 from paco.assistant import asking
 from paco.assistant.questions import Asked, Question, ask
 from paco.assistant.session import SESSIONS_FOLDER, AssistantSession
+from paco.assistant.session import load as load_line
 from paco.assistant.session import start as start_line
 from paco.assistant.sets import Picture, SetRow
 from paco.folders import RunSummary, SoilsSummary
@@ -417,6 +418,76 @@ def test_a_message_while_busy_is_queued_and_no_question_shows(
     assert body["queued"] == []
     assert model.calls == 2
     assert session.info().answer_count == 2
+    agent.sessions.close(session.id)
+
+
+class Keeps(Says):
+    """Starts the line on "Take shots, active.", keeps the row "Row <n>: …" names (each held until
+    `released`), and says "Done." after a tool's result."""
+
+    def __init__(self) -> None:
+        super().__init__("Done.")
+        self.released = threading.Event()
+        self.call_count = 0
+
+    async def __call__(
+        self,
+        messages: list[ChatCompletionMessageParam],
+        tools: list[ChatCompletionFunctionToolParam],
+        *,
+        thinking: bool | None = None,  # noqa: ARG002
+    ) -> Reply:
+        last = messages[-1]
+        if last["role"] != "user":
+            return await super().__call__(messages, tools)
+        text = str(last.get("content", ""))
+        if text == "Take shots, active.":
+            return self._calling("start", {"profile": "shots", "mode": "active"})
+        while not self.released.is_set():
+            await anyio.sleep(0.05)
+        row = re.match(r"Row (\d+): ", text)
+        assert row is not None
+        return self._calling("keep", {"row": int(row[1])})
+
+    def _calling(self, tool: str, arguments: dict[str, Any]) -> Reply:
+        self.call_count += 1
+        call = ToolCall(id=f"call_{self.call_count}", name=tool, arguments=json.dumps(arguments))
+        return Reply(content="", tool_calls=(call,))
+
+
+def test_a_choice_s_answer_goes_with_its_turn_s_calls(next_question: NextQuestion) -> None:  # noqa: ARG001
+    # The line waits on its first question, a set of one row.
+    line = start_line("shots", ProcessingMode.ACTIVE, PROCESSING_DIR)
+    _, path = ask(line, _question(line), PROCESSING_DIR)
+    question = path.relative_to(PROCESSING_DIR).as_posix()
+    model = Keeps()
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Take shots, active."})
+    _events(session.id)
+
+    # A row the model keeps though the user chose another, then the user's own, queued behind it.
+    for chosen in (2, 1):
+        sent = client.post(
+            f"/agent/sessions/{session.id}/messages",
+            json={"text": "Row 1: 6 receivers", "answering": {"question": question, "row": chosen}},
+        )
+        assert sent.status_code == 202
+    assert client.get(f"/agent/sessions/{session.id}/events").json()["queued"] == [
+        "Row 1: 6 receivers"
+    ]
+    model.released.set()
+    body = _events(session.id)
+
+    # Each turn's calls carry its own answer: the first refused, the queued one kept.
+    steps = [event["text"] for event in body["events"] if event["kind"] == "step"]
+    assert steps[1:] == [
+        '-> keep({"row": 1})',
+        "failed: Row 1 is not the user's choice: row 2.",
+        '-> keep({"row": 1})',
+    ]
+    assert body["events"][-2]["kind"] == "question"
+    kept = load_line("shots", line.id, PROCESSING_DIR).kept
+    assert [one.row.label for one in kept] == ["6 receivers"]
     agent.sessions.close(session.id)
 
 

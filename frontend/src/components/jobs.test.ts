@@ -112,3 +112,26 @@ it("follows anything the backend says has ended or not, as a conversation answer
 
   expect(asked).toEqual(["/events?after=0", "/events?after=1", "/events?after=2"]);
 });
+
+it("follow never asks again before its answer: the next asked an interval after it", async () => {
+  vi.useFakeTimers();
+  // Each answer comes 2.5 intervals after its question.
+  const asked = vi.fn(
+    () =>
+      new Promise<Response>((resolve) => {
+        setTimeout(() => resolve(new Response(JSON.stringify({ busy: true }))), 2_500);
+      }),
+  );
+  vi.stubGlobal("fetch", asked);
+
+  const stop = follow<{ busy: boolean }>(() => "/events", 1_000, (answer) => !answer.busy, () => undefined);
+  // Asked at 1 s, answered at 3.5 s: one question in flight meanwhile.
+  await vi.advanceTimersByTimeAsync(3_400);
+  expect(asked).toHaveBeenCalledTimes(1);
+  // The next asked an interval after the answer, at 4.5 s.
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(asked).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(asked).toHaveBeenCalledTimes(2);
+  stop();
+});

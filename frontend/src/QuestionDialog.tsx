@@ -297,7 +297,8 @@ function Picks({
 /** The choosing page: the assistant's `question` over the chat while `open`, a set's rows to keep
  * one, or the picks to leave windows out and invert, and a remark typed at any step, sent alone in
  * place of the choice; Close and Escape (`onClose`) leave the row selected, the windows left out
- * and the remark as they are, until an answer, which `onAnswer` sends as the user's message. The
+ * and the remark as they are, until an answer, which `onAnswer` is given (the chat sends it as the
+ * user's message, with the question it answers). The
  * picks start from the windows the question leaves out (yours and those PACo refused), the user's
  * clicks over them kept in the tab while those stand; a window picked by hand in the popup is the
  * user's from then on, and back in. Without `onAnswer`, a set as it was asked, read-only: the row
@@ -312,7 +313,7 @@ export function QuestionDialog({
   question: Question;
   open: boolean;
   onClose: () => void;
-  onAnswer?: (text: string) => void;
+  onAnswer?: (answer: Answer) => void;
   kept?: number | null;
 }) {
   const readOnly = onAnswer === undefined;
@@ -436,7 +437,7 @@ export function QuestionDialog({
             className="modal-foot question-foot"
             onSubmit={(event) => {
               event.preventDefault();
-              if (answer !== null) onAnswer?.(answerText(answer));
+              if (answer !== null) onAnswer?.(answer);
             }}
           >
             {/* The kit's field, its text taken as typed (TextField's waits for a blur and drops its

@@ -1,5 +1,5 @@
 import { metresText, samePosition } from "./kit/numbers";
-import type { SchemaWindowState as WindowState } from "./schema";
+import type { SchemaAnswering as Answering, SchemaWindowState as WindowState } from "./schema";
 
 /** An answer to the assistant's question, as the choosing page gives it: a set's row kept, the
  * picks inverted with the windows left out, or text typed. */
@@ -21,6 +21,20 @@ export function answerText(answer: Answer): string {
     }
     case "typed":
       return answer.text.trim();
+  }
+}
+
+/** What `answer` to the question `question` (its file, the chat's question event's text, as PACo
+ * gave it) names for PACo's tools to check: the row kept, or the windows left out; a remark its
+ * question alone. */
+export function answeringOf(question: string, answer: Answer): Answering {
+  switch (answer.kind) {
+    case "row":
+      return { question, row: answer.number };
+    case "invert":
+      return { question, left_out_m: answer.leftOutM };
+    case "typed":
+      return { question };
   }
 }
 

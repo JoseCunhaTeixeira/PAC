@@ -1491,7 +1491,8 @@ export interface paths {
         put?: never;
         /**
          * Send Message
-         * @description The message answered after those before it: at once, or once the answer running ends.
+         * @description The message answered after those before it: at once, or once the answer running ends;
+         *     its turn's tool calls carry what a choosing page's answer names.
          */
         post: operations["send_message_agent_sessions__session_id__messages_post"];
         delete?: never;
@@ -1820,6 +1821,20 @@ export interface components {
             model?: string | null;
             /** Provider */
             provider?: string | null;
+        };
+        /**
+         * Answering
+         * @description What the user's answer on the choosing page names, which a turn carries to the tools: the
+         *     question it answers (`question`, its file as question_file names it), and the row kept (from
+         *     1) or the windows left out at the picks (`left_out_m`, their middles); neither for a remark.
+         */
+        Answering: {
+            /** Question */
+            question: string;
+            /** Row */
+            row?: number | null;
+            /** Left Out M */
+            left_out_m?: number[] | null;
         };
         AnyShape: components["schemas"]["Outline"] | components["schemas"]["Circle"] | components["schemas"]["Ellipse"] | components["schemas"]["Rectangle"];
         AnyWavelet: components["schemas"]["BandWavelet"] | components["schemas"]["Ricker"] | components["schemas"]["Ormsby"] | components["schemas"]["Klauder"] | components["schemas"]["Sinusoid"] | components["schemas"]["FileWavelet"];
@@ -3977,11 +3992,13 @@ export interface components {
         Meshing: "free" | "rows";
         /**
          * MessageRequest
-         * @description A message to the agent.
+         * @description A message to the agent; sent from the choosing page, what its answer names (`answering`:
+         *     its question, the row kept or the windows left out), which PACo's tools check.
          */
         MessageRequest: {
             /** Text */
             text: string;
+            answering?: components["schemas"]["Answering"] | null;
         };
         /** @enum {string} */
         Method: "count" | "located" | "thin_layers";
@@ -6605,6 +6622,7 @@ export type SchemaAcquisition = components['schemas']['Acquisition'];
 export type SchemaAgentSettings = components['schemas']['AgentSettings'];
 export type SchemaAgentSettingsRequest = components['schemas']['AgentSettingsRequest'];
 export type SchemaAgentStatus = components['schemas']['AgentStatus'];
+export type SchemaAnswering = components['schemas']['Answering'];
 export type SchemaAnyShape = components['schemas']['AnyShape'];
 export type SchemaAnyWavelet = components['schemas']['AnyWavelet'];
 export type SchemaApodizeHanning = components['schemas']['ApodizeHanning'];

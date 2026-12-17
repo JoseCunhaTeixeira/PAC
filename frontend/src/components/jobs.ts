@@ -29,9 +29,10 @@ export async function runningJob(kind: JobKind, mode?: unknown): Promise<Job | n
   return jobs.find((one) => one.id === own) ?? jobs.find((one) => one.state === "running") ?? jobs[0] ?? null;
 }
 
-/** Ask `url()` every `everyMs` for what it answers, each answer to `onAnswer`, until it has ended
- * (`onAnswer` returns true) or the server refuses (`onLost`, its refusal: gone). A question
- * unanswered (the backend away) is asked again. Returns what stops following it. */
+/** Ask `url()` for what it answers, `everyMs` after the last answer (never two questions at once),
+ * each answer to `onAnswer`, until it has ended (`onAnswer` returns true) or the server refuses
+ * (`onLost`, its refusal: gone). A question unanswered (the backend away) is asked again. Returns
+ * what stops following it. */
 export function follow<T>(
   url: () => string,
   everyMs: number,
@@ -39,22 +40,31 @@ export function follow<T>(
   onLost: (refused: Refused) => void,
 ): () => void {
   let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const stop = () => {
     stopped = true;
-    clearInterval(timer);
+    clearTimeout(timer);
   };
-  const timer = setInterval(() => {
+  const next = () => {
+    timer = setTimeout(ask, everyMs);
+  };
+  function ask() {
     fetchJson<T>(url()).then(
       (answer) => {
-        if (!stopped && onAnswer(answer)) stop();
+        if (stopped) return;
+        if (onAnswer(answer)) stop();
+        else next();
       },
       (error) => {
-        if (stopped || !(error instanceof Refused)) return;
-        stop();
-        onLost(error);
+        if (stopped) return;
+        if (error instanceof Refused) {
+          stop();
+          onLost(error);
+        } else next();
       },
     );
-  }, everyMs);
+  }
+  next();
   return stop;
 }
 

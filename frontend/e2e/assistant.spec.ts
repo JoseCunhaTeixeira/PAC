@@ -94,6 +94,36 @@ test("the chat's button opens the choosing page while its question waits", async
   await expect(choosing(page)).toBeVisible();
 });
 
+test("a late answer from the server never shows an earlier question", async ({ page }) => {
+  await started(page);
+  // The conversation's events answered 2.5 s late, as by a backend busy imaging.
+  await page.route(
+    (url) => url.pathname.endsWith("/events"),
+    async (route) => {
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      await route.fulfill({ response });
+    },
+  );
+  await chooseButton(page).click();
+  const title = choosing(page).locator("h2");
+  const first = (await title.textContent()) ?? "";
+  await choosing(page).getByRole("radio").first().check();
+  const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/messages"));
+  await choosing(page).locator(".question-foot").getByRole("button").click();
+
+  // The row sent with its question as the chat's event names it.
+  expect((await sent).postDataJSON().answering).toEqual({
+    question: expect.stringMatching(/^shots\/assistant\/\d+\/questions\/1\.json$/),
+    row: 1,
+  });
+  // Its message shown once, then the next step's set.
+  await expect(chooseButton(page)).toBeVisible({ timeout: ASKED_MS });
+  await expect(userMessages(page)).toHaveCount(2);
+  await chooseButton(page).click();
+  await expect(title).not.toHaveText(first);
+});
+
 test("an answer links each run its tools read inverted, its models and its sections, in Visualization", async ({
   page,
 }) => {
