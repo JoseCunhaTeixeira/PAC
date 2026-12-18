@@ -370,7 +370,7 @@ test("a window's marks show on its hover", async ({ page }) => {
   // What the check is, then each mark's line, then what a click does.
   await expect(picture(refused)).toHaveAttribute(
     "data-tip",
-    "Refused\n40 % of its points at 300-380 m/s: the air wave.\nLeft out\nClick to invert it again",
+    "Refused\n40 % of its wavelength range at 330-345 m/s: the air wave.\nLeft out\nClick to invert it again",
   );
   await expect(picture(marked)).toHaveAttribute(
     "data-tip",

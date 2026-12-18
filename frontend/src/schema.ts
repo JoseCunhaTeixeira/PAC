@@ -4475,7 +4475,7 @@ export interface components {
              *       "max_low_fall": 0.05,
              *       "mode_count": 1,
              *       "min_point_count": 5,
-             *       "wavelength_step_m": 1
+             *       "wavelength_step_fraction": 0.1
              *     }
              */
             picking: components["schemas"]["Picking"];
@@ -4596,11 +4596,11 @@ export interface components {
              */
             min_point_count: number;
             /**
-             * Wavelength Step M
-             * @description m: the kept points are resampled over wavelength at this step; a pick spanning few metres keeps more points with a finer one.
-             * @default 1
+             * Wavelength Step Fraction
+             * @description The kept points are resampled over wavelength, each this fraction longer than the one before (0.1: 10 %); a curve over a narrow band keeps more points with a finer one, and is resampled finer where it would keep fewer than min_point_count.
+             * @default 0.1
              */
-            wavelength_step_m: number;
+            wavelength_step_fraction: number;
             /**
              * Guide Points
              * @description Points (frequency in Hz, velocity in m/s) the mode 0 corridor is centerd on, instead of the lowest ridge, within their band: e.g. the neighbouring windows' median curve.

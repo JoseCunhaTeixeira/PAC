@@ -44,7 +44,9 @@ def judged(run_folder: Path, checks: dict[str, WindowCheck], *_: object) -> dict
     *passed, marked, refused = [window.folder for window in windows if window.folder in checks]
     faint = Mark(check="faint_ridge", said="Prominence 1.2, under 1.5: a faint ridge.")
     air = Mark(
-        check="air_wave", said="40 % of its points at 300-380 m/s: the air wave.", refuses=True
+        check="air_wave",
+        said="40 % of its wavelength range at 330-345 m/s: the air wave.",
+        refuses=True,
     )
     return {
         **{folder: checks[folder].replace(verdict="passed", marks=()) for folder in passed},

@@ -44,7 +44,7 @@ describe("leftOutPlaces", () => {
 });
 
 describe("windowCheck", () => {
-  const air = { check: "air_wave", said: "40 % of its points at 300-380 m/s: the air wave.", refuses: true };
+  const air = { check: "air_wave", said: "40 % of its wavelength range at 330-345 m/s: the air wave.", refuses: true };
   const note = { check: "a_change", said: "A change shared with its right side.", refuses: false };
 
   it("badges a refused or marked curve, its hover what it is and then each mark", () => {
