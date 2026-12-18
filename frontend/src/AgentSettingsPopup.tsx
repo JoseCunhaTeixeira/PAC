@@ -481,6 +481,11 @@ function SettingsForm({
             Let it finish or stop it to change settings. Saving a model clears the conversations.
           </Callout>
         )}
+        {modelChanged && !answering && (
+          <Callout tone="warn" title="Saving clears the conversations">
+            A line goes on where it stopped when you ask again.
+          </Callout>
+        )}
         {error && <Failed title="The settings were not saved">{error}</Failed>}
       </div>
 

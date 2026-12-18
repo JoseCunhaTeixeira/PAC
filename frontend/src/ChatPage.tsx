@@ -53,7 +53,7 @@ import { plural } from "./kit/numbers";
 const CHECK_S = 60;
 // What a conversation cleared under the page says: the settings changed elsewhere.
 const CLEARED =
-  "Settings changed. The conversations were cleared. Your next message starts a new one.";
+  "Settings changed. The conversations were cleared. A line goes on where it stopped when you ask again.";
 
 // The conversation this tab shows, to find it again when the page comes back.
 const SESSION_KEY = "pac.agent.session";
@@ -142,6 +142,10 @@ export default function ChatPage() {
   const [events, setEvents] = useState<ChatEvent[]>([]);
   // The messages sent behind the answer running, answered after it, in order.
   const [queued, setQueued] = useState<string[]>([]);
+  // The message just sent, drawn at once as its turn until the conversation's next read holds it
+  // (in its turn, or queued behind the answer running): the turn before it no longer drawn as
+  // running meanwhile.
+  const [justSent, setJustSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // A message on its way: the question it answers no longer waits.
   const [sending, setSending] = useState(false);
@@ -203,6 +207,7 @@ export default function ChatPage() {
   const takeSaved = useEffectEvent(() => {
     recheck();
     newConversation();
+    setError(CLEARED);
     void refreshList();
   });
   // A save made while the page shows: one made before it opened is already taken.
@@ -273,6 +278,7 @@ export default function ChatPage() {
         FOLLOW_EVERY_MS,
         (body) => {
           hold(mergedEvents(heldRef.current, body.events));
+          setJustSent(null);
           setQueued(body.queued);
           setBusy(body.busy);
           setStopping(body.stopping);
@@ -288,6 +294,7 @@ export default function ChatPage() {
             setSession(null);
           }
           setError(refused.status === 404 ? CLEARED : refused.message);
+          setJustSent(null);
           setBusy(false);
         },
       );
@@ -311,6 +318,7 @@ export default function ChatPage() {
       setSession(id);
       setUnfolded(new Set());
       hold(body.events);
+      setJustSent(null);
       setQueued(body.queued);
       setBusy(body.busy);
       setStopping(body.stopping ?? false);
@@ -388,16 +396,25 @@ export default function ChatPage() {
           (err: unknown) => err,
         );
       let refused = await ask(id);
-      // Cleared or ended meanwhile (the settings changed): the message starts a new conversation.
-      if (refused instanceof Refused && (refused.status === 404 || refused.status === 410)) {
+      // Cleared (the settings changed, in another tab) or ended meanwhile: the message starts a
+      // new conversation; cleared, said, the agent's model read again.
+      const cleared = refused instanceof Refused && refused.status === 404;
+      if (cleared || (refused instanceof Refused && refused.status === 410)) {
         id = await begin();
         if (!id) return false;
         refused = await ask(id);
+        if (cleared) {
+          setError(CLEARED);
+          recheck();
+        }
       }
       if (refused) {
         setError(messageOf(refused));
         return false;
       }
+      // Answered after the answer running: queued behind it; else its turn begins.
+      if (busy) setQueued((held) => [...held, message]);
+      else setJustSent(message);
       setBusy(true);
       poll(id);
       void refreshList();
@@ -428,6 +445,7 @@ export default function ChatPage() {
     remember(null);
     setSession(null);
     hold([]);
+    setJustSent(null);
     setQueued([]);
     setUnfolded(new Set());
     setBusy(false);
@@ -621,7 +639,7 @@ export default function ChatPage() {
             <TurnView
               key={turn.key}
               turn={turn}
-              live={busy && i === turns.length - 1}
+              live={busy && justSent === null && i === turns.length - 1}
               progress={running}
               unfolded={unfolded.has(turn.key)}
               onToggle={() => toggle(turn.key)}
@@ -630,6 +648,18 @@ export default function ChatPage() {
               onChoose={() => setOpenFor(waiting)}
             />
           ))}
+          {justSent !== null && (
+            <TurnView
+              turn={sentTurn(justSent)}
+              live
+              progress={null}
+              unfolded={false}
+              onToggle={() => {}}
+              asked={null}
+              askedError={null}
+              onChoose={() => {}}
+            />
+          )}
           {queued.map((message, i) => (
             <section key={i} className="chat-turn">
               <div className="chat-question chat-queued" data-kind="queued">
@@ -957,6 +987,11 @@ function StepRow({
   );
 }
 
+/** The turn of a message sent that the conversation does not hold yet: its question alone. */
+function sentTurn(question: string): Turn {
+  return { key: -1, question, steps: [], asked: null, answer: null, tokens: null, error: null, stopped: null, runs: [] };
+}
+
 function turnsOf(events: ChatEvent[]): Turn[] {
   const turns: Turn[] = [];
   for (const event of events) {
@@ -1037,7 +1072,8 @@ function progressOf(progress: string | null): Progress | null {
   return { tool, text, fraction };
 }
 
-// The model writes Markdown: bold, code, headings and lists, drawn as elements (never as HTML).
+// The model writes Markdown: bold, code, headings, lists and tables, drawn as elements (never as
+// HTML).
 function inline(text: string, key: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) => {
     if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) {
@@ -1050,6 +1086,12 @@ function inline(text: string, key: string): ReactNode[] {
   });
 }
 
+// A table's row, its cells between pipes ("| a | b |"); the rule under its header, dashes between
+// pipes ("|---|:---:|").
+const TABLE_ROW = /^\s*\|(.*)\|\s*$/;
+const TABLE_RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/;
+const cellsOf = (row: string) => TABLE_ROW.exec(row)![1].split("|").map((cell) => cell.trim());
+
 function Markdown({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
   let items: ReactNode[] = [];
@@ -1061,7 +1103,40 @@ function Markdown({ text }: { text: string }) {
     );
     items = [];
   };
-  text.split("\n").forEach((line, i) => {
+  const lines = text.split("\n");
+  // A table: its header, its rule, then its rows while lines are rows.
+  let tableEnd = -1;
+  lines.forEach((line, i) => {
+    if (i < tableEnd) return;
+    if (TABLE_ROW.test(line) && TABLE_RULE.test(lines[i + 1] ?? "")) {
+      flush(`list-${i}`);
+      tableEnd = i + 2;
+      while (tableEnd < lines.length && TABLE_ROW.test(lines[tableEnd])) tableEnd += 1;
+      const rows = lines.slice(i + 2, tableEnd).map(cellsOf);
+      blocks.push(
+        <div key={i} className="table-wrap chat-table">
+          <table>
+            <thead>
+              <tr>
+                {cellsOf(line).map((cell, column) => (
+                  <th key={column}>{inline(cell, `${i}-${column}`)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((cells, row) => (
+                <tr key={row}>
+                  {cells.map((cell, column) => (
+                    <td key={column}>{inline(cell, `${i}-${row}-${column}`)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      return;
+    }
     const bullet = /^(\s*)[-*]\s+(.*)$/.exec(line);
     const numbered = bullet ? null : /^(\s*)\d+[.)]\s+(.*)$/.exec(line);
     const item = bullet ?? numbered;

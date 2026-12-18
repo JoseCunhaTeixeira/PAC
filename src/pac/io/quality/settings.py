@@ -13,6 +13,7 @@ from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import (
     DispersionPhaseShift,
     StackImagesLinear,
+    StackImagesRidgeEntropy,
     StackImagesRoot,
 )
 from sigpipe.pipelines.steps.records import (
@@ -162,6 +163,7 @@ _METHODS = {
     "StackRoot": "root",
     "StackImagesLinear": "linear",
     "StackImagesRoot": "root",
+    "StackImagesRidgeEntropy": "ridge entropy",
 }
 
 
@@ -255,5 +257,9 @@ STAGES: dict[str, tuple[str, tuple[type[Step], ...], Words]] = {
     "normalization": ("Normalization", (NormalizeOnebit,), _method),
     "stacking": ("Stacking", (StackLinear, StackPhaseWeighted, StackRoot), _method),
     "band": ("Dispersion image", (DispersionPhaseShift,), _dispersion),
-    "image_stacking": ("Image stacking", (StackImagesLinear, StackImagesRoot), _method),
+    "image_stacking": (
+        "Image stacking",
+        (StackImagesLinear, StackImagesRoot, StackImagesRidgeEntropy),
+        _method,
+    ),
 }

@@ -56,6 +56,10 @@ import type {
 
 type Mode = "active" | "passive" | "passive-active";
 
+// Above as many velocity steps, a window's image is over 10 MB to send (about 4 MB a thousand
+// steps): slow to show on every page that opens it.
+const SLOW_VELOCITY_COUNT = 3_000;
+
 export function ComputingPage({
   mode,
   title,
@@ -1080,7 +1084,19 @@ export function DispersionRows({
             onChange={(maxVelocityMPerS) => setDispersion({ ...dispersion, max_velocity_m_per_s: maxVelocityMPerS })}
             gt={dispersion.min_velocity_m_per_s}
           />
-          <NumberField title="Number of velocities in the image" label="Steps" value={dispersion.velocity_count} onChange={(velocityCount) => setDispersion({ ...dispersion, velocity_count: velocityCount })} min={1_000} whole />
+          <NumberField
+            title="Number of velocities in the image"
+            label="Steps"
+            value={dispersion.velocity_count}
+            onChange={(velocityCount) => setDispersion({ ...dispersion, velocity_count: velocityCount })}
+            min={1_000}
+            whole
+            warning={
+              dispersion.velocity_count > SLOW_VELOCITY_COUNT
+                ? `Above ${written(SLOW_VELOCITY_COUNT)} steps, each window's image is slow to show`
+                : undefined
+            }
+          />
         </Fields>
       </Row>
     </>

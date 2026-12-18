@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
 
 // The AI agent's assistant on the backend's stored profile "shots", in active mode: PACo's own
@@ -698,6 +698,72 @@ test("the chat keeps its conversation on a return to the page once the settings 
   await context.fill("");
   await settingsButton(page, "Save").click();
   await expect(settings(page)).toBeHidden();
+});
+
+test("an answer's table is drawn as a table, its cells as the rest of the answer", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await say(page, "Profiles:\n| Profile | Kind |\n|---|:---:|\n| `ge_active_p1` | active |\n| sreg | **passive** |");
+
+  const answer = page.locator('[data-kind="answer"]');
+  await expect(answer).toHaveCount(1);
+  await expect(answer.locator("table thead th")).toHaveText(["Profile", "Kind"]);
+  await expect(answer.locator("table tbody tr")).toHaveCount(2);
+  await expect(answer.locator("table tbody td code")).toHaveText("ge_active_p1");
+  await expect(answer.locator("table tbody td strong")).toHaveText("passive");
+  await expect(answer).not.toContainText("|");
+});
+
+test("saving another model says the conversations end: before the save, after it, and in another tab", async ({ page, context }) => {
+  await page.goto("/processing/agent");
+  await say(page, "Here.");
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+  const other = await context.newPage();
+  await other.goto("/processing/agent");
+  await say(other, "There.");
+  await expect(other.locator('[data-kind="answer"]')).toHaveCount(1);
+
+  const contextField = settings(page).getByRole("spinbutton", { name: /^Context/ });
+  const cleared = /The conversations were cleared/;
+  await openSettings(page);
+  await expect(settings(page).getByText("Saving clears the conversations")).toHaveCount(0);
+  await contextField.fill("20000");
+  await expect(settings(page).getByText("Saving clears the conversations")).toBeVisible();
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+  await expect(page.locator(".chat-error")).toHaveText(cleared);
+
+  // The other tab's next message: in a new conversation, said.
+  await say(other, "Still there?");
+  await expect(other.locator('[data-kind="answer"]')).toHaveCount(1);
+  await expect(userMessages(other)).toHaveText(["Still there?"]);
+  await expect(other.locator(".chat-error")).toHaveText(cleared);
+  await other.close();
+
+  // The model's settings back, for the tests after.
+  await openSettings(page);
+  await contextField.fill("");
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+});
+
+test("a message sent shows at once, the turn before it no longer drawn as running", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await say(page, "First.");
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+  // The conversation read late (a slow link): the message shows before the server's events hold it.
+  const late = async (route: Route) => {
+    await new Promise((done) => setTimeout(done, 3_000));
+    await route.continue();
+  };
+  await page.route("**/agent/sessions/*/events*", late);
+  await say(page, "Second.");
+
+  await expect(userMessages(page)).toHaveText(["First.", "Second."], { timeout: 1_500 });
+  await expect(page.locator(".chat-turn", { hasText: "First." }).locator(".chat-thinking")).toHaveCount(0);
+  await expect(page.locator(".chat-turn", { hasText: "Second." }).locator(".chat-thinking")).toBeVisible();
+  await page.unroute("**/agent/sessions/*/events*", late);
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(2);
+  await expect(userMessages(page)).toHaveText(["First.", "Second."]);
 });
 
 test("a message sent twice before it is taken is sent once", async ({ page }) => {

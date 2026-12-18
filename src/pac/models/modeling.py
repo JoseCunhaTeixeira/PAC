@@ -7,8 +7,16 @@ and a frame, the waves a made line keeps, and a shot's run made again for its wa
 from pathlib import Path
 from typing import Annotated, Self
 
-from pydantic import AfterValidator, Field, StringConstraints, model_validator
-from sigpipe.applications.line.modeling import LineDescription, shot_count
+from pydantic import (
+    AfterValidator,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+from sigpipe.applications.line.modeling import LineDescription, receiver_positions_m, shot_count
+from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.objects.forward.modeling import AbsorbingBoundary, Programs
 from sigpipe.objects.forward.wavelet import AnyWavelet
 from sigpipe.objects.grounds.drawing import Drawing
@@ -56,12 +64,35 @@ class New(Request):
 
 class DrawingAndLine(Request):
     """A drawing and its line as the page holds them: the `drawing` (sigpipe's Drawing) and its
-    `line` (sigpipe's LineDescription), and the `shot` (from 0; 0 while the line has none) whose
-    domain and mesh the section draws and whose mesh the checks and the save make."""
+    `line` (sigpipe's LineDescription), its receivers within the drawing's span, and the `shot`
+    (from 0; 0 while the line has none) whose domain and mesh the section draws and whose mesh the
+    checks and the save make."""
 
     drawing: Drawing
     line: Annotated[LineDescription, AfterValidator(as_pac_takes)]
     shot: int = Field(default=0, ge=0)
+
+    @field_validator("line")
+    @classmethod
+    def _receivers_within(cls, line: LineDescription, info: ValidationInfo) -> LineDescription:
+        # Past a side, a receiver records ground nobody drew, its run meshing out to it (sigpipe
+        # carries the end column there): PAC keeps the receivers within the model.
+        drawing = info.data.get("drawing")
+        if not isinstance(drawing, Drawing):
+            return line  # the drawing refused, said at its own field
+        start_m, end_m = drawing.span_m
+        past = [
+            x_m
+            for x_m in receiver_positions_m(line.receivers)
+            if not start_m - POSITION_MARGIN_M <= x_m <= end_m + POSITION_MARGIN_M
+        ]
+        if past:
+            stands = "receiver stands" if len(past) == 1 else "receivers stand"
+            raise ValueError(
+                f"{len(past)} {stands} past the model's side. Keep the receivers within "
+                f"x = {start_m:g} to {end_m:g} m, or widen the model."
+            )
+        return line
 
     @model_validator(mode="after")
     def _a_shot(self) -> Self:

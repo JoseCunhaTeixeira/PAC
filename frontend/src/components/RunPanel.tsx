@@ -101,6 +101,7 @@ export function RunPanel({
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   // Read through refs: pages pass fresh callbacks on every render.
   const onDoneRef = useRef(onDone);
   const onFoundRef = useRef(onFound);
@@ -284,6 +285,20 @@ export function RunPanel({
               Needs {listed(missing)}
             </span>
           )}
+          {/* Refused or lost by the server: said here, where Compute was clicked; its reason under the
+              bar, brought into view. */}
+          {error && (
+            <button
+              type="button"
+              className="run-issue wrong"
+              onClick={() => errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })}
+              data-moves-page
+              data-tip="Go to why"
+            >
+              <AlertCircleIcon size={14} />
+              {job ? "Cannot follow or stop" : "Cannot start"}
+            </button>
+          )}
           {!running && wrong > 0 && (
             <button
               type="button"
@@ -334,7 +349,7 @@ export function RunPanel({
       </div>
 
       {error && (
-        <div className="run-error">
+        <div className="run-error" ref={errorRef}>
           <Failed title={job ? "Cannot follow or stop the job" : "Cannot start the job"}>{error}</Failed>
         </div>
       )}

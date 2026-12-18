@@ -99,7 +99,12 @@ from sigpipe.objects.measures.report import (
 )
 from sigpipe.objects.records.selection import Selection
 from sigpipe.pipelines.pipeline import Pipeline
-from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
+from sigpipe.pipelines.steps.dispersion import (
+    DispersionPhaseShift,
+    StackImagesLinear,
+    StackImagesRidgeEntropy,
+    StackImagesRoot,
+)
 from sigpipe.pipelines.steps.records import (
     FilterIIR,
     Mute,
@@ -2333,6 +2338,20 @@ def test_each_step_is_said_from_its_values() -> None:
     assert step_words("trigger", said_active) is None
     shifted = Pipeline(steps=(Shift(trigger_time_s=0.0026),))
     assert step_words("trigger", (shifted,)) == ("Trigger", ("delay 2.6 ms",))
+
+
+def test_every_image_stacking_is_said_by_its_name() -> None:
+    # PACo stacks a line's images by ridge entropy too: the card names it, never "none".
+    said = {
+        step.step: step_words("image_stacking", (Pipeline(steps=(step,)),))
+        for step in (StackImagesLinear(), StackImagesRoot(), StackImagesRidgeEntropy())
+    }
+
+    assert said == {
+        "StackImagesLinear": ("Image stacking", ("linear",)),
+        "StackImagesRoot": ("Image stacking", ("root",)),
+        "StackImagesRidgeEntropy": ("Image stacking", ("ridge entropy",)),
+    }
 
 
 def test_a_windows_place_is_said_one_way_to_the_millimetre() -> None:

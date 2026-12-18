@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { CURSORS, expectBare, expectColourBarsAbove, expectCursors, expectPlotHeads } from "./plotTools";
+import { CURSORS, expectBare, expectColourBarsAbove, expectCursors, expectPlotHeads, hoverInView } from "./plotTools";
 import { API_URL } from "../playwright.config";
 
 // Where a fraction (fx across, fz down) of the fitted section lies on the page: on its plot's
@@ -133,15 +133,6 @@ const apart = (one: number[], other: number[]) => Math.max(...one.map((channel, 
 
 const tool = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
-/** `target` scrolled into view, the pointer off the panel (what scrolls under it is hovered,
- * then its tip hidden by the scroll), then hovered once the scroll's event is out (a frame
- * later). */
-async function hoverInView(page: Page, target: Locator) {
-  await page.mouse.move(0, 0);
-  await target.scrollIntoViewIfNeeded();
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await target.hover();
-}
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
 
 /** The panel's part titled `title`. */
@@ -209,6 +200,29 @@ async function placeLine(page: Page, firstM: number, spacingM: number, count: nu
   await part(page, /^Shots, /).getByRole("button", { name: "By rule", exact: true }).click();
   await expect(page.locator(".section .shot")).toHaveCount(2);
 }
+
+test("a row of receivers reaching past the model's side: refused on the Line tab, where it is placed; within, nothing refused", async ({
+  page,
+  request,
+}) => {
+  await beginDrawing(page, "past");
+  await tab(page, "Line");
+  const receivers = part(page, /^Receivers, /);
+  // The blank model spans 0 to 100 m: 20 receivers from 90 m, 9 of them past its right side.
+  await receivers.getByRole("spinbutton", { name: "First at x" }).fill("90");
+  await receivers.getByRole("spinbutton", { name: "Spacing" }).fill("1");
+  await receivers.getByRole("spinbutton", { name: "Count" }).fill("20");
+  await receivers.getByRole("button", { name: "Place the row" }).click();
+  await expect(tabRefusals(page)).toHaveText(
+    "9 receivers stand past the model's side. Keep the receivers within x = 0 to 100 m, or widen the model.",
+  );
+
+  await receivers.getByRole("spinbutton", { name: "First at x" }).fill("80");
+  await receivers.getByRole("button", { name: "Place the row" }).click();
+  await part(page, /^Shots, /).getByRole("button", { name: "By rule", exact: true }).click();
+  await expectNothingRefused(page);
+  expect((await request.delete(`${API_URL}/modeling/drawings/past`)).ok()).toBe(true);
+});
 
 test("a field reached by the keyboard says what it means and its bounds, as a hover does", async ({ page, request }) => {
   await beginDrawing(page, "keyboard");

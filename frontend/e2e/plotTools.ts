@@ -285,3 +285,13 @@ export async function expectStillUnderPointer(page: Page, scope: Locator) {
   }
   expect(read, "plots that read something under the pointer").toBeGreaterThan(0);
 }
+
+/** `target` scrolled to the middle of the view (clear of a sticky run bar), the pointer off the
+ * page first (what scrolls under it is hovered, and a tip hides on a scroll), then hovered once
+ * the scroll's event is out (a frame later). */
+export async function hoverInView(page: Page, target: Locator) {
+  await page.mouse.move(0, 0);
+  await target.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await target.hover();
+}

@@ -10,6 +10,7 @@ import {
   expectPlotHeads,
   expectStillUnderPointer,
   expectTools,
+  hoverInView,
   TOOLS,
   wheelToMiddle,
 } from "./plotTools";
@@ -292,6 +293,36 @@ test("a run computed on the Active page, its next links carrying it", async ({ p
   );
   await page.getByRole("link", { name: "Pick the curves" }).click();
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
+});
+
+test("an image of many velocity steps: a sign by Steps, the caution on its hover", async ({ page }) => {
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  const steps = page.getByLabel("Steps", { exact: true });
+  const sign = page.locator(".field").filter({ has: steps }).getByRole("img", { name: "Warning" });
+  await expect(sign).toHaveCount(0);
+  await steps.fill("100000");
+  await expect(sign).toBeVisible();
+  await hoverInView(page, sign);
+  await expect(page.locator(".tip-layer")).toHaveText("Above 3000 steps, each window's image is slow to show");
+  await steps.fill("1000");
+  await expect(sign).toHaveCount(0);
+});
+
+test("a Compute the server refuses says so on the run bar, its reason brought into view from there", async ({ page }) => {
+  await page.setViewportSize({ width: 1_280, height: 900 });
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  // A low cut above the high cut left to the filter (0.95 × Nyquist): the server refuses the run.
+  await page.getByRole("group", { name: "Filtering" }).getByRole("button", { name: "IIR", exact: true }).click();
+  await page.getByLabel("Low cut", { exact: true }).fill("480");
+  await page.getByRole("button", { name: "Compute" }).click();
+
+  const issue = page.locator(".run-bar").getByRole("button", { name: "Cannot start" });
+  await expect(issue).toBeInViewport();
+  await issue.click();
+  await expect(page.locator(".run-error")).toBeInViewport();
+  await expect(page.locator(".run-error")).toContainText("Cannot start the job");
 });
 
 test("curves lassoed window after window, each on the window shown; inverted, then reviewed", async ({

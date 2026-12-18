@@ -265,6 +265,10 @@
   margin: 0.2rem 0;
 }
 
+.chat-answer .chat-table {
+  margin: 0.4rem 0;
+}
+
 .chat-answer code {
   padding: 1px 5px;
   border-radius: 5px;

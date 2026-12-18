@@ -525,6 +525,29 @@ def test_receivers_and_shots_stand_on_the_surface_in_pac(modeling_folder: Path) 
     assert reply.status_code == 422 and "on the surface" in reply.json()["detail"]
 
 
+def test_receivers_stand_within_the_model_in_pac() -> None:
+    # A row reaching past the model's side records ground nobody drew, its run meshing out to it:
+    # refused at the line on every route the page sends it to, no line made; a receiver on a side
+    # is within.
+    drawing, started = _new("a"), [job["id"] for job in client.get("/jobs").json()]
+    start_m, end_m = drawing["drawing"]["span_m"]
+    line = drawing["line"]
+    past = drawing | {
+        "line": line | {"receivers": {"positions_m": [start_m, end_m - 1.0, end_m + 24.0]}}
+    }
+    for route in ("preview", "checks", "domain", "mesh", "save"):
+        reply = client.post(f"/modeling/drawings/a/{route}", json=past)
+        assert reply.status_code == 422, (route, reply.text)
+        assert [error["loc"] for error in reply.json()["detail"]] == [["body", "line"]]
+        assert "1 receiver stands past the model's side" in reply.text
+    reply = client.post("/jobs/modeling", json={"name": "a"} | past)
+    assert reply.status_code == 422 and "past the model's side" in reply.text
+    assert [job["id"] for job in client.get("/jobs").json()] == started
+
+    on_sides = drawing | {"line": line | {"receivers": {"positions_m": [start_m, end_m]}}}
+    assert client.post("/modeling/drawings/a/preview", json=on_sides).status_code == 200
+
+
 def test_pac_models_in_plane_strain_alone(modeling_folder: Path) -> None:
     # sigpipe spins a run about its shot too (axisymmetric), by code alone: in PAC an axisymmetric
     # line is refused at the line on every route the page sends it to, the drawing left as saved
