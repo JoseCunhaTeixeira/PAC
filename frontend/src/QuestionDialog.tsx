@@ -11,7 +11,7 @@ import { axisTicks } from "./plots/useZoom";
 import { PickingPopup } from "./processing/PickingPopup";
 import { useRun } from "./processing/railStates";
 import { PickedSection } from "./processing/visualization/PickedSection";
-import { type Answer, answerText, leftOutPlaces, PICKED_BY_YOU, windowCheck } from "./question";
+import { type Answer, answerText, leftOutPlaces, loweredChip, noPictureTip, PICKED_BY_YOU, windowCheck } from "./question";
 import "./QuestionDialog.css";
 import type {
   SchemaDispersionCurve as DispersionCurve,
@@ -157,7 +157,7 @@ function SetTable({
                   {picture ? (
                     <PictureFrame url={pictureUrl(question, picture)} picture={picture} widthPx={widthPx} />
                   ) : (
-                    <NoPicture widthPx={widthPx} tip="This row's window does not fit here" />
+                    <NoPicture widthPx={widthPx} tip={noPictureTip(row.errors?.[place], false)} />
                   )}
                 </td>
               ))}
@@ -276,7 +276,7 @@ function Picks({
                   {out && <span className="question-left-out">Left out</span>}
                 </button>
               ) : (
-                <NoPicture widthPx={widthPx} tip="This window failed: it has no image" />
+                <NoPicture widthPx={widthPx} tip={noPictureTip(row.errors?.[place], true)} />
               )}
               <figcaption>
                 <span>{xmidText(xmidM)}</span>
@@ -333,6 +333,7 @@ export function QuestionDialog({
   const [pickCount, setPickCount] = useState(0);
 
   const set = question.kind === "set";
+  const lowered = question.lowered ? loweredChip(question.lowered) : null;
   // The remark typed, sent alone; else the choice: a set's row, or the picks inverted.
   const answer: Answer | null =
     typed.trim() !== ""
@@ -389,6 +390,11 @@ export function QuestionDialog({
                   {name} {typeof value === "string" ? value : JSON.stringify(value)}
                 </span>
               ))}
+              {lowered && (
+                <span className="chip" data-tip={lowered.tip}>
+                  {lowered.text}
+                </span>
+              )}
               <span className="chip on">{question.title}</span>
             </div>
           </div>

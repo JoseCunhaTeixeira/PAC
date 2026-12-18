@@ -1,5 +1,5 @@
 import { metresText, samePosition } from "./kit/numbers";
-import type { SchemaAnswering as Answering, SchemaWindowState as WindowState } from "./schema";
+import type { SchemaAnswering as Answering, SchemaLowered as Lowered, SchemaWindowState as WindowState } from "./schema";
 
 /** An answer to the assistant's question, as the choosing page gives it: a set's row kept, the
  * picks inverted with the windows left out, or text typed. */
@@ -91,4 +91,20 @@ export function keptRow(
 ): number | null {
   const found = line.where === question.title ? question.rows.findIndex((row) => row.label === line.said) : -1;
   return found < 0 ? null : found;
+}
+
+/** A missing picture's hover: why its window failed (`error`, PACo's), else why none is there: a
+ * set's row whose window does not fit the place, or a window of the picks (`picks`) that failed. */
+export function noPictureTip(error: string | null | undefined, picks: boolean): string {
+  if (error) return `Failed: ${error}`;
+  return picks ? "This window failed: it has no image" : "This row's window does not fit here";
+}
+
+/** The chip of a set imaged with a lower segment selection than the line's: the row it was made
+ * with, and on hover the line's threshold and in how many windows it kept no segment. */
+export function loweredChip(lowered: Lowered): { text: string; tip: string } {
+  return {
+    text: `Segment selection ${lowered.row.label.toLowerCase()}`,
+    tip: `This set only: threshold ${lowered.threshold} kept no segment in ${lowered.failed_count} of ${lowered.window_count} windows`,
+  };
 }

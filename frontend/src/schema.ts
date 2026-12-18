@@ -3891,6 +3891,21 @@ export interface components {
             record_kind: components["schemas"]["RecordKind"];
         };
         /**
+         * Lowered
+         * @description A set made with a lower segment selection than its line's: the Segment selection row it
+         *     was made with (`row`), the line's threshold (`threshold`), and in how many of the set's
+         *     windows that threshold kept no segment (`failed_count` of `window_count`).
+         */
+        Lowered: {
+            row: components["schemas"]["Row"];
+            /** Threshold */
+            threshold: number;
+            /** Failed Count */
+            failed_count: number;
+            /** Window Count */
+            window_count: number;
+        };
+        /**
          * Machine
          * @description What this machine offers a line's making: its cores (`core_count`); SPECFEM2D's programs as sigpipe
          *     finds them (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built
@@ -4846,7 +4861,8 @@ export interface components {
          *     those left out (`left_out_m`), by their middles, and each one's check (`windows`: the refused
          *     start left out). A set whose row kept computes the line says
          *     so (`computes_line`): the last step's, or one whose every later step's setting the user gave
-         *     (rows_to_ask keeps those without asking).
+         *     (rows_to_ask keeps those without asking); a set made with a lower segment selection than the
+         *     line's says which (`lowered`, ImageSet's).
          */
         Question: {
             /** Number */
@@ -4897,6 +4913,7 @@ export interface components {
              * @default false
              */
             computes_line: boolean;
+            lowered?: components["schemas"]["Lowered"] | null;
         };
         /** @enum {string} */
         RangeGap: "starts_late" | "ends_early" | "too_slow" | "too_fast";
@@ -5185,6 +5202,22 @@ export interface components {
         /** @enum {string} */
         RockPhysicsQuantity: "shear_modulus_pa" | "shear_velocity_m_per_s";
         /**
+         * Row
+         * @description A row of a step's set: its `label` and its `detail`, a few words each, as the set shows
+         *     them, and its `settings` (with_settings' names): those of the step, a usual rule it leaves in
+         *     force left out.
+         */
+        Row: {
+            /** Label */
+            label: string;
+            /** Detail */
+            detail: string;
+            /** Settings */
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        /**
          * RunCard
          * @description What the page says of a run above its stages, and draws the profile from.
          */
@@ -5413,9 +5446,9 @@ export interface components {
         /**
          * SelectionFK
          * @description The streams whose f-k energy runs one way enough, every segment judged (selection_fk). In
-         *     a pipeline, ValueError when it keeps none; in a folder, its selection is saved there as Save
-         *     and Plot save an object (`Selection_0000.json`, `Selection_0000.png`): each segment's ratio
-         *     and whether it was kept.
+         *     a pipeline, NoSegmentSelected when it keeps none; in a folder, its selection is saved there as
+         *     Save and Plot save an object (`Selection_0000.json`, `Selection_0000.png`): each segment's
+         *     ratio and whether it was kept.
          */
         SelectionFK: {
             /**
@@ -5496,7 +5529,9 @@ export interface components {
          * SetRow
          * @description A row of a set as the user sees it, its step's Row (its label, detail and settings, which
          *     keeping it keeps) with its pictures, one a place, None where its window does not fit (past the
-         *     line's end, or no shot within its distances) or failed.
+         *     line's end, or no shot within its distances) or failed; and why each window failed (`errors`,
+         *     a place each, failure_said's; None where it imaged or no window fits; none in a question saved
+         *     before they were kept).
          */
         SetRow: {
             /** Label */
@@ -5509,6 +5544,11 @@ export interface components {
             };
             /** Pictures */
             pictures: (components["schemas"]["Picture"] | null)[];
+            /**
+             * Errors
+             * @default []
+             */
+            errors: (string | null)[];
         };
         /**
          * Setting
@@ -6716,6 +6756,7 @@ export type SchemaLineSection = components['schemas']['LineSection'];
 export type SchemaLineWindow = components['schemas']['LineWindow'];
 export type SchemaLinearAcquisition = components['schemas']['LinearAcquisition'];
 export type SchemaListedProfile = components['schemas']['ListedProfile'];
+export type SchemaLowered = components['schemas']['Lowered'];
 export type SchemaMachine = components['schemas']['Machine'];
 export type SchemaMarginal = components['schemas']['Marginal'];
 export type SchemaMark = components['schemas']['Mark'];
@@ -6784,6 +6825,7 @@ export type SchemaRicker = components['schemas']['Ricker'];
 export type SchemaRockPhysics = components['schemas']['RockPhysics'];
 export type SchemaRockPhysicsGrid = components['schemas']['RockPhysicsGrid'];
 export type SchemaRockPhysicsQuantity = components['schemas']['RockPhysicsQuantity'];
+export type SchemaRow = components['schemas']['Row'];
 export type SchemaRunCard = components['schemas']['RunCard'];
 export type SchemaRunEnd = components['schemas']['RunEnd'];
 export type SchemaRunEntry = components['schemas']['RunEntry'];

@@ -347,6 +347,9 @@ applies to every line, from what PACo runs next. What the sets try and the image
 2. Under its answer, click **Choose**. The page shows a row per choice of the step (window length,
    shots used, mute, stacking...), each row's dispersion images at places along the line, left to
    right. **S**, **M** and **L** set their size. A hatched box: the row does not fit that place.
+   Before Segment selection, a set where the line's threshold keeps no segment in some window is
+   imaged with the step's next lower threshold, or none, and says so. A failed window's frame says
+   why on hover.
 3. Click the clearest row, then **Send** (**Compute** on the step that computes the line): it holds
    for the whole line, and PACo asks the next step. To ask anything else (an earlier step again,
    other values, more places, a record the cleaning left out to keep), type it in **Remark** and

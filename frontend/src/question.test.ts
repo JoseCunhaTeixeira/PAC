@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answeringOf, answerText, keptRow, leftOutPlaces, PICKED_BY_YOU, windowCheck } from "./question";
+import { answeringOf, answerText, keptRow, leftOutPlaces, loweredChip, noPictureTip, PICKED_BY_YOU, windowCheck } from "./question";
 
 describe("answerText", () => {
   it("names a row kept by its number and its label", () => {
@@ -79,5 +79,28 @@ describe("keptRow", () => {
   it("finds none where the line names no row of the set, or another step", () => {
     expect(keptRow(set, { where: "Window length", said: "36 receivers" })).toBeNull();
     expect(keptRow(set, { where: "Shots used", said: "24 receivers" })).toBeNull();
+  });
+});
+
+describe("noPictureTip", () => {
+  it("says why a window failed, else why a row's window is not there", () => {
+    const why = "The FK selection kept none of the 30 segments (|FK ratio| > 0.2). Lower its threshold.";
+    expect(noPictureTip(why, false)).toBe(`Failed: ${why}`);
+    expect(noPictureTip(null, false)).toBe("This row's window does not fit here");
+    expect(noPictureTip(undefined, true)).toBe("This window failed: it has no image");
+  });
+});
+
+describe("loweredChip", () => {
+  it("names the set's own segment selection, the line's said on hover", () => {
+    const threshold = { label: "Threshold 0.1", detail: "by f-k energy", settings: { "SelectionFK.threshold": 0.1 } };
+    const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
+    const counts = { threshold: 0.2, failed_count: 7, window_count: 120 };
+
+    expect(loweredChip({ row: threshold, ...counts })).toEqual({
+      text: "Segment selection threshold 0.1",
+      tip: "This set only: threshold 0.2 kept no segment in 7 of 120 windows",
+    });
+    expect(loweredChip({ row: off, ...counts }).text).toBe("Segment selection off");
   });
 });

@@ -195,6 +195,35 @@ test("the chat keeps your place while an answer comes", async ({ page }) => {
   await expect(latest).toHaveCount(0);
 });
 
+test("a set imaged with a lower segment selection says so, and a failed window why, on hover", async ({ page }) => {
+  // The set's question as PACo writes one where the line's selection kept no segment: its own
+  // selection, and a window that failed in the first row.
+  const why = "The FK selection kept none of the 30 segments (|FK ratio| > 0.2). Lower its threshold.";
+  await page.route(`${API_URL}/agent/questions/**`, async (route) => {
+    const response = await route.fetch();
+    const question = await response.json();
+    const [first, ...others] = question.rows;
+    const failed = { ...first, pictures: [null, ...first.pictures.slice(1)], errors: first.pictures.map((_: unknown, place: number) => (place === 0 ? why : null)) };
+    question.rows = [failed, ...others];
+    question.lowered = {
+      row: { label: "Threshold 0.1", detail: "by f-k energy", settings: { "SelectionFK.threshold": 0.1 } },
+      threshold: 0.2,
+      failed_count: 7,
+      window_count: 120,
+    };
+    await route.fulfill({ response, json: question });
+  });
+  await started(page);
+  await chooseButton(page).click();
+
+  const chip = choosing(page).locator(".question-steps .chip", { hasText: "Segment selection threshold 0.1" });
+  await expect(chip).toHaveAttribute("data-tip", "This set only: threshold 0.2 kept no segment in 7 of 120 windows");
+  await expect(choosing(page).locator("tbody tr").first().locator(".question-none")).toHaveAttribute(
+    "data-tip",
+    `Failed: ${why}`,
+  );
+});
+
 test("the choosing page never opens by itself", async ({ page }) => {
   await started(page);
   // The question waits, the chat polled meanwhile: the page stays closed until the button.
