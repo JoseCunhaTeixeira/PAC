@@ -2706,8 +2706,9 @@ export interface components {
         /**
          * DrawingAndLine
          * @description A drawing and its line as the page holds them: the `drawing` (sigpipe's Drawing) and its
-         *     `line` (sigpipe's LineDescription), and the `shot` (from 0; 0 while the line has none) whose
-         *     domain and mesh the section draws and whose mesh the checks and the save make.
+         *     `line` (sigpipe's LineDescription), its receivers within the drawing's span, and the `shot`
+         *     (from 0; 0 while the line has none) whose domain and mesh the section draws and whose mesh the
+         *     checks and the save make.
          */
         DrawingAndLine: {
             drawing: components["schemas"]["Drawing"];
