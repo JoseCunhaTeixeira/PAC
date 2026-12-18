@@ -59,8 +59,8 @@ describe("windowCheck", () => {
     expect(windowCheck({ verdict: "marked", marks: [note] })).toEqual({ badge: "Marked", lines: ["Marked", note.said] });
   });
 
-  it("badges no curve that passed, its notes still said", () => {
-    expect(windowCheck({ verdict: "passed", marks: [] })).toEqual({ badge: null, lines: [] });
+  it("badges no curve that passed, its hover saying it passed and its notes", () => {
+    expect(windowCheck({ verdict: "passed", marks: [] })).toEqual({ badge: null, lines: ["Passed"] });
     expect(windowCheck({ verdict: "passed", marks: [note] })).toEqual({ badge: null, lines: ["Passed", note.said] });
   });
 
@@ -88,9 +88,9 @@ describe("keptRow", () => {
 
 describe("noPictureTip", () => {
   it("says why a window failed, else why a row's window is not there", () => {
-    const why = "The FK selection kept none of the 30 segments (|FK ratio| > 0.2). Lower its threshold.";
+    const why = "Segment selection kept no segment.";
     expect(noPictureTip(why, false)).toBe(`Failed: ${why}`);
-    expect(noPictureTip(null, false)).toBe("This row's window does not fit here");
+    expect(noPictureTip(null, false)).toBe("No window of this row here");
     expect(noPictureTip(undefined, true)).toBe("This window failed: it has no image");
   });
 });
@@ -99,12 +99,26 @@ describe("loweredChip", () => {
   it("names the set's own segment selection, the line's said on hover", () => {
     const threshold = { label: "Threshold 0.1", detail: "by f-k energy", settings: { "SelectionFK.threshold": 0.1 } };
     const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
-    const counts = { threshold: 0.2, failed_count: 7, window_count: 120 };
+    const counts = { threshold: 0.2, failed_count: 7, window_count: 120, failed_m: [] };
 
     expect(loweredChip({ row: threshold, ...counts })).toEqual({
       text: "Segment selection threshold 0.1",
       tip: "This set only: threshold 0.2 kept no segment in 7 of 120 windows",
     });
     expect(loweredChip({ row: off, ...counts }).text).toBe("Segment selection off");
+  });
+
+  it("names on hover the places where the line's kept none, once known", () => {
+    const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
+    const placed = { row: off, threshold: 0.2, failed_count: 2, window_count: 24, failed_m: [4, 12.5] };
+
+    expect(loweredChip(placed).tip).toBe("This set only: threshold 0.2 kept no segment in 2 of 24 windows\nAt xmid 4 m and 12.5 m");
+  });
+
+  it("counts a line of one window as one", () => {
+    const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
+    const one = { row: off, threshold: 0.2, failed_count: 1, window_count: 1, failed_m: [] };
+
+    expect(loweredChip(one).tip).toBe("This set only: threshold 0.2 kept no segment in 1 of 1 window");
   });
 });

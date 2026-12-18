@@ -51,6 +51,13 @@ export function holdInPlace(element: Element, button: Element | null = null) {
   frame = requestAnimationFrame(step);
 }
 
+/** `element` brought into view on purpose, by the least scroll (what a press failed, said under
+ * it): what the press held in place let go. */
+export function bringIntoView(element: Element) {
+  release();
+  element.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
 /** Every press on the page holds what it pressed in place, a part of a drawing (an svg's, which
  * the press may drag) the drawing; one on the scrollbar (the document itself) or on what the
  * page's scroll does not move lets go, an element marked `data-moves-page` scrolls on purpose,

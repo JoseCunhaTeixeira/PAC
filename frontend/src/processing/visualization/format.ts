@@ -69,8 +69,8 @@ const METRICS: Record<string, [string, string]> = {
   background: ["Background level", "Image level away from the ridge\n0 when clean, 1 when as strong as the ridge"],
   stripes: ["Background stripes", "How much the level jumps between frequencies\n0 when even"],
   band_fraction_of_usable: [
-    "Coherent / usable band",
-    "Coherent band width over the usable band\nWithin the image's frequencies",
+    "Usable band coherent",
+    "Share of the usable band where the image is coherent\nWithin the image's frequencies",
   ],
   // A passive window's segments, by its FK selection
   fk_segments: ["Segments judged", "Noise segments the FK selection judged"],
@@ -235,11 +235,15 @@ export function metricValue(metric: Measure, value: number | null = metric.value
   return metric.unit ? `${num(value)} ${metric.unit}` : num(value);
 }
 
+// A Checks row's limit where it has none (a measure reported only, a fact): the dash of PAC's
+// tables for nothing.
+export const NO_LIMIT = "—";
+
 /** The metric's limit in words: "at most 1.1", "at least 400 m/s", "at most 0", "within
- * ±10 ms" (two_sided: judged by its size whichever its sign); "no limit" when it is reported
+ * ±10 ms" (two_sided: judged by its size whichever its sign); NO_LIMIT when it is reported
  * only. */
 export function metricLimit(metric: Measure): string {
-  if (metric.threshold == null || metric.bound == null) return "no limit";
+  if (metric.threshold == null || metric.bound == null) return NO_LIMIT;
   if (metric.kind === "boolean") return "not allowed";
   const limit = metricValue(metric, metric.threshold);
   if (metric.kind === "two_sided") return `within ±${limit}`;
@@ -283,6 +287,16 @@ export function moveWords(move: string): [string, string] {
   return MOVES[move] ?? [move, ""];
 }
 
+// A step past its parameter's whole range, on its hover: what it means.
+export const WHOLE_RANGE_TIP = "Past its whole range\nIts draws as good as uniform there";
+
+/** The sampler's step: "Whole range" where it spans its parameter's (`wholeRange`), a percent
+ * where it is a fraction of the value (`relative`), else in the parameter's unit. */
+export function stepText(step: number | null | undefined, relative: boolean, wholeRange: boolean): string {
+  if (wholeRange) return "Whole range";
+  return relative && step != null ? pct(step) : num(step);
+}
+
 /** The half-space's own series among the layers given (`layerCount` of them, the half-space
  * the last): its Vs. */
 export const halfSpaceSeries = (layerCount: number) => `${LAYER_SHEAR_VELOCITY_PREFIX}${layerCount}`;
@@ -296,8 +310,9 @@ export const STATUS_LABELS: Record<Status, string> = {
   none: "—",
 };
 
-/** A run's start, as its selector and header show it: "26 Sep 2026, 15:13". */
-export function runDate(iso: string): string {
+/** A run's start, as its selector and header show it: "26 Sep 2026, 15:13"; to the second with
+ * `seconds` ("26 Sep 2026, 15:13:05"). */
+export function runDate(iso: string, seconds = false): string {
   const date = new Date(iso);
   return date.toLocaleString("en-GB", {
     day: "numeric",
@@ -305,6 +320,7 @@ export function runDate(iso: string): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    ...(seconds && { second: "2-digit" }),
   });
 }
 
@@ -315,14 +331,22 @@ export function runState(beingComputed: boolean, ended: RunEnd | null | undefine
   return ended === "completed" ? null : (ended ?? "ended unexpectedly");
 }
 
-/** A run in a selector: when, how many windows, its state where it did not complete (runState);
- * a run being computed, its windows so far (its folder alone until its run.json is written). */
-export function runLabel(run: RunEntry): string {
+/** A run in a selector: when (to the second with `seconds`), how many windows, its state where it
+ * did not complete (runState), whether the AI agent's line replaced it; a run being computed, its
+ * windows so far (its folder alone until its run.json is written). */
+export function runLabel(run: RunEntry, seconds = false): string {
   if (run.being_computed && run.started_at === null) return `${run.folder} · being computed`;
   if (run.to_convert || run.started_at === null) return `${run.folder} · from an earlier PAC, to convert`;
   const windows = `${plural(run.window_count, "window")} of ${run.window_receiver_count} receivers${run.being_computed ? " so far" : ""}`;
   const state = runState(run.being_computed, run.ended);
-  return `${runDate(run.started_at)} · ${windows}${state ? ` · ${state}` : ""}`;
+  return `${runDate(run.started_at, seconds)} · ${windows}${state ? ` · ${state}` : ""}${run.replaced ? " · replaced" : ""}`;
+}
+
+/** The runs of a selector, each its runLabel; to the second where two read the same to the minute. */
+export function runLabels(runs: RunEntry[]): string[] {
+  const labels = runs.map((run) => runLabel(run));
+  const twice = (label: string) => labels.filter((one) => one === label).length > 1;
+  return runs.map((run, i) => (twice(labels[i]) ? runLabel(run, true) : labels[i]));
 }
 
 /** How a run that did not complete ended (`ended`, its manifest's: null, its end never written;
@@ -352,10 +376,10 @@ export function newestRun(profiles: ProfileRuns[]): RunEntry | undefined {
     .sort((a, b) => b.started_at.localeCompare(a.started_at))[0];
 }
 
-/** The run a page works on: `folder` while it is listed, else (none chosen yet, or erased since)
- * the newest run (none: undefined). */
-export function listedOrNewest(profiles: ProfileRuns[], folder: string): string | undefined {
-  return profiles.some((one) => one.runs.some((run) => run.folder === folder)) ? folder : newestRun(profiles)?.folder;
+/** The run a page works on: `folder` once chosen, listed or not (one erased since is said so on
+ * its page, none other opened), else the newest run (none: undefined). */
+export function chosenOrNewest(profiles: ProfileRuns[], folder: string): string | undefined {
+  return folder || newestRun(profiles)?.folder;
 }
 
 /** What Visualization shows once run `folder` is erased: its profile's next run, else its

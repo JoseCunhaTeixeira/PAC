@@ -13,6 +13,7 @@ from typing import Literal
 
 from paco.assistant.finishing import BY_HAND, INVERTED_BY_HAND
 from paco.assistant.record import NOTES, AssistantRun, Mark, WindowCheck
+from sigpipe.applications.line.folder import XMID_MARGIN_M
 from sigpipe.objects.measures.report import Measure
 
 from pac.models.visualization import Badge, Fact, Level, Status
@@ -36,7 +37,7 @@ KEPT = "Kept by you"
 INFORMATION: dict[str, str] = {
     "band_at_min_frequency": "coherent band reaches the lowest frequency",
     "band_at_max_frequency": "coherent band reaches the highest frequency",
-    "band_fraction_of_usable": "coherent band narrower than the usable band",
+    "band_fraction_of_usable": "coherent over too little of the usable band",
     "competing_ridges": "competing ridges",
     "aliased_fraction": "aliased points",
     "beyond_reach_fraction": "points beyond the window's reach",
@@ -229,12 +230,17 @@ def xmid_text(xmid_m: float) -> str:
     return f"xmid {_metres(xmid_m)} m"
 
 
-def windows_text(xmids_m: Sequence[float]) -> str:
+def windows_text(xmids_m: Sequence[float], line_xmids_m: Sequence[float] = ()) -> str:
     """Windows' places as a run's history says them: one's xmid ("xmid 2.5 m"), several's from the
-    first to the last, with their count ("xmid 2.5-5.5 m (2 windows)")."""
+    first to the last, with their count ("xmid 2.5-5.5 m (2 windows)"), among the line's windows
+    (`line_xmids_m`) between them where they leave some out ("xmid 2.5-8.5 m (2 of 3 windows)")."""
     if len(xmids_m) == 1:
         return xmid_text(xmids_m[0])
-    ends = f"{_metres(min(xmids_m))}{DASH}{_metres(max(xmids_m))}"
+    low, high = min(xmids_m), max(xmids_m)
+    ends = f"{_metres(low)}{DASH}{_metres(high)}"
+    between = sum(low - XMID_MARGIN_M <= one <= high + XMID_MARGIN_M for one in line_xmids_m)
+    if between > len(xmids_m):
+        return f"xmid {ends} m ({len(xmids_m)} of {plural(between, 'window')})"
     return f"xmid {ends} m ({plural(len(xmids_m), 'window')})"
 
 

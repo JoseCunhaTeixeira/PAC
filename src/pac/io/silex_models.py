@@ -5,6 +5,8 @@ copies it, names it and finds its folder from its name. The one a run's page sta
 the most of its curves, as PACo's chat chooses it (covering_model)."""
 
 import logging
+import re
+import shutil
 import tempfile
 import threading
 import zipfile
@@ -21,6 +23,7 @@ from sigpipe.algorithms.inversion.dispersion.petro.catalog import (
 )
 
 from pac.io.paths import SILEX_MODELS_DIR, run_path
+from pac.models.modeling import NAME_MAX_LENGTH, NAME_PATTERN
 from pac.models.petro_inversion import SilexModel, SilexModelSource
 
 logger = logging.getLogger(__name__)
@@ -32,7 +35,8 @@ _IMPORTING = threading.Lock()
 
 
 class NameTaken(ValueError):
-    """The model to import is named as one PAC lists already."""
+    """The model to import is named as one PAC lists already; or the model to remove is a bundled
+    one, which stays."""
 
 
 def list_models() -> list[SilexModel]:
@@ -67,8 +71,9 @@ def model_folder(name: str) -> Path:
 
 def import_model(archive: bytes) -> SilexModel:
     """The Silex model in `archive`, a zip of its folder (the folder itself, or its files), checked
-    (check_silex_model: ValueError saying each problem) and copied into SILEX_MODELS_DIR under its
-    card's name; NameTaken when a model of that name is listed, bundled or imported."""
+    (check_silex_model, then its name a folder's: ValueError saying each problem) and copied into
+    SILEX_MODELS_DIR under its card's name; NameTaken when a model of that name is listed, bundled
+    or imported (an imported one removed first, remove_model)."""
     SILEX_MODELS_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=SILEX_MODELS_DIR, prefix=".importing-") as scratch:
         unzipped = Path(scratch) / "zipped"
@@ -82,14 +87,41 @@ def import_model(archive: bytes) -> SilexModel:
             ) from error
         folder = _zipped_folder(unzipped)
         card = check_silex_model(folder)
+        # Its folder's name: one of SILEX_MODELS_DIR's own, as a drawing's.
+        if not re.fullmatch(NAME_PATTERN, card.name):
+            raise ValueError(
+                f"A model's name, in its {CARD_FILE}, has no slash and does not begin with a dot. "
+                f"Got {card.name!r}."
+            )
+        if len(card.name) > NAME_MAX_LENGTH:
+            raise ValueError(
+                f"A model's name, in its {CARD_FILE}, has {NAME_MAX_LENGTH} characters at most; "
+                f"this one has {len(card.name)}."
+            )
         with _IMPORTING:
             if taken := _folders().get(card.name):
+                again = "Remove it first, or rename" if taken[0] == "imported" else "Rename"
                 raise NameTaken(
-                    f"A Silex model named {card.name!r} already exists ({taken[0]}). Rename this "
-                    f"one in its {CARD_FILE}."
+                    f"A Silex model named {card.name!r} already exists ({taken[0]}). {again} "
+                    f"this one in its {CARD_FILE}."
                 )
             folder.rename(SILEX_MODELS_DIR / card.name)
     return SilexModel(source="imported", card=card)
+
+
+def remove_model(name: str) -> None:
+    """Imported Silex model `name` removed from PAC's data (its folder gone): one corrected is
+    imported again under its name. LookupError where no model has that name; NameTaken for a
+    bundled one, which stays."""
+    with _IMPORTING:
+        listed = _folders().get(name)
+        if listed is None:
+            raise LookupError(f"No Silex model named {name}.")
+        source, folder = listed
+        if source == "bundled":
+            raise NameTaken(f"Silex model {name} comes with PAC. It stays.")
+        shutil.rmtree(folder)
+    logger.info("Silex model %s removed", name)
 
 
 def _folders() -> dict[str, tuple[SilexModelSource, Path]]:

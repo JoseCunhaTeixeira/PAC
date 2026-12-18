@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API, messageOf, fetchJson, sent } from "../api";
-import { bound, samePosition, xmidText } from "../kit/numbers";
+import { bound, metresText, plural, samePosition, xmidText } from "../kit/numbers";
 import { windowingOf } from "./processing";
 import { canvasPalette, useTheme } from "../theme";
 import { useContainerWidth } from "../plots/useContainerWidth";
@@ -55,12 +55,15 @@ const same = samePosition;
 export function GeometryPlot({
   acquisition,
   windowing,
+  settled,
   onCount,
   showSources = true,
   unit = "shots",
 }: {
   acquisition: Profile;
   windowing: Windowing;
+  /** Every value of `windowing` within its field's bounds: the windows asked of the server. */
+  settled: boolean;
   onCount?: (windowCount: number) => void;
   showSources?: boolean;
   /** What a window stacks: shots, or noise records. */
@@ -87,11 +90,10 @@ export function GeometryPlot({
     onCountRef.current = onCount;
   }, [onCount]);
 
-  // A value being typed or wrong (its field says why): the windows drawn stay as they were. A
-  // distance left empty is none: the nearest from 0, the farthest at any distance.
+  // A value wrong (its field says why, `settled` false): nothing asked, the windows drawn stay as
+  // they were. A distance left empty is none: the nearest from 0, the farthest at any distance.
   const nearDistanceM = bound(windowing.min_distance_m) ?? 0;
   const farDistanceM = bound(windowing.max_distance_m) ?? Infinity;
-  const settled = Number.isFinite(windowing.receiver_count) && Number.isFinite(windowing.receiver_step) && farDistanceM > nearDistanceM;
   useEffect(() => {
     if (!settled) return;
     const timer = setTimeout(() => {
@@ -185,16 +187,16 @@ export function GeometryPlot({
       const stacking = windows.filter((w) => w.source_positions_m.some((positionM) => same(positionM, shot.positionM))).length;
       return {
         title: `Shot ${shot.name}`,
-        values: `${shot.positionM.toFixed(2)} m${sloped ? `, elevation ${shot.elevationM.toFixed(2)} m` : ""}`,
-        notes: [`stacked by ${stacking} of the ${windows.length} windows`],
+        values: `${metresText(shot.positionM)}${sloped ? `, elevation ${metresText(shot.elevationM)}` : ""}`,
+        notes: [`stacked by ${stacking} of the ${plural(windows.length, "window")}`],
       };
     }
     if (hit.row === "receiver") {
       const using = windows.filter((w) => hit.index >= w.start_index && hit.index <= w.end_index).length;
       return {
         title: `Receiver ${hit.index + 1}`,
-        values: `${receiverPositionsM[hit.index].toFixed(2)} m${sloped ? `, elevation ${receiverPoints[hit.index][1].toFixed(2)} m` : ""}`,
-        notes: [`in ${using} of the ${windows.length} windows`],
+        values: `${metresText(receiverPositionsM[hit.index])}${sloped ? `, elevation ${metresText(receiverPoints[hit.index][1])}` : ""}`,
+        notes: [`in ${using} of the ${plural(windows.length, "window")}`],
       };
     }
     const w = windows[hit.index];
@@ -204,9 +206,9 @@ export function GeometryPlot({
     const windowSlopeDegrees = sloped ? slopeDegrees(receiverPoints.slice(w.start_index, w.end_index + 1)) : null;
     return {
       title: xmidText(w.xmid_m),
-      ...(relief && sloped ? { values: `elevation ${groundAt(relief, w.xmid_m).toFixed(2)} m` } : {}),
+      ...(relief && sloped ? { values: `elevation ${metresText(groundAt(relief, w.xmid_m))}` } : {}),
       notes: [
-        `receivers ${w.start_index + 1}–${w.end_index + 1}, ${((w.end_index - w.start_index) * spacingM).toFixed(2)} m`,
+        `receivers ${w.start_index + 1}–${w.end_index + 1}, ${metresText((w.end_index - w.start_index) * spacingM)}`,
         `${w.shot_count} ${unit} stacked`,
         ...(windowSlopeDegrees !== null ? [`slope ${windowSlopeDegrees < 10 ? windowSlopeDegrees.toFixed(1) : Math.round(windowSlopeDegrees)}°`] : []),
       ],
@@ -316,12 +318,12 @@ export function GeometryPlot({
           {showSources && (
             <span>
               <i className="glyph" style={{ color: palette.series }}>★</i>
-              {shots.length} shots
+              {plural(shots.length, "shot")}
             </span>
           )}
           <span>
             <i className="glyph" style={{ color: palette.muted }}>▼</i>
-            {receiverPositionsM.length} receivers
+            {plural(receiverPositionsM.length, "receiver")}
           </span>
           {invalid !== null ? (
             <span className="field-error" data-tip={`No window${invalid ? `\n${invalid}` : ""}`}>
@@ -331,7 +333,7 @@ export function GeometryPlot({
           ) : (
             <span>
               <i className="area" style={{ background: palette.series, opacity: 0.5 }} />
-              {counted === null ? "Counting windows…" : `${windows.length} windows`}
+              {counted === null ? "Counting windows…" : plural(windows.length, "window")}
             </span>
           )}
         </>

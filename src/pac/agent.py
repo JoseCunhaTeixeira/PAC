@@ -45,6 +45,7 @@ from pac.models.agent import (
     EventKind,
     InvertedRun,
     InvertedStage,
+    SessionEvents,
     SessionInfo,
     Tokens,
 )
@@ -68,8 +69,12 @@ GUIDE_FILE = Path(__file__).with_name("guide.md")
 ANSWERING = "An answer is running. Let it finish or stop it to change settings."
 # Conversations kept at once: a new one past this closes the oldest idle one.
 MAX_SESSIONS = 8
-# What a stopped answer says, in the conversation.
+# What a stopped answer says, in the conversation: a step of it begun, or none (PACo's job it
+# stopped says what it kept: _stopped_note).
 STOPPED = "Stopped. What had finished is kept. Nothing else changed."
+STOPPED_EARLY = "Stopped before any step: nothing changed."
+# How long a stopped answer waits for PACo's job it stopped to end, to say what it kept, s.
+STOP_WAIT_S = 30.0
 
 
 # How long the check of the model's API waits (a server's, or a provider's), in seconds, as the
@@ -151,14 +156,28 @@ def _in_force() -> ModelSettings | None:
         return None
 
 
+# The model's settings by the names the AI agent's settings popup gives their fields.
+_SETTING_NAMES = {
+    "llm_api": "Provider",
+    "llm_base_url": "Address",
+    "llm_model": "Model",
+    "llm_api_key": "API key",
+    "llm_context": "Context",
+}
+
+
 def _settings() -> ModelSettings:
-    from paco.llm.settings import ModelSettings, missing
+    from paco.llm.settings import ModelSettings
 
     try:
         return ModelSettings()  # pyright: ignore[reportCallIssue]  # from the environment
     except ValidationError as error:
+        named = ", ".join(
+            _SETTING_NAMES.get(str(problem["loc"][0]), str(problem["loc"][0]))
+            for problem in error.errors()
+        )
         raise AgentUnavailable(
-            f"The agent has no model yet. Choose one in its settings ({missing(error)})."
+            f"The agent has no model yet. Choose one in its settings ({named})."
         ) from error
 
 
@@ -208,7 +227,9 @@ class Session:
         # behind an answer or not; None ends the conversation.
         self._questions: queue.Queue[tuple[str, Answering | None, bool] | None] = queue.Queue()
         self._lock = threading.Lock()
-        # Once the conversation runs: PACo's stop, the running answer's scope, and its loop.
+        # Once the conversation runs: the name PACo's tools know it by (their jobs carry it),
+        # PACo's stop, the running answer's scope, and its loop.
+        self.conversation: str | None = None
         self._signal: Signal | None = None
         self._scope: anyio.CancelScope | None = None
         self._loop: anyio.lowlevel.EventLoopToken | None = None
@@ -230,14 +251,20 @@ class Session:
             self.busy = True
         self._questions.put((text, answering, behind))
 
-    def events_after(self, after: int) -> list[ChatEvent]:
+    def events_after(self, after: int) -> SessionEvents:
+        """The events after the first `after` and where the conversation stands, read together:
+        an answer's last event never apart from its end, a queued message in the events or the
+        queue; a tool's progress while PACo's job goes alone (the model writing on after it, a
+        message is taken)."""
         with self._lock:
-            return self.events[after:]
-
-    def queued_messages(self) -> list[str]:
-        """The messages sent behind the answer running, in order."""
-        with self._lock:
-            return list(self._queued)
+            return SessionEvents(
+                events=self.events[after:],
+                busy=self.busy,
+                queued=list(self._queued),
+                stopping=self.stopping,
+                progress=self.progress if _pacos_job() is not None else None,
+                closed=self.closed,
+            )
 
     def info(self) -> SessionInfo:
         with self._lock:
@@ -260,14 +287,17 @@ class Session:
             if not self.busy:
                 return False
             self.stopping = True
-            signal, scope, loop = self._signal, self._scope, self._loop
+            # The answer running's own stop: the one a message queued behind begins with is
+            # another, never stopped by this.
+            event = self._signal.event if self._signal is not None else None
+            scope, loop = self._scope, self._loop
         # The answer first (this waits until its loop has it), then its tools: a tool that ended
         # first would have its answer go on without it.
         if scope is not None and loop is not None:
             with contextlib.suppress(RuntimeError):  # the conversation's loop has just ended
                 anyio.from_thread.run_sync(scope.cancel, token=loop)
-        if signal is not None:
-            signal.stop()
+        if event is not None:
+            event.set()
         return True
 
     def close(self) -> None:
@@ -342,12 +372,14 @@ class Session:
 
         agent: Agent | None = None
         name = "scripted"
+        # The model's client made here, from the settings: closed in this loop as it ends.
+        made = None
         try:
             settings = (self._settings or _settings()) if self._model is None else None
             model: ChatModel
             if settings is not None:
                 name = settings.llm_model
-                model = chat_model(settings)
+                model = made = chat_model(settings)
             else:
                 assert self._model is not None
                 model = self._model
@@ -369,6 +401,7 @@ class Session:
                     asking_tools=ASKING_TOOLS,
                     on_question=self._on_question,
                 )
+                self.conversation = str(agent.meta["conversation"])
                 while (sent := await anyio.to_thread.run_sync(self._questions.get)) is not None:
                     question, answering, behind = sent
                     with self._lock:
@@ -377,10 +410,14 @@ class Session:
                         if behind:  # queued: its turn begins
                             self._queued.pop(0)
                             self._add("user", question)
-                    signal.renew()
+                        signal.renew()  # its own stop, a stop of the answer before never its
                     answer: str | None = None
                     failed: Exception | None = None
                     first = len(agent.steps)
+                    # What ended before this answer, to tell the job it stops from them.
+                    before = _ended_job()
+                    with self._lock:
+                        first_event = len(self.events)
                     with anyio.CancelScope() as scope:
                         with self._lock:
                             self._scope = scope
@@ -400,7 +437,14 @@ class Session:
                         error = f"{type(failed).__name__}: {failed}"
                         self._finish("error", error, spent, inverted)
                     elif answer is None:
-                        self._finish("stopped", STOPPED, spent, inverted)
+                        with self._lock:
+                            stepped = any(
+                                event.kind == "step" for event in self.events[first_event:]
+                            )
+                        note = await anyio.to_thread.run_sync(
+                            _stopped_note, self.conversation, before, stepped
+                        )
+                        self._finish("stopped", note, spent, inverted)
                     else:
                         self._finish("answer", answer, spent, inverted)
         except AgentUnavailable as error:
@@ -414,6 +458,9 @@ class Session:
                 self.closed = True
                 self.busy = False
                 self._queued.clear()
+            if made is not None:
+                with anyio.CancelScope(shield=True):
+                    await made.aclose()
             if agent is not None and agent.steps:
                 try:
                     save_transcript(agent.transcript(name), CONVERSATIONS_DIR)
@@ -547,6 +594,38 @@ class Sessions:
 
 
 sessions = Sessions()
+
+
+def _ended_job() -> Job | None:
+    """PACo's last job where it has ended (paco.jobs): none while one goes, or where none ran."""
+    if "paco.jobs" not in sys.modules:  # PACo not imported: no job
+        return None
+    from paco.jobs import JOBS
+
+    job = JOBS.last
+    return job if job is not None and job.done.is_set() else None
+
+
+def _stopped_note(conversation: str | None, before: Job | None, stepped: bool) -> str:
+    """What a stopped answer of `conversation` says: what PACo's job it stopped kept (the job of
+    its conversation, one it started or followed, not the one ended `before` it: waited for to
+    its end (STOP_WAIT_S), its tool passing the stop on meanwhile, and stopped), in PACo's
+    words; else that what had finished is kept where a step of it began (`stepped`), that
+    nothing changed where none did."""
+    if "paco.jobs" in sys.modules:
+        from paco.jobs import JOBS
+        from paco.server import stop_said
+
+        job = JOBS.last
+        if (
+            job is not None
+            and job is not before
+            and job.conversation == conversation
+            and job.done.wait(STOP_WAIT_S)
+            and job.stop.is_set()
+        ):
+            return f"Stopped. {stop_said(job)}"
+    return STOPPED if stepped else STOPPED_EARLY
 
 
 def _pacos_job() -> Job | None:

@@ -1,4 +1,4 @@
-import { CANVAS_FONT } from "../theme";
+import { CANVAS_FONT, hexChannels } from "../theme";
 import { axisTicks, type PlotRect, type Range } from "./useZoom";
 
 // What the plots share beside a line's lanes (lineDraw.ts): a plot's frame, ticks and grid, a
@@ -287,13 +287,13 @@ const DARK_FILL_LUMINANCE = 0.2;
 // A line of a plot's text (px): the least of a band that holds its text.
 const TEXT_ROW_PX = 16;
 
-/** The ink that reads on `colour` (#rrggbb): the dark one, or white on a dark colour, by its
- * relative luminance; the dark one on a colour written otherwise. */
+/** The ink that reads on `colour` (#rrggbb, #rgb): the dark one, or white on a dark colour, by
+ * its relative luminance; the dark one on a colour written otherwise. */
 export function inkOn(colour: string): string {
-  const channels = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour);
+  const channels = hexChannels(colour);
   if (!channels) return DARK_INK;
-  const [red, green, blue] = channels.slice(1).map((hex) => {
-    const value = parseInt(hex, 16) / 255;
+  const [red, green, blue] = channels.map((channel) => {
+    const value = channel / 255;
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue < DARK_FILL_LUMINANCE ? LIGHT_INK : DARK_INK;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  stepText,
   afterErasing,
+  chosenOrNewest,
   informedAbove,
-  listedOrNewest,
   metricLabel,
   metricLimit,
   metricTip,
@@ -14,6 +15,7 @@ import {
   RECORDS_ONLY,
   runEnded,
   runLabel,
+  runLabels,
   stackTitle,
 } from "./format";
 import { POSITION_MARGIN_M } from "../../kit/numbers";
@@ -89,7 +91,7 @@ describe("a measure", () => {
     expect(
       metricLimit(measure({ name: "band_at_max_frequency", kind: "boolean", unit: "", threshold: 0, bound: "max" })),
     ).toBe("not allowed");
-    expect(metricLimit(measure({ threshold: null, bound: null }))).toBe("no limit");
+    expect(metricLimit(measure({ threshold: null, bound: null }))).toBe("—");
   });
 });
 
@@ -121,6 +123,13 @@ describe("an inversion's parameter", () => {
     expect(moveWords("birth")[0]).toBe("Birth");
     expect(moveWords("leap")).toEqual(["leap", ""]);
   });
+
+  it("says a step past its parameter's whole range as such, a relative one as a percent, else in its unit", () => {
+    expect(stepText(82.9, true, true)).toBe("Whole range");
+    expect(stepText(0.25, true, false)).toBe("25 %");
+    expect(stepText(12.5, false, false)).toBe("12.5");
+    expect(stepText(null, false, false)).toBe("—");
+  });
 });
 
 // A run whose manifest an earlier PAC wrote: listed, to convert.
@@ -133,6 +142,7 @@ const earlier: RunEntry = {
   window_receiver_count: null,
   to_convert: true,
   being_computed: false,
+  replaced: false,
 };
 const run = (folder: string, started_at: string): RunEntry => ({
   folder,
@@ -143,6 +153,7 @@ const run = (folder: string, started_at: string): RunEntry => ({
   window_receiver_count: 6,
   to_convert: false,
   being_computed: false,
+  replaced: false,
 });
 
 describe("a run in a selector", () => {
@@ -157,6 +168,7 @@ describe("a run in a selector", () => {
       to_convert: false,
       being_computed: false,
       ended: "completed",
+      replaced: false,
     });
     expect(label).toMatch(/^26 Sept? 2026, \d\d:\d\d · 12 windows of 24 receivers$/);
   });
@@ -173,6 +185,24 @@ describe("a run in a selector", () => {
     expect(runLabel({ ...run, ended: "failed" })).toMatch(/ · failed$/);
     // Its end never written, nothing computing it: its process killed.
     expect(runLabel({ ...run, ended: null })).toMatch(/ · 3 windows of 24 receivers · ended unexpectedly$/);
+  });
+
+  it("tells apart, by their seconds, runs that read the same to the minute", () => {
+    const one = { ...earlier, started_at: "2026-09-26T12:00:05Z", window_receiver_count: 24, to_convert: false, ended: "completed" as const };
+    const labels = runLabels([
+      one,
+      { ...one, folder: "line/run_2", started_at: "2026-09-26T12:00:41Z" },
+      { ...one, folder: "line/run_3", started_at: "2026-09-26T12:07:00Z" },
+    ]);
+    expect(labels[0]).toMatch(/^26 Sept? 2026, \d\d:\d\d:05 · 3 windows of 24 receivers$/);
+    expect(labels[1]).toMatch(/^26 Sept? 2026, \d\d:\d\d:41 · 3 windows of 24 receivers$/);
+    expect(labels[2]).toMatch(/^26 Sept? 2026, \d\d:\d\d · 3 windows of 24 receivers$/);
+  });
+
+  it("says a run the AI agent's line replaced", () => {
+    const run = { ...earlier, started_at: "2026-09-26T12:00:00Z", window_receiver_count: 24, to_convert: false };
+    expect(runLabel({ ...run, ended: "completed", replaced: true })).toMatch(/ · 3 windows of 24 receivers · replaced$/);
+    expect(runLabel({ ...run, ended: "stopped", replaced: true })).toMatch(/ · stopped · replaced$/);
   });
 
   it("says how a run that did not complete ended, its finished windows kept", () => {
@@ -197,15 +227,15 @@ describe("a run in a selector", () => {
     expect(newestRun([{ profile: "line", record_kind: null, runs: [earlier] }])).toBeUndefined();
   });
 
-  it("keeps the run a page works on while it is listed, else takes the newest", () => {
+  it("keeps the run a page works on, listed or not (an erased one is said so), else takes the newest", () => {
     const profiles = [
       { profile: "line", record_kind: null, runs: [run("line/run_2", "2026-09-27T08:00:00Z"), run("line/run_1", "2026-09-26T12:00:00Z")] },
     ];
 
-    expect(listedOrNewest(profiles, "line/run_1")).toBe("line/run_1");
-    expect(listedOrNewest(profiles, "line/erased")).toBe("line/run_2");
-    expect(listedOrNewest(profiles, "")).toBe("line/run_2");
-    expect(listedOrNewest([], "line/run_1")).toBeUndefined();
+    expect(chosenOrNewest(profiles, "line/run_1")).toBe("line/run_1");
+    expect(chosenOrNewest(profiles, "line/erased")).toBe("line/erased");
+    expect(chosenOrNewest(profiles, "")).toBe("line/run_2");
+    expect(chosenOrNewest([], "")).toBeUndefined();
   });
 
   it("shows, once a run is erased, its profile's next run, else its records, else the newest run left", () => {

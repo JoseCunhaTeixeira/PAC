@@ -126,8 +126,7 @@ const below = (pointsM: Point[], drawn: Drawing): Point[] =>
 /** The points drawn as an interface's: each to a hundredth of a cell in the model, one to an x, in
  * order of x. */
 function alongTheLine(pointsM: Point[], drawn: Drawing): Point[] {
-  const keptM = pointsM.map((pointM) => inModel(kept(pointM, drawn), drawn));
-  return [...new Map(keptM.map((pointM) => [pointM[0], pointM])).values()].sort((a, b) => a[0] - b[0]);
+  return pointsM.reduce<Point[]>((found, pointM) => inserted(found, inModel(kept(pointM, drawn), drawn)), []);
 }
 
 /** A new interface (one between two layers, the surface, the water table) through the points drawn
@@ -593,3 +592,19 @@ export function redo<T>(history: History<T>): History<T> {
  * chosen is a view, saved with the next edit. */
 export const unsaved = (drawing: DrawingAndLine, saved: DrawingAndLine): boolean =>
   drawing.drawing !== saved.drawing || drawing.line !== saved.line;
+
+/** What a tab keeps of a drawing open: its name, the drawing as edited, and as saved when the edit
+ * began (`from`; none kept by an earlier PAC). */
+export interface KeptEdit {
+  name: string;
+  drawing: DrawingAndLine;
+  from?: DrawingAndLine;
+}
+
+/** The drawing `found` (the server's, as saved) as the tab last left it (`kept`): its edit, where
+ * the tab edited this one's ground or line since it was saved; a copy never edited (another tab
+ * may have saved since), or a shot chosen alone, is none. */
+export function keptEdit(kept: KeptEdit | null | undefined, name: string, found: DrawingAndLine): DrawingAndLine {
+  const edited = (drawing: DrawingAndLine) => JSON.stringify([drawing.drawing, drawing.line]);
+  return kept?.name === name && edited(kept.drawing) !== edited(kept.from ?? found) ? kept.drawing : found;
+}

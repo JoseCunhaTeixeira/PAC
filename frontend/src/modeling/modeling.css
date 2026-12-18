@@ -6,8 +6,10 @@
    beside its record. The section's lines and symbols take PAC's palettes, which it sets (--axis,
    --section-ink, --section-muted). */
 
+/* One column as wide as the page, never its plots' first width: no sideways scroll. */
 .modeling {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -365,7 +367,8 @@
 
 /* The chosen shot's domain, where SPECFEM2D meshes it, down to its bottom (which follows the
    velocities), and a run's mesh on Visualization's Meshes tab alike: its outline dashed in ink,
-   its C-PML's layers a grey space around the ground its run computes, light enough for the mesh's
+   its C-PML's layers a hatched space around the ground its run computes (SectionPlot's
+   modeling-c-pml, the empty ground's hatch the other way round), light enough for the mesh's
    lines over it, or under Stacey's condition its absorbing edges marked on the outline; where its
    run computes the ground past the model, that ground faded under the model's frame. Each named
    in the legend beside a piece of it (domain-mark) drawn alike, the ground past the model its
@@ -379,9 +382,19 @@
 }
 
 .modeling .section :is(.domain, .domain-mark) .band {
-  fill: var(--section-muted);
-  fill-opacity: 0.2;
+  fill: url(#modeling-c-pml);
   stroke: none;
+}
+
+.modeling .section .c-pml-ground {
+  fill: var(--section-muted);
+  fill-opacity: 0.12;
+}
+
+.modeling .section .c-pml-hatch {
+  stroke: var(--section-muted);
+  stroke-opacity: 0.45;
+  stroke-width: 1.5;
 }
 
 .modeling .section .past-model {
@@ -735,6 +748,21 @@
   font-size: var(--fs-caption);
   font-weight: 600;
   color: var(--text-muted);
+}
+
+/* A caution on a compact value (the model's depth, a layer's ρ or N): its sign over its box's
+   top right corner, clear of its name and its number, nothing moving when it comes. */
+.modeling .value:has(> .field-sign) {
+  position: relative;
+}
+
+.modeling .value > .field-sign {
+  top: -6px;
+  right: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
 }
 
 .modeling .value input[type="number"] {

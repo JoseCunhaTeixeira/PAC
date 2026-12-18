@@ -13,6 +13,7 @@ import {
   Card,
   Failed,
   Fields,
+  Loading,
   NumberField,
   Page,
   Segmented,
@@ -23,16 +24,17 @@ import {
   added,
   type Prior,
 } from "./layers";
-import { invertedCell, useRun } from "./railStates";
+import { invertedCell, useRun, useRuns } from "./railStates";
 import { bound, plural } from "../kit/numbers";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import { useStoredByRun, useStoredState } from "../kit/stored";
-import { RunSelect } from "./RunSelect";
+import { RunSelect, RunsLoading } from "./RunSelect";
 import { holderEnd, holdSaid, useRunHold } from "./runHold";
 import { useJson } from "../kit/useJson";
 import { sameXmid, xmidIndex } from "./picking";
 import { WindowsToInvert } from "./WindowsToInvert";
+import { fewestIterations } from "./sampling";
 import type {
   SchemaCell as Cell,
   SchemaFixedLayers as FixedLayers,
@@ -94,8 +96,10 @@ export default function InversionPage() {
   // page's own job ends.
   const hold = useRunHold(folder, runs);
   const held = hold !== null;
-  // The run's windows, modes and picks by position.
-  const run = useRun(folder, held);
+  // The run's windows, modes and picks by position, read again as a job holds it and
+  // after the page's own (one too quick for the hold to see).
+  const run = useRun(folder, `${held}:${runs}`);
+  const runChoices = useRuns(held);
   const { xmidsM, modeCounts, positionPicks } = run;
   // Each run's modes and positions, kept when the page is left: every mode, to begin with.
   const [selection, setSelection] = useStoredByRun("pac.inversion.selections@2", folder, NO_SELECTION);
@@ -252,9 +256,11 @@ export default function InversionPage() {
       subtitle="Invert dispersion curves into Vs profiles"
       art="inversion"
       actions={
-        <RunSelect folder={folder} onChange={setFolder} disabled={running} version={held} />
+        <RunSelect runs={runChoices} folder={folder} onChange={setFolder} disabled={running} />
       }
     >
+      <RunsLoading runs={runChoices} />
+      {run.loading && <Loading what="Reading the run…" height={160} />}
       {defaultsLoad.error && <Failed title="Inversion defaults could not be read">{defaultsLoad.error}</Failed>}
       {hold !== null && !running && <Callout>{holdSaid(hold)}</Callout>}
       {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
@@ -287,10 +293,10 @@ export default function InversionPage() {
                         <>
                           <CrosshairIcon size={14} />
                           {modeName(WAVE_TYPE, mode)}
-                          <small>{window_count} windows</small>
+                          <small>{plural(window_count, "window")}</small>
                         </>
                       }
-                      title={`${modeName(WAVE_TYPE, mode)}\nInvert its curves in ${window_count} windows`}
+                      title={`${modeName(WAVE_TYPE, mode)}\nInvert its curves in ${plural(window_count, "window")}`}
                       checked={selectedModes.includes(mode)}
                       onChange={() => toggleMode(mode)}
                     />
@@ -418,7 +424,8 @@ export default function InversionPage() {
                       label="Iterations"
                       title="Per chain, burn-in included"
                       value={sampling.iteration_count}
-                      min={1}
+                      // A model kept at least, after the burn-in.
+                      min={fewestIterations(sampling.burn_in_count ?? null, defaults?.iterations_per_kept_model ?? 0)}
                       step={100}
                       whole
                       onChange={(value) =>

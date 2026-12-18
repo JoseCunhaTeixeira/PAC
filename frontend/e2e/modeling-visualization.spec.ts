@@ -346,13 +346,16 @@ test("a line made by code, spun about its shots on a ground the same all along: 
   // The domain the run computes, spun about the first shot and drawn either side of it, which
   // holds every shot and goes deeper than your model (the drawing's, 0 to 100 m and 25 m down),
   // drawn as the Drawing page draws a shot's domain: your model's frame solid, the mesh's outer
-  // edge dashed, its C-PML grey, the ground past your model faded, each named in the legend;
-  // why, said.
+  // edge dashed, its C-PML hatched, the ground past your model faded, each named in the legend
+  // beside a piece of it drawn alike; why, said.
   const [startM, endM] = drawn.span_m;
   expect([Math.abs((startM + endM) / 2 - 24) < 0.001, startM < 0, endM > 74, drawn.depth_m > 25]).toEqual([true, true, true, true]);
   expect([drawn.ground_span_m, drawn.ground_depth_m]).toEqual([[0, 100], 25]);
   await expectFramed(mesh, drawn);
   await expect(mesh.locator(".domain .band")).toHaveCount(1);
+  await expect(mesh.locator(".domain .band")).toHaveCSS("fill", /url\("?#modeling-c-pml"?\)/);
+  await expect(card.locator(".domain-mark .band")).toHaveCSS("fill", /url\("?#modeling-c-pml"?\)/);
+  await expect(mesh.locator("pattern#modeling-c-pml line")).toBeAttached();
   await expect(mesh.locator(".domain .absorbing-edges")).toHaveCount(0);
   await expect(mesh.locator(".past-model .mesh-elements path").first()).toBeAttached();
   await expect(card.locator(".plot-legend > span:has(.domain-mark)")).toHaveText([
@@ -474,7 +477,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   // Its runs' meshes, one at a time (a run a shot here): the picked shot's run's, stepped to from
   // run to run, as the shots are stepped to: the run as it meshed the ground (its own frame, past
   // the line and down to its absorbing layers), its elements by their Vs, the cavity's slow ones
-  // read under the pointer; its C-PML grey, its source and stations; the box's tools in the
+  // read under the pointer; its C-PML hatched, its source and stations; the box's tools in the
   // plot's head. Its files stay in the line's folder: nothing to download.
   await view(page, "Meshes").click();
   const card = page.locator(".made-line-card");
@@ -734,6 +737,61 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page.getByRole("button", { name: "Rerun this shot again", exact: true })).toBeEnabled();
   await expect(shot).toHaveText("2.mseed · shot at 74 m · no waves");
   await expect(before).toHaveAttribute("data-tip", "Previous (←)\n1.mseed");
+
+  // A rerun ending while another shot is shown: its shot, shown again, has its waves.
+  let ended = false;
+  const second = () => ({ ...job(), id: "e2e-rerun-2", state: ended ? "succeeded" : "running", stopping: false });
+  await page.unroute("**/jobs/wavefield");
+  await page.route("**/jobs/wavefield", (route) => route.fulfill({ status: 202, json: second() }));
+  await page.route("**/jobs/e2e-rerun-2", (route) => route.fulfill({ json: second() }));
+  await page.route("**/modeling/lines/made/wavefields", async (route) => {
+    const response = await route.fetch();
+    const listed = (await response.json()) as string[];
+    return route.fulfill({ response, json: ended ? [...listed, "2.mseed"] : listed });
+  });
+  await page.getByRole("button", { name: "Rerun this shot again", exact: true }).click();
+  await expect(page.locator(".made-line-card")).toContainText("Rerunning 2.mseed: waves show when done");
+  await before.click();
+  await expect(shot).toHaveText("1.mseed · shot at 24 m");
+  ended = true;
+  // Its waves those 1.mseed's run kept.
+  await page.route("**/modeling/lines/made/wavefields/2.mseed{,/frames/*}", async (route) =>
+    route.fulfill({ response: await route.fetch({ url: route.request().url().replace("/2.mseed", "/1.mseed") }) }),
+  );
+  await after.click();
+  await expect(shot).toHaveText("2.mseed · shot at 74 m");
+  await expect(page.getByRole("application", { name: "2.mseed's waves" })).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("Modeling's Visualization fits a 1 024 px window: nothing scrolls sideways, its tabs and tools in view", async ({
+  page,
+  request,
+}) => {
+  await makeLine(request, "narrow", () => {});
+  await page.setViewportSize({ width: 1_024, height: 768 });
+  // The page's widest at every frame from its load: a plot first drawn wider than its place,
+  // before it measures it, shows for a frame.
+  await page.addInitScript(() => {
+    const seen = { widestPx: 0 };
+    Object.assign(window, { seen });
+    const look = () => {
+      seen.widestPx = Math.max(seen.widestPx, document.documentElement.scrollWidth);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto("/modeling/visualization?line=narrow");
+  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("narrow");
+  await expect(page.getByRole("application", { name: "The made line's model" })).toBeVisible();
+
+  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(await page.evaluate(() => (window as unknown as { seen: { widestPx: number } }).seen.widestPx)).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  for (const part of [page.getByRole("tab", { name: /Waves/ }), page.getByRole("button", { name: /True scale/ }), page.getByRole("button", { name: "Zoom", exact: true })]) {
+    const box = (await part.first().boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+  }
 });
 
 test("a made line erased on Visualization: asked on the page, kept or erased, its drawing kept for the Drawing page", async ({
@@ -765,6 +823,37 @@ test("a made line erased on Visualization: asked on the page, kept or erased, it
   await expect(page.getByRole("combobox", { name: "Drawing", exact: true }).getByRole("option", { name: "binned", exact: true })).toHaveCount(1);
 });
 
+test("a made line's drawing opened by its address, and again after a reload: its bar says the line is made, with its links", async ({
+  page,
+  request,
+}) => {
+  await makeLine(request, "reloaded", () => {});
+  await page.goto("/modeling/drawing?drawing=reloaded");
+  const bar = page.locator(".run-bar");
+  for (const pass of ["opened", "reloaded"]) {
+    await expect(page.getByRole("combobox", { name: "Drawing", exact: true }), pass).toHaveValue("reloaded");
+    expect(new URL(page.url()).searchParams.get("drawing")).toBe("reloaded");
+    await expect(bar).toContainText("Line made");
+    await expect(bar.getByRole("link", { name: /Open in Visualization/ })).toHaveAttribute("href", "/modeling/visualization?line=reloaded");
+    await expect(bar.getByRole("button", { name: "Make the line again" })).toBeVisible();
+    await page.reload();
+  }
+  expect((await request.delete(`${API_URL}/modeling/lines/reloaded`)).ok()).toBe(true);
+});
+
+test("an address naming no line: said, no other line shown in its place", async ({ page, request }) => {
+  await makeLine(request, "named", () => {});
+  await page.goto("/modeling/visualization?line=nope");
+  await expect(page.getByText("No line nope. Choose another.")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("");
+  expect(new URL(page.url()).searchParams.get("line")).toBe("nope");
+  // Another chosen: shown.
+  await page.getByRole("combobox", { name: "Line" }).selectOption("named");
+  await expect(page.getByText("No line nope. Choose another.")).toHaveCount(0);
+  // Its line erased: the next tests' first line as it was.
+  expect((await request.delete(`${API_URL}/modeling/lines/named`)).ok()).toBe(true);
+});
+
 test("a line made without a drawing, as a library's, erased with its whole folder: said so when asked", async ({
   page,
   request,
@@ -774,8 +863,13 @@ test("a line made without a drawing, as a library's, erased with its whole folde
   for (const drawn of ["drawing.json", "line.yaml", "shot_mesh"]) rmSync(`${DATA}/modeling/scripted/${drawn}`, { recursive: true, force: true });
   await page.goto("/modeling/visualization?line=scripted");
   await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("scripted");
-  await page.getByRole("button", { name: "Erase the line shown" }).click();
   const asked = page.locator(".callout", { hasText: "Erase scripted?" });
+  // Escape keeps it, as it closes every question.
+  await page.getByRole("button", { name: "Erase the line shown" }).click();
+  await expect(asked).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
+  await page.getByRole("button", { name: "Erase the line shown" }).click();
   await expect(asked).toContainText("It has no drawing, so only a script can make it again. This permanently erases its whole folder in data/modeling.");
   await asked.getByRole("button", { name: "Erase the line", exact: true }).click();
   await expect(page.getByRole("option", { name: "scripted", exact: true })).toHaveCount(0);

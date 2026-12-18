@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from sigpipe.algorithms.forward.waveform.fullwave import programs
+from sigpipe.objects.forward.modeling import PML_ELEMENT_COUNT, POINTS_PER_WAVELENGTH
 
 from pac.runners.modeling import machine
 
@@ -42,6 +43,14 @@ def test_the_machine_tells_a_cuda_build_and_its_gpu_s_limit(
     assert found.specfem2d is not None and found.specfem2d.cuda
     assert "A CUDA build for NVIDIA GPUs" in found.specfem2d_check
     assert 'absorbing_boundary "stacey" or "none"' in found.specfem2d_check
+
+
+@pytest.mark.usefixtures("nowhere")
+def test_the_machine_tells_what_sigpipe_validated_of_specfem2d_s_settings() -> None:
+    # Found or not, the values sigpipe's checks hold at: the page's cautions below them.
+    found = machine()
+    assert found.validated_points_per_wavelength == POINTS_PER_WAVELENGTH
+    assert found.validated_pml_element_count == PML_ELEMENT_COUNT
 
 
 @pytest.mark.usefixtures("nowhere")

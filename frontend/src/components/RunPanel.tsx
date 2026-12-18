@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { API, fetchJson, sent, messageOf } from "../api";
 import { AlertCircleIcon, CheckIcon, CpuIcon, PlayIcon, StopIcon } from "../kit/icons";
-import { followJob, jobUrl, live, runningJob, storedJobKey } from "./jobs";
+import { errorsTitle, followJob, isRefusal, jobUrl, live, notDoneText, runningJob, storedJobKey } from "./jobs";
 import { bringFirstWrong } from "../kit/firstWrong";
 import { Card, Failed, NumberInput } from "../kit/kit";
 import { boundsOf, plural, tipOf, useWrongCount } from "../kit/numbers";
@@ -29,15 +29,18 @@ function formatDuration(durationS: number): string {
   return `${hours} h ${minutes} min`;
 }
 
-/** Each kind of job in words: its button's (`label`), while it runs (`running`), what it counts
- * (`items`, one `item`) and what is done of them (`done`). */
-const JOB_WORDS: Record<JobKind, { label: string; running: string; items: string; item: string; done: string }> = {
-  processing: { label: "Compute", running: "Computing", items: "windows", item: "window", done: "computed" },
-  inversion: { label: "Invert", running: "Inverting", items: "windows", item: "window", done: "inverted" },
-  petro_inversion: { label: "Invert", running: "Inverting", items: "windows", item: "window", done: "inverted" },
-  measuring: { label: "Measure", running: "Measuring", items: "windows", item: "window", done: "measured" },
-  modeling: { label: "Make the line", running: "Making", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
-  wavefield: { label: "Rerun this shot", running: "Rerunning", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
+/** Each kind of job in words: its button's (`label`), while it runs (`running`), before it counts
+ * anything (`before`), what it counts (`items`, one `item`) and what is done of them (`done`). */
+const JOB_WORDS: Record<
+  JobKind,
+  { label: string; running: string; before: string; items: string; item: string; done: string }
+> = {
+  processing: { label: "Compute", running: "Computing", before: "Reading the records", items: "windows", item: "window", done: "computed" },
+  inversion: { label: "Invert", running: "Inverting", before: "Starting", items: "windows", item: "window", done: "inverted" },
+  petro_inversion: { label: "Invert", running: "Inverting", before: "Starting", items: "windows", item: "window", done: "inverted" },
+  measuring: { label: "Measure", running: "Measuring", before: "Starting", items: "windows", item: "window", done: "measured" },
+  modeling: { label: "Make the line", running: "Making", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
+  wavefield: { label: "Rerun this shot", running: "Rerunning", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
 };
 
 /** A page's job: its kind, a computing page's of its processing mode (its jobs alone are its
@@ -65,6 +68,7 @@ export function RunPanel({
   onDone,
   onRunning,
   after,
+  made,
 }: PageJob & {
   /** The job's request, started at its kind's route (POST /jobs/{kind}); null while the page has
    * nothing chosen. */
@@ -98,6 +102,10 @@ export function RunPanel({
   onRunning?: (running: boolean) => void;
   /** Links shown once the job has results: it succeeded, or was stopped with some kept. */
   after?: (job: Job) => ReactNode;
+  /** What the page has made already, no job of this tab telling it (a line made before a
+   * reload, or in another tab): said where a job's outcome shows, with its links; the button
+   * then makes it again. */
+  made?: ReactNode;
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +117,7 @@ export function RunPanel({
     onDoneRef.current = onDone;
     onFoundRef.current = onFound;
   }, [onDone, onFound]);
-  const { label, running: runningWord, items, item, done } = JOB_WORDS[kind];
+  const { label, running: runningWord, before, items, item, done } = JOB_WORDS[kind];
   // The last job this page started, kept for this tab: found again with its result.
   const jobKey = storedJobKey(kind, mode);
   // The job followed, by its id: followed while it has not ended.
@@ -149,17 +157,22 @@ export function RunPanel({
     };
   }, [kind, mode, target, jobKey]);
 
+  // From the click until the server answers: a second click starts nothing.
+  const [starting, setStarting] = useState(false);
   function compute() {
+    setStarting(true);
     setError(null);
     setJob(null);
-    fetchJson<Job>(jobUrl(kind), sent(config)).then(
-      (started) => {
-        writeStored(jobKey, started.id);
-        setJob(started);
-        onStarted?.(started);
-      },
-      (err: unknown) => setError(messageOf(err)),
-    );
+    fetchJson<Job>(jobUrl(kind), sent(config))
+      .then(
+        (started) => {
+          writeStored(jobKey, started.id);
+          setJob(started);
+          onStarted?.(started);
+        },
+        (err: unknown) => setError(messageOf(err)),
+      )
+      .finally(() => setStarting(false));
   }
 
   // At once: what had finished kept, nothing half-written left.
@@ -189,7 +202,9 @@ export function RunPanel({
   // A stopped job keeps what had finished (a processing job a run only when windows had); one
   // made whole or not, nothing of its own.
   const kept = job?.state === "stopped" && !whole && job.completed > 0 && (job.kind !== "processing" || !!job.run);
-  const results = job?.state === "succeeded" || kept;
+  // Ended with every item refused or failed: nothing made, said as a failure.
+  const noneMade = job?.state === "succeeded" && !uncounted && job.total > 0 && failed >= job.total;
+  const results = (job?.state === "succeeded" && !noneMade) || kept;
   // The bar's height on its parent (--run-bar-height), for a page filling the window down to it
   // (the Drawing page's editor): one row or two as the window is wide, more lines once a job ran.
   const bar = useRef<HTMLDivElement>(null);
@@ -223,6 +238,14 @@ export function RunPanel({
               </div>
               <span>{uncounted(job)}</span>
             </>
+          ) : running && job.total === 0 ? (
+            // Nothing counted yet (a computing job reading its records): no count of none.
+            <>
+              <div className="progress unknown" aria-label="Progress, not counted yet">
+                <span />
+              </div>
+              <span>{before}</span>
+            </>
           ) : running ? (
             <>
               <div className="progress" aria-label="Progress">
@@ -240,6 +263,7 @@ export function RunPanel({
             // outcome under them, with its links.
             <div className="run-bar-lines">
               <div className="run-bar-next">{summary}</div>
+              {!job && made && <div className="run-bar-last">{made}</div>}
               {job && (
                 <div className="run-bar-last">
                   {job.state === "succeeded" && uncounted ? (
@@ -248,13 +272,13 @@ export function RunPanel({
                       Done{job.elapsed_s != null && ` in ${formatDuration(job.elapsed_s)}`}
                     </span>
                   ) : job.state === "succeeded" ? (
-                    <span className={failed ? "run-warn" : "run-ok"}>
-                      <CheckIcon size={15} />
+                    <span className={noneMade ? "run-bad" : failed ? "run-warn" : "run-ok"}>
+                      {noneMade ? <AlertCircleIcon size={15} /> : <CheckIcon size={15} />}
                       <b>
                         {job.total - failed}/{job.total}
                       </b>{" "}
                       {items} {done}{job.elapsed_s != null && ` in ${formatDuration(job.elapsed_s)}`}
-                      {failed > 0 && `, ${failed} failed`}
+                      {failed > 0 && `, ${notDoneText(job.errors)}`}
                     </span>
                   ) : job.state === "stopped" ? (
                     <span className="run-warn">
@@ -330,8 +354,12 @@ export function RunPanel({
               )}
             </button>
           )}
-          <button type="button" className="large" onClick={compute} disabled={running || blocked}>
-            {queued ? (
+          <button type="button" className="large" onClick={compute} disabled={running || blocked || starting}>
+            {starting ? (
+              <>
+                <span className="spinner" /> Starting…
+              </>
+            ) : queued ? (
               <>
                 <span className="spinner" /> Queued…
               </>
@@ -341,7 +369,7 @@ export function RunPanel({
               </>
             ) : (
               <>
-                <PlayIcon size={15} /> {job ? `${label} again` : label}
+                <PlayIcon size={15} /> {job || made ? `${label} again` : label}
               </>
             )}
           </button>
@@ -356,17 +384,22 @@ export function RunPanel({
 
       {failed > 0 && job && (
         <Card className="run-errors">
-          <strong>
-            {failed} {failed > 1 ? items : item} failed
-          </strong>
-          {job.errors.map((e, i) => (
-            <details key={i} className="fold">
-              <summary>
-                xmid {e.xmid_m} m, {e.error_type}: {e.message}
-              </summary>
-              <pre>{e.traceback}</pre>
-            </details>
-          ))}
+          <strong>{errorsTitle(job.errors, item, items)}</strong>
+          {/* sigpipe's refusal its words alone; a failure its type, its traceback folded. */}
+          {job.errors.map((e, i) =>
+            isRefusal(e) ? (
+              <p key={i} className="run-refusal">
+                xmid {e.xmid_m} m: {e.message}
+              </p>
+            ) : (
+              <details key={i} className="fold">
+                <summary>
+                  xmid {e.xmid_m} m, {e.error_type}: {e.message}
+                </summary>
+                <pre>{e.traceback}</pre>
+              </details>
+            ),
+          )}
         </Card>
       )}
     </>
@@ -397,7 +430,7 @@ function unfilled(value: unknown): boolean {
 }
 
 /** The workers of a run bar, alike on every page: its icon, its number, its bounds on hover. At
- * most the cores of the machine the jobs run on (the server's), and the job's own most (`most`:
+ * most the cores the server may use (GET /machine), and the job's own most (`most`:
  * a worker a window, a chain); more than that, as many, for good (more windows later do not raise
  * them). */
 export function WorkersField({

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fetchJson, messageOf, sent } from "../../api";
 import { Callout, Empty } from "../../kit/kit";
 import { followJob, jobUrl, live, runningJob } from "../../components/jobs";
@@ -20,23 +20,34 @@ interface Measuring {
 
 const MeasuringContext = createContext<Measuring | null>(null);
 
-/** Run `folder`'s Measure job, for every button under it; `onMeasured` once it is done. A page
- * left while it measured finds it again. While `holder` holds the run (useRunHold), no button:
- * its own Measure followed, nothing else measured. */
+/** Run `folder`'s Measure job, for every button under it; `onMeasured` once it is done, its
+ * buttons busy until the page has read the run again (`shown`, what it shows of it, changed). A
+ * page left while it measured finds it again. While `holder` holds the run (useRunHold), no
+ * button: its own Measure followed, nothing else measured. */
 export function MeasureProvider({
   folder,
   holder,
+  shown,
   onMeasured,
   children,
 }: {
   folder: string;
   holder: RunHolder | null;
+  shown: unknown;
   onMeasured: () => void;
   children: ReactNode;
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const running = job !== null && live(job);
+  // What the page showed of the run as a Measure ended: until it reads it again, its button stays
+  // busy, never offered on what was read before.
+  const [endedOn, setEndedOn] = useState<{ shown: unknown } | null>(null);
+  const shownNow = useRef(shown);
+  useEffect(() => {
+    shownNow.current = shown;
+  }, [shown]);
+  const settling = endedOn !== null && endedOn.shown === shown;
+  const running = (job !== null && live(job)) || settling;
 
   useEffect(() => {
     let cancelled = false;
@@ -56,8 +67,10 @@ export function MeasureProvider({
       EVERY_MS,
       (ended) => {
         setJob(ended);
-        if (ended.state === "succeeded") onMeasured();
-        else setError(ended.error ?? `The measuring ${ended.state}.`);
+        if (ended.state === "succeeded") {
+          setEndedOn({ shown: shownNow.current });
+          onMeasured();
+        } else setError(ended.error ?? `The measuring ${ended.state}.`);
       },
       (why) => {
         setJob(null);

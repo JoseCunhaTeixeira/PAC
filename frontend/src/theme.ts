@@ -88,10 +88,19 @@ export function tokens(theme: Theme): Tokens {
   return read;
 }
 
-/** A hex colour ("#5a5a60") at opacity `alpha`. */
+/** A hex colour's red, green and blue (0-255): written "#5a5a60", or "#fff" as the built page's
+ * CSS shortens it; null for a colour written otherwise. */
+export function hexChannels(hex: string): [number, number, number] | null {
+  const digits = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex)?.[1];
+  if (!digits) return null;
+  const value = parseInt(digits.length === 3 ? [...digits].map((digit) => digit + digit).join("") : digits, 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** A hex colour ("#5a5a60", "#fff") at opacity `alpha`; black for a token not read yet (""). */
 export function withAlpha(hex: string, alpha: number): string {
-  const colorValue = parseInt(hex.slice(1), 16);
-  return `rgba(${(colorValue >> 16) & 255}, ${(colorValue >> 8) & 255}, ${colorValue & 255}, ${alpha})`;
+  const [red, green, blue] = hexChannels(hex) ?? [0, 0, 0];
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
 // A plot's furniture: its axes' lines its own (the CSS has none), its ticks and labels in the

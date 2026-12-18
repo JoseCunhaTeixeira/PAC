@@ -81,14 +81,7 @@ def get_events(session_id: str, after: int = 0) -> SessionEvents:
     session = sessions.get(session_id)
     if session is None:
         raise HTTPException(status_code=404, detail=f"Unknown conversation: {session_id}")
-    return SessionEvents(
-        events=session.events_after(after),
-        busy=session.busy,
-        queued=session.queued_messages(),
-        stopping=session.stopping,
-        progress=session.progress,
-        closed=session.closed,
-    )
+    return session.events_after(after)
 
 
 @router.post("/agent/sessions/{session_id}/stop", status_code=204)

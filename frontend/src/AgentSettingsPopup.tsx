@@ -34,6 +34,10 @@ import type {
 // No reason to show of the choices.
 const NO_REASONS: ChoiceReasons = { byKey: {}, whole: [] };
 
+// What a save sends before the model, each in turn.
+type SavedPart = "choices" | "workers";
+const savedSaid = (parts: SavedPart[]) => `The ${parts.join(" and the ")} were saved.`;
+
 // Where the model is: a provider's API, or the user's server.
 type Way = "api" | "server";
 type Api = "anthropic" | "openai" | "gemini" | "mistral";
@@ -137,8 +141,9 @@ function SettingsForm({
   const form = changed ?? (saved ? formOf(saved) : EMPTY);
   // A key typed; empty: the one set kept (for the same provider), else none.
   const [key, setKey] = useState("");
-  // Why the settings were not saved.
+  // Why the settings were not saved, and those saved before the one refused.
   const [error, setError] = useState<string | null>(null);
+  const [savedBefore, setSavedBefore] = useState<SavedPart[]>([]);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [leftS, setLeftS] = useState(TEST_S);
@@ -151,7 +156,7 @@ function SettingsForm({
   const [typed, setTyped] = useState<ChoiceTexts | null>(null);
   const [reasons, setReasons] = useState<ChoiceReasons>(NO_REASONS);
   // The assistant's workers, as saved here over what the popup read; as typed; why not saved. Their
-  // top the machine's cores, as every computing page's.
+  // top the cores PAC may use, as every computing page's.
   const workers = useJson<AssistantWorkers>(`${API}/agent/workers`);
   const [savedWorkers, setSavedWorkers] = useState<AssistantWorkers | null>(null);
   const workersInForce = savedWorkers ?? workers.data;
@@ -233,6 +238,7 @@ function SettingsForm({
   // An advanced setting edited: the refusals said of them gone.
   function unrefused() {
     setError(null);
+    setSavedBefore([]);
     setReasons(NO_REASONS);
     setWorkersReason(undefined);
   }
@@ -270,36 +276,37 @@ function SettingsForm({
     bringFirstWrong(advancedRef.current);
   }
 
-  // The choices first, each field's text read, then PACo's model taking them; the workers; then the
-  // model.
+  // Each field's text read first, nothing sent where one cannot be; then the choices, PACo's model
+  // taking them; the workers; then the model. One refused after others were saved says which were.
   async function save() {
     if (!canSave) return;
     setSaving(true);
     unrefused();
-    if (typed !== null && choicesChanged) {
-      const read = choicesOf(typed);
-      if (read.choices === null) {
-        refuse({ byKey: read.unreadable, whole: [] });
-        return;
-      }
+    const choicesRead = typed !== null && choicesChanged ? choicesOf(typed) : null;
+    const workersRead = typedWorkers !== null && workersChanged ? workerCountOf(typedWorkers, cores) : null;
+    const workersUnread = workersRead !== null && "reason" in workersRead ? workersRead.reason : undefined;
+    if (choicesRead?.unreadable || workersUnread !== undefined) {
+      refuse({ byKey: choicesRead?.unreadable ?? {}, whole: [] }, workersUnread);
+      return;
+    }
+    const saved: SavedPart[] = [];
+    if (choicesRead?.choices) {
       try {
-        setSavedChoices(await fetchJson<AssistantChoices>(`${API}/agent/choices`, sent(read.choices, "PUT")));
+        setSavedChoices(await fetchJson<AssistantChoices>(`${API}/agent/choices`, sent(choicesRead.choices, "PUT")));
         setTyped(null);
+        saved.push("choices");
       } catch (err) {
         refuse(reasonsOf(err));
         return;
       }
     }
-    if (typedWorkers !== null && workersChanged) {
-      const read = workerCountOf(typedWorkers, cores);
-      if ("reason" in read) {
-        refuse(NO_REASONS, read.reason);
-        return;
-      }
+    if (workersRead !== null && "count" in workersRead) {
       try {
-        setSavedWorkers(await fetchJson<AssistantWorkers>(`${API}/agent/workers`, sent({ worker_count: read.count }, "PUT")));
+        setSavedWorkers(await fetchJson<AssistantWorkers>(`${API}/agent/workers`, sent({ worker_count: workersRead.count }, "PUT")));
         setTypedWorkers(null);
+        saved.push("workers");
       } catch (err) {
+        setSavedBefore(saved);
         refuse(NO_REASONS, workerReasonOf(err));
         return;
       }
@@ -308,6 +315,7 @@ function SettingsForm({
       try {
         await fetchJson<AgentSettings>(`${API}/agent/settings`, sent(body(), "PUT"));
       } catch (err) {
+        setSavedBefore(saved);
         setError(messageOf(err));
         setSaving(false);
         return;
@@ -336,6 +344,12 @@ function SettingsForm({
       </header>
 
       <div className="modal-body settings-body">
+        {/* Why the fields are greyed, before them. */}
+        {answering && (
+          <Callout tone="warn" title="An answer is running">
+            Let it finish or stop it to change settings. Saving a model clears the conversations.
+          </Callout>
+        )}
         {settings.loading && <Loading what="Reading the settings…" height={160} />}
         {settings.error && <Failed title="The settings could not be read">{settings.error}</Failed>}
         <fieldset className="settings-sections" disabled={answering}>
@@ -476,17 +490,19 @@ function SettingsForm({
             </div>
           </details>
         </fieldset>
-        {answering && (
-          <Callout tone="warn" title="An answer is running">
-            Let it finish or stop it to change settings. Saving a model clears the conversations.
-          </Callout>
-        )}
         {modelChanged && !answering && (
           <Callout tone="warn" title="Saving clears the conversations">
             A line goes on where it stopped when you ask again.
           </Callout>
         )}
-        {error && <Failed title="The settings were not saved">{error}</Failed>}
+        {error ? (
+          <Failed title={savedBefore.length > 0 ? "The model was not saved" : "The settings were not saved"}>
+            {error}
+            {savedBefore.length > 0 && ` ${savedSaid(savedBefore)}`}
+          </Failed>
+        ) : (
+          savedBefore.length > 0 && <Callout>{savedSaid(savedBefore)}</Callout>
+        )}
       </div>
 
       <footer className="modal-foot">

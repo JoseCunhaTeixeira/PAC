@@ -60,6 +60,7 @@ from sigpipe.algorithms.grounds.drawing.picture import cell_owners, owners
 from sigpipe.algorithms.grounds.drawing.pieces import visible_pieces
 from sigpipe.algorithms.grounds.regions import boundaries
 from sigpipe.algorithms.grounds.sections.velocity import ground_grid
+from sigpipe.applications.line.modeling import Recording
 from sigpipe.figures.style import soil_colors
 from sigpipe.objects.forward.mesh import Mesh, MeshedRun, MeshLayout, RunPlan, center_values
 from sigpipe.objects.forward.modeling import AbsorbingBoundary, Specfem2D
@@ -70,7 +71,7 @@ from sigpipe.objects.grounds.drawing import Drawing, DrawnGround, ModeledGround
 from sigpipe.objects.grounds.petro_model import Soil, soil_name
 from sigpipe.objects.grounds.velocity_model import VelocityGrid, VelocityModel
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
-from sigpipe.objects.records.stream import Stream
+from sigpipe.objects.records.stream import Stream, span_sample_count
 
 from pac.models.modeling import (
     CompressionalVelocityPicture,
@@ -199,6 +200,28 @@ def run_waves_view(
         vertical_amplitudes=vertical * scale,
         horizontal_amplitudes=horizontal * scale,
         quantity=run_waves.quantity,
+    )
+
+
+# A frame half a sample past a record's last sample is still on it.
+RECORD_END_MARGIN_SAMPLES = 0.5
+
+
+def within_record(waves: Wavefield, record: Recording) -> Wavefield:
+    """A shot's waves (`waves`, at their times in its record) as its record holds them: the
+    frames up to its last sample (at `record`'s duration, RECORD_END_MARGIN_SAMPLES' margin),
+    none past it (a run lasts its source's lead, its record and a taper from its source's
+    onset)."""
+    sampling_hz = record.sampling_frequency_hz
+    last_sample_s = (span_sample_count(record.duration_s, sampling_hz) - 1) / sampling_hz
+    kept = waves.times_s <= last_sample_s + RECORD_END_MARGIN_SAMPLES / sampling_hz
+    return Wavefield(
+        positions_m=waves.positions_m,
+        elevations_m=waves.elevations_m,
+        times_s=waves.times_s[kept],
+        vertical_amplitudes=waves.vertical_amplitudes[kept],
+        horizontal_amplitudes=waves.horizontal_amplitudes[kept],
+        quantity=waves.quantity,
     )
 
 

@@ -4,6 +4,7 @@ listed; a drawing as the page draws it, and its chosen shot's mesh; and what the
 the making. The Visualization page's: a made line's model, a shot's waves without their frames
 and a frame, the waves a made line keeps, and a shot's run made again for its waves."""
 
+import re
 from pathlib import Path
 from typing import Annotated, Self
 
@@ -15,20 +16,46 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from sigpipe.algorithms.grounds.drawing.interfaces import axes
 from sigpipe.applications.line.modeling import LineDescription, receiver_positions_m, shot_count
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
-from sigpipe.objects.forward.modeling import AbsorbingBoundary, Programs
+from sigpipe.objects.forward.modeling import (
+    PML_ELEMENT_COUNT,
+    POINTS_PER_WAVELENGTH,
+    AbsorbingBoundary,
+    Programs,
+)
 from sigpipe.objects.forward.wavelet import AnyWavelet
 from sigpipe.objects.grounds.drawing import Drawing
 from sigpipe.objects.grounds.petro_model import SoilProperties, SoilType
 from sigpipe.objects.model import Array, Float32Array, Float64Array, Model, array_schema
 
-from pac.models.request import Request
+from pac.models.request import Request, WorkerCount
 
 # A drawing's name, or a file's: a name of its folder's own (no separator; not hidden, nor `..`).
 NAME_PATTERN = r"^[^/\\.][^/\\]*$"
 # A drawing's name, or a file's, in a body: a name of its folder's own.
 type FolderName = Annotated[str, StringConstraints(pattern=NAME_PATTERN)]
+# The longest name a new drawing takes: its folder's, well under the file systems' limit.
+NAME_MAX_LENGTH = 100
+
+
+def _new_name(name: str) -> str:
+    """A new drawing's `name`, refused in the page's words where no folder of its own can take it
+    (NAME_PATTERN) or it is longer than NAME_MAX_LENGTH."""
+    if not name:
+        raise ValueError("Give the drawing a name.")
+    if not re.fullmatch(NAME_PATTERN, name):
+        raise ValueError("A name has no slash and does not begin with a dot.")
+    if len(name) > NAME_MAX_LENGTH:
+        raise ValueError(
+            f"A name has {NAME_MAX_LENGTH} characters at most; this one has {len(name)}."
+        )
+    return name
+
+
+# A new drawing's name: a name of its folder's own, NAME_MAX_LENGTH characters at most.
+type NewName = Annotated[str, AfterValidator(_new_name)]
 # Points of a section, a row each: x along the line and depth below its top (m).
 Points = Annotated[Array, array_schema(2)]
 # A frame's grid (rows, columns) as the page reads it: null where it holds no value (NaN, above
@@ -58,8 +85,27 @@ class New(Request):
     """A new drawing: its `name`, and the file of MODELING_DIR it begins from (`start`, relative
     to it; None: blank)."""
 
-    name: FolderName
+    name: NewName
     start: Path | None = None
+
+
+# The most cells a drawing's grid may have: painting it takes 64 bytes a cell, more with its
+# interfaces and shapes (a few hundred MB here), ten times a usual model (1 km by 100 m at 0.5 m
+# cells is 400 000). A depth mistyped 1000 km would take tens of GB.
+MAX_DRAWING_CELL_COUNT = 4_000_000
+
+
+def paintable(drawing: Drawing) -> Drawing:
+    """`drawing`, its grid at most MAX_DRAWING_CELL_COUNT cells: refused before anything paints
+    it (ValueError, saying so) where it holds more."""
+    positions_m, elevations_m = axes(drawing)
+    count = positions_m.size * elevations_m.size
+    if count > MAX_DRAWING_CELL_COUNT:
+        raise ValueError(
+            f"Too big to draw: {count / 1e6:.4g} million cells, at most "
+            f"{MAX_DRAWING_CELL_COUNT / 1e6:g} million. Make the model smaller."
+        )
+    return drawing
 
 
 class DrawingAndLine(Request):
@@ -68,7 +114,7 @@ class DrawingAndLine(Request):
     (from 0; 0 while the line has none) whose domain and mesh the section draws and whose mesh the
     checks and the save make."""
 
-    drawing: Drawing
+    drawing: Annotated[Drawing, AfterValidator(paintable)]
     line: Annotated[LineDescription, AfterValidator(as_pac_takes)]
     shot: int = Field(default=0, ge=0)
 
@@ -112,7 +158,7 @@ class ModelingRequest(DrawingAndLine):
     them, its SPECFEM2D runs `workers` at once (a core each)."""
 
     name: FolderName
-    workers: int = Field(default=1, gt=0)
+    workers: WorkerCount = 1
 
 
 class WavefieldRequest(Request):
@@ -363,15 +409,20 @@ class KeptWaves(Model):
 
 
 class Machine(Model):
-    """What this machine offers a line's making: its cores (`core_count`); SPECFEM2D's programs as sigpipe
+    """What this machine offers a line's making: the cores PAC may use (`core_count`: server_cores,
+    its cgroup's quota where lower); SPECFEM2D's programs as sigpipe
     finds them (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built
-    for NVIDIA's GPUs; None: not found); and sigpipe's word on them (`specfem2d_check`: where
+    for NVIDIA's GPUs; None: not found); sigpipe's word on them (`specfem2d_check`: where
     they are, their release, for the CPU or the GPU; where they are not found, how to install
-    them)."""
+    them); and the settings sigpipe's checks hold at (`validated_points_per_wavelength`,
+    `validated_pml_element_count`: its POINTS_PER_WAVELENGTH, PML_ELEMENT_COUNT), the page
+    cautioning below them."""
 
     core_count: int
     specfem2d: Programs | None
     specfem2d_check: str
+    validated_points_per_wavelength: float = POINTS_PER_WAVELENGTH
+    validated_pml_element_count: int = PML_ELEMENT_COUNT
 
 
 class SoilChoice(Model):

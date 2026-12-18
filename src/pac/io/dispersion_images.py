@@ -2,7 +2,6 @@
 curves picked with the lasso, a box or automatically (as PACo picks) and deleted, who picked
 each mode, the modes along the run and their pseudo-sections; each change recorded."""
 
-import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -106,18 +105,15 @@ def pick_box(folder: str, xmid_m: float, bounds: Box) -> DispersionCurve:
 
 
 def delete_curve(folder: str, xmid_m: float, mode: int) -> tuple[DispersionCurve, ...]:
-    """The window's curve of mode `mode` deleted. The curves it has left; raises ValueError
-    when it has no such curve."""
+    """The window's curve of mode `mode` deleted. The curves it has left; raises ValueError,
+    in the page's words, when it has no such curve (deleted meanwhile, by another tab say)."""
     image = load_dispersion_image(folder, xmid_m)
     window = window_path(folder, xmid_m)
     with writing(window.parent):
+        if all(curve.mode != mode for curve in load_curves(window)):
+            raise ValueError(f"No curve of mode {mode} at xmid {xmid_m:g} m to delete.")
         aside = set_aside(window, "picking", copy=True)
-        try:
-            left = remove_pick(window, image, mode)
-        except ValueError:
-            if aside is not None:  # no such curve: nothing replaced, nothing to keep
-                shutil.rmtree(window / aside)
-            raise
+        left = remove_pick(window, image, mode)
         _edited(window, image.wave_type, mode, "delete", {}, None, aside)
     return left
 

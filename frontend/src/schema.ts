@@ -340,9 +340,9 @@ export interface paths {
         };
         /**
          * Get Hold
-         * @description What holds the run while it changes it, nothing else changing it until it ends: sigpipe's
-         *     line runner computing it (as it starts too), else PAC's job queued or running on it (an
-         *     inversion, its measuring); none while it is free. 404 where it is none.
+         * @description What holds the run while it changes it, nothing else changing it until it ends: PACo's job
+         *     inverting it, sigpipe's line runner computing it (as it starts too), else PAC's job queued or
+         *     running on it (an inversion, its measuring); none while it is free. 404 where it is none.
          */
         get: operations["get_hold_runs__run__hold_get"];
         put?: never;
@@ -689,6 +689,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/petro_inversion/models/{silex_model}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Silex Model
+         * @description An imported Silex model removed (silex_models.remove_model): a 404 for none of that name, a
+         *     409 for a bundled one, which stays.
+         */
+        delete: operations["remove_silex_model_petro_inversion_models__silex_model__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/petro_inversion/{run}/covering_model": {
         parameters: {
             query?: never;
@@ -922,7 +943,8 @@ export interface paths {
          * Get Window Gathers
          * @description The stacked correlations a passive or passive-active window's image was made of, a stack
          *     each geometry (two where the window's traces lie at other distances from their sources on its
-         *     two sides), each trace at its receiver along the line, each stack on its virtual source.
+         *     two sides), each trace at its receiver along the line, each stack on its virtual source; none
+         *     in an active window.
          */
         get: operations["get_window_gathers_visualization__run__dispersion__xmid_m__gathers_get"];
         put?: never;
@@ -943,7 +965,7 @@ export interface paths {
         /**
          * Get Window Selection
          * @description A passive window's fk segment selection, as its job saved it: each segment's f-k ratio,
-         *     kept or not, around the threshold.
+         *     kept or not, around the threshold; null in a window without one.
          */
         get: operations["get_window_selection_visualization__run__dispersion__xmid_m__selection_get"];
         put?: never;
@@ -964,7 +986,7 @@ export interface paths {
         /**
          * Get Window Spectra
          * @description The spectra of a passive or passive-active window's stack of correlations `stack` (from 0,
-         *     as its gathers come), as its job saved them.
+         *     as its gathers come), as its job saved them; null where it holds none.
          */
         get: operations["get_window_spectra_visualization__run__dispersion__xmid_m__spectra_get"];
         put?: never;
@@ -1900,8 +1922,7 @@ export interface components {
          * @description The worker processes the assistant's jobs take, as the popup sends them.
          */
         AssistantWorkersRequest: {
-            /** Worker Count */
-            worker_count: number;
+            worker_count: components["schemas"]["WorkerCount"];
         };
         /** @enum {string} */
         BadKind: "ringing" | "reversed" | "clipped" | "dead";
@@ -2386,6 +2407,11 @@ export interface components {
             fixed?: number | null;
             /** Step Relative */
             step_relative: boolean;
+            /**
+             * Step Whole Range
+             * @default false
+             */
+            step_whole_range: boolean;
         };
         /**
          * Coordinate
@@ -2525,7 +2551,9 @@ export interface components {
          *     frequencies (Hz), phase velocities or group velocities as `velocity_type` says, and their
          *     spread when known (m/s, one a frequency), under `acquisition` (None: picked under no known
          *     receivers, or modeled), at `position`, the place it describes (its image's, its column's;
-         *     None: not known).
+         *     None: not known). A picked curve keeps the points it was made from (`picked_frequencies_hz`,
+         *     `picked_velocities_m_per_s`: each column's peak, its outliers replaced, before the curve was
+         *     smoothed and resampled; None where not known: modeled, inverted, or saved before).
          */
         DispersionCurve: {
             /** Frequencies Hz */
@@ -2541,6 +2569,10 @@ export interface components {
             /** Acquisition */
             acquisition: (components["schemas"]["Acquisition"] | components["schemas"]["PlanarAcquisition"] | components["schemas"]["LinearAcquisition"]) | null;
             position: components["schemas"]["Coordinate"] | null;
+            /** Picked Frequencies Hz */
+            picked_frequencies_hz?: number[] | null;
+            /** Picked Velocities M Per S */
+            picked_velocities_m_per_s?: number[] | null;
         };
         /**
          * DispersionFTAN
@@ -3325,6 +3357,11 @@ export interface components {
             move_step_fractions?: {
                 [key: string]: number;
             };
+            /**
+             * Whole Range Moves
+             * @default []
+             */
+            whole_range_moves: string[];
             /** Exchange Fraction */
             exchange_fraction?: number | null;
             /** Chain Sample Count */
@@ -3402,8 +3439,7 @@ export interface components {
         };
         /** InversionRunConfig */
         InversionRunConfig: {
-            /** Folder */
-            folder: string;
+            folder: components["schemas"]["RunFolder"];
             /** Positions M */
             positions_m: number[];
             /** Modes */
@@ -3411,8 +3447,7 @@ export interface components {
             /** Prior */
             prior: components["schemas"]["FreeLayers"] | components["schemas"]["FixedLayers"];
             sampling: components["schemas"]["Sampling"];
-            /** Workers */
-            workers: number;
+            workers: components["schemas"]["WorkerCount"];
         };
         /**
          * InversionSilex
@@ -3605,6 +3640,30 @@ export interface components {
              * @description m: the layer's thickness, fixed, not sampled (its bounds then unused)
              */
             fixed_thickness_m?: number | null;
+        };
+        /**
+         * LeftOut
+         * @description What a line's records' cleaning leaves out of its windows, by the name of the flag that left
+         *     it out (why): records (`records`, by file name: why; those that failed to read not among
+         *     them), traces (`traces`, by file name: how many, by why) and the receivers left out of every
+         *     record (`receivers_m`, their positions along the line, m).
+         */
+        LeftOut: {
+            /** Records */
+            records?: {
+                [key: string]: string;
+            };
+            /** Traces */
+            traces?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /**
+             * Receivers M
+             * @default []
+             */
+            receivers_m: number[];
         };
         /** @enum {string} */
         Level: "neutral" | "info" | "warning" | "error";
@@ -3894,8 +3953,9 @@ export interface components {
         /**
          * Lowered
          * @description A set made with a lower segment selection than its line's: the Segment selection row it
-         *     was made with (`row`), the line's threshold (`threshold`), and in how many of the set's
-         *     windows that threshold kept no segment (`failed_count` of `window_count`).
+         *     was made with (`row`), the line's threshold (`threshold`), in how many of the set's windows
+         *     that threshold kept no segment (`failed_count` of `window_count`), and at which places
+         *     (`failed_m`, by their middles; none in a question saved before).
          */
         Lowered: {
             row: components["schemas"]["Row"];
@@ -3905,14 +3965,22 @@ export interface components {
             failed_count: number;
             /** Window Count */
             window_count: number;
+            /**
+             * Failed M
+             * @default []
+             */
+            failed_m: number[];
         };
         /**
          * Machine
-         * @description What this machine offers a line's making: its cores (`core_count`); SPECFEM2D's programs as sigpipe
+         * @description What this machine offers a line's making: the cores PAC may use (`core_count`: server_cores,
+         *     its cgroup's quota where lower); SPECFEM2D's programs as sigpipe
          *     finds them (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built
-         *     for NVIDIA's GPUs; None: not found); and sigpipe's word on them (`specfem2d_check`: where
+         *     for NVIDIA's GPUs; None: not found); sigpipe's word on them (`specfem2d_check`: where
          *     they are, their release, for the CPU or the GPU; where they are not found, how to install
-         *     them).
+         *     them); and the settings sigpipe's checks hold at (`validated_points_per_wavelength`,
+         *     `validated_pml_element_count`: its POINTS_PER_WAVELENGTH, PML_ELEMENT_COUNT), the page
+         *     cautioning below them.
          */
         Machine: {
             /** Core Count */
@@ -3920,6 +3988,16 @@ export interface components {
             specfem2d: components["schemas"]["Programs"] | null;
             /** Specfem2D Check */
             specfem2d_check: string;
+            /**
+             * Validated Points Per Wavelength
+             * @default 5
+             */
+            validated_points_per_wavelength: number;
+            /**
+             * Validated Pml Element Count
+             * @default 4
+             */
+            validated_pml_element_count: number;
         };
         /**
          * Marginal
@@ -3986,8 +4064,7 @@ export interface components {
          * @description Run `folder` (<profile>/<run_id>, as the inversions' bodies name a run) measured again.
          */
         MeasuringRequest: {
-            /** Folder */
-            folder: string;
+            folder: components["schemas"]["RunFolder"];
         };
         /**
          * MeshLines
@@ -4086,11 +4163,8 @@ export interface components {
              */
             shot: number;
             name: components["schemas"]["FolderName"];
-            /**
-             * Workers
-             * @default 1
-             */
-            workers: number;
+            /** @default 1 */
+            workers: components["schemas"]["WorkerCount"];
         };
         /** @enum {string} */
         MotionQuantity: "displacement" | "velocity" | "acceleration";
@@ -4143,10 +4217,11 @@ export interface components {
          *     to it; None: blank).
          */
         New: {
-            name: components["schemas"]["FolderName"];
+            name: components["schemas"]["NewName"];
             /** Start */
             start?: string | null;
         };
+        NewName: string;
         /**
          * NewSession
          * @description A conversation started: its id.
@@ -4363,14 +4438,12 @@ export interface components {
         };
         /** PetroInversionRunConfig */
         PetroInversionRunConfig: {
-            /** Folder */
-            folder: string;
+            folder: components["schemas"]["RunFolder"];
             /** Positions M */
             positions_m: number[];
             /** Model Name */
             model_name: string;
-            /** Workers */
-            workers: number;
+            workers: components["schemas"]["WorkerCount"];
         };
         /**
          * PickArrivals
@@ -4480,11 +4553,6 @@ export interface components {
              *     }
              */
             picking: components["schemas"]["Picking"];
-            /**
-             * Resampled
-             * @default true
-             */
-            resampled: boolean;
         };
         /**
          * Picking
@@ -4604,7 +4672,7 @@ export interface components {
             wavelength_step_fraction: number;
             /**
              * Guide Points
-             * @description Points (frequency in Hz, velocity in m/s) the mode 0 corridor is centerd on, instead of the lowest ridge, within their band: e.g. the neighbouring windows' median curve.
+             * @description Points (frequency in Hz, velocity in m/s) the mode 0 corridor is centred on, instead of the lowest ridge, within their band: e.g. the neighbouring windows' median curve.
              */
             guide_points?: [
                 number,
@@ -4765,11 +4833,8 @@ export interface components {
             /** Profile */
             profile: string;
             processing: components["schemas"]["LineProcessing"];
-            /**
-             * Workers
-             * @default 1
-             */
-            workers: number;
+            /** @default 1 */
+            workers: components["schemas"]["WorkerCount"];
         };
         /**
          * Profile
@@ -5049,8 +5114,9 @@ export interface components {
         };
         /**
          * Recording
-         * @description Each record: `duration_s` (s) long from time 0, sampled at `sampling_frequency_hz` (Hz),
-         *     holding the ground's vertical displacement, velocity or acceleration (`quantity`).
+         * @description Each record: from time 0 to `duration_s` (s, its last sample's time, as a read record's),
+         *     sampled at `sampling_frequency_hz` (Hz), holding the ground's vertical displacement, velocity
+         *     or acceleration (`quantity`).
          */
         Recording: {
             /** Duration S */
@@ -5296,7 +5362,13 @@ export interface components {
              */
             being_computed: boolean;
             ended?: components["schemas"]["RunEnd"] | null;
+            /**
+             * Replaced
+             * @default false
+             */
+            replaced: boolean;
         };
+        RunFolder: string;
         /**
          * RunHold
          * @description What holds a run while it changes it, nothing else changing it until it ends (its pages
@@ -5532,7 +5604,9 @@ export interface components {
          *     keeping it keeps) with its pictures, one a place, None where its window does not fit (past the
          *     line's end, or no shot within its distances) or failed; and why each window failed (`errors`,
          *     a place each, failure_said's; None where it imaged or no window fits; none in a question saved
-         *     before they were kept).
+         *     before they were kept). Where the rows' cleanings differ, its own (`left_out`; None where they
+         *     agree, the set's), and what keeping it changes in what the set says the cleaning leaves out
+         *     (`cleaning`, as the answer after it says it; written in its place).
          */
         SetRow: {
             /** Label */
@@ -5550,6 +5624,11 @@ export interface components {
              * @default []
              */
             errors: (string | null)[];
+            /**
+             * Cleaning
+             * @default
+             */
+            cleaning: string;
         };
         /**
          * Setting
@@ -6651,6 +6730,7 @@ export interface components {
              */
             max_distance_m?: number | null;
         };
+        WorkerCount: number;
     };
     responses: never;
     parameters: never;
@@ -6747,6 +6827,7 @@ export type SchemaLassoPickRequest = components['schemas']['LassoPickRequest'];
 export type SchemaLateralChange = components['schemas']['LateralChange'];
 export type SchemaLayer = components['schemas']['Layer'];
 export type SchemaLayerPrior = components['schemas']['LayerPrior'];
+export type SchemaLeftOut = components['schemas']['LeftOut'];
 export type SchemaLevel = components['schemas']['Level'];
 export type SchemaLineDescription = components['schemas']['LineDescription'];
 export type SchemaLineGround = components['schemas']['LineGround'];
@@ -6778,6 +6859,7 @@ export type SchemaModelingRequest = components['schemas']['ModelingRequest'];
 export type SchemaMotionQuantity = components['schemas']['MotionQuantity'];
 export type SchemaMute = components['schemas']['Mute'];
 export type SchemaNew = components['schemas']['New'];
+export type SchemaNewName = components['schemas']['NewName'];
 export type SchemaNewSession = components['schemas']['NewSession'];
 export type SchemaNormalizeOnebit = components['schemas']['NormalizeOnebit'];
 export type SchemaOrigin = components['schemas']['Origin'];
@@ -6830,6 +6912,7 @@ export type SchemaRow = components['schemas']['Row'];
 export type SchemaRunCard = components['schemas']['RunCard'];
 export type SchemaRunEnd = components['schemas']['RunEnd'];
 export type SchemaRunEntry = components['schemas']['RunEntry'];
+export type SchemaRunFolder = components['schemas']['RunFolder'];
 export type SchemaRunHold = components['schemas']['RunHold'];
 export type SchemaRunHolder = components['schemas']['RunHolder'];
 export type SchemaRunJobKind = components['schemas']['RunJobKind'];
@@ -6908,6 +6991,7 @@ export type SchemaWindowSources = components['schemas']['WindowSources'];
 export type SchemaWindowState = components['schemas']['WindowState'];
 export type SchemaWindowSummary = components['schemas']['WindowSummary'];
 export type SchemaWindowing = components['schemas']['Windowing'];
+export type SchemaWorkerCount = components['schemas']['WorkerCount'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_profiles_profiles_get: {
@@ -8003,6 +8087,35 @@ export interface operations {
             };
         };
     };
+    remove_silex_model_petro_inversion_models__silex_model__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                silex_model: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_covering_model_petro_inversion__run__covering_model_get: {
         parameters: {
             query?: never;
@@ -8440,7 +8553,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Selection"];
+                    "application/json": components["schemas"]["Selection"] | null;
                 };
             };
             /** @description Validation Error */
@@ -8474,7 +8587,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TraceSpectra"];
+                    "application/json": components["schemas"]["TraceSpectra"] | null;
                 };
             };
             /** @description Validation Error */

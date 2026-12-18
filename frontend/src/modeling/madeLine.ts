@@ -103,3 +103,14 @@ export function valueAt(
   if (column < 0 || column >= columns || row < 0 || row >= rows) return null;
   return values[row][column];
 }
+
+/** What erasing the line shown takes away: its records and its shots' waves, its drawing staying
+ * where it has one (`drawn`); without one, its whole folder. While that is not known (null), what
+ * may go at most. */
+export function erasedNote(drawn: boolean | null): string {
+  if (drawn === false)
+    return "It has no drawing, so only a script can make it again. This permanently erases its whole folder in data/modeling. Its runs stay in Processing.";
+  return drawn
+    ? "This permanently erases its records and waves from data/modeling. Its drawing stays on the Drawing page, its runs in Processing."
+    : "This permanently erases its records and waves from data/modeling, its whole folder if it has no drawing. Its runs stay in Processing.";
+}

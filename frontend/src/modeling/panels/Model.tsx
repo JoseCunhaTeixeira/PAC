@@ -5,6 +5,7 @@
 import { NumberInput, Refusals } from "../../kit/kit";
 import type { Refusal } from "../../api";
 import { within } from "../api";
+import { depthCaution } from "../cautions";
 import { editDrawing } from "../edit";
 import { MODEL_FIELDS } from "../model";
 import { Value } from "./Group";
@@ -59,7 +60,7 @@ export function ModelFields({
           <span className="unit">m</span>
         </span>
         <span className="model-group">
-          <Value label="depth">
+          <Value label="depth" warning={depthCaution(depthM, spanM)}>
             <NumberInput
               aria-label="The model's depth"
               title="Depth of the model"

@@ -34,8 +34,8 @@ If PAC cannot read a profile, the page says why. At its first start, an empty `d
 two test profiles to try, `test_active_profile` and `test_passive_profile`.
 
 Results: PAC writes `data/processing/<profile>/<run>/`, one folder per run (each time you compute a
-profile, named by its date and time, for example `20260926-101557-75d0`), with one `xmid_<position>`
-folder per window. Dispersion picking, Seismic inversion, Petrophysical inversion and Processing's
+profile, named by its date and time in UTC, for example `20260926-101557-75d0`; the pages say your
+local time), with one `xmid_<position>` folder per window. Dispersion picking, Seismic inversion, Petrophysical inversion and Processing's
 Visualization list the runs, the most recent first. Synthetic lines made in the Modeling app are
 kept in `data/modeling/` and listed with your profiles, tagged "synthetic" (a name that a profile of
 yours and a drawing's records both hold is refused until one is renamed). A PAC folder from before
@@ -96,7 +96,7 @@ positions are needed. Menu: Processing app, Compute group.
    - **Slicing**: **Segment** (s) is the length of each noise segment; **Step** (s) the time between
      segment starts (empty: end to end).
    - **Segment selection** keeps the segments whose energy travels along the line: **Threshold**
-     (minimum share of one-way f-k energy, 0 to 1), **Slowest** and **Fastest** (m/s; empty: open on
+     (minimum fraction of one-way f-k energy, 0 to 1), **Slowest** and **Fastest** (m/s; empty: open on
      that side).
    - **Spectral whitening** flattens each segment's spectrum: **Off**, **One-bit** or
      **One-bit, tapered** (**From** and **To** in Hz, **Taper** in Hz).
@@ -241,11 +241,14 @@ Reviews one run: its settings, its windows along the line coloured by their chec
 and, for the window or record you select, its image, picks, Vs model and soils. Menu: Processing
 app, Review group (the page is named **Visualization**).
 
-1. Choose **Profile** and **Run** (the newest run opens first). **Records only** shows a profile's
-   records with no run.
+1. Choose **Profile** and **Run** (the newest run opens first; from the menu, the run and window
+   last looked at on Dispersion picking or the inversion pages). **Records only** shows a
+   profile's records with no run. A run the AI agent's line computed, then dropped for another,
+   says **replaced**.
 2. The run card gives the profile, who made the run (**PACo**, or **User** on PAC's pages; none
    for a run made by code), its processing mode, when the run began and, if it did not complete,
-   how it ended. Its settings are tiles. **History** says when, where, who and what was done:
+   how it ended. Its settings are tiles, each with every value it ran with (a filter's kind and
+   order, a stack's n or ν). **History** says when, where, who and what was done:
    PACo's steps (or the line computed), then your changes on PAC's pages, the same change to
    windows in a row one line; **See the set** opens a step's set as it was asked, the row kept
    marked. Where the card says units lack their report or products are not saved, **Measure**
@@ -258,10 +261,11 @@ app, Review group (the page is named **Visualization**).
 4. The selected unit's card has the folds **Settings** (the values it ran with, and why where the
    assistant chose them), **Checks** (its measures against their limits, PACo's checks and what
    it holds: a table for each thing they describe, as the image, the curve and the shots of a
-   window; a row yellow for information, orange beyond its limit or marked by PACo, red where a
-   check refused it) and **Saved figures**. Its badge says its most serious row: **Within
-   limits**, **Beyond limits** (orange), **Refused** (red: left out by a check: the cleaning,
-   PACo's, the Silex model's range; why on hover) or **Failed** (red: an error). A dispersion card
+   window; a row yellow for information, its limit saying "for information" (the badge stays),
+   orange beyond its limit or marked by PACo, red where a check refused it) and **Saved
+   figures**. Its badge says its most serious row: **Within limits**, **Beyond limits**
+   (orange), **Refused** (red: left out by a check: the cleaning, PACo's, the Silex model's
+   range; why on hover) or **Failed** (red: an error). A dispersion card
    has two beside its image: the image's and its curve's. A curve you picked by hand says
    **Picked by hand**: yours as you picked it, not judged. A curve you kept says **Beyond
    limits**, a model you inverted yourself its measures' badge, said on hover. Under it, by stage:
@@ -314,7 +318,7 @@ It needs a language model. Until one is set, the rest of PAC works as usual.
 **Advanced settings**, folded under the model in the same popup (closed, it says how many values
 you changed), holds:
 - **Workers**: the windows PACo computes at once, a core each. By default PACo's rule: the cores
-  less one, no more than half the memory holds at 1 GB each. At most the machine's cores; a sign by
+  less one, no more than half the memory holds at 1 GB each. At most the cores PAC may use; a sign by
   the name cautions when the memory may run short.
 - What each step's set tries: the windows a set shows along the line (a line holding fewer shows
   each once), the window lengths, shots, mutes, segments and thresholds.
@@ -346,14 +350,17 @@ applies to every line, from what PACo runs next. What the sets try and the image
    choice is kept without asking.
 2. Under its answer, click **Choose**. The page shows a row per choice of the step (window length,
    shots used, mute, stacking...), each row's dispersion images at places along the line, left to
-   right. **S**, **M** and **L** set their size. A hatched box: the row does not fit that place.
-   Before Segment selection, a set where the line's threshold keeps no segment in some window is
-   imaged with the step's next lower threshold, or none, and says so. A failed window's frame says
-   why on hover.
+   right. **S**, **M** and **L** set their size. A grey hatched box: the row has no window at that
+   place (past the line's end, or no shot in its range). Before Segment selection, a set where the
+   line's threshold keeps no segment in some window is imaged with the step's next lower
+   threshold, or none, and says so. A failed window's frame is hatched red and says why on hover.
+   A picture whose window sits off its column (an even window length) names its own middle. A row
+   that would change what the cleaning leaves out (a mute, say) says so under its name.
 3. Click the clearest row, then **Send** (**Compute** on the step that computes the line): it holds
    for the whole line, and PACo asks the next step. To ask anything else (an earlier step again,
    other values, more places, a record the cleaning left out to keep), type it in **Remark** and
-   click **Send**: a remark goes alone, in place of a row. Values that do not fit the line are
+   click **Send**: a remark goes alone, in place of a row. A step kept, at the top, puts its way
+   back in **Remark**. Values that do not fit the line are
    refused, with what fits. A setting you give (a window length in metres, a mute) is yours: its
    step is kept without asking, and the page lists it. Ask that step again to choose it from the
    images.
@@ -361,8 +368,9 @@ applies to every line, from what PACo runs next. What the sets try and the image
    again where a check asks, marks what it finds and refuses what it cannot trust (the air wave,
    too few points, no curve, a ridge standing out nowhere). Click **Check the picks**. The page
    shows the picks along the line, then every window's image with its curve, its marks on hover. A
-   refused window starts left out. Click a window to leave it out, or to take it back. Windows you
-   left out by typing are marked already. **Pick by hand** opens it in a picking popup: lasso a
+   refused window starts left out. Click a window to leave it out, or to take it back; **All**
+   and **None** take every window in, or leave every one out. Windows you left out by typing are
+   marked already. **Pick by hand** opens it in a picking popup: lasso a
    ridge and pick it, or Auto-pick; ← → for the next windows. A curve you pick is yours, not
    judged. In **Remark**, you can also have a stretch picked again below a frequency ("pick 20 to
    40 m again below 30 Hz") or left out.
@@ -415,15 +423,15 @@ Compute group.
 4. **Line** tab. **Receivers**: **First at x**, **Spacing**, **Count**, then **Place the row** (or
    click with the receiver tool). **Shots**: **Placed** **By hand** (with the shot tool) or
    **By rule** (**A shot every** N receivers, **End shots**, **Between receivers**). **Records**:
-   **Length** (s), **Sampled at** (Hz), **The receivers record** (**Displacement**, **Velocity** or
-   **Acceleration**). **Source**: **Function** (**Band (from onset)**, **Ricker**, **Ormsby**,
+   **Length** (s, to the last sample, as the processing pages say it), **Sampled at** (Hz), **The
+   receivers record** (**Displacement**, **Velocity** or **Acceleration**). **Source**: **Function** (**Band (from onset)**, **Ricker**, **Ormsby**,
    **Klauder (sweep)**, **Sinusoid** or **From a file**: two columns, time in s and amplitude, `#`
    starts a comment) and its parameters. **Noise**: **Clean records**, or **Signal to noise** (dB),
    **Bursts**, **Spikes** and **Seed**.
 5. **SPECFEM2D** tab. **The mesh**: **Meshing** (**Free-form** or **In rows**),
    **Points per wavelength**, **Time step**. **The domain's edges**: **Absorbed by** **C-PML**,
    **Stacey** or **Free** (free edges send waves back into the records). **Source mechanism**:
-   **At the shot**, **Vertical force**, **Horizontal force** or **Explosion**. In **Checks**, choose
+   **At the shot**, a **Vertical force**, a **Horizontal force** or an **Explosion**. In **Checks**, choose
    **Meshes of shot** and click **Run the checks**: each check says what it found. The mesh button,
    or the M key, draws that shot's mesh over the section.
 6. **Save** (Ctrl+S) writes the drawing; the badge says **Saved** or **Unsaved changes**. Undo and

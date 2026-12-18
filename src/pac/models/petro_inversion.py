@@ -9,16 +9,16 @@ from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.inversion.silex import SilexCard
 from sigpipe.objects.model import Model
 
-from pac.models.request import Request
+from pac.models.request import Request, RunFolder, WorkerCount
 
 type SilexModelSource = Literal["bundled", "imported"]
 
 
 class PetroInversionRunConfig(Request):
-    folder: str
+    folder: RunFolder
     positions_m: list[float] = Field(min_length=1)
     model_name: str
-    workers: int = Field(gt=0)
+    workers: WorkerCount
 
 
 class PetroGridPlot(Model):

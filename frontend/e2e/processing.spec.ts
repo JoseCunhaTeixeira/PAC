@@ -71,15 +71,15 @@ async function hold(page: Page, matches: (url: URL) => boolean): Promise<() => v
 }
 
 /** A lasso drawn around most of the window's image, its ridge inside. */
-async function lasso(page: Page) {
+async function lasso(page: Page, button: "left" | "right" = "left") {
   // The image whole in the window: a corner past its edge would be dropped, cutting the lasso.
   const box = await wheelToMiddle(page, page.locator(".pick-grid canvas").first());
   const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
   const corners = [at(0.2, 0.15), at(0.8, 0.15), at(0.8, 0.85), at(0.2, 0.85), at(0.2, 0.15)];
   await page.mouse.move(...corners[0]);
-  await page.mouse.down();
+  await page.mouse.down({ button });
   for (const corner of corners.slice(1)) await page.mouse.move(...corner, { steps: 6 });
-  await page.mouse.up();
+  await page.mouse.up({ button });
 }
 
 /** A run of the stored profile computed through the backend, as the Active page posts it: the
@@ -248,6 +248,9 @@ test("the line's geometry says what the pointer is on in a hover beside it, its 
   await expect(plot.locator(".plot-readout")).toHaveCount(0);
   expect(await legendOnOneLine(plot)).toBe(true);
   expect(await hoverAlongReceivers(page, plot.locator("canvas"))).toMatch(/^Receiver \d+/);
+  // Every receiver in one window: its count said as one.
+  await card.getByRole("spinbutton", { name: "Length" }).fill("12");
+  await expect(plot.locator(".plot-legend")).toContainText(/\D1 window$/);
 });
 
 test("a profile's records alone under the line from above, as a run's: each mark said in a hover, a star's click showing its record", async ({
@@ -295,6 +298,148 @@ test("a run computed on the Active page, its next links carrying it", async ({ p
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
 });
 
+test("the picking page fits a 1 024 px window: nothing scrolls sideways, its window's arrows and tools in view", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  const xmidsM = (await (await request.get(`${API_URL}/dispersion/${encodeURIComponent(run)}/windows`)).json()) as number[];
+  await page.setViewportSize({ width: 1_024, height: 768 });
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=${xmidsM[0]}`);
+  await expect(windowTitle(page)).toHaveText(`xmid ${xmidsM[0]} m`);
+  await expect(page.locator(".pick-grid canvas").first()).toBeVisible();
+
+  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  const grid = page.locator(".pick-grid");
+  for (const part of [grid.getByRole("button", { name: "Next" }), grid.getByRole("button", { name: "Zoom", exact: true }), grid.locator("canvas").first()]) {
+    const box = (await part.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+  }
+});
+
+test("a doubtful value on the Active page gets a caution sign, its reason its hover", async ({ page }) => {
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  // A field of a row by its label, its words the sign's hover (data-tip), as Steps' shows them.
+  const cautioned = async (row: Locator, label: string, doubtful: string, said: string) => {
+    const field = row.getByLabel(label, { exact: true });
+    const sign = row.locator(".field").filter({ has: page.getByLabel(label, { exact: true }) }).getByRole("img", { name: "Warning" });
+    await expect(sign).toHaveCount(0);
+    await field.fill(doubtful);
+    await field.press("Tab");
+    await expect(sign).toBeVisible();
+    await expect(sign).toHaveAttribute("data-tip", said);
+  };
+  const row = (control: string) => page.locator(".row", { has: page.getByRole("group", { name: control }) });
+  // An extra zero or three: the filter's order, the image's fastest velocity, the images' root,
+  // the mute's taper.
+  await row("Filtering").getByRole("button", { name: "IIR", exact: true }).click();
+  await cautioned(row("Filtering"), "Order", "1000", "Above 16, the filter rings");
+  await cautioned(page.locator(".row", { hasText: "Phase velocities" }), "To", "10000000", "Faster than near-surface waves");
+  await row("Dispersion image stacking").getByRole("button", { name: "Root", exact: true }).click();
+  await cautioned(row("Dispersion image stacking"), "Root n", "100", "Above 10, the stack keeps little but the signs");
+  await row("Muting").getByRole("button", { name: "Mute", exact: true }).click();
+  await cautioned(row("Muting"), "Taper", "100000", "Longer than the record");
+});
+
+test("a job's windows refused say why in plain words; those that failed keep their error and its traceback", async ({ page }) => {
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  await expect(page.getByText(/[1-9]\d* windows? to compute/)).toBeVisible();
+  // sigpipe's refusal (a ValueError: what the window's data cannot give) and a failure.
+  const error = (xmidM: number, errorType: string, message: string) => ({
+    xmid_m: xmidM,
+    error_type: errorType,
+    message,
+    traceback: `Traceback (most recent call last):\n${errorType}: ${message}`,
+  });
+  const errors = [error(2.5, "ValueError", "No trace kept in the window."), error(5.5, "RuntimeError", "The worker died.")];
+  await page.route("**/jobs/processing", (route) =>
+    route.fulfill({
+      status: 202,
+      json: { id: "ended", kind: "processing", mode: "active", target: PROFILE, state: "succeeded", stopping: false, completed: 3, total: 3, elapsed_s: 1, error: null, run: null, errors },
+    }),
+  );
+  await page.locator(".run-bar button.large").last().click();
+  await expect(page.locator(".run-bar")).toContainText("1/3 windows computed in 1.0 s, 1 refused, 1 failed");
+  const listed = page.locator(".run-errors");
+  await expect(listed.locator("strong")).toHaveText("2 windows: 1 refused, 1 failed");
+  // A refusal its words alone, nothing to open; a failure its type, and its traceback folded.
+  await expect(listed.getByText("xmid 2.5 m: No trace kept in the window.", { exact: true })).toBeVisible();
+  await expect(listed.locator("details")).toHaveCount(1);
+  await expect(listed.locator("details summary")).toHaveText("xmid 5.5 m, RuntimeError: The worker died.");
+});
+
+test("a wrong window value asks the server nothing: the bar says it once, the windows drawn kept", async ({ page }) => {
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  await expect(page.locator(".run-bar")).toContainText(/[1-9]\d* windows? to compute/);
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(`/profiles/${PROFILE}/windows`)) asked.push(request.url());
+  });
+  // A fraction, then more than the line's receivers.
+  const length = page.getByLabel("Length", { exact: true });
+  for (const wrong of ["5.5", "500"]) {
+    await length.fill(wrong);
+    await length.press("Tab");
+    await expect(length).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator(".run-bar")).toContainText("1 value to fix");
+    await expect(page.locator(".run-bar")).not.toContainText("Needs");
+  }
+  await page.waitForTimeout(600); // past the preview's wait
+  expect(asked).toHaveLength(0);
+});
+
+test("Compute clicked twice while the server is slow to answer starts one job", async ({ page }) => {
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  await page.getByLabel("Length", { exact: true }).fill("6");
+  await page.getByLabel("Step", { exact: true }).fill("3");
+  await expect(page.getByText("3 windows to compute")).toBeVisible();
+  const started: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/jobs/processing")) started.push(request.url());
+  });
+  const release = await hold(page, (url) => url.pathname === "/jobs/processing");
+  // The bar's last button: Compute, then Starting… (its name changes).
+  const compute = page.locator(".run-bar button.large").last();
+  await expect(compute).toHaveText("Compute");
+
+  // A double click, then a click while the first is on its way: nothing more sent.
+  await compute.dblclick();
+  await expect(compute).toBeDisabled();
+  await expect(compute).toHaveText("Starting…");
+  await compute.click({ force: true });
+  release();
+  await expect(page.getByText(/3\/3 windows computed/)).toBeVisible({ timeout: 60_000 });
+  expect(started).toHaveLength(1);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a computing job says it reads the records until it counts its windows, never 0 / 0", async ({ page }) => {
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  await expect(page.getByText(/windows? to compute/)).toBeVisible();
+  // The job stood in: its records read for two answers (nothing counted), then its windows counted.
+  const job = { id: "e2e-reading", kind: "processing", mode: "active", target: PROFILE, stopping: false, elapsed_s: null, error: null, errors: [], run: null };
+  let asked = 0;
+  await page.route("**/jobs/processing", (route) => route.fulfill({ status: 202, json: { ...job, state: "running", completed: 0, total: 0 } }));
+  await page.route("**/jobs/e2e-reading", (route) => {
+    asked += 1;
+    return route.fulfill({ json: { ...job, state: "running", completed: asked > 2 ? 1 : 0, total: asked > 2 ? 3 : 0 } });
+  });
+  const bar = page.locator(".run-bar-info");
+
+  await page.locator(".run-bar button.large").last().click();
+
+  await expect(bar).toContainText("Reading the records");
+  await expect(bar).not.toContainText("0 / 0");
+  await expect(bar).toContainText("1 / 3 windows");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("an image of many velocity steps: a sign by Steps, the caution on its hover", async ({ page }) => {
   await page.goto(`/processing/active?profile=${PROFILE}`);
   await expect(profileField(page)).toHaveValue(PROFILE);
@@ -309,13 +454,50 @@ test("an image of many velocity steps: a sign by Steps, the caution on its hover
   await expect(sign).toHaveCount(0);
 });
 
+test("the Active page marks what the server would refuse before Compute: a low cut over the high cut in force, a Mute that keeps everything", async ({
+  page,
+}) => {
+  await page.goto(`/processing/active?profile=${PROFILE}`);
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  const compute = page.locator(".run-bar button.large").last();
+  await expect(compute).toBeEnabled();
+
+  // A low cut above the high cut the filter keeps when none is typed (0.95 × Nyquist), then
+  // above one typed.
+  await page.getByRole("group", { name: "Filtering" }).getByRole("button", { name: "IIR", exact: true }).click();
+  const lowCut = page.getByLabel("Low cut", { exact: true });
+  for (const [low, high] of [["480", ""], ["70", "60"]]) {
+    await page.getByLabel("High cut", { exact: true }).fill(high);
+    await lowCut.fill(low);
+    await lowCut.blur();
+    await expect(lowCut).toHaveAttribute("aria-invalid", "true");
+    await expect(compute).toBeDisabled();
+  }
+  await lowCut.fill("5");
+  await lowCut.blur();
+  await expect(lowCut).not.toHaveAttribute("aria-invalid", "true");
+  await expect(compute).toBeEnabled();
+
+  // A Mute with no time nor velocity, no record moved by a trigger: what Compute needs said.
+  const muting = page.locator(".row", { has: page.getByRole("group", { name: "Muting" }) });
+  await muting.getByRole("button", { name: "Mute", exact: true }).click();
+  for (const label of ["Trigger delay", "From", "To", "Slowest", "Fastest"]) await muting.getByLabel(label, { exact: true }).fill("");
+  await expect(page.locator(".run-bar")).toContainText("Needs a time or a velocity to mute");
+  await expect(compute).toBeDisabled();
+  await muting.getByLabel("Slowest", { exact: true }).fill("100");
+  await expect(page.locator(".run-bar")).not.toContainText("Needs");
+  await expect(compute).toBeEnabled();
+});
+
 test("a Compute the server refuses says so on the run bar, its reason brought into view from there", async ({ page }) => {
   await page.setViewportSize({ width: 1_280, height: 900 });
   await page.goto(`/processing/active?profile=${PROFILE}`);
   await expect(profileField(page)).toHaveValue(PROFILE);
-  // A low cut above the high cut left to the filter (0.95 × Nyquist): the server refuses the run.
-  await page.getByRole("group", { name: "Filtering" }).getByRole("button", { name: "IIR", exact: true }).click();
-  await page.getByLabel("Low cut", { exact: true }).fill("480");
+  // A refusal the page cannot foresee: the server's word.
+  await page.route(
+    (url) => url.pathname === "/jobs/processing",
+    (route) => route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "The records changed meanwhile." }) }),
+  );
   await page.getByRole("button", { name: "Compute" }).click();
 
   const issue = page.locator(".run-bar").getByRole("button", { name: "Cannot start" });
@@ -323,6 +505,132 @@ test("a Compute the server refuses says so on the run bar, its reason brought in
   await issue.click();
   await expect(page.locator(".run-error")).toBeInViewport();
   await expect(page.locator(".run-error")).toContainText("Cannot start the job");
+  await expect(page.locator(".run-error")).toContainText("The records changed meanwhile.");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the Seismic inversion page counts one window as one", async ({ page, request }) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await page.goto(`/processing/seismic-inversion?run=${encodeURIComponent(run)}`);
+  const modes = page.getByRole("group", { name: "Modes" });
+  await expect(modes.locator("small")).toHaveText("1 window");
+  await expect(page.locator(".rail-head .muted")).toHaveText(/^\d of 1 window$/);
+  await expect(modes.locator(".chip")).toHaveAttribute("data-tip", "rayleigh_0\nInvert its curves in 1 window");
+});
+
+test("an inversion whose every window failed is said as a failure: no check mark, nothing to see", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  // The job's answers stood in: its one window failed (its curve deleted meanwhile).
+  const job = { id: "e2e-all-failed", kind: "inversion", mode: null, target: run, stopping: false, error: null, run: null };
+  const failure = { xmid_m: 2.5, error_type: "ValueError", message: "No curve picked at xmid 2.5 m.", traceback: "" };
+  await page.route("**/jobs/inversion", (route) =>
+    route.fulfill({ status: 202, json: { ...job, state: "running", completed: 0, total: 1, elapsed_s: null, errors: [] } }),
+  );
+  await page.route("**/jobs/e2e-all-failed", (route) =>
+    route.fulfill({ json: { ...job, state: "succeeded", completed: 1, total: 1, elapsed_s: 0.1, errors: [failure] } }),
+  );
+  await page.goto(`/processing/seismic-inversion?run=${encodeURIComponent(run)}`);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  // Its curve deleted meanwhile, from another tab.
+  expect((await request.delete(`${API_URL}/dispersion/${encodeURIComponent(run)}/windows/2.5/picks/0`)).ok()).toBe(true);
+
+  await page.getByRole("button", { name: "Invert" }).click();
+
+  const outcome = page.locator(".run-bar-last");
+  await expect(outcome).toContainText("0/1 windows inverted");
+  await expect(outcome).toContainText("1 refused");
+  await expect(outcome.locator(".run-bad")).toBeVisible();
+  await expect(outcome.locator(".run-ok, .run-warn")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "See the models" })).toHaveCount(0);
+  // The run read again as the job ended: the window no longer offered.
+  await expect(page.getByText("No curve picked in this run")).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a refused pick is said under the pick bar, in view, and goes with its window", async ({ page, request }) => {
+  const run = await computed(request);
+  await page.setViewportSize({ width: 1_024, height: 768 });
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const refused = "The lasso is too small to pick a curve. Draw it around a ridge.";
+  await page.route("**/picks/lasso", (route) =>
+    route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: refused }) }),
+  );
+
+  await lasso(page);
+  await pickButton(page).scrollIntoViewIfNeeded();
+  await pickButton(page).click();
+
+  const said = page.locator(".pick-grid .callout", { hasText: refused });
+  await expect(said).toBeInViewport();
+  // Under the pick bar, nothing above it moved.
+  const bar = await page.locator(".pick-bar").boundingBox();
+  expect((await said.boundingBox())!.y).toBeGreaterThan(bar!.y);
+  // The next window: its own, the refusal gone.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".pick-grid h2").first()).toHaveText("xmid 5.5 m");
+  await expect(page.locator(".pick-grid")).not.toHaveClass(/pick-stale/);
+  await expect(page.locator(".callout", { hasText: refused })).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a profile kept for the page whose records are gone since is said so, never refused as unknown", async ({ page }) => {
+  // The profile the tab kept for Active: its line erased since, as the address gives it.
+  await page.goto("/processing/active?profile=erased_line");
+
+  await expect(page.locator(".callout").filter({ hasText: "erased_line has no records now." })).toBeVisible();
+  await expect(page.getByText("The profile could not be read")).toHaveCount(0);
+  await expect(page.getByText("Unknown profile")).toHaveCount(0);
+});
+
+/** The frames, over `durationMs`, in which the page showed nothing between its toolbar and its
+ * run bar: no loading mark, no text, no plot. */
+async function framesWithNothing(page: Page, durationMs: number): Promise<number> {
+  return page.evaluate(async (duration) => {
+    const said = (element: Element) =>
+      element.matches(".skeleton, canvas, svg") ||
+      [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    let empty = 0;
+    const end = performance.now() + duration;
+    while (performance.now() < end) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const shown = [...document.querySelectorAll(".page *")].some(
+        (element) =>
+          !element.closest(".page-hero, .page-toolbar, .run-bar") &&
+          element.getBoundingClientRect().height > 0 &&
+          said(element),
+      );
+      if (!shown) empty += 1;
+    }
+    return empty;
+  }, durationMs);
+}
+
+test("a slow server: the pages that choose a run or a profile show a loading mark until they read", async ({
+  page,
+  request,
+}) => {
+  const run = await computed(request);
+  // Every answer of the server a second late.
+  await page.route(`${API_URL}/**`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.fallback();
+  });
+
+  for (const address of [
+    `/processing/dispersion-picking?run=${encodeURIComponent(run)}`,
+    `/processing/seismic-inversion?run=${encodeURIComponent(run)}`,
+    `/processing/petro-inversion?run=${encodeURIComponent(run)}`,
+    "/processing/active",
+  ]) {
+    await page.goto(address);
+    expect.soft(await framesWithNothing(page, 3_500), address).toBe(0);
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("curves lassoed window after window, each on the window shown; inverted, then reviewed", async ({
@@ -478,6 +786,16 @@ test("curves lassoed window after window, each on the window shown; inverted, th
     await expect(field).toHaveAttribute("aria-invalid", "true");
   }
   await expect(page.getByText("A whole number")).toHaveCount(3);
+  // Iterations leaving no kept model after the burn-in (a quarter, left empty): marked, as the
+  // server would refuse them.
+  const iterations = page.getByLabel("Iterations", { exact: true });
+  await page.getByLabel("Burn-in", { exact: true }).fill("");
+  for (const [count, wrong] of [["100", true], ["199", false]] as const) {
+    await iterations.fill(count);
+    await iterations.press("Tab");
+    if (wrong) await expect(iterations).toHaveAttribute("aria-invalid", "true");
+    else await expect(iterations).not.toHaveAttribute("aria-invalid", "true");
+  }
   await page.getByLabel("Iterations", { exact: true }).fill("1000");
   await page.getByLabel("Burn-in", { exact: true }).fill("100");
   await page.getByLabel("Chains", { exact: true }).fill("2");
@@ -520,6 +838,42 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // Its Vs sections' true scale, first among their box's tools: the vertical exaggeration as
   // shown, 1× once pressed, the sections drawn again.
   const sections = page.locator(".card").filter({ hasText: "Vs, uncertainty and interface sections" });
+  // Under the depth the data inform: grey, as on the Vs profile, never a colour of the scale (its
+  // lowest Vs blue). Every column informed to a tenth of the section's height, veiled to its
+  // bottom, the section drawn again: at three fifths of its height, no colour cast.
+  const veiledSection = (url: URL) => url.pathname.endsWith("/velocity_section");
+  await page.route(veiledSection, async (route) => {
+    const section = await (await route.fetch()).json();
+    const elevationsM: number[] = section.grid.elevations_m;
+    const [topM, bottomM] = [elevationsM[0], elevationsM[elevationsM.length - 1]];
+    section.informed_elevations_m = section.informed_elevations_m.map(() => topM - (topM - bottomM) / 10);
+    section.grid.floor_elevations_m = elevationsM.length ? section.informed_elevations_m.map(() => bottomM) : undefined;
+    await route.fulfill({ json: section });
+  });
+  const sectionDrawn = () => sections.locator("canvas").first().evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+  const unveiled = await sectionDrawn();
+  await sections.getByText("Lateral smoothing", { exact: true }).click();
+  await expect.poll(sectionDrawn).not.toBe(unveiled);
+  const veiledRow = await sections.locator("canvas").first().evaluate((element) => {
+    const canvas = element as HTMLCanvasElement;
+    const scale = canvas.width / canvas.clientWidth;
+    const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const [left, right] = [60, canvas.clientWidth - 16].map((one) => Math.round(one * scale));
+    const y = Math.round((30 + 0.6 * (canvas.clientHeight - 30 - 40)) * scale);
+    const casts: number[] = [];
+    let shaded = 0;
+    for (let x = left + 2; x < right - 2; x++) {
+      const [r, g, b] = pixels.slice((y * canvas.width + x) * 4, (y * canvas.width + x) * 4 + 3);
+      casts.push(Math.max(r, g, b) - Math.min(r, g, b));
+      if (Math.max(r, g, b) < 245) shaded += 1;
+    }
+    return { cast: Math.max(...casts), shaded };
+  });
+  expect(veiledRow.shaded).toBeGreaterThan(0);
+  expect(veiledRow.cast).toBeLessThanOrEqual(20);
+  await page.unroute(veiledSection);
+  await sections.getByText("Lateral smoothing", { exact: true }).click();
+  await expect.poll(sectionDrawn).toBe(unveiled);
   const scale = sections.getByRole("button", { name: /^True scale/ });
   await expect(sections.locator(".box-tools > :first-child")).toHaveClass(/scale-switch/);
   await expect(scale).toHaveText(/^True scale [\d.]+×$/);
@@ -543,10 +897,34 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   // Nothing moves as the pointer reads a plot (the user's: "no movement").
   await expectStillUnderPointer(page, page.locator("main"));
 
-  // Back on the picking page from the menu: the run, and the window last shown.
+  // Back on the picking page from the menu: the run, and the window last shown, here.
+  const lastShown = (await page.locator(".viz-unit-title strong").textContent())!;
   await page.getByRole("complementary").getByRole("link", { name: "Dispersion picking" }).click();
-  await expect(windowTitle(page)).toHaveText("xmid 5.5 m");
+  await expect(windowTitle(page)).toHaveText(lastShown);
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
+});
+
+test("a lasso is drawn by the left button alone", async ({ page, request }) => {
+  const run = await computed(request);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}`);
+  await page.getByRole("listbox", { name: "Windows along the line" }).getByRole("option").first().click();
+  await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
+  // The strip's places said as every page says a window's.
+  for (const label of await page.locator(".rail-axis span").allTextContents()) expect(label).toMatch(/^xmid [\d.]+ m$/);
+
+  await lasso(page, "right");
+  await expect(pickButton(page)).toBeDisabled();
+  await lasso(page);
+  await expect(pickButton(page)).toBeEnabled();
+
+  // Picked once by a double click: the button off while the pick is saved.
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/picks/lasso")) asked.push(request.url());
+  });
+  await pickButton(page).dblclick();
+  await expect(pickedCurves(page).getByText("rayleigh_0")).toBeVisible();
+  expect(asked).toHaveLength(1);
 });
 
 test("the petro page chooses for a run the Silex model covering the most of its curves, until one is chosen for the run", async ({
@@ -589,6 +967,86 @@ test("the petro page chooses for a run the Silex model covering the most of its 
   await expect(model).toHaveValue("");
 });
 
+test("Measure's end: its button busy until the run's card is read again, never offered meanwhile", async ({ page, request }) => {
+  const run = await computed(request);
+  // The run's card as before Measure (60 units without a report), its Measure job (running, then
+  // done) and what holds the run stood in; the card read after the job's end slow to come.
+  let ended = false;
+  let asked = 0;
+  const job = { id: "e2e-measure", kind: "measuring", target: run, stopping: false, error: null, errors: [], completed: 0, total: 1, elapsed_s: null };
+  await page.route(
+    (url) => decodeURIComponent(url.pathname) === `/runs/${run}`,
+    async (route) => {
+      const card = await (await route.fetch()).json();
+      if (!ended) return route.fulfill({ json: { ...card, unmeasured_count: 60 } });
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      return route.fulfill({ json: card });
+    },
+  );
+  await page.route(
+    (url) => decodeURIComponent(url.pathname) === `/runs/${run}/hold`,
+    (route) => route.fulfill({ json: { holder: asked > 0 && !ended ? "measuring" : null } }),
+  );
+  await page.route("**/jobs/measuring", (route) => route.fulfill({ status: 202, json: { ...job, state: "running" } }));
+  await page.route("**/jobs/e2e-measure", (route) => {
+    asked += 1;
+    ended = asked > 2;
+    return route.fulfill({ json: ended ? { ...job, state: "succeeded", completed: 1, elapsed_s: 2 } : { ...job, state: "running" } });
+  });
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}`);
+  const lacking = page.getByText("60 units without a report");
+  await expect(lacking).toBeVisible();
+  // The button's states, each as it changes, from the click to the card read again.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seenMeasure: string[] }).seenMeasure = seen;
+    new MutationObserver(() => {
+      const button = [...document.querySelectorAll("button")].find((one) => /^(Measure|Measuring…)$/.test(one.textContent?.trim() ?? ""));
+      const state = button ? `${button.textContent!.trim()}${button.disabled ? " (busy)" : ""}` : "none";
+      if (seen[seen.length - 1] !== state) seen.push(state);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  await page.getByRole("button", { name: "Measure", exact: true }).click();
+  await expect(lacking).toHaveCount(0, { timeout: 15_000 });
+  const seen = await page.evaluate(() => (window as unknown as { seenMeasure: string[] }).seenMeasure);
+  expect(seen.slice(seen.indexOf("Measuring… (busy)"))).toEqual(["Measuring… (busy)", "none"]);
+});
+
+test("an imported Silex model removed from its card, asked first; a bundled one has no bin", async ({ page, request }) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  // A site's model beside sigpipe's (the backend's answers stood in): listed until removed.
+  const [bundled] = (await (await request.get(`${API_URL}/petro_inversion/models`)).json()) as { source: string; card: { name: string } }[];
+  const site = { source: "imported", card: { ...bundled.card, name: "site_c" } };
+  let listed = [bundled, site];
+  const removed: string[] = [];
+  await page.route(
+    (url) => url.pathname.startsWith("/petro_inversion/models"),
+    (route) => {
+      if (route.request().method() === "DELETE") {
+        removed.push(decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop()!));
+        listed = [bundled];
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({ json: listed });
+    },
+  );
+  await page.goto(`/processing/petro-inversion?run=${encodeURIComponent(run)}`);
+  const model = page.getByRole("combobox").filter({ hasText: "Choose a model" });
+  const bin = page.getByRole("button", { name: "Remove this model", exact: true });
+  await model.selectOption(bundled.card.name);
+  await expect(bin).toHaveCount(0);
+  await model.selectOption("site_c");
+  // Asked first: kept, then removed; the list without it.
+  await bin.click();
+  await page.getByRole("button", { name: "Keep it", exact: true }).click();
+  expect(removed).toEqual([]);
+  await bin.click();
+  await page.getByRole("button", { name: "Delete it", exact: true }).click();
+  await expect(model.locator("option", { hasText: "site_c" })).toHaveCount(0);
+  expect(removed).toEqual(["site_c"]);
+});
+
 test("a run being computed opens as it grows, each window shown as it finishes, without a reload", async ({
   page,
   request,
@@ -613,6 +1071,30 @@ test("a run being computed opens as it grows, each window shown as it finishes, 
     await expect(state).toHaveCount(0);
     await expect(erase).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("visualization-grown.png") });
+  } finally {
+    run.stop();
+  }
+});
+
+test("the picking page follows a run being computed: each window shown as it finishes, without a reload", async ({
+  page,
+  request,
+}) => {
+  const run = await growing(await computed(request));
+  try {
+    await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run.folder)}`);
+    await expect(page.getByText(/^Being computed\./)).toBeVisible();
+    const count = page.locator(".rail-legend .badge", { hasText: /\/\d+ picked$/ });
+    const chosen = page.getByRole("combobox", { name: "Run", exact: true }).locator("option:checked");
+    await expect(count).toHaveText("0/1 picked");
+    await expect(chosen).toContainText("1 window");
+
+    // Its next window finished: in the rail and the run's list before its end.
+    await run.next("finish");
+    await expect(count).toHaveText("0/2 picked", { timeout: 15_000 });
+    await expect(chosen).toContainText("2 windows", { timeout: 15_000 });
+    await run.next("end");
+    await expect(count).toHaveText("0/3 picked", { timeout: 15_000 });
   } finally {
     run.stop();
   }
@@ -679,6 +1161,89 @@ test("a run being computed changes nowhere until it ends: no Measure, pick nor i
   } finally {
     run.stop();
   }
+});
+
+test("a window picked in another tab: shown once this tab is back in front", async ({ page, request }) => {
+  const run = await computed(request);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const curve = page.locator(".curve-list li").filter({ hasText: "rayleigh_0" });
+  await expect(page.getByRole("button", { name: "Auto-pick rayleigh_0" })).toBeEnabled();
+  await expect(curve).toHaveCount(0);
+  // Picked elsewhere, while this tab is behind; then this tab in front again.
+  await boxed(request, run, 2.5);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(curve).toHaveCount(1);
+});
+
+test("a run erased in another tab: its picking page says so, nothing left to pick", async ({ page, request }) => {
+  const run = await computed(request);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const autoPick = page.getByRole("button", { name: "Auto-pick rayleigh_0" });
+  await expect(autoPick).toBeEnabled();
+  expect((await request.delete(`${API_URL}/runs/${encodeURIComponent(run)}`)).ok()).toBe(true);
+  // Seen at the run's next check.
+  await expect(page.getByText("This run was erased. Choose another.")).toBeVisible({ timeout: 10_000 });
+  await expect(autoPick).toBeDisabled();
+});
+
+test("an address naming a run erased since, or a window the run has not: said on each page, nothing else opened", async ({ page, request }) => {
+  const kept = await computed(request);
+  const run = await computed(request);
+  const at = encodeURIComponent(run);
+  expect((await request.delete(`${API_URL}/runs/${at}`)).ok()).toBe(true);
+  // The picking page and Visualization: the run said gone, the address kept.
+  for (const address of [`/processing/dispersion-picking?run=${at}`, `/processing/visualization?run=${at}`]) {
+    await page.goto(address);
+    await expect(page.getByText("This run was erased. Choose another.")).toBeVisible();
+    await expect(page.getByText("The run's card could not be read")).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get("run")).toBe(run);
+  }
+  // A window the run has not: said, as the picking page says its own.
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(kept)}&xmid=nope`);
+  await expect(page.getByText("No window at xmid nope in this run. Choose another.")).toBeVisible();
+});
+
+test("Visualization names its run and window in its address as the picking page does, and the two show the same", async ({ page, request }) => {
+  const run = await computed(request);
+  const address = () => new URL(page.url()).searchParams;
+  // Opened by itself: the run it shows, named in its address.
+  await page.goto("/processing/visualization");
+  const runShown = page.getByRole("combobox", { name: "Run", exact: true });
+  await expect(runShown).not.toHaveValue("");
+  await expect.poll(() => address().get("run")).toBe(await runShown.inputValue());
+  // A window by its middle, xmid=, as the picking page names it; the next one, so too.
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=dispersion&xmid=8.5`);
+  const unitTitle = page.locator(".viz-unit-title strong");
+  await expect(unitTitle).toHaveText("xmid 8.5 m");
+  // The line's windows read (the arrows step along them).
+  await expect(page.locator("figure.plot", { has: page.locator(".rail-legend") }).locator(".rail-legend-group.titled").first()).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(unitTitle).toHaveText("xmid 5.5 m");
+  await expect.poll(() => address().get("xmid")).toBe("5.5");
+  // The menu's Dispersion picking shows that run and window; back, the window picking chose.
+  await page.getByRole("link", { name: "Dispersion picking" }).click();
+  await expect(windowTitle(page)).toHaveText("xmid 5.5 m");
+  expect(address().get("run")).toBe(run);
+  await page.keyboard.press("ArrowRight");
+  await expect(windowTitle(page)).toHaveText("xmid 8.5 m");
+  await page.getByRole("link", { name: "Visualization" }).click();
+  await expect(unitTitle).toHaveText("xmid 8.5 m");
+  expect(address().get("run")).toBe(run);
+  // A window the run has not: said.
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=dispersion&xmid=99`);
+  await expect(page.getByText("No window at xmid 99 m in this run. Choose another.")).toBeVisible();
+});
+
+test("a curve's deletion asked on the picking page: Escape keeps it, as Keep it does", async ({ page, request }) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const curve = page.locator(".curve-list li").filter({ hasText: "rayleigh_0" });
+  await curve.getByRole("button", { name: "Delete rayleigh_0", exact: true }).click();
+  await expect(curve).toContainText("Delete this curve?");
+  await page.keyboard.press("Escape");
+  await expect(curve).not.toContainText("Delete this curve?");
+  await expect(curve).toHaveCount(1);
 });
 
 test("a run a job works on changes nowhere else until it ends: its picking frozen, its other inversion held; free again once it stops, without a reload", async ({
@@ -768,7 +1333,7 @@ test("an old workflow's run: its cards without why, lengths tried nor history, t
   await page.screenshot({ path: test.info().outputPath("old-workflow-run-record.png"), fullPage: true });
 
   // A window's card: its own settings and checks, no history (the run's card holds the run's).
-  await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}&tab=dispersion&x=xmid_2.50`);
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(folder)}&tab=dispersion&xmid=2.5`);
   await expect(fold("Settings")).toBeVisible();
   await expect(page.locator(".viz-section details.viz-fold > summary", { hasText: /^History$/ })).toHaveCount(0);
   await expect(fold("Checks")).toBeVisible();
@@ -791,7 +1356,7 @@ test("a window's soil column: each layer's soil, thickness and N in it and under
     .not.toMatch(/^(queued|running)$/);
   expect(job.state).toBe("succeeded");
 
-  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=petro&x=xmid_2.50`);
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=petro&xmid=2.5`);
   const plot = (title: RegExp) => page.locator(".plot-head", { hasText: title }).locator("xpath=following-sibling::figure[1]");
   const column = plot(/^Soil column$/);
   await expect(column.locator(".plot-legend")).toContainText("Water table,");
@@ -835,7 +1400,7 @@ test("a run made by hand says so, its history its line and your pick; no card sh
   for (const title of ["Signal", "Windows"]) await expect(titled(title)).toBeVisible();
   await expect(fold("Checks")).toContainText("Used by");
   // A window's card: its image's, its curve's (by its mode's name) and its shots', a table each.
-  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=dispersion&x=xmid_2.50`);
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=dispersion&xmid=2.5`);
   await expect(fold("Checks")).toBeVisible();
   await expect(fold("Details")).toHaveCount(0);
   await fold("Checks").locator("summary").click();
@@ -862,6 +1427,12 @@ test("a run erased on Visualization: asked on the page, kept or erased, gone fro
   await page.screenshot({ path: test.info().outputPath("erase-run.png") });
   await asked.getByRole("button", { name: "Keep it" }).click();
   await expect(asked).toHaveCount(0);
+  // Escape keeps it too, as it closes every question.
+  await erase.click();
+  await expect(asked).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
+  await expect(picked).toHaveValue(run);
   await expect(picked).toHaveValue(run);
   // Erased: its profile's next run (or its records) shown, the run gone.
   await erase.click();

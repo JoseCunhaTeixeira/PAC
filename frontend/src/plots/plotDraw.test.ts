@@ -181,6 +181,10 @@ describe("the ink on a colour", () => {
     expect(inkOn("#64252D")).toBe("#ffffff");
     expect(inkOn("#023E68")).toBe("#ffffff");
   });
+  it("reads a colour shortened as the built page's CSS writes it (#000)", () => {
+    expect(inkOn("#000")).toBe("#ffffff");
+    expect(inkOn("#fff")).toBe("#1a1a1a");
+  });
 });
 
 describe("where a band's text goes", () => {

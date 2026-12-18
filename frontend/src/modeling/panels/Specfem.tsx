@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
 import { FieldError, NumberField, Refusals, SegmentedField, TextField } from "../../kit/kit";
+import { pmlThicknessCaution, pointsPerWavelengthCaution, timeStepCaution } from "../cautions";
 import { bound } from "../../kit/numbers";
 import type { Refusal } from "../../api";
 import { isWithin, refusedAt } from "../api";
@@ -25,6 +26,7 @@ const FREE_EDGES = "Waves reflect off the edges back into the records.";
 export function SpecfemSettings({
   settings,
   qualityFactor,
+  samplingFrequencyHz,
   machine,
   costWarning,
   refusals,
@@ -33,6 +35,8 @@ export function SpecfemSettings({
   settings: Specfem2D;
   /** The line's, the ground's: null, an elastic line. */
   qualityFactor: number | null;
+  /** The records' sampling (Hz), a time step's measure. */
+  samplingFrequencyHz: number;
   machine: Machine | null;
   /** The caution of a line long to run (lineCostWarning). */
   costWarning?: string;
@@ -77,6 +81,7 @@ export function SpecfemSettings({
           title="Mesh points per shortest S wavelength"
           value={settings.points_per_wavelength}
           error={refused("points_per_wavelength")}
+          warning={pointsPerWavelengthCaution(settings.points_per_wavelength, machine?.validated_points_per_wavelength)}
           onChange={(points) => set({ points_per_wavelength: points })}
         />
         <NumberField
@@ -89,6 +94,7 @@ export function SpecfemSettings({
           title="SPECFEM2D's time step"
           value={settings.time_step_s ?? Number.NaN}
           error={refused("time_step_s")}
+          warning={timeStepCaution(settings.time_step_s ?? null, samplingFrequencyHz)}
           onChange={(timeStepS) => set({ time_step_s: bound(timeStepS) })}
         />
       </Group>
@@ -117,6 +123,7 @@ export function SpecfemSettings({
               title="Elements across each C-PML layer"
               value={settings.pml_element_count}
               error={refused("pml_element_count")}
+              warning={pmlThicknessCaution(settings.pml_element_count, machine?.validated_pml_element_count)}
               onChange={(elements) => set({ pml_element_count: elements })}
             />
             <NumberField

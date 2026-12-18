@@ -8,7 +8,7 @@ import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, type PlotRect, type Range } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { reading, type Readout } from "../kit/tips";
-import { num } from "../kit/numbers";
+import { metresNumber } from "../kit/numbers";
 import { alongLine } from "./line";
 import { vizPalette } from "./palette";
 import type { SchemaTraceSpectra as TraceSpectra } from "../schema";
@@ -243,7 +243,7 @@ export function SpectrumCanvas({
     const cut = bandHz !== null && (frequencyHz < bandHz[0] || frequencyHz > bandHz[1]);
     return [
       `Receiver ${column.trace + 1}`,
-      reading(AXES.position, num(column.positionM, 4)),
+      reading(AXES.position, metresNumber(column.positionM)),
       reading(AXES.frequency, frequencyHz.toFixed(1)),
       ...(value !== undefined ? [reading("Amplitude", value.toFixed(2))] : []),
       ...(cut ? [outside] : []),

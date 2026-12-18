@@ -21,6 +21,8 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from paco.jobs import JOBS, Job
+from pydantic import ValidationError
 from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
@@ -68,7 +70,11 @@ from pac.bookkeeping.locks import run_lock
 from pac.io import silex_models
 from pac.io.paths import PROCESSING_DIR, RECORDS_DIR
 from pac.io.profiles import load_profile
+from pac.models import request as request_models
+from pac.models.inversion import InversionRunConfig
 from pac.models.jobs import WindowError
+from pac.models.modeling import ModelingRequest
+from pac.models.petro_inversion import PetroInversionRunConfig
 from pac.models.processing import ProcessingRequest
 from pac.presets import preset
 from pac.views import GATHER_SAMPLES, gather_view
@@ -252,16 +258,16 @@ def test_answers_come_compressed_to_a_browser_that_takes_them_so() -> None:
 @pytest.mark.parametrize("name", ["../records", "shots/..", "/tmp"])
 def test_a_profile_named_outside_the_profiles_folders_is_refused(name: str) -> None:
     request = {"profile": name, "processing": processing("active", receiver_count=6)}
-    jobs = client.get("/jobs").json()
+    jobs = _job_ids()
 
     started = client.post("/jobs/processing", json=request)
     windows = client.post(
         f"/profiles/{quote(name, safe='')}/windows", json={"receiver_count": 6, "receiver_step": 3}
     )
 
-    assert started.status_code == 422 and "Unknown profile" in started.json()["detail"]
+    assert started.status_code == 422 and "No profile named" in started.json()["detail"]
     assert windows.status_code == 404
-    assert client.get("/jobs").json() == jobs  # no job was started
+    assert _job_ids() == jobs  # no job was started
 
 
 def test_a_record_named_outside_the_profiles_folders_is_not_served() -> None:
@@ -269,7 +275,7 @@ def test_a_record_named_outside_the_profiles_folders_is_not_served() -> None:
     # exists (the records folder itself).
     for route in ("gather", "spectra"):
         refused = client.get(f"/profiles/%2e%2e/records/records/{route}")
-        assert refused.status_code == 404 and "Unknown profile" in refused.json()["detail"]
+        assert refused.status_code == 404 and "No profile named" in refused.json()["detail"]
 
 
 def test_get_preset_answers_the_saved_pipeline() -> None:
@@ -297,7 +303,7 @@ def test_the_windows_are_previewed_and_the_settings_checked() -> None:
 
     request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
     check_processing(ProcessingRequest.model_validate(request))  # no problem
-    jobs = client.get("/jobs").json()
+    jobs = _job_ids()
     # A mode the profile cannot run, refused with sigpipe's check.
     noise = {"profile": "noise", "processing": processing("active")}
     refused = client.post("/jobs/processing", json=noise)
@@ -306,7 +312,7 @@ def test_the_windows_are_previewed_and_the_settings_checked() -> None:
     too_long = {"profile": "shots", "processing": processing("active", receiver_count=40)}
     refused = client.post("/jobs/processing", json=too_long)
     assert refused.status_code == 422 and "40" in refused.json()["detail"]
-    assert client.get("/jobs").json() == jobs  # no job was started
+    assert _job_ids() == jobs  # no job was started
 
 
 def test_a_run_with_an_unknown_step_is_refused_with_its_name() -> None:
@@ -430,7 +436,7 @@ def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
         ("PUT", "/agent/settings"): settings,
         ("POST", "/agent/settings/test"): settings,
     }
-    jobs = client.get("/jobs").json()
+    jobs = _job_ids()
 
     answers = {
         request: client.request(request[0], request[1], json=body | {"unknown": 1})
@@ -444,7 +450,7 @@ def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
     for request, answer in answers.items():
         (error,) = answer.json()["detail"]
         assert (error["type"], error["loc"]) == ("extra_forbidden", ["body", "unknown"]), request
-    assert client.get("/jobs").json() == jobs
+    assert _job_ids() == jobs
 
 
 @pytest.fixture(scope="module")
@@ -554,7 +560,10 @@ def test_the_picks_replace_their_modes_curve(run: str) -> None:
     ]
     left = client.delete(f"/dispersion/{run}/windows/2.5/picks/1").json()
     assert [one["mode"] for one in left["curves"]] == [0]
-    assert client.delete(f"/dispersion/{run}/windows/2.5/picks/1").status_code == 404
+    # Deleted again (by another tab, say): said in the page's words, no folder named.
+    again = client.delete(f"/dispersion/{run}/windows/2.5/picks/1")
+    assert again.status_code == 404
+    assert again.json()["detail"] == "No curve of mode 1 at xmid 2.5 m to delete."
     # Picked in PAC, by hand: the picking page says so.
     assert client.get(f"/dispersion/{run}/picked").json()[0] == {
         "xmid_m": 2.5,
@@ -577,6 +586,16 @@ def test_a_lasso_pick_takes_a_mode_number(run: str) -> None:
         lasso = client.post(f"/dispersion/{folder}/windows/2.5/picks/lasso", json=refused)
         assert lasso.status_code == 422
     assert client.delete(f"/dispersion/{folder}/windows/2.5/picks/M0").status_code == 422
+    # A lasso around too little to pick: refused, as the request's mistake; one on a window the
+    # run has not: none such.
+    tiny = {"lasso_vertices": [(30.0, 120.0), (30.1, 120.0), (30.1, 120.5)], "mode": 1}
+    small = client.post(f"/dispersion/{folder}/windows/2.5/picks/lasso", json=tiny)
+    assert small.status_code == 422
+    assert (
+        small.json()["detail"] == "The lasso is too small to pick a curve. Draw it around a ridge."
+    )
+    nowhere = client.post(f"/dispersion/{folder}/windows/99/picks/lasso", json=tiny)
+    assert nowhere.status_code == 404
 
     picked = client.post(
         f"/dispersion/{folder}/windows/2.5/picks/lasso",
@@ -939,7 +958,7 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     # 8.5 refused before any worker started; the six chains of the two others on four workers.
     assert (job["state"], job["completed"], job["total"]) == ("succeeded", 3, 3)
     (error,) = job["errors"]
-    assert error["xmid_m"] == 8.5 and "No curve of mode 0 in xmid_8.50" in error["message"]
+    assert error["xmid_m"] == 8.5 and error["message"] == "No curve of mode 0 picked."
     assert _inverted(folder, "inversion") == [True, True, False]
     # Said by the job and the windows' files alone: no file of PAC's of its own beside them.
     assert not list((PROCESSING_DIR / folder).glob("seismic_inversion_*.json"))
@@ -1134,6 +1153,12 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
 # A site's own Silex model, imported on the petro page as a zip of its folder.
 
 
+def _job_ids() -> list[str]:
+    """The jobs listed, by id: what a refused request leaves as it was (an earlier test's job may
+    end meanwhile)."""
+    return [job["id"] for job in client.get("/jobs").json()]
+
+
 def _models() -> list[tuple[str, str]]:
     """The models the petro page lists, each as (where it comes from, its name)."""
     return [
@@ -1182,6 +1207,44 @@ def test_a_model_named_as_an_imported_one_is_refused() -> None:
     answer = client.post("/petro_inversion/models", content=silex_model_zip("site_a"), headers=ZIP)
 
     assert answer.status_code == 409 and "site_a" in answer.json()["detail"]
+    # Replaced by removing it first: the page's bin.
+    assert "Remove it first" in answer.json()["detail"]
+    assert _models() == [("bundled", BUNDLED_MODEL), ("imported", "site_a")]
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [
+        (".hidden", "has no slash and does not begin with a dot"),
+        ("a" * 180, "has 100 characters at most; this one has 180"),
+    ],
+    ids=["a_dot_first", "too_long"],
+)
+def test_a_model_whose_name_no_folder_can_take_is_refused_in_plain_words(
+    imported_models: Path, name: str, said: str
+) -> None:
+    content = silex_model_zip(name, in_a_folder=False)
+
+    answer = client.post("/petro_inversion/models", content=content, headers=ZIP)
+
+    assert answer.status_code == 422 and said in answer.json()["detail"]
+    assert _models() == [("bundled", BUNDLED_MODEL)] and not any(imported_models.glob("*"))
+
+
+@pytest.mark.usefixtures("imported_models")
+def test_an_imported_model_is_removed_and_imported_again_a_bundled_one_stays() -> None:
+    zipped = silex_model_zip("site_a")
+    assert client.post("/petro_inversion/models", content=zipped, headers=ZIP).status_code == 201
+
+    assert client.delete("/petro_inversion/models/site_a").status_code == 204
+
+    assert _models() == [("bundled", BUNDLED_MODEL)]
+    assert client.post("/petro_inversion/models", content=zipped, headers=ZIP).status_code == 201
+    bundled = client.delete(f"/petro_inversion/models/{BUNDLED_MODEL}")
+    assert bundled.status_code == 409
+    assert bundled.json()["detail"] == f"Silex model {BUNDLED_MODEL} comes with PAC. It stays."
+    missing = client.delete("/petro_inversion/models/nope")
+    assert missing.status_code == 404 and missing.json()["detail"] == "No Silex model named nope."
     assert _models() == [("bundled", BUNDLED_MODEL), ("imported", "site_a")]
 
 
@@ -1247,13 +1310,18 @@ def test_the_jobs_on_a_run_are_refused_at_once_where_there_is_no_run(run: str) -
             client.post("/jobs/petro_inversion", json=job | {"model_name": model_name}),
         )
 
-    # No such folder, the processing folder itself, a profile's folder: no run, said at once.
-    for folder in ("nope", "", "shots"):
+    # No name (the processing folder itself): refused as the body's mistake; a name that is no
+    # run's (one name, as an older layout's run has, a profile's folder, a run's name that is
+    # none): none, said at once in plain words.
+    answers = (*inverted("", [2.5]), client.post("/jobs/measuring", json={"folder": ""}))
+    assert [one.status_code for one in answers] == [422, 422, 422]
+    for folder in ("nope", "shots", "shots/nope"):
         answers = (
             *inverted(folder, [2.5]),
             client.post("/jobs/measuring", json={"folder": folder}),
         )
         assert [one.status_code for one in answers] == [404, 404, 404], folder
+        assert {one.json()["detail"] for one in answers} == {f"No such run: {folder}."}
     assert not (PROCESSING_DIR / ".run.lock").exists()
     assert not (PROCESSING_DIR / "shots" / ".run.lock").exists()
     # A position that is none of the run's windows; a Silex model that is not listed.
@@ -1292,6 +1360,45 @@ def _holding(hold: AbstractContextManager[object]) -> Callable[[], None]:
     return let_go
 
 
+@pytest.mark.parametrize("spelling", ["{run}/", "{profile}/./{run_id}", "{profile}//{run_id}"])
+def test_a_job_names_its_run_one_way_only(run: str, spelling: str) -> None:
+    # Another spelling of the same folder: the pages, asking by the run's name, would never see
+    # the job hold it.
+    profile, _, run_id = run.partition("/")
+    folder = spelling.format(run=run, profile=profile, run_id=run_id)
+    jobs = _job_ids()
+
+    refused = client.post("/jobs/measuring", json={"folder": folder})
+
+    assert refused.status_code == 422 and _job_ids() == jobs
+    # The inversions' bodies alike.
+    for config in (InversionRunConfig, PetroInversionRunConfig):
+        assert "folder" in config.model_fields
+        with pytest.raises(ValidationError, match="folder"):
+            config.model_validate({"folder": folder})
+
+
+def test_a_job_takes_at_most_the_cores_the_server_may_use(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A server whose cgroup allows 8 of the machine's cores (sigpipe's core_count stood in).
+    monkeypatch.setattr(request_models, "core_count", lambda: 8)
+    jobs = _job_ids()
+    request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
+
+    refused = [
+        client.put("/agent/workers", json={"worker_count": 9}),
+        client.post("/jobs/processing", json=request | {"workers": 9}),
+    ]
+
+    assert client.get("/machine").json()["core_count"] == 8
+    assert [answer.status_code for answer in refused] == [422, 422]
+    assert "at most the 8 cores this server may use" in refused[1].text
+    assert _job_ids() == jobs
+    # Every body that names its workers alike.
+    for body in (InversionRunConfig, PetroInversionRunConfig, ModelingRequest):
+        with pytest.raises(ValidationError, match="the 8 cores this server may use"):
+            body.model_validate({"workers": 9})
+
+
 def test_a_run_erased_leaves_the_list_and_the_processing_folder(run: str) -> None:
     # A copy of the run, alone in a profile's folder.
     folder = f"erased/{run.partition('/')[2]}"
@@ -1307,7 +1414,14 @@ def test_a_run_erased_leaves_the_list_and_the_processing_folder(run: str) -> Non
     assert folder not in _listed() and run in _listed()
     assert not (PROCESSING_DIR / "erased").exists()
     for none in (folder, "shots", "..%2F..%2Fetc"):
-        assert client.delete(f"/runs/{none}").status_code == 404, none
+        refused = client.delete(f"/runs/{none}")
+        assert refused.status_code == 404, none
+    # Said in the page's words: a run, not a folder.
+    assert refused.json()["detail"] == "No such run: ../../etc."
+    assert (
+        client.delete(f"/runs/{quote(folder, safe='')}").json()["detail"]
+        == f"No such run: {folder}."
+    )
     assert run in _listed()
 
 
@@ -1374,6 +1488,33 @@ def test_a_run_computed_written_or_worked_on_by_a_job_is_not_erased(
     )
     # The job that runs computes another profile's run: the run erased beside it.
     assert unused.status_code == 204 and not (PROCESSING_DIR / "busy").exists()
+
+
+def test_a_run_pacos_job_inverts_is_said_inverted_not_computed(
+    run: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = f"held/{run.partition('/')[2]}"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    # PACo's assistant inverting it: the run held as sigpipe's runner holds one.
+    job = Job("the inversion of profile held's line", "chat", "held", "inversion")
+    job.begin(folder.partition("/")[2], PROCESSING_DIR / folder)
+    monkeypatch.setattr(JOBS, "last", job)
+    let_go = _holding(computing(PROCESSING_DIR / folder))
+    try:
+        hold = client.get(f"/runs/{folder}/hold").json()
+        listed = [
+            entry
+            for profile in client.get("/runs").json()
+            for entry in profile["runs"]
+            if entry["folder"] == folder
+        ]
+    finally:
+        let_go()
+        job.done.set()
+        shutil.rmtree(PROCESSING_DIR / "held")
+
+    assert hold == {"holder": "inversion"}
+    assert [entry["being_computed"] for entry in listed] == [False]
 
 
 def test_a_run_says_what_holds_it_and_a_job_on_it_keeps_every_other_change_out(
@@ -1522,6 +1663,8 @@ def test_a_job_behind_another_is_queued_and_timed_from_its_start(
     release.set()
     ended = _wait(queued)
 
+    # Answered as it stands: the first, none ahead, running; the second queued behind it.
+    assert (first["state"], queued["state"]) == ("running", "queued")
     assert started["state"] == "running"
     assert (waiting["state"], waiting["elapsed_s"]) == ("queued", None)
     assert ended["state"] == "succeeded" and ended["elapsed_s"] < 0.5

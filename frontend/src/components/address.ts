@@ -4,12 +4,32 @@ import { readStored, writeStored } from "../kit/stored";
 
 // What a page shows, held in its address's query: a reload or a link (a run's "next" links, the
 // agent's answers) shows it again. The query is kept for the tab under the page's key; the
-// page opened without one (from the menu) shows the last one kept again. Pages that share a key
-// share what they show: Processing's picking and inversion pages, the run and the window.
+// page opened without one (from the menu) shows the last one kept again. Processing's pages
+// share the run looked at and its window: picking and inversion keep their query under
+// PROCESSING_PLACE, Visualization its own, its run and window under PROCESSING_PLACE too.
 
-/** The address's values the picking and inversion pages share: the run worked on (`run`, its
- * folder) and the window (`xmid`, its middle in m). */
+/** The address's values Processing's pages share: the run looked at (`run`, its folder) and its
+ * window (`xmid`, its middle in m). */
 export const PROCESSING_PLACE = "pac.processing.place";
+const SHARED_NAMES = ["run", "xmid"];
+// A page's values that name what its run holds (its profile, a record): left out with its run.
+const RUN_HELD_NAMES = ["profile", "rec"];
+
+/** A page's address restored from its own last query (`own`) and the run and window Processing's
+ * pages share (`shared`, their last): the shared in place of its own, what named its own run's
+ * left out where that run is another. */
+export function restoredAddress(own: string, shared: string): URLSearchParams {
+  const restored = new URLSearchParams(own);
+  const sharing = new URLSearchParams(shared);
+  if (sharing.get("run") === null) return restored;
+  if (restored.get("run") !== sharing.get("run")) for (const name of RUN_HELD_NAMES) restored.delete(name);
+  for (const name of SHARED_NAMES) {
+    const value = sharing.get(name);
+    if (value === null) restored.delete(name);
+    else restored.set(name, value);
+  }
+  return restored;
+}
 
 /** `params` with `changes` made: a value set, or removed where null. */
 export function withChanges(params: URLSearchParams, changes: Record<string, string | null>): URLSearchParams {
@@ -22,18 +42,20 @@ export function withChanges(params: URLSearchParams, changes: Record<string, str
 }
 
 /** The page's address values and how to change some of them (null: removed), kept under `key`
- * for the tab. */
-export function useAddress(key: string) {
+ * for the tab; its run and window under `shared` too where it is another key (restoredAddress). */
+export function useAddress(key: string, shared: string = key) {
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     const here = params.toString();
     if (here) {
       writeStored(key, here);
+      const sharing = new URLSearchParams(SHARED_NAMES.flatMap((name) => (params.has(name) ? [[name, params.get(name)!]] : [])));
+      if (shared !== key && sharing.get("run")) writeStored(shared, sharing.toString());
       return;
     }
-    const last = readStored<string>(key);
-    if (last) Promise.resolve().then(() => setParams(new URLSearchParams(last), { replace: true }));
-  }, [key, params, setParams]);
+    const last = shared === key ? new URLSearchParams(readStored<string>(key) ?? "") : restoredAddress(readStored<string>(key) ?? "", readStored<string>(shared) ?? "");
+    if (last.size > 0) Promise.resolve().then(() => setParams(last, { replace: true }));
+  }, [key, shared, params, setParams]);
   const update = useCallback(
     (changes: Record<string, string | null>) =>
       setParams((previous) => withChanges(previous, changes), { replace: true }),

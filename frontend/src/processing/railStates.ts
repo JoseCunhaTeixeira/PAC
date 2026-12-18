@@ -8,21 +8,28 @@ import type {
   SchemaModeCount as ModeCount,
   SchemaOverview as Overview,
   SchemaPositionPicks as PositionPicks,
+  SchemaProfileRuns as ProfileRuns,
   SchemaRunCard as RunCard,
   SchemaStageKey as StageKey,
 } from "../schema";
 
-// What the picking and inversion pages read of a run (its windows, modes and picks), and each
-// window's state at an inversion, as Visualization shows it (inverted or not), for their position
-// rails.
+// What the picking and inversion pages read: the runs to choose from, a run's windows, modes and
+// picks, and each window's state at an inversion, as Visualization shows it (inverted or not), for
+// their position rails.
 
 // None yet: the same list from one render to the next.
 const NONE: never[] = [];
 
+/** The runs to choose from (RunSelect's), read again at each `version` (a job holding the chosen
+ * run ended: its state and windows as they are now). */
+export function useRuns(version: unknown = 0) {
+  return useJson<ProfileRuns[]>(`${API}/runs`, version);
+}
+
 /** A run's windows (their middles), its modes with how many windows picked each, and each
  * window's modes picked, read again at each `version` (a pick saved, a job holding the run ended:
  * a run computed grows); each the run's own (another run's late answer is none), none while it
- * loads. */
+ * loads (`loading`: its first reads not all in). */
 export function useRun(folder: string, version: unknown = 0) {
   const run = folder ? encodeURIComponent(folder) : null;
   const windows = useJson<number[]>(run && `${API}/dispersion/${run}/windows`, version);
@@ -35,6 +42,7 @@ export function useRun(folder: string, version: unknown = 0) {
     xmidsM: windows.data ?? NONE,
     modeCounts: modes.data ?? NONE,
     positionPicks: picked.data ?? NONE,
+    loading: windows.loading || modes.loading || picked.loading,
     error: windows.error ?? modes.error ?? picked.error,
   };
 }

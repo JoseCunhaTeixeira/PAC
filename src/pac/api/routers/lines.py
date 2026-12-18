@@ -60,8 +60,15 @@ from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.grounds.drawing import DrawnGround
 
 from pac.api.answers import PathName, answered
-from pac.api.checks import check_no_job, made_line, made_line_folder, shot_of, works_on_drawing
-from pac.io.drawings import kept_waves, run_waves_file
+from pac.api.checks import (
+    check_no_job,
+    check_no_paco_job,
+    made_line,
+    made_line_folder,
+    shot_of,
+    works_on_drawing,
+)
+from pac.io.drawings import DRAWING_FILE, kept_waves, run_waves_file
 from pac.io.erasing import erase_line
 from pac.io.paths import MODELING_DIR
 from pac.models.modeling import LineModel, RunMesh, WavefieldAxes, WavefieldFrame
@@ -73,6 +80,7 @@ from pac.views import (
     run_mesh_view,
     section_interfaces,
     shown_grid,
+    within_record,
 )
 
 router = APIRouter(tags=["modeling"])
@@ -93,6 +101,7 @@ def line_model(drawing: PathName) -> LineModel:
 def delete_line(drawing: PathName) -> None:
     folder = made_line_folder(drawing).parent
     check_no_job(f"Line {drawing}", lambda job: works_on_drawing(job, drawing))
+    check_no_paco_job(f"Line {drawing}", drawing)
     answered(lambda: erase_line(folder))
 
 
@@ -112,12 +121,15 @@ def line_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
     path = folder / f"{run}{_MESH_SUFFIX}"
     if not _held(path, drawing):
         if _held(folder / f"{run}{_GMSH_SUFFIX}", drawing):
+            # Made again from its drawing; one without (a library's) only by its script.
+            again = (
+                "Make it again to see its meshes."
+                if (MODELING_DIR / drawing / DRAWING_FILE).is_file()
+                else "It has no drawing, so only a script can make it again."
+            )
             raise HTTPException(
                 status_code=404,
-                detail=(
-                    f"Line {drawing!r} was made before PAC kept meshes. Make the line again to "
-                    f"draw run {run!r}."
-                ),
+                detail=f"Line {drawing} was made before PAC kept meshes. {again}",
             )
         raise HTTPException(status_code=404, detail=f"No run {run!r} of line {drawing!r}")
     description, drawn = made_line(drawing)
@@ -201,7 +213,8 @@ def _view(drawing: str, record: str) -> Wavefield:
     """The waves of shot `record` (its record's file name) of the line made in drawing `drawing`'s
     folder: its run's view, read from its file at each request (2 ms at the view's caps), placed
     at the shot (sigpipe's shot_waves: at its position along the line, at its time in its record
-    less the wavelet's lead); 404 where the line drew no such shot, or keeps no waves of it."""
+    less the wavelet's lead), its frames those its record holds (within_record); 404 where the
+    line drew no such shot, or keeps no waves of it."""
     description, drawn = made_line(drawing)
     shot = drawn.shots[shot_of(drawn, record)]
     folder = MODELING_DIR / drawing
@@ -217,7 +230,10 @@ def _view(drawing: str, record: str) -> Wavefield:
         )
     wavelet = description.source.wavelet
     return answered(
-        lambda: shot_waves(Wavefield.load(path), shot.position_m, shot.time_s, wavelet),
+        lambda: within_record(
+            shot_waves(Wavefield.load(path), shot.position_m, shot.time_s, wavelet),
+            description.record,
+        ),
         refused_status=422,
     )
 

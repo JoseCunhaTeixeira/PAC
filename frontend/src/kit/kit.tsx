@@ -3,6 +3,7 @@ import { DRAG_TOOLS } from "./dragTools";
 import { AlertCircleIcon, AlertIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, InfoIcon } from "./icons";
 import { boundsOf, num, tipOf, useNumberDraft, WrongNumbers } from "./numbers";
 import { PageArt, type ArtKind } from "./PageArt";
+import { topModal } from "./modal";
 import { usePageTitle } from "./pageTitle";
 import { PlotBoxContext, type SectionScale, usePlotBox, usePlotBoxState, type DragTool } from "./plotBox";
 import type { Readout } from "./tips";
@@ -685,6 +686,71 @@ const TONE_ICONS: Record<Tone, ReactNode> = {
   error: <AlertIcon size={17} />,
   success: <CheckIcon size={17} />,
 };
+
+/** A question on the page kept, as a popup is closed, by Escape (`onKeep`): not while a popup
+ * is over the page, whose Escape is its own. */
+function useKeptOnEscape(onKeep: () => void) {
+  useEffect(() => {
+    const keep = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && topModal() === null) onKeep();
+    };
+    window.addEventListener("keydown", keep);
+    return () => window.removeEventListener("keydown", keep);
+  }, [onKeep]);
+}
+
+/** A deletion asked where it was clicked: `question`, then Keep it (`onKeep`, Escape too) or
+ * Delete it (`onDelete`), a line of its own under what it deletes. */
+export function AskDelete({ question, onKeep, onDelete }: { question: string; onKeep: () => void; onDelete: () => void }) {
+  useKeptOnEscape(onKeep);
+  return (
+    <div className="ask-delete" role="group" aria-label={question}>
+      <span>{question}</span>
+      <button type="button" className="secondary" onClick={onKeep}>
+        Keep it
+      </button>
+      <button type="button" className="danger" onClick={onDelete}>
+        Delete it
+      </button>
+    </div>
+  );
+}
+
+/** An erasure asked on the page under what it erases: `title`, what it erases (`children`),
+ * then Keep it (`onKeep`, Escape too) or the erasing button (`eraseLabel`, `onErase`). */
+export function AskErase({
+  title,
+  eraseLabel,
+  onKeep,
+  onErase,
+  children,
+}: {
+  title: string;
+  eraseLabel: string;
+  onKeep: () => void;
+  onErase: () => void;
+  children: ReactNode;
+}) {
+  useKeptOnEscape(onKeep);
+  return (
+    <Callout
+      tone="warn"
+      title={title}
+      action={
+        <>
+          <button type="button" className="secondary" onClick={onKeep}>
+            Keep it
+          </button>
+          <button type="button" className="danger" onClick={onErase}>
+            {eraseLabel}
+          </button>
+        </>
+      }
+    >
+      {children}
+    </Callout>
+  );
+}
 
 /** A message of `tone`: its `title` on a line of its own, its body (`children`) under it, and
  * an `action` (a button) on its right, the row centred on it. */

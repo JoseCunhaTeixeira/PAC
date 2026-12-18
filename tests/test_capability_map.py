@@ -21,8 +21,6 @@ APP = Path(__file__).parents[1] / "frontend" / "src" / "App.tsx"
 PYPROJECT = Path(__file__).parents[1] / "pyproject.toml"
 # A token is at least this many characters, for a local model's tokenizer.
 CHARACTERS_PER_TOKEN = 3
-# The page of the menu PACo's role does not send the user to: the agent's own (the user is there).
-LEFT_OUT = {("Processing", "AI agent")}
 
 
 def _menu() -> set[tuple[str, str]]:
@@ -42,8 +40,8 @@ def test_the_pages_the_agent_names_are_pacs_menu() -> None:
     menu = _menu()
 
     assert {"Processing", "Modeling"} == {app for app, _ in menu}  # the menu read
-    unnamed = menu - LEFT_OUT - named
-    assert named == menu - LEFT_OUT, {"not in the menu": named - menu, "unnamed": unnamed}
+    # Every page, the agent's own too: how its choosing page works is read in the guide.
+    assert named == menu, {"not in the menu": named - menu, "unnamed": menu - named}
 
 
 def test_the_guide_has_a_section_for_each_page_of_the_menu() -> None:
@@ -70,3 +68,20 @@ def test_the_prompts_the_tools_and_a_guide_page_fit_a_local_model() -> None:
     characters += len(json.dumps(cards)) + longest
 
     assert characters / CHARACTERS_PER_TOKEN <= LOCAL_CONTEXT / 2
+
+
+def test_the_guide_names_the_source_mechanism_s_field_then_its_choices() -> None:
+    # "At the shot" is the field's name on the SPECFEM2D tab, the choices the three after it.
+    text = " ".join(GUIDE_FILE.read_text(encoding="utf-8").split())
+
+    assert (
+        "**Source mechanism**: **At the shot**, a **Vertical force**, a **Horizontal force** or "
+        "an **Explosion**." in text
+    )
+
+
+def test_the_guide_says_a_runs_folder_is_named_by_its_time_in_utc() -> None:
+    # The pages say a run's time as the clock does where PAC is open; its folder is named in UTC.
+    text = " ".join(GUIDE_FILE.read_text(encoding="utf-8").split())
+
+    assert "named by its date and time in UTC" in text

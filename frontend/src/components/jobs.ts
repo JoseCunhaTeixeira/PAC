@@ -1,5 +1,5 @@
 import { API, fetchJson, Refused } from "../api";
-import type { SchemaJob as Job, SchemaJobKind as JobKind } from "../schema";
+import type { SchemaJob as Job, SchemaJobKind as JobKind, SchemaWindowError as WindowError } from "../schema";
 import { readStored } from "../kit/stored";
 
 // PAC's jobs as the pages start and follow them: a job of a kind started at its route, followed
@@ -29,10 +29,30 @@ export async function runningJob(kind: JobKind, mode?: unknown): Promise<Job | n
   return jobs.find((one) => one.id === own) ?? jobs.find((one) => one.state === "running") ?? jobs[0] ?? null;
 }
 
+/** Call `ask` at once, then `everyMs` after each of its answers (never two at once, a slow answer
+ * waited for), until stopped. Returns what stops it. */
+export function askedEvery(ask: () => Promise<unknown>, everyMs: number): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const asking = () => {
+    void ask()
+      .catch(() => undefined)
+      .then(() => {
+        if (!stopped) timer = setTimeout(asking, everyMs);
+      });
+  };
+  asking();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
 /** Ask `url()` for what it answers, `everyMs` after the last answer (never two questions at once),
  * each answer to `onAnswer`, until it has ended (`onAnswer` returns true) or the server refuses
- * (`onLost`, its refusal: gone). A question unanswered (the backend away) is asked again. Returns
- * what stops following it. */
+ * (a 4xx, `onLost` with its refusal: gone). A question unanswered (the backend away) or failed on
+ * the way (a 5xx: the server's, a forward's or a proxy's, passing) is asked again. Returns what
+ * stops following it. */
 export function follow<T>(
   url: () => string,
   everyMs: number,
@@ -57,7 +77,7 @@ export function follow<T>(
       },
       (error) => {
         if (stopped) return;
-        if (error instanceof Refused) {
+        if (error instanceof Refused && error.status < 500) {
           stop();
           onLost(error);
         } else next();
@@ -91,4 +111,24 @@ export function followJob(
     },
     (refused) => onLost(refused.message),
   );
+}
+
+/** sigpipe's refusal of a window (a ValueError: what its data cannot give), not a failure. */
+export const isRefusal = (error: WindowError) => error.error_type === "ValueError";
+
+/** A job's windows that did not end well, counted by kind: "2 refused, 1 failed". */
+export function notDoneText(errors: WindowError[]): string {
+  const refused = errors.filter(isRefusal).length;
+  const failed = errors.length - refused;
+  return [refused > 0 && `${refused} refused`, failed > 0 && `${failed} failed`].filter(Boolean).join(", ");
+}
+
+/** The title of a job's list of `errors`, its items named `item` (one) or `items`: "1 window
+ * refused", "2 windows failed", "2 windows: 1 refused, 1 failed". */
+export function errorsTitle(errors: WindowError[], item: string, items: string): string {
+  const noun = errors.length > 1 ? items : item;
+  const refused = errors.filter(isRefusal).length;
+  if (refused === errors.length) return `${errors.length} ${noun} refused`;
+  if (refused === 0) return `${errors.length} ${noun} failed`;
+  return `${errors.length} ${noun}: ${notDoneText(errors)}`;
 }

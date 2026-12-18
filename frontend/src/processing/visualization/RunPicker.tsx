@@ -1,7 +1,7 @@
 import { profileLabel } from "../../api";
 import { ClockIcon, FolderIcon } from "../../kit/icons";
 import { SelectField } from "../../kit/kit";
-import { RECORDS_ONLY, runLabel } from "./format";
+import { RECORDS_ONLY, runLabels } from "./format";
 import type { SchemaProfileRuns as ProfileRuns } from "../../schema";
 
 // Which run to show: a profile, then one of its runs, the newest first. A profile without a run
@@ -54,9 +54,9 @@ export function RunPicker({
           disabled={disabled}
           onChange={(value) => onChange(profile, value)}
         >
-          {current.runs.map((run) => (
-            <option key={run.folder} value={run.folder}>
-              {runLabel(run)}
+          {runLabels(current.runs).map((label, i) => (
+            <option key={current.runs[i].folder} value={current.runs[i].folder}>
+              {label}
             </option>
           ))}
           {recordsOnly && current.record_kind !== null && <option value={RECORDS_ONLY}>Records only</option>}

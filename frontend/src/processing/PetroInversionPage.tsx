@@ -2,8 +2,9 @@ import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API, messageOf, fetchJson } from "../api";
 import { PROCESSING_PLACE, useAddress } from "../components/address";
-import { ArrowRightIcon, CpuIcon, OutcropIcon } from "../kit/icons";
+import { ArrowRightIcon, CpuIcon, OutcropIcon, TrashIcon } from "../kit/icons";
 import {
+  AskDelete,
   Callout,
   Card,
   Failed,
@@ -11,11 +12,11 @@ import {
   Page,
   SelectField,
 } from "../kit/kit";
-import { invertedCell, useRun } from "./railStates";
+import { invertedCell, useRun, useRuns } from "./railStates";
 import { plural, range } from "../kit/numbers";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { useStoredByRun, useStoredState } from "../kit/stored";
-import { RunSelect } from "./RunSelect";
+import { RunSelect, RunsLoading } from "./RunSelect";
 import { holderEnd, holdSaid, useRunHold } from "./runHold";
 import { useJson } from "../kit/useJson";
 import { modeName, WAVE_TYPE } from "../plots/modes";
@@ -41,8 +42,10 @@ export default function PetroInversionPage() {
   // page's own job ends.
   const hold = useRunHold(folder, runs);
   const held = hold !== null;
-  // The run's windows and picks by position.
-  const run = useRun(folder, held);
+  // The run's windows and picks by position, read again as a job holds it and
+  // after the page's own (one too quick for the hold to see).
+  const run = useRun(folder, `${held}:${runs}`);
+  const runChoices = useRuns(held);
   const { xmidsM, positionPicks } = run;
   // Each run's positions and model, and the workers, kept when the page is left.
   const [chosenXmidsM, chooseWindows] = useStoredByRun<number[]>("pac.petro.selections", folder, NONE);
@@ -92,6 +95,21 @@ export default function PetroInversionPage() {
       )
       .finally(() => setImporting(false));
   };
+  // An imported model removed, asked first: listed no more, one corrected imported again under
+  // its name; a bundled one stays.
+  const [removing, setRemoving] = useState(false);
+  const [notRemoved, setNotRemoved] = useState<string | null>(null);
+  const removeModel = (name: string) => {
+    setRemoving(false);
+    setNotRemoved(null);
+    fetchJson<void>(`${API}/petro_inversion/models/${encodeURIComponent(name)}`, { method: "DELETE" }).then(
+      () => {
+        setModelName("");
+        setImports((count) => count + 1);
+      },
+      (err: unknown) => setNotRemoved(messageOf(err)),
+    );
+  };
 
   const eligible = xmidsM.filter((xmidM) => {
     const picks = positionPicks.find((one) => sameXmid(one.xmid_m, xmidM));
@@ -126,9 +144,11 @@ export default function PetroInversionPage() {
       subtitle="Invert the fundamental mode into soil columns"
       art="petro"
       actions={
-        <RunSelect folder={folder} onChange={setFolder} disabled={running} version={held} />
+        <RunSelect runs={runChoices} folder={folder} onChange={setFolder} disabled={running} />
       }
     >
+      <RunsLoading runs={runChoices} />
+      {run.loading && <Loading what="Reading the run…" height={160} />}
       {modelsLoad.error && <Failed title="Silex models could not be listed">{modelsLoad.error}</Failed>}
       {hold !== null && !running && <Callout>{holdSaid(hold)}</Callout>}
       {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
@@ -191,6 +211,17 @@ export default function PetroInversionPage() {
                   >
                     {importing ? "Importing…" : "Import a model"}
                   </button>
+                  {chosenModel?.source === "imported" && (
+                    <button
+                      type="button"
+                      className="icon danger"
+                      aria-label="Remove this model"
+                      data-tip={"Remove this model\nIts imported copy is deleted from data/silex_models"}
+                      onClick={() => setRemoving(true)}
+                    >
+                      <TrashIcon size={16} />
+                    </button>
+                  )}
                   <input
                     ref={modelFile}
                     type="file"
@@ -212,6 +243,10 @@ export default function PetroInversionPage() {
                     {modelName === covering.data && " · covers the most windows"}
                   </p>
                 )}
+                {removing && chosenModel?.source === "imported" && (
+                  <AskDelete question="Remove this model?" onKeep={() => setRemoving(false)} onDelete={() => removeModel(chosenModel.card.name)} />
+                )}
+                {notRemoved && <Failed title="This model was not removed">{notRemoved}</Failed>}
                 {importError && (
                   <Failed title="This model was not imported">
                     <span style={{ whiteSpace: "pre-line" }}>{importError}</span>

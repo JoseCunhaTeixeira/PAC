@@ -9,7 +9,7 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,7 @@ from paco.jobs import JOBS, Job
 from paco.llm.protocol import Reply, ToolCall
 from paco.llm.settings import Provider
 from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.running.tasks import Stopped
 
 from pac import agent, assistant_choices
 from pac.api.main import app
@@ -131,9 +132,13 @@ def test_without_a_model_the_page_says_what_to_set(monkeypatch: pytest.MonkeyPat
     found = client.get("/agent/status").json()
 
     assert not found["available"]
-    assert "PACO_LLM_BASE_URL" in found["reason"] and "PACO_LLM_MODEL" in found["reason"]
+    # The settings popup's fields by its names, no variable of the environment.
+    assert (
+        found["reason"]
+        == "The agent has no model yet. Choose one in its settings (Address, Model)."
+    )
     refused = client.post("/agent/sessions")
-    assert refused.status_code == 503 and "PACO_LLM_BASE_URL" in refused.json()["detail"]
+    assert refused.status_code == 503 and refused.json()["detail"] == found["reason"]
 
 
 def test_an_empty_model_is_one_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -144,7 +149,7 @@ def test_an_empty_model_is_one_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
     found = client.get("/agent/status").json()
 
     assert not found["available"] and found["reason"] == (
-        "The agent has no model yet. Choose one in its settings (PACO_LLM_MODEL)."
+        "The agent has no model yet. Choose one in its settings (Model)."
     )
 
 
@@ -275,6 +280,149 @@ def test_a_message_gets_the_model_s_answer() -> None:
     assert [step["kind"] for step in saved["steps"]] == ["model"]
 
 
+class Closed(Says):
+    """Says, its client closed by `aclose`: whether that ran in a loop still running."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.closed_in_its_loop: bool | None = None
+
+    async def aclose(self) -> None:
+        import asyncio
+
+        self.closed_in_its_loop = not asyncio.get_running_loop().is_closed()
+
+
+def test_a_conversation_closes_its_model_s_client_in_its_own_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import paco.llm.chat
+    from paco.llm.settings import ModelSettings
+
+    # The model the settings name, its client PAC's own: closed as the conversation ends, not
+    # after its loop is gone (an error in the log then).
+    model = Closed()
+    monkeypatch.setattr(paco.llm.chat, "chat_model", lambda _settings: model)  # pyright: ignore[reportUnknownLambdaType]
+    session = agent.Session(
+        settings=ModelSettings(llm_model="any", llm_base_url="http://localhost:1")
+    )
+
+    session.close()
+
+    assert session.wait(20)
+    assert model.closed_in_its_loop is True
+
+
+def test_a_poll_reads_the_events_and_where_the_answer_stands_at_once() -> None:
+    model = Thinking()
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Think"})
+    assert model.thinking.wait(10)
+
+    class EndingWhenAsked(agent.Session):
+        """The conversation, its answer ending as a poll asks whether it is busy: as an end can
+        fall between a poll's reads."""
+
+        @property
+        def busy(self) -> bool:
+            model.done.set()
+            for _ in range(40):  # its end, unless the poll holds the conversation meanwhile
+                if self.answer_count:
+                    break
+                time.sleep(0.05)
+            return self.__dict__["busy"]
+
+        @busy.setter
+        def busy(self, value: bool) -> None:
+            self.__dict__["busy"] = value
+
+    session.__class__ = EndingWhenAsked
+
+    body = client.get(f"/agent/sessions/{session.id}/events").json()
+
+    # The answer's last event with its end: still running, or ended with its answer shown.
+    assert body["busy"] or "answered" in [event["kind"] for event in body["events"]]
+    _events(session.id)
+
+
+def test_a_stop_never_lands_on_the_message_queued_behind(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = Thinking()
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "First"})
+    assert model.thinking.wait(10)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Second"})
+    model.thinking.clear()
+    cancel = anyio.from_thread.run_sync
+
+    def cancelled_then_next_begun(do: Callable[[], object], *, token: object) -> object:
+        # The first answer stopped, and the message queued behind it begun, before the stop
+        # reaches PACo's tools.
+        done = cancel(do, token=token)  # pyright: ignore[reportArgumentType]
+        assert model.thinking.wait(10)
+        return done
+
+    monkeypatch.setattr(anyio.from_thread, "run_sync", cancelled_then_next_begun)
+
+    assert session.stop()
+
+    # The second answer's tools free to run: its stop its own.
+    assert not session._signal.event.is_set()  # pyright: ignore[reportPrivateUsage, reportOptionalMemberAccess]
+    monkeypatch.undo()
+    model.done.set()
+    assert [event["kind"] for event in _events(session.id)["events"]][-1] == "answer"
+
+
+def test_a_job_s_progress_shows_while_pacos_job_goes_alone() -> None:
+    model = Thinking()
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Think"})
+    assert model.thinking.wait(10)
+    # A tool's progress, as PACo's loop reports it, while its job goes; then the job ended, the
+    # model writing on.
+    session._on_event("   keep: 2 of 4 windows")  # pyright: ignore[reportPrivateUsage]
+    job = Job("the next step of profile p's line", "chat", "p", "line")
+    JOBS.start(job, job.stop.wait)
+    going = client.get(f"/agent/sessions/{session.id}/events").json()["progress"]
+    job.stop.set()
+    assert job.done.wait(5)
+
+    ended = client.get(f"/agent/sessions/{session.id}/events").json()["progress"]
+
+    assert going == "keep: 2 of 4 windows" and ended is None
+    model.done.set()
+    _events(session.id)
+
+
+def test_a_stop_says_what_the_pacos_job_it_stopped_kept() -> None:
+    model = Thinking()
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Compute the line."})
+    assert model.thinking.wait(10)
+    # PACo's job this answer started, its tool passing the answer's stop on (paco.jobs.wait).
+    job = Job("the next step of profile p's line", session.conversation or "", "p", "line")
+    signal = session._signal  # pyright: ignore[reportPrivateUsage]
+    assert signal is not None
+
+    def work() -> None:
+        assert signal.event.wait(10)
+        time.sleep(0.3)  # its tool passing the stop on a moment after the answer stopped
+        job.stop.set()
+        raise Stopped
+
+    session._on_event("-> keep({})")  # pyright: ignore[reportPrivateUsage]
+    JOBS.start(job, work)
+
+    assert client.post(f"/agent/sessions/{session.id}/stop").status_code == 204
+    said = [event["text"] for event in _events(session.id)["events"] if event["kind"] == "stopped"]
+
+    assert said == [
+        "Stopped. The next step of profile p's line stopped before any window finished: none "
+        "kept; the line is as it was before, computed anew when asked again."
+    ]
+    model.done.set()
+    agent.sessions.close(session.id)
+
+
 def test_pac_stopping_waits_for_each_conversations_end() -> None:
     session = agent.sessions.create(Says())
     client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Before PAC stops"})
@@ -292,7 +440,7 @@ def test_pac_stopping_waits_for_each_conversations_end() -> None:
 
 def test_pac_stopping_stops_pacos_job_and_waits_for_its_end() -> None:
     # A job of PACo's going, its conversation ended long ago: it stops as soon as asked.
-    job = Job("the workflow's run of profile p")
+    job = Job("the workflow's run of profile p", "ended-long-ago", "p", "line")
     JOBS.start(job, job.stop.wait)
 
     assert agent.sessions.shut(20) == []
@@ -724,9 +872,10 @@ def test_an_answer_stopped_midway_leaves_a_conversation_that_goes_on() -> None:
     assert client.post(f"/agent/sessions/{session}/stop").status_code == 204
     body = _events(session)
 
+    # Stopped before any step: nothing changed.
     assert [(event["kind"], event["text"]) for event in body["events"]] == [
         ("user", "Think it over."),
-        ("stopped", agent.STOPPED),
+        ("stopped", agent.STOPPED_EARLY),
     ]
     # The conversation goes on, from a history the model can read.
     model.done.set()
@@ -799,6 +948,7 @@ def fresh_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
 
     monkeypatch.chdir(tmp_path)  # away from a developer's own .env
     agent_settings.SETTINGS_FILE.unlink(missing_ok=True)
+    monkeypatch.setattr(agent_settings, "STARTING_WORKERS", None)
     for name in (*agent_settings.NAMES.values(), agent_settings.KEY, agent_settings.WORKERS):
         monkeypatch.setenv(name, "")  # its value before the test kept, to be put back after it
         monkeypatch.delenv(name)
@@ -1071,6 +1221,25 @@ def test_the_popups_workers_win_over_a_dotenv(
     # PACo's rule's count saved: kept, over the .env's.
     assert client.put("/agent/workers", json={"worker_count": 4}).json()["worker_count"] == 4
     assert get_settings().workers == 4
+
+
+@pytest.mark.usefixtures("machine")
+def test_the_popups_workers_win_over_the_environment_pac_started_with(
+    fresh_settings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from paco.settings import get_settings
+
+    from pac import agent_settings
+
+    # PAC started with 3 workers named in its environment (compose, a shell): in force.
+    monkeypatch.setenv("PACO_WORKERS", "3")
+    monkeypatch.setattr(agent_settings, "STARTING_WORKERS", "3")
+    get_settings.cache_clear()
+    assert client.get("/agent/workers").json()["worker_count"] == 3
+
+    # PACo's rule's count saved: kept, to win over the environment's after a restart too.
+    assert client.put("/agent/workers", json={"worker_count": 4}).json()["worker_count"] == 4
+    assert "PACO_WORKERS=4" in fresh_settings.read_text(encoding="utf-8")
 
 
 def test_choices_saved_keep_the_conversations() -> None:

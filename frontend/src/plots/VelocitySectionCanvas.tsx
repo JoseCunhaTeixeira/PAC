@@ -9,7 +9,7 @@ import { holds, useZoom, valueRange, visibleCells, visibleColumns, type View, ty
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
 import type { SchemaSectionWindow as SectionWindow } from "../schema";
-import { POSITION_MARGIN_M } from "../kit/numbers";
+import { metresNumber, POSITION_MARGIN_M } from "../kit/numbers";
 
 const BASE_W = 820; // the drawing's width until its card is measured
 
@@ -39,8 +39,9 @@ function informedText(one: SectionWindow): string | null {
 }
 
 /** Below each column's informed elevation, the column veiled down to its floor (the section's
- * `bottom` without floor elevations); a thin dashed line at that elevation, joined from column
- * to column (`edges`, the grid's columns). */
+ * `bottom` without floor elevations): greyed (its colours' hue taken out, as the Vs profile's
+ * grey band, never a colour of the scale), then lightened by the veil; a thin dashed line at that
+ * elevation, joined from column to column (`edges`, the grid's columns). */
 function drawInformed(
   ctx: CanvasRenderingContext2D,
   informedElevationsM: (number | null)[],
@@ -51,15 +52,22 @@ function drawInformed(
   bottom: number,
   colours: { veil: string; informed: string },
 ) {
+  const veil = () =>
+    informedElevationsM.forEach((level, i) => {
+      const floor = floorElevationsM?.[i] ?? bottom;
+      if (level === null || level <= floor) return;
+      const xLeft = Math.round(xOf(edges[i]));
+      const xRight = Math.round(xOf(edges[i + 1]));
+      const yLevel = yOf(level);
+      ctx.fillRect(xLeft, yLevel, Math.max(1, xRight - xLeft), yOf(floor) - yLevel);
+    });
+  ctx.save();
+  ctx.globalCompositeOperation = "saturation";
+  ctx.fillStyle = "rgb(128, 128, 128)";
+  veil();
+  ctx.restore();
   ctx.fillStyle = colours.veil;
-  informedElevationsM.forEach((level, i) => {
-    const floor = floorElevationsM?.[i] ?? bottom;
-    if (level === null || level <= floor) return;
-    const xLeft = Math.round(xOf(edges[i]));
-    const xRight = Math.round(xOf(edges[i + 1]));
-    const yLevel = yOf(level);
-    ctx.fillRect(xLeft, yLevel, Math.max(1, xRight - xLeft), yOf(floor) - yLevel);
-  });
+  veil();
   ctx.beginPath();
   let drawing = false;
   informedElevationsM.forEach((level, i) => {
@@ -183,8 +191,8 @@ export function VelocitySectionCanvas({
     const said = column ? informedText(column) : null;
 
     return [
-      reading(AXES.position, positionsM[positionIndex].toFixed(2)),
-      reading(AXES.elevation, elevationsM[elevationIndex].toFixed(2)),
+      reading(AXES.position, metresNumber(positionsM[positionIndex])),
+      reading(AXES.elevation, metresNumber(elevationsM[elevationIndex])),
       reading(colorLabel, value === null ? "—" : formatValue(value)),
       ...(said ? [said] : []),
     ];

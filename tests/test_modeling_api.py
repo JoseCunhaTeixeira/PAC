@@ -16,6 +16,7 @@ PAC job (stopped, leaving what was kept), and what is not there 404. SPECFEM2D's
 dumps are the stub's (specfem_runs)."""
 
 import copy
+import json
 import os
 import re
 import shutil
@@ -30,6 +31,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from paco.jobs import JOBS, Job
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
 from sigpipe.algorithms.forward.waveform.fullwave.checks import (
     line_cost_check,
@@ -80,6 +82,7 @@ from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround
 from sigpipe.objects.grounds.petro_model import SOILS, SoilType, soil_name
 from sigpipe.objects.grounds.velocity_model import Elastic
 from sigpipe.objects.model import save_yaml
+from sigpipe.objects.records.stream import time_margin_s
 from sigpipe.running.tasks import check
 
 from pac.api import jobs
@@ -353,6 +356,24 @@ def test_a_drawing_is_never_begun_from_a_line_naming_files_outside_the_folder(
         reply = client.post("/modeling/drawings", json={"name": "b", "start": "outside.yaml"})
         assert reply.status_code == 422 and OUTSIDE in reply.json()["detail"], line
         assert not (modeling_folder / "b").exists()
+
+
+def test_a_drawing_too_big_to_paint_is_refused_before_any_route_paints_it(
+    modeling_folder: Path,
+) -> None:
+    # A model 1000 km deep, as a mistyped depth gives it: 400 million cells, never painted.
+    drawing = _new("a")
+    drawing["drawing"]["depth_m"] = 1_000_000.0
+    for route in ("preview", "checks", "domain"):
+        reply = client.post(f"/modeling/drawings/a/{route}", json=drawing)
+        assert reply.status_code == 422, (route, reply.text)
+        assert "Too big to draw" in reply.text and "Make the model smaller" in reply.text
+    # Its file edited so: opened, refused in the same words.
+    file = modeling_folder / "a" / DRAWING_FILE
+    saved = json.loads(file.read_text(encoding="utf-8"))
+    file.write_text(json.dumps({**saved, "depth_m": 1_000_000.0}), encoding="utf-8")
+    reply = client.get("/modeling/drawings/a")
+    assert reply.status_code == 422 and reply.json()["detail"].startswith("Too big to draw: ")
 
 
 def test_the_preview_answers_the_visible_pieces(modeling_folder: Path) -> None:
@@ -1072,6 +1093,8 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     made = Profile.model_validate(client.get("/profiles/a").json())
     records = [record.name for record in made.records]
     assert len(records) == 3 and made.kind == "active"
+    # Each read as long as drawn: its last sample at 1.6 s.
+    assert all(abs(record.duration_s - 1.6) <= time_margin_s(1_000.0) for record in made.records)
     profile = MODELING_DIR / "a" / RECORDS_FOLDER
     assert {*records, DESCRIPTION_FILE, DRAWN_FILE} <= {path.name for path in profile.iterdir()}
     assert (profile / MODEL_FOLDER / DRAWING_FILE).is_file()
@@ -1083,7 +1106,7 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     gather = client.get(f"/profiles/a/records/{records[1]}/gather").json()
     assert gather["source_position_m"] == 6.0
     assert gather["positions_m"] == [float(i) for i in range(12)]
-    assert np.array(gather["traces"]).shape == (12, 800) and GATHER_SAMPLES >= 800
+    assert np.array(gather["traces"]).shape == (12, 801) and GATHER_SAMPLES >= 801
     assert gather["time_step_s"] == pytest.approx(0.002) and np.abs(gather["traces"]).max() > 0
     # Opened on the Active page: its windows computed, its run in the processing folder.
     request = {
@@ -1096,6 +1119,9 @@ def test_a_drawings_records_are_a_synthetic_profile_the_compute_pages_read_and_c
     listed = {one["profile"]: one["record_kind"] for one in client.get("/runs").json()}
     card = client.get(f"/runs/{run['run']}").json()
     assert (card["profile"], card["record_kind"]) == ("a", listed["a"]) == ("a", "synthetic")
+    # Its profile listed with the runs as the computing pages list it: the field ones first.
+    order = [one["name"] for one in client.get("/profiles").json()]
+    assert order.index("a") > 0 and list(listed)[: len(order)] == order
 
     runs_kept = {record: f"shot{number}" for number, record in enumerate(records, 1)}
     assert _kept("a") == runs_kept  # a run a shot, its waves kept
@@ -1167,6 +1193,31 @@ def test_a_failed_making_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
     reply = client.post("/jobs/modeling", json={"name": "a"} | drawing | {"workers": 0})
     assert reply.status_code == 422
     assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
+
+
+def test_a_name_no_folder_can_take_is_refused_in_plain_words(modeling_folder: Path) -> None:
+    before = sorted(path.name for path in modeling_folder.iterdir())
+    for name, said in (
+        (".hidden", "A name has no slash and does not begin with a dot."),
+        ("a/b", "A name has no slash and does not begin with a dot."),
+        ("..", "A name has no slash and does not begin with a dot."),
+        ("", "Give the drawing a name."),
+    ):
+        reply = client.post("/modeling/drawings", json={"name": name})
+        assert reply.status_code == 422, name
+        (problem,) = reply.json()["detail"]
+        assert (problem["loc"], problem["msg"]) == (["body", "name"], f"Value error, {said}"), name
+    assert sorted(path.name for path in modeling_folder.iterdir()) == before
+
+
+def test_a_name_too_long_for_a_folder_is_refused_in_plain_words(modeling_folder: Path) -> None:
+    reply = client.post("/modeling/drawings", json={"name": "x" * 300})
+
+    assert reply.status_code == 422
+    (problem,) = reply.json()["detail"]
+    assert problem["loc"] == ["body", "name"]
+    assert problem["msg"] == "Value error, A name has 100 characters at most; this one has 300."
+    assert not (modeling_folder / ("x" * 300)).exists()
 
 
 def test_a_drawing_is_never_begun_under_a_field_profiles_name(modeling_folder: Path) -> None:
@@ -1330,6 +1381,53 @@ def test_a_drawing_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch)
     assert _ended(running)["state"] == "stopped"
 
 
+def test_a_drawing_whose_line_a_job_makes_is_not_saved(monkeypatch: pytest.MonkeyPatch) -> None:
+    drawing = _new("a")
+    began = threading.Event()
+    monkeypatch.setattr(jobs, "run_compute", _held(began))
+    # A processing job running ahead, the line's making queued behind it.
+    request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
+    running = client.post("/jobs/processing", json=request).json()
+    assert began.wait(10)
+    making = client.post("/jobs/modeling", json={"name": "a"} | drawing).json()
+
+    refused = client.post("/modeling/drawings/a/save", json=drawing)
+    client.post(f"/jobs/{making['id']}/stop")
+    saved = client.post("/modeling/drawings/a/save", json=drawing)
+    client.post(f"/jobs/{running['id']}/stop")
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "Drawing a is in use by a modeling job that is queued. Stop it or let it end, then save."
+    )
+    assert saved.status_code == 204
+    assert _ended(running)["state"] == "stopped"
+
+
+def test_a_line_pacos_job_reads_is_neither_erased_nor_made_again() -> None:
+    drawing = _new("a")
+    _made(drawing)
+    # PACo's job going on profile a, as the AI agent's line computes a set of it.
+    job = Job("the next step of profile a's line", "chat", "a", "line")
+    JOBS.start(job, job.stop.wait)
+    try:
+        refused = [
+            client.delete("/modeling/lines/a"),
+            client.delete("/modeling/drawings/a"),
+            client.post("/jobs/modeling", json={"name": "a"} | drawing),
+        ]
+    finally:
+        job.stop.set()
+        assert job.done.wait(5)
+
+    assert [one.status_code for one in refused] == [409, 409, 409]
+    assert refused[0].json()["detail"] == (
+        "Line a is in use by PACo's job, the next step of profile a's line. Stop it or let it "
+        "end, then erase."
+    )
+    assert (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
+
+
 @pytest.mark.usefixtures("nowhere")
 def test_without_specfem2d_a_drawing_is_checked_and_saved_and_its_line_says_how_to_install_it(
     modeling_folder: Path, monkeypatch: pytest.MonkeyPatch
@@ -1356,7 +1454,13 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
     assert client.get("/modeling/machine").status_code == 404
     machine = client.get("/machine").json()
     assert machine["core_count"] == os.cpu_count()
-    assert set(machine) == {"core_count", "specfem2d", "specfem2d_check"}
+    assert set(machine) == {
+        "core_count",
+        "specfem2d",
+        "specfem2d_check",
+        "validated_points_per_wavelength",
+        "validated_pml_element_count",
+    }
     assert machine["specfem2d"] is None
     assert INSTALL in machine["specfem2d_check"]
     folder = fake_programs(nowhere / "build" / "bin", TESTED | {"cuda": True})
@@ -1584,7 +1688,20 @@ def test_a_made_lines_shots_runs_are_listed_and_each_drawn_from_its_own_mesh(
     # A run whose mesh was not kept (its line made before PAC kept them) is said so; none other.
     (meshes / "shot3.hdf5").unlink()
     reply = client.get("/modeling/lines/a/meshes/shot3/drawn")
-    assert reply.status_code == 404 and "Make the line again" in reply.json()["detail"]
+    # In the page's words: no run's name of sigpipe's.
+    assert reply.status_code == 404
+    assert reply.json()["detail"] == (
+        "Line a was made before PAC kept meshes. Make it again to see its meshes."
+    )
+    # A line without a drawing (a library's, made by a script): nothing to make it again from.
+    drawing_file = MODELING_DIR / "a" / DRAWING_FILE
+    kept = drawing_file.read_bytes()
+    drawing_file.unlink()
+    assert client.get("/modeling/lines/a/meshes/shot3/drawn").json()["detail"] == (
+        "Line a was made before PAC kept meshes. It has no drawing, so only a script can make it "
+        "again."
+    )
+    drawing_file.write_bytes(kept)
     assert client.get("/modeling/lines/a/meshes/shot9/drawn").status_code == 404
 
     # The line's own runs alone, each read from the line's folder: no other file, none outside it,
@@ -1693,18 +1810,26 @@ def test_a_lines_making_keeps_its_runs_waves_each_shot_played_from_its_runs(
     description, drawn = read_line_files(MODELING_DIR / "a" / RECORDS_FOLDER)
     lead_s = description.source.wavelet.lead_time_s
     assert len({shot.time_s for shot in drawn.shots}) == 3  # each shot at its time in its record
+    # The film within its record: no frame past its last sample, at the duration drawn.
+    sampling_hz = description.record.sampling_frequency_hz
+    last_sample_s = description.record.duration_s
+    cut = 0
     for shot in drawn.shots:
         view = Wavefield.load(run_waves_file(MODELING_DIR / "a", runs_kept[shot.record]))
         axes = client.get(f"/modeling/lines/a/wavefields/{shot.record}").json()
         assert axes["positions_m"] == pytest.approx(view.positions_m + shot.position_m, abs=1e-9)
         assert axes["elevations_m"] == pytest.approx(view.elevations_m, abs=1e-9)
-        assert axes["times_s"] == pytest.approx(view.times_s + shot.time_s - lead_s, abs=1e-12)
-        assert axes["frame_count"] == VIEW_FRAME_COUNT
+        times_s = view.times_s + shot.time_s - lead_s
+        within = times_s <= last_sample_s + 0.5 / sampling_hz
+        assert axes["times_s"] == pytest.approx(times_s[within], abs=1e-12)
+        assert axes["frame_count"] == within.sum()
+        cut += VIEW_FRAME_COUNT - within.sum()
         frame = client.get(f"/modeling/lines/a/wavefields/{shot.record}/frames/7").json()
         assert frame["time_s"] == pytest.approx(axes["times_s"][7], abs=1e-12)
         for name in ("vertical_amplitudes", "horizontal_amplitudes"):
             amplitudes = np.array(frame[name], dtype=float)  # null: NaN
             np.testing.assert_array_equal(amplitudes, getattr(view, name)[7])
+    assert cut > 0  # the later shots' runs reach past their records' ends
     for outside in (-1, VIEW_FRAME_COUNT):
         reply = client.get(f"/modeling/lines/a/wavefields/{records[0]}/frames/{outside}")
         assert reply.status_code == 404, outside

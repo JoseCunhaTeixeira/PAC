@@ -40,6 +40,7 @@ import {
   type InterfaceName,
   described,
   drawnInterface,
+  domainMarksShown,
   drawnDomain,
   drawnWaterTable,
   hasSoil,
@@ -325,9 +326,11 @@ export function Section(props: Props) {
     props.onTool("select");
   };
 
+  // The draft's keys, before the page's; a field's own (its text, its Enter) left to it.
   useEffect(() => {
     if (!draftM.length) return;
     const key = (event: KeyboardEvent) => {
+      if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
       if (event.key === "Enter") finish(draftM);
       else if (event.key === "Escape") setDraftM([]);
       else if (event.key === "Backspace") setDraftM(draftM.slice(0, -1));
@@ -367,6 +370,7 @@ export function Section(props: Props) {
       return;
     }
     if (tool === "circle" || tool === "ellipse" || tool === "rectangle") {
+      if (event.button !== 0) return;
       const placedM = place(atM);
       begin(event, { kind: "drawn", tool, fromM: placedM, toM: placedM });
       return;
@@ -583,6 +587,11 @@ export function Section(props: Props) {
       }
     );
   }, [domain, surfaceM, edges, view, pastM]);
+  // What the legend names of the domain: what the view holds of it (the fitted view, the model
+  // alone, none of it).
+  const shownMarks = domain
+    ? domainMarksShown(domain, edges, pastM, drawn.depth_m, plot.shownM)
+    : { outline: false, band: false, absorbingEdges: false, past: false };
   // The mesh's lines in metres, once an answer: the view moves them whole.
   const meshPaths = useMemo(() => mesh && linePaths(mesh), [mesh]);
   // The pieces one sees of the interfaces and the shapes, those the selection shows whole chosen;
@@ -721,7 +730,7 @@ export function Section(props: Props) {
       }
       beneath={
         <>
-          {/* The domain under its mesh: the mesh's lines over the C-PML's grey. */}
+          {/* The domain under its mesh: the mesh's lines over the C-PML's hatch. */}
           {drawnShotDomain && (
             <g className="domain" role="img" aria-label={`Shot ${drawing.shot + 1}'s domain, as SPECFEM2D meshes it`}>
               {drawnShotDomain.bands.map((points, side) => (
@@ -802,7 +811,7 @@ export function Section(props: Props) {
         <>
           {soilsShown && <SoilsLegend section={preview} />}
           {drawnShotDomain && (
-            <DomainLegend band={drawnShotDomain.bands.length > 0} absorbingEdges={drawnShotDomain.absorbing !== null} pastModel={drawnShotDomain.past} />
+            <DomainLegend {...shownMarks} pastModel={shownMarks.past} />
           )}
         </>
       }
@@ -821,7 +830,8 @@ export function Section(props: Props) {
         onPointerDown: down,
         onPointerMove: move,
         onPointerUp: up,
-        onPointerCancel: up,
+        // A drag the browser took back makes nothing (a shape, a zoom); its moves stay.
+        onPointerCancel: () => setDrag(null),
         onPointerLeave: () => setCursorM(null),
       }}
     />

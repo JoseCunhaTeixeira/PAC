@@ -23,6 +23,7 @@ from pac.api.answers import answered
 from pac.api.checks import check_no_job, works_on_run
 from pac.io import dispersion_images as io
 from pac.io.folders import window_positions_m
+from pac.io.paths import window_path
 from pac.models.picking import (
     LassoPickRequest,
     ModeCount,
@@ -34,15 +35,18 @@ from pac.models.picking import (
 router = APIRouter(tags=["dispersion"])
 
 
-def _picks(run: str, xmid_m: float, change: Callable[[], object] | None = None) -> WindowPicks:
+def _picks(
+    run: str, xmid_m: float, change: Callable[[], object] | None = None, refused_status: int = 422
+) -> WindowPicks:
     """The window's picks as saved, once `change` (a pick, a deletion) has made them: none made
-    while a job works on the run (check_no_job, a 409 naming it)."""
+    while a job works on the run (check_no_job, a 409 naming it). No such run or window: a 404;
+    the change refused (a lasso around too little): `refused_status`, its reason."""
     if change is not None:
         check_no_job(f"Run {run}", lambda job: works_on_run(job, run), "try again")
+        answered(lambda: window_path(run, xmid_m))
+        answered(change, refused_status)
 
     def read() -> WindowPicks:
-        if change is not None:
-            change()
         image = io.load_dispersion_image(run, xmid_m)
         return WindowPicks(
             curves=list(io.window_curves(run, xmid_m)),
@@ -134,4 +138,5 @@ def pick_auto(run: str, xmid_m: float, picking: Picking | None = None) -> Window
 
 @router.delete("/dispersion/{run:path}/windows/{xmid_m}/picks/{mode}")
 def delete_pick(run: str, xmid_m: float, mode: NonNegativeInt) -> WindowPicks:
-    return _picks(run, xmid_m, lambda: io.delete_curve(run, xmid_m, mode))
+    # A curve not there to delete: none such, a 404.
+    return _picks(run, xmid_m, lambda: io.delete_curve(run, xmid_m, mode), refused_status=404)

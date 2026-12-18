@@ -6,7 +6,7 @@ import { ZoomSelection } from "./ZoomOverlay";
 import { Plot } from "../kit/kit";
 import { reading, type Readout } from "../kit/tips";
 import { AXES, drawAxes, drawAxisTitles } from "./plotDraw";
-import { num } from "../kit/numbers";
+import { metresNumber, num } from "../kit/numbers";
 import { alongLine } from "./line";
 import { vizPalette } from "./palette";
 import type { SchemaRecordGather as RecordGather } from "../schema";
@@ -124,7 +124,7 @@ export function LineGather({
   const readout = useMemo((): Readout | null => {
     if (pointed === null || !mouse) return null;
     const positionM = data.positions_m[pointed];
-    const parts = [`Receiver ${pointed + 1}`, reading(AXES.position, num(positionM, 4))];
+    const parts = [`Receiver ${pointed + 1}`, reading(AXES.position, metresNumber(positionM))];
     let muted = false;
     if (mouse.y >= MARGIN_TOP_PX) {
       const timeS = viewStartTimeS + ((mouse.y - MARGIN_TOP_PX) / plotH) * (viewEndTimeS - viewStartTimeS);

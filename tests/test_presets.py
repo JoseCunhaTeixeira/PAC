@@ -123,4 +123,4 @@ def test_an_uneven_windows_stacks_each_show_their_own_spectra(uneven: tuple[Path
     spectra = [client.get(url, params={"stack": stack}).json() for stack in (0, 1)]
     assert all(len(one["amplitudes"]) == len(one["positions_m"]) > 1 for one in spectra)
     assert spectra[0] != spectra[1] and spectra[0] == client.get(url).json()
-    assert client.get(url, params={"stack": 2}).status_code == 404
+    assert client.get(url, params={"stack": 2}).json() is None  # no third stack: none

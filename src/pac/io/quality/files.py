@@ -1,10 +1,12 @@
 """A run's files as the Quality views read them: its manifest (run.json) and the windows it lists
 as finished, the shots its windows stack, each window's picked fundamental mode and window.json
 (the records it stacks, its receivers), the line's geometry (where every receiver and every shot
-of the profile lies), and the line's products as sigpipe saved them."""
+of the profile lies), the line's products as sigpipe saved them, and PACo's record of the run."""
 
+import logging
 from pathlib import Path
 
+from paco.assistant.record import AssistantRun, read_assistant_record
 from sigpipe.applications.line.folder import WINDOW_FILE, LineProduct
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import load_curves
@@ -15,7 +17,20 @@ from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from pac.io.paths import FileUnreadable, run_path
 from pac.models.visualization import LineGeometry
 
+logger = logging.getLogger(__name__)
+
 NOT_SAVED = "Not saved yet. Measure the run to save it."
+
+
+def paco_record(run_folder: Path) -> AssistantRun | None:
+    """PACo's record of the run in `run_folder` (read_assistant_record); None where PACo did not
+    compute it, or where its record does not read (fields another PACo wrote): the run shown
+    without PACo's part, logged."""
+    try:
+        return read_assistant_record(run_folder)
+    except ValueError:  # pydantic's ValidationError among them
+        logger.warning("PACo's record of %s does not read", run_folder, exc_info=True)
+        return None
 
 
 class NeedsMeasuring(Exception):

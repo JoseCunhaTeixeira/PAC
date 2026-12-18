@@ -30,6 +30,9 @@ ENDED_STATES = frozenset({JobState.SUCCEEDED, JobState.FAILED, JobState.STOPPED}
 UNSTOPPABLE_KINDS: frozenset[JobKind] = frozenset({"measuring"})
 # The ended jobs a process keeps, the latest: the older ones are forgotten.
 ENDED_JOB_COUNT = 100
+# How long a job posted with none ahead is waited for to start, before it is answered: as it
+# stands then (running, not queued behind a job that is not there).
+START_WAIT_S = 1.0
 
 
 class TakesNoStop(ValueError):
@@ -149,17 +152,29 @@ class JobManager:
         return on_progress
 
     def _launch(self, job: Job, work: Callable[[], list[WindowError]]) -> Job:
+        """Job `job` queued for its `work`, answered as it stands: running once taken, which one
+        with none ahead is waited for (START_WAIT_S); queued behind the job running otherwise."""
+        taken = threading.Event()
+
         def started() -> list[WindowError]:
             # Taken by the worker: running, and its clock started, from now.
             self._started_s[job.id] = time.monotonic()
             self._changed(job.id, state=JobState.RUNNING)
+            taken.set()
             return work()
 
+        with self._lock:
+            ahead = any(
+                one.id != job.id and one.state not in ENDED_STATES for one in self._jobs.values()
+            )
         future = self._executor.submit(started)
         self._futures[job.id] = future
         future.add_done_callback(lambda done: self._finalize(job.id, done))
         logger.info("Submitted %s job %s", job.kind, job.id)
-        return job
+        if not ahead:
+            taken.wait(START_WAIT_S)
+        with self._lock:
+            return self._jobs[job.id]
 
     def _finalize(self, job_id: str, future: Future[list[WindowError]]) -> None:
         if future.cancelled():

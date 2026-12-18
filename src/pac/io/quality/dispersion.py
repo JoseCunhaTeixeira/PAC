@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from paco.assistant.finishing import standing_checks
-from paco.assistant.record import AssistantRun, WindowCheck, read_assistant_record
+from paco.assistant.record import AssistantRun, WindowCheck
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     load_selection,
@@ -40,7 +40,7 @@ from sigpipe.objects.records.stream import Stream
 from pac.bookkeeping.history import read_changes
 from pac.bookkeeping.origin import PICKED, Origin, curve_origin, pick_origin
 from pac.io.paths import run_path, window_path
-from pac.io.quality.files import run_windows
+from pac.io.quality.files import paco_record, run_windows
 from pac.io.quality.records import gather_of
 from pac.io.quality.units import unit_settings
 from pac.io.quality.view import (
@@ -103,7 +103,7 @@ def dispersion_overview(folder: str) -> Overview:
     their limits (a mode 0 picked by hand, as it is), the curve as PACo's check of it stands
     (_curve_badge), and the longest wavelength it picked."""
     run_folder = run_path(folder)
-    record = read_assistant_record(run_folder)
+    record = paco_record(run_folder)
     standing = standing_checks(run_folder, record) if checked_by_paco(record) else None
     cells: list[Cell] = []
     # Each part's states, and each window's, window by window.
@@ -117,7 +117,8 @@ def dispersion_overview(folder: str) -> Overview:
         mode_0 = next((one for one in found if one.mode == 0), None)
         modes = tuple(one.mode for one in found)
         picked_by = pick_origin(window, found)
-        if picked_by is not None:
+        if mode_0 is not None and picked_by is not None:
+            # Counted by its mode 0, as its state is: a higher mode's alone, not picked.
             pickers[picked_by] += 1
         reports = _window_reports(window, mode_0 is not None)
         hover = [xmid_text(xmid_of(unit))]
@@ -145,10 +146,8 @@ def dispersion_overview(folder: str) -> Overview:
             hover.append(f"{mode_name(mode_0.wave_type, mode_0.mode)}: {_points(mode_0)}")
         if longest_wavelength_m is not None:
             hover.append(f"λmax / 2 = {number(longest_wavelength_m / 2)} m")
-        if len(modes) > 1:
-            hover.append(
-                f"Also picked: {', '.join(mode_name(one.wave_type, one.mode) for one in found[1:])}"
-            )
+        if others := [mode_name(one.wave_type, one.mode) for one in found if one.mode != 0]:
+            hover.append(f"{'Picked' if mode_0 is None else 'Also picked'}: {', '.join(others)}")
         cells.append(
             Cell(
                 key=unit,
@@ -243,7 +242,7 @@ def _wavelengths(mode_0: CurveReport | None) -> tuple[float, float] | None:
 def dispersion_card(folder: str, xmid_m: float) -> DispersionCard:
     window = window_path(folder, xmid_m)
     unit = window.name
-    record = read_assistant_record(window.parent)
+    record = paco_record(window.parent)
     standing = standing_checks(window.parent, record, (unit,)) if checked_by_paco(record) else None
     curves = load_curves(window)
     mode_0 = next((one for one in curves if one.mode == 0), None)
@@ -380,24 +379,19 @@ def _labels(labels: Mapping[str, Mapping[str, Any]]) -> list[Fact]:
     return facts
 
 
-def window_selection(folder: str, xmid_m: float) -> Selection:
+def window_selection(folder: str, xmid_m: float) -> Selection | None:
     """Window `xmid_m`'s fk segment selection as its job saved it (a passive window with the fk
-    selection on); a ValueError else."""
-    found = load_selection(window_path(folder, xmid_m))
-    if found is None:
-        raise ValueError(f"Run {folder} has no saved FK selection for xmid {xmid_m} m.")
-    return found
+    selection on); None in a window without one."""
+    return load_selection(window_path(folder, xmid_m))
 
 
-def window_spectra(folder: str, xmid_m: float, stack: int = 0) -> TraceSpectra:
+def window_spectra(folder: str, xmid_m: float, stack: int = 0) -> TraceSpectra | None:
     """The spectra of stack `stack` (from 0, in window_stacks' order) of the stacked correlations
     window `xmid_m`'s image was made of (passive and passive-active), as its job saved them beside
-    it (spectra_files'); a ValueError where it holds no such stack or saved none."""
+    it (spectra_files'); None where it holds no such stack or saved none."""
     stacks = window_stacks(window_path(folder, xmid_m))
     path = spectra_files(stacks[stack])[0] if 0 <= stack < len(stacks) else None
-    if path is None or not path.exists():
-        raise ValueError(f"Run {folder} has no saved spectra for stack {stack} at xmid {xmid_m} m.")
-    return TraceSpectra.load(path)
+    return TraceSpectra.load(path) if path is not None and path.exists() else None
 
 
 def window_gathers(folder: str, xmid_m: float, norm: str = "trace") -> list[RecordGather]:
@@ -405,8 +399,6 @@ def window_gathers(folder: str, xmid_m: float, norm: str = "trace") -> list[Reco
     its Stream_*.hdf5, a stack each geometry, in the order sigpipe saved them), each as the wiggle
     plot takes it, the whole of it, on its own virtual source (a passive-active window's far stack
     on its last receiver, its traces each at its receiver), named by its file. None in an active
-    window: a ValueError."""
+    window."""
     paths = window_stacks(window_path(folder, xmid_m))
-    if not paths:
-        raise ValueError(f"Run {folder} has no stacked correlations for xmid {xmid_m} m.")
     return [gather_of(Stream.load(path), path.name, norm) for path in paths]

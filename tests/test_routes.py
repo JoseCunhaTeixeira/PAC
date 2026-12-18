@@ -36,6 +36,7 @@ VOCABULARY = {
     "file",
     "frame",
     "figure",
+    "silex_model",
     "job_id",
     "session_id",
 }

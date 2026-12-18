@@ -25,6 +25,10 @@ from pac.io.quality.files import (
 from pac.io.quality.view import number, plural, span
 from pac.models.visualization import Fact, LineGeometry, Shot, WindowSources
 
+# Why a record is refused: PAC refuses none, a workflow's cleaning does (PACo's), leaving it out of
+# every window; said so everywhere (its badge, its card, its shot on the line, the run's tile).
+CLEANED_OUT = "Refused by the cleaning"
+
 
 def window_sources(folder: str, xmid_m: float) -> WindowSources:
     unit_folder = window_path(folder, xmid_m)
@@ -90,9 +94,7 @@ def _shots(
                     Shot(name=record.name, x_m=x_m, use="used", why=why, receiver_count=given)
                 )
         elif record.name in manifest.exclusions.records:
-            shots.append(
-                Shot(name=record.name, x_m=x_m, use="excluded", why="left out of every window")
-            )
+            shots.append(Shot(name=record.name, x_m=x_m, use="excluded", why=CLEANED_OUT.lower()))
         elif record.status == "failed":
             shots.append(
                 Shot(
@@ -169,7 +171,7 @@ def _facts(
         "far": f"farther than {number(far_m, 4)} m" if far_m is not None else "too far",
         "near": f"within {number(near_m, 4)} m",
         "inside": "within the window",
-        "excluded": "left out of every window",
+        "excluded": CLEANED_OUT.lower(),
         "failed": "failed to preprocess",
         "traces": "left with too few receivers",
     }

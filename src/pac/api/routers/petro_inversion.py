@@ -10,7 +10,7 @@ from sigpipe.figures.style import coordination_number_colors, soil_colors
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
 
-from pac.api.answers import answered
+from pac.api.answers import PathName, answered
 from pac.io import petro_inversion as io
 from pac.io import silex_models
 from pac.models.petro_inversion import PetroGridPlot, SilexModel
@@ -38,6 +38,18 @@ def import_silex_model(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.delete("/petro_inversion/models/{silex_model}", status_code=204)
+def remove_silex_model(silex_model: PathName) -> None:
+    """An imported Silex model removed (silex_models.remove_model): a 404 for none of that name, a
+    409 for a bundled one, which stays."""
+    try:
+        silex_models.remove_model(silex_model)
+    except silex_models.NameTaken as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/petro_inversion/{run:path}/covering_model")

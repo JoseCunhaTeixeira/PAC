@@ -5,6 +5,7 @@ seismic and petrophysical inversions), each unit by its measures against sigpipe
 import ast
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -19,12 +20,16 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from paco.assistant.record import (
+    ASSISTANT_FILE,
     Event,
     Failure,
     Mark,
     WindowCheck,
     write_assistant_record,
 )
+from paco.assistant.session import SESSIONS_FOLDER
+from paco.assistant.session import save as save_session
+from paco.assistant.session import start as start_line
 from sigpipe.algorithms import measures as sigpipe_measures
 from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
@@ -42,6 +47,8 @@ from sigpipe.algorithms.records.spectra import stream_spectra
 from sigpipe.applications.line.folder import (
     IMAGE_FILE,
     STREAM_FILE,
+    LineProduct,
+    Stage,
     computing,
     load_image,
 )
@@ -73,7 +80,7 @@ from sigpipe.applications.line.picking import (
     pseudo_sections,
     save_curves,
 )
-from sigpipe.applications.line.processing import LineProcessing
+from sigpipe.applications.line.processing import LineProcessing, ProcessingMode
 from sigpipe.applications.line.products import PRODUCTS, load_product, save_line, unsaved
 from sigpipe.figures.style import coordination_number_colors, soil_colors
 from sigpipe.objects.acquisition.window import Windowing
@@ -88,6 +95,7 @@ from sigpipe.objects.inversion.chains import (
     LAYER_THICKNESS_PREFIX,
     NOISE_FACTOR,
 )
+from sigpipe.objects.inversion.inversion import FreeLayers
 from sigpipe.objects.measures.report import (
     CurveReport,
     ImageReport,
@@ -110,6 +118,9 @@ from sigpipe.pipelines.steps.records import (
     Mute,
     SelectionFK,
     Shift,
+    StackLinear,
+    StackPhaseWeighted,
+    StackRoot,
     WhitenOnebit,
     WhitenOnebitApodized,
 )
@@ -118,12 +129,13 @@ from sigpipe.running.tasks import Stopped
 from pac.api.main import app
 from pac.bookkeeping import history
 from pac.bookkeeping.changes import record_pick
-from pac.bookkeeping.history import Change, read_changes, record_change
+from pac.bookkeeping.history import Change, Method, read_changes, record_change
 from pac.bookkeeping.origin import mark_auto, mark_edited
 from pac.io.dispersion_images import pick_box
 from pac.io.paths import PROCESSING_DIR
 from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
 from pac.io.quality.files import run_manifest, shot_distances
+from pac.io.quality.inversion import whole_range_moves
 from pac.io.quality.runs import SETTING_MARGIN_FRACTION, processing_settings
 from pac.io.quality.settings import step_words
 from pac.io.quality.view import (
@@ -325,6 +337,18 @@ def test_the_runs_are_listed_by_profile(run: str) -> None:
     assert started == sorted(started, reverse=True)  # the newest first
 
 
+def test_a_run_the_ai_agents_line_dropped_is_listed_replaced(run: str) -> None:
+    profile, _, run_id = run.partition("/")
+    line = start_line(profile, ProcessingMode.ACTIVE, PROCESSING_DIR)
+    save_session(line.replace(replaced_runs=(run_id,)), PROCESSING_DIR)
+    try:
+        profiles = {one["profile"]: one for one in client.get("/runs").json()}
+        entry = next(one for one in profiles[profile]["runs"] if one["folder"] == run)
+        assert entry["replaced"] is True
+    finally:
+        shutil.rmtree(PROCESSING_DIR / profile / SESSIONS_FOLDER / line.id)
+
+
 def test_a_run_cards_windows_are_the_receivers_sigpipe_built_them_of(run: str) -> None:
     # A window built on receivers no rule of the run's windowing gives (as a line of uneven
     # spacing, or a window of its own): drawn on its window.json's receivers, as sigpipe built it.
@@ -428,10 +452,10 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     sources = client.get(f"/visualization/{folder}/sources/2.5").json()
 
     shots = {one["name"]: one for one in sources["shots"]}
-    # Left out by the run, whoever wrote it there: said as the run has it.
+    # Refused by the run's cleaning, whoever wrote it there: said one way, as its record's card.
     assert (shots["1.mseed"]["use"], shots["1.mseed"]["why"]) == (
         "excluded",
-        "left out of every window",
+        "refused by the cleaning",
     )
     assert shots["2.mseed"]["use"] == "far"
     assert shots["2.mseed"]["why"] == "10.5 m from its center, too far (beyond 10 m)"
@@ -439,7 +463,7 @@ def test_a_window_says_why_it_leaves_shots_out(run: str) -> None:
     assert _facts(sources) == {
         ("shots", "Stacked"): "none",
         ("shots", "Not used: farther than 10 m"): "1 shot",
-        ("shots", "Not used: left out of every window"): "1 shot",
+        ("shots", "Not used: refused by the cleaning"): "1 shot",
     }
     card = client.get(f"/runs/{folder}").json()
     reach = next(one for one in card["settings"] if one["key"] == "reach")
@@ -556,15 +580,20 @@ def test_what_a_run_left_out_is_said_as_the_run_has_it(run: str) -> None:
     kept = client.get(f"/visualization/{folder}/records/2.mseed/card").json()
 
     records = next(one for one in card["settings"] if one["key"] == "records")
-    assert (records["value"], records["details"]) == ("1 of 2", ["1 left out"])
+    assert (records["value"], records["details"]) == ("1 of 2", ["1 refused"])
     # The record left out by the cleaning refused, its badge saying why.
     assert [one["status"] for one in overview["cells"]] == ["refused", "pass"]
     assert overview["legend"]["refused"] == "refused"
     assert overview["summary"] == "2 records · 1 within limits · 1 refused · 1 trace left out"
-    assert (left["status"], left["why"]) == ("refused", "Left out of every window by the cleaning")
-    assert _levels(left)[("windows", "Left out by")] == ("the cleaning", "error")
+    assert (left["status"], left["why"]) == ("refused", "Refused by the cleaning")
+    assert _levels(left)[("windows", "Refused by")] == ("the cleaning", "error")
     assert _facts(kept)[("windows", "Traces left out at")] == "3 m"
     assert kept["excluded_traces"] == [3]
+    # The windows it serves in one row, named as every page names a window: by its xmid.
+    assert re.fullmatch(
+        r"\d+ windows?, xmid [\d.]+(\u2013[\d.]+)? m", _facts(kept)[("windows", "Used by")]
+    )
+    assert ("windows", "Xmids") not in _facts(kept)
 
 
 def test_a_passive_window_stacks_every_record() -> None:
@@ -602,9 +631,14 @@ def test_a_passive_window_stacks_every_record() -> None:
         "profiles",
     ]
     said = {one["key"]: (one["label"], one["value"], one["details"]) for one in card["settings"]}
-    assert said["slicing"] == ("Segments", "1 s", ["every 1 s"])
+    # Each named as the Computing page names it.
+    assert said["slicing"] == ("Slicing", "1 s", ["every 1 s"])
+    assert (said["whitening"][0], said["normalization"][0]) == (
+        "Spectral whitening",
+        "Temporal normalization",
+    )
     assert said["selection"] == ("Segment selection", "threshold 0", [])
-    assert said["stacking"] == ("Stacking", "phase-weighted", [])
+    assert said["stacking"] == ("Correlation stacking", "phase-weighted", ["\u03bd 2"])
     xmid_m = card["windows"][0]["xmid_m"]
 
     sources = client.get(f"/visualization/{job['run']}/sources/{xmid_m}").json()
@@ -675,6 +709,32 @@ def test_a_runs_images_and_picks_are_shown_by_their_measures(run: str) -> None:
 
     unpicked = client.get(f"/visualization/{run}/dispersion/8.5/card").json()
     assert unpicked["status"] == "none" and _facts(unpicked)[("curve", "Picked")] == "no"
+
+
+def test_a_window_whose_only_curve_is_a_higher_modes_is_counted_not_picked(run: str) -> None:
+    folder = _copy(run, "higher-mode")
+    window = PROCESSING_DIR / folder / "xmid_8.50"
+    image = load_image(window)
+    frequencies_hz = np.linspace(30.0, 50.0, 11)
+    mode_1 = DispersionCurve(
+        frequencies_hz=frequencies_hz,
+        velocities_m_per_s=np.full(frequencies_hz.size, 380.0),
+        wave_type="rayleigh",
+        velocity_type="phase",
+        mode=1,
+        acquisition=image.acquisition,
+        position=image.position,
+    )
+    save_curves(window, image, (mode_1,))
+
+    overview = client.get(f"/visualization/{folder}/dispersion/overview").json()
+
+    # The windows counted by their mode 0, as their states are: the counts add up to them; its
+    # mode 1, picked by hand, named in its hover and dotted under its cell.
+    assert overview["summary"] == "3 windows · 2 picked by hand · 2 within limits · 1 not picked"
+    cell = next(one for one in overview["cells"] if one["x_m"] == 8.5)
+    assert cell["status"] == "none" and cell["modes"] == [1]
+    assert "Curve: not picked" in cell["hover"] and "Picked: rayleigh_1" in cell["hover"]
 
 
 def test_the_line_modes_say_how_each_was_picked_and_its_labels_margin(run: str) -> None:
@@ -905,8 +965,12 @@ def test_a_windows_and_a_records_figures_are_listed_and_served(run: str) -> None
         "PetroInversion_Window_0000.png",
     ]
     assert client.get(f"/visualization/{run}/figures?record=nothing.dat").status_code == 404
-    # An active window stacks images, not correlations: no gather of them.
-    assert client.get(f"/visualization/{run}/dispersion/2.5/gathers").status_code == 404
+    # An active window stacks images, not correlations: none of them, no spectra of them, no fk
+    # selection; each said empty, a window's usual state, not a missing page.
+    assert client.get(f"/visualization/{run}/dispersion/2.5/gathers").json() == []
+    assert client.get(f"/visualization/{run}/dispersion/2.5/spectra").json() is None
+    assert client.get(f"/visualization/{run}/dispersion/2.5/selection").json() is None
+    assert client.get(f"/visualization/{run}/dispersion/99/selection").status_code == 404
 
 
 def test_each_card_says_the_settings_it_ran_with(run: str) -> None:
@@ -1576,6 +1640,9 @@ def test_a_petrophysical_inversion_shows_its_soil_column_and_fit(run: str) -> No
     numbers = column["coordination_numbers"]
     assert len(layers) == len(column["soils"]) == len(numbers)
     assert all(value.endswith(f", N {n:g}") for value, n in zip(layers, numbers, strict=True))
+    # Its water table said once: its report's measure, no fact beside it.
+    assert any(one["name"] == "water_table_depth_m" for one in card["measures"])
+    assert ("soil", "Water table") not in _facts(card)
 
 
 def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
@@ -1597,8 +1664,12 @@ def test_a_soil_column_without_its_report_shows_its_column(run: str) -> None:
     for key in ("column", "curves", "model", "settings", "gaps"):
         assert card[key] == measured[key], key
     assert card["fit"] is None and card["measures"] == []
-    # Its facts its files' alone: as its measured card says them.
-    assert _facts(card) == _facts(measured) and ("soil", "Layer 1") in _facts(card)
+    # Its facts its files' alone, its water table among them (no measure says it).
+    assert _facts(card)[("soil", "Water table")].endswith(" m")
+    assert ("soil", "Layer 1") in _facts(card)
+    assert {
+        key: value for key, value in _facts(card).items() if key != ("soil", "Water table")
+    } == (_facts(measured))
 
 
 def test_a_unit_beyond_a_limit_that_is_information_stays_within_its_limits() -> None:
@@ -1698,6 +1769,27 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
     assert [(one["threshold"], one["bound"]) for one in acceptance] == [(0.2, "min"), (0.3, "max")]
 
 
+def test_a_step_past_its_parameter_s_whole_range_is_said_so() -> None:
+    # Vs 100 to 1 000 m/s (ln 10, 2.3), interfaces 1 to 30 m (ln 30, 3.4), the noise factor
+    # 1/3 to 1 (ln 3, 1.1): steps in the logarithm of the value. Past its range, a move's draws
+    # are as good as uniform in it, its step no fraction of the value.
+    prior = FreeLayers(
+        min_shear_velocity_m_per_s=100.0,
+        max_shear_velocity_m_per_s=1_000.0,
+        min_depth_m=1.0,
+        max_depth_m=30.0,
+    )
+    steps = {
+        "noise_factor": 82.9,
+        "shear_velocity": 0.2,
+        "shift": 2.4,
+        "interface": 0.5,
+        "stretch": 0.3,
+    }
+
+    assert whole_range_moves(prior, steps) == ("noise_factor", "shift")
+
+
 def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) -> None:
     manifest = run_manifest(run)
     muting = Mute(min_velocity_m_per_s=100.0, max_velocity_m_per_s=800.0)
@@ -1719,7 +1811,7 @@ def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) ->
     ]
     assert (card["mute"].value, card["filtering"].label, card["filtering"].value) == (
         f"100{DASH}800 m/s",
-        "Filter",
+        "Spectral filtering",
         f"5{DASH}50 Hz",
     )
 
@@ -2249,7 +2341,7 @@ def test_an_old_workflow_runs_passive_window_says_its_own_selection() -> None:
     assert shot["settings"] == [] and shot["muting"] is None
 
 
-def test_a_stage_switched_off_is_said_none(run: str) -> None:
+def test_a_stage_switched_off_is_said_off_as_the_page_says_it(run: str) -> None:
     manifest = run_manifest(run)
     sent = LineProcessing.model_validate(processing("passive"))
     unwhitened = manifest.replace(
@@ -2258,7 +2350,7 @@ def test_a_stage_switched_off_is_said_none(run: str) -> None:
 
     card = {one.key: one for one in processing_settings(unwhitened)}
 
-    assert (card["whitening"].value, card["normalization"].value) == ("none", "one-bit")
+    assert (card["whitening"].value, card["normalization"].value) == ("off", "one-bit")
     assert "filtering" not in card  # off in the preset and the run
 
 
@@ -2321,7 +2413,10 @@ def test_each_step_is_said_from_its_values() -> None:
     said_active = (active.records, active.windows)
     said_passive = (passive.records, passive.windows)
 
-    assert step_words("mute", said_active) == ("Mute", (f"100{DASH}800 m/s", f"0.01{DASH}0.5 s"))
+    assert step_words("mute", said_active) == (
+        "Signal muting",
+        (f"100{DASH}800 m/s", f"0.01{DASH}0.5 s"),
+    )
     assert step_words("band", said_active) == (
         "Dispersion image",
         (f"4{DASH}60 Hz", f"80{DASH}700 m/s"),
@@ -2331,7 +2426,7 @@ def test_each_step_is_said_from_its_values() -> None:
         ("threshold 0.2", f"100{DASH}800 m/s"),
     )
     assert step_words("whitening", said_passive) == (
-        "Whitening",
+        "Spectral whitening",
         ("one-bit, tapered", f"5{DASH}50 Hz"),
     )
     # The trigger, said with its mute; a trigger without one: its delay.
@@ -2340,18 +2435,38 @@ def test_each_step_is_said_from_its_values() -> None:
     assert step_words("trigger", (shifted,)) == ("Trigger", ("delay 2.6 ms",))
 
 
-def test_every_image_stacking_is_said_by_its_name() -> None:
-    # PACo stacks a line's images by ridge entropy too: the card names it, never "none".
+def test_every_stacking_is_said_by_its_name_and_the_values_it_ran_with() -> None:
+    # PACo stacks a line's images by ridge entropy too: the card names it, never "none". Two runs
+    # differing by a stack's value alone read apart, in the pages' words (Root n, Power's nu).
     said = {
-        step.step: step_words("image_stacking", (Pipeline(steps=(step,)),))
-        for step in (StackImagesLinear(), StackImagesRoot(), StackImagesRidgeEntropy())
+        step.step: step_words(stage, (Pipeline(steps=(step,)),))
+        for stage, steps in (
+            ("stacking", (StackLinear(), StackRoot(root_order=3), StackPhaseWeighted())),
+            (
+                "image_stacking",
+                (StackImagesLinear(), StackImagesRoot(root_order=3), StackImagesRidgeEntropy()),
+            ),
+        )
+        for step in steps
     }
 
     assert said == {
-        "StackImagesLinear": ("Image stacking", ("linear",)),
-        "StackImagesRoot": ("Image stacking", ("root",)),
-        "StackImagesRidgeEntropy": ("Image stacking", ("ridge entropy",)),
+        "StackLinear": ("Correlation stacking", ("linear",)),
+        "StackRoot": ("Correlation stacking", ("root", "n 3")),
+        "StackPhaseWeighted": ("Correlation stacking", ("phase-weighted", "\u03bd 2")),
+        "StackImagesLinear": ("Dispersion image stacking", ("linear",)),
+        "StackImagesRoot": ("Dispersion image stacking", ("root", "n 3")),
+        "StackImagesRidgeEntropy": ("Dispersion image stacking", ("ridge entropy", "sharpness 5")),
     }
+
+
+def test_a_filter_is_said_with_its_kind_and_order() -> None:
+    filtering = Pipeline(steps=(FilterIIR(min_frequency_hz=5.0, max_frequency_hz=120.0, order=6),))
+
+    assert step_words("filtering", (filtering,)) == (
+        "Spectral filtering",
+        (f"5{DASH}120 Hz", "IIR, order 6"),
+    )
 
 
 def test_a_windows_place_is_said_one_way_to_the_millimetre() -> None:
@@ -2562,6 +2677,34 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
     assert figures and not any(one.daemon for one in figures)
 
 
+def test_quick_picks_wait_for_one_redraw_of_the_line(
+    run: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_folder = PROCESSING_DIR / _copy(run, "redraws")
+    drawing = threading.Event()
+    release = threading.Event()
+    drawn: list[tuple[type[LineProduct], ...]] = []
+
+    def draw(_: Path, kinds: tuple[type[LineProduct], ...]) -> None:
+        drawn.append(kinds)
+        drawing.set()
+        release.wait(10)
+
+    monkeypatch.setattr(history, "save_line", lambda *_: (PseudoSections,))  # pyright: ignore[reportUnknownLambdaType]
+    monkeypatch.setattr(history, "save_line_figures", draw)
+
+    history.line_changed(run_folder)
+    assert drawing.wait(10)
+    # Four picks while the first's figures are drawn: one redraw waits for them all.
+    for _ in range(4):
+        history.line_changed(run_folder)
+    release.set()
+    for figures in [one for one in threading.enumerate() if one.name.startswith("line figures")]:
+        figures.join(10)
+
+    assert drawn == [(PseudoSections,), (PseudoSections,)]
+
+
 def test_two_picks_at_once_leave_the_line_made_of_both(run: str) -> None:
     folder = _copy(run, "two-picks")
     box = Box(**BOX).replace(min_frequency_hz=12)
@@ -2677,6 +2820,24 @@ def test_a_paco_run_says_so_with_its_history(run: str) -> None:
     ]
 
 
+def test_a_paco_record_that_does_not_read_leaves_the_run_shown_without_it(run: str) -> None:
+    folder = _copy(run, "unread-record")
+    # A record holding a field this PACo does not know, as an earlier PACo's could.
+    (PROCESSING_DIR / folder / ASSISTANT_FILE).write_text(
+        json.dumps({"curves_saved_ns": {}}), encoding="utf-8"
+    )
+
+    answers = [
+        client.get(f"/runs/{folder}"),
+        client.get(f"/visualization/{folder}/dispersion/overview"),
+        client.get(f"/visualization/{folder}/dispersion/8.5/card"),
+        client.get(f"/visualization/{folder}/inversion/overview"),
+        client.get(f"/visualization/{folder}/inversion/8.5/card"),
+    ]
+
+    assert [answer.status_code for answer in answers] == [200] * 5
+
+
 def test_a_hand_pick_after_paco_joins_the_history(run: str) -> None:
     # A copy of the run PACo checked, PACo's last word now; the curve at 8.5 m then picked by hand
     # on PAC's page, its mode 0 deleted at 5.5 m and the model there inverted again.
@@ -2767,6 +2928,38 @@ def test_a_runs_maker_is_what_its_versions_name(run: str) -> None:
         # no one said.
         assert card["made_by"] == made_by, suffix
         assert (card["history"][0]["where"], card["history"][0]["who"]) == ("Line", made_by)
+
+
+def test_a_change_repeated_on_its_windows_is_one_line_with_its_count(run: str) -> None:
+    # A copy of the run; on PAC's pages, the model at 5.5 m inverted three times, the curve at
+    # 2.5 m deleted and picked again twice, then the windows at 2.5 m and 8.5 m inverted.
+    folder = _copy(run, "repeated")
+    at = datetime.now(UTC)
+    changes: list[tuple[str, Stage, Method, int | None]] = [
+        ("xmid_5.50", "inversion", "inversion", None),
+        ("xmid_5.50", "inversion", "inversion", None),
+        ("xmid_5.50", "inversion", "inversion", None),
+        ("xmid_2.50", "picking", "delete", 0),
+        ("xmid_2.50", "picking", "lasso", 0),
+        ("xmid_2.50", "picking", "delete", 0),
+        ("xmid_2.50", "picking", "lasso", 0),
+        ("xmid_2.50", "inversion", "inversion", None),
+        ("xmid_8.50", "inversion", "inversion", None),
+    ]
+    for minutes, (unit, stage, how, mode) in enumerate(changes, start=1):
+        change = Change(at=at + timedelta(minutes=minutes), stage=stage, how=how, mode=mode)
+        record_change(PROCESSING_DIR / folder / unit, change)
+
+    history = client.get(f"/runs/{folder}").json()["history"]
+
+    # A change repeated one line, its count said; a curve deleted then picked one line, picked
+    # again; windows apart from each other said so, among the windows between them.
+    assert [(one["where"], one["who"], one["said"]) for one in history[-3:]] == [
+        ("xmid 5.5 m", "user", "inverted (3 times)"),
+        ("xmid 2.5 m", "user", "rayleigh_0 picked again by hand (2 times)"),
+        ("xmid 2.5\u20138.5 m (2 of 3 windows)", "user", "inverted"),
+    ]
+    assert datetime.fromisoformat(history[-3]["at"]) == at + timedelta(minutes=1)
 
 
 def test_a_change_made_again_to_a_window_is_a_line_of_its_own(run: str) -> None:

@@ -122,6 +122,8 @@ describe("the widest view", () => {
 describe("the place under the pointer, read", () => {
   it("is a position along the line and an elevation, each named with its unit", () => {
     expect(placeReadout([12.5, 3.25])).toEqual(["Position 12.5 m", "Elevation -3.25 m"]);
+    // To the millimetre, as every plot reads a place.
+    expect(placeReadout([9.4334, 63.0912])).toEqual(["Position 9.433 m", "Elevation -63.091 m"]);
   });
 });
 

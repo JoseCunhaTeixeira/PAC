@@ -550,6 +550,11 @@
   color: var(--text-faint);
 }
 
+/* The frame's ring alone, not the fields' own inside it. */
+.chat-composer textarea:focus {
+  box-shadow: none;
+}
+
 .chat-send {
   display: inline-flex;
   flex: none;
@@ -648,8 +653,14 @@
 
 .chat-menu-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   border-radius: var(--radius-sm);
+}
+
+/* Its deletion asked under its title. */
+.chat-menu-row .ask-delete {
+  padding: 0 10px 8px;
 }
 
 .chat-menu-row:hover {

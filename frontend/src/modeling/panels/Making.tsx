@@ -49,6 +49,7 @@ export function MakingPanel({
       <SpecfemSettings
         settings={line.specfem2d}
         qualityFactor={line.quality_factor}
+        samplingFrequencyHz={line.record.sampling_frequency_hz}
         machine={machine}
         costWarning={lineCostWarning(checks)}
         refusals={refusals}

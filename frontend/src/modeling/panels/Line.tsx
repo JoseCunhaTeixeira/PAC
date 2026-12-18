@@ -7,6 +7,7 @@ import { useState } from "react";
 import { CrossIcon } from "../../kit/icons";
 import { Failed, NumberField, NumberInput, Refusals, SegmentedField, Toggle } from "../../kit/kit";
 import { bound } from "../../kit/numbers";
+import { samplingCaution } from "../cautions";
 import { receiverSpacingM } from "../../components/records";
 import { isWithin, refusedAt } from "../api";
 import {
@@ -195,11 +196,12 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
       </Group>
 
       <Group title="Records">
+        {/* A sample at least, as sigpipe's check: each bounded by the other. */}
         <NumberField
           title="Duration of each record"
           label="Length"
           unit="s"
-          gt={0}
+          min={1 / line.record.sampling_frequency_hz}
           step={0.1}
           takenOnLeave
           value={line.record.duration_s}
@@ -209,10 +211,11 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
           title="Samples per second"
           label="Sampled at"
           unit="Hz"
-          gt={0}
+          min={1 / line.record.duration_s}
           step={100}
           takenOnLeave
           value={line.record.sampling_frequency_hz}
+          warning={samplingCaution(line.record.sampling_frequency_hz)}
           onChange={(samplingFrequencyHz) => set({ record: { ...line.record, sampling_frequency_hz: samplingFrequencyHz } })}
         />
         <SegmentedField<MotionQuantity> title="What the receivers record (vertical)"
@@ -227,7 +230,13 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
         />
       </Group>
 
-      <SourceGroup drawing={name} source={line.source} refusals={refusals} onChange={(source) => set({ source })} />
+      <SourceGroup
+        drawing={name}
+        source={line.source}
+        samplingFrequencyHz={line.record.sampling_frequency_hz}
+        refusals={refusals}
+        onChange={(source) => set({ source })}
+      />
 
       <Group title="Noise">
         <Toggle

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchJson, Refused } from "./api";
+import { fetchJson, profileLabel, Refused } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,4 +28,10 @@ it("takes an answer with no body, as a message accepted (202) answers, for none"
   vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 202 })));
 
   await expect(fetchJson("/somewhere", { method: "POST" })).resolves.toBeUndefined();
+});
+
+it("labels a profile by its records: a synthetic one marked so, one whose records are gone said so", () => {
+  expect(profileLabel("line", "field")).toBe("line");
+  expect(profileLabel("line", "synthetic")).toBe("line · synthetic");
+  expect(profileLabel("line", null)).toBe("line · records gone");
 });

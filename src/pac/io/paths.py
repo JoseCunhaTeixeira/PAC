@@ -90,13 +90,13 @@ def run_path(folder: str) -> Path:
     run.json), which must be converted."""
     path = PROCESSING_DIR / folder
     if not path.resolve().is_relative_to(PROCESSING_DIR.resolve()) or not path.is_dir():
-        raise ValueError(f"Processing folder not found: {folder}")
+        raise ValueError(f"No such run: {folder}.")
     if not (path / MANIFEST_FILE).is_file():
         if being_computed(path):
             raise RunBeingComputed(path)
         if held_windows(path):
             raise FileUnreadable(f"The run's {MANIFEST_FILE}")
-        raise ValueError(f"Not a run: {folder}")
+        raise ValueError(f"No such run: {folder}.")
     return path
 
 

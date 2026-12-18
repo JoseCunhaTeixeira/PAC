@@ -4,11 +4,10 @@
 
 from typing import Any, Literal
 
-from pydantic import Field
 from sigpipe.applications.line.processing import LineProcessing
 from sigpipe.objects.model import Model
 
-from pac.models.request import Request
+from pac.models.request import Request, WorkerCount
 
 # Whose records a profile's are: a field profile's (the records folder's) or a synthetic one's (a
 # drawing's).
@@ -47,4 +46,4 @@ class ProcessingRequest(Request):
 
     profile: str
     processing: LineProcessing
-    workers: int = Field(default=1, gt=0)
+    workers: WorkerCount = 1

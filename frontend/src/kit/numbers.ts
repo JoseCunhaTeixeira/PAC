@@ -45,9 +45,12 @@ export const TIME_MARGIN_S = 1e-9;
 /** Whether `oneS` and `otherS` (s) are one time, within TIME_MARGIN_S. */
 export const sameTime = (oneS: number, otherS: number): boolean => Math.abs(oneS - otherS) <= TIME_MARGIN_S;
 
-/** A place in metres as the pages write it: "103.25 m", to the millimetre (windows half a receiver
- * spacing apart, float sums rounded), without trailing zeros, its thousands as SI writes them. */
-export const metresText = (valueM: number) => `${thousands(String(+valueM.toFixed(3)))} m`;
+/** A place's number in metres as the pages and plots write it: "103.25", to the millimetre
+ * (windows half a receiver spacing apart, float sums rounded), without trailing zeros, its
+ * thousands as SI writes them. */
+export const metresNumber = (valueM: number) => thousands(String(+valueM.toFixed(3)));
+/** A place in metres as the pages write it: "103.25 m" (metresNumber). */
+export const metresText = (valueM: number) => `${metresNumber(valueM)} m`;
 /** A window's place as every page says it: "xmid 103.25 m" (the backend's xmid_text). */
 export const xmidText = (xmidM: number) => `xmid ${metresText(xmidM)}`;
 
@@ -76,14 +79,32 @@ export function within(value: number, bounds: Bounds): boolean {
   return (!low || (low.strict ? value > low.at : value >= low.at)) && (!high || (high.strict ? value < high.at : value <= high.at));
 }
 
+// A bound's significant digits in a hover, and how far its scaled value may be off a whole one
+// and be it (a float's rounding).
+const BOUND_DIGITS = 4;
+const WHOLE_MARGIN = 1e-9;
+
+/** `value`, a bound, to BOUND_DIGITS significant digits rounded inwards (a lower bound up, an
+ * upper one down), so that every value its hover allows is allowed (4/3 "1.334"). */
+function boundWritten(value: number, lower: boolean): string {
+  if (value === 0 || !Number.isFinite(value)) return written(value);
+  const scale = 10 ** (BOUND_DIGITS - 1 - Math.floor(Math.log10(Math.abs(value))));
+  const scaled = value * scale;
+  const whole = Math.abs(scaled - Math.round(scaled)) <= WHOLE_MARGIN ? Math.round(scaled) : lower ? Math.ceil(scaled) : Math.floor(scaled);
+  return written(whole / scale);
+}
+
 /** A field's bounds in symbols, a side a line, as its hover says them ("≥ 0 s", then "≤ 2.999
  * s"; "> 300 m/s") and its issue the side it breaks. */
 export function boundsOf(bounds: Bounds, unit?: string): string | undefined {
-  const unitSuffix = unit ? ` ${unit}` : "";
+  // A count's word ("receivers", "window lengths") read after 1 in the singular, as plural says
+  // counts; a unit's symbol (s, m/s, Hz) as it is.
+  const unitAfter = (value: number) =>
+    !unit ? "" : value === 1 && /^[a-z ]{2,}s$/.test(unit) ? ` ${unit.slice(0, -1)}` : ` ${unit}`;
   const { low, high } = sidesOf(bounds);
   const said = [
-    low && `${low.strict ? ">" : "≥"} ${written(low.at)}${unitSuffix}`,
-    high && `${high.strict ? "<" : "≤"} ${written(high.at)}${unitSuffix}`,
+    low && `${low.strict ? ">" : "≥"} ${boundWritten(low.at, true)}${unitAfter(low.at)}`,
+    high && `${high.strict ? "<" : "≤"} ${boundWritten(high.at, false)}${unitAfter(high.at)}`,
   ].filter(Boolean);
   return said.length ? said.join("\n") : undefined;
 }
@@ -133,9 +154,10 @@ export function num(value: number | null | undefined, digits = 3): string {
   if (a >= 1_000) return thousands(String(Math.round(value)));
   if (a === 0) return "0";
   const decimals = Math.max(0, Math.min(4, digits - 1 - Math.floor(Math.log10(a))));
-  // Without trailing zeros: 0.5, not 0.500.
+  // Without trailing zeros: 0.5, not 0.500; a negative value too small for its digits, 0.
   const text = value.toFixed(decimals);
-  return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
+  const trimmed = text.includes(".") ? text.replace(/\.?0+$/, "") : text;
+  return trimmed === "-0" ? "0" : trimmed;
 }
 
 /** A fraction in percents, to `digits` significant digits as `num` writes every number (0.234 is

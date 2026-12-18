@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import css from "./index.css?raw";
 import { cellColour } from "./plots/lineDraw";
 import { vizPalette } from "./plots/palette";
-import { canvasPalette, type Theme } from "./theme";
+import { canvasPalette, type Theme, withAlpha } from "./theme";
 
 /** index.css's tokens for an element of `theme`: the root's (the light theme's), the dark
  * theme's over them. */
@@ -74,5 +74,13 @@ describe("the tokens read before the page's CSS loads", () => {
     expect(tokens("light").text).toBe("");
     loaded = true;
     expect(tokens("light").text).toBe(cssTokens("light")["--text"]);
+  });
+});
+
+describe("a colour at an opacity", () => {
+  it("reads a token as the built page's CSS shortens it (#fff) as it reads it written in full", () => {
+    expect(withAlpha("#fff", 0.62)).toBe("rgba(255, 255, 255, 0.62)");
+    expect(withAlpha("#ffffff", 0.62)).toBe("rgba(255, 255, 255, 0.62)");
+    expect(withAlpha("#11171f", 0.5)).toBe("rgba(17, 23, 31, 0.5)");
   });
 });

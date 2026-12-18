@@ -12,12 +12,12 @@ import { Link } from "react-router-dom";
 import { API, messageOf } from "../api";
 import { useAddress } from "../components/address";
 import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, TrashIcon, WavesIcon } from "../kit/icons";
-import { Callout, Empty, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
+import { AskErase, Callout, Empty, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
 import { LineCard, RecordCard } from "../plots/Gather";
 import { useProfileRecords } from "../plots/useProfileRecords";
 import { useJson } from "../kit/useJson";
 import { api, DRAWINGS, lineUrls } from "./api";
-import type { Shown } from "./madeLine";
+import { erasedNote, type Shown } from "./madeLine";
 import { MeshesPanel } from "./visualization/MeshesPanel";
 import { ModelPanel } from "./visualization/ModelPanel";
 import { WavesPanel } from "./visualization/WavesPanel";
@@ -66,8 +66,11 @@ export default function ModelingVisualizationPage() {
       (failure: unknown) => setNotErased(messageOf(failure)),
     );
   };
+  // The line asked, or with none the first; one not made (erased since, or none such) said, none
+  // shown in its place.
   const asked = params.get("line");
-  const line = asked !== null && made.includes(asked) ? asked : (made[0] ?? null);
+  const line = asked !== null ? (made.includes(asked) ? asked : null) : (made[0] ?? null);
+  const unknown = asked !== null && profiles.data !== null && line === null;
   // The view in the address's `tab`, as Processing's Visualization names its stage.
   const view = VIEWS.some((one) => one.view === params.get("tab")) ? (params.get("tab") as View) : "model";
   const shot = params.get("shot");
@@ -88,6 +91,11 @@ export default function ModelingVisualizationPage() {
                 onChange={(next) => update({ line: next, shot: null })}
                 icon={<FolderIcon size={15} />}
               >
+                {line === null && (
+                  <option value="" disabled hidden>
+                    Choose a line…
+                  </option>
+                )}
                 {made.map((name) => (
                   <option key={name} value={name}>
                     {name}
@@ -108,27 +116,15 @@ export default function ModelingVisualizationPage() {
         }
       >
         {erasing && line !== null && (
-          <Callout
-            tone="warn"
-            title={`Erase ${line}?`}
-            action={
-              <>
-                <button type="button" className="secondary" onClick={() => setErasing(false)}>
-                  Keep it
-                </button>
-                <button type="button" className="danger" onClick={() => erase(line)}>
-                  Erase the line
-                </button>
-              </>
-            }
-          >
+          <AskErase title={`Erase ${line}?`} eraseLabel="Erase the line" onKeep={() => setErasing(false)} onErase={() => erase(line)}>
             {erasedNote(drawings.data ? drawings.data.drawings.includes(line) : null)}
-          </Callout>
+          </AskErase>
         )}
         {notErased && <Failed title="The line was not erased">{notErased}</Failed>}
+        {unknown && <Callout tone="warn">No line {asked}. Choose another.</Callout>}
         {profiles.error && <Failed title="The made lines could not be listed">{profiles.error}</Failed>}
         {profiles.loading && <Loading what="Listing the made lines…" height={160} />}
-        {profiles.data && line === null && (
+        {profiles.data && made.length === 0 && (
           <Empty title="No line made yet">
             Draw a ground on the <Link to="/modeling/drawing">Drawing page</Link>, then make its line.
           </Empty>
@@ -209,14 +205,4 @@ function MadeLineViews({
       {panel}
     </div>
   );
-}
-
-/** What erasing the line shown takes away: its records and its shots' waves, its drawing staying
- * where it has one (`drawn`; null: not known yet); without one, its whole folder. */
-function erasedNote(drawn: boolean | null): string {
-  if (drawn === false)
-    return "It has no drawing, so only a script can make it again. This permanently erases its whole folder in data/modeling. Its runs stay in Processing.";
-  return drawn
-    ? "This permanently erases its records and waves from data/modeling. Its drawing stays on the Drawing page, its runs in Processing."
-    : "This permanently erases its records and waves from data/modeling. Its runs stay in Processing.";
 }

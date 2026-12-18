@@ -3,7 +3,7 @@
 // row: its short label before its number.
 
 import type { ReactNode } from "react";
-import { Card, Fields } from "../../kit/kit";
+import { Card, Fields, WarningSign } from "../../kit/kit";
 
 export function Group({
   title,
@@ -25,11 +25,13 @@ export function Group({
 }
 
 /** A value on a row (a layer's, the model's): its short label, then its input. */
-export function Value({ label, children }: { label: ReactNode; children: ReactNode }) {
+export function Value({ label, warning, children }: { label: ReactNode; warning?: string; children: ReactNode }) {
   return (
     <label className="value">
       <span>{label}</span>
       {children}
+      {/* A caution on its value: a sign at its box's corner, its words on hover. */}
+      <WarningSign warning={warning} />
     </label>
   );
 }

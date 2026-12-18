@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { valueAt } from "./madeLine";
+import { erasedNote, valueAt } from "./madeLine";
 
 // Two columns 5 m across, two rows 2.5 m down; the lower left cell holding nothing.
 const PICTURE = {
@@ -24,4 +24,10 @@ it("reads the value of the cell under a point, none where the cell holds none or
   expect(valueAt(PICTURE, values, [11, 1])).toBeNull();
   expect(valueAt(PICTURE, values, [2, 6])).toBeNull();
   expect(valueAt(PICTURE, values, [2, -1])).toBeNull();
+});
+
+it("the erase note says the whole folder may go while the line's drawing is not known", () => {
+  expect(erasedNote(false)).toContain("whole folder");
+  expect(erasedNote(null)).toContain("whole folder");
+  expect(erasedNote(true)).not.toContain("whole folder");
 });

@@ -8,14 +8,16 @@ its measures from the report sigpipe saves beside it (its ModelReport), its chai
 sigpipe saves with it (load_chains)."""
 
 import logging
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 from paco.assistant.finishing import standing_models
-from paco.assistant.record import AssistantRun, Choice, WindowCheck, read_assistant_record
+from paco.assistant.record import AssistantRun, Choice, WindowCheck
 from pydantic import ValidationError
 from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
 from sigpipe.algorithms.inversion.dispersion.seismic.chains import series_order, series_priors
+from sigpipe.algorithms.inversion.dispersion.seismic.curves import NOISE_BOUNDS
 from sigpipe.algorithms.inversion.dispersion.seismic.posterior import predicted_curve
 from sigpipe.algorithms.measures.model import informed_depth_or_bottom, model_depth
 from sigpipe.applications.line.folder import xmid_of
@@ -51,7 +53,7 @@ from sigpipe.objects.measures.report import (
 
 from pac.bookkeeping.history import read_changes
 from pac.io.paths import FileUnreadable, run_path, window_path
-from pac.io.quality.files import NeedsMeasuring, run_windows
+from pac.io.quality.files import NeedsMeasuring, paco_record, run_windows
 from pac.io.quality.settings import chosen, reasons
 from pac.io.quality.view import (
     NO_REPORT,
@@ -127,7 +129,7 @@ def inversion_overview(folder: str) -> Overview:
     """Each window at its middle: its measures against their limits, and how deep the data
     inform its model of the depth modeled."""
     run_folder = run_path(folder)
-    record = read_assistant_record(run_folder)
+    record = paco_record(run_folder)
     standing = standing_models(run_folder, record) if checked_by_paco(record) else None
     left_out = load_section_left_out(run_folder)
     cells: list[Cell] = []
@@ -307,7 +309,7 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
     unit = window.name
     result = window_result(window)
     title = xmid_text(xmid_m)
-    record = read_assistant_record(window.parent)
+    record = paco_record(window.parent)
     if result is None:
         return _not_inverted(unit, title, _failure(record, unit))
     report = window_report(window)
@@ -352,6 +354,9 @@ def inversion_card(folder: str, xmid_m: float, model: ModelName = DEFAULT_MODEL)
         move_step_fractions=_step_fractions(result.step_sizes)
         if isinstance(prior, FreeLayers)
         else {},
+        whole_range_moves=whole_range_moves(prior, result.step_sizes)
+        if isinstance(prior, FreeLayers)
+        else (),
         exchange_fraction=result.exchange_fraction,
         chain_sample_count=measures.chain_sample_count if measures is not None else 0,
         convergence=_rows(prior, measures, result.step_sizes) if measures is not None else (),
@@ -518,12 +523,39 @@ def _step_fractions(steps: dict[str, float]) -> dict[str, float]:
     return {move: round(step, 4) for move, step in steps.items()}
 
 
-def _step(name: str, prior: AnyPrior, steps: dict[str, float]) -> tuple[float | None, bool]:
-    """A series' step as the sampler ran it, and whether it is relative: when the data chose the
-    layers, Vs at a depth moves by the Vs move's step, the noise factor by its own, both as
-    fractions of the value."""
+def whole_range_moves(prior: FreeLayers, steps: Mapping[str, float]) -> tuple[str, ...]:
+    """The chains' moves whose step (`steps`, in the logarithm of the value moved) spans their
+    parameter's whole range in `prior`: Vs's for a Vs and every Vs together, the depths' for an
+    interface and every depth together, the noise factor's (NOISE_BOUNDS). Their draws are then as
+    good as uniform there, their step no fraction of the value."""
+    vs = _log_span(prior.min_shear_velocity_m_per_s, prior.max_shear_velocity_m_per_s)
+    depths = _log_span(prior.min_depth_m, prior.max_depth_m)
+    spans = {
+        "shear_velocity": vs,
+        "shift": vs,
+        "interface": depths,
+        "stretch": depths,
+        "noise_factor": _log_span(*NOISE_BOUNDS),
+    }
+    return tuple(
+        move
+        for move, step in steps.items()
+        if (span := spans.get(move)) is not None and step >= span
+    )
+
+
+def _log_span(low: float | None, high: float | None) -> float | None:
+    """The span of a range from `low` to `high` in the logarithm of its values; None where a
+    bound is not known."""
+    return None if low is None or high is None else math.log(high / low)
+
+
+def _step(name: str, prior: AnyPrior, steps: dict[str, float]) -> tuple[float | None, bool, bool]:
+    """A series' step as the sampler ran it, whether it is relative, and whether it spans the
+    series' whole range (whole_range_moves): when the data chose the layers, Vs at a depth moves
+    by the Vs move's step, the noise factor by its own, both as fractions of the value."""
     if not isinstance(prior, FreeLayers):
-        return steps.get(name), False
+        return steps.get(name), False, False
     move = (
         "shear_velocity"
         if name.startswith(DEPTH_SERIES_PREFIX)
@@ -532,7 +564,9 @@ def _step(name: str, prior: AnyPrior, steps: dict[str, float]) -> tuple[float | 
         else None
     )
     step = steps.get(move) if move is not None else None
-    return (round(step, 4), True) if step is not None else (None, False)
+    if step is None:
+        return None, False, False
+    return round(step, 4), True, move in whole_range_moves(prior, steps)
 
 
 def _rows(
@@ -562,7 +596,7 @@ def _rows(
                 )
             )
             continue
-        step, step_relative = _step(name, prior, step_sizes)
+        step, step_relative, step_whole_range = _step(name, prior, step_sizes)
         low, median, high = measures.percentiles.get(name, (None, None, None))
         rows.append(
             Convergence(
@@ -576,6 +610,7 @@ def _rows(
                 autocorrelation=measures.autocorrelations.get(name),
                 step=step,
                 step_relative=step_relative,
+                step_whole_range=step_whole_range,
             )
         )
     return tuple(rows)

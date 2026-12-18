@@ -3,12 +3,14 @@
 processing (check_processing), a run and its windows (check_run), a drawing and the files it
 names (drawing_folder, edited_folder), a drawing's line placed before its shots are meshed or made
 (check_placed), a made line and its shot (made_line, shot_of); and, before a page changes or erases
-a run, or erases a drawing, that no job works on it (check_no_job)."""
+a run, or erases a drawing, that no job works on it (check_no_job), and before a drawing's line is
+erased or made again, that PACo's job does not read it (check_no_paco_job)."""
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from fastapi import HTTPException
+from paco.jobs import JOBS
 from sigpipe.applications.line.folder import XMID_MARGIN_M
 from sigpipe.applications.line.modeling import (
     DrawnLine,
@@ -102,6 +104,16 @@ def check_no_job(what: str, works_on: Callable[[Job], bool], then: str = "erase"
                 f"{what} is in use by {article} {kind} job that is {job.state}. "
                 f"Stop it or let it end, then {then}."
             ),
+        )
+
+
+def check_no_paco_job(what: str, profile: str, then: str = "erase") -> None:
+    """409 while PACo's job reads profile `profile` (its records, its runs: paco.jobs): `then`
+    (what was asked) once it is stopped or ended."""
+    if (job := JOBS.of_profile(profile)) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{what} is in use by PACo's job, {job.what}. Stop it or let it end, then {then}.",
         )
 
 

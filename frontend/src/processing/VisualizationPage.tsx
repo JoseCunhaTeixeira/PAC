@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { API, fetchJson, messageOf } from "../api";
-import { useAddress } from "../components/address";
+import { PROCESSING_PLACE, useAddress } from "../components/address";
+import { xmidText } from "../kit/numbers";
+import { sameXmid } from "./picking";
 import { DispersionPanel } from "./visualization/DispersionPanel";
 import { afterErasing, newestRun, RECORDS_ONLY } from "./visualization/format";
 import { InversionPanel } from "./visualization/InversionPanel";
 import { MeasureProvider } from "./visualization/Measure";
 import { neighbours } from "./visualization/cells";
 import { PetroPanel } from "./visualization/PetroPanel";
-import { HOLD_EVERY_MS, useRunHold } from "./runHold";
+import { holdSaid, useReadWhileHeld, useRunHold } from "./runHold";
 import { ProfilePlot } from "../plots/ProfilePlot";
 import { RecordsPanel } from "./visualization/RecordsPanel";
 import { RecordsOnly } from "../plots/Gather";
@@ -17,7 +19,7 @@ import { StageHead } from "./visualization/panel";
 import { Steady } from "./visualization/Steady";
 import { useJson } from "../kit/useJson";
 import { EyeIcon, TrashIcon } from "../kit/icons";
-import { Callout, Card, Empty, Failed, Loading, Page, Tabs } from "../kit/kit";
+import { AskErase, Callout, Card, Empty, Failed, Loading, Page, Tabs } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
 import { RailLegend, type LegendTone } from "./PositionRail";
 import { lineExtent } from "../plots/line";
@@ -58,7 +60,7 @@ const VIEW_KEY = "pac.visualization.view";
 const SHOT_KEYS: { uses: Use[]; label: string; hollow?: boolean }[] = [
   { uses: ["used"], label: "Used" },
   { uses: ["part"], label: "Used, some traces left out", hollow: true },
-  { uses: ["excluded"], label: "Left out of every window" },
+  { uses: ["excluded"], label: "Refused by the cleaning" },
   { uses: ["failed"], label: "Failed to preprocess" },
   { uses: ["traces"], label: "Too few receivers" },
 ];
@@ -116,19 +118,28 @@ function LineLegend({
 }
 
 export default function VisualizationPage() {
-  // Opened from the menu (no address of its own): where it was, for this tab; kept as it goes.
-  const [params, update] = useAddress(VIEW_KEY);
-  // Grows while the run shown is being computed: what reads it reads it again.
+  // Opened from the menu (no address of its own): where it was, for this tab, on the run and
+  // window the picking and inversion pages look at; kept as it goes.
+  const [params, update] = useAddress(VIEW_KEY, PROCESSING_PLACE);
+  // Grows while the run shown is held, and as it is erased: what reads it reads it again.
   const [reads, setReads] = useState(0);
+  const readAgain = useCallback(() => setReads((count) => count + 1), []);
   const runs = useJson<ProfileRuns[]>(`${API}/runs`, reads);
   const profiles = runs.data ?? [];
   const newest = newestRun(profiles);
-  const folder = params.get("run") ?? newest?.folder ?? RECORDS_ONLY;
+  const askedRun = params.get("run");
+  const folder = askedRun ?? newest?.folder ?? RECORDS_ONLY;
+  // Opened on the newest run by itself: that run named in its address, as picking names its own.
+  const newestFolder = newest?.folder;
+  useEffect(() => {
+    if (askedRun === null && newestFolder !== undefined) update({ run: newestFolder });
+  }, [askedRun, newestFolder, update]);
+  // An asked run not listed (erased since): no profile chosen in its place.
   const profile =
     params.get("profile") ??
     profiles.find((one) => one.runs.some((run) => run.folder === folder))
       ?.profile ??
-    profiles[0]?.profile ??
+    (askedRun === null ? profiles[0]?.profile : undefined) ??
     "";
 
   // Bumped once the run is measured again, and as a job holding it ends: what reads its units'
@@ -148,7 +159,10 @@ export default function VisualizationPage() {
   );
   const computing = card.data?.being_computed ?? entry?.being_computed ?? false;
   const hold = useRunHold(folder === RECORDS_ONLY ? "" : folder, measured);
-  const held = computing ? "computing" : hold;
+  // Erased in another tab or by another program, or before its address was opened: said, its
+  // last card kept, nothing read again.
+  const erased = hold === "erased" || card.missing;
+  const held = computing ? "computing" : erased ? null : hold;
   // The run asked to be erased (asked on the page first), and why its erase was refused.
   const [erasing, setErasing] = useState(false);
   const [notErased, setNotErased] = useState<string | null>(null);
@@ -157,22 +171,14 @@ export default function VisualizationPage() {
     fetchJson<void>(`${API}/runs/${at(folder)}`, { method: "DELETE" }).then(
       () => {
         setNotErased(null);
-        update({ ...afterErasing(profiles, folder), tab: null, x: null, rec: null });
-        setReads((count) => count + 1);
+        update({ ...afterErasing(profiles, folder), tab: null, xmid: null, rec: null });
+        readAgain();
       },
       (failure: unknown) => setNotErased(messageOf(failure)),
     );
   };
   const busy = held !== null;
-  useEffect(() => {
-    if (!busy) return;
-    const timer = window.setInterval(() => setReads((count) => count + 1), HOLD_EVERY_MS);
-    return () => {
-      window.clearInterval(timer);
-      setReads((count) => count + 1);
-      onMeasured();
-    };
-  }, [busy, onMeasured]);
+  useReadWhileHeld(busy, readAgain, onMeasured);
   const run = card.data;
   const stages = run?.stages ?? [];
   const furthest =
@@ -193,15 +199,34 @@ export default function VisualizationPage() {
   const records = tab === "records";
 
   const firstResult = cells.find((cell) => cell.status !== "none") ?? cells[0];
+  // The window asked by its middle, as the picking page asks it (xmid=).
+  const askedXmid = params.get("xmid");
+  const askedXmidM = askedXmid !== null && askedXmid !== "" && Number.isFinite(Number(askedXmid)) ? Number(askedXmid) : null;
+  const askedWindow = askedXmidM === null ? undefined : run?.windows.find((one) => sameXmid(one.xmid_m, askedXmidM));
   const windowKey =
-    params.get("x") ??
-    (!records && firstResult
-      ? firstResult.key
-      : (run?.windows[0]?.key ?? null));
+    askedWindow?.key ??
+    (askedXmid !== null
+      ? null
+      : !records && firstResult
+        ? firstResult.key
+        : (run?.windows[0]?.key ?? null));
+  // A window's middle as the address names it, from its key on the run's card.
+  const windowXmid = (key: string) => {
+    const windowXmidM = run?.windows.find((one) => one.key === key)?.xmid_m;
+    return windowXmidM === undefined ? null : String(windowXmidM);
+  };
+  // A window shown by itself (the first with a result): named in the address as the run is, the
+  // pages that share them showing it too.
+  const shownXmid = !records && askedXmid === null && windowKey !== null ? windowXmid(windowKey) : null;
+  useEffect(() => {
+    if (shownXmid !== null) update({ xmid: shownXmid });
+  }, [shownXmid, update]);
   const recordKey =
     params.get("rec") ?? (records && firstResult ? firstResult.key : null);
   // The selected window's middle, as the run's card sends it with the window's key.
   const xmidM = run?.windows.find((one) => one.key === windowKey)?.xmid_m ?? null;
+  // An address naming a window the run has not: said, as the picking page says its own.
+  const unknownWindow = run !== null && !records && askedXmid !== null && askedWindow === undefined;
   // The selected window's shots and the selected record's card; while the next loads, the
   // last one's, so that the page does not move.
   const sources = useJson<WindowSources>(
@@ -214,7 +239,7 @@ export default function VisualizationPage() {
     measured,
   );
 
-  const select = (key: string) => update(records ? { rec: key } : { x: key });
+  const select = (key: string) => update(records ? { rec: key } : { xmid: windowXmid(key) });
 
   // One zoom along the line for the line plot and the record's traces under it (their
   // spectrum zooms on its own), back to the whole line with another run, and on the records'
@@ -316,7 +341,7 @@ export default function VisualizationPage() {
                     profile: nextProfile,
                     run: nextFolder,
                     tab: null,
-                    x: null,
+                    xmid: null,
                     rec: null,
                   });
                 }}
@@ -338,22 +363,9 @@ export default function VisualizationPage() {
         }
       >
         {erasing && entry && (
-          <Callout
-            tone="warn"
-            title={`Erase ${entry.folder}?`}
-            action={
-              <>
-                <button type="button" className="secondary" onClick={() => setErasing(false)}>
-                  Keep it
-                </button>
-                <button type="button" className="danger" onClick={erase}>
-                  Erase the run
-                </button>
-              </>
-            }
-          >
+          <AskErase title={`Erase ${entry.folder}?`} eraseLabel="Erase the run" onKeep={() => setErasing(false)} onErase={erase}>
             This permanently erases the run's windows, picks, inversions and figures from data/processing.
-          </Callout>
+          </AskErase>
         )}
         {notErased && <Failed title="The run was not erased">{notErased}</Failed>}
         {runs.error && <Failed title="The runs could not be listed">{runs.error}</Failed>}
@@ -372,15 +384,21 @@ export default function VisualizationPage() {
         )}
 
         {starting && <Empty title={`Run ${folder} is starting. Its windows show here as they finish.`} />}
-        {folder !== RECORDS_ONLY && card.error && (
+        {erased && <Callout tone="warn">{holdSaid("erased")}</Callout>}
+        {folder !== RECORDS_ONLY && card.error && !card.missing && (
           <Failed title="The run's card could not be read">{card.error}</Failed>
+        )}
+        {unknownWindow && (
+          <Callout tone="warn">
+            No window at {askedXmidM !== null ? xmidText(askedXmidM) : `xmid ${askedXmid}`} in this run. Choose another.
+          </Callout>
         )}
         {folder !== RECORDS_ONLY && card.loading && (
           <Loading what="Reading the run's card…" height={190} />
         )}
         {/* The run's Measure job, its button wherever what only Measure saves is missing. */}
         {run && (
-          <MeasureProvider key={folder} folder={folder} holder={held} onMeasured={onMeasured}>
+          <MeasureProvider key={folder} folder={folder} holder={held} shown={run} onMeasured={onMeasured}>
             <RunSummary card={run} holder={held} />
             {/* The stages' tabs, the line, and the stage along it in a line, in one card; while
                 another stage's loads, the last one's, dimmed. */}
@@ -427,7 +445,7 @@ export default function VisualizationPage() {
                         ? (name) => update({ tab: "records", rec: name })
                         : undefined
                     }
-                    onWindow={(key) => update({ tab: "dispersion", x: key })}
+                    onWindow={(key) => update({ tab: "dispersion", xmid: windowXmid(key) })}
                     legend={
                       <LineLegend
                         overview={overview.shown}

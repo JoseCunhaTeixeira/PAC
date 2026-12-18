@@ -1,30 +1,32 @@
 import { useEffect } from "react";
-import { API } from "../api";
-import { Callout, Failed } from "../kit/kit";
+import { Callout, Failed, Loading } from "../kit/kit";
+import type { useRuns } from "./railStates";
 import { RunPicker } from "./visualization/RunPicker";
-import { listedOrNewest } from "./visualization/format";
-import { useJson } from "../kit/useJson";
-import type { SchemaProfileRuns as ProfileRuns } from "../schema";
+import { chosenOrNewest } from "./visualization/format";
 
-// A run to work on, as Visualization chooses it: a profile, then one of its runs. With none
-// chosen yet, or the one chosen erased since, the newest run of all. The runs read again at each
-// `version` (a job holding the chosen run ended: its state and windows as they are now).
+/** The page's mark while its runs are listed (`runs`: useRuns), as Visualization's. */
+export function RunsLoading({ runs }: { runs: ReturnType<typeof useRuns> }) {
+  return runs.loading ? <Loading what="Listing the runs…" height={160} /> : null;
+}
+
+// A run to work on, as Visualization chooses it: a profile, then one of its runs (`runs`: useRuns,
+// the page's, which shows them loading with RunsLoading). With none chosen yet, the newest run of
+// all; one erased since stays chosen, its page saying so.
 
 export function RunSelect({
+  runs,
   folder,
   onChange,
   disabled = false,
-  version = 0,
 }: {
+  runs: ReturnType<typeof useRuns>;
   folder: string;
   onChange: (folder: string) => void;
   /** Frozen: a job runs on the run chosen. */
   disabled?: boolean;
-  version?: unknown;
 }) {
-  const runs = useJson<ProfileRuns[]>(`${API}/runs`, version);
   const profiles = runs.data ?? [];
-  const chosen = runs.data ? listedOrNewest(runs.data, folder) : folder;
+  const chosen = runs.data ? chosenOrNewest(runs.data, folder) : folder;
 
   useEffect(() => {
     if (chosen && chosen !== folder) onChange(chosen);

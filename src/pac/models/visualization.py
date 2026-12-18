@@ -28,7 +28,7 @@ from sigpipe.objects.measures.report import (
 from sigpipe.objects.model import Float64Array, Model
 
 from pac.models.processing import RecordKind
-from pac.models.request import Request
+from pac.models.request import Request, RunFolder
 
 # A unit's state, or one of its parts' (a window's image, its curve), as its badge says it: by
 # its measures against their limits (sigpipe's) and PACo's checks, within them (pass) or beyond
@@ -171,6 +171,9 @@ class RunEntry(Model):
     # to convert, or one that ended without a word (its process killed before it said: its
     # windows that finished kept).
     ended: RunEnd | None = None
+    # A run the AI agent's line computed, then dropped for another (its settings or records
+    # changed): kept, marked so.
+    replaced: bool = False
 
 
 class ProfileRuns(Model):
@@ -407,6 +410,8 @@ class Convergence(Model):
     # The step is a fraction of the value (the layers chosen by the data move the logarithm of Vs
     # and of the noise factor); else it is in the parameter's own unit.
     step_relative: bool
+    # A relative step past the parameter's whole range: its draws as good as uniform there.
+    step_whole_range: bool = False
 
 
 class InversionCard(Card):
@@ -421,6 +426,8 @@ class InversionCard(Card):
     # older runs.
     move_acceptance_fractions: dict[str, float] = Field(default_factory=dict)
     move_step_fractions: dict[str, float] = Field(default_factory=dict)
+    # The moves whose step spans their parameter's whole range (whole_range_moves).
+    whole_range_moves: tuple[str, ...] = ()
     exchange_fraction: float | None = None
     chain_sample_count: int
     convergence: tuple[Convergence, ...]
@@ -459,4 +466,4 @@ class PetroCard(Card):
 class MeasuringRequest(Request):
     """Run `folder` (<profile>/<run_id>, as the inversions' bodies name a run) measured again."""
 
-    folder: str
+    folder: RunFolder

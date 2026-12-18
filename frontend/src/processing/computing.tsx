@@ -5,6 +5,8 @@ import {
   bandOf,
   formStages,
   processingOf,
+  IIR_MAX_FREQUENCY_NYQUIST_FRACTION,
+  mutesNothing,
   sentStages,
   usePreset,
   type DispersionState,
@@ -17,7 +19,7 @@ import {
   type StageStates,
   type WhiteningState,
 } from "./processing";
-import { bound, plural, sameTime } from "../kit/numbers";
+import { bound, issueOf, plural, sameTime } from "../kit/numbers";
 import { GeometryPlot } from "./GeometryPlot";
 import {
   ArrowRightIcon,
@@ -35,7 +37,7 @@ import {
 import { BoxTools, Callout, Card, Empty, Failed, Fields, Loading, NumberField, Page, PlotBox, Segmented, SelectField, Stat, Stats } from "../kit/kit";
 import { useAddress } from "../components/address";
 import { written } from "../kit/numbers";
-import { dataEnd, distinct, receiverSpacingM, sampleOf, shortestRecord } from "../components/records";
+import { dataEnd, distinct, receiverSpacingM, recordTime, sampleOf, shortestRecord } from "../components/records";
 import { FilterSpectrum } from "./FilterSpectrum";
 import { MuteGather } from "./MuteGather";
 import type { ArtKind } from "../kit/PageArt";
@@ -59,6 +61,10 @@ type Mode = "active" | "passive" | "passive-active";
 // Above as many velocity steps, a window's image is over 10 MB to send (about 4 MB a thousand
 // steps): slow to show on every page that opens it.
 const SLOW_VELOCITY_COUNT = 3_000;
+// Past these, a value is most likely a typo: a caution on its field, not a refusal.
+const MOST_FILTER_ORDER = 16;
+const MOST_ROOT_ORDER = 10;
+const FASTEST_NEAR_SURFACE_M_PER_S = 10_000;
 
 export function ComputingPage({
   mode,
@@ -85,6 +91,8 @@ export function ComputingPage({
   const [running, setRunning] = useState(false); // the profile frozen while its job runs
   const profileList = useJson<ListedProfile[]>(`${API}/profiles`);
   const profiles = profileList.data ?? [];
+  // The profile kept for the page, its records gone since (a line erased): said, not read.
+  const gone = profileList.data !== null && selected !== "" && !profiles.some((profile) => profile.name === selected);
   // The profile's records, its own: none while they load, the last profile's never shown under
   // its name.
   const read = useJson<Profile>(selected ? `${API}/profiles/${encodeURIComponent(selected)}` : null);
@@ -129,7 +137,13 @@ export function ComputingPage({
         </Callout>
       )}
       {profileList.error && <Failed title="The profiles could not be listed">{profileList.error}</Failed>}
-      {read.error && <Failed title="The profile could not be read">{read.error}</Failed>}
+      {profileList.loading && <Loading what="Listing the profiles…" height={160} />}
+      {gone && (
+        <Callout tone="warn" title="Profile not found">
+          {selected} has no records now. Choose another profile.
+        </Callout>
+      )}
+      {read.error && !gone && <Failed title="The profile could not be read">{read.error}</Failed>}
       {!selected && profiles.length > 0 && (
         <Empty icon={<FolderIcon size={22} />} title="Choose a profile" />
       )}
@@ -331,7 +345,12 @@ function ComputingForm({
         }}
         onFound={onFound}
         config={config}
-        missing={windowCount === 0 ? [shots ? "a window with a shot" : "a window"] : []}
+        missing={[
+          ...(windowCount === 0 ? [shots ? "a window with a shot" : "a window"] : []),
+          ...(shift && muting && mutesNothing(muting, shift.trigger_time_s, acquisition.records.map((record) => record.trigger_time_s))
+            ? ["a time or a velocity to mute"]
+            : []),
+        ]}
         summary={
           <>
             <span>
@@ -388,8 +407,8 @@ function AcquisitionCard({ acquisition, showSources }: { acquisition: Profile; s
               {acquisition.records.map((record) => (
                 <tr key={record.name}>
                   <td className="mono">{record.name}</td>
-                  <td className="num">{record.duration_s.toFixed(2)}</td>
-                  <td className="num">{record.sampling_frequency_hz.toFixed(1)}</td>
+                  <td className="num">{recordTime(record.duration_s)}</td>
+                  <td className="num">{+record.sampling_frequency_hz.toFixed(1)}</td>
                   {showSources && (
                     <td className="num">{record.source ? `${record.source.x_m}, ${record.source.z_m}` : "—"}</td>
                   )}
@@ -449,6 +468,17 @@ export function WindowsCard({
 }) {
   const receiverCount = acquisition.receivers.length;
   const spacingM = useMemo(() => receiverSpacingM(acquisition.receivers.map((receiver) => receiver.x_m)) ?? 0, [acquisition]);
+  // Each field's bounds; the windows asked of the server once every value is within them.
+  const lengthBounds = { min: 3, max: receiverCount };
+  const stepBounds = { min: 1, max: receiverCount };
+  const nearestBounds = { min: 0 };
+  const farthestBounds = { gt: bound(windowing.min_distance_m) ?? 0 };
+  const settled =
+    issueOf(windowing.receiver_count, lengthBounds, { whole: true }) === null &&
+    issueOf(windowing.receiver_step, stepBounds, { whole: true }) === null &&
+    (!showSources ||
+      (issueOf(windowing.min_distance_m ?? Number.NaN, nearestBounds, { optional: "0" }) === null &&
+        issueOf(windowing.max_distance_m ?? Number.NaN, farthestBounds, { optional: "∞" }) === null));
   return (
     <Card step={1} title="MASW windows">
       <PlotBox>
@@ -459,8 +489,7 @@ export function WindowsCard({
             unit="receivers"
             value={windowing.receiver_count}
             onChange={(newReceiverCount) => setWindowing({ ...windowing, receiver_count: newReceiverCount })}
-            min={3}
-            max={receiverCount}
+            {...lengthBounds}
             whole
             hint={Number.isFinite(windowing.receiver_count) ? `${+((windowing.receiver_count - 1) * spacingM).toFixed(2)} m` : undefined}
           />
@@ -470,8 +499,7 @@ export function WindowsCard({
             unit="receivers"
             value={windowing.receiver_step}
             onChange={(receiverStep) => setWindowing({ ...windowing, receiver_step: receiverStep })}
-            min={1}
-            max={receiverCount}
+            {...stepBounds}
             whole
             hint={Number.isFinite(windowing.receiver_step) ? `${+(windowing.receiver_step * spacingM).toFixed(2)} m` : undefined}
           />
@@ -485,7 +513,7 @@ export function WindowsCard({
                 value={windowing.min_distance_m ?? Number.NaN}
                 optional="0"
                 onChange={(minDistanceM) => setWindowing({ ...windowing, min_distance_m: minDistanceM })}
-                min={0}
+                {...nearestBounds}
               />
               <NumberField
                 label="Farthest shot"
@@ -494,7 +522,7 @@ export function WindowsCard({
                 value={windowing.max_distance_m ?? Number.NaN}
                 optional="∞"
                 onChange={(maxDistanceM) => setWindowing({ ...windowing, max_distance_m: maxDistanceM })}
-                gt={bound(windowing.min_distance_m) ?? 0}
+                {...farthestBounds}
               />
             </>
           )}
@@ -503,7 +531,7 @@ export function WindowsCard({
             <BoxTools />
           </div>
         </Fields>
-        <GeometryPlot acquisition={acquisition} windowing={windowing} onCount={onCount} showSources={showSources} unit={unit} />
+        <GeometryPlot acquisition={acquisition} windowing={windowing} settled={settled} onCount={onCount} showSources={showSources} unit={unit} />
       </PlotBox>
     </Card>
   );
@@ -652,6 +680,7 @@ export function MutingRow({
               onChange={(taperSampleCount) => setMuting({ ...muting, taper_sample_count: taperSampleCount })}
               min={0}
               whole
+              warning={muting.taper_sample_count > Math.round(recordDurationS / sampleDurationS) ? "Longer than the record" : undefined}
             />
           </Fields>
           {gather && (
@@ -782,20 +811,39 @@ export function FilteringRow({
     >
       {filtering.step === "FilterIIR" && (
         <Fields>
-          <NumberField title="The lowest frequency kept" label="Low cut" unit="Hz" value={filtering.min_frequency_hz} onChange={(minFrequencyHz) => setFiltering({ ...filtering, min_frequency_hz: minFrequencyHz })} min={0} max={nyquist} step={5} />
+          {/* Under the high cut in force: the one typed, else the filter's own. */}
+          <NumberField
+            title="The lowest frequency kept"
+            label="Low cut"
+            unit="Hz"
+            value={filtering.min_frequency_hz}
+            onChange={(minFrequencyHz) => setFiltering({ ...filtering, min_frequency_hz: minFrequencyHz })}
+            min={0}
+            lt={Number.isFinite(filtering.max_frequency_hz ?? Number.NaN) ? (filtering.max_frequency_hz ?? undefined) : IIR_MAX_FREQUENCY_NYQUIST_FRACTION * nyquist}
+            step={5}
+          />
           {/* Below Nyquist, strictly: the filter's design refuses it. */}
           <NumberField
             title="The highest frequency kept"
             label="High cut"
             unit="Hz"
             value={filtering.max_frequency_hz ?? Number.NaN}
-            optional="0.95 × Nyquist"
+            optional={`${IIR_MAX_FREQUENCY_NYQUIST_FRACTION} × Nyquist`}
             onChange={(maxFrequencyHz) => setFiltering({ ...filtering, max_frequency_hz: maxFrequencyHz })}
             gt={filtering.min_frequency_hz}
             lt={nyquist}
             step={5}
           />
-          <NumberField title="Order of the band-pass filter" label="Order" value={filtering.order} onChange={(order) => setFiltering({ ...filtering, order })} min={4} step={1} whole />
+          <NumberField
+            title="Order of the band-pass filter"
+            label="Order"
+            value={filtering.order}
+            onChange={(order) => setFiltering({ ...filtering, order })}
+            min={4}
+            step={1}
+            whole
+            warning={filtering.order > MOST_FILTER_ORDER ? `Above ${MOST_FILTER_ORDER}, the filter rings` : undefined}
+          />
         </Fields>
       )}
       {/* As the muting's record: shown only with a filter on. */}
@@ -1036,7 +1084,15 @@ export function StackingRow({
       )}
       {stacking.step === root && (
         <Fields>
-          <NumberField title="Order of the root taken before stacking" label="Root n" value={stacking.root_order} onChange={(rootOrder) => setStacking({ ...stacking, root_order: rootOrder })} min={1} whole />
+          <NumberField
+            title="Order of the root taken before stacking"
+            label="Root n"
+            value={stacking.root_order}
+            onChange={(rootOrder) => setStacking({ ...stacking, root_order: rootOrder })}
+            min={1}
+            whole
+            warning={stacking.root_order > MOST_ROOT_ORDER ? `Above ${MOST_ROOT_ORDER}, the stack keeps little but the signs` : undefined}
+          />
         </Fields>
       )}
     </Row>
@@ -1083,6 +1139,7 @@ export function DispersionRows({
             value={dispersion.max_velocity_m_per_s}
             onChange={(maxVelocityMPerS) => setDispersion({ ...dispersion, max_velocity_m_per_s: maxVelocityMPerS })}
             gt={dispersion.min_velocity_m_per_s}
+            warning={dispersion.max_velocity_m_per_s > FASTEST_NEAR_SURFACE_M_PER_S ? "Faster than near-surface waves" : undefined}
           />
           <NumberField
             title="Number of velocities in the image"

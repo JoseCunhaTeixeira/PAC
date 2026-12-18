@@ -31,6 +31,12 @@ from pac.io.paths import FileUnreadable
 
 logger = logging.getLogger(__name__)
 
+# The redraws of a line's figures waiting to start, by run, each with the products it draws: a
+# pick made meanwhile joins it (one redraw for them all), and one redraw of a run at a time.
+_WAITING: dict[Path, set[type[LineProduct]]] = {}
+_WAITING_LOCK = threading.Lock()
+_DRAWING: dict[Path, threading.Lock] = {}
+
 ATTEMPTS_FOLDER = "attempts"
 # A unit's own record of the changes made to its results: one JSON line a change, in its folder.
 CHANGES_FILE = "history.jsonl"
@@ -138,7 +144,8 @@ def curve_changed(window: Path, mode: int) -> tuple[Stage, ...]:
 def line_changed(run_folder: Path) -> None:
     """Run `run_folder`'s line saved again where its windows changed (sigpipe's save_line), so a
     page's next read of it is current; its figures drawn from it in a thread, the answer not
-    waiting for them. A window's file from an earlier PAC, which sigpipe does not read, raises
+    waiting for them, one redraw of the run at a time: a pick made while one waits joins it. A
+    window's file from an earlier PAC, which sigpipe does not read, raises
     FileUnreadable; a line that cannot be saved otherwise is logged: its pages say it is not
     saved."""
     try:
@@ -148,27 +155,38 @@ def line_changed(run_folder: Path) -> None:
     except Exception:
         logger.exception("Could not save the line of %s", run_folder)
         return
-    if saved:
-        # Not a daemon, whichever thread answers the pick (the test client's workers are daemons,
-        # uvicorn's are not): PAC's exit waits for the figures being drawn rather than cut them.
-        threading.Thread(
-            target=_draw,
-            args=(run_folder, saved),
-            name=f"line figures {run_folder.name}",
-            daemon=False,
-        ).start()
+    if not saved:
+        return
+    with _WAITING_LOCK:
+        if run_folder in _WAITING:
+            _WAITING[run_folder].update(saved)
+            return
+        _WAITING[run_folder] = set(saved)
+        drawing = _DRAWING.setdefault(run_folder, threading.Lock())
+    # Not a daemon, whichever thread answers the pick (the test client's workers are daemons,
+    # uvicorn's are not): PAC's exit waits for the figures being drawn rather than cut them.
+    threading.Thread(
+        target=_draw,
+        args=(run_folder, drawing),
+        name=f"line figures {run_folder.name}",
+        daemon=False,
+    ).start()
 
 
-def _draw(run_folder: Path, kinds: tuple[type[LineProduct], ...]) -> None:
-    """The figures of the line's `kinds` drawn from them as saved (sigpipe's save_line_figures);
-    not while another program writes the run: it draws them itself."""
-    try:
-        with writing(run_folder):
-            save_line_figures(run_folder, kinds)
-    except RunBusy:
-        logger.info("The line's figures of %s left to its writer", run_folder)
-    except Exception:
-        logger.exception("Could not draw the line's figures of %s", run_folder)
+def _draw(run_folder: Path, drawing: threading.Lock) -> None:
+    """The figures of the line's products waiting to be drawn (_WAITING) drawn from them as saved
+    (sigpipe's save_line_figures), once the run's redraw before is done (`drawing`); not while
+    another program writes the run: it draws them itself."""
+    with drawing:
+        with _WAITING_LOCK:
+            kinds = tuple(sorted(_WAITING.pop(run_folder), key=lambda kind: kind.__name__))
+        try:
+            with writing(run_folder):
+                save_line_figures(run_folder, kinds)
+        except RunBusy:
+            logger.info("The line's figures of %s left to its writer", run_folder)
+        except Exception:
+            logger.exception("Could not draw the line's figures of %s", run_folder)
 
 
 def _inverted(window: Path, mode: int) -> bool:

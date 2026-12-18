@@ -10,7 +10,6 @@ alone for its waves, for a line made before PAC kept them, as PAC's wavefield jo
 (run_wavefield). And what this machine offers the making (machine)."""
 
 import logging
-import os
 import tempfile
 import threading
 from pathlib import Path
@@ -42,6 +41,7 @@ from pac.io.drawings import (
 from pac.io.paths import MODELING_DIR
 from pac.models.jobs import WindowError
 from pac.models.modeling import Machine
+from pac.models.request import server_cores
 from pac.runners.computing import ProgressCallback
 from pac.views import VIEW_FRAME_COUNT, ground_frame, run_waves_view
 
@@ -153,7 +153,7 @@ def machine() -> Machine:
     """This machine's Machine: SPECFEM2D's programs where sigpipe's find_programs finds them, told
     by its describe; none, and the reason it says (how to install them), where it raises
     ProgramsMissing or, a RuntimeError too, where Docker is installed but does not answer."""
-    core_count = os.cpu_count() or 1
+    core_count = server_cores()
     try:
         programs = find_programs()
     except RuntimeError as missing:  # ProgramsMissing, or Docker that does not answer

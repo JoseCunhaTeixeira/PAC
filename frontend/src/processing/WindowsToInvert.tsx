@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Card, Loading } from "../kit/kit";
 import { sameXmid, xmidIndex } from "./picking";
+import { plural } from "../kit/numbers";
 import { PositionRail, RailLegend, type RailCell } from "./PositionRail";
 import { INVERTED_TONES, railItems, useReceivers, useStageStates, xmidKey } from "./railStates";
 import type { SchemaCell as Cell } from "../schema";
@@ -60,7 +61,7 @@ export function WindowsToInvert({
       {children}
       <div className="rail-head">
         <span className="muted">
-          <b>{chosenXmidsM.length}</b> of {eligibleXmidsM.length} windows
+          <b>{chosenXmidsM.length}</b> of {plural(eligibleXmidsM.length, "window")}
         </span>
         <span className="rail-actions">
           <button type="button" className="ghost" onClick={() => onChoose(() => eligibleXmidsM)}>

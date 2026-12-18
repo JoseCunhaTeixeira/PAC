@@ -19,7 +19,7 @@ from sigpipe.pipelines.steps.records import Mute
 
 from pac.io.paths import run_path
 from pac.io.quality.files import NeedsMeasuring, line_geometry, run_manifest
-from pac.io.quality.sources import stacking_windows
+from pac.io.quality.sources import CLEANED_OUT, stacking_windows
 from pac.io.quality.units import unit_settings
 from pac.io.quality.view import (
     NO_REPORT,
@@ -182,10 +182,6 @@ def record_spectra(folder: str, name: str) -> TraceSpectra:
     return found
 
 
-# Why a record is refused: PAC leaves none out, a workflow's cleaning does (PACo's).
-CLEANED_OUT = "Left out of every window by the cleaning"
-
-
 def _badge(record: RecordOutcome, left_out: bool, measures: Iterable[Measure]) -> Badge:
     """A record's badge: failed to preprocess, its error said; refused where the cleaning left
     it out of every window (`left_out`); else by its `measures`."""
@@ -214,15 +210,12 @@ def record_card(folder: str, name: str) -> RecordCard:
     # leave out; why it serves none, on its row's hover.
     facts: list[Fact] = []
     if left_out:
-        facts.append(Fact(label="Left out by", value="the cleaning", of="windows", level="error"))
+        facts.append(Fact(label="Refused by", value="the cleaning", of="windows", level="error"))
     if windows:
         xmids_m = [xmid_of(unit) for unit in windows]
-        facts += [
-            Fact(label="Used by", value=plural(len(windows), "window"), of="windows"),
-            Fact(
-                label="Xmids", value=span(min(xmids_m), max(xmids_m), "m", digits=4), of="windows"
-            ),
-        ]
+        where = span(min(xmids_m), max(xmids_m), "m", digits=4)
+        used = f"{plural(len(windows), 'window')}, xmid {where}"
+        facts.append(Fact(label="Used by", value=used, of="windows"))
     elif record.status == "succeeded" and not left_out:
         outside = "Its shot is outside every window's shot range"
         facts.append(Fact(label="Used by", value="none", of="windows", tip=outside))

@@ -4,15 +4,15 @@ geometry for the profile plot (every receiver, every shot, every window's receiv
 
 import math
 from collections import Counter
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 
-from paco.assistant.record import AssistantRun, Event, Who, read_assistant_record
+from paco.assistant.record import AssistantRun, Event, Who
+from paco.assistant.session import replaced_runs
 from paco.folders import run_maker
 from sigpipe.applications.line.folder import (
     LineProduct,
-    being_computed,
     held_windows,
 )
 from sigpipe.applications.line.inversion import (
@@ -30,12 +30,13 @@ from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import DispersionPhaseShift
 
 from pac.bookkeeping.history import Change, Method, read_changes
-from pac.bookkeeping.locks import RunBeingComputed
+from pac.bookkeeping.locks import RunBeingComputed, computed_now
 from pac.io.folders import older_folders, run_folders
 from pac.io.paths import PROCESSING_DIR, FileUnreadable, run_path
 from pac.io.profiles import record_kinds
 from pac.io.quality.files import (
     line_geometry,
+    paco_record,
     read_window,
     run_manifest,
     shot_distances,
@@ -73,6 +74,13 @@ CHANGE_WORDS: dict[Method, str] = {
     "inversion": "inverted",
     "petro": "soil column inverted",
 }
+# A curve deleted, then picked by the same hand where it was, in words: picked again.
+PICKED_AGAIN: dict[Method, str] = {
+    "lasso": "picked again by hand",
+    "box": "picked again by hand",
+    "auto": "picked again automatically",
+    "tracker": "picked again by an older agent",
+}
 # Where each kind of PACo's events happened, as a run's history says it (a step at its title).
 EVENT_PLACES: dict[str, str] = {
     "given": "Settings",
@@ -99,18 +107,21 @@ PRODUCT_NAMES: dict[type[LineProduct], str] = {
 
 
 def list_runs() -> tuple[ProfileRuns, ...]:
-    """Every profile with its runs, newest first: the processing folder's runs, and the profiles
-    without a run (field and synthetic ones: their records alone); a run being computed (its lock
+    """Every profile with its runs, newest first, in the profiles' order (the field ones first),
+    those whose records are gone after: the processing folder's runs, and the profiles
+    without a run (field and synthetic ones: their records alone); a run the AI agent's line
+    dropped for another marked so (PACo's replaced_runs); a run being computed (its lock
     held, whatever its manifest says) marked so, with its windows finished so far, under the
     profile its folder names until its run.json is written; an earlier PAC's run (its manifest
     does not read) under that profile too and a folder of its layout under its own name, both to
     be converted."""
     found: dict[str, list[RunEntry]] = {}
+    replaced: dict[str, frozenset[str]] = {}  # by profile: the runs its lines dropped
     for folder in run_folders():
         profile, _, run_id = folder.partition("/")
         # Its lock before its run.json: a run ending meanwhile is read as computed, never as one
         # whose process was killed (its end None, its lock free).
-        computed = being_computed(PROCESSING_DIR / folder)
+        computed = computed_now(PROCESSING_DIR / folder)
         try:
             manifest = run_manifest(folder)
         except RunBeingComputed:
@@ -121,6 +132,8 @@ def list_runs() -> tuple[ProfileRuns, ...]:
         except FileUnreadable:
             found.setdefault(profile, []).append(_to_convert(folder, run_id))
             continue
+        if profile not in replaced:
+            replaced[profile] = replaced_runs(profile, PROCESSING_DIR)
         found.setdefault(manifest.profile.name, []).append(
             RunEntry(
                 folder=folder,
@@ -131,27 +144,30 @@ def list_runs() -> tuple[ProfileRuns, ...]:
                 window_receiver_count=manifest.processing.windowing.receiver_count,
                 being_computed=computed,
                 ended=None if computed else manifest.ended,
+                replaced=manifest.run_id in replaced[profile],
             )
         )
     for folder in older_folders():
         found.setdefault(folder, []).append(_to_convert(folder, None))
     kinds = record_kinds()
+    # As the profiles are listed (the field ones first), then those whose records are gone.
+    names = [*kinds, *sorted(found.keys() - kinds.keys())]
     return tuple(
         ProfileRuns(profile=name, record_kind=kinds.get(name), runs=tuple(found.get(name, ())))
-        for name in sorted(kinds.keys() | found.keys())
+        for name in names
     )
 
 
 def run_card(folder: str) -> RunCard:
     """Run `folder`'s card; one being computed, as it is so far: its windows that finished, its
-    end not said (being_computed read before its run.json, as list_runs reads them)."""
+    end not said (computed_now read before its run.json, as list_runs reads them)."""
     run_folder = run_path(folder)
-    computed = being_computed(run_folder)
+    computed = computed_now(run_folder)
     manifest = run_manifest(folder)
     line = line_geometry(manifest)
     stages = _stages(run_folder, manifest)
     windows = _windows(run_folder, manifest, line.receiver_positions_m)
-    record = read_assistant_record(run_folder)
+    record = paco_record(run_folder)
     left_out = () if record is None else record.left_out
     made_by = run_maker(manifest)
     finished_at, ended = (None, None) if computed else (manifest.finished_at, manifest.ended)
@@ -196,10 +212,10 @@ def _history(
 ) -> tuple[HistoryLine, ...]:
     """A run's history, in time: PACo's session's events where its `record` holds them, else its
     line computed (by its maker `made_by`, None not known, once it ended: `finished_at`, `ended`);
-    then each change
-    made on PAC's pages to its `windows` since (a pick in the picks' popup, a change after PACo's
-    last word; an older agent's picks PACo's), the same change to several windows in a row one
-    line (_joined)."""
+    then each change made on PAC's pages to its `windows` since (a pick in the picks' popup, a
+    change after PACo's last word; an older agent's picks PACo's), a curve deleted then picked
+    again by the same hand one change (_window_lines), the same change to several windows in a
+    row one line, one repeated one line with its count (_joined)."""
     events = record.history if record is not None else ()
     lines: list[tuple[HistoryLine, LineWindow | None]] = [
         (_event_line(event), None) for event in events
@@ -210,28 +226,67 @@ def _history(
         lines.append((HistoryLine(at=finished_at, where="Line", who=made_by, said=said), None))
     since = events[0].at if events else None
     imaging = manifest.processing.windows.first(DispersionPhaseShift)
+    windows = list(windows)
     lines += [
-        (
-            HistoryLine(
-                at=change.at,
-                where=xmid_text(window.xmid_m),
-                who="paco" if change.how == "tracker" else "user",
-                said=_change_words(change, imaging),
-            ),
-            window,
-        )
+        (line, window)
         for window in windows
-        for change in read_changes(run_folder / window.key)
-        if since is None or change.at > since
+        for line in _window_lines(
+            window,
+            [
+                change
+                for change in read_changes(run_folder / window.key)
+                if since is None or change.at > since
+            ],
+            imaging,
+        )
     ]
     # Stable: an event and a change at the same time keep the event first.
-    return _joined(sorted(lines, key=lambda line: line[0].at))
+    line_xmids_m = [window.xmid_m for window in windows]
+    return _joined(sorted(lines, key=lambda line: line[0].at), line_xmids_m)
 
 
-def _joined(lines: Iterable[tuple[HistoryLine, LineWindow | None]]) -> tuple[HistoryLine, ...]:
+def _window_lines(
+    window: LineWindow, changes: list[Change], imaging: DispersionPhaseShift | None
+) -> list[HistoryLine]:
+    """Window `window`'s `changes` (in time) as a run's history says them, a line each: a curve
+    deleted then picked by the same hand one line, at the deletion's time, picked again."""
+    lines: list[HistoryLine] = []
+    index = 0
+    while index < len(changes):
+        change = changes[index]
+        then = changes[index + 1] if index + 1 < len(changes) else None
+        again = (
+            then is not None
+            and change.how == "delete"
+            and then.how in PICKED_AGAIN
+            and then.mode == change.mode
+            and _who(then) == _who(change)
+        )
+        said = (
+            _change_words(then, imaging, PICKED_AGAIN)
+            if again and then is not None
+            else _change_words(change, imaging)
+        )
+        lines.append(
+            HistoryLine(at=change.at, where=xmid_text(window.xmid_m), who=_who(change), said=said)
+        )
+        index += 2 if again else 1
+    return lines
+
+
+def _who(change: Change) -> Who:
+    """Who made `change` on a window: an older agent's tracker PACo's, the rest the user's."""
+    return "paco" if change.how == "tracker" else "user"
+
+
+def _joined(
+    lines: Iterable[tuple[HistoryLine, LineWindow | None]], line_xmids_m: Collection[float]
+) -> tuple[HistoryLine, ...]:
     """A run's history `lines` in time, each with the window it changed (None: an event or the
     line): the same change by the same hand to several windows in a row one line, at the first's
-    time, where they are; a window changed again starts a line of its own."""
+    time, where they are (windows_text, among the line's windows at `line_xmids_m`); a window
+    changed again starts a line of its own, and a line the same as the last, on the same windows,
+    is counted in it ("inverted (3 times)")."""
     joined: list[tuple[HistoryLine, list[LineWindow]]] = []
     for line, window in lines:
         if window is not None and joined:
@@ -241,11 +296,27 @@ def _joined(lines: Iterable[tuple[HistoryLine, LineWindow | None]]) -> tuple[His
                 together.append(window)
                 continue
         joined.append((line, [] if window is None else [window]))
+    counted: list[tuple[HistoryLine, list[LineWindow], int]] = []
+    for line, together in joined:
+        if together and counted:
+            last, last_together, count = counted[-1]
+            keys = [one.key for one in together]
+            if (last.who, last.said) == (line.who, line.said) and keys == [
+                one.key for one in last_together
+            ]:
+                counted[-1] = (last, last_together, count + 1)
+                continue
+        counted.append((line, together, 1))
     return tuple(
-        line.replace(where=windows_text([one.xmid_m for one in together]))
-        if len(together) > 1
-        else line
-        for line, together in joined
+        line.replace(
+            where=(
+                windows_text([one.xmid_m for one in together], list(line_xmids_m))
+                if len(together) > 1
+                else line.where
+            ),
+            said=line.said if count == 1 else f"{line.said} ({count} times)",
+        )
+        for line, together, count in counted
     )
 
 
@@ -259,10 +330,14 @@ def _event_line(event: Event) -> HistoryLine:
     return HistoryLine(at=event.at, where=where, who=event.by, said=said, question=event.question)
 
 
-def _change_words(change: Change, imaging: DispersionPhaseShift | None) -> str:
-    """What `change` did, in words: a curve's, its mode named by the wave the run's `imaging`
+def _change_words(
+    change: Change,
+    imaging: DispersionPhaseShift | None,
+    words: Mapping[Method, str] = CHANGE_WORDS,
+) -> str:
+    """What `change` did, in `words`: a curve's, its mode named by the wave the run's `imaging`
     images (a mode's number without one)."""
-    done = CHANGE_WORDS[change.how]
+    done = words[change.how]
     if change.mode is None:
         return done
     mode = mode_name(imaging.wave_type, change.mode) if imaging else f"mode {change.mode}"
@@ -352,16 +427,18 @@ def same_step(
 
 
 def _records(manifest: RunManifest) -> Setting:
-    """The records the windows stack, of those of the run, and how many are left out."""
+    """The records the windows stack, of those of the run, and how many the cleaning refused and
+    how many failed, as their cards say them."""
     total = len(manifest.records)
     failed = {record.name for record in manifest.records if record.status == "failed"}
-    used = total - len(failed | set(manifest.exclusions.records))
-    left = total - used
+    refused = set(manifest.exclusions.records) - failed
+    used = total - len(failed | refused)
+    said = [f"{len(refused)} refused" if refused else "", f"{len(failed)} failed" if failed else ""]
     return Setting(
         key="records",
         label="Records",
         value=f"{used} of {total}",
-        details=(f"{left} left out" if left else "all used",),
+        details=(", ".join(one for one in said if one) or "all used",),
     )
 
 

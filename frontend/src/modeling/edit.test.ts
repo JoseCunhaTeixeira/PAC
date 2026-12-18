@@ -13,6 +13,7 @@ import {
   editLayer,
   editShape,
   editShotRule,
+  keptEdit,
   lineCostWarning,
   moveInterfaceBy,
   moveInterfacePoint,
@@ -653,6 +654,21 @@ describe("the surface and the water table", () => {
     expect(newInterface([[3, 2]], drawing.drawing)).toEqual({ points_m: [[3, 2]], smooth: false });
   });
 
+  it("two points of an interface a rounding apart are one", () => {
+    // The model's side a rounding off a hundredth of a cell: a point clamped to it, and one
+    // drawn at it.
+    const side = drawing.drawing.span_m[1] + POSITION_MARGIN_M / 10;
+    const drawn = { ...drawing.drawing, span_m: [drawing.drawing.span_m[0], side] as Point };
+    const made = newInterface(
+      [
+        [side + 5, 2],
+        [drawing.drawing.span_m[1], 3],
+      ],
+      drawn,
+    );
+    expect(made.points_m).toHaveLength(1);
+  });
+
   it("an interface drawn takes the place of the one before, and removed leaves none", () => {
     const surface = newInterface(
       [
@@ -1085,6 +1101,15 @@ describe("history", () => {
     expect(undo(first)).toBe(first);
   });
 
+  it("a tab's copy of a drawing it never edited is no edit: the drawing as saved since shown", () => {
+    const stored = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+    const newer = addInterfacePoint(drawing, FIRST_INTERFACE, [4, 3]);
+    expect(keptEdit(stored({ name: "d", drawing, from: drawing }), "d", newer)).toBe(newer);
+    const edited = editShotRule(drawing, { end_spacing_count: 2 });
+    expect(keptEdit(stored({ name: "d", drawing: edited, from: drawing }), "d", drawing)).toEqual(edited);
+    expect(keptEdit(stored({ name: "other", drawing: edited, from: drawing }), "d", drawing)).toBe(drawing);
+  });
+
   it("a shot chosen is no change to save: the ground or the line edited is", () => {
     expect(unsaved(drawing, drawing)).toBe(false);
     expect(unsaved({ ...drawing, shot: 1 }, drawing)).toBe(false);
@@ -1118,6 +1143,8 @@ describe("the source and SPECFEM2D's settings", () => {
           ? null
           : { source: "installed", folder: "/bin", version: "v8.1.0", commit: "dc4b653", cuda, build_name: "v8.1.0" },
       specfem2d_check: "",
+      validated_points_per_wavelength: 5,
+      validated_pml_element_count: 4,
     });
     const settings = (absorbing_boundary: Specfem2D["absorbing_boundary"]) => ({ ...drawing.line.specfem2d, absorbing_boundary });
     expect(cpuWarning(settings("c-pml"), machine(true))).toBe(ON_THE_CPU);

@@ -11,16 +11,16 @@ from sigpipe.objects.inversion.inversion import (
 )
 from sigpipe.objects.model import Model
 
-from pac.models.request import Request
+from pac.models.request import Request, RunFolder, WorkerCount
 
 
 class InversionRunConfig(Request):
-    folder: str
+    folder: RunFolder
     positions_m: list[float] = Field(min_length=1)
     modes: list[NonNegativeInt] = Field(min_length=1)
     prior: AnyPrior  # sigpipe's: the one inversion schema of PAC and PACo
     sampling: Sampling
-    workers: int = Field(gt=0)
+    workers: WorkerCount
 
 
 class InversionDefaults(Model):

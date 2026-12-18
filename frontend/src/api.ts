@@ -75,8 +75,10 @@ export const sent = (body: unknown, method = "POST"): RequestInit => ({
 });
 
 /** A profile in a picker, the same on every page: a field profile by its name, a synthetic one
- * marked so; one whose records are gone (null) by its name. */
+ * marked so; one whose records are gone (null: a line erased, a folder moved away; their kind
+ * not kept by its runs) said so. */
 export function profileLabel(name: string, records: RecordKind | null): string {
+  if (records === null) return `${name} · records gone`;
   return records === "synthetic" ? `${name} · synthetic` : name;
 }
 

@@ -82,8 +82,15 @@ function History({ lines }: { lines: HistoryLine[] }) {
                 <td>
                   {line.said}
                   {line.question && (
-                    <button type="button" className="secondary" onClick={() => setOpened(line)}>
-                      See the set
+                    // Opening while its set is read: the click seen at once.
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={opened === line && asked.loading}
+                      aria-busy={opened === line && asked.loading}
+                      onClick={() => setOpened(line)}
+                    >
+                      {opened === line && asked.loading ? "Opening…" : "See the set"}
                     </button>
                   )}
                 </td>

@@ -7,10 +7,10 @@ import { type PointerEvent as ReactPointerEvent, type SVGProps, useCallback, use
 import { MOVING_CURSOR, TOOL_CURSORS, usePlotBox, type Tool } from "../kit/plotBox";
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { axisTicks, WHEEL_RATE } from "../plots/useZoom";
-import { num } from "../kit/numbers";
+import { metresNumber } from "../kit/numbers";
 import { reading, type Readout } from "../kit/tips";
 import { AXES } from "../plots/plotDraw";
-import type { Point } from "./model";
+import type { Point, ShownM } from "./model";
 
 // The plot's margins, as PAC's sections: the elevations on the left, the positions under, the
 // receivers and shots on top, the colour bar over them at the right.
@@ -34,6 +34,9 @@ export const DRAG_PX = 3;
 // SectionPlot's hatch for ground whose content is not known (yet), and the fill that paints it.
 export const EMPTY_GROUND_ID = "modeling-empty";
 export const EMPTY_GROUND = `url(#${EMPTY_GROUND_ID})`;
+// SectionPlot's hatch for a run's C-PML layers, the other way round (modeling.css paints its
+// band and its legend's piece with it).
+export const C_PML_ID = "modeling-c-pml";
 
 /** What the plot shows: the world (m along the line and down) at its top left, and its scale
  * (px a metre) across and down. */
@@ -276,7 +279,12 @@ export function useSectionView(
     view.z0M + (py - MARGIN_TOP_PX) / view.zPxPerM,
   ];
   const grid = sectionGrid(view, Math.max(plotPx[0], 0), Math.max(plotPx[1], 0));
-  return { svg, frame, width, height, view, setView, reset, zoomTo, isWhole, trueScale, setTrueScale, sx, sz, worldM, grid };
+  // The box on show, in metres: what a legend names is what it holds.
+  const shownM: ShownM = {
+    xM: [view.x0M, view.x0M + Math.max(plotPx[0], 0) / view.xPxPerM],
+    depthM: [view.z0M, view.z0M + Math.max(plotPx[1], 0) / view.zPxPerM],
+  };
+  return { svg, frame, width, height, view, setView, reset, zoomTo, isWhole, trueScale, setTrueScale, sx, sz, worldM, grid, shownM };
 }
 
 export type SectionView = ReturnType<typeof useSectionView>;
@@ -348,5 +356,5 @@ export function plotted(pointsM: number[][], view: View): string {
 /** Where the pointer is on the section, as its plot reads it: its position along the line and its
  * elevation, by the axes' names. */
 export function placeReadout(pointM: Point): Readout {
-  return [reading(AXES.position, num(pointM[0], 4)), reading(AXES.elevation, num(-pointM[1], 4))];
+  return [reading(AXES.position, metresNumber(pointM[0])), reading(AXES.elevation, metresNumber(-pointM[1]))];
 }

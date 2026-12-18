@@ -24,7 +24,7 @@ import {
   type InformedOverlay,
 } from "../../plots/VelocitySectionCanvas";
 import { ChainTracesCanvas, MarginalsGrid } from "./ChainPlots";
-import { DEPTH_INFORMED_TIP, halfSpaceSeries, MODEL_LABELS, moveWords, parameterLabel } from "./format";
+import { DEPTH_INFORMED_TIP, halfSpaceSeries, MODEL_LABELS, moveWords, parameterLabel, stepText, WHOLE_RANGE_TIP } from "./format";
 import { MeasureCallout } from "./Measure";
 import { UnitCard } from "./panel";
 import { type CurveAxis } from "./fit";
@@ -63,7 +63,12 @@ const MODEL: ModelName = "ensemble";
 
 /** The legend's swatch of the veil: the Vs colours seen through it. */
 function veiled(veil: string): string {
-  const stops = [0.15, 0.5, 0.85].map((t) => `rgb(${COLOR_MAPS.shear_velocity(t).join(", ")})`);
+  // The Vs scale greyed (its luminosity, which the sections' veil keeps), under the veil.
+  const stops = [0.15, 0.5, 0.85].map((t) => {
+    const [r, g, b] = COLOR_MAPS.shear_velocity(t);
+    const grey = Math.round(0.3 * r + 0.59 * g + 0.11 * b);
+    return `rgb(${grey}, ${grey}, ${grey})`;
+  });
   return `linear-gradient(${veil}, ${veil}), linear-gradient(90deg, ${stops.join(", ")})`;
 }
 
@@ -124,8 +129,8 @@ function ModelTable({ card }: { card: InversionCard }) {
                   <td className="num">{num(row.rhat)}</td>
                   <td className="num">{num(row.ess)}</td>
                   <td className="num">{num(row.autocorrelation)}</td>
-                  <td className="num">
-                    {row.step_relative && row.step != null ? pct(row.step) : num(row.step)}
+                  <td className="num" data-tip={row.step_whole_range ? WHOLE_RANGE_TIP : undefined}>
+                    {stepText(row.step, row.step_relative, row.step_whole_range)}
                   </td>
                 </tr>
               ))}
@@ -157,11 +162,14 @@ function MovesTable({ card }: { card: InversionCard }) {
           {moves.map(([move, acceptanceFraction]) => {
             const [label, tip] = moveWords(move);
             const stepFraction = card.move_step_fractions?.[move];
+            const wholeRange = card.whole_range_moves.includes(move);
             return (
               <tr key={move}>
                 <td data-tip={tip || undefined}>{label}</td>
                 <td className="num">{pct(acceptanceFraction)}</td>
-                <td className="num">{pct(stepFraction)}</td>
+                <td className="num" data-tip={wholeRange ? WHOLE_RANGE_TIP : undefined}>
+                  {stepText(stepFraction, true, wholeRange)}
+                </td>
               </tr>
             );
           })}

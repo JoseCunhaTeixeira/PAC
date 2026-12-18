@@ -39,6 +39,9 @@ NAMES = {
 KEY = "PACO_LLM_API_KEY"
 # The worker processes the assistant's jobs take, kept only where not PACo's rule's.
 WORKERS = "PACO_WORKERS"
+# The workers the environment PAC started with names (compose, a shell), read before any save
+# changes it; empty, none: the popup's are then kept whatever they are, to win over them.
+STARTING_WORKERS = os.environ.get(WORKERS) or None
 
 
 def load() -> None:
@@ -148,10 +151,11 @@ def workers() -> AssistantWorkers:
 def save_workers(worker_count: int) -> AssistantWorkers:
     """`worker_count` the workers of PACo's next job on (one running keeps its own), kept with the
     model's settings (_write): none kept where PACo's rule gives it (it then follows the machine),
-    unless the .env file of the folder PAC runs from names others (the popup's win over them)."""
+    unless the environment PAC started with (STARTING_WORKERS) or the .env file of the folder PAC
+    runs from names others (the popup's win over them)."""
     with LOCK:
         values = {name: value for name, value in kept().items() if name != WORKERS}
-        if worker_count != default_workers() or dotenv((WORKERS,)):
+        if worker_count != default_workers() or STARTING_WORKERS or dotenv((WORKERS,)):
             values[WORKERS] = str(worker_count)
         _write(values)
         os.environ.pop(WORKERS, None)

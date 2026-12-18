@@ -13,6 +13,7 @@
   --surface-hover: #eef1f5;
   --border: #e2e6ec;
   --border-strong: #cdd3dc;
+  --hatch: #cdd3dc; /* a hatched box's stripes: a place with nothing in it */
   --text: #0f1728;
   --text-muted: #525d70;
   --text-faint: #8a93a3;
@@ -86,6 +87,7 @@
   --surface-hover: #19212d;
   --border: #212a37;
   --border-strong: #2d394a;
+  --hatch: #3a4658;
   --text: #e7ebf2;
   --text-muted: #a1abbc;
   --text-faint: #6c778a;

@@ -44,8 +44,7 @@ def profile_folder(name: str) -> Path:
     field profile and a synthetic one both have it."""
     kinds = record_kinds()
     if name not in kinds:
-        available = ", ".join(kinds) or "none"
-        raise ValueError(f"Unknown profile '{name}'. Available profiles: {available}.")
+        raise ValueError(f"No profile named {name}.")
     match kinds[name]:
         case "field":
             return RECORDS_DIR / name

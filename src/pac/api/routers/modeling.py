@@ -23,7 +23,8 @@ Its routes:
   (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); its
   shot's mesh (views' MeshLines: its elements' edges, the C-PML's apart); saved, 204 (without a
   mesh while its line places no receiver or no shot). The checks, the domain and the mesh wait
-  for the line's receivers and a shot: 422 until then (check_placed);
+  for the line's receivers and a shot: 422 until then (check_placed); the save, 409 while a job
+  queued or running makes the drawing's line;
 - POST /modeling/drawings/{drawing}/wavelet {wavelet}: a source's wavelet as the page plots it
   (views' WaveletPlot), a file's read in the drawing's folder;
 - PUT /modeling/drawings/{drawing}/wavelet_file?name={its file's name}, the file as the body: the
@@ -81,6 +82,7 @@ from sigpipe.objects.grounds.petro_model import SOILS, soil_name
 from pac.api.answers import PathName, answered
 from pac.api.checks import (
     check_no_job,
+    check_no_paco_job,
     check_placed,
     drawing_folder,
     edited_folder,
@@ -111,6 +113,7 @@ from pac.models.modeling import (
     SoilChoice,
     WaveletPlot,
     WaveletToPlot,
+    paintable,
 )
 from pac.presets import NEW_WAVELETS
 from pac.views import (
@@ -166,6 +169,7 @@ def new_drawing(asked: New) -> DrawingAndLine:
         )
     drawn, line = answered(lambda: begin(folder, start), refused_status=422)
     inside(folder, drawn.background, line.ground, line.source.wavelet)
+    answered(lambda: paintable(drawn), refused_status=422)
     answered(lambda: save(folder, drawn, line, 0), refused_status=422)
     return DrawingAndLine(drawing=drawn, line=line)
 
@@ -174,6 +178,7 @@ def new_drawing(asked: New) -> DrawingAndLine:
 def open_drawing(drawing: PathName) -> DrawingAndLine:
     folder = drawing_folder(drawing)
     drawn, line = answered(lambda: begin(folder, None), refused_status=422)
+    answered(lambda: paintable(drawn), refused_status=422)
     return DrawingAndLine(drawing=drawn, line=line)
 
 
@@ -181,6 +186,7 @@ def open_drawing(drawing: PathName) -> DrawingAndLine:
 def delete_drawing(drawing: PathName) -> None:
     folder = drawing_folder(drawing)
     check_no_job(f"Drawing {drawing}", lambda job: works_on_drawing(job, drawing))
+    check_no_paco_job(f"Drawing {drawing}", drawing)
     answered(lambda: erase_drawing(folder))
 
 
@@ -216,6 +222,10 @@ def shot_mesh_lines(drawing: PathName, edited: DrawingAndLine) -> MeshLines:
 @router.post("/modeling/drawings/{drawing}/save", status_code=204)
 def save_drawing(drawing: PathName, edited: DrawingAndLine) -> None:
     folder = edited_folder(drawing, edited)
+    # The line made of the drawing as it was asked, its page saying so.
+    check_no_job(
+        f"Drawing {drawing}", lambda job: job.kind == "modeling" and job.target == drawing, "save"
+    )
     answered(lambda: save(folder, edited.drawing, edited.line, edited.shot), refused_status=422)
 
 

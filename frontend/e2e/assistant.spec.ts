@@ -124,6 +124,76 @@ test("a late answer from the server never shows an earlier question", async ({ p
   await expect(title).not.toHaveText(first);
 });
 
+test("a conversation's bin asks before deleting it", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await say(page, "Kept.");
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+  const deleted: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") deleted.push(request.url());
+  });
+  await page.getByRole("button", { name: /Conversations/ }).click();
+  const menu = page.getByRole("menu", { name: "Conversations" });
+  const row = menu.locator(".chat-menu-row").filter({ hasText: "Kept." });
+  await row.hover();
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  // Asked, nothing deleted; kept, it stays.
+  await expect(row).toContainText("Delete this conversation?");
+  await row.getByRole("button", { name: "Keep it", exact: true }).click();
+  await expect(row.getByRole("menuitem", { name: /^Kept\./ })).toBeVisible();
+  expect(deleted).toEqual([]);
+  // Escape keeps it too: the menu closes, and opens again without the question.
+  await row.hover();
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(row).toContainText("Delete this conversation?");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await page.getByRole("button", { name: /Conversations/ }).click();
+  await expect(row.getByRole("menuitem", { name: /^Kept\./ })).toBeVisible();
+  await expect(row).not.toContainText("Delete this conversation?");
+  expect(deleted).toEqual([]);
+  // Asked again, deleted.
+  await row.hover();
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  await row.getByRole("button", { name: "Delete it", exact: true }).click();
+  await expect(menu.locator(".chat-menu-row").filter({ hasText: "Kept." })).toHaveCount(0);
+  expect(deleted).toHaveLength(1);
+});
+
+test("a conversation whose opening answers late never replaces the one opened after it", async ({ page }) => {
+  await page.goto("/processing/agent");
+  const answers = page.locator('[data-kind="answer"]');
+  await say(page, "First.");
+  await expect(answers).toHaveCount(1);
+  const list = page.getByRole("button", { name: /Conversations/ });
+  await list.click();
+  await page.getByRole("menuitem", { name: /New conversation/ }).click();
+  await say(page, "Second.");
+  await expect(userMessages(page)).toHaveText(["Second."]);
+  await expect(answers).toHaveCount(1);
+  // The next conversation opened answered 2.5 s late, as by a backend busy imaging.
+  let late = true;
+  await page.route(
+    (url) => url.pathname.endsWith("/events") && url.searchParams.get("after") === "0",
+    async (route) => {
+      const delayed = late;
+      late = false;
+      const response = await route.fetch();
+      if (delayed) await new Promise((resolve) => setTimeout(resolve, 2_500));
+      await route.fulfill({ response });
+    },
+  );
+
+  await list.click();
+  await page.getByRole("menuitem", { name: /^First\./ }).click();
+  await list.click();
+  await page.getByRole("menuitem", { name: /^Second\./ }).click();
+  await page.waitForTimeout(3_500);
+
+  await expect(userMessages(page)).toHaveText(["Second."]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("an answer links each run its tools read inverted, its models and its sections, in Visualization", async ({
   page,
 }) => {
@@ -166,6 +236,40 @@ test("the box is greyed while PACo computes", async ({ page }) => {
   await expect(box).toBeEnabled();
 });
 
+test("a stop says what it kept above the question asked again, its row still chosen", async ({ page }) => {
+  await started(page);
+  // The answer to come stopped as it computes (the stand-in's line computes too fast to stop):
+  // its message taken, then said stopped, as PAC says a stop of PACo's job.
+  const said =
+    "Stopped. The next step of profile shots's line stopped: run 1 keeps the 3 windows that had finished; the line is as it was before, computed anew when asked again.";
+  let message: string | null = null;
+  await page.route("**/agent/sessions/*/messages", (route) => {
+    message = (route.request().postDataJSON() as { text: string }).text;
+    return route.fulfill({ status: 202, body: "" });
+  });
+  await page.route("**/agent/sessions/*/events?*", (route) => {
+    const after = Number(new URL(route.request().url()).searchParams.get("after"));
+    if (message === null || after === 0) return route.continue();
+    const events = [
+      { index: after, kind: "user", text: message },
+      { index: after + 1, kind: "stopped", text: said },
+    ];
+    message = null;
+    return route.fulfill({ json: { events, busy: false, queued: [], stopping: false, progress: null, closed: false } });
+  });
+  await chooseButton(page).click();
+  await choosing(page).getByRole("radio").nth(1).check();
+  await choosing(page).locator(".question-foot").getByRole("button").click();
+  const stopped = page.locator('[data-kind="stopped"]');
+  await expect(stopped).toHaveText(said);
+  // The question asked again, under what the stop said; the row chosen still chosen.
+  const choose = await chooseButton(page).elementHandle();
+  expect(await stopped.evaluate((note, button) => Boolean(note.compareDocumentPosition(button!) & Node.DOCUMENT_POSITION_FOLLOWING), choose)).toBe(true);
+  await chooseButton(page).click();
+  await expect(choosing(page).getByRole("radio").nth(1)).toBeChecked();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("the chat keeps your place while an answer comes", async ({ page }) => {
   await page.goto("/processing/agent");
   // A long message and its answer: the log scrolls.
@@ -198,7 +302,7 @@ test("the chat keeps your place while an answer comes", async ({ page }) => {
 test("a set imaged with a lower segment selection says so, and a failed window why, on hover", async ({ page }) => {
   // The set's question as PACo writes one where the line's selection kept no segment: its own
   // selection, and a window that failed in the first row.
-  const why = "The FK selection kept none of the 30 segments (|FK ratio| > 0.2). Lower its threshold.";
+  const why = "Segment selection kept no segment.";
   await page.route(`${API_URL}/agent/questions/**`, async (route) => {
     const response = await route.fetch();
     const question = await response.json();
@@ -210,6 +314,7 @@ test("a set imaged with a lower segment selection says so, and a failed window w
       threshold: 0.2,
       failed_count: 7,
       window_count: 120,
+      failed_m: [question.places_m[0]],
     };
     await route.fulfill({ response, json: question });
   });
@@ -217,11 +322,111 @@ test("a set imaged with a lower segment selection says so, and a failed window w
   await chooseButton(page).click();
 
   const chip = choosing(page).locator(".question-steps .chip", { hasText: "Segment selection threshold 0.1" });
-  await expect(chip).toHaveAttribute("data-tip", "This set only: threshold 0.2 kept no segment in 7 of 120 windows");
-  await expect(choosing(page).locator("tbody tr").first().locator(".question-none")).toHaveAttribute(
-    "data-tip",
-    `Failed: ${why}`,
-  );
+  await expect(chip).toHaveAttribute("data-tip", /^This set only: threshold 0\.2 kept no segment in 7 of 120 windows\nAt xmid [\d.]+ m$/);
+  const failed = choosing(page).locator("tbody tr").first().locator(".question-none");
+  await expect(failed).toHaveAttribute("data-tip", `Failed: ${why}`);
+  // Drawn apart from a place no window fits.
+  await expect(failed).toHaveClass(/\bfailed\b/);
+});
+
+test("a picture whose window sits off its column names its own middle", async ({ page }) => {
+  // An even window length's windows sit half a receiver spacing off the places.
+  let ownM = 0;
+  await page.route(`${API_URL}/agent/questions/**`, async (route) => {
+    const response = await route.fetch();
+    const question = await response.json();
+    const [first, ...others] = question.rows;
+    ownM = question.places_m[0] + 0.5;
+    const pictures = [{ ...first.pictures[0], xmid_m: ownM }, ...first.pictures.slice(1)];
+    question.rows = [{ ...first, pictures }, ...others];
+    await route.fulfill({ response, json: question });
+  });
+  await started(page);
+  await chooseButton(page).click();
+
+  const cells = choosing(page).locator("tbody tr").first().locator("td");
+  await expect(cells.first().locator(".question-own-place")).toHaveText(`xmid ${ownM} m`);
+  await expect(cells.nth(1).locator(".question-own-place")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+/** Two colours' contrast ratio, as WCAG's (each "rgb(r, g, b)" or "rgba(…)", opaque). */
+function contrast(one: string, other: string): number {
+  const luminance = (color: string) => {
+    const [r, g, b] = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map((part) => {
+      const value = Number(part) / 255;
+      return value <= 0.039_28 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [light, dark] = [luminance(one), luminance(other)].sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+test("a place with no window shows in the dark theme too", async ({ page }) => {
+  // The first row's second place without a window.
+  await page.route(`${API_URL}/agent/questions/**`, async (route) => {
+    const response = await route.fetch();
+    const question = await response.json();
+    const [first, ...others] = question.rows;
+    const pictures = first.pictures.map((picture: unknown, place: number) => (place === 1 ? null : picture));
+    question.rows = [{ ...first, pictures }, ...others];
+    await route.fulfill({ response, json: question });
+  });
+  await page.goto("/processing/agent");
+  await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+  await started(page);
+  await chooseButton(page).click();
+
+  const hatch = choosing(page).locator(".question-none span").first();
+  const [image, ground] = await hatch.evaluate((span) => [
+    getComputedStyle(span).backgroundImage,
+    getComputedStyle(span.closest("dialog")!).backgroundColor,
+  ]);
+  // Its stripes' colour, the gradient's last.
+  const stripe = image.match(/rgba?\([^)]*\)/g)!.at(-1)!;
+  expect(contrast(stripe, ground)).toBeGreaterThanOrEqual(1.5);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the chat box shows one focus ring, its frame's", async ({ page }) => {
+  await page.goto("/processing/agent");
+  const box = page.getByLabel("Your request");
+  await box.focus();
+  await expect(page.locator(".chat-composer")).not.toHaveCSS("box-shadow", "none");
+  await expect(box).toHaveCSS("box-shadow", "none");
+});
+
+test("a row says what keeping it changes in the cleaning, before it is kept", async ({ page }) => {
+  const said = "The cleaning now leaves out 2.mseed (too little signal) too.";
+  await page.route(`${API_URL}/agent/questions/**`, async (route) => {
+    const response = await route.fetch();
+    const question = await response.json();
+    const [first, second, ...others] = question.rows;
+    question.rows = [first, { ...second, cleaning: said }, ...others];
+    await route.fulfill({ response, json: question });
+  });
+  await started(page);
+  await chooseButton(page).click();
+
+  const heads = choosing(page).locator("tbody th");
+  await expect(heads.nth(1).locator(".question-row-cleaning")).toHaveText(said);
+  await expect(heads.first().locator(".question-row-cleaning")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a step kept is a button back to it, the step asked plain text", async ({ page }) => {
+  await atThePicks(page);
+  const steps = choosing(page).locator(".question-steps");
+  const kept = steps.getByRole("button").first();
+  const title = ((await kept.textContent()) ?? "").split(":")[0].trim();
+  // Asked as a remark, sent once the user sends it.
+  await kept.click();
+  await expect(choosing(page).getByRole("textbox", { name: "Remark" })).toHaveValue(`Go back to the ${title} step`);
+  await expect(choosing(page).locator(".question-foot").getByRole("button")).toHaveText("Send");
+  // The step asked: no chip, nothing to click.
+  await expect(steps.locator('[aria-current="step"]')).toHaveText("Picks");
+  await expect(steps.locator(".chip.on")).toHaveCount(0);
 });
 
 test("the choosing page never opens by itself", async ({ page }) => {
@@ -252,11 +457,38 @@ test("a remark alone is the answer", async ({ page }) => {
   await started(page);
   await chooseButton(page).click();
   const other = choosing(page).getByRole("textbox", { name: "Remark" });
+  // Its hover a few words, its examples in the field.
+  await expect(choosing(page).locator(".question-other .field-label")).toHaveAttribute(
+    "data-tip",
+    "Sent alone, in place of your choice",
+  );
+  await expect(other).toHaveAttribute("placeholder", "Go back a step, other values, more places…");
   await other.fill("  Go back to the window length.  ");
   await choosing(page).getByRole("button", { name: "Send", exact: true }).click();
   await expect(choosing(page)).toBeHidden();
   await expect(userMessages(page).last()).toHaveText("Go back to the window length.");
   await expect(page.getByText("Noted: Go back to the window length.")).toBeVisible();
+});
+
+test("a remark that could not be sent stays on the choosing page", async ({ page }) => {
+  await started(page);
+  await chooseButton(page).click();
+  await choosing(page).getByRole("radio").nth(1).check();
+  const other = choosing(page).getByRole("textbox", { name: "Remark" });
+  await other.fill("Go back to the window length.");
+  // The message refused once, as by a backend restarting.
+  await page.route(
+    (url) => url.pathname.endsWith("/messages"),
+    (route) => route.fulfill({ status: 503, json: { detail: "PAC is restarting." } }),
+    { times: 1 },
+  );
+
+  await choosing(page).getByRole("button", { name: "Send", exact: true }).click();
+
+  await expect(page.getByText("PAC is restarting.")).toBeVisible();
+  await chooseButton(page).click();
+  await expect(other).toHaveValue("Go back to the window length.");
+  await expect(choosing(page).getByRole("radio").nth(1)).toBeChecked();
 });
 
 test("close returns to the chat, and the button opens the page again as it was left", async ({ page }) => {
@@ -292,6 +524,11 @@ test("at the picks a remark is sent alone, nothing inverted", async ({ page }) =
   await atThePicks(page);
   const dialog = choosing(page);
   await expect(dialog.getByRole("button", { name: "Invert", exact: true })).toBeEnabled();
+  // Its examples the picks' own.
+  await expect(dialog.getByRole("textbox", { name: "Remark" })).toHaveAttribute(
+    "placeholder",
+    "Pick again below a frequency, go back a step…",
+  );
   await dialog.getByRole("textbox", { name: "Remark" }).fill("Pick 20 to 40 m again below 30 Hz.");
   await expect(dialog.getByRole("button", { name: "Invert", exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
@@ -345,6 +582,45 @@ test("the picks show every window, mark some left out, and invert", async ({ pag
   await expect(userMessages(page).last()).toHaveText(`Invert, leaving out ${leftOut} m and ${refused} m`);
 });
 
+test("Invert waits for a job working on the run, and is free again once it ends", async ({ page }) => {
+  // An inversion job of PAC's on the run, as the Seismic inversion page starts one.
+  await page.route("**/runs/*/hold", (route) => route.fulfill({ json: { holder: "inversion" } }));
+  await atThePicks(page);
+  const invert = choosing(page).getByRole("button", { name: "Invert", exact: true });
+  await expect(choosing(page).getByText("In use by an inversion job.", { exact: false })).toBeVisible();
+  await expect(invert).toBeDisabled();
+
+  await page.unroute("**/runs/*/hold");
+
+  await expect(invert).toBeEnabled({ timeout: 10_000 });
+});
+
+test("the picks leave every window out, or take every one back, at once", async ({ page }) => {
+  await atThePicks(page);
+  const dialog = choosing(page);
+  const pictures = windowPictures(dialog);
+  await dialog.getByRole("button", { name: "None", exact: true }).click();
+  for (const picture of await pictures.all()) await expect(picture).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "All", exact: true }).click();
+  for (const picture of await pictures.all()) await expect(picture).toHaveAttribute("aria-pressed", "false");
+  await dialog.getByRole("button", { name: "Invert", exact: true }).click();
+  await expect(userMessages(page).last()).toHaveText("Invert, leaving none out");
+});
+
+test("the picks' windows stand in even columns, their badges readable over any image", async ({ page }) => {
+  await atThePicks(page);
+  const dialog = choosing(page);
+  const windows = dialog.locator(".question-window");
+  const widths = await windows.evaluateAll((figures) => figures.map((figure) => Math.round(figure.getBoundingClientRect().width)));
+  expect(new Set(widths).size).toBe(1);
+  for (const badge of await dialog.locator(".question-window-badge .badge, .question-left-out").all()) {
+    const [color, background] = await badge.evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element).backgroundColor]);
+    // Opaque, whatever the image beneath, and its text readable on it.
+    expect(background).toMatch(/^rgb\(/);
+    expect(contrast(color, background)).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 test("a refused window starts left out and a click takes it back", async ({ page }) => {
   await atThePicks(page);
   const dialog = choosing(page);
@@ -376,7 +652,7 @@ test("a window's marks show on its hover", async ({ page }) => {
     "data-tip",
     "Marked\nProminence 1.2, under 1.5: a faint ridge.\nClick to leave it out",
   );
-  await expect(picture(windows.first())).toHaveAttribute("data-tip", "Click to leave it out");
+  await expect(picture(windows.first())).toHaveAttribute("data-tip", "Passed\nClick to leave it out");
   // Picked by hand here: yours, passed, and back in.
   await refused.getByRole("button", { name: "Pick by hand", exact: true }).click();
   await picking(page).getByRole("textbox", { name: "Mode number" }).fill("0");
@@ -386,6 +662,25 @@ test("a window's marks show on its hover", async ({ page }) => {
   await expect(picture(refused)).toHaveAttribute("data-tip", "Picked by you\nClick to leave it out");
   await expect(picture(refused)).toHaveAttribute("aria-pressed", "false");
   await expect(refused.locator(".question-window-badge")).toHaveCount(0);
+  // Its curve deleted again: no curve, left out, nothing a click takes back.
+  await refused.getByRole("button", { name: "Pick by hand", exact: true }).click();
+  const pickedCurve = picking(page).locator(".curve-list li").filter({ hasText: "rayleigh_0" });
+  // Asked first: kept, then deleted.
+  await pickedCurve.getByRole("button", { name: "Delete rayleigh_0", exact: true }).click();
+  await expect(pickedCurve).toContainText("Delete this curve?");
+  await pickedCurve.getByRole("button", { name: "Keep it", exact: true }).click();
+  await expect(pickedCurve.locator(".curve-dot")).toBeVisible();
+  await pickedCurve.getByRole("button", { name: "Delete rayleigh_0", exact: true }).click();
+  await pickedCurve.getByRole("button", { name: "Delete it", exact: true }).click();
+  await expect(pickedCurve).toHaveCount(0);
+  await picking(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(picture(refused)).toHaveAttribute("data-tip", "Refused\nNo curve picked.\nLeft out\nPick it by hand to invert it");
+  await expect(refused.locator(".question-window-badge")).toHaveText("Refused");
+  await expect(picture(refused)).toBeDisabled();
+  await picture(refused).click({ force: true });
+  await expect(picture(refused)).toHaveAttribute("aria-pressed", "true");
+  await choosing(page).getByRole("button", { name: "Invert", exact: true }).click();
+  await expect(userMessages(page).last()).toHaveText(`Invert, leaving out ${await picture(refused).getAttribute("data-xmid-m")} m`);
 });
 
 test("pick by hand opens the picking popup over the choosing page, and a lassoed curve shows on the window's picture", async ({
@@ -402,9 +697,46 @@ test("pick by hand opens the picking popup over the choosing page, and a lassoed
   await picking(page).getByRole("button", { name: "3 Pick", exact: true }).click();
   await expect(picking(page).locator(".curve-list").getByText("rayleigh_1")).toBeVisible();
   await expect(window.locator('[data-mode="1"]')).toHaveCount(1);
+  // The popup over the choosing page steps its windows by the keys.
+  const title = picking(page).locator(".card-title h2").first();
+  const first = await title.textContent();
+  await picking(page).locator(".modal-head p").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(title).not.toHaveText(first ?? "");
   await picking(page).getByRole("button", { name: "Close", exact: true }).click();
   await expect(picking(page)).toBeHidden();
   await expect(choosing(page)).toBeVisible();
+});
+
+test("the picking popup in a 1 440 × 900 window: its picking all in view, held too, the window named once", async ({ page }) => {
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  await atThePicks(page);
+  const window = choosing(page).locator(".question-window").filter({ has: page.locator(".question-window-picture") }).first();
+  await window.getByRole("button", { name: "Pick by hand", exact: true }).click();
+  const popup = picking(page);
+  await expect(popup.locator(".pick-grid canvas").first()).toBeVisible();
+  const inView = async () => {
+    const shown = (await popup.locator(".modal-body").boundingBox())!;
+    for (const part of [popup.locator(".pick-bar"), popup.locator(".pick-reach")]) {
+      const box = (await part.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(shown.y + shown.height);
+    }
+  };
+  await inView();
+  // Its place named by the image's title alone, beside its arrows.
+  await expect(popup.locator(".modal-head h2")).toHaveText("Pick by hand");
+  const place = await popup.locator(".card-title h2").first().textContent();
+  await expect(popup.getByText(place ?? "", { exact: true })).toHaveCount(1);
+  await popup.getByRole("button", { name: "Close", exact: true }).click();
+
+  // Held by a job: its note said, the picking still in view.
+  await page.route("**/runs/*/hold", (route) => route.fulfill({ json: { holder: "inversion" } }));
+  await window.getByRole("button", { name: "Pick by hand", exact: true }).click();
+  await expect(popup.getByText("In use by an inversion job.", { exact: false })).toBeVisible();
+  await expect(popup.locator(".pick-grid canvas").first()).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("popup-1440-held.png") });
+  await inView();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a lasso in the picking popup draws though the page's selection holds its image, and selects nothing", async ({
@@ -565,6 +897,48 @@ test("a step's set opens read-only from the run's history, the row kept marked",
   for (const radio of await dialog.getByRole("radio").all()) await expect(radio).toBeDisabled();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
+});
+
+test("a set opened from the run's history says it is opening while it is read", async ({ page }) => {
+  await firstRowsKept(page);
+  await page.goto("/processing/visualization");
+  await page.getByRole("combobox", { name: "Profile", exact: true }).selectOption("shots");
+  await page.locator("summary", { hasText: /^History$/ }).click();
+  // A slow server: the set's file 2.5 s late.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`${API_URL}/agent/questions/**`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const step = page.getByRole("button", { name: "See the set" }).first();
+  await step.click();
+  await expect(page.getByRole("button", { name: "Opening…", exact: true })).toBeDisabled();
+  release();
+  await expect(choosing(page)).toBeVisible();
+  await expect(step).toHaveText("See the set");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the arrow keys step nothing beneath a set opened from the run's history", async ({ page }) => {
+  await firstRowsKept(page);
+  await page.goto("/processing/visualization");
+  await page.getByRole("combobox", { name: "Profile", exact: true }).selectOption("shots");
+  await page.getByRole("tablist", { name: "Stages" }).getByRole("tab", { name: /Dispersion/ }).click();
+  const shown = page.locator(".viz-unit-title strong");
+  await expect(shown).toHaveText("xmid 2 m");
+  await page.locator("summary", { hasText: /^History$/ }).click();
+  await page.getByRole("button", { name: "See the set" }).first().click();
+  await expect(choosing(page)).toBeVisible();
+
+  await page.keyboard.press("ArrowRight");
+  await choosing(page).getByRole("button", { name: "Close", exact: true }).click();
+
+  await expect(choosing(page)).toBeHidden();
+  await expect(shown).toHaveText("xmid 2 m");
+  // The dialog closed, the key steps the page again.
+  await page.keyboard.press("ArrowRight");
+  await expect(shown).not.toHaveText("xmid 2 m");
 });
 
 test("a kept row's label hides the images scrolled under it, as every row's does", async ({ page }) => {
@@ -801,6 +1175,98 @@ test("a choice PACo refuses is said under its field and nothing is saved", async
   await expect(lengths).toHaveValue("5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47");
 });
 
+test("a choice changed beside workers that do not read sends nothing", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await advancedFold(page).click();
+  const lengths = choiceField(page, "Window lengths");
+  await lengths.fill("5, 7");
+  await choiceField(page, "Workers").fill("abc");
+
+  await settingsButton(page, "Save").click();
+  await expect(choiceError(page, "Workers")).toHaveText(/^A whole number from 1 to \d+$/);
+  await settingsButton(page, "Cancel").click();
+
+  await openSettings(page);
+  await advancedFold(page).click();
+  await expect(lengths).toHaveValue("5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47");
+});
+
+test("the settings say first that an answer is running, its fields greyed under it", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await say(page, "Think it over.");
+  await expect(page.getByText("Noted: Think it over.")).toBeVisible();
+  // An answer running, as the conversations say it.
+  await page.route("**/agent/sessions", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const conversations = (await response.json()) as { busy: boolean }[];
+    return route.fulfill({ response, json: conversations.map((one) => ({ ...one, busy: true })) });
+  });
+  await openSettings(page);
+  const running = settings(page).locator(".callout", { hasText: "An answer is running" });
+  await expect(running).toBeVisible({ timeout: 10_000 });
+  await expect(settings(page).locator(".modal-body > *").first()).toContainText("An answer is running");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("with no model, the settings open by themselves once a tab: closed, the page's own button after", async ({ page }) => {
+  // No model set (the server's answers stood in).
+  await page.route("**/agent/settings", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const found = await (await route.fetch()).json();
+    return route.fulfill({ json: { ...found, model: "" } });
+  });
+  await page.route("**/agent/status", (route) =>
+    route.fulfill({ json: { available: false, reason: "Choose a model in the agent's settings.", model: null, provider: null } }),
+  );
+  const button = page.getByRole("button", { name: "Open the agent's settings" });
+
+  await page.goto("/processing/agent");
+  await expect(settings(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).not.toBeVisible();
+  await page.reload();
+  await expect(button).toBeVisible();
+  await page.waitForTimeout(500); // its settings read: no popup by itself
+  await expect(settings(page)).not.toBeVisible();
+  await page.goto("/processing/active");
+  await page.goto("/processing/agent");
+  await expect(button).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(settings(page)).not.toBeVisible();
+  // The page's button opens them.
+  await button.click();
+  await expect(settings(page)).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a model refused after the choices were saved says the choices were saved", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await advancedFold(page).click();
+  await choiceField(page, "Window lengths").fill("5, 7");
+  await page.route("**/agent/settings", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 409, json: { detail: "An answer began meanwhile." } })
+      : route.fallback(),
+  );
+  await settings(page).getByRole("spinbutton", { name: /^Context/ }).fill("20000");
+
+  await settingsButton(page, "Save").click();
+
+  const said = settings(page).locator(".callout").filter({ hasText: "An answer began meanwhile." });
+  await expect(said).toContainText("The choices were saved.");
+  await expect(said).toContainText("The model was not saved");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  // PACo's choices again for the tests after.
+  await settingsButton(page, "Cancel").click();
+  await openSettings(page);
+  await advancedFold(page).click();
+  await settingsButton(page, "Defaults").click();
+  await settingsButton(page, "Save").click();
+});
+
 test("a refusal out of view is brought into view on Save, its field ready to be typed", async ({ page }) => {
   await page.setViewportSize({ width: 1_280, height: 680 }); // the popup's settings scroll
   await page.goto("/processing/agent");
@@ -876,7 +1342,7 @@ test("the assistant's workers are PACo's rule's until changed, and back to it", 
   await expect(advancedFold(page)).not.toContainText("changed");
 });
 
-test("workers out of 1 to the machine's cores are said under their field", async ({ page }) => {
+test("workers out of 1 to the cores PAC may use are said under their field", async ({ page }) => {
   await page.goto("/processing/agent");
   await openSettings(page);
   await advancedFold(page).click();
@@ -889,7 +1355,7 @@ test("workers out of 1 to the machine's cores are said under their field", async
   await expect(workers).toBeFocused();
   await workers.fill("100000");
   await settingsButton(page, "Save").click();
-  await expect(choiceError(page, "Workers")).toHaveText(/^At most \d+, this machine's cores$/);
+  await expect(choiceError(page, "Workers")).toHaveText(/^At most \d+, the cores PAC may use$/);
 });
 
 test("workers over what the memory holds call for a caution by their name", async ({ page }) => {

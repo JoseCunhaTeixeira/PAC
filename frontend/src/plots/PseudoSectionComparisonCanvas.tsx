@@ -9,6 +9,7 @@ import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns, type PlotRect } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { drawMarker, useClick } from "./sectionPick";
+import { metresNumber } from "../kit/numbers";
 import type { SchemaComparisonGrids as ComparisonGrids } from "../schema";
 
 /** The comparison along `mode`'s axis: its values, and the three grids on them. */
@@ -134,7 +135,7 @@ export function PseudoSectionComparisonCanvas({
     const value = grid[positionIndex]?.[axisIndex] ?? null;
 
     return [
-      reading(AXES.position, positionsM[positionIndex].toFixed(2)),
+      reading(AXES.position, metresNumber(positionsM[positionIndex])),
       reading(invertY ? AXES.wavelength : AXES.frequency, ys[axisIndex].toFixed(2)),
       reading(label, value === null ? "—" : (writtenPerValue * value).toFixed(1)),
     ];

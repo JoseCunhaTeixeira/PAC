@@ -1,4 +1,4 @@
-import { measured, metricLabel, metricLimit, metricTip, metricValue } from "./format";
+import { measured, metricLabel, metricLimit, metricTip, metricValue, NO_LIMIT } from "./format";
 import type { SchemaFact as Fact, SchemaLevel as Level, SchemaMeasure as Measure } from "../../schema";
 
 // A card's Checks as rows: its facts and its measures, each at its level (neutral, information,
@@ -22,8 +22,15 @@ export function checkRows(metrics: Measure[], facts: Fact[], information: string
 }
 
 /** Measures as rows, a measure held between a floor and a ceiling (the acceptance between 20
- * and 30 %) in one row, its band as its limit. */
+ * and 30 %) in one row, its band as its limit; a limit for information (`information`) said so,
+ * a yes or no one as that alone. */
 function metricRows(metrics: Measure[], information: string[]): MetricRow[] {
+  const limitOf = (metric: Measure, limit: string) =>
+    !information.includes(metric.name) || metric.threshold == null || metric.bound == null
+      ? limit
+      : metric.kind === "boolean"
+        ? "for information"
+        : `${limit} · for information`;
   const state = (metric: Measure, judged: boolean, passed: boolean): MetricRow["state"] =>
     !judged ? null : passed ? "pass" : information.includes(metric.name) ? "info" : "warning";
   const rows: MetricRow[] = [];
@@ -50,7 +57,7 @@ function metricRows(metrics: Measure[], information: string[]): MetricRow[] {
         label,
         tip,
         value: metricValue(metric),
-        limit: band(low, high),
+        limit: limitOf(metric, band(low, high)),
         state: state(metric, measured(metric), low.passed && high.passed),
       });
       return;
@@ -59,7 +66,7 @@ function metricRows(metrics: Measure[], information: string[]): MetricRow[] {
       label,
       tip,
       value: metricValue(metric),
-      limit: metricLimit(metric),
+      limit: limitOf(metric, metricLimit(metric)),
       state: state(metric, metric.threshold != null && metric.bound != null && measured(metric), metric.passed),
     });
   });
@@ -75,13 +82,13 @@ function band(low: Measure, high: Measure): string {
 }
 
 /** Facts as rows: each its label, a few words on its hover where it has them, its value, no
- * limit, and its level. */
+ * limit (as a measure reported only), and its level. */
 function factRows(facts: Fact[]): MetricRow[] {
   return facts.map((fact) => ({
     label: fact.label,
     tip: fact.tip,
     value: fact.value,
-    limit: "",
+    limit: NO_LIMIT,
     state: fact.level === "neutral" ? null : fact.level,
   }));
 }

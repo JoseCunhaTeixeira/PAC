@@ -201,6 +201,160 @@ async function placeLine(page: Page, firstM: number, spacingM: number, count: nu
   await expect(page.locator(".section .shot")).toHaveCount(2);
 }
 
+test("a record shorter than a sample, a band upside down: their fields say so in plain words, once, nothing sent", async ({ page, request }) => {
+  await beginDrawing(page, "pairs");
+  await tab(page, "Line");
+  const records = part(page, /^Records/);
+  const source = part(page, /^Source/);
+  // Each pair's fields bounded by each other, as sigpipe's checks: the field left says it.
+  await records.getByLabel("Sampled at", { exact: true }).fill("1");
+  await records.getByLabel("Sampled at", { exact: true }).press("Tab");
+  await records.getByLabel("Length", { exact: true }).fill("0.4");
+  await records.getByLabel("Length", { exact: true }).press("Tab");
+  await expect(records.getByLabel("Length", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  await source.getByLabel("Function").selectOption("band");
+  await source.getByLabel("To", { exact: true }).fill("80");
+  await source.getByLabel("To", { exact: true }).press("Tab");
+  await source.getByLabel("From", { exact: true }).fill("100");
+  await source.getByLabel("From", { exact: true }).press("Tab");
+  await expect(source.getByLabel("From", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  // Nothing refused in code's names (nothing was sent), the bar counting the two.
+  await expect(page.getByRole("alert")).toHaveCount(2);
+  await expect(page.getByRole("alert").filter({ hasText: /duration_s|min_frequency_hz|max_frequency_hz/ })).toHaveCount(0);
+  await expect(page.locator(".run-bar")).toContainText("2 values to fix");
+  // Its drawing erased: the page's next tests begin from none.
+  expect((await request.delete(`${API_URL}/modeling/drawings/pairs`)).ok()).toBe(true);
+});
+
+test("a source whose spectrum reaches past the records' Nyquist: a caution on its top frequency", async ({ page, request }) => {
+  await beginDrawing(page, "nyquist");
+  await tab(page, "Line");
+  const records = part(page, /^Records/);
+  const source = part(page, /^Source/);
+  await records.getByLabel("Sampled at", { exact: true }).fill("1000");
+  await records.getByLabel("Sampled at", { exact: true }).press("Tab");
+  await source.getByLabel("Function").selectOption("band");
+  // The band begun as the server begins it, drawn, before its top is typed.
+  await expect(source.getByRole("figure", { name: /^Band / })).toBeVisible();
+  const to = source.getByLabel("To", { exact: true });
+  const sign = source.locator(".field").filter({ has: page.getByLabel("To", { exact: true }) }).getByRole("img", { name: "Warning" });
+  await to.fill("800");
+  await to.press("Tab");
+  await expect(sign).toHaveAttribute("data-tip", "Past the records' Nyquist (500 Hz)");
+  await to.fill("80");
+  await to.press("Tab");
+  await expect(sign).toHaveCount(0);
+  // Its drawing erased: the page's next tests begin from none.
+  expect((await request.delete(`${API_URL}/modeling/drawings/nyquist`)).ok()).toBe(true);
+});
+
+test("a drawing's name no folder can take: refused on the page in plain words, not by the browser", async ({ page }) => {
+  await page.goto("/modeling/drawing");
+  const failed = page.getByRole("alert").filter({ hasText: "The drawing was not begun" });
+  for (const [name, said] of [
+    [".hidden", "A name has no slash and does not begin with a dot."],
+    ["a/b", "A name has no slash and does not begin with a dot."],
+  ]) {
+    await page.getByLabel("Name", { exact: true }).fill(name);
+    await page.getByRole("button", { name: "Begin the drawing" }).click();
+    await expect(failed).toContainText(said);
+  }
+  // No name: nothing to begin.
+  await page.getByLabel("Name", { exact: true }).fill("");
+  await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeDisabled();
+});
+
+test("a drawing's name too long for a folder: refused in plain words, nothing begun", async ({ page }) => {
+  await page.goto("/modeling/drawing");
+  await page.getByLabel("Name", { exact: true }).fill("x".repeat(300));
+  await page.getByRole("button", { name: "Begin the drawing" }).click();
+  const failed = page.getByRole("alert").filter({ hasText: "The drawing was not begun" });
+  await expect(failed).toContainText("A name has 100 characters at most; this one has 300.");
+  await expect(failed).not.toContainText("Errno");
+  await expect(failed).not.toContainText("name:");
+});
+
+test("Vp at or under Vs·√2: refused in its field with its limit, nothing sent; Poisson's ratio only where it has one", async ({ page, request }) => {
+  await beginDrawing(page, "vpvs");
+  const layers = layersOf(page);
+  const vs = layers.getByLabel("Vs", { exact: true });
+  const vp = layers.getByLabel("Vp", { exact: true });
+  await vs.fill("150");
+  await vs.press("Tab");
+  await vp.fill("100");
+  await vp.press("Tab");
+  // The field says its limit, Vs·√2; the server asked nothing (no refusal under the layer).
+  await expect(vp).toHaveAttribute("aria-invalid", "true");
+  await expect(vp).toHaveAttribute("data-tip", "> 212.2 m/s");
+  await expect(page.getByRole("alert").filter({ hasText: "√2" })).toHaveCount(0);
+  // Vs's own limit mirrors it: under Vp/√2.
+  await vp.fill("300");
+  await vp.press("Tab");
+  await expect(vp).not.toHaveAttribute("aria-invalid", "true");
+  await expect(vs).toHaveAttribute("data-tip", /^Shear wave velocity\nVp\/Vs 2\.00, Poisson's ratio 0\.33\n> 0 m\/s\n< 212\.1 m\/s$/);
+  await vs.fill("250");
+  await vs.press("Tab");
+  await expect(vs).toHaveAttribute("aria-invalid", "true");
+  // Its drawing erased: the page's next tests begin from none.
+  expect((await request.delete(`${API_URL}/modeling/drawings/vpvs`)).ok()).toBe(true);
+});
+
+test("a drawing with no line made asks the server for none: no answer is a 404, opened or reloaded", async ({ page, request }) => {
+  const missing: string[] = [];
+  page.on("response", (response) => {
+    if (response.status() === 404) missing.push(new URL(response.url()).pathname);
+  });
+
+  await beginDrawing(page, "unmade");
+  await page.reload();
+  await expect(layersOf(page).getByRole("listitem")).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+
+  expect(missing).toEqual([]);
+  await request.delete(`${API_URL}/modeling/drawings/unmade`);
+});
+
+test("a doubtful value on the Drawing page gets a caution sign, its reason its hover; a usual one none", async ({ page, request }) => {
+  await beginDrawing(page, "doubtful");
+  // A field by its label (`within` its row, else the page), its sign in its box (a field, or a
+  // layer's compact value), the sign's words its hover (data-tip).
+  const cautioned = async (label: string, cases: [string, string][], within: Locator | Page = page) => {
+    const field = within.getByLabel(label, { exact: true });
+    const sign = page.locator(".field, label.value").filter({ has: page.getByLabel(label, { exact: true }) }).getByRole("img", { name: "Warning" });
+    const usual = await field.inputValue();
+    await expect(sign).toHaveCount(0);
+    for (const [doubtful, said] of cases) {
+      await field.fill(doubtful);
+      await field.press("Tab");
+      await expect(sign).toHaveAttribute("data-tip", said);
+    }
+    await field.fill(usual);
+    await field.press("Tab");
+    await expect(sign).toHaveCount(0);
+  };
+  const layers = layersOf(page);
+  await cautioned("The model's depth", [["1000000", "Deeper than the model is wide"]]);
+  await cautioned("Density", [["50000", "Denser than common rocks"], ["100", "Lighter than water"]], layers);
+  await cautioned("Q", [["0.5", "Below 2, waves fade within two wavelengths"], ["1000000000", "As good as elastic, and slower: leave it empty"]]);
+  await layers.getByLabel("What it is made of").selectOption("soil");
+  await layers.getByLabel("Soil type").selectOption("clay");
+  await cautioned("N", [["100", "Above 12, more than equal spheres can touch"]], layers);
+  // A compact value's sign at its box's corner, shown.
+  await layers.getByLabel("N", { exact: true }).fill("100");
+  await layers.getByLabel("N", { exact: true }).press("Tab");
+  await expect(layers.getByRole("img", { name: "Warning" })).toHaveCount(1);
+  await layers.screenshot({ path: test.info().outputPath("caution-compact.png") });
+
+  await tab(page, "Line");
+  await cautioned("Sampled at", [["10000000", "Above 20 kHz, long runs and big records"]]);
+  await tab(page, "SPECFEM2D");
+  await cautioned("Points per wavelength", [["0.5", "Under 5, not validated"], ["100", "Above 20, long to run"]]);
+  await cautioned("Time step", [["10", "Over a sample: refused or cut to one"]]);
+  await cautioned("Thickness", [["2", "Under 4, not validated"], ["1000", "Above 20, long to run"]]);
+  // Its drawing erased: the page's next tests begin from none.
+  expect((await request.delete(`${API_URL}/modeling/drawings/doubtful`)).ok()).toBe(true);
+});
+
 test("a row of receivers reaching past the model's side: refused on the Line tab, where it is placed; within, nothing refused", async ({
   page,
   request,
@@ -898,24 +1052,21 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   await expect(fills).toHaveCount(0);
   await expect(page.locator(".section .plot-legend")).toHaveText("");
 
-  // Vp under Vs·√2: sigpipe's refusal under the row, Vp marked, the ratios read as typed on its
-  // hover; gone with Vp back.
+  // Vp under Vs·√2: refused in its field with its limit, nothing sent (no refusal under the row),
+  // counted in the bar; gone with Vp back.
   const vp = layers.getByRole("spinbutton", { name: "Vp", exact: true });
   const given = await vp.inputValue();
   await vp.fill("500");
-  await vp.press("Enter");
-  const refusal = layers.locator(".refusals");
-  await expect(refusal).toHaveText(
-    "Vp/Vs must be above √2. Got Vp 500 and Vs 400 m/s.",
-  );
+  await vp.press("Tab");
+  await expect(vp).toHaveAttribute("aria-invalid", "true");
+  await expect(vp).toHaveAttribute("data-tip", "> 565.7 m/s");
+  await expect(layers.locator(".refusals")).toHaveCount(0);
   await expect(tabRefusals(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "1 value to fix" })).toBeVisible();
-  await expect(vp).toHaveClass(/invalid/);
-  await expect(vp).toHaveAttribute("data-tip", /Vp\/Vs 1\.25, Poisson's ratio -0\.39/);
   await page.screenshot({ path: test.info().outputPath("vp-refused.png"), animations: "disabled" });
   await vp.fill(given);
-  await vp.press("Enter");
-  await expect(refusal).toHaveCount(0);
+  await vp.press("Tab");
+  await expect(vp).not.toHaveAttribute("aria-invalid", "true");
   await expectNothingRefused(page);
 });
 
@@ -945,6 +1096,11 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await asked.getByRole("button", { name: "Leave without saving" }).click();
   await expect(drawing).toHaveValue("");
   await expect(page.getByRole("button", { name: "Begin the drawing" })).toBeVisible();
+  // Its changes dropped: chosen again, as saved; after a reload too.
+  await drawing.selectOption("unsaved");
+  await expect(vs).toHaveValue("400");
+  await page.reload();
+  await expect(vs).toHaveValue("400");
 });
 
 test("a shot chosen, on the section or among the checks, changes only the view: the drawing stays saved, no step to undo, left unasked", async ({
@@ -1163,6 +1319,12 @@ test("a drawing erased: asked on the page, kept or erased, its folder gone and n
   await asked.getByRole("button", { name: "Keep it" }).click();
   await expect(asked).toHaveCount(0);
   await expect(drawing).toHaveValue("erased");
+  // Escape keeps it too, as it closes every question.
+  await erase.click();
+  await expect(asked).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
+  await expect(drawing).toHaveValue("erased");
   // Erased: none open, the drawings listed without it, its folder gone.
   await erase.click();
   await asked.getByRole("button", { name: "Erase the drawing" }).click();
@@ -1303,6 +1465,111 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   await expect.poll(async () => (await airRows(page)).every((air) => air === 0)).toBe(true);
   await page.keyboard.press("Control+z");
   await expect(page.locator(".drawn-surface")).toHaveCount(1);
+});
+
+test("keys typed in a field while an interface is drawn go to the field, the draft kept", async ({ page }) => {
+  await beginDrawing(page, "draft-keys");
+  await tool(page, "Surface");
+  await click(page, 0.2, 0.3);
+  await click(page, 0.5, 0.3);
+  const points = page.locator(".section .draft circle");
+  await expect(points).toHaveCount(2);
+
+  const name = layersOf(page).getByLabel("The half-space's name");
+  await name.click();
+  await name.press("End");
+  await name.press("Backspace");
+  await name.press("Enter");
+
+  await expect(name).toHaveValue("half-spac");
+  await expect(points).toHaveCount(2);
+  await expect(page.locator(".drawn-surface")).toHaveCount(0);
+});
+
+test("a shape is drawn by the left button alone", async ({ page }) => {
+  await beginDrawing(page, "right-button");
+  await tool(page, "Circle");
+  const centre = await at(page, 0.5, 0.45);
+  const edge = await at(page, 0.575, 0.45);
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(edge.x, edge.y, { steps: 4 });
+  await page.mouse.up({ button: "right" });
+
+  await expect(shapesOf(page).getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Circle", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the shot's mesh and domain are asked one at a time, the latest edit next", async ({ page }) => {
+  await beginDrawing(page, "one-at-a-time");
+  await placeLine(page, 26, 2, 24);
+  await tab(page, "Ground");
+  // Each mesh and domain asked held until let go: the half-space's name each asked with.
+  const asked: Record<"mesh" | "domain", string[]> = { mesh: [], domain: [] };
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  for (const kind of ["mesh", "domain"] as const)
+    await page.route(
+      (url) => url.pathname.endsWith(`/${kind}`),
+      async (route) => {
+        asked[kind].push(JSON.stringify(route.request().postDataJSON()));
+        await released;
+        await route.continue();
+      },
+    );
+  const name = layersOf(page).getByLabel("The half-space's name");
+  await name.fill("first");
+  await name.blur();
+  await page.getByRole("button", { name: "Show the mesh" }).click();
+  await expect.poll(() => asked.mesh.length).toBe(1);
+  await expect.poll(() => asked.domain.length).toBe(1);
+
+  // Edits a while apart, the first answers still to come: nothing more asked meanwhile.
+  for (const typed of ["second", "third"]) {
+    await name.fill(typed);
+    await name.blur();
+    await page.waitForTimeout(800);
+  }
+  expect(asked.mesh).toHaveLength(1);
+  expect(asked.domain).toHaveLength(1);
+
+  // The answers in: the latest edit asked, the one between never.
+  release();
+  await expect.poll(() => asked.mesh.length).toBe(2);
+  await expect.poll(() => asked.domain.length).toBe(2);
+  for (const kind of ["mesh", "domain"] as const) {
+    expect(asked[kind][1]).toContain('"third"');
+    expect(asked[kind].join()).not.toContain('"second"');
+  }
+});
+
+test("Ctrl+S saves nothing while the drawing's line is made", async ({ page }) => {
+  await beginDrawing(page, "held-make");
+  await placeLine(page, 26, 2, 24);
+  // The line's making answered running, never ending.
+  const job = { id: "e2e-held", kind: "modeling", target: "held-make", state: "running", stopping: false };
+  const answered = { ...job, completed: 0, total: 2, elapsed_s: null, error: null, errors: [] };
+  await page.route("**/jobs/modeling", (route) => route.fulfill({ status: 202, json: answered }));
+  await page.route("**/jobs/e2e-held", (route) => route.fulfill({ json: answered }));
+  let saves = 0;
+  await page.route("**/modeling/drawings/held-make/save", (route) => {
+    saves += 1;
+    return route.continue();
+  });
+  await page.getByRole("button", { name: "Make the line" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const madeWith = saves;
+
+  await tab(page, "Ground");
+  const vs = layersOf(page).getByRole("spinbutton", { name: "Vs", exact: true });
+  await vs.fill("450");
+  await vs.press("Enter");
+  await vs.blur();
+  await page.keyboard.press("Control+s");
+  await page.waitForTimeout(500);
+
+  expect(saves).toBe(madeWith);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("the water table: the soils' only, blue under the surface, its refusals said", async ({ page }) => {
@@ -1539,10 +1806,14 @@ test("a shot and a receiver dragged down stay on the surface, moved along it onl
   await expectNothingRefused(page);
 });
 
-test("the chosen shot's domain whole around the model: C-PML's layers grey around the ground its run computes, that ground faded past the model's frame, all of it in view zoomed out; Stacey's and free edges on the frame's sides", async ({
+test("the chosen shot's domain whole around the model: C-PML's layers hatched around the ground its run computes, that ground faded past the model's frame, all of it in view zoomed out; Stacey's and free edges on the frame's sides", async ({
   page,
 }) => {
   await beginDrawing(page, "domain");
+  // A ground of one material: its colour bar that colour alone, its value written once.
+  const bar = page.locator(".section .colour-bar");
+  await expect(bar.locator(".tick")).toHaveText(["400"]);
+  await expect(bar.locator("rect.key")).not.toHaveAttribute("fill", /^url\(/);
   // None until the line has its receivers and a shot, which the run bar asks for: nothing wrong
   // said, no domain drawn.
   await expect(page.getByText("Needs two receivers and a shot")).toBeVisible();
@@ -1558,21 +1829,19 @@ test("the chosen shot's domain whole around the model: C-PML's layers grey aroun
   const bands = page.locator(".domain .band");
   await expect(bands).toHaveCount(3); // a side each, and along its bottom
   await expect(page.locator(".domain .absorbing-edges")).toHaveCount(0);
-  // The legend names what is drawn, each beside a piece of it drawn as on the section: under the
-  // model, the ground its run computes, the waves reaching deeper than the model.
+  // The legend names what the view holds of the domain: the first view the model's, none of it.
   const named = page.locator(".section .plot-legend > span:has(.domain-mark)");
-  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers", "Ground beyond the model"]);
+  await expect(named).toHaveCount(0);
   const drawnAs = (mark: Locator) =>
     mark.evaluate((one) => {
       const style = getComputedStyle(one);
       return [style.stroke, style.strokeDasharray, style.strokeWidth, style.fill, style.fillOpacity];
     });
-  for (const kind of ["outline", "band"])
-    expect(await drawnAs(page.locator(`.domain-mark .${kind}`))).toEqual(await drawnAs(page.locator(`.domain .${kind}`).last()));
-  // C-PML's layers a flat grey, light under the mesh's lines: no hatch.
-  const [bandFill, bandOpacity] = (await drawnAs(bands.first())).slice(3);
-  expect(bandFill).toMatch(/^rgb\(/);
-  expect(Number(bandOpacity)).toBeLessThan(0.5);
+  // C-PML's layers a hatched space (as absorbing layers are drawn), light under the mesh's lines.
+  const [bandFill] = (await drawnAs(bands.first())).slice(3);
+  expect(bandFill).toMatch(/^url\("?#modeling-c-pml"?\)$/);
+  const hatchGround = await page.locator("pattern#modeling-c-pml rect").evaluate((rect) => getComputedStyle(rect).fillOpacity);
+  expect(Number(hatchGround)).toBeLessThan(0.5);
   await expect(page.locator("#modeling-absorbing, .absorbing-hatch")).toHaveCount(0);
 
   // C-PML's layers lie from the outline in to the model's frame's sides (no station stands on
@@ -1636,8 +1905,12 @@ test("the chosen shot's domain whole around the model: C-PML's layers grey aroun
     expect(x).toBeLessThan(plotBox.right - 2);
     expect(y).toBeLessThan(plotBox.bottom - 2);
   }
+  // In view, each named, beside a piece of it drawn as on the section: under the model, the
+  // ground its run computes, the waves reaching deeper than the model.
+  await expect(named).toHaveText(["Mesh outer edge", "C-PML absorbing layers", "Ground beyond the model"]);
+  for (const kind of ["outline", "band"])
+    expect(await drawnAs(page.locator(`.domain-mark .${kind}`))).toEqual(await drawnAs(page.locator(`.domain .${kind}`).last()));
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("domain.png") });
-  await page.keyboard.press("f");
 
   // Under Stacey's condition: no layer, the outline on the frame's sides (px off them, once the
   // server has answered), its edges but the surface marked.
@@ -1679,7 +1952,7 @@ test("the chosen shot's domain whole around the model: C-PML's layers grey aroun
   await expectNothingRefused(page);
 });
 
-test("a receiver on the model's side: the ground its run computes past that side and under the model faded and named, its mesh over it and over C-PML's grey, all of it in view zoomed out", async ({
+test("a receiver on the model's side: the ground its run computes past that side and under the model faded and named, its mesh over it and over C-PML's hatch, all of it in view zoomed out", async ({
   page,
   request,
 }) => {
@@ -1723,18 +1996,13 @@ test("a receiver on the model's side: the ground its run computes past that side
   expect(Math.abs(belowX + belowWidth - (frameLeft + frameWidth))).toBeLessThan(1);
   expect(Math.abs(belowY - (frameTop + frameHeight))).toBeLessThan(1);
   expect(Math.abs(belowY + belowHeight - Math.min(...bottomBand.map(([, y]) => y)))).toBeLessThan(1);
-  await expect(page.locator(".section .plot-legend > span:has(.domain-mark)")).toHaveText([
-    "Mesh outer edge",
-    "C-PML absorbing layers",
-    "Ground beyond the model",
-  ]);
-  // C-PML's layers grey, no hatch.
+  // C-PML's layers hatched.
   expect(await bands.first().getAttribute("fill")).toBeNull();
-  expect(await bands.first().evaluate((band) => getComputedStyle(band).fill)).toMatch(/^rgb\(/);
+  expect(await bands.first().evaluate((band) => getComputedStyle(band).fill)).toMatch(/^url\("?#modeling-c-pml"?\)$/);
   await expect(page.locator("#modeling-absorbing, .absorbing-hatch")).toHaveCount(0);
 
   // Its mesh shown, zoomed out as far as it goes: the whole domain in view, its bottom too, the
-  // mesh's lines over the ground past the model and C-PML's grey.
+  // mesh's lines over the ground past the model and C-PML's hatch.
   await page.getByRole("button", { name: "Show the mesh" }).click();
   await expect(page.locator(".mesh-lines path.plain")).toHaveAttribute("d", /^M/, { timeout: 120_000 });
   const layered = await page.locator(".section .domain, .section .mesh-lines").evaluateAll((groups) => groups.map((group) => group.getAttribute("class")));
@@ -1752,6 +2020,12 @@ test("a receiver on the model's side: the ground its run computes past that side
     expect(y).toBeGreaterThan(plotTop - 2);
     expect(y).toBeLessThan(plotTop + plotHeight - 2);
   }
+  // All of it in view: each named in the legend.
+  await expect(page.locator(".section .plot-legend > span:has(.domain-mark)")).toHaveText([
+    "Mesh outer edge",
+    "C-PML absorbing layers",
+    "Ground beyond the model",
+  ]);
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("edge-mesh.png") });
   await expectNothingRefused(page);
 });
@@ -1906,6 +2180,13 @@ test("the drawing as large as the window allows, down to the run bar; its legend
   const unplaced = await box(plot);
   const shot = await at(page, 0.1, 0);
   await page.mouse.click(shot.x, shot.y - 9);
+  // Zoomed out, the domain's marks in view: the legend names them.
+  const plotBox = await box(plot);
+  await page.mouse.move(plotBox.x + plotBox.width / 2, plotBox.y + 60);
+  for (let wheel = 0; wheel < 4; wheel += 1) {
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(100);
+  }
   await page.mouse.move(1, 1);
   await expect(card.locator(".plot-legend .domain-mark")).not.toHaveCount(0);
   // Its legend come, the section where it was, as large.

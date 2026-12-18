@@ -35,7 +35,13 @@ export function dataEnd(profile: Profile, triggerTimeS: number | null): number {
   return finiteEndsS.length ? Math.min(...finiteEndsS) : 0;
 }
 
+/** A record's time (its length, its trigger), s, as every page says it: to a tenth of a
+ * millisecond. */
+export function recordTime(timeS: number): number {
+  return +timeS.toFixed(4);
+}
+
 /** Each value once, from the least, as the pages list the files' lengths and triggers. */
 export function distinct(values: readonly number[]): number[] {
-  return [...new Set(values.filter((value) => Number.isFinite(value)).map((value) => +value.toFixed(4)))].sort((a, b) => a - b);
+  return [...new Set(values.filter((value) => Number.isFinite(value)).map(recordTime))].sort((a, b) => a - b);
 }

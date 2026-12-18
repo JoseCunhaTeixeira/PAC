@@ -13,7 +13,7 @@ from paco.assistant.questions import Answering
 from pydantic import Field
 from sigpipe.objects.model import Model
 
-from pac.models.request import Request
+from pac.models.request import Request, WorkerCount
 
 type EventKind = Literal["user", "step", "question", "answer", "error", "stopped"]
 
@@ -142,7 +142,7 @@ class AssistantWorkers(Model):
 class AssistantWorkersRequest(Request):
     """The worker processes the assistant's jobs take, as the popup sends them."""
 
-    worker_count: int = Field(gt=0)
+    worker_count: WorkerCount
 
 
 class AgentSettingsRequest(Request):

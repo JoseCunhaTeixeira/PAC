@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { API, fetchJson } from "../api";
+import { API, fetchJson, Refused } from "../api";
+import { askedEvery } from "../components/jobs";
 import type { SchemaRunHold as RunHold, SchemaRunHolder as RunHolder } from "../schema";
 
 // What holds a run while it changes it (PAC's /runs/{run}/hold): sigpipe's line runner computing
@@ -19,39 +20,65 @@ const HOLDS: Record<RunHolder, { doing: string; ending: string }> = {
   measuring: { doing: "In use by a measuring job", ending: "the job" },
 };
 
-/** What holds run `folder` (null: nothing, or not known yet), asked every HOLD_EVERY_MS and at
- * once at each `version`: a page's own job ended, none said of it until the answer comes. A
- * failed ask keeps the last answer. */
-export function useRunHold(folder: string, version: unknown = 0): RunHolder | null {
-  const [answer, setAnswer] = useState<{ folder: string; version: unknown; holder: RunHolder | null } | null>(null);
+/** What a run's page knows of what holds it: a holder, or the run erased (in another tab, or by
+ * another program): nothing of it left to show or change. */
+export type RunState = RunHolder | "erased";
+
+/** What holds run `folder` (null: nothing, or not known yet), asked HOLD_EVERY_MS after each answer
+ * and at once at each `version`: a page's own job ended, none said of it until the answer comes;
+ * "erased" once the server has no such run, asked no more. A failed ask keeps the last answer. */
+export function useRunHold(folder: string, version: unknown = 0): RunState | null {
+  const [answer, setAnswer] = useState<{ folder: string; version: unknown; holder: RunState | null } | null>(null);
   useEffect(() => {
     if (!folder) return;
     let cancelled = false;
-    const ask = () =>
-      fetchJson<RunHold>(`${API}/runs/${encodeURIComponent(folder)}/hold`).then(
+    let erased = false;
+    const ask = async () => {
+      if (erased) return;
+      await fetchJson<RunHold>(`${API}/runs/${encodeURIComponent(folder)}/hold`).then(
         (hold) => {
           if (!cancelled) setAnswer({ folder, version, holder: hold.holder });
         },
-        () => undefined,
+        (err: unknown) => {
+          if (!(err instanceof Refused) || err.status !== 404) return;
+          erased = true;
+          if (!cancelled) setAnswer({ folder, version, holder: "erased" });
+        },
       );
-    void ask();
-    const timer = window.setInterval(() => void ask(), HOLD_EVERY_MS);
+    };
+    const stop = askedEvery(ask, HOLD_EVERY_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
   }, [folder, version]);
   return answer !== null && answer.folder === folder && answer.version === version ? answer.holder : null;
 }
 
+/** While a job holds the run (`held`): `read` every HOLD_EVERY_MS, then once more and `ended` as
+ * the hold ends. A page reads the run again so: its windows as they finish, the run as it ended.
+ * Both stable (useCallback). */
+export function useReadWhileHeld(held: boolean, read: () => void, ended?: () => void): void {
+  useEffect(() => {
+    if (!held) return;
+    const timer = window.setInterval(read, HOLD_EVERY_MS);
+    return () => {
+      window.clearInterval(timer);
+      read();
+      ended?.();
+    };
+  }, [held, read, ended]);
+}
+
 /** A run held, said in its page's note: what holds it, `meanwhile` (what shows while it does),
- * and that nothing changes it until it ends. */
-export function holdSaid(holder: RunHolder, meanwhile?: string): string {
+ * and that nothing changes it until it ends; an erased run, that it is gone. */
+export function holdSaid(holder: RunState, meanwhile?: string): string {
+  if (holder === "erased") return "This run was erased. Choose another.";
   return `${HOLDS[holder].doing}. ${meanwhile ? `${meanwhile} ` : ""}Picking, measuring and inversion wait for its end.`;
 }
 
 /** What a section not saved says while the run is held: it shows once its holder ends. */
-export const shownAtEnd = (holder: RunHolder) => `Shown when ${HOLDS[holder].ending} ends.`;
+export const shownAtEnd = (holder: RunState) => (holder === "erased" ? "The run was erased." : `Shown when ${HOLDS[holder].ending} ends.`);
 
-/** What a page's job waits for while the run is held (RunPanel's missing). */
-export const holderEnd = (holder: RunHolder) => `${HOLDS[holder].ending}'s end`;
+/** What a page's job waits for while the run is held (RunPanel's missing): an erased run, a run. */
+export const holderEnd = (holder: RunState) => (holder === "erased" ? "a run" : `${HOLDS[holder].ending}'s end`);

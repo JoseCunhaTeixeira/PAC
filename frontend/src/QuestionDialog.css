@@ -18,8 +18,16 @@
   gap: 10px;
 }
 
-.question-steps .chip {
+.question-steps span.chip {
   cursor: default;
+}
+
+/* The step asked, after the steps kept: plain text, nothing to click. */
+.question-step-now {
+  align-self: center;
+  color: var(--accent-fg);
+  font-size: var(--fs-small);
+  font-weight: 700;
 }
 
 .question-body {
@@ -171,6 +179,11 @@
   font-size: var(--fs-caption);
 }
 
+/* What keeping the row changes in the cleaning: a caution, not a detail. */
+.question-row-text small.question-row-cleaning {
+  color: var(--warn-text);
+}
+
 /* A picture in its frame, ticked from its extents (PictureFrame). */
 .question-picture {
   display: block;
@@ -206,7 +219,21 @@
 .question-none span {
   display: block;
   border: 1px dashed var(--border-strong);
-  background: repeating-linear-gradient(45deg, transparent 0 6px, var(--border) 6px 7px);
+  background: repeating-linear-gradient(45deg, transparent 0 6px, var(--hatch) 6px 7px);
+}
+
+/* A picture's own middle, where its window sits off its column. */
+.question-own-place {
+  display: block;
+  padding-left: 28px;
+  font-size: var(--fs-micro);
+  color: var(--text-faint);
+}
+
+/* A window that failed, apart from a place no window fits. */
+.question-none.failed span {
+  border-color: var(--bad);
+  background: repeating-linear-gradient(45deg, var(--bad-soft) 0 6px, transparent 6px 7px);
 }
 
 /* The picks: the line's pseudo-sections, then its windows. */
@@ -231,13 +258,13 @@
   color: var(--text-faint);
 }
 
-.question-section-head .segmented {
+.question-section-head .segmented,
+.question-section-head .rail-actions {
   margin-left: auto;
 }
 
 .question-windows {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 12px;
 }
 
@@ -283,23 +310,35 @@ button.question-window-picture:active {
   left: 34px;
 }
 
+/* Opaque over any picture, its text readable. */
+.question-window-badge .badge.warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.question-window-badge .badge.bad {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
 .question-left-out {
   position: absolute;
   top: 8px;
   right: 8px;
   padding: 2px 6px;
   border-radius: var(--radius-sm);
-  background: var(--bad-soft);
-  color: var(--bad);
+  background: var(--danger-bg);
+  color: var(--danger-text);
   font-size: var(--fs-caption);
   font-weight: 700;
 }
 
 .question-window figcaption {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   padding-left: 32px;
   font-size: var(--fs-small);
   color: var(--text-muted);

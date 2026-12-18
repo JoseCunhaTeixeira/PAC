@@ -16,8 +16,9 @@ import time
 from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
-from typing import TextIO
+from typing import Literal, TextIO
 
+from paco.jobs import JOBS
 from sigpipe.applications.line.folder import RUN_LOCK, RunError, being_computed
 from sigpipe.running.locking import lock_file, unlock_file
 
@@ -42,6 +43,22 @@ class RunBeingComputed(RunBusy):
             f"Run {run_folder.parent.name}/{run_folder.name} is being computed. Pick, measure or "
             "invert when it ends."
         )
+
+
+def pacos_inversion(run_folder: Path) -> Literal["inversion", "petro_inversion"] | None:
+    """What PACo's job going on run `run_folder` does with it where it inverts it (its curves,
+    their soils): holding the run as sigpipe's line runner does (being_computed), it is no
+    computing; None otherwise."""
+    job = JOBS.of_run(run_folder.name)
+    if job is None or job.done.is_set() or job.profile != run_folder.parent.name:
+        return None
+    return None if job.kind == "line" else job.kind
+
+
+def computed_now(run_folder: Path) -> bool:
+    """Whether run `run_folder` is being computed (sigpipe's being_computed), not held so by
+    PACo's job inverting it (pacos_inversion)."""
+    return being_computed(run_folder) and pacos_inversion(run_folder) is None
 
 
 def check_not_computed(run_folder: Path) -> None:

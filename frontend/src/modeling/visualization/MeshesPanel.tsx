@@ -4,7 +4,7 @@
 // mesh as the line's making kept it (sigpipe's MeshedRun), along the line, over the whole domain
 // the run computes, as the Drawing page draws a shot's domain: your model's frame solid, its
 // elements in it filled by their Vs in the ground's colours (as the Model tab paints Vs), those
-// past it faded, its C-PML's elements grey or, under Stacey's condition, the edges it absorbs on
+// past it faded, its C-PML's elements hatched or, under Stacey's condition, the edges it absorbs on
 // marked, its outer edge dashed, each named in the legend (DomainLegend); its elements' edges, its
 // top, the shots it makes ★ (its source ringed) and the line's receivers ▽; why the mesh goes
 // past your model said in an info box under it. A run of a ground the same all along makes several shots
@@ -183,7 +183,7 @@ function MeshSection({ mesh, label }: { mesh: RunMesh; label: string }) {
             </g>
           </>
         }
-        legend={<DomainLegend band={drawn.band !== ""} absorbingEdges={drawn.absorbingM.length > 0} pastModel={drawn.past} />}
+        legend={<DomainLegend outline band={drawn.band !== ""} absorbingEdges={drawn.absorbingM.length > 0} pastModel={drawn.past} />}
         pieces={[]}
         surfaceM={mesh.surface_m}
         waterTable={null}

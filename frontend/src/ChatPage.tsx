@@ -9,7 +9,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { API, fetchJson, messageOf, Refused, sent } from "./api";
-import { mergedEvents } from "./chatEvents";
+import { mergedEvents, turnsOf, waitingOf, type Step, type Turn } from "./chatEvents";
 import { follow } from "./components/jobs";
 import {
   ArrowDownIcon,
@@ -25,7 +25,7 @@ import {
   TrashIcon,
 } from "./kit/icons";
 import { atBottom } from "./kit/following";
-import { PageHero } from "./kit/kit";
+import { AskDelete, PageHero } from "./kit/kit";
 import { useJson } from "./kit/useJson";
 import { QuestionDialog } from "./QuestionDialog";
 import { answeringOf, answerText } from "./question";
@@ -57,6 +57,8 @@ const CLEARED =
 
 // The conversation this tab shows, to find it again when the page comes back.
 const SESSION_KEY = "pac.agent.session";
+// The settings popup opened by itself in this tab, the settings incomplete: not again.
+const SETTINGS_OPENED_KEY = "pac.agent.settingsOpened";
 
 function remembered(): string | null {
   return readStored<string>(SESSION_KEY) ?? null;
@@ -75,35 +77,10 @@ function when(iso: string): string {
     : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
-// A tool call the agent made. PACo's loop reports it as "-> name(arguments)", its arguments the
-// JSON object the model sent, followed by " refused: why" when it left the call unmade; a line
-// "failed: why" follows a call that failed.
-interface Step {
-  tool: string;
-  args: string;
-  state: "done" | "refused" | "failed";
-  note: string | null;
-}
-
 // Steps that read the same, merged: how many, and the latest of them.
 interface StepGroup {
   step: Step;
   count: number;
-}
-
-// A question, the steps taken for it, the assistant's question it ended on (its file in the
-// processing folder), and the answer, the error, or the stop, with the runs its tools read
-// inverted.
-interface Turn {
-  key: number;
-  question: string | null;
-  steps: Step[];
-  asked: string | null;
-  answer: string | null;
-  tokens: Tokens | null;
-  error: string | null;
-  stopped: string | null;
-  runs: InvertedRun[];
 }
 
 // A running tool's progress, as PACo reports it: "<tool>: 3 of 4 windows".
@@ -122,7 +99,6 @@ const EXAMPLES = [
   "Invert the last run's curves into soils",
 ];
 
-const CALL = /^-> (\w+)\((.*)\)(?: refused: (.*))?$/s;
 
 // Why PACo's loop left a call unmade, in the user's words.
 const NOT_RUN: Record<string, string> = {
@@ -158,6 +134,8 @@ export default function ChatPage() {
   const [error, setError] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
   const [listOpen, setListOpen] = useState(false);
+  // The conversation whose deletion is asked, in the menu.
+  const [deleting, setDeleting] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const pollRef = useRef<(() => void) | null>(null);
@@ -190,6 +168,9 @@ export default function ChatPage() {
     pollRef.current?.();
     pollRef.current = null;
   };
+  // The conversation shown, counted at each one opened, begun afresh or left with the page: what
+  // an answer finds counted since is no longer its to show nor to follow.
+  const shownRef = useRef(0);
 
   const checkStatus = useCallback(() => {
     fetchJson<AgentStatus>(`${API}/agent/status`).then(setStatus, (err: unknown) => setError(messageOf(err)));
@@ -217,9 +198,12 @@ export default function ChatPage() {
     savesSeen.current = settings.saved;
     takeSaved();
   }, [settings.saved]);
-  // On this page alone, the popup opens by itself while the settings are incomplete.
+  // On this page alone, the popup opens by itself while the settings are incomplete: once a
+  // tab, the page's own button then.
   const openIncomplete = useEffectEvent((found: AgentSettings) => {
-    if (!complete(found)) settings.open();
+    if (complete(found) || readStored<boolean>(SETTINGS_OPENED_KEY)) return;
+    writeStored(SETTINGS_OPENED_KEY, true);
+    settings.open();
   });
   useEffect(() => {
     let cancelled = false;
@@ -305,10 +289,12 @@ export default function ChatPage() {
   // A conversation shown whole, and followed while it answers.
   const open = useCallback(
     async (id: string) => {
+      const shown = ++shownRef.current;
       stopPolling();
       setError(null);
       follows(true);
       const body = await fetchJson<SessionEvents>(`${API}/agent/sessions/${id}/events?after=0`).catch(() => null);
+      if (shownRef.current !== shown) return;
       if (!body) {
         remember(null);
         setSession(null);
@@ -345,6 +331,7 @@ export default function ChatPage() {
       });
     return () => {
       cancelled = true;
+      shownRef.current += 1;
       stopPolling();
     };
   }, [checkStatus, refreshList, open]);
@@ -383,6 +370,7 @@ export default function ChatPage() {
    * answers running and queued; from the choosing page, with what its answer names (`answering`).
    * Whether it was sent. */
   async function post(message: string, answering?: Answering): Promise<boolean> {
+    const shown = shownRef.current;
     setError(null);
     setSending(true);
     toLatest();
@@ -412,6 +400,8 @@ export default function ChatPage() {
         setError(messageOf(refused));
         return false;
       }
+      // Sent, another conversation shown since or the page left: none followed here.
+      if (shownRef.current !== shown) return true;
       // Answered after the answer running: queued behind it; else its turn begins.
       if (busy) setQueued((held) => [...held, message]);
       else setJustSent(message);
@@ -440,6 +430,7 @@ export default function ChatPage() {
 
   // A new conversation; the others stay in the list.
   function newConversation() {
+    shownRef.current += 1;
     stopPolling();
     follows(true);
     remember(null);
@@ -479,11 +470,12 @@ export default function ChatPage() {
 
   const turns = turnsOf(events);
   const running = progressOf(progress);
-  // The assistant's question that waits (waitingOf), while nothing is sent or queued, the
-  // conversation on. Its button, under the last answer, opens the choosing page, never the page
-  // itself.
+  // The assistant's question that waits (waitingOf), while nothing is queued, the conversation
+  // on. Its button, under the last answer, opens the choosing page, never the page itself; hidden
+  // while a message goes, the page kept (its row and remark) until the message is taken.
   const last = turns.at(-1);
-  const waiting = !busy && !sending && !closed && queued.length === 0 ? waitingOf(turns) : null;
+  const waiting = !busy && !closed && queued.length === 0 ? waitingOf(turns) : null;
+  const choosable = sending ? null : waiting;
   const asked = useJson<Question>(
     waiting && `${API}/agent/questions/${waiting.split("/").map(encodeURIComponent).join("/")}`,
   );
@@ -523,6 +515,7 @@ export default function ChatPage() {
               onClick={() => {
                 if (!listOpen) void refreshList();
                 setListOpen(!listOpen);
+                setDeleting(null);
               }}
               aria-expanded={listOpen}
               aria-haspopup="menu"
@@ -589,7 +582,7 @@ export default function ChatPage() {
                     </button>
                     <button
                       className="chat-menu-delete"
-                      onClick={() => void remove(one.id)}
+                      onClick={() => setDeleting(one.id)}
                       aria-label="Delete"
                       data-tip={
                         "Delete\nA running answer is stopped first"
@@ -597,6 +590,17 @@ export default function ChatPage() {
                     >
                       <TrashIcon size={14} />
                     </button>
+                    {/* Asked first, under its title. */}
+                    {deleting === one.id && (
+                      <AskDelete
+                        question={one.busy ? "Delete this conversation? Its answer stops." : "Delete this conversation?"}
+                        onKeep={() => setDeleting(null)}
+                        onDelete={() => {
+                          setDeleting(null);
+                          void remove(one.id);
+                        }}
+                      />
+                    )}
                   </div>
                 ))}
               </div>
@@ -643,8 +647,8 @@ export default function ChatPage() {
               progress={running}
               unfolded={unfolded.has(turn.key)}
               onToggle={() => toggle(turn.key)}
-              asked={turn === last && waiting ? asked.data : null}
-              askedError={turn === last && waiting ? asked.error : null}
+              asked={turn === last && choosable ? asked.data : null}
+              askedError={turn === last && choosable ? asked.error : null}
               onChoose={() => setOpenFor(waiting)}
             />
           ))}
@@ -885,12 +889,6 @@ function TurnView({
           )}
         </div>
       )}
-      {asked && (
-        <button type="button" className="chat-choose" onClick={onChoose}>
-          {asked.kind === "set" ? "Choose" : "Check the picks"}
-        </button>
-      )}
-      {askedError && <div className="chat-error">The question could not be read: {askedError}</div>}
       {turn.error !== null && (
         <div className="chat-error" data-kind="error">
           {turn.error}
@@ -901,6 +899,13 @@ function TurnView({
           <StopIcon size={12} /> {turn.stopped}
         </p>
       )}
+      {/* The question waiting, under how the turn ended: what to do next. */}
+      {asked && (
+        <button type="button" className="chat-choose" onClick={onChoose}>
+          {asked.kind === "set" ? "Choose" : "Check the picks"}
+        </button>
+      )}
+      {askedError && <div className="chat-error">The question could not be read: {askedError}</div>}
       <RunLinks runs={turn.runs} />
     </section>
   );
@@ -990,63 +995,6 @@ function StepRow({
 /** The turn of a message sent that the conversation does not hold yet: its question alone. */
 function sentTurn(question: string): Turn {
   return { key: -1, question, steps: [], asked: null, answer: null, tokens: null, error: null, stopped: null, runs: [] };
-}
-
-function turnsOf(events: ChatEvent[]): Turn[] {
-  const turns: Turn[] = [];
-  for (const event of events) {
-    if (event.kind === "user" || turns.length === 0) {
-      turns.push({
-        key: event.index,
-        question: event.kind === "user" ? event.text : null,
-        steps: [],
-        asked: null,
-        answer: null,
-        tokens: null,
-        error: null,
-        stopped: null,
-        runs: [],
-      });
-      if (event.kind === "user") continue;
-    }
-    const turn = turns[turns.length - 1];
-    if (event.kind === "step") {
-      const call = CALL.exec(event.text);
-      const last = turn.steps[turn.steps.length - 1];
-      if (call) {
-        turn.steps.push({ tool: call[1], args: call[2], state: call[3] ? "refused" : "done", note: call[3] ?? null });
-      } else if (event.text.startsWith("failed:") && last) {
-        last.state = "failed";
-        last.note = event.text.slice("failed:".length).trim();
-      }
-    } else if (event.kind === "question") {
-      turn.asked = event.text;
-    } else if (event.kind === "answer") {
-      turn.answer = event.text;
-      turn.tokens = event.tokens ?? null;
-      turn.runs = event.runs ?? [];
-    } else if (event.kind === "stopped") {
-      turn.stopped = event.text;
-      turn.runs = event.runs ?? [];
-    } else {
-      turn.error = event.text;
-      turn.runs = event.runs ?? [];
-    }
-  }
-  return turns;
-}
-
-/** The question the assistant waits on: the last one asked, unless a later answer inverted its
- * line (the inversion ends it). An answer that asks nothing, fails or is stopped leaves it
- * waiting. */
-function waitingOf(turns: Turn[]): string | null {
-  let waiting: string | null = null;
-  for (const turn of turns) {
-    const inverted = turn.steps.some((step) => step.tool === "invert" && step.state === "done");
-    if (inverted && turn.stopped === null) waiting = null;
-    if (turn.asked) waiting = turn.asked;
-  }
-  return waiting;
 }
 
 /** The steps that read the same merged, each with how many, in the order of their last call:

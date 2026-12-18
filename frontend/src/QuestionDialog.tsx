@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { API } from "./api";
 import { CheckIcon, CrossIcon } from "./kit/icons";
-import { Badge, Failed, Segmented } from "./kit/kit";
+import { Badge, Callout, Failed, Segmented } from "./kit/kit";
 import { useModal } from "./kit/modal";
 import { xmidText } from "./kit/numbers";
 import { useStoredState } from "./kit/stored";
@@ -11,8 +11,9 @@ import { axisTicks } from "./plots/useZoom";
 import { sameXmid } from "./processing/picking";
 import { PickingPopup } from "./processing/PickingPopup";
 import { useRun } from "./processing/railStates";
+import { holdSaid, useRunHold } from "./processing/runHold";
 import { PickedSection } from "./processing/visualization/PickedSection";
-import { type Answer, answerText, leftOutPlaces, loweredChip, noPictureTip, PICKED_BY_YOU, windowCheck } from "./question";
+import { type Answer, answerText, leftOutPlaces, loweredChip, NO_CURVE, noPictureTip, PICKED_BY_YOU, windowCheck } from "./question";
 import "./QuestionDialog.css";
 import type {
   SchemaDispersionCurve as DispersionCurve,
@@ -29,8 +30,16 @@ const PICTURE_ASPECT = 0.75;
 const TICKS_LEFT_PX = 28;
 const TICKS_BELOW_PX = 14;
 const TICK_PX = 3;
+// A window's frame at the picks around its picture: its button's padding and border (px).
+const FRAME_PX = 10;
 // The ticks kept at a picture's extents: within this fraction of its range past them.
 const EXTENT_MARGIN = 1e-6;
+
+/** A window's curves among a run's (`curves`, by window; null while read: none), by its middle
+ * `xmidM`. */
+function curvesOf(curves: readonly WindowCurves[] | null, xmidM: number): DispersionCurve[] {
+  return curves?.find((window) => sameXmid(window.xmid_m, xmidM))?.curves ?? [];
+}
 
 /** A picture's address: a file of its question's session folder (PACo's). */
 function pictureUrl(question: Question, picture: Picture): string {
@@ -90,9 +99,11 @@ function PictureFrame({ url, picture, widthPx, curves = [] }: { url: string; pic
 }
 
 /** Where a row has no picture: hatched, as big as a picture with its ticks; `tip` says why. */
-function NoPicture({ widthPx, tip }: { widthPx: number; tip: string }) {
+function NoPicture({ widthPx, error, picks }: { widthPx: number; error: string | null | undefined; picks: boolean }) {
+  // A window that failed drawn apart from a place no window fits.
+  const failed = Boolean(error) || picks;
   return (
-    <div className="question-none" data-tip={tip}>
+    <div className={failed ? "question-none failed" : "question-none"} data-tip={noPictureTip(error, picks)}>
       <span style={{ width: widthPx, height: Math.round(widthPx * PICTURE_ASPECT) }} />
     </div>
   );
@@ -149,6 +160,8 @@ function SetTable({
                   <span className="question-row-text">
                     <strong>{row.label}</strong>
                     {row.detail && <small>{row.detail}</small>}
+                    {/* What keeping it changes in the cleaning, where the rows' cleanings differ. */}
+                    {row.cleaning && <small className="question-row-cleaning">{row.cleaning}</small>}
                   </span>
                   {kept === index && <Badge tone="ok">Kept</Badge>}
                 </label>
@@ -156,9 +169,15 @@ function SetTable({
               {row.pictures.map((picture, place) => (
                 <td key={place}>
                   {picture ? (
-                    <PictureFrame url={pictureUrl(question, picture)} picture={picture} widthPx={widthPx} />
+                    <>
+                      <PictureFrame url={pictureUrl(question, picture)} picture={picture} widthPx={widthPx} />
+                      {/* A window off its column (an even length's, half a spacing): its own middle. */}
+                      {!sameXmid(picture.xmid_m, question.places_m[place]) && (
+                        <small className="question-own-place">{xmidText(picture.xmid_m)}</small>
+                      )}
+                    </>
                   ) : (
-                    <NoPicture widthPx={widthPx} tip={noPictureTip(row.errors?.[place], false)} />
+                    <NoPicture widthPx={widthPx} error={row.errors?.[place]} picks={false} />
                   )}
                 </td>
               ))}
@@ -172,17 +191,21 @@ function SetTable({
 
 /** The picks' question: the line's picked pseudo-sections (a column's click picks the nearest of
  * the `pickable` windows, those with an image, by hand), then every window's picture along the
- * line with its curves as picked now, read again at each `version`, and its check: PACo's, badged
- * Refused or Marked, said on its hover, or yours where you picked it by hand here (`pickedHere`,
- * by place: picked by you while its mode 0 is picked); the windows' head counts them. A click on
- * a picture leaves its window out, or takes it back. */
+ * line with its `curves` as picked now (read again at each `version`), and its check: PACo's,
+ * badged Refused or Marked, said on its hover, or yours where you picked it by hand here
+ * (`pickedHere`, by place: picked by you while its mode 0 is picked), no curve where its mode 0
+ * is gone (`curveless`); the windows' head counts them. A click on a picture leaves its window
+ * out, or takes it back, All and None every one (`onLeaveAllOut`); one with no curve stays out. */
 function Picks({
   question,
   widthPx,
   pickable,
   leftOut,
   pickedHere,
+  curves,
+  curveless,
   onLeaveOut,
+  onLeaveAllOut,
   onPickByHand,
   version,
 }: {
@@ -191,23 +214,26 @@ function Picks({
   pickable: number[];
   leftOut: ReadonlySet<number>;
   pickedHere: ReadonlySet<number>;
+  curves: { data: WindowCurves[] | null; error: string | null };
+  curveless: ReadonlySet<number>;
   onLeaveOut: (place: number) => void;
+  onLeaveAllOut: (out: boolean) => void;
   onPickByHand: (xmidM: number) => void;
   version: number;
 }) {
   const run = question.run ?? "";
   const [row] = question.rows;
   const { xmidsM, modeCounts } = useRun(run, version);
-  const curves = useJson<WindowCurves[]>(`${API}/dispersion/${encodeURIComponent(run)}/curves`, version);
   const [axis, setAxis] = useStoredState<"frequency" | "wavelength">("pac.picking.axis", "frequency");
   const nearest = (positionM: number) =>
     pickable.reduce((best, xmidM) => (Math.abs(xmidM - positionM) < Math.abs(best - positionM) ? xmidM : best), pickable[0]);
-  const curvesAt = (xmidM: number) => curves.data?.find((window) => sameXmid(window.xmid_m, xmidM))?.curves ?? [];
-  // A window's check as it stands: yours where you picked it by hand here (none once its mode 0
-  // is gone), else PACo's.
+  const curvesAt = (xmidM: number) => curvesOf(curves.data, xmidM);
+  // A window's check as it stands: no curve once its mode 0 is gone (PACo's where it found none),
+  // yours where you picked it by hand here, else PACo's.
   const judgedAt = (xmidM: number, place: number) => {
-    if (!pickedHere.has(place)) return question.windows.find((state) => sameXmid(state.xmid_m, xmidM));
-    return curvesAt(xmidM).some((curve) => curve.mode === 0) ? PICKED_BY_YOU : undefined;
+    const pacos = question.windows.find((state) => sameXmid(state.xmid_m, xmidM));
+    if (curveless.has(place)) return pacos?.marks.some((mark) => mark.check === "no_curve") ? pacos : NO_CURVE;
+    return pickedHere.has(place) ? PICKED_BY_YOU : pacos;
   };
   const checks = question.places_m.map((xmidM, place) => windowCheck(judgedAt(xmidM, place)));
   const counts = (["Refused", "Marked"] as const).map((badge) => ({ badge, count: checks.filter((check) => check.badge === badge).length }));
@@ -249,13 +275,29 @@ function Picks({
       <div className="question-section-head">
         <h3>Windows</h3>
         <span className="question-windows-count faint">{head}</span>
+        <span className="rail-actions">
+          <button type="button" className="ghost" data-tip="Every window in" onClick={() => onLeaveAllOut(false)}>
+            All
+          </button>
+          <button type="button" className="ghost" data-tip="Every window left out" onClick={() => onLeaveAllOut(true)}>
+            None
+          </button>
+        </span>
       </div>
-      <div className="question-windows">
+      {/* Even columns, each a frame wide at least, its caption wrapping under it. */}
+      <div
+        className="question-windows"
+        style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${TICKS_LEFT_PX + widthPx + 1 + FRAME_PX}px, 1fr))` }}
+      >
         {question.places_m.map((xmidM, place) => {
           const picture = row.pictures[place];
           const out = leftOut.has(place);
           const { badge, lines } = checks[place];
-          const clicking = out ? ["Left out", "Click to invert it again"] : ["Click to leave it out"];
+          const clicking = curveless.has(place)
+            ? ["Left out", "Pick it by hand to invert it"]
+            : out
+              ? ["Left out", "Click to invert it again"]
+              : ["Click to leave it out"];
           return (
             <figure key={xmidM} className={out ? "question-window left-out" : "question-window"}>
               {picture ? (
@@ -263,10 +305,13 @@ function Picks({
                   type="button"
                   className="question-window-picture"
                   aria-pressed={out}
+                  aria-disabled={curveless.has(place) || undefined}
                   aria-label={xmidText(xmidM)}
                   data-xmid-m={xmidM}
                   data-tip={[...lines, ...clicking].join("\n")}
-                  onClick={() => onLeaveOut(place)}
+                  onClick={() => {
+                    if (!curveless.has(place)) onLeaveOut(place);
+                  }}
                 >
                   <PictureFrame url={pictureUrl(question, picture)} picture={picture} widthPx={widthPx} curves={curvesAt(xmidM)} />
                   {badge !== null && (
@@ -277,7 +322,7 @@ function Picks({
                   {out && <span className="question-left-out">Left out</span>}
                 </button>
               ) : (
-                <NoPicture widthPx={widthPx} tip={noPictureTip(row.errors?.[place], true)} />
+                <NoPicture widthPx={widthPx} error={row.errors?.[place]} picks />
               )}
               <figcaption>
                 <span>{xmidText(xmidM)}</span>
@@ -321,12 +366,15 @@ export function QuestionDialog({
   const modal = useModal(open, onClose);
   const titleId = useId();
   const [size, setSize] = useStoredState<PictureSize>("pac.assistant.pictures", "M");
-  const [selected, setSelected] = useState<number | null>(null);
+  // The row selected, kept while the page closes as its answer runs: a stop finds it again.
+  const [selected, setSelected] = useStoredState<number | null>(
+    `pac.assistant.selected.${question.session}.${question.number}`,
+    null,
+  );
   const [clicked, setClicked] = useStoredState<Record<number, boolean>>(
     `pac.assistant.left-out.${question.run ?? ""}.${question.left_out_m.join(",")}`,
     {},
   );
-  const leftOut = leftOutPlaces(question.places_m, question.left_out_m, clicked);
   const [pickedHere, setPickedHere] = useStoredState<number[]>(`pac.assistant.picked-here.${question.session}.${question.number}`, []);
   const [typed, setTyped] = useState("");
   // The window picked by hand in the popup, and the picks made there, counted.
@@ -335,6 +383,20 @@ export function QuestionDialog({
 
   const set = question.kind === "set";
   const lowered = question.lowered ? loweredChip(question.lowered) : null;
+  const [row] = question.rows;
+  // At the picks: the run's curves as picked now, read again after each pick in the popup; a
+  // window with an image and no mode 0 among them (once read) has nothing to invert: left out.
+  const curves = useJson<WindowCurves[]>(
+    set || question.run === null ? null : `${API}/dispersion/${encodeURIComponent(question.run)}/curves`,
+    pickCount,
+  );
+  const curveless = new Set(
+    question.places_m.flatMap((xmidM, place) =>
+      curves.data !== null && row.pictures[place] && !curvesOf(curves.data, xmidM).some((curve) => curve.mode === 0) ? [place] : [],
+    ),
+  );
+  const clickedOut = leftOutPlaces(question.places_m, question.left_out_m, clicked);
+  const leftOut = new Set(question.places_m.flatMap((_, place) => (clickedOut.has(place) || curveless.has(place) ? [place] : [])));
   // The remark typed, sent alone; else the choice: a set's row, or the picks inverted.
   const answer: Answer | null =
     typed.trim() !== ""
@@ -346,11 +408,18 @@ export function QuestionDialog({
         : { kind: "invert", leftOutM: [...leftOut].map((place) => question.places_m[place]) };
   // The button says what it sends: a set's row computing the line reads Compute.
   const sending = answer?.kind === "typed" ? "Send" : set ? (question.computes_line ? "Compute" : "Send") : "Invert";
-  const [row] = question.rows;
+  // At the picks, while open: a job holding the run (computing it, inverting it) holds Invert back.
+  const hold = useRunHold(!set && !readOnly && open && question.run !== null ? question.run : "");
+  const held = hold !== null && answer?.kind !== "typed";
   const pickable = set ? [] : question.places_m.filter((_, place) => row.pictures[place] !== null);
 
   function leaveOut(place: number) {
     setClicked((previous) => ({ ...previous, [place]: !leftOut.has(place) }));
+  }
+
+  // Every window left out, or every one in (those with no curve stay out).
+  function leaveAllOut(out: boolean) {
+    setClicked(Object.fromEntries(question.places_m.map((_, place) => [place, out])));
   }
 
   // A pick in the popup: its window's curve the user's (PACo's checks no longer judge it), in.
@@ -380,12 +449,26 @@ export function QuestionDialog({
                   ? "Keep one row for the whole line. Its images run along the line, left to right."
                   : "Click a window to leave it out. Pick by hand to change its curve."}
             </p>
+            {/* The steps kept, each a way back to it (a remark, sent as the user sends it), then
+                the step asked. */}
             <div className="chips question-steps">
-              {question.kept.map((kept) => (
-                <span key={kept.title} className="chip">
-                  <CheckIcon size={12} /> {kept.title}: {kept.label}
-                </span>
-              ))}
+              {question.kept.map((kept) =>
+                readOnly ? (
+                  <span key={kept.title} className="chip">
+                    <CheckIcon size={12} /> {kept.title}: {kept.label}
+                  </span>
+                ) : (
+                  <button
+                    key={kept.title}
+                    type="button"
+                    className="chip"
+                    data-tip="Go back to this step"
+                    onClick={() => setTyped(`Go back to the ${kept.title} step`)}
+                  >
+                    <CheckIcon size={12} /> {kept.title}: {kept.label}
+                  </button>
+                ),
+              )}
               {Object.entries(question.given ?? {}).map(([name, value]) => (
                 <span key={name} className="chip" data-tip="Your setting, over every row">
                   {name} {typeof value === "string" ? value : JSON.stringify(value)}
@@ -396,7 +479,9 @@ export function QuestionDialog({
                   {lowered.text}
                 </span>
               )}
-              <span className="chip on">{question.title}</span>
+              <span className="question-step-now" aria-current="step">
+                {question.title}
+              </span>
             </div>
           </div>
           <button type="button" className="ghost modal-close" aria-label="Close" onClick={onClose}>
@@ -418,6 +503,7 @@ export function QuestionDialog({
               ]}
             />
           </div>
+          {hold !== null && <Callout>{holdSaid(hold)}</Callout>}
           {set ? (
             <SetTable
               question={question}
@@ -433,7 +519,10 @@ export function QuestionDialog({
               pickable={pickable}
               leftOut={leftOut}
               pickedHere={new Set(pickedHere)}
+              curves={curves}
+              curveless={curveless}
               onLeaveOut={leaveOut}
+              onLeaveAllOut={leaveAllOut}
               onPickByHand={setPickingAt}
               version={pickCount}
             />
@@ -444,7 +533,7 @@ export function QuestionDialog({
             className="modal-foot question-foot"
             onSubmit={(event) => {
               event.preventDefault();
-              if (answer !== null) onAnswer?.(answer);
+              if (answer !== null && !held) onAnswer?.(answer);
             }}
           >
             {/* The kit's field, its text taken as typed (TextField's waits for a blur and drops its
@@ -452,7 +541,7 @@ export function QuestionDialog({
             <label className="field question-other">
               <span
                 className="field-label"
-                data-tip="Sent alone, in place of your choice: go back a step, other values, more places, a setting"
+                data-tip="Sent alone, in place of your choice"
                 data-tip-place="above"
               >
                 Remark
@@ -461,12 +550,12 @@ export function QuestionDialog({
                 <input
                   value={typed}
                   onChange={(event) => setTyped(event.target.value)}
-                  placeholder="Go back a step, other values, more places…"
+                  placeholder={set ? "Go back a step, other values, more places…" : "Pick again below a frequency, go back a step…"}
                   spellCheck={false}
                 />
               </span>
             </label>
-            <button type="submit" disabled={answer === null}>
+            <button type="submit" disabled={answer === null || held}>
               {sending}
             </button>
           </form>

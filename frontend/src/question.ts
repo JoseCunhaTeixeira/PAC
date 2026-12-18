@@ -1,4 +1,4 @@
-import { metresText } from "./kit/numbers";
+import { metresText, plural } from "./kit/numbers";
 import { sameXmid } from "./processing/picking";
 import type { SchemaAnswering as Answering, SchemaLowered as Lowered, SchemaWindowState as WindowState } from "./schema";
 
@@ -60,6 +60,8 @@ type Judged = Pick<WindowState, "verdict" | "marks">;
 // A curve picked by hand once PACo checked it: the user's, passed, as PACo judges it (its
 // BY_HAND: a curve saved after its checks).
 export const PICKED_BY_YOU: Judged = { verdict: "passed", marks: [{ check: "by_hand", said: "Picked by you", refuses: false }] };
+// A window whose curve PACo checked is gone (deleted by hand): no curve, as PACo says one.
+export const NO_CURVE: Judged = { verdict: "refused", marks: [{ check: "no_curve", said: "No curve picked.", refuses: true }] };
 
 /** A window's check as the picks show it (`judged`; undefined, none): its badge, Refused or
  * Marked, and its hover's lines, what it is and then each mark's own; a curve picked by hand its
@@ -75,7 +77,7 @@ export function windowCheck(judged: Judged | undefined): { badge: "Refused" | "M
     case "marked":
       return { badge: "Marked", lines: ["Marked", ...said] };
     case "passed":
-      return { badge: null, lines: said.length > 0 ? ["Passed", ...said] : [] };
+      return { badge: null, lines: ["Passed", ...said] };
   }
 }
 
@@ -95,17 +97,20 @@ export function keptRow(
 }
 
 /** A missing picture's hover: why its window failed (`error`, PACo's), else why none is there: a
- * set's row whose window does not fit the place, or a window of the picks (`picks`) that failed. */
+ * set's row with no window at the place (past the line's end, or no shot in its range), or a
+ * window of the picks (`picks`) that failed. */
 export function noPictureTip(error: string | null | undefined, picks: boolean): string {
   if (error) return `Failed: ${error}`;
-  return picks ? "This window failed: it has no image" : "This row's window does not fit here";
+  return picks ? "This window failed: it has no image" : "No window of this row here";
 }
 
 /** The chip of a set imaged with a lower segment selection than the line's: the row it was made
- * with, and on hover the line's threshold and in how many windows it kept no segment. */
+ * with, and on hover the line's threshold, in how many windows it kept no segment and where. */
 export function loweredChip(lowered: Lowered): { text: string; tip: string } {
+  const counted = `This set only: threshold ${lowered.threshold} kept no segment in ${lowered.failed_count} of ${plural(lowered.window_count, "window")}`;
+  const places = lowered.failed_m.map((placeM) => metresText(placeM));
   return {
     text: `Segment selection ${lowered.row.label.toLowerCase()}`,
-    tip: `This set only: threshold ${lowered.threshold} kept no segment in ${lowered.failed_count} of ${lowered.window_count} windows`,
+    tip: places.length > 0 ? `${counted}\nAt xmid ${listed(places)}` : counted,
   };
 }

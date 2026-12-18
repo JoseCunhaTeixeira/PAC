@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Plot } from "../kit/kit";
-import { roundHalfToEven } from "../kit/numbers";
+import { metresNumber, roundHalfToEven } from "../kit/numbers";
 import { reading, type Readout } from "../kit/tips";
 import { canvasPalette, useTheme } from "../theme";
 import { nearestIndex, useCanvasHover } from "./useCanvasHover";
@@ -122,8 +122,8 @@ export function PetroSectionCanvas({
     const elevationIndex = nearestIndex(elevationsM, elevationM);
 
     return [
-      reading(AXES.position, positionsM[positionIndex].toFixed(2)),
-      reading(AXES.elevation, elevationsM[elevationIndex].toFixed(2)),
+      reading(AXES.position, metresNumber(positionsM[positionIndex])),
+      reading(AXES.elevation, metresNumber(elevationsM[elevationIndex])),
       panel === "soil"
         ? section.soil_names[positionIndex]?.[elevationIndex] || "—"
         : `N ${coordinationNumberText(section.coordination_numbers[positionIndex]?.[elevationIndex] ?? null)}`,

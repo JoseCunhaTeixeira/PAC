@@ -27,44 +27,68 @@ const AMPLITUDE_REACH = 1.1;
 // A parameter's bounds as sigpipe's: above 0, but where it says otherwise.
 const ABOVE_ZERO: Bounds = { gt: 0 };
 
-/** Each kind's name, and its parameters: each one's field, label, unit (none: a number), meaning
- * and bounds (none: above 0); a file's are its samples. */
-const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, string | undefined, string, Bounds?][] } } = {
+/** A parameter's bounds: fixed, or by the wavelet's other values (`values`), as sigpipe orders
+ * them (a band's ends, a sweep's, Ormsby's corners, a taper within its sweep). */
+type ParameterBounds = Bounds | ((values: Record<string, number>) => Bounds);
+
+/** Each kind's name, its parameters (each one's field, label, unit (none: a number), meaning and
+ * bounds (none: above 0); a file's are its samples), and the one that sets its spectrum's top
+ * (`top`: cautioned where the spectrum reaches past the records' Nyquist). */
+const KINDS: {
+  [K in WaveletKind]: { name: string; parameters: [string, string, string | undefined, string, ParameterBounds?][]; top?: string };
+} = {
   band: {
     name: "Band (from onset)",
+    top: "max_frequency_hz",
     parameters: [
-      ["min_frequency_hz", "From", "Hz", "Where its flat band begins"],
-      ["max_frequency_hz", "To", "Hz", "Where its flat band ends"],
+      ["min_frequency_hz", "From", "Hz", "Where its flat band begins", (values) => ({ gt: 0, lt: values.max_frequency_hz })],
+      ["max_frequency_hz", "To", "Hz", "Where its flat band ends", (values) => ({ gt: values.min_frequency_hz })],
     ],
   },
-  ricker: { name: "Ricker", parameters: [["peak_frequency_hz", "Peak at", "Hz", "Where its spectrum peaks"]] },
+  ricker: { name: "Ricker", top: "peak_frequency_hz", parameters: [["peak_frequency_hz", "Peak at", "Hz", "Where its spectrum peaks"]] },
   ormsby: {
     name: "Ormsby",
+    top: "fall_end_frequency_hz",
     parameters: [
       [
         "rise_start_frequency_hz",
         "Rises from",
         "Hz",
         "Where its spectrum starts rising",
+        (values) => ({ gt: 0, lt: values.rise_end_frequency_hz }),
       ],
-      ["rise_end_frequency_hz", "Flat from", "Hz", "Where its spectrum reaches its full level"],
-      ["fall_start_frequency_hz", "Flat to", "Hz", "Where its spectrum begins to fall"],
-      ["fall_end_frequency_hz", "Gone at", "Hz", "Where its spectrum reaches zero"],
+      [
+        "rise_end_frequency_hz",
+        "Flat from",
+        "Hz",
+        "Where its spectrum reaches its full level",
+        (values) => ({ gt: values.rise_start_frequency_hz, max: values.fall_start_frequency_hz }),
+      ],
+      [
+        "fall_start_frequency_hz",
+        "Flat to",
+        "Hz",
+        "Where its spectrum begins to fall",
+        (values) => ({ min: values.rise_end_frequency_hz, lt: values.fall_end_frequency_hz }),
+      ],
+      ["fall_end_frequency_hz", "Gone at", "Hz", "Where its spectrum reaches zero", (values) => ({ gt: values.fall_start_frequency_hz })],
       ["pulse_duration_s", "Length", "s", "Pulse length around its peak"],
     ],
   },
   klauder: {
     name: "Klauder (sweep)",
+    top: "end_frequency_hz",
     parameters: [
-      ["start_frequency_hz", "Sweep from", "Hz", "The sweep's first frequency"],
-      ["end_frequency_hz", "Sweep to", "Hz", "The sweep's last frequency"],
-      ["sweep_duration_s", "Sweep length", "s", "How long the sweep lasts"],
-      ["taper_duration_s", "Taper", "s", "Taper length at each end", { min: 0 }],
+      ["start_frequency_hz", "Sweep from", "Hz", "The sweep's first frequency", (values) => ({ gt: 0, lt: values.end_frequency_hz })],
+      ["end_frequency_hz", "Sweep to", "Hz", "The sweep's last frequency", (values) => ({ gt: values.start_frequency_hz })],
+      ["sweep_duration_s", "Sweep length", "s", "How long the sweep lasts", (values) => ({ gt: 0, min: 2 * values.taper_duration_s })],
+      ["taper_duration_s", "Taper", "s", "Taper length at each end", (values) => ({ min: 0, max: values.sweep_duration_s / 2 })],
       ["pulse_duration_s", "Length", "s", "Pulse length around its peak"],
     ],
   },
   sinusoid: {
     name: "Sinusoid",
+    top: "frequency_hz",
     parameters: [
       ["frequency_hz", "Frequency", "Hz", "The sinusoid's frequency"],
       ["cycle_count", "Cycles", undefined, "Number of periods, Hann-tapered"],
@@ -78,15 +102,22 @@ const KINDS: { [K in WaveletKind]: { name: string; parameters: [string, string, 
 export function SourceGroup({
   drawing,
   source,
+  samplingFrequencyHz,
   refusals,
   onChange,
 }: {
   drawing: string;
   source: Source;
+  /** The records' sampling (Hz): their Nyquist the most the source's spectrum should reach. */
+  samplingFrequencyHz: number;
   refusals: Refusal[];
   onChange(next: Source): void;
 }) {
   const { wavelet } = source;
+  // The wavelet's highest frequency, as the server draws it (null: not drawn).
+  const [highestHz, setHighestHz] = useState<number | null>(null);
+  const nyquistHz = samplingFrequencyHz / 2;
+  const pastNyquist = highestHz !== null && highestHz > nyquistHz ? `Past the records' Nyquist (${num(nyquistHz)} Hz)` : undefined;
   const values = wavelet as unknown as Record<string, number>;
   // From a file chosen, none given yet: the line's wavelet as it is until one is.
   const [fileChosen, setFileChosen] = useState(false);
@@ -150,17 +181,18 @@ export function SourceGroup({
             key={`${wavelet.kind} ${field}`}
             label={label}
             unit={unit}
-            {...bounds}
+            {...(typeof bounds === "function" ? bounds(values) : bounds)}
             takenOnLeave
             title={meaning}
             value={values[field]}
             error={refusedAt(refusals, ["line", "source", "wavelet", wavelet.kind, field])[0]}
+            warning={field === KINDS[wavelet.kind].top ? pastNyquist : undefined}
             onChange={(value) => onChange({ ...source, wavelet: { ...wavelet, [field]: value } })}
           />
         ))
       )}
       <Refusals reasons={unsaid} />
-      {!fileChosen && <WaveletFigure drawing={drawing} wavelet={wavelet} />}
+      {!fileChosen && <WaveletFigure drawing={drawing} wavelet={wavelet} onHighest={setHighestHz} />}
     </Group>
   );
 }
@@ -222,7 +254,8 @@ function WaveletFile({
 
 /** The wavelet of the drawing `drawing` in time (ms from its time zero, its onset on the left) and
  * its amplitude spectrum, its band shaded; or why it is refused. */
-function WaveletFigure({ drawing, wavelet }: { drawing: string; wavelet: Wavelet }) {
+/** `wavelet` drawn, its highest frequency told (`onHighest`: null while it cannot be drawn). */
+function WaveletFigure({ drawing, wavelet, onHighest }: { drawing: string; wavelet: Wavelet; onHighest(hz: number | null): void }) {
   const [plot, setPlot] = useState<WaveletPlot | null>(null);
   const [refusal, setRefusal] = useState<string[]>([]);
   const theme = useTheme();
@@ -234,18 +267,20 @@ function WaveletFigure({ drawing, wavelet }: { drawing: string; wavelet: Wavelet
         if (!current) return;
         setPlot(found);
         setRefusal([]);
+        onHighest(found.highest_frequency_hz);
       },
       (failure) => {
         if (!current) return;
         const reasons = refusedAt(refusalsOf(failure), ["wavelet", wavelet.kind]);
         setPlot(null);
+        onHighest(null);
         setRefusal(reasons.length > 0 ? reasons : said(failure));
       },
     );
     return () => {
       current = false;
     };
-  }, [drawing, wavelet]);
+  }, [drawing, wavelet, onHighest]);
   // What is plotted: the times in ms, as the axis says; the band shaded under the spectrum.
   const shown = useMemo(() => {
     if (!plot) return null;

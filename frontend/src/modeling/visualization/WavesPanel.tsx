@@ -65,8 +65,9 @@ export function WavesPanel({
 }) {
   const model = useJson<LineModel>(lineUrls.model(line));
   // Counted once a rerun has ended: the shots with waves listed again, their waves played afresh.
+  // Listed again at each shot too: a rerun may have ended while another was shown.
   const [reruns, setReruns] = useState(0);
-  const withWaves = useJson<string[]>(lineUrls.withWaves(line), reruns);
+  const withWaves = useJson<string[]>(lineUrls.withWaves(line), `${reruns} ${shot}`);
   const machine = useJson<Machine>(`${API}/machine`);
   // While a rerun runs (the run bar's: this page's or another's, found or started), the shot it
   // makes again: its job's target, <line>/<shot>.

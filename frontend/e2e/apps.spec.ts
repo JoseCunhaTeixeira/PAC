@@ -229,6 +229,23 @@ test("the sidebar collapses to its icons and expands, as chosen on every visit, 
   await again.menu.screenshot({ path: test.info().outputPath("narrow-sidebar.png") });
 });
 
+test("every page's title and subtitle show whole in a 1 024 px window", async ({ page }) => {
+  await page.setViewportSize({ width: 1_024, height: 768 });
+  const paths = ["/processing/agent", "/processing/active", "/processing/passive-active", "/processing/passive", "/processing/dispersion-picking", "/processing/seismic-inversion", "/processing/petro-inversion", "/processing/visualization", "/modeling/drawing", "/modeling/visualization", "/modeling/soils", "/modeling/wavelets"];
+  for (const path of paths) {
+    await page.goto(path);
+    for (const text of await page.locator(".page-hero h1, .page-hero .page-sub").all()) {
+      const [cut, said] = await text.evaluate((shown) => [shown.scrollWidth > shown.clientWidth || shown.scrollHeight > shown.clientHeight, shown.textContent]);
+      expect(cut, `${path}: ${said}`).toBe(false);
+    }
+    // Within the header, whose height stays.
+    const hero = (await page.locator(".page-hero").boundingBox())!;
+    const sub = (await page.locator(".page-hero .page-sub").boundingBox())!;
+    expect(hero.height).toBe(118);
+    expect(sub.y + sub.height).toBeLessThanOrEqual(hero.y + hero.height);
+  }
+});
+
 test("each page's browser tab names its app, the home page's and the AI agent's none", async ({ page }) => {
   // Both apps have a Visualization: their tabs differ by the app.
   for (const [path, title] of [

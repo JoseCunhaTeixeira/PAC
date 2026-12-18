@@ -21,11 +21,14 @@ DUMPED = PACOS.model_dump(mode="json")
 
 
 @pytest.fixture(autouse=True)
-def _no_file_left() -> Iterator[None]:
-    """Each test from no file of PAC's, PACo's settings read anew after it."""
+def _from_no_file() -> Iterator[None]:
+    """Each test from no file of PAC's; after it, the file as PAC keeps it (written where missing,
+    PACo's values commented out), for PACo's settings, pointed at it by a conversation's start,
+    refuse a file that is not there; and PACo's settings read anew."""
     assistant_choices.FILE.unlink(missing_ok=True)
     yield
     assistant_choices.FILE.unlink(missing_ok=True)
+    assistant_choices.write_where_missing()
     get_settings.cache_clear()
 
 

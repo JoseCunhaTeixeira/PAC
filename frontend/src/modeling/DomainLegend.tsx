@@ -15,11 +15,21 @@ const DOMAIN_MARKS = [
   { kind: "past-model", name: "Ground beyond the model" },
 ] as const;
 
-/** The domain's marks the section draws: its outer edge always; its C-PML's layers (`band`),
+/** The domain's marks the section shows: its outer edge (`outline`), its C-PML's layers (`band`),
  * Stacey's absorbing edges (`absorbingEdges`) and the ground its run computes past the model
- * (`pastModel`) where drawn. The ground past the model, the ground's colours faded. */
-export function DomainLegend({ band, absorbingEdges, pastModel }: { band: boolean; absorbingEdges: boolean; pastModel: boolean }) {
-  const shown = { outline: true, band, "absorbing-edges": absorbingEdges, "past-model": pastModel };
+ * (`pastModel`), each where drawn in view. The ground past the model, the ground's colours faded. */
+export function DomainLegend({
+  outline,
+  band,
+  absorbingEdges,
+  pastModel,
+}: {
+  outline: boolean;
+  band: boolean;
+  absorbingEdges: boolean;
+  pastModel: boolean;
+}) {
+  const shown = { outline, band, "absorbing-edges": absorbingEdges, "past-model": pastModel };
   // The ground's colours, its own gradient's id (an SVG reference takes letters and digits).
   const ground = `modeling-ground-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
   return DOMAIN_MARKS.filter(({ kind }) => shown[kind]).map(({ kind, name }) => (

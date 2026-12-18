@@ -97,8 +97,8 @@ def stage_step(pipelines: tuple[Pipeline, ...], key: str) -> Step | None:
 
 def step_words(key: str, pipelines: tuple[Pipeline, ...]) -> tuple[str, tuple[str, ...]] | None:
     """Stage `key` of the pipelines in the card's words: its name, and its step's values, its
-    value first ("none" for no step); None for a stage said with another (the trigger, with the
-    mute it goes with) or without a value."""
+    value first ("off" for no step, as the page says it); None for a stage said with another (the
+    trigger, with the mute it goes with) or without a value."""
     if key == "trigger":
         if stage_step(pipelines, "mute") is not None:
             return None
@@ -108,7 +108,7 @@ def step_words(key: str, pipelines: tuple[Pipeline, ...]) -> tuple[str, tuple[st
         return ("Trigger", (delay,)) if delay else None
     name, _, words = STAGES[key]
     step = stage_step(pipelines, key)
-    parts = ["none"] if step is None else words(step.model_dump())
+    parts = ["off"] if step is None else words(step.model_dump())
     return (name, tuple(parts)) if parts else None
 
 
@@ -209,7 +209,25 @@ def _mute(values: Mapping[str, Any]) -> list[str]:
 
 
 def _filter(values: Mapping[str, Any]) -> list[str]:
-    return _ranges(values, ("min_frequency_hz", "max_frequency_hz", "Hz")) or _method(values)
+    """A filter's band, then its kind and order (the page's Order)."""
+    kind = f"{_method(values)[0]}, order {values['order']}"
+    return [*_ranges(values, ("min_frequency_hz", "max_frequency_hz", "Hz")), kind]
+
+
+# A stack's value, by its name, as the pages say it (Root n, Power's nu).
+_STACK_VALUES = {
+    "root_order": "n {}",
+    "coherence_power": "\u03bd {}",
+    "weight_sharpness": "sharpness {}",
+}
+
+
+def _stacking(values: Mapping[str, Any]) -> list[str]:
+    """A stack's method, then its value where it takes one."""
+    return [
+        *_method(values),
+        *(part for key, said in _STACK_VALUES.items() for part in _given(values, key, said)),
+    ]
 
 
 def _slicing(values: Mapping[str, Any]) -> list[str]:
@@ -245,21 +263,21 @@ def _dispersion(values: Mapping[str, Any]) -> list[str]:
 
 
 # The stages a card says, by their tiles' keys in the order the records go through them: each
-# its name, the kinds of step that fill it and its words.
+# its name (as the Computing page titles its row), the kinds of step that fill it and its words.
 type Words = Callable[[Mapping[str, Any]], list[str]]
 STAGES: dict[str, tuple[str, tuple[type[Step], ...], Words]] = {
     "trigger": ("Trigger", (Shift,), _method),
-    "mute": ("Mute", (Mute,), _mute),
-    "filtering": ("Filter", (FilterIIR,), _filter),
-    "slicing": ("Segments", (SliceSegments,), _slicing),
+    "mute": ("Signal muting", (Mute,), _mute),
+    "filtering": ("Spectral filtering", (FilterIIR,), _filter),
+    "slicing": ("Slicing", (SliceSegments,), _slicing),
     "selection": ("Segment selection", (SelectionFK,), _selection),
-    "whitening": ("Whitening", (WhitenOnebit, WhitenOnebitApodized), _whitening),
-    "normalization": ("Normalization", (NormalizeOnebit,), _method),
-    "stacking": ("Stacking", (StackLinear, StackPhaseWeighted, StackRoot), _method),
+    "whitening": ("Spectral whitening", (WhitenOnebit, WhitenOnebitApodized), _whitening),
+    "normalization": ("Temporal normalization", (NormalizeOnebit,), _method),
+    "stacking": ("Correlation stacking", (StackLinear, StackPhaseWeighted, StackRoot), _stacking),
     "band": ("Dispersion image", (DispersionPhaseShift,), _dispersion),
     "image_stacking": (
-        "Image stacking",
+        "Dispersion image stacking",
         (StackImagesLinear, StackImagesRoot, StackImagesRidgeEntropy),
-        _method,
+        _stacking,
     ),
 }

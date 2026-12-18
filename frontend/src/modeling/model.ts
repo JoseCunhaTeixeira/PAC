@@ -153,6 +153,47 @@ export function drawnDomain(domain: ShotDomain, surfaceM: number[][] | null, edg
   };
 }
 
+/** A section's box on show: `xM` along the line, `depthM` below its top (m). */
+export interface ShownM {
+  xM: [number, number];
+  depthM: [number, number];
+}
+
+/** Which of `domain`'s marks (drawnDomain's, under `edges`) the box on show (`shownM`) meets, as
+ * the section's legend names them: its outer edge by its sides and its bottom (along the surface
+ * it lies on the surface's own line), its C-PML's bands, Stacey's edges, and the ground past the
+ * model (`pastM`, the model `modelDepthM` deep). */
+export function domainMarksShown(
+  domain: ShotDomain,
+  edges: Specfem2D["absorbing_boundary"],
+  pastM: PastModelM | null,
+  modelDepthM: number,
+  shownM: ShownM,
+): { outline: boolean; band: boolean; absorbingEdges: boolean; past: boolean } {
+  // Within the box past POSITION_MARGIN_M: a piece touching its edge is not on show.
+  const meets = (xM: readonly [number, number], depthM: readonly [number, number]) =>
+    xM[0] < shownM.xM[1] - POSITION_MARGIN_M &&
+    xM[1] > shownM.xM[0] + POSITION_MARGIN_M &&
+    depthM[0] < shownM.depthM[1] - POSITION_MARGIN_M &&
+    depthM[1] > shownM.depthM[0] + POSITION_MARGIN_M;
+  const [bottomM, layersTopM] = [-domain.bottom_m, -domain.absorbing_bottom_m];
+  const down: [number, number] = [-Infinity, bottomM];
+  const edgesMet =
+    meets([domain.left_m, domain.left_m], down) || meets([domain.right_m, domain.right_m], down) || meets([domain.left_m, domain.right_m], [bottomM, bottomM]);
+  return {
+    outline: edgesMet,
+    band:
+      edges === "c-pml" &&
+      (meets([domain.left_m, domain.absorbing_left_m], down) ||
+        meets([domain.absorbing_right_m, domain.right_m], down) ||
+        meets([domain.absorbing_left_m, domain.absorbing_right_m], [layersTopM, bottomM])),
+    absorbingEdges: edges === "stacey" && edgesMet,
+    past:
+      pastM !== null &&
+      (pastM.sidesM.some((sideM) => meets(sideM, [-Infinity, modelDepthM])) || (pastM.belowM !== null && meets(pastM.acrossM, pastM.belowM))),
+  };
+}
+
 /** Where a shot's run computes the ground past the model (pastModelM), out to where its absorbing
  * layers begin: beside the model, a stretch along the line each side it reaches past (`sidesM`, m,
  * the left one first), from the surface to the model's bottom; under the model's bottom, a stretch

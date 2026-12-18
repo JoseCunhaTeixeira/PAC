@@ -61,14 +61,13 @@ def test_a_name_both_hold_is_refused_its_records_none(modeling_folder: Path) -> 
     assert reply.status_code == 404 and said in reply.json()["detail"]
 
 
-def test_a_name_no_profile_has_is_refused_naming_the_profiles(modeling_folder: Path) -> None:
+def test_a_name_no_profile_has_is_refused_in_plain_words(modeling_folder: Path) -> None:
     _synthetic(modeling_folder, "made")
     (modeling_folder / "drawn").mkdir()  # a drawing whose records are not made
     for name in ("missing", "drawn", "../records", "made/records"):
         with pytest.raises(ValueError) as refused:
             profile_folder(name)
-        said = f"Unknown profile '{name}'. Available profiles: noise, shots, made."
-        assert str(refused.value) == said
+        assert str(refused.value) == f"No profile named {name}."
 
 
 def test_the_profiles_are_listed_with_their_records(modeling_folder: Path) -> None:

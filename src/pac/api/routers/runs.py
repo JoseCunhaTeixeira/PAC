@@ -7,7 +7,7 @@ from sigpipe.applications.line.folder import being_computed
 
 from pac.api.answers import answered
 from pac.api.checks import check_no_job, live_job, works_on_run
-from pac.bookkeeping.locks import RunBeingComputed
+from pac.bookkeeping.locks import RunBeingComputed, pacos_inversion
 from pac.io.erasing import erase_run
 from pac.io.paths import run_path
 from pac.io.quality import runs
@@ -27,9 +27,9 @@ def list_runs() -> tuple[ProfileRuns, ...]:
 # Before the run's card: its path ends as a run's might.
 @router.get("/runs/{run:path}/hold")
 def get_hold(run: str) -> RunHold:
-    """What holds the run while it changes it, nothing else changing it until it ends: sigpipe's
-    line runner computing it (as it starts too), else PAC's job queued or running on it (an
-    inversion, its measuring); none while it is free. 404 where it is none."""
+    """What holds the run while it changes it, nothing else changing it until it ends: PACo's job
+    inverting it, sigpipe's line runner computing it (as it starts too), else PAC's job queued or
+    running on it (an inversion, its measuring); none while it is free. 404 where it is none."""
     return answered(lambda: _hold(run))
 
 
@@ -39,6 +39,8 @@ def _hold(run: str) -> RunHold:
         run_folder = run_path(run)
     except RunBeingComputed:  # starting: its run.json not yet written
         return RunHold(holder="computing")
+    if (inverting := pacos_inversion(run_folder)) is not None:
+        return RunHold(holder=inverting)
     if being_computed(run_folder):
         return RunHold(holder="computing")
     job = live_job(lambda one: works_on_run(one, run))

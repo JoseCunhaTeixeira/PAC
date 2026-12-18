@@ -3,14 +3,15 @@ import { PROCESSING_PLACE, useAddress } from "../components/address";
 import { CrosshairIcon, RulerIcon, StrataIcon } from "../kit/icons";
 import { Badge, Callout, Card, Empty, Failed, Loading, Page, Segmented } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
-import { RunSelect } from "./RunSelect";
+import { RunSelect, RunsLoading } from "./RunSelect";
 import { PickedSection } from "./visualization/PickedSection";
 import { pickingCell, type WindowAt, sameXmid } from "./picking";
 import { PositionRail, RailLegend, type RailCell, type RailTone } from "./PositionRail";
 import { useStoredState } from "../kit/stored";
-import { railItems, useReceivers, useRun } from "./railStates";
+import { railItems, useReceivers, useRun, useRuns } from "./railStates";
 import { WindowPicking } from "./WindowPicking";
-import { holdSaid, shownAtEnd, useRunHold } from "./runHold";
+import { holdSaid, shownAtEnd, useReadWhileHeld, useRunHold } from "./runHold";
+import { useFocusCount } from "../kit/focus";
 
 // A window's curve on the rail, in words, in the legend's order.
 const CURVE_TONES: [RailTone, string][] = [
@@ -34,12 +35,20 @@ export default function DispersionPickingPage() {
   // What holds the run: nothing picked or deleted meanwhile, its window seen.
   const hold = useRunHold(folder);
   const held = hold !== null;
+  // A job working on it: read again as it works (an erased run, not).
+  const working = held && hold !== "erased";
+  // Back in front: what another tab picked or deleted meanwhile, read again.
+  const focused = useFocusCount();
   // The run's windows, modes and picks by position, read again after every pick and deletion, and
-  // as a job holding the run ends.
+  // while a job holds the run: its windows as they finish.
   const [pickCount, setPickCount] = useState(0);
-  const version = `${pickCount}:${held}`;
+  const [heldReads, setHeldReads] = useState(0);
+  const readAgain = useCallback(() => setHeldReads((count) => count + 1), []);
+  useReadWhileHeld(working, readAgain);
+  const version = `${pickCount}:${working}:${heldReads}:${focused}`;
   const run = useRun(folder, version);
   const { xmidsM, modeCounts, positionPicks } = run;
+  const runChoices = useRuns(`${held}:${heldReads}`);
 
   const [pseudoMode, setPseudoMode] = useStoredState<
     "frequency" | "wavelength"
@@ -62,8 +71,10 @@ export default function DispersionPickingPage() {
       title="Dispersion picking"
       subtitle="Pick the curves on each dispersion image"
       art="picking"
-      actions={<RunSelect folder={folder} onChange={chooseRun} version={held} />}
+      actions={<RunSelect runs={runChoices} folder={folder} onChange={chooseRun} />}
     >
+      <RunsLoading runs={runChoices} />
+      {run.loading && <Loading what="Reading the run…" height={160} />}
       {hold !== null && <Callout>{holdSaid(hold)}</Callout>}
       {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.windows.data && xmidsM.length === 0 && (
@@ -110,7 +121,7 @@ export default function DispersionPickingPage() {
               onWindow={chooseWindow}
               onPicked={() => setPickCount((previousCount) => previousCount + 1)}
               frozen={held}
-              version={held}
+              version={`${working}:${focused}`}
             />
           )}
 

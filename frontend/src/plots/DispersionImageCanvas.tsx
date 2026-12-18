@@ -16,6 +16,7 @@ import type { SchemaDispersionImage as DispersionImage, SchemaWindowPicks as Win
 // The top margin holds the colour bar.
 const MARGIN_LEFT_PX = 60, MARGIN_RIGHT_PX = 16, MARGIN_TOP_PX = 30, MARGIN_BOTTOM_PX = 38;
 const BASE_W = 716; // the drawing's width until its card is measured
+const MIN_FIT_PLOT_H = 240; // the plot's height at least, in a popup's room (maxHeightPx)
 const FONT = CANVAS_FONT;
 
 export function DispersionImageCanvas({
@@ -24,6 +25,7 @@ export function DispersionImageCanvas({
   pendingPolygon = null,
   onLassoComplete,
   dragMode = "pan",
+  maxHeightPx,
 }: {
   image: DispersionImage;
   /** The window's picks, drawn on its image. */
@@ -33,6 +35,8 @@ export function DispersionImageCanvas({
   onLassoComplete?: (polygon: [number, number][]) => void;
   /** What a drag does, with a lasso: the picking's tools (a box's tool in Visualization). */
   dragMode?: DragTool;
+  /** The drawing's height at most (a popup's room); its plot never under MIN_FIT_PLOT_H. */
+  maxHeightPx?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const heatmapRef = useRef<HTMLCanvasElement | null>(null);
@@ -44,7 +48,8 @@ export function DispersionImageCanvas({
   // As wide as its card, the text at its own size; the height follows, within bounds.
   const TOTAL_W = Math.max(420, Math.round(containerWidth || BASE_W));
   const PLOT_W = TOTAL_W - MARGIN_LEFT_PX - MARGIN_RIGHT_PX;
-  const PLOT_H = Math.round(Math.min(540, Math.max(360, PLOT_W * 0.6)));
+  const fitH = maxHeightPx === undefined ? Infinity : Math.max(MIN_FIT_PLOT_H, maxHeightPx - MARGIN_TOP_PX - MARGIN_BOTTOM_PX);
+  const PLOT_H = Math.round(Math.min(540, Math.max(360, PLOT_W * 0.6), fitH));
   const TOTAL_H = MARGIN_TOP_PX + PLOT_H + MARGIN_BOTTOM_PX;
   // The axis strips take the whole margins under and left of the plot.
   const PLOTS: PlotRect[] = [{ left: MARGIN_LEFT_PX, top: MARGIN_TOP_PX, width: PLOT_W, height: PLOT_H, xAxis: MARGIN_BOTTOM_PX, yAxis: MARGIN_LEFT_PX }];
@@ -275,6 +280,8 @@ export function DispersionImageCanvas({
       zoom.onMouseDown(e);
       return;
     }
+    // The left button's alone.
+    if (e.button !== 0) return;
     // No text selection while drawing, nor the browser's drag of one the image is in (a
     // see-through copy following the pointer, the lasso then given no more moves).
     e.preventDefault();
@@ -285,6 +292,13 @@ export function DispersionImageCanvas({
   function onMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
     onHoverMove(e);
     if (!draggingRef.current) return;
+    // The button let go unseen (a menu or a hold took the release): the drag dropped.
+    if ((e.buttons & 1) === 0) {
+      draggingRef.current = false;
+      dragPointsRef.current = [];
+      draw();
+      return;
+    }
     dragPointsRef.current.push(clampedDataPoint(e.nativeEvent.offsetX, e.nativeEvent.offsetY));
     draw();
   }

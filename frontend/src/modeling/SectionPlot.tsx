@@ -17,6 +17,7 @@ import { COLOUR_BAR, colourBarFrame, colourBarLeftPx, textWidthPx, valueCentre }
 import { canvasPalette, useTheme } from "../theme";
 import { interfaceDepthM, type DrawnWaterTable } from "./model";
 import {
+  C_PML_ID,
   EMPTY_GROUND_ID,
   exaggeration,
   MARGIN_BOTTOM_PX,
@@ -164,6 +165,10 @@ export function SectionPlot(props: Props) {
             <pattern id={EMPTY_GROUND_ID} width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="8" height="8" className="empty-ground" />
               <line x1="0" y1="0" x2="0" y2="8" className="empty-hatch" />
+            </pattern>
+            <pattern id={C_PML_ID} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+              <rect width="6" height="6" className="c-pml-ground" />
+              <line x1="0" y1="0" x2="0" y2="6" className="c-pml-hatch" />
             </pattern>
             <clipPath id="modeling-plot">
               <rect x={MARGIN_LEFT_PX} y={rowTopPx} width={plotWidthPx} height={Math.max(height - MARGIN_BOTTOM_PX - rowTopPx, 0)} />
@@ -332,11 +337,14 @@ export function SectionPlot(props: Props) {
 
 /** The colour bar, as every plot's (plotDraw's colourBarFrame): over `plot` at its right,
  * `bar.color` from `bar.low` at its left end to `bar.high` at its right, the two written beside
- * them, its label left of them. */
+ * them, its label left of them; one value (a ground of one material) its colour alone (where
+ * the ground is painted), written once at its right. */
 function ColourBar({ bar, plot }: { bar: Bar; plot: { left: number; top: number; width: number } }) {
   // Its own gradient's id, as an SVG reference takes one: letters and digits.
   const gradient = `modeling-key-${useId().replace(/[^A-Za-z0-9]/g, "")}`;
-  const [low, high] = [num(bar.low), num(bar.high)];
+  const high = num(bar.high);
+  const one = num(bar.low) === high;
+  const low = one ? "" : num(bar.low);
   const frame = colourBarFrame(plot, textWidthPx(high), colourBarLeftPx(textWidthPx(low), textWidthPx(bar.label)));
   const middle = frame.y + frame.height / 2;
   return (
@@ -346,10 +354,12 @@ function ColourBar({ bar, plot }: { bar: Bar; plot: { left: number; top: number;
           <ColourStops color={bar.color} />
         </linearGradient>
       </defs>
-      <rect {...frame} fill={`url(#${gradient})`} className="key" />
-      <text x={frame.x - COLOUR_BAR.valueGapPx} y={middle} dominantBaseline="central" textAnchor="end" className="tick">
-        {low}
-      </text>
+      <rect {...frame} fill={one ? `rgb(${bar.color(0).join(" ")})` : `url(#${gradient})`} className="key" />
+      {!one && (
+        <text x={frame.x - COLOUR_BAR.valueGapPx} y={middle} dominantBaseline="central" textAnchor="end" className="tick">
+          {low}
+        </text>
+      )}
       <text x={frame.x + frame.width + COLOUR_BAR.valueGapPx} y={middle} dominantBaseline="central" className="tick">
         {high}
       </text>

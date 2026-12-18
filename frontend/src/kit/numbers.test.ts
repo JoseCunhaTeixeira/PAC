@@ -3,6 +3,7 @@ import {
   bound,
   boundsOf,
   issueOf,
+  metresNumber,
   num,
   pct,
   plural,
@@ -55,6 +56,21 @@ describe("a field's bounds in its hover", () => {
     expect(boundsOf({ min: 0, max: 2.999 }, "s")).toBe("≥ 0 s\n≤ 2.999 s");
     expect(boundsOf({ gt: 300 }, "m/s")).toBe("> 300 m/s");
     expect(boundsOf({ lt: 1 })).toBe("< 1");
+  });
+
+  it("writes a bound to four significant digits, inwards: every value it allows is allowed", () => {
+    expect(boundsOf({ min: 4 / 3 }, "Hz")).toBe("≥ 1.334 Hz");
+    expect(boundsOf({ gt: Math.SQRT2 })).toBe("> 1.415");
+    expect(boundsOf({ max: 2 / 3 }, "s")).toBe("≤ 0.6666 s");
+    expect(boundsOf({ min: 0, max: 2.999 }, "s")).toBe("≥ 0 s\n≤ 2.999 s");
+    expect(boundsOf({ max: 12_500 })).toBe("≤ 12\u202f500");
+  });
+
+  it("says a count's word as it reads after its number", () => {
+    expect(boundsOf({ min: 1, max: 40 }, "receivers")).toBe("≥ 1 receiver\n≤ 40 receivers");
+    expect(boundsOf({ min: 1 }, "window lengths")).toBe("≥ 1 window length");
+    // A unit's symbol stays as it is.
+    expect(boundsOf({ min: 1 }, "s")).toBe("≥ 1 s");
   });
 
   it("says nothing without a bound", () => {
@@ -116,6 +132,12 @@ describe("a value as the pages write it", () => {
     expect(num(0)).toBe("0");
   });
 
+  it("writes a negative value too small for its digits as 0, not -0", () => {
+    expect(num(-0.00001, 2)).toBe("0");
+    expect(num(-0)).toBe("0");
+    expect(num(-0.5)).toBe("-0.5");
+  });
+
   it("groups its thousands as SI writes them", () => {
     expect(num(12_499.6)).toBe("12 500");
   });
@@ -143,6 +165,20 @@ describe("a value as the pages write it", () => {
 describe("a number rounded as numpy rounds", () => {
   it("goes to the nearest whole number, a half to the even one", () => {
     expect([8.5, 7.5, 9.4, 9.6, 3, -2.5].map(roundHalfToEven)).toEqual([8, 8, 9, 10, 3, -2]);
+  });
+});
+
+describe("a place", () => {
+  it("is said to the millimetre on every plot, without trailing zeros, its thousands as SI writes them", () => {
+    expect([67.8812, -12.8, 9.4334, 16.66, -63.0912, 15, 12_345.5].map(metresNumber)).toEqual([
+      "67.881",
+      "-12.8",
+      "9.433",
+      "16.66",
+      "-63.091",
+      "15",
+      "12\u202f345.5",
+    ]);
   });
 });
 

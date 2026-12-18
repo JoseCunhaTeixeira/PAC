@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { cellMetres, cellWidth, COUNT_MIN_W } from "../plots/lineDraw";
 import { useContainerWidth } from "../plots/useContainerWidth";
 import { capitalized } from "../kit/tips";
+import { xmidText } from "../kit/numbers";
 
 // The windows along the line as a rail of cells across the card, each at its window's middle (a
 // window missing, a gap), a receiver's spacing wide whatever the windows' step (a larger step,
@@ -74,7 +75,8 @@ function windowsSpan(xmidsM: readonly number[], cellLengthM: number): [number, n
 }
 
 /** The first window's position under its start, the last's under its end, the middle's under
- * its middle; `left`, a cell's left, `width` its width. */
+ * its middle, as every page says a window's (xmidText); `left`, a cell's left, `width` its
+ * width. */
 function RailAxis({
   cells,
   left,
@@ -89,14 +91,14 @@ function RailAxis({
   const middleXmidM = cells[Math.floor(cells.length / 2)].xmidM;
   return (
     <div className="rail-axis">
-      <span style={{ left: left(first) }}>{first.toFixed(1)} m</span>
+      <span style={{ left: left(first) }}>{xmidText(first)}</span>
       {cells.length > 2 && (
         <span className="middle" style={{ left: left(middleXmidM) + width / 2 }}>
-          {middleXmidM.toFixed(1)} m
+          {xmidText(middleXmidM)}
         </span>
       )}
       <span className="last" style={{ left: left(last) + width }}>
-        {last.toFixed(1)} m
+        {xmidText(last)}
       </span>
     </div>
   );

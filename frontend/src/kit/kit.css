@@ -7,7 +7,8 @@
   padding: 34px 40px 96px;
 }
 
-/* Every page's header the same height, its art drawn alike: its title and subtitle one line each. */
+/* Every page's header the same height, its art drawn alike: its title one line, its subtitle one
+   line too, two where the window is narrow. */
 .page-hero {
   position: relative;
   display: flex;
@@ -72,11 +73,18 @@
   font-size: var(--fs-body);
 }
 
-.page-hero h1,
-.page-hero .page-sub {
+.page-hero h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.page-hero .page-sub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .page-icon {
@@ -1391,6 +1399,14 @@ details.fold > summary:hover {
   color: var(--danger-text);
 }
 
+/* A window sigpipe refused: its words alone, as a failure's line reads, nothing to open. */
+.run-refusal {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
 .run-errors pre {
   margin: 8px 0 0;
   padding: 10px;
@@ -2004,8 +2020,29 @@ button.pick-step:hover:not(:disabled) {
   border: 1px solid var(--border);
 }
 
-.curve-list li button {
+.curve-list li > button {
   margin-left: auto;
+}
+
+/* A deletion asked where it was clicked (AskDelete): a line of its own under what it deletes. */
+.ask-delete {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 0 2px;
+  font-size: var(--fs-small);
+  color: var(--danger-text);
+}
+
+.ask-delete span {
+  margin-right: auto;
+}
+
+.ask-delete button {
+  padding: 3px 10px;
+  font-size: var(--fs-small);
 }
 
 .curve-dot {
@@ -2051,8 +2088,9 @@ button.pick-step:hover:not(:disabled) {
 }
 
 @media (max-width: 1100px) {
+  /* Its image as wide as the page, never its first width: no sideways scroll. */
   .pick-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

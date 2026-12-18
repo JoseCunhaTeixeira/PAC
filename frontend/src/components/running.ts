@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { API, fetchJson } from "../api";
-import { live } from "./jobs";
+import { askedEvery, live } from "./jobs";
 import type { SchemaJob as Job } from "../schema";
 
 // What runs, for the side menu to show beside each page: PAC's jobs (a processing job by its
 // mode, a run measured on Processing's Visualization, a line's making on the Drawing page, a
 // shot's run made again for its waves on Modeling's Visualization)
 // and the agent's conversations still answering, with the answers each has given.
-// Asked every few seconds.
+// Asked a few seconds after each answer.
 
 /** A conversation of the agent, and its answers so far. */
 export interface Conversation {
@@ -57,7 +57,7 @@ export async function running(): Promise<Running> {
   };
 }
 
-/** What runs now, asked every few seconds. */
+/** What runs now, asked a few seconds after each answer. */
 export function useRunning(): Running {
   const [now, setNow] = useState<Running>(NOTHING);
   useEffect(() => {
@@ -66,11 +66,10 @@ export function useRunning(): Running {
       running().then((found) => {
         if (!cancelled) setNow(found);
       });
-    void ask();
-    const timer = window.setInterval(() => void ask(), EVERY_MS);
+    const stop = askedEvery(ask, EVERY_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
   }, []);
   return now;

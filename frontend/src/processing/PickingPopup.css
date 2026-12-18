@@ -3,3 +3,8 @@
 .picking-popup {
   width: min(1180px, calc(100vw - 48px));
 }
+
+/* What holds the run, where the hint stands. */
+.picking-popup .modal-head p.picking-held {
+  color: var(--warn-text);
+}

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { follow, followJob } from "./jobs";
+import { askedEvery, errorsTitle, follow, followJob, notDoneText } from "./jobs";
 import type { SchemaJob as Job } from "../schema";
 
 const job = (state: Job["state"]): Job => ({
@@ -54,6 +54,24 @@ it("says why a job the backend no longer knows is lost (restarted), and asks no 
 
   expect(lost).toEqual(["Unknown job: job_1"]);
   expect(asked).toHaveBeenCalledTimes(2);
+});
+
+it("keeps asking through a passing failure of the server or a proxy, lost on 404 and 410 alone", async () => {
+  vi.useFakeTimers();
+  const asked = backend([job("running"), [502, "Bad Gateway"], [504, "Gateway Timeout"], job("succeeded")]);
+  const ended: Job["state"][] = [];
+  const lost: string[] = [];
+
+  followJob("job_1", 1_000, (one) => ended.push(one.state), (why) => lost.push(why));
+  await vi.advanceTimersByTimeAsync(10_000);
+
+  expect(lost).toEqual([]);
+  expect(ended).toEqual(["succeeded"]);
+  expect(asked).toHaveBeenCalledTimes(4);
+  backend([[410, "This conversation has ended."]]);
+  followJob("job_1", 1_000, () => undefined, (why) => lost.push(why));
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(lost).toEqual(["This conversation has ended."]);
 });
 
 it("keeps asking through a backend that does not answer, and stops when told", async () => {
@@ -134,4 +152,43 @@ it("follow never asks again before its answer: the next asked an interval after 
   await vi.advanceTimersByTimeAsync(200);
   expect(asked).toHaveBeenCalledTimes(2);
   stop();
+});
+
+it("askedEvery asks at once, then an interval after each answer: never two at once, a slow one waited for", async () => {
+  vi.useFakeTimers();
+  let going = 0;
+  let most = 0;
+  let asked = 0;
+  // Each answer 5 s in coming.
+  const ask = () => {
+    asked++;
+    most = Math.max(most, ++going);
+    return new Promise<void>((resolve) =>
+      setTimeout(() => {
+        going--;
+        resolve();
+      }, 5_000),
+    );
+  };
+
+  const stop = askedEvery(ask, 1_000);
+  expect(asked).toBe(1);
+  await vi.advanceTimersByTimeAsync(12_000);
+  stop();
+  await vi.advanceTimersByTimeAsync(10_000);
+
+  // Asked at 0, 6 and 12 s.
+  expect(asked).toBe(3);
+  expect(most).toBe(1);
+});
+
+it("counts a job's windows refused (sigpipe's ValueError) apart from those that failed", () => {
+  const error = (errorType: string) => ({ xmid_m: 1, error_type: errorType, message: "", traceback: "" });
+  const [refused, failed] = [error("ValueError"), error("RuntimeError")];
+  expect(notDoneText([refused])).toBe("1 refused");
+  expect(notDoneText([failed, failed])).toBe("2 failed");
+  expect(notDoneText([refused, failed, refused])).toBe("2 refused, 1 failed");
+  expect(errorsTitle([refused], "window", "windows")).toBe("1 window refused");
+  expect(errorsTitle([failed, failed], "window", "windows")).toBe("2 windows failed");
+  expect(errorsTitle([refused, failed], "window", "windows")).toBe("2 windows: 1 refused, 1 failed");
 });

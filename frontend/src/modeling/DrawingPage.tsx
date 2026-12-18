@@ -7,12 +7,13 @@
 // edit, and lays out its chosen shot's domain, and its mesh while shown, a moment after the last;
 // what it refuses is said where its field stands (on it, or atop its tab), counted on the run bar.
 
-import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { API, type Refusal } from "../api";
 import {
   AddPointIcon,
   ArrowRightIcon,
+  CheckIcon,
   CircleIcon,
   EllipseIcon,
   FolderIcon,
@@ -37,16 +38,20 @@ import {
   WaterTableIcon,
   ZoomIcon,
 } from "../kit/icons";
-import { Badge, Callout, Card, Failed, Loading, Page, PlotBox, SelectField, Tabs } from "../kit/kit";
+import { AskErase, Badge, Callout, Card, Failed, Loading, Page, PlotBox, SelectField, Tabs } from "../kit/kit";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
+import { useAddress } from "../components/address";
 import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
-import { api, drawingRefusalsOf, namedIn, said, shownIn, standingRefusals } from "./api";
+import { useAskedInTurn } from "../kit/askedInTurn";
+import { api, drawingRefusalsOf, isWithin, namedIn, said, shownIn, standingRefusals, worded } from "./api";
 import {
   amend,
   begin,
   type History,
+  keptEdit,
+  type KeptEdit,
   record,
   redo,
   removeInterfacePoint,
@@ -73,6 +78,7 @@ import type {
   SchemaMachine as Machine,
   SchemaMeshLines as MeshLines,
   SchemaPreview as Preview,
+  SchemaListedProfile as ListedProfile,
   SchemaProfile as Profile,
   SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
@@ -122,12 +128,11 @@ const TABS: [Tab, string][] = [
 // shown) this long.
 const DOMAIN_WAIT_S = 0.25;
 const MESH_WAIT_S = 0.5;
-// What the page keeps for the tab: the drawing open, the edit made to it, the workers.
-const DRAWING_KEY = "pac.modeling.drawing";
+// What the page keeps for the tab: where it was (its address: the drawing open), the edit made to
+// it, the workers.
+const PLACE_KEY = "pac.modeling.drawing.place";
 const EDIT_KEY = "pac.modeling.edit@2";
 const WORKERS_KEY = "pac.modeling.workers";
-// A drawing's name, a folder's own (as the server's): no separator, not starting with a dot.
-const NAME_PATTERN = String.raw`[^\/\\.][^\/\\]*`;
 
 /** A drawing open: its name, its history (its present the drawing as edited) and the drawing as
  * saved. */
@@ -137,16 +142,18 @@ interface Opened {
   saved: DrawingAndLine;
 }
 
-/** The drawing `found` (the server's, as saved) as the tab last left it: its edit kept, where it
- * edited this one's ground or line (a shot chosen alone is no edit). */
-function keptEdit(name: string, found: DrawingAndLine): DrawingAndLine {
-  const kept = readStored<{ name: string; drawing: DrawingAndLine }>(EDIT_KEY);
-  const edited = (drawing: DrawingAndLine) => JSON.stringify([drawing.drawing, drawing.line]);
-  return kept && kept.name === name && edited(kept.drawing) !== edited(found) ? kept.drawing : found;
-}
-
 export default function DrawingPage() {
-  const [name, setName] = useStoredState(DRAWING_KEY, "");
+  // The drawing open, in the address as each page keeps what it shows; opened from the menu, the
+  // one this tab had. None open: none kept either, so that none comes back.
+  const [params, update] = useAddress(PLACE_KEY);
+  const name = params.get("drawing") ?? "";
+  const setName = useCallback(
+    (next: string) => {
+      if (!next) writeStored(PLACE_KEY, null);
+      update({ drawing: next || null });
+    },
+    [update],
+  );
   const [opened, setOpened] = useState<Opened | null>(null);
   const [listed, setListed] = useState<DrawingsAndStarts | null>(null);
   // What could not be done (the drawings listed, one opened), and why.
@@ -166,7 +173,7 @@ export default function DrawingPage() {
     let cancelled = false;
     api.open(name).then(
       (found) => {
-        if (!cancelled) setOpened({ name, history: begin(keptEdit(name, found)), saved: found });
+        if (!cancelled) setOpened({ name, history: begin(keptEdit(readStored<KeptEdit>(EDIT_KEY), name, found)), saved: found });
       },
       (failure) => {
         if (cancelled) return;
@@ -180,10 +187,10 @@ export default function DrawingPage() {
   }, [name, opened?.name, setName]);
 
   const dirty = open !== null && unsaved(open.history.present, open.saved);
-  // The drawing open saved as edited, from the page's head.
+  // The drawing open saved as edited, from the page's head or Ctrl+S; not while its line is made.
   const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!open || !dirty || saving) return;
+    if (!open || !dirty || saving || running) return;
     const [saved, drawing] = [open.name, open.history.present];
     setSaving(true);
     try {
@@ -203,7 +210,7 @@ export default function DrawingPage() {
     setErasing(false);
     api.erase(drawing).then(
       () => {
-        if (readStored<{ name: string }>(EDIT_KEY)?.name === drawing) writeStored(EDIT_KEY, null);
+        if (readStored<KeptEdit>(EDIT_KEY)?.name === drawing) writeStored(EDIT_KEY, null);
         setError(null);
         setListed((now) => now && { ...now, drawings: now.drawings.filter((one) => one !== drawing) });
         setOpened(null);
@@ -212,12 +219,17 @@ export default function DrawingPage() {
       (failure) => setError({ title: `${drawing} was not erased`, reason: said(failure)[0] }),
     );
   };
-  // The drawing asked for while the one open has changes not saved: asked on the page first.
+  // The drawing asked for while the one open has changes not saved: asked on the page first. Left,
+  // its changes go: read afresh when chosen again, none kept for the tab.
   const [leaving, setLeaving] = useState<string | null>(null);
   const go = (next: string) => {
     setLeaving(null);
     setErasing(false);
     setError(null);
+    if (open !== null && next !== open.name) {
+      setOpened(null);
+      if (readStored<KeptEdit>(EDIT_KEY)?.name === open.name) writeStored(EDIT_KEY, null);
+    }
     setName(next);
   };
   const choose = (next: string) => (dirty ? setLeaving(next) : go(next));
@@ -258,23 +270,9 @@ export default function DrawingPage() {
       </Callout>
     ),
     erasing && name && (
-      <Callout
-        key="erasing"
-        tone="warn"
-        title={`Erase ${name}?`}
-        action={
-          <>
-            <button type="button" className="secondary" onClick={() => setErasing(false)}>
-              Keep it
-            </button>
-            <button type="button" className="danger" onClick={() => erase(name)}>
-              Erase the drawing
-            </button>
-          </>
-        }
-      >
+      <AskErase key="erasing" title={`Erase ${name}?`} eraseLabel="Erase the drawing" onKeep={() => setErasing(false)} onErase={() => erase(name)}>
         This permanently erases the drawing, its records and its waves from data/modeling. Its runs stay in Processing.
-      </Callout>
+      </AskErase>
     ),
     error && (
       <Failed key="error" title={error.title}>
@@ -376,7 +374,9 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
     api.create(named, start || null).then(
       (made) => onBegun(named, made),
       (failure) => {
-        setError(said(failure).join(" "));
+        // The form asks the name alone: a refusal of it said bare.
+        const refusals = drawingRefusalsOf(failure).map((refusal) => (isWithin(refusal, ["name"]) ? { ...refusal, place: [] } : refusal));
+        setError(refusals.map((refusal) => worded(refusal)).join(" "));
         setBusy(false);
       },
     );
@@ -394,10 +394,9 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
             Name
           </span>
           <span className="field-control">
+            {/* Its name checked by the server, refused in the page's words under the form. */}
             <input
               value={name}
-              required
-              pattern={NAME_PATTERN}
               spellCheck={false}
               onChange={(event) => setName(event.target.value)}
             />
@@ -467,11 +466,25 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const [meshAnswer, setMeshAnswer] = useState<{ of: DrawingAndLine; mesh: MeshLines | null; refusal: string | null } | null>(
     null,
   );
-  // SPECFEM2D's runs at once, a core each (WorkersField: the machine's cores at most).
+  // SPECFEM2D's runs at once, a core each (WorkersField: the cores PAC may use at most).
   const [workers, setWorkers] = useStoredState(WORKERS_KEY, 1);
   // The line made again: its records read afresh.
   const [made, setMade] = useState(0);
-  const madeLine = useJson<Profile>(`${API}/profiles/${encodeURIComponent(name)}`, made);
+  // The drawing's line, read where one is made (listed as a synthetic profile): none asked else.
+  const profiles = useJson<ListedProfile[]>(`${API}/profiles`, made);
+  const lineMade = (profiles.data ?? []).some((profile) => profile.name === name && profile.record_kind === "synthetic");
+  const madeLine = useJson<Profile>(lineMade ? `${API}/profiles/${encodeURIComponent(name)}` : null, made);
+  // Where a made line goes next, once made now or before.
+  const madeLinks = (
+    <span className="run-next">
+      <Link to={`/modeling/visualization?line=${encodeURIComponent(name)}`}>
+        Open in Visualization <ArrowRightIcon size={13} />
+      </Link>
+      <Link to={`/processing/active?profile=${encodeURIComponent(name)}`}>
+        Open on the Active page <ArrowRightIcon size={13} />
+      </Link>
+    </span>
+  );
   const [recordShown, setRecordShown] = useState<string | null>(null);
   const dirty = unsaved(drawing, saved);
   const named = namedIn(drawing);
@@ -488,8 +501,9 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const shotCount = preview?.shot_positions_m.length;
   const placed = receiverPositionsM(drawing.line.receivers).length >= 2 && !!shotCount;
 
-  // The drawing as edited, kept for the tab: the page left and come back to finds it.
-  useEffect(() => writeStored(EDIT_KEY, { name, drawing }), [name, drawing]);
+  // The drawing as edited, kept for the tab with the drawing as saved: the page left and come back
+  // to finds its edit.
+  useEffect(() => writeStored(EDIT_KEY, { name, drawing, from: saved } satisfies KeptEdit), [name, drawing, saved]);
 
   const edit = useCallback(
     (next: DrawingAndLine, step: "new" | "same" = "new") => {
@@ -514,68 +528,45 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   }, []);
 
   // The preview: one asked at a time, the drawing's latest edit asked next.
-  const asked = useRef<DrawingAndLine | null>(null);
-  const busy = useRef(false);
-  useEffect(() => {
-    asked.current = drawing;
-    if (busy.current) return; // one in flight: this drawing asked once it answers
-    busy.current = true;
-    void (async () => {
-      for (let next = asked.current; next !== null; next = asked.current) {
-        asked.current = null;
-        try {
-          const found = await api.preview(name, next);
-          setPreview(found);
-          setRefusals([]);
-        } catch (failure) {
-          setRefusals(drawingRefusalsOf(failure));
-        }
-      }
-      busy.current = false;
-    })();
-  }, [name, drawing]);
+  useAskedInTurn(drawing, (asked) =>
+    api.preview(name, asked).then(
+      (found) => {
+        setPreview(found);
+        setRefusals([]);
+      },
+      (failure) => setRefusals(drawingRefusalsOf(failure)),
+    ),
+  );
 
-  // The chosen shot's domain, asked a moment after the last edit once the line is placed; the one
-  // before shown until it answers, none where the drawing is refused (said why).
-  useEffect(() => {
-    if (!placed) return;
-    let current = true;
-    const timer = window.setTimeout(() => {
-      api.domain(name, drawing).then(
+  // The chosen shot's domain, asked a moment after the last edit once the line is placed, one at a
+  // time; the one before shown until it answers, none where the drawing is refused (said why).
+  useAskedInTurn(
+    placed ? drawing : null,
+    (asked) =>
+      api.domain(name, asked).then(
         (found) => {
-          if (!current) return;
           setDomain(found);
           setDomainRefusals([]);
         },
         (failure) => {
-          if (!current) return;
           setDomain(null);
           setDomainRefusals(drawingRefusalsOf(failure));
         },
-      );
-    }, DOMAIN_WAIT_S * 1_000);
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [name, drawing, placed]);
+      ),
+    DOMAIN_WAIT_S * 1_000,
+  );
 
-  // The chosen shot's mesh, while shown, asked a moment after the last edit (an answer for an
-  // earlier drawing dropped); the one before shown until it answers.
-  useEffect(() => {
-    if (!meshShown || meshAnswer?.of === drawing) return;
-    let current = true;
-    const timer = window.setTimeout(() => {
-      api.mesh(name, drawing).then(
-        (found) => current && setMeshAnswer({ of: drawing, mesh: found, refusal: null }),
-        (failure) => current && setMeshAnswer({ of: drawing, mesh: null, refusal: said(failure, namedIn(drawing)).join(" ") }),
-      );
-    }, MESH_WAIT_S * 1_000);
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [meshShown, meshAnswer, name, drawing]);
+  // The chosen shot's mesh, while shown, asked a moment after the last edit, one at a time (Gmsh
+  // meshes one at a time on the server); the one before shown until the drawing's answers.
+  useAskedInTurn(
+    meshShown && meshAnswer?.of !== drawing ? drawing : null,
+    (asked) =>
+      api.mesh(name, asked).then(
+        (found) => setMeshAnswer({ of: asked, mesh: found, refusal: null }),
+        (failure) => setMeshAnswer({ of: asked, mesh: null, refusal: said(failure, namedIn(asked)).join(" ") }),
+      ),
+    MESH_WAIT_S * 1_000,
+  );
   const meshStatus = !meshShown ? null : meshAnswer?.of !== drawing ? (
     <span className="mesh-status" role="status">
       Meshing…
@@ -888,16 +879,18 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             <WorkersField workers={workers} setWorkers={setWorkers} tip="Parallel SPECFEM2D runs, one core each" />
           </>
         }
-        after={() => (
-          <span className="run-next">
-            <Link to={`/modeling/visualization?line=${encodeURIComponent(name)}`}>
-              Open in Visualization <ArrowRightIcon size={13} />
-            </Link>
-            <Link to={`/processing/active?profile=${encodeURIComponent(name)}`}>
-              Open on the Active page <ArrowRightIcon size={13} />
-            </Link>
-          </span>
-        )}
+        after={() => madeLinks}
+        made={
+          madeLine.data && (
+            <>
+              <span className="run-ok">
+                <CheckIcon size={15} />
+                Line made
+              </span>
+              {madeLinks}
+            </>
+          )
+        }
       />
 
       {madeLine.data && (

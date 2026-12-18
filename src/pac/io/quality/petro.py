@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from pydantic import ValidationError
+from sigpipe.algorithms.inversion.dispersion.petro.catalog import range_gaps_text
 from sigpipe.applications.line.folder import xmid_of
 from sigpipe.applications.line.petro import (
     MODEL_FILE,
@@ -51,13 +52,6 @@ from pac.models.visualization import (
 )
 
 CONFIG_FILE = "petro_inversion_config.json"  # what PAC's page inverted with
-# How a curve falls outside a model's range, in words.
-GAPS: dict[RangeGap, str] = {
-    "starts_late": "starting above {start_hz:g} Hz",
-    "ends_early": "ending below {end_hz:g} Hz",
-    "too_slow": "slower than {slowest_m_per_s:.0f} m/s",
-    "too_fast": "faster than {fastest_m_per_s:.0f} m/s",
-}
 
 
 def petro_overview(folder: str) -> Overview:
@@ -88,7 +82,7 @@ def petro_overview(folder: str) -> Overview:
             status = states.add(measured_status(report.measures))
             hover += state_lines(status, report.measures)
         if gaps and card is not None:
-            hover.append("Outside the model's range: " + _gaps_text(card, gaps))
+            hover.append("Outside the model's range: " + range_gaps_text(card, gaps))
         hover.append(" / ".join(column.soils) + ", top down")
         hover.append(f"Water table at {number(column.water_table_depth_m)} m")
         normalized_rms_by_band = (
@@ -140,15 +134,15 @@ def petro_card(folder: str, xmid_m: float) -> PetroCard:
     report = SoilReport.load(report_path(model_file)) if reported(model_file) else None
     metrics = report.measures if report is not None else ()
     why = _refusal(card, gaps) if column is None else ""
-    # What no measure holds: whether the Silex model's range covers its curve, its soils and water
-    # table.
+    # What no measure holds: whether the Silex model's range covers its curve, its soils, and its
+    # water table where no report measures it.
     # Said with its curve, or where its range refused it without one.
     shown = card is not None and (curve is not None or bool(gaps))
     covered = [_coverage(card, gaps, bool(why))] if card is not None and shown else []
     facts = covered + (
         [Fact(label="Soil column", value="not inverted", of="soil")]
         if column is None
-        else _column_facts(column)
+        else _column_facts(column, water_table=report is None)
     )
     measured = measured_status(metrics) if report is not None else "none"
     # Inverted outside the range all the same: a warning.
@@ -215,7 +209,9 @@ def _model_setting(comparison: PetroComparison) -> tuple[Setting, ...]:
     found = list(comparison.coverage.values())
     covered = sum(1 for gaps in found if not gaps)
     counts: Counter[RangeGap] = Counter(gap for gaps in found for gap in gaps)
-    left_out = ", ".join(f"{count} {_gap_text(card, gap)}" for gap, count in counts.most_common())
+    left_out = ", ".join(
+        f"{count} {range_gaps_text(card, (gap,))}" for gap, count in counts.most_common()
+    )
     return (
         Setting(
             key="model",
@@ -238,24 +234,8 @@ def _coverage(card: SilexCard, gaps: tuple[RangeGap, ...], refused: bool) -> Fac
     if not gaps:
         return Fact(label="Silex model's range", value="covers its curve", of="soil")
     level = "error" if refused else "warning"
-    outside = f"outside: {_gaps_text(card, gaps)}"
+    outside = f"outside: {range_gaps_text(card, gaps)}"
     return Fact(label="Silex model's range", value=outside, of="soil", level=level)
-
-
-def _gap_text(card: SilexCard, gap: RangeGap) -> str:
-    """How a curve falls outside the model's range, in words, with the range's ends."""
-    start_hz, end_hz = card.band_needed_hz
-    slowest_m_per_s, fastest_m_per_s = card.velocities_allowed_m_per_s
-    return GAPS[gap].format(
-        start_hz=start_hz,
-        end_hz=end_hz,
-        slowest_m_per_s=slowest_m_per_s,
-        fastest_m_per_s=fastest_m_per_s,
-    )
-
-
-def _gaps_text(card: SilexCard, gaps: tuple[RangeGap, ...]) -> str:
-    return " and ".join(_gap_text(card, gap) for gap in gaps)
 
 
 def _refusal(card: SilexCard | None, gaps: tuple[RangeGap, ...]) -> str:
@@ -264,11 +244,12 @@ def _refusal(card: SilexCard | None, gaps: tuple[RangeGap, ...]) -> str:
     it does not."""
     if card is None or not gaps:
         return ""
-    return f"Outside the model's range: {_gaps_text(card, gaps)}"
+    return f"Outside the model's range: {range_gaps_text(card, gaps)}"
 
 
-def _column_facts(column: SoilColumn) -> list[Fact]:
-    """The soil column top down, a row a layer: its soil, its thickness and N; its water table."""
+def _column_facts(column: SoilColumn, *, water_table: bool) -> list[Fact]:
+    """The soil column top down, a row a layer: its soil, its thickness and N; its water table
+    with `water_table` (a report's measure says it otherwise)."""
     layers = [
         Fact(
             label=f"Layer {place}",
@@ -279,8 +260,10 @@ def _column_facts(column: SoilColumn) -> list[Fact]:
             zip(column.soils, column.thicknesses_m, column.coordination_numbers, strict=True), 1
         )
     ]
-    water_table = f"{number(column.water_table_depth_m)} m"
-    return [*layers, Fact(label="Water table", value=water_table, of="soil")]
+    if not water_table:
+        return layers
+    depth = f"{number(column.water_table_depth_m)} m"
+    return [*layers, Fact(label="Water table", value=depth, of="soil")]
 
 
 def _curves(window: Path, observed: DispersionCurve | None) -> tuple[FitCurve, ...]:

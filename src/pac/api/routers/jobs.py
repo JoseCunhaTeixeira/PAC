@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from pac.api.answers import answered
 from pac.api.checks import (
+    check_no_paco_job,
     check_placed,
     check_processing,
     check_run,
@@ -90,6 +91,7 @@ def start_modeling(request: ModelingRequest) -> Job:
     while it places no receiver or no shot (check_placed: nothing saved)."""
     folder = edited_folder(request.name, request)
     check_placed(request.line)
+    check_no_paco_job(f"Line {request.name}", request.name, then="make it again")
     answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
     return job_manager.submit_modeling(request.name, request.workers)
 

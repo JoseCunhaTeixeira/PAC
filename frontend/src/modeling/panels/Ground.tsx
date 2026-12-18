@@ -10,6 +10,7 @@ import { bound, type Bounds } from "../../kit/numbers";
 import { COORDINATION_NUMBER_TIP } from "../../plots/PetroSectionCanvas";
 import type { Place, Refusal } from "../../api";
 import { isWithin, namedIn, refusedAt, rowWorded, within, worded } from "../api";
+import { coordinationNumberCaution, densityCaution, qualityFactorCaution } from "../cautions";
 import { shearVelocityColor } from "../colors";
 import {
   editInterface,
@@ -239,6 +240,7 @@ export function GroundPanel({ drawing, preview, selection, refusals, soils, onSe
           title="Every layer's shear Q, at 10 Hz"
           value={drawing.line.quality_factor ?? Number.NaN}
           error={refusedAt(refusals, ["line", "quality_factor"])[0]}
+          warning={qualityFactorCaution(drawing.line.quality_factor ?? null)}
           onChange={(qualityFactor) => onEdit(withQualityFactor(drawing, bound(qualityFactor)))}
         />
       </Group>
@@ -397,9 +399,13 @@ function ElasticValues({
   refusals: Refusal[];
   onChange(material: Elastic): void;
 }) {
-  const ratio = material.compressional_velocity_m_per_s / material.shear_velocity_m_per_s;
+  const shearMPerS = material.shear_velocity_m_per_s;
+  const compressionalMPerS = material.compressional_velocity_m_per_s;
+  // Vp above Vs·√2, as sigpipe's elastic materials: each field bounded by the other, and Poisson's
+  // ratio said where it has one.
+  const ratio = compressionalMPerS / shearMPerS;
   const poisson = (ratio * ratio - 2) / (2 * (ratio * ratio - 1));
-  const ratios = Number.isFinite(poisson) ? `Vp/Vs ${ratio.toFixed(2)}, Poisson's ratio ${poisson.toFixed(2)}` : undefined;
+  const ratios = ratio > Math.SQRT2 ? `Vp/Vs ${ratio.toFixed(2)}, Poisson's ratio ${poisson.toFixed(2)}` : undefined;
   const set = (key: "shear_velocity_m_per_s" | "compressional_velocity_m_per_s" | "density_kg_per_m3") => (value: number) =>
     onChange({ ...material, [key]: value });
   // Vp's refusal holds the bound between Vs and Vp too (the material's own).
@@ -412,6 +418,7 @@ function ElasticValues({
           title={["Shear wave velocity", ratios].filter(Boolean).join("\n")}
           unit="m/s"
           gt={0}
+          lt={compressionalMPerS / Math.SQRT2}
           step={10}
           takenOnLeave
           className={refusedClass(refusals, "shear_velocity_m_per_s")}
@@ -424,7 +431,7 @@ function ElasticValues({
           aria-label="Vp"
           title={["Compressional wave velocity", ratios].filter(Boolean).join("\n")}
           unit="m/s"
-          gt={0}
+          gt={shearMPerS * Math.SQRT2}
           step={10}
           takenOnLeave
           className={vpRefused}
@@ -432,7 +439,7 @@ function ElasticValues({
           onChange={set("compressional_velocity_m_per_s")}
         />
       </Value>
-      <Value label="ρ">
+      <Value label="ρ" warning={densityCaution(material.density_kg_per_m3)}>
         <NumberInput
           aria-label="Density"
           title="Density"
@@ -487,7 +494,7 @@ function SoilValues({
           Own soil
         </option>
       </select>
-      <Value label="N">
+      <Value label="N" warning={coordinationNumberCaution(material.coordination_number)}>
         <NumberInput
           aria-label="N"
           title={COORDINATION_NUMBER_TIP}

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API, fetchJson, messageOf, Refused } from "../api";
 import { DispersionImageCanvas } from "../plots/DispersionImageCanvas";
 import { DRAG_TOOLS, PICK_TOOLS } from "../kit/dragTools";
 import { ArrowRightIcon, CheckIcon, ImageIcon, SparklesIcon, SpectrumIcon, TrashIcon } from "../kit/icons";
-import { Callout, Card, Failed, Loading, NumberInput, PlotBox, StepArrows } from "../kit/kit";
+import { AskDelete, Callout, Card, Failed, Loading, NumberInput, PlotBox, StepArrows } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
+import { bringIntoView } from "../components/stayPut";
 import type { DragTool } from "../kit/plotBox";
 import { answered, digits, type Lasso, type LoadedWindow, nextMode, sameWindow, type WindowAt, xmidIndex } from "./picking";
 import { useStoredState } from "../kit/stored";
@@ -87,6 +88,7 @@ export function WindowPicking({
   onPicked,
   frozen = false,
   version = 0,
+  maxImageHeightPx,
 }: {
   folder: string;
   xmidM: number;
@@ -95,6 +97,8 @@ export function WindowPicking({
   onPicked: () => void;
   frozen?: boolean;
   version?: unknown;
+  /** The image's height at most, where the picking must fit its room (a popup). */
+  maxImageHeightPx?: number;
 }) {
   // The window asked: the card shows it once its image and picks are in.
   const at: WindowAt = { folder, xmidM };
@@ -146,8 +150,20 @@ export function WindowPicking({
   // Frozen: the lasso's drag the hand's, as the lasso pans the image when it is none.
   const tool = frozen && dragMode === "lasso" ? "pan" : dragMode;
 
-  // What a pick, an automatic picking or a deletion could not do, and why.
-  const [actionError, setActionError] = useState<{ title: string; reason: string } | null>(null);
+  // What a pick, an automatic picking or a deletion could not do, and why: its window's, said
+  // under what failed (a pick's under the pick bar, a deletion's under the curves), gone with it.
+  const [actionError, setActionError] = useState<{
+    at: WindowAt;
+    of: "pick" | "curves";
+    title: string;
+    reason: string;
+  } | null>(null);
+  const failed = actionError !== null && sameWindow(actionError.at, at) ? actionError : null;
+  // Brought into view as it comes, by the least scroll: under Pick, it may be below the window.
+  const failedBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (failed !== null && failedBox.current !== null) bringIntoView(failedBox.current);
+  }, [failed]);
   // The window's mode 0 being picked automatically.
   const [autoPicking, setAutoPicking] = useState(false);
   // The positions ("run|xmid") where the automatic picking found no curve, until one is picked.
@@ -187,15 +203,20 @@ export function WindowPicking({
       .catch((err: unknown) => {
         // No mode found: said beside the image, to be picked by hand.
         if (err instanceof Refused && err.status === 422) setAutoFailed((failed) => new Set(failed).add(`${here.folder}|${here.xmidM}`));
-        else setActionError({ title: "Auto-pick failed", reason: messageOf(err) });
+        else setActionError({ at: here, of: "pick", title: "Auto-pick failed", reason: messageOf(err) });
       })
       .finally(() => setAutoPicking(false));
   }
 
+  // A lasso's pick being saved: Pick off meanwhile, a second click picking nothing.
+  const [lassoPicking, setLassoPicking] = useState(false);
+  // The curve whose deletion is asked: its window's, its mode.
+  const [deleting, setDeleting] = useState<(WindowAt & { mode: number }) | null>(null);
   function handlePick() {
-    if (!current || lasso === null || mode === null) return;
+    if (!current || lasso === null || mode === null || lassoPicking) return;
     const here: WindowAt = { folder: lasso.folder, xmidM: lasso.xmidM };
     setActionError(null);
+    setLassoPicking(true);
     fetchJson<WindowPicks>(
       `${API}/dispersion/${encodeURIComponent(here.folder)}/windows/${here.xmidM}/picks/lasso`,
       {
@@ -209,7 +230,10 @@ export function WindowPicking({
         setLasso((now) => (now !== null && sameWindow(now, here) ? null : now));
         onAnswer(here, data);
       })
-      .catch((err) => setActionError({ title: "The lassoed curve was not picked", reason: messageOf(err) }));
+      .catch((err) =>
+        setActionError({ at: here, of: "pick", title: "The lassoed curve was not picked", reason: messageOf(err) }),
+      )
+      .finally(() => setLassoPicking(false));
   }
 
   function handleDelete(curveMode: number) {
@@ -224,7 +248,12 @@ export function WindowPicking({
     )
       .then((data) => onAnswer(here, data))
       .catch((err) =>
-        setActionError({ title: `${modeName(WAVE_TYPE, curveMode)}'s curve was not deleted`, reason: messageOf(err) }),
+        setActionError({
+          at: here,
+          of: "curves",
+          title: `${modeName(WAVE_TYPE, curveMode)}'s curve was not deleted`,
+          reason: messageOf(err),
+        }),
       );
   }
 
@@ -244,7 +273,6 @@ export function WindowPicking({
 
   return (
     <>
-      {actionError && <Failed title={actionError.title}>{actionError.reason}</Failed>}
       {loadError && <Failed title="Image and picks could not be read">{loadError}</Failed>}
       {shown === null && !loadError && <Loading what="Reading the window…" height={480} />}
       {shown !== null && (
@@ -269,6 +297,7 @@ export function WindowPicking({
                     }
               }
               dragMode={tool}
+              maxHeightPx={maxImageHeightPx}
             />
             <fieldset className="frozen" disabled={frozen}>
             <div className="pick-bar" aria-label="Pick a new curve">
@@ -307,7 +336,7 @@ export function WindowPicking({
               <button
                 type="button"
                 onClick={handlePick}
-                disabled={!current || !pendingPolygon || mode === null}
+                disabled={!current || !pendingPolygon || mode === null || lassoPicking}
               >
                 <span className="pick-number">3</span> Pick
               </button>
@@ -323,6 +352,11 @@ export function WindowPicking({
             </div>
             </fieldset>
             {/* Under the button that failed: nothing above it moves. */}
+            {failed?.of === "pick" && (
+              <div ref={failedBox}>
+                <Failed title={failed.title}>{failed.reason}</Failed>
+              </div>
+            )}
             {failedHere && (
               <Callout tone="warn" title={`Auto-pick found no ${modeName(WAVE_TYPE, 0)}`}>
                 Lasso a mode on the image to pick it by hand.
@@ -351,15 +385,32 @@ export function WindowPicking({
                     <button
                       type="button"
                       className="danger icon"
+                      aria-label={`Delete ${modeName(curve.wave_type, curve.mode)}`}
                       data-tip={`Delete ${modeName(curve.wave_type, curve.mode)}`}
                       disabled={!current || frozen}
-                      onClick={() => handleDelete(curve.mode)}
+                      onClick={() => setDeleting({ folder: shown.folder, xmidM: shown.xmidM, mode: curve.mode })}
                     >
                       <TrashIcon size={15} />
                     </button>
+                    {/* Asked first, for this window's curve alone; gone while a job holds the run. */}
+                    {!frozen && deleting?.mode === curve.mode && sameWindow(deleting, shown) && (
+                      <AskDelete
+                        question="Delete this curve?"
+                        onKeep={() => setDeleting(null)}
+                        onDelete={() => {
+                          setDeleting(null);
+                          handleDelete(curve.mode);
+                        }}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
+            )}
+            {failed?.of === "curves" && (
+              <div ref={failedBox}>
+                <Failed title={failed.title}>{failed.reason}</Failed>
+              </div>
             )}
           </Card>
         </div>

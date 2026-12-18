@@ -10,6 +10,7 @@ import { useContainerWidth } from "./useContainerWidth";
 import { useZoom, valueRange, visibleCells, visibleColumns } from "./useZoom";
 import { ZoomSelection } from "./ZoomOverlay";
 import { modeName, WAVE_TYPE } from "./modes";
+import { metresNumber } from "../kit/numbers";
 import type { SchemaPseudoSection as PseudoSection } from "../schema";
 
 const BASE_W = 820; // the drawing's width until its card is measured
@@ -115,7 +116,7 @@ export function PseudoSectionCanvas({
     const value = velocitiesMPerS[positionIndex]?.[axisIndex] ?? null;
 
     return [
-      reading(AXES.position, positionsM[positionIndex].toFixed(2)),
+      reading(AXES.position, metresNumber(positionsM[positionIndex])),
       reading(mode === "frequency" ? AXES.frequency : AXES.wavelength, axisValues[axisIndex].toFixed(2)),
       reading(PHASE_VELOCITY_AXIS, value === null ? "—" : value.toFixed(1)),
     ];

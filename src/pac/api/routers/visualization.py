@@ -77,21 +77,22 @@ def get_window_gathers(
 ) -> list[RecordGather]:
     """The stacked correlations a passive or passive-active window's image was made of, a stack
     each geometry (two where the window's traces lie at other distances from their sources on its
-    two sides), each trace at its receiver along the line, each stack on its virtual source."""
+    two sides), each trace at its receiver along the line, each stack on its virtual source; none
+    in an active window."""
     return answered(lambda: dispersion.window_gathers(run, xmid_m, norm))
 
 
 @router.get("/visualization/{run:path}/dispersion/{xmid_m}/selection")
-def get_window_selection(run: str, xmid_m: float) -> Selection:
+def get_window_selection(run: str, xmid_m: float) -> Selection | None:
     """A passive window's fk segment selection, as its job saved it: each segment's f-k ratio,
-    kept or not, around the threshold."""
+    kept or not, around the threshold; null in a window without one."""
     return answered(lambda: dispersion.window_selection(run, xmid_m))
 
 
 @router.get("/visualization/{run:path}/dispersion/{xmid_m}/spectra")
-def get_window_spectra(run: str, xmid_m: float, stack: NonNegativeInt = 0) -> TraceSpectra:
+def get_window_spectra(run: str, xmid_m: float, stack: NonNegativeInt = 0) -> TraceSpectra | None:
     """The spectra of a passive or passive-active window's stack of correlations `stack` (from 0,
-    as its gathers come), as its job saved them."""
+    as its gathers come), as its job saved them; null where it holds none."""
     return answered(lambda: dispersion.window_spectra(run, xmid_m, stack))
 
 
