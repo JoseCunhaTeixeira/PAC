@@ -3,11 +3,12 @@ import { API } from "./api";
 import { CheckIcon, CrossIcon } from "./kit/icons";
 import { Badge, Failed, Segmented } from "./kit/kit";
 import { useModal } from "./kit/modal";
-import { samePosition, xmidText } from "./kit/numbers";
+import { xmidText } from "./kit/numbers";
 import { useStoredState } from "./kit/stored";
 import { useJson } from "./kit/useJson";
 import { CURVE_COLORS } from "./plots/modes";
 import { axisTicks } from "./plots/useZoom";
+import { sameXmid } from "./processing/picking";
 import { PickingPopup } from "./processing/PickingPopup";
 import { useRun } from "./processing/railStates";
 import { PickedSection } from "./processing/visualization/PickedSection";
@@ -201,11 +202,11 @@ function Picks({
   const [axis, setAxis] = useStoredState<"frequency" | "wavelength">("pac.picking.axis", "frequency");
   const nearest = (positionM: number) =>
     pickable.reduce((best, xmidM) => (Math.abs(xmidM - positionM) < Math.abs(best - positionM) ? xmidM : best), pickable[0]);
-  const curvesAt = (xmidM: number) => curves.data?.find((window) => samePosition(window.xmid_m, xmidM))?.curves ?? [];
+  const curvesAt = (xmidM: number) => curves.data?.find((window) => sameXmid(window.xmid_m, xmidM))?.curves ?? [];
   // A window's check as it stands: yours where you picked it by hand here (none once its mode 0
   // is gone), else PACo's.
   const judgedAt = (xmidM: number, place: number) => {
-    if (!pickedHere.has(place)) return question.windows.find((state) => samePosition(state.xmid_m, xmidM));
+    if (!pickedHere.has(place)) return question.windows.find((state) => sameXmid(state.xmid_m, xmidM));
     return curvesAt(xmidM).some((curve) => curve.mode === 0) ? PICKED_BY_YOU : undefined;
   };
   const checks = question.places_m.map((xmidM, place) => windowCheck(judgedAt(xmidM, place)));
@@ -355,7 +356,7 @@ export function QuestionDialog({
   // A pick in the popup: its window's curve the user's (PACo's checks no longer judge it), in.
   function pickedByHand() {
     setPickCount((previousCount) => previousCount + 1);
-    const place = question.places_m.findIndex((placeM) => pickingAt !== null && samePosition(placeM, pickingAt));
+    const place = question.places_m.findIndex((placeM) => pickingAt !== null && sameXmid(placeM, pickingAt));
     if (place < 0) return;
     setPickedHere((previous) => (previous.includes(place) ? previous : [...previous, place]));
     setClicked((previous) => ({ ...previous, [place]: false }));

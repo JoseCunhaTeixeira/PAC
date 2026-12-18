@@ -41,6 +41,10 @@ describe("leftOutPlaces", () => {
   it("follows the user's clicks over them", () => {
     expect([...leftOutPlaces(placesM, [6, 10], { 1: false, 2: true })].sort()).toEqual([2, 3]);
   });
+
+  it("matches a middle as the windows' folders name it, to the half-centimetre", () => {
+    expect([...leftOutPlaces([2.875, 8.125], [8.12], {})]).toEqual([1]);
+  });
 });
 
 describe("windowCheck", () => {

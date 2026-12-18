@@ -222,6 +222,10 @@ describe("what Processing's pages share", () => {
     }
   });
 
+  it("matches a window's middle one way, sameXmid's: never at a position's margin", () => {
+    expect(holding(SOURCES, /samePosition\([^)]*(xmid|places?M\b|leftM|pickingAt)/)).toEqual([]);
+  });
+
   it("is one card of the windows to invert for the two inversions", () => {
     for (const page of ["/src/processing/InversionPage.tsx", "/src/processing/PetroInversionPage.tsx"]) {
       expect(SOURCES[page]).toMatch(/<WindowsToInvert\b/);

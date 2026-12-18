@@ -25,7 +25,7 @@ from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
 from sigpipe.applications.line.inversion import RESULT_FILE
-from sigpipe.applications.line.manifest import MANIFEST_FILE
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode, read_record
 from sigpipe.figures.style import soil_colors
@@ -633,6 +633,22 @@ def test_a_windows_picks_answer_with_sigpipes_curves_and_who_picked_each(run: st
     assert curve.velocity_stds_m_per_s is not None
     assert len(curve.velocities_m_per_s) == len(curve.velocity_stds_m_per_s)
     assert picked["picked_by"] == {"0": "hand"}
+
+
+def test_a_window_on_a_half_centimetre_is_found_by_its_middle(run: str) -> None:
+    # A middle of 8.125 m, its folder's name rounded to xmid_8.12: the window found from the
+    # middle the pages send, 8.125 m.
+    folder = f"{run}-half"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    (PROCESSING_DIR / folder / "xmid_8.50").rename(PROCESSING_DIR / folder / "xmid_8.12")
+    manifest = RunManifest.load(PROCESSING_DIR / folder / MANIFEST_FILE)
+    windows = tuple(
+        window.replace(folder="xmid_8.12", xmid_m=8.125) if window.folder == "xmid_8.50" else window
+        for window in manifest.windows
+    )
+    manifest.replace(windows=windows).save(PROCESSING_DIR / folder / MANIFEST_FILE)
+
+    assert client.get(f"/dispersion/{folder}/windows/8.125/picks").status_code == 200
 
 
 def test_a_box_pick_keeps_the_windows_other_modes(run: str) -> None:

@@ -205,8 +205,12 @@ export default function ChatPage() {
     newConversation();
     void refreshList();
   });
+  // A save made while the page shows: one made before it opened is already taken.
+  const savesSeen = useRef(settings.saved);
   useEffect(() => {
-    if (settings.saved > 0) takeSaved();
+    if (settings.saved === savesSeen.current) return;
+    savesSeen.current = settings.saved;
+    takeSaved();
   }, [settings.saved]);
   // On this page alone, the popup opens by itself while the settings are incomplete.
   const openIncomplete = useEffectEvent((found: AgentSettings) => {
@@ -354,10 +358,17 @@ export default function ChatPage() {
     return id;
   }
 
-  // The text typed sent, then cleared.
+  // The text typed sent, then cleared; sent once, a second Enter while it goes doing nothing.
+  const posting = useRef(false);
   async function send() {
     const message = text.trim();
-    if (message && (await post(message))) setText("");
+    if (!message || posting.current) return;
+    posting.current = true;
+    try {
+      if (await post(message)) setText("");
+    } finally {
+      posting.current = false;
+    }
   }
 
   /** `message` sent in the conversation shown, else in a new one: answered at once, or after the
@@ -700,7 +711,7 @@ export default function ChatPage() {
             <button
               className="chat-send"
               onClick={() => void send()}
-              disabled={progress !== null || !text.trim()}
+              disabled={progress !== null || !text.trim() || sending}
               aria-label="Send"
               data-tip={busy ? "Send\nAnswered after the answer running" : "Send"}
             >

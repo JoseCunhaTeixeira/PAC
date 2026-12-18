@@ -1,4 +1,5 @@
-import { metresText, samePosition } from "./kit/numbers";
+import { metresText } from "./kit/numbers";
+import { sameXmid } from "./processing/picking";
 import type { SchemaAnswering as Answering, SchemaLowered as Lowered, SchemaWindowState as WindowState } from "./schema";
 
 /** An answer to the assistant's question, as the choosing page gives it: a set's row kept, the
@@ -48,7 +49,7 @@ export function leftOutPlaces(
 ): Set<number> {
   const places = new Set<number>();
   placesM.forEach((placeM, place) => {
-    if (clicked[place] ?? leftOutM.some((leftM) => samePosition(leftM, placeM))) places.add(place);
+    if (clicked[place] ?? leftOutM.some((leftM) => sameXmid(leftM, placeM))) places.add(place);
   });
   return places;
 }

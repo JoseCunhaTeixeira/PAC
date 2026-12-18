@@ -755,6 +755,20 @@ def test_a_conversation_deleted_while_answering_is_stopped_first() -> None:
     assert session.events[-1].kind == "stopped" and not session.busy
 
 
+def test_a_conversation_deleted_answers_none_of_its_queued_messages() -> None:
+    model = Thinking()
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Think it over."})
+    assert model.thinking.wait(20)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "And then?"})
+
+    assert client.delete(f"/agent/sessions/{session.id}").status_code == 204
+
+    # Its answer stopped, the message queued behind it never answered: the conversation ended.
+    assert session.wait(20)
+    assert [event.kind for event in session.events] == ["user", "stopped"]
+
+
 def test_the_conversations_are_listed_the_latest_first() -> None:
     first = agent.sessions.create(Says()).id
     second = agent.sessions.create(Says()).id

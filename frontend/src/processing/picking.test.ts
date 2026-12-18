@@ -59,6 +59,13 @@ describe("a window on the picking page", () => {
     expect(xmidIndex([2.5, 5.5, 8.5], 6)).toBe(-1);
   });
 
+  it("is found by a middle on a half-centimetre, its folder's name rounded either way", () => {
+    // 8.125 m in xmid_8.12, 2.875 m in xmid_2.88: half a centimetre off, to a float's noise.
+    expect(xmidIndex([2.88, 8.12], 8.125)).toBe(1);
+    expect(xmidIndex([2.88, 8.12], 2.875)).toBe(0);
+    expect(xmidIndex([8.12], 8.13)).toBe(-1);
+  });
+
   it("takes a pick's answer for itself", () => {
     const picks = picksOf([0]);
     expect(answered(FIRST, { folder: "line/run_1", xmidM: 2.5 }, picks)).toEqual({ ...FIRST, picks });

@@ -677,6 +677,44 @@ test("the assistant's choices change in the agent's settings, one field or all b
   await expect(reset).toBeHidden();
 });
 
+test("the chat keeps its conversation on a return to the page once the settings were saved", async ({ page }) => {
+  await page.goto("/processing/agent");
+  const context = settings(page).getByRole("spinbutton", { name: /^Context/ });
+  await openSettings(page);
+  await context.fill("20000");
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+  await say(page, "Hello there.");
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+
+  // Away to another page and back: the same conversation.
+  const sidebar = page.getByRole("complementary");
+  await sidebar.getByRole("link", { name: "Visualization", exact: true }).click();
+  await sidebar.getByRole("link", { name: "AI agent", exact: true }).click();
+  await expect(userMessages(page)).toHaveText(["Hello there."]);
+
+  // The model's settings back, for the tests after.
+  await openSettings(page);
+  await context.fill("");
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+});
+
+test("a message sent twice before it is taken is sent once", async ({ page }) => {
+  await page.goto("/processing/agent");
+  const conversations = async () => ((await (await page.request.get(`${API_URL}/agent/sessions`)).json()) as unknown[]).length;
+  const before = await conversations();
+  const box = page.getByLabel("Your request");
+  await box.fill("Once only.");
+  await box.press("Enter");
+  await box.press("Enter");
+
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+  // One conversation made, the message in it once.
+  expect(await conversations()).toBe(before + 1);
+  await expect(userMessages(page)).toHaveText(["Once only."]);
+});
+
 test("a choice PACo refuses is said under its field and nothing is saved", async ({ page }) => {
   await page.goto("/processing/agent");
   await openSettings(page);

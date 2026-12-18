@@ -199,6 +199,7 @@ class Session:
         self.stopping = False  # a stop was asked, and the answer has not ended yet
         self.progress: str | None = None  # the running tool's latest progress, while busy
         self.closed = False
+        self._ending = False  # closed: what waits is dropped as the conversation ends
         self.answer_count = 0  # the answers ended so far
         self.tokens: Tokens | None = None  # the model's, for those answers
         self.started_at = self.updated_at = datetime.now(UTC)
@@ -270,6 +271,10 @@ class Session:
         return True
 
     def close(self) -> None:
+        """End the conversation: the messages queued behind its answer dropped, never answered."""
+        with self._lock:
+            self._ending = True
+            self._queued.clear()
         self._questions.put(None)
 
     def wait(self, duration_s: float) -> bool:
@@ -366,8 +371,10 @@ class Session:
                 )
                 while (sent := await anyio.to_thread.run_sync(self._questions.get)) is not None:
                     question, answering, behind = sent
-                    if behind:  # queued: its turn begins
-                        with self._lock:
+                    with self._lock:
+                        if self._ending:  # closed: dropped
+                            continue
+                        if behind:  # queued: its turn begins
                             self._queued.pop(0)
                             self._add("user", question)
                     signal.renew()
