@@ -1305,6 +1305,28 @@ test("Visualization names its run and window in its address as the picking page 
   await expect(page.getByText("No window at xmid 99 m in this run. Choose another.")).toBeVisible();
 });
 
+test("a page left before its answers came writes nothing in the address of the page taking its place", async ({ page, request }) => {
+  await computed(request);
+  // Visualization waiting on its runs, which it names the newest of in its address.
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = () => resolve()));
+  await page.route(`${API_URL}/runs`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/processing/visualization");
+  const runShown = page.getByRole("combobox", { name: "Run", exact: true });
+  await expect(page.getByRole("heading", { name: "Visualization", exact: true })).toBeVisible();
+  // Left for the AI agent's page, not drawn yet (a link followed: its page drawn after the
+  // address changes), when the runs come: the address stays the agent's.
+  await page.evaluate(() => history.pushState(null, "", "/processing/agent"));
+  answer();
+  await expect(runShown).not.toHaveValue("");
+  await page.waitForTimeout(500);
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/processing/agent");
+  await page.unroute(`${API_URL}/runs`);
+});
+
 test("Visualization left on a profile's records alone comes back on them, not on the run shown before", async ({ page, request }) => {
   const run = await computed(request);
   const address = () => new URL(page.url()).searchParams;

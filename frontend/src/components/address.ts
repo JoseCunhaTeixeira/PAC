@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { readStored, writeStored } from "../kit/stored";
 
 // What a page shows, held in its address's query: a reload or a link (a run's "next" links, the
@@ -51,7 +51,16 @@ export function withChanges(params: URLSearchParams, changes: Record<string, str
 /** The page's address values and how to change some of them (null: removed), kept under `key`
  * for the tab; its run and window under `shared` too where it is another key (restoredAddress). */
 export function useAddress(key: string, shared: string = key) {
-  const [params, setParams] = useSearchParams();
+  const [params, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  // Written while the address is still the page's alone: a page left, still drawn while the one
+  // taking its place is (a link followed changes the address first), names nothing in that one's.
+  const setParams = useCallback(
+    (...given: Parameters<typeof setSearchParams>) => {
+      if (window.location.pathname === pathname) setSearchParams(...given);
+    },
+    [pathname, setSearchParams],
+  );
   useEffect(() => {
     const here = params.toString();
     if (here) {
