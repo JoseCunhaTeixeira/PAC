@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { API_URL } from "../playwright.config";
 
 // The AI agent's assistant on the backend's stored profile "shots", in active mode: PACo's own
@@ -10,6 +10,36 @@ import { API_URL } from "../playwright.config";
 const START = "Take shots, active.";
 // The longest a set or the line takes to come, on a slow runner.
 const ASKED_MS = 120_000;
+
+// The agent's model settings, its assistant's choices and its workers, as the backend holds them.
+async function agentState(api: APIRequestContext) {
+  const [settings, choices, workers] = await Promise.all(
+    ["settings", "choices", "workers"].map(async (part) => (await api.get(`${API_URL}/agent/${part}`)).json()),
+  );
+  const { provider, model, base_url, context_token_count } = settings;
+  return { settings: { provider, model, base_url, context_token_count }, choices: choices.values, workers: { worker_count: workers.worker_count } };
+}
+
+// As the file's tests began, put back after each: a test failing before its own end leaves none
+// changed for the tests after it (a failed test's worker is replaced, this taken again).
+let begun: Awaited<ReturnType<typeof agentState>>;
+
+test.beforeAll(async ({ playwright }) => {
+  const api = await playwright.request.newContext();
+  begun = await agentState(api);
+  await api.dispose();
+});
+
+test.afterEach(async ({ request }) => {
+  const now = await agentState(request);
+  for (const part of ["settings", "choices", "workers"] as const) {
+    if (JSON.stringify(now[part]) === JSON.stringify(begun[part])) continue;
+    // Refused while an answer runs (409): again until it ends.
+    await expect(async () => expect((await request.put(`${API_URL}/agent/${part}`, { data: begun[part] })).ok()).toBe(true)).toPass({
+      timeout: ASKED_MS,
+    });
+  }
+});
 
 const chooseButton = (page: Page) => page.getByRole("button", { name: "Choose", exact: true });
 const picksButton = (page: Page) => page.getByRole("button", { name: "Check the picks", exact: true });
@@ -1102,7 +1132,8 @@ test("the chat keeps its conversation on a return to the page once the settings 
   const sidebar = page.getByRole("complementary");
   await sidebar.getByRole("link", { name: "Visualization", exact: true }).click();
   await sidebar.getByRole("link", { name: "AI agent", exact: true }).click();
-  await expect(userMessages(page)).toHaveText(["Hello there."]);
+  // Found again through the server's list of conversations: a busy runner's time given.
+  await expect(userMessages(page)).toHaveText(["Hello there."], { timeout: 15_000 });
 
   // The model's settings back, for the tests after.
   await openSettings(page);
