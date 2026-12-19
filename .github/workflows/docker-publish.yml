@@ -2,9 +2,9 @@ name: Publish Docker images
 
 # Each image built; the backend's then started and checked (it answers, and lists the Silex model
 # it holds), so that an image that does not start is never published. Pushed once CI's tests pass
-# on a push to main (CI's publish job calls this workflow), or when run by hand: a pull request's
-# images are built and checked alone. Once an image is pushed, its older versions are deleted: the
-# newest alone is kept.
+# on a push to main (CI's publish job calls this workflow), or when run by hand, while the commit
+# is main's newest: a pull request's images are built and checked alone. Once an image is pushed,
+# its older versions are deleted: the newest alone is kept.
 on:
   workflow_call:
   pull_request:
@@ -15,7 +15,27 @@ env:
   OWNER: josecunhateixeira
 
 jobs:
+  # Whether this run pushes: never a pull request's images, else only while its commit is main's
+  # newest. A run that ends after a newer commit's (runs overlapping, an old one run again) pushes
+  # and deletes nothing: latest never goes back to older code. A newer commit's images cannot come
+  # in between: its tests alone take longer than these builds.
+  newest:
+    runs-on: ubuntu-latest
+    outputs:
+      push: ${{ steps.main.outputs.push }}
+    steps:
+      - id: main
+        if: github.event_name != 'pull_request'
+        run: |
+          main=$(git ls-remote "https://github.com/${{ github.repository }}" refs/heads/main | cut -f1)
+          if [ "$main" = "$GITHUB_SHA" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is at ${main:0:7}, newer than ${GITHUB_SHA:0:7}: no image pushed."
+          fi
+
   backend:
+    needs: newest
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -66,18 +86,18 @@ jobs:
           if "grand_est_15-50hz_193-415mps" not in bundled:
               sys.exit("The image holds no Grand Est Silex model.")
           EOF
-      - if: github.event_name != 'pull_request'
+      - if: needs.newest.outputs.push == 'true'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # The image checked, pushed under each of its tags.
-      - if: github.event_name != 'pull_request'
+      - if: needs.newest.outputs.push == 'true'
         name: Push
         run: docker push --all-tags ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-backend
       # Its older versions deleted, 100 at most a run (the action's limit).
-      - if: github.event_name != 'pull_request'
+      - if: needs.newest.outputs.push == 'true'
         uses: actions/delete-package-versions@v5
         with:
           package-name: pac-backend
@@ -85,13 +105,14 @@ jobs:
           min-versions-to-keep: 1
 
   frontend:
+    needs: newest
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - if: github.event_name != 'pull_request'
+      - if: needs.newest.outputs.push == 'true'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -108,14 +129,14 @@ jobs:
         with:
           context: ./frontend
           file: ./frontend/Dockerfile
-          push: ${{ github.event_name != 'pull_request' }}
+          push: ${{ needs.newest.outputs.push == 'true' }}
           provenance: false
           build-args: |
             VITE_API_URL=http://localhost:8000
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
       # Its older versions deleted, 100 at most a run (the action's limit).
-      - if: github.event_name != 'pull_request'
+      - if: needs.newest.outputs.push == 'true'
         uses: actions/delete-package-versions@v5
         with:
           package-name: pac-frontend
