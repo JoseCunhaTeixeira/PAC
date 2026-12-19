@@ -1,6 +1,6 @@
-// The ground's colours: Vs in its colour map (COLOR_MAPS: terrain, as Processing draws an inverted
-// Vs), from the least to the most, for the painted grid and the layers' and shapes' swatches alike;
-// a grid's values painted in any colour map.
+// The ground's colours: a value in a colour map from the least to the most, Vs in its own
+// (COLOR_MAPS: terrain, as Processing draws an inverted Vs) for the meshes' elements; a grid's
+// values painted in any colour map.
 
 import { COLOR_MAPS } from "../plots/colormaps";
 

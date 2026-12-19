@@ -2614,6 +2614,8 @@ button.run-issue.wrong:hover {
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
+  /* Made as tall as a refused field beside it (a range's two ends), its box stays atop. */
+  align-content: start;
   column-gap: 6px;
   row-gap: 4px;
 }

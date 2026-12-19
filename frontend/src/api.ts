@@ -1,7 +1,9 @@
 import type {
   SchemaDispersionPhaseShift as DispersionPhaseShift,
+  SchemaDrawingAndLine as DrawingAndLine,
   SchemaMute as Mute,
   SchemaRecordKind as RecordKind,
+  SchemaSectionStart as SectionStart,
   SchemaValidationError as ValidationError,
 } from "./schema";
 
@@ -10,8 +12,7 @@ import type {
 /** The backend's address. */
 export const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
-/** The Modeling app's drawings (DrawingsAndStarts), where a new one is posted: by its Drawing
- * page, and by Processing's Visualization over a run's section. */
+/** The Modeling app's drawings (DrawingsAndStarts), where a new one is posted (createDrawing). */
 export const DRAWINGS = `${API}/modeling/drawings`;
 
 /** A field a body was refused at: where (pydantic's location, from "body") and why. */
@@ -77,6 +78,11 @@ export const sent = (body: unknown, method = "POST"): RequestInit => ({
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(body),
 });
+
+/** A new drawing, from a file of the modeling folder (`start`) or a run's inverted section: begun
+ * on the Drawing page, and from Processing's Visualization over a run's section. */
+export const createDrawing = (name: string, start: string | null, section: SectionStart | null = null) =>
+  fetchJson<DrawingAndLine>(DRAWINGS, sent({ name, start, section }));
 
 /** A profile in a picker, the same on every page: a field profile by its name, a synthetic one
  * marked so; one whose records are gone (null: a line erased, a folder moved away; their kind

@@ -9,7 +9,7 @@
 
 import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { API, type Refusal } from "../api";
+import { API, createDrawing, type Refusal } from "../api";
 import {
   AddPointIcon,
   ArrowRightIcon,
@@ -404,7 +404,7 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
     event.preventDefault();
     if (!ready) return;
     setBusy(true);
-    (fromRun ? api.create(named, null, { folder, ...choices }) : api.create(named, start || null)).then(
+    (fromRun ? createDrawing(named, null, { folder, ...choices }) : createDrawing(named, start || null)).then(
       (made) => onBegun(named, made),
       (failure) => {
         // A refusal of the name said bare, beside its field; the others as the server says them.

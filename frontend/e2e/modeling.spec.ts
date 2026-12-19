@@ -110,7 +110,7 @@ const readBacksAsNoise = (page: Page) =>
   });
 
 /** The colour the screen shows at (x, y) px of the page, its channels (0–255), read from a
- * screenshot with the true read (`readBacksAsNoise`'s). */
+ * screenshot (with the true read where `readBacksAsNoise` replaced it). */
 async function shownAt(page: Page, x: number, y: number): Promise<number[]> {
   const shot = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } });
   return page.evaluate(async (png) => {
@@ -121,7 +121,8 @@ async function shownAt(page: Page, x: number, y: number): Promise<number[]> {
     [canvas.width, canvas.height] = [image.width, image.height];
     const context = canvas.getContext("2d")!;
     context.drawImage(image, 0, 0);
-    const read = (window as unknown as { trueRead: CanvasRenderingContext2D["getImageData"] }).trueRead;
+    const read =
+      (window as unknown as { trueRead?: CanvasRenderingContext2D["getImageData"] }).trueRead ?? CanvasRenderingContext2D.prototype.getImageData;
     return Array.from(read.call(context, 0, 0, 1, 1).data.slice(0, 3));
   }, shot.toString("base64"));
 }
@@ -1717,6 +1718,80 @@ test("soils lie on top, elastic below: no soil offered under elastic, the water 
   // The legend names the lines drawn: the water table only dashed, all of it under the soil.
   await expect(page.locator(".section .plot-legend > span")).toHaveText(["Sand", "Water table under the soils"]);
   await page.locator(".section-card").screenshot({ path: test.info().outputPath("soil-over-elastic.png") });
+});
+
+test("each layer's swatch in its colour on the section, in every view shown", async ({ page }) => {
+  await beginDrawing(page, "swatch-views");
+  const layers = layersOf(page);
+  await layers.getByRole("button", { name: "Split half-space", exact: true }).click();
+  const rows = [layers.locator("li.part").nth(0), layers.locator("li.part").nth(1)];
+  // Every property apart: the layer slower and lighter than the half-space under it, each value
+  // typed in an order its Vp/Vs check takes.
+  const typed: [Locator, string, string][] = [
+    [rows[0], "Vs", "250"],
+    [rows[0], "Vp", "500"],
+    [rows[0], "Density", "1600"],
+    [rows[1], "Vp", "1000"],
+    [rows[1], "Vs", "500"],
+    [rows[1], "Density", "2100"],
+  ];
+  for (const [row, field, value] of typed) {
+    const box = row.getByRole("spinbutton", { name: field, exact: true });
+    await box.fill(value);
+    await box.press("Enter");
+  }
+  await expectNothingRefused(page);
+  // Each layer's middle, as the pointer reads it, then seen with no pointer over it.
+  const middles = [await at(page, 0.537, 0.263), await at(page, 0.537, 0.763)];
+  const readout = page.locator(".section .plot-readout");
+  for (const [i, shearVelocity] of ["250", "500"].entries()) {
+    await page.mouse.move(middles[i].x, middles[i].y);
+    await expect(readout).toContainText(`Vs ${shearVelocity} m/s`);
+  }
+  await page.mouse.move(0, 0);
+  const views = page.getByRole("group", { name: "Shown" });
+  const bar = page.locator(".section .colour-bar text.axis");
+  const swatchOf = async (row: Locator) =>
+    channelsOf(await row.locator(".swatch").evaluate((element) => getComputedStyle(element).backgroundColor));
+  for (const [view, label] of [
+    ["Vp", "Vp (m/s)"],
+    ["Density", "Density (kg/m³)"],
+    ["Vs", "Vs (m/s)"],
+  ]) {
+    await views.getByRole("button", { name: view, exact: true }).click();
+    await expect(bar).toHaveText(label);
+    for (const [i, row] of rows.entries()) {
+      await expect
+        .poll(async () => apart(await shownAt(page, middles[i].x, middles[i].y), await swatchOf(row)), { message: `${view}, part ${i + 1}` })
+        .toBeLessThanOrEqual(SAME_COLOUR_STEPS);
+    }
+  }
+});
+
+test("a soil drawing's soils kept filled on leaving their view, until the view asked comes", async ({ page }) => {
+  await beginDrawing(page, "soils-kept");
+  const layers = layersOf(page);
+  await layers.getByLabel("What it is made of").selectOption("soil");
+  await layers.getByLabel("Soil type").selectOption("clay");
+  const fills = page.locator(".section .parts > g > polygon");
+  await expect(fills).toHaveAttribute("fill", "#64252D");
+  const views = page.getByRole("group", { name: "Shown" });
+  await expect(views.getByRole("button", { name: "Soils" })).toHaveAttribute("aria-pressed", "true");
+  // The Vs view asked, its answer held: the soils' picture still shown, their fills and legend
+  // with it.
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = () => resolve()));
+  await page.route(/\/modeling\/drawings\/[^/]+\/preview\b/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await views.getByRole("button", { name: "Vs" }).click();
+  await expect(views.getByRole("button", { name: "Vs" })).toHaveAttribute("aria-pressed", "true");
+  await expect(fills).toHaveAttribute("fill", "#64252D");
+  await expect(page.locator(".section .plot-legend")).toHaveText("Clay");
+  // Answered: the soil's Vs, none in its cells without a water table, no fill over them.
+  answer();
+  await expect(fills).toHaveCount(0);
 });
 
 /** A 25 Hz Ricker's samples as a person's file holds them: time (s) and amplitude, a sample a line,

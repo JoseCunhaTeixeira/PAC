@@ -11,7 +11,6 @@ import { COORDINATION_NUMBER_TIP } from "../../plots/PetroSectionCanvas";
 import type { Place, Refusal } from "../../api";
 import { isWithin, namedIn, refusedAt, rowWorded, within, worded } from "../api";
 import { coordinationNumberCaution, densityCaution, qualityFactorCaution } from "../cautions";
-import { shearVelocityColor } from "../colors";
 import {
   editInterface,
   editLayer,
@@ -27,6 +26,7 @@ import {
   withQualityFactor,
 } from "../edit";
 import { type InterfaceAt, type InterfaceName, hasSoil, kindsAllowed, type Point, soilColor, soilName } from "../model";
+import { elasticColor, pictured, picturedProperty } from "../madeLine";
 import type { Selection, Tool } from "../Section";
 import { Group, Value } from "./Group";
 import type {
@@ -69,17 +69,12 @@ interface Props {
 
 export function GroundPanel({ drawing, preview, selection, refusals, soils, onSelect, onEdit, onTool }: Props) {
   const drawn = drawing.drawing;
-  const picture = preview?.shear_velocity_picture;
-  // A part's colour, as the section paints it: an elastic one's Vs, a soil's its soil's (sigpipe's,
-  // null until the server names it).
+  const property = picturedProperty(preview);
+  const shown = preview && pictured(preview, property);
+  // A part's colour, as the section paints it: an elastic one's value of the property shown, a
+  // soil's its soil's (sigpipe's, null until the server names it).
   const swatch = ({ name, material }: { name: string; material: Material }) =>
-    material.kind === "elastic"
-      ? shearVelocityColor(
-          material.shear_velocity_m_per_s,
-          picture?.min_shear_velocity_m_per_s ?? null,
-          picture?.max_shear_velocity_m_per_s ?? null,
-        )
-      : soilColor(preview, name);
+    material.kind === "elastic" ? elasticColor(material, property, shown) : soilColor(preview, name);
   const isChosen = (kind: "layer" | "interface" | "shape", index: number) =>
     selection !== null && selection.kind === kind && selection.index === index;
   const chosenPoint = (kind: "interface" | "shape", index: number) =>

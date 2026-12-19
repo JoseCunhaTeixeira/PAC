@@ -316,8 +316,8 @@ test("the picking page fits a 1 024 px window: nothing scrolls sideways, its win
     const box = (await part.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(width);
   }
-  // Its plots' heads as every plot's, a tools' line wrapped on so narrow a window too.
-  await expectPlotHeads(grid);
+  // Its plots' heads as every plot's.
+  await expectPlotHeads(page.locator("main"));
 });
 
 test("a doubtful value on the Active page gets a caution sign, its reason its hover", async ({ page }) => {
@@ -894,6 +894,22 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   expect(await drawn()).not.toBe(exaggerated);
   await sections.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("sections-true-scale.png") });
+  // On a window so narrow its tools' line wraps: each line's controls one height and centred on
+  // it, a Vs refused under its box moving none (the user's).
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 1_024, height: 768 });
+  const range = (name: string) => sections.getByRole("spinbutton", { name, exact: true });
+  await range("Vs from").fill("2000");
+  await range("Vs to").fill("1500");
+  // Said once the box is left.
+  await range("Vs to").press("Tab");
+  await expect(sections.locator(".field-error")).toHaveCount(1);
+  expect(Math.max(...(await expectPlotHeads(sections)))).toBeGreaterThan(1);
+  await range("Vs to").fill("");
+  await range("Vs from").fill("");
+  await expect(sections.locator(".field-error")).toHaveCount(0);
+  expect(Math.max(...(await expectPlotHeads(sections)))).toBeGreaterThan(1);
+  await page.setViewportSize(wide);
   await stages.getByRole("tab", { name: /Dispersion/ }).click();
   // Its legend once shown (the inversion's stays until it is): an image's states and a curve's,
   // each outlined.

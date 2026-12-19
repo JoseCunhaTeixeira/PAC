@@ -5,10 +5,12 @@
 
 import { num } from "../kit/numbers";
 import { COLOR_MAPS } from "../plots/colormaps";
+import { valueColor } from "./colors";
 import type { Bar } from "./SectionPlot";
 import type {
   SchemaCompressionalVelocityPicture as CompressionalVelocityPicture,
   SchemaDensityPicture as DensityPicture,
+  SchemaElastic as Elastic,
   SchemaLineModel as LineModel,
   SchemaPreview as Preview,
   SchemaShearVelocityPicture as ShearVelocityPicture,
@@ -123,6 +125,24 @@ export function pictured(model: Pictures, shown: Shown): ShownPicture | null {
       [VIEW_NAMES.density, "kg/m³"],
     )
   );
+}
+
+/** The property `preview` pictures: the view it was asked, the soils' its Vs. */
+export function picturedProperty(preview: Pick<Preview, "shown"> | null): Exclude<Shown, "soils"> {
+  return !preview || preview.shown === "soils" ? "shear_velocity" : preview.shown;
+}
+
+/** An elastic part's colour as the section paints its cells: its value of the property
+ * pictured (`property`, `shown` its picture), in that picture's colours from its least to its
+ * greatest; its least's colour until a picture comes. */
+export function elasticColor(material: Elastic, property: Exclude<Shown, "soils">, shown: ShownPicture | null): string {
+  const value =
+    property === "compressional_velocity"
+      ? material.compressional_velocity_m_per_s
+      : property === "density"
+        ? material.density_kg_per_m3
+        : material.shear_velocity_m_per_s;
+  return valueColor(value, shown?.bar?.low ?? null, shown?.bar?.high ?? null, COLOR_MAPS[property]);
 }
 
 /** What the pointer at `pointM` (m along the line, m down from elevation 0) reads of the property

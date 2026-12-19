@@ -11,7 +11,7 @@
 
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
-import { paintValues, valueColor } from "./colors";
+import { paintValues } from "./colors";
 import { GridCells } from "./GridCells";
 import {
   addInterfacePoint,
@@ -60,7 +60,7 @@ import { DomainLegend } from "./DomainLegend";
 import { SectionPlot } from "./SectionPlot";
 import { PartFills, SoilsLegend } from "./PartFills";
 import { PastModel } from "./PastModel";
-import { pictured, type Shown, shownReadout } from "./madeLine";
+import { elasticColor, pictured, picturedProperty, type Shown, shownReadout } from "./madeLine";
 import {
   DRAG_PX,
   EMPTY_GROUND,
@@ -224,8 +224,8 @@ export function Section(props: Props) {
   const drawnInterfacesM = answered ? preview.drawn_interfaces_m : null;
   const drawnShapesM = answered ? preview.drawn_shapes_m : null;
   // A soil drawing's parts filled, each soil its type's colour, once the server has named them for
-  // this drawing, in its soils' view.
-  const soilsShown = answered && hasSoil(drawn) && props.view === "soils";
+  // this drawing, in its soils' view (their picture's too, until the view asked comes in its place).
+  const soilsShown = answered && hasSoil(drawn) && (props.view === "soils" || preview.shown === "soils");
   // The surface and the water table as drawn (null: none; the surface is then the section's top).
   const surfaceM = drawnInterface(drawn.surface, preview?.drawn_surface_m ?? null);
   const waterTableM = drawnInterface(drawn.water_table, preview?.drawn_water_table_m ?? null);
@@ -634,7 +634,7 @@ export function Section(props: Props) {
   const partHere = shapeHere >= 0 ? drawn.shapes[shapeHere] : layerHere >= 0 ? drawn.layers[layerHere] : null;
   // The property the preview pictures, the soils' view its Vs (none in the soils' cells), painted
   // on its cells once an answer.
-  const property = preview?.shown === "soils" ? "shear_velocity" : (preview?.shown ?? "shear_velocity");
+  const property = picturedProperty(preview);
   const shown = useMemo(() => preview && pictured(preview, property), [preview, property]);
   const [least, greatest] = [shown?.bar?.low ?? null, shown?.bar?.high ?? null];
   const paintGrid = useMemo(
@@ -644,19 +644,7 @@ export function Section(props: Props) {
   // A part's colour: in the soils' view, a soil its type's; an elastic part its value of the
   // property shown (a soil's, which varies within it, is the picture's).
   const partFill = ({ name, material }: Part) =>
-    (soilsShown ? soilColor(preview, name) : null) ??
-    (material.kind === "elastic" && shown
-      ? valueColor(
-          property === "compressional_velocity"
-            ? material.compressional_velocity_m_per_s
-            : property === "density"
-              ? material.density_kg_per_m3
-              : material.shear_velocity_m_per_s,
-          least,
-          greatest,
-          shown.color,
-        )
-      : undefined);
+    (soilsShown ? soilColor(preview, name) : null) ?? (material.kind === "elastic" && shown ? elasticColor(material, property, shown) : undefined);
   const drawnDraft = drag?.kind === "drawn" ? drag : null;
   // The view's tools by every plot's cursors (kit/plotBox's); the drawing's, its own.
   const cursorStyle =

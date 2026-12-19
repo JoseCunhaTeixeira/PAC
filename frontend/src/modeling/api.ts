@@ -16,7 +16,6 @@ import type {
   SchemaMachine as Machine,
   SchemaMeshLines as MeshLines,
   SchemaPreview as Preview,
-  SchemaSectionStart as SectionStart,
   SchemaShotDomain as ShotDomain,
   SchemaSoilChoice as SoilChoice,
   SchemaWaveletPlot as WaveletPlot,
@@ -41,9 +40,6 @@ export const lineUrls = {
 
 export const api = {
   drawings: () => fetchJson<DrawingsAndStarts>(DRAWINGS),
-  // A new drawing, from a file of the modeling folder (`start`) or a run's inverted section.
-  create: (name: string, start: string | null, section: SectionStart | null = null) =>
-    fetchJson<DrawingAndLine>(DRAWINGS, sent({ name, start, section })),
   open: (drawing: string) => fetchJson<DrawingAndLine>(at(drawing)),
   /** The drawing erased with what it made (its line's records, its shots' waves); its runs kept. */
   erase: (drawing: string) => fetchJson<void>(at(drawing), { method: "DELETE" }),

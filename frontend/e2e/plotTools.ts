@@ -56,8 +56,10 @@ export async function expectCursors(page: Page, buttons: Locator, plot: Locator,
 /** Every plot's head in `scope` the kit's (PlotHead, a card of plots', a window card's): its
  * title alone on its line, its buttons on the next, the last at its right edge (a pixel); each
  * control of its tools' line (a button, a box, a switch) as tall as the others and centred on its
- * line (a pixel); heads side by side (`level`, each a box holding one) as tall, so that their plots start level. */
-export async function expectPlotHeads(scope: Locator, level?: Locator) {
+ * line (a pixel), a divider between them centred too; heads side by side (`level`, each a box
+ * holding one) as tall, so that their plots start level. Each head's count of tools' lines (more
+ * than one: its line wrapped). */
+export async function expectPlotHeads(scope: Locator, level?: Locator): Promise<number[]> {
   const heads = scope.locator(".plot-head:visible");
   await expect(heads.first()).toBeVisible();
   const looks = await heads.evaluateAll((all) =>
@@ -72,13 +74,14 @@ export async function expectPlotHeads(scope: Locator, level?: Locator) {
       const controls = [...tools.querySelectorAll("button, input, select, .chip, .segmented")]
         .filter((one) => !one.parentElement!.closest(".segmented, .chip") && !one.matches(".box-reset"))
         .map((one) => one.getBoundingClientRect())
-        .filter((box) => box.width > 0)
-        .sort((a, b) => a.top - b.top);
+        .filter((box) => box.width > 0);
+      // The dividers between them: their own height, on the line beside them.
+      const dividers = [...tools.querySelectorAll(".head-gap")].map((one) => one.getBoundingClientRect()).filter((box) => box.width > 0);
       // A control on the next line where it lies wholly under the line before (a wrapped line);
       // one beside the others, however off, on theirs.
       const lineCentres: number[][] = [];
       let lineBottom = -Infinity;
-      for (const box of controls) {
+      for (const box of [...controls, ...dividers].sort((a, b) => a.top - b.top)) {
         if (box.top >= lineBottom - 0.5) lineCentres.push([]);
         lineBottom = lineCentres[lineCentres.length - 1].length ? Math.max(lineBottom, box.bottom) : box.bottom;
         lineCentres[lineCentres.length - 1].push(box.top + box.height / 2);
@@ -107,6 +110,7 @@ export async function expectPlotHeads(scope: Locator, level?: Locator) {
     );
     for (const side of sides) for (const [i, edge] of side.entries()) expect(Math.abs(edge - sides[0][i]), JSON.stringify(sides)).toBeLessThan(1);
   }
+  return looks.map((look) => look.lineCentres.length);
 }
 
 /** The arrows stepping through the units in `scope` (a window card's, StepArrows) as the user's:

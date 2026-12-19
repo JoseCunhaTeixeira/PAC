@@ -1,12 +1,12 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { DRAWINGS, fetchJson, refusalsOf, sent } from "../../api";
+import { createDrawing, refusalsOf } from "../../api";
 import { holdSaid, holdTone, type RunState } from "../../components/runHold";
 import { type SectionChoices, SectionStartFields } from "../../components/SectionStartFields";
 import { CrossIcon } from "../../kit/icons";
 import { Callout, Failed, NumberChecks } from "../../kit/kit";
 import { ModalLayer, useModal } from "../../kit/modal";
-import type { SchemaDrawingAndLine as DrawingAndLine, SchemaSectionStart as SectionStart } from "../../schema";
+import type { SchemaSectionStart as SectionStart } from "../../schema";
 
 /** Run `folder`'s inverted section begun as a Modeling drawing, in a popup over the page while
  * `open`: its name, the section raw or smoothed (`smoothing`, the card's, as it opens) and the one
@@ -96,7 +96,7 @@ function SectionForm({
     setError(null);
     const section: SectionStart = { folder, ...choices };
     // Modeling's new drawing (its Drawing page begins one so too), over the section.
-    fetchJson<DrawingAndLine>(DRAWINGS, sent({ name: named, start: null, section })).then(
+    createDrawing(named, null, section).then(
       () => {
         if (closed.current) onBusy(false);
         else navigate(`/modeling/drawing?drawing=${encodeURIComponent(named)}`);
