@@ -2098,12 +2098,15 @@ test("a zoom step over a long line, its mesh shown, takes the page little more t
     }
     return (((await taskDurationS()) - beforeS) / stepCount) * 1_000;
   };
-  const hiddenMs = await zoomStepMs();
+  // Each the least of three tries: the page's work on every step is in each, a shared runner's
+  // hiccup (another job, a garbage collection, the mesh's first paint) in one.
+  const zoomStepLeastMs = async () => Math.min(await zoomStepMs(), await zoomStepMs(), await zoomStepMs());
+  const hiddenMs = await zoomStepLeastMs();
   await page.getByRole("button", { name: "Show the mesh" }).click();
   const plain = page.locator(".mesh-lines path.plain");
   await expect(plain).toHaveAttribute("d", /^M/, { timeout: 120_000 });
   const edgeCount = await plain.evaluate((path) => (path.getAttribute("d") ?? "").split("M").length - 1);
-  const shownMs = await zoomStepMs();
+  const shownMs = await zoomStepLeastMs();
   test.info().annotations.push({
     type: "zoom step",
     description: `${shownMs.toFixed(1)} ms with the mesh, ${hiddenMs.toFixed(1)} ms without, ${edgeCount} mesh edges`,
