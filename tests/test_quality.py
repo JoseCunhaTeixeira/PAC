@@ -1256,7 +1256,7 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
     answer = client.get(f"/inversion/{run}/velocity_section").json()
 
     # sigpipe's LineSection, but for what the page does not draw: each window's spread of
-    # velocities (thousands of depths a window), and the grid's stds, Vp and densities.
+    # velocities (thousands of depths a window) and the grid of their stds.
     LineSection.model_validate(answer)
     assert set(answer) == {
         "grid",
@@ -1271,6 +1271,8 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
         "shear_velocities_m_per_s",
         "ground_elevations_m",
         "floor_elevations_m",
+        "compressional_velocities_m_per_s",
+        "densities_kg_per_m3",
         "kind",
     }
     assert {key for window in answer["windows"] for key in window} == {
@@ -3046,31 +3048,25 @@ def test_a_drawing_begun_over_a_runs_section_lies_over_it_with_its_profiles_line
         assert client.get(f"/modeling/drawings/{name}").status_code == 200
 
 
-def test_a_section_saved_before_it_held_vp_still_begins_a_drawing(
+def test_the_runs_saved_section_holds_no_vp_until_a_drawing_asks_it(
     run: str, modeling_folder: Path
 ) -> None:
-    folder = _copy(run, "section-without-vp")
-    run_folder = PROCESSING_DIR / folder
-    # As an earlier sigpipe saved it: its grids without Vp, still read as saved (its windows the
-    # same).
-    saved = load_product(run_folder, InversionSection)
+    # The section the inversion saved, Visualization's: nothing made for a modeling. A drawing
+    # asks its Vp when it is begun, the run's file untouched.
+    file = PROCESSING_DIR / run / InversionSection.FILE
+    before = file.read_bytes()
+    saved = load_product(PROCESSING_DIR / run, InversionSection)
     assert saved is not None and saved.plain is not None and saved.smoothed is not None
-    no_vp = {"compressional_velocities_m_per_s": None}
-    saved.replace(
-        plain=saved.plain.replace(grid=saved.plain.grid.replace(**no_vp)),
-        smoothed=saved.smoothed.replace(grid=saved.smoothed.grid.replace(**no_vp)),
-    ).save(run_folder / InversionSection.FILE)
-    reread = load_product(run_folder, InversionSection)
-    assert reread is not None and reread.smoothed is not None
-    assert reread.smoothed.grid.compressional_velocities_m_per_s is None
+    assert saved.plain.grid.compressional_velocities_m_per_s is None
+    assert saved.smoothed.grid.compressional_velocities_m_per_s is None
 
-    section = {"folder": folder, "lateral_smoothing": True, "density_kg_per_m3": 2_000}
-    answer = client.post("/modeling/drawings", json={"name": "fresh", "section": section})
+    section = {"folder": run, "lateral_smoothing": True, "density_kg_per_m3": 2_000}
+    answer = client.post("/modeling/drawings", json={"name": "asked-vp", "section": section})
 
     assert answer.status_code == 201, answer.text
-    grid = VelocityGrid.load(modeling_folder / "fresh" / SECTION_GRID_FILE)
+    grid = VelocityGrid.load(modeling_folder / "asked-vp" / SECTION_GRID_FILE)
     assert grid.compressional_velocities_m_per_s is not None
-    shutil.rmtree(run_folder)
+    assert file.read_bytes() == before
 
 
 def test_a_drawing_from_a_section_refused_leaves_nothing(

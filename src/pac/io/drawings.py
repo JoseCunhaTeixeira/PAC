@@ -386,11 +386,11 @@ def from_run_section(
 ) -> tuple[Drawing, LineDescription]:
     """The drawing in `folder` over run `run`'s inverted section (over_section), and its line:
     PAC's new line placed as the run's profile stands (sigpipe's placed_as). The section is
-    sigpipe's of the run's windows now (inversion_section: one saved before sections held Vp has
-    none), smoothed along the line or the windows' columns (`lateral_smoothing`), of density
-    `density_kg_per_m3` (kg/m³) wherever it holds a Vs (uniform_density). ValueError where fewer
-    than two windows are inverted."""
-    sections = inversion_section(run_path(run))
+    sigpipe's of the run's windows now, with their Vp, asked of them here alone (inversion_section;
+    the run's saved section holds none), smoothed along the line or the windows' columns
+    (`lateral_smoothing`), of density `density_kg_per_m3` (kg/m³) wherever it holds a Vs
+    (uniform_density). ValueError where fewer than two windows are inverted."""
+    sections = inversion_section(run_path(run), compressional_velocities=True)
     section = sections.smoothed if lateral_smoothing else sections.plain
     if section is None:
         raise ValueError("Needs 2 inverted windows.")
