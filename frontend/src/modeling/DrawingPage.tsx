@@ -7,7 +7,7 @@
 // edit, and lays out its chosen shot's domain, and its mesh while shown, a moment after the last;
 // what it refuses is said where its field stands (on it, or atop its tab), counted on the run bar.
 
-import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { API, type Refusal } from "../api";
 import {
@@ -38,7 +38,7 @@ import {
   WaterTableIcon,
   ZoomIcon,
 } from "../kit/icons";
-import { AskErase, Badge, Callout, Card, Failed, Loading, Page, PlotBox, SelectField, Tabs } from "../kit/kit";
+import { AskErase, Badge, Callout, Card, Failed, Loading, Page, PlotBox, Segmented, SelectField, Tabs } from "../kit/kit";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { useAddress } from "../components/address";
@@ -64,6 +64,7 @@ import {
   undo,
   unsaved,
 } from "./edit";
+import { drawingView, drawingViews, type Shown } from "./madeLine";
 import { hasSoil, receiverPositionsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
 import { LinePanel } from "./panels/Line";
@@ -350,6 +351,8 @@ export default function DrawingPage() {
             onSaved={(drawing) => setOpened((now) => now && { ...now, saved: drawing })}
             onRunning={setRunning}
             onFound={showFound}
+            shownAsked={params.get("shown")}
+            onShown={(next) => update({ shown: next })}
           />
         ) : unopened === name ? null : (
           <Loading what={`Opening ${name}…`} height={480} />
@@ -441,9 +444,12 @@ interface EditorProps {
   onRunning(running: boolean): void;
   /** A line being made found back on the page: its drawing's name, to show it. */
   onFound(drawing: string): void;
+  /** The view asked (the address's; null: none). */
+  shownAsked: string | null;
+  onShown(shown: Shown): void;
 }
 
-function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRunning, onFound }: EditorProps) {
+function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRunning, onFound, shownAsked, onShown }: EditorProps) {
   const drawing = history.present;
   const [tool, setTool] = useState<Tool>("select");
   const [snap, setSnap] = useState(false);
@@ -493,6 +499,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   // Only soils read the water table: its tool is offered where a layer or a shape is one. Over a
   // background, its ground stands in for the layers: no interface is drawn.
   const soilDrawn = hasSoil(drawing.drawing);
+  // The view shown: the one asked where the drawing offers it, else its first.
+  const view = drawingView(soilDrawn, shownAsked);
   const background = drawing.drawing.background != null;
   const offered = (id: Tool) => (id !== "water_table" || soilDrawn) && (id !== "interface" || !background);
   const notOffered = (id: Tool) =>
@@ -529,9 +537,11 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     api.soils().then(setSoils, () => setSoils(null));
   }, []);
 
-  // The preview: one asked at a time, the drawing's latest edit asked next.
-  useAskedInTurn(drawing, (asked) =>
-    api.preview(name, asked, "soils").then(
+  // The preview of the view shown: one asked at a time, the drawing's latest edit or view asked
+  // next; the picture shown stays until it answers.
+  const previewAsked = useMemo(() => ({ drawing, view }), [drawing, view]);
+  useAskedInTurn(previewAsked, (asked) =>
+    api.preview(name, asked.drawing, asked.view).then(
       (found) => {
         setPreview(found);
         setRefusals([]);
@@ -725,6 +735,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
               tools={null}
               aside={
                 <>
+                  <Segmented label="Shown" value={view} options={drawingViews(soilDrawn)} onChange={onShown} />
+                  <span className="head-gap" aria-hidden="true" />
                   <span role="status">
                     <Badge tone={dirty ? "warn" : "ok"}>{status}</Badge>
                   </span>
@@ -776,6 +788,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 drawing={drawing}
                 soils={soils}
                 preview={preview}
+                view={view}
                 domain={placed ? domain : null}
                 mesh={meshShown ? (meshAnswer?.mesh ?? null) : null}
                 meshStatus={meshStatus}

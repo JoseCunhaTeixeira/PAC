@@ -418,6 +418,8 @@ Compute group.
    line) and **depth** (m). The tools run down the left of the section: Hand, Zoom, Select and move,
    Add points, Interface, Outline, Circle, Ellipse, Rectangle, Surface, Water table, Receivers and
    Shots, then a mesh button. A click selects a layer, an interface or a shape; a drag moves it.
+   **Shown**, on the section's head, paints it in **Vs**, **Vp** or **Density**, or its **Soils**
+   (a soil drawing's first view); the pointer reads the value under it.
 3. **Ground** tab. **Layers** are listed top first, the half-space last; the scissors split a layer,
    and the Interface tool splits one too. Each is **Elastic** (**Vs**, **Vp**, **ρ**) or **Soil**
    (**Soil type**, **N**, **Non-slipping fraction**); soils lie on top, elastic below. **Shapes**

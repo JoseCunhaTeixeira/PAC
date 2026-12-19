@@ -1600,6 +1600,53 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
   await expect(page.locator(".section .receiver")).toHaveCount(12, { timeout: 30_000 });
   await expect(page.locator(".section .shot")).toHaveCount(2);
   await page.screenshot({ path: test.info().outputPath("drawing-over-section.png"), fullPage: true });
+  // Read under the pointer: the section's Vs (the user's), then each view's value; its views Vs,
+  // Vp and the density (it holds no soil), the ground beyond the model in the view's colours.
+  const readout = page.locator(".section .plot-readout");
+  const frame = (await page.locator(".section .plot-frame").boundingBox())!;
+  const pointAtMiddle = () => page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  await pointAtMiddle();
+  await expect(readout).toContainText(/Vs \d[\d\u202f]* m\/s/);
+  const views = page.getByRole("group", { name: "Shown" });
+  await expect(views.getByRole("button")).toHaveText(["Vs", "Vp", "Density"]);
+  await expect(views.getByRole("button", { name: "Vs" })).toHaveAttribute("aria-pressed", "true");
+  const bar = page.locator(".section .colour-bar text.axis");
+  await expect(bar).toHaveText("Vs (m/s)");
+  const beyond = page.locator(".section g.past-model canvas").first();
+  await expect(beyond).toBeAttached({ timeout: 15_000 });
+  const beyondPainted = () => beyond.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const shearBeyond = await beyondPainted();
+  await views.getByRole("button", { name: "Vp" }).click();
+  await expect(bar).toHaveText("Vp (m/s)");
+  await pointAtMiddle();
+  await expect(readout).toContainText(/Vp \d[\d\u202f]* m\/s/);
+  await page.screenshot({ path: test.info().outputPath("drawing-over-section-vp.png"), fullPage: true });
+  // A view asked while another is being answered: the picture shown stays until its answer, the
+  // view asked last shown in the end.
+  const densityPreview = (url: URL) => url.pathname.endsWith("/preview") && url.searchParams.get("shown") === "density";
+  await page.route(densityPreview, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await route.continue();
+  });
+  await views.getByRole("button", { name: "Density" }).click();
+  await expect(bar).toHaveText("Vp (m/s)");
+  await views.getByRole("button", { name: "Vs" }).click();
+  await expect(bar).toHaveText("Vs (m/s)", { timeout: 10_000 });
+  await page.waitForTimeout(2_500);
+  await expect(bar).toHaveText("Vs (m/s)");
+  await page.unroute(densityPreview);
+  // The density typed (one in every cell), kept in the address: a reload shows it again.
+  await views.getByRole("button", { name: "Density" }).click();
+  await expect(bar).toHaveText("Density (kg/m³)");
+  await pointAtMiddle();
+  await expect(readout).toContainText(/Density 1\u202f?900 kg\/m³/);
+  // The ground beyond the model in the view's colours: one density, one colour (a section's Vp, its
+  // Vs times one ratio, looks as its Vs).
+  await expect.poll(beyondPainted).not.toBe(shearBeyond);
+  await expect(page).toHaveURL(/[?&]shown=density/);
+  await page.reload();
+  await expect(views.getByRole("button", { name: "Density" })).toHaveAttribute("aria-pressed", "true");
+  await expect(bar).toHaveText("Density (kg/m³)");
   // The other tests' lists as they were.
   expect((await request.delete(`${API_URL}/modeling/drawings/${encodeURIComponent(name)}`)).ok()).toBe(true);
 });

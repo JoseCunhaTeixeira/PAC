@@ -997,7 +997,8 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   const fills = page.locator(".section .parts > g > polygon");
   let answer!: () => void;
   const held = new Promise<void>((resolve) => (answer = () => resolve()));
-  await page.route("**/modeling/drawings/*/preview", async (route) => {
+  // Its view's preview held (the address asks the view: ?shown=).
+  await page.route(/\/modeling\/drawings\/[^/]+\/preview\b/, async (route) => {
     await held;
     await route.continue();
   });
@@ -1376,7 +1377,7 @@ test("a surface drawn empties the cells above it and lifts the receivers and the
   // A hill, its points clicked left to right and ended with Enter (the tool leaves).
   await tool(page, "Surface");
   const previewed = page.waitForResponse(
-    (reply) => reply.url().endsWith("/preview") && reply.request().postDataJSON().drawing.surface !== null,
+    (reply) => new URL(reply.url()).pathname.endsWith("/preview") && reply.request().postDataJSON().drawing.surface !== null,
   );
   for (const [fx, fz] of [
     [0.02, 0.4],

@@ -13,12 +13,11 @@ import { useMemo } from "react";
 import { softGreys } from "../../plots/colormaps";
 import { Card, Failed, Loading, Segmented } from "../../kit/kit";
 import { capitalized } from "../../kit/tips";
-import { num } from "../../kit/numbers";
 import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { paintValues, pictureLevel } from "../colors";
 import { GridCells } from "../GridCells";
-import { offered, pictured, type Shown, valueAt } from "../madeLine";
+import { offered, pictured, type Shown, shownReadout } from "../madeLine";
 import { drawnWaterTable, layerAt, shapeAt, soilColor, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeReadout, useLooked, useSectionView } from "../sectionView";
@@ -52,7 +51,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
   const plot = useSectionView(model.span_m, model.depth_m);
   const { handlers, cursorM, cursor, zoomBox } = useLooked(plot);
   const { sx, sz, view } = plot;
-  const property = pictured(model, shown);
+  const property = useMemo(() => pictured(model, shown), [model, shown]);
   // The property in its colour map, its value read under the pointer; under the soils, the
   // ground's Vs in soft greys.
   const shear = model.shear_velocity_picture;
@@ -66,7 +65,6 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
     () => (pixels: Uint8ClampedArray) => paintValues(values, least, greatest, color, pixels),
     [values, least, greatest, color],
   );
-  const value = property && cursorM ? valueAt(picture, values, cursorM) : null;
   const surfaceM = model.drawn_surface_m;
   // The part of the drawing under the pointer, under the surface: the first shape holding it, else
   // its layer.
@@ -124,7 +122,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
             ...placeReadout(cursorM),
             ...(pointed ? [pointed.name] : []),
             ...(pointed && model.soil_names[pointed.name] ? [capitalized(model.soil_names[pointed.name])] : []),
-            ...(property && value !== null ? [`${property.name} ${num(value)} ${property.unit}`] : []),
+            ...shownReadout(property, cursorM),
           ]
         }
         handlers={handlers}

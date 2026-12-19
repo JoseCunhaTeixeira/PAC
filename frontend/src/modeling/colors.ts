@@ -12,6 +12,18 @@ export function pictureLevel(value: number, least: number | null, greatest: numb
   return Math.min(Math.max(Math.round((255 * (value - least)) / (greatest - least)), 0), 255) / 255;
 }
 
+/** The CSS colour of `value` on a picture in `color`'s colours (a colour map), from `least` to
+ * `greatest`: its cells' colour. */
+export function valueColor(
+  value: number,
+  least: number | null,
+  greatest: number | null,
+  color: (fraction: number) => [number, number, number],
+): string {
+  const [r, g, b] = color(pictureLevel(value, least, greatest));
+  return `rgb(${r} ${g} ${b})`;
+}
+
 /** The CSS colour of `shearVelocityMPerS` on the grid's Vs picture, from `lowMPerS` to
  * `highMPerS`: its cells' colour. */
 export function shearVelocityColor(
@@ -19,8 +31,7 @@ export function shearVelocityColor(
   lowMPerS: number | null,
   highMPerS: number | null,
 ): string {
-  const [r, g, b] = COLOR_MAPS.shear_velocity(pictureLevel(shearVelocityMPerS, lowMPerS, highMPerS));
-  return `rgb(${r} ${g} ${b})`;
+  return valueColor(shearVelocityMPerS, lowMPerS, highMPerS, COLOR_MAPS.shear_velocity);
 }
 
 /** A grid's values (a picture's: a row a depth from the surface down, a column a position, null

@@ -1,7 +1,9 @@
 // A made line as Modeling's Visualization reads it (pac.api.routers.lines): its model, from the
 // line's own files (data/modeling/<drawing>/records/, never the drawing as edited since), and a
-// shot's waves, a frame at a time; what the page shows of them.
+// shot's waves, a frame at a time; what the page shows of them. A ground's views (a made line's
+// model, a drawing on the Drawing page): their pictures and what the pointer reads on them.
 
+import { num } from "../kit/numbers";
 import { COLOR_MAPS } from "../plots/colormaps";
 import type { Bar } from "./SectionPlot";
 import type {
@@ -26,24 +28,50 @@ type ColorMap = (fraction: number) => [number, number, number];
  * views, the Drawing page's preview's). */
 export type Shown = Preview["shown"];
 
+/** A ground's pictures, a property each: a made line's model's (its densities null where its grid
+ * holds none), a drawing's preview's (the view's alone, the others null). */
+type Pictures = {
+  shear_velocity_picture: ShearVelocityPicture | null;
+  compressional_velocity_picture: CompressionalVelocityPicture | null;
+  density_picture: DensityPicture | null;
+};
+
+/** A property shown: its picture, its values, its colour map (its quantity's, COLOR_MAPS), its
+ * colour bar (none where no cell holds the property) and how the pointer's readout names its value
+ * (`name`, `unit`). */
+export type ShownPicture = { picture: GridPicture; values: PictureValues; color: ColorMap; bar: Bar | null; name: string; unit: string };
+
+/** Each view's name, on its switch and before its value under the pointer. */
+const VIEW_NAMES: Record<Shown, string> = { shear_velocity: "Vs", compressional_velocity: "Vp", density: "Density", soils: "Soils" };
+
+const named = (views: Shown[]) => views.map((value) => ({ value, label: VIEW_NAMES[value] }));
+
 /** What the model's view offers, each with its name: its velocities, its densities where the
  * grid holds them, its soils where a layer or a shape is one. */
 export function offered(model: LineModel): { value: Shown; label: string }[] {
-  return [
-    { value: "shear_velocity" as const, label: "Vs" },
-    { value: "compressional_velocity" as const, label: "Vp" },
-    ...(model.density_picture ? [{ value: "density" as const, label: "Density" }] : []),
-    ...(Object.keys(model.soil_colors).length > 0 ? [{ value: "soils" as const, label: "Soils" }] : []),
-  ];
+  return named([
+    "shear_velocity",
+    "compressional_velocity",
+    ...(model.density_picture ? ["density" as const] : []),
+    ...(Object.keys(model.soil_colors).length > 0 ? ["soils" as const] : []),
+  ]);
 }
 
-/** `shown`'s picture, its values, its colour map (its quantity's, COLOR_MAPS), its colour bar (none
- * where no cell holds the property) and how the pointer's readout names its value (`name`,
- * `unit`); null for the soils, or densities the grid does not hold. */
-export function pictured(
-  model: LineModel,
-  shown: Shown,
-): { picture: GridPicture; values: PictureValues; color: ColorMap; bar: Bar | null; name: string; unit: string } | null {
+/** What a drawing's view offers on the Drawing page, each with its name: its velocities and its
+ * densities (a drawing holds them all), its soils where it `hasSoils`. */
+export function drawingViews(hasSoils: boolean): { value: Shown; label: string }[] {
+  return named(["shear_velocity", "compressional_velocity", "density", ...(hasSoils ? ["soils" as const] : [])]);
+}
+
+/** The view a drawing shows: the one `asked` (the address's) where it offers it; else its soils
+ * where it `hasSoils`, else its Vs. */
+export function drawingView(hasSoils: boolean, asked: string | null): Shown {
+  return drawingViews(hasSoils).find((view) => view.value === asked)?.value ?? (hasSoils ? "soils" : "shear_velocity");
+}
+
+/** `shown`'s picture of `model` (ShownPicture); null for the soils, or a picture `model` does not
+ * hold (densities its grid does not, a view the preview was not asked). */
+export function pictured(model: Pictures, shown: Shown): ShownPicture | null {
   const shownAs = (
     picture: GridPicture,
     values: PictureValues,
@@ -60,22 +88,28 @@ export function pictured(
   });
   if (shown === "shear_velocity") {
     const picture = model.shear_velocity_picture;
-    return shownAs(
-      picture,
-      picture.shear_velocities_m_per_s,
-      COLOR_MAPS.shear_velocity,
-      [picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s],
-      ["Vs", "m/s"],
+    return (
+      picture &&
+      shownAs(
+        picture,
+        picture.shear_velocities_m_per_s,
+        COLOR_MAPS.shear_velocity,
+        [picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s],
+        [VIEW_NAMES.shear_velocity, "m/s"],
+      )
     );
   }
   if (shown === "compressional_velocity") {
     const picture = model.compressional_velocity_picture;
-    return shownAs(
-      picture,
-      picture.compressional_velocities_m_per_s,
-      COLOR_MAPS.compressional_velocity,
-      [picture.min_compressional_velocity_m_per_s, picture.max_compressional_velocity_m_per_s],
-      ["Vp", "m/s"],
+    return (
+      picture &&
+      shownAs(
+        picture,
+        picture.compressional_velocities_m_per_s,
+        COLOR_MAPS.compressional_velocity,
+        [picture.min_compressional_velocity_m_per_s, picture.max_compressional_velocity_m_per_s],
+        [VIEW_NAMES.compressional_velocity, "m/s"],
+      )
     );
   }
   const picture = shown === "density" ? model.density_picture : null;
@@ -86,9 +120,17 @@ export function pictured(
       picture.densities_kg_per_m3,
       COLOR_MAPS.density,
       [picture.min_density_kg_per_m3, picture.max_density_kg_per_m3],
-      ["Density", "kg/m³"],
+      [VIEW_NAMES.density, "kg/m³"],
     )
   );
+}
+
+/** What the pointer at `pointM` (m along the line, m down from elevation 0) reads of the property
+ * `shown`: its value in the cell there, by its name and unit ("Vp 1 200 m/s"); nothing off the
+ * grid, where the cell holds none, or nothing shown. */
+export function shownReadout(shown: ShownPicture | null, pointM: [number, number] | null): string[] {
+  const value = shown && pointM ? valueAt(shown.picture, shown.values, pointM) : null;
+  return shown && value !== null ? [`${shown.name} ${num(value)} ${shown.unit}`] : [];
 }
 
 /** The value of `values` (`picture`'s) in the cell holding the point `pointM` (m along the line,

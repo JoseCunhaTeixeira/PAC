@@ -22,12 +22,9 @@ import type {
 
 export type Point = [number, number];
 
-/** `material` as a plot reads it: "Vs 300 m/s", or its soil's name (`soil`, sigpipe's) and its
- * N: "Sand", "N 9". */
-export function described(material: Material, soil: string | null): Readout {
-  return material.kind === "elastic"
-    ? [`Vs ${material.shear_velocity_m_per_s} m/s`]
-    : [capitalized(soil ?? ""), `N ${material.coordination_number}`];
+/** A soil as a plot reads it: its name (`name`, sigpipe's) and its N: "Sand", "N 9". */
+export function described(soil: Soil, name: string): Readout {
+  return [capitalized(name), `N ${soil.coordination_number}`];
 }
 
 /** The colour of the soil the part `name` (a layer's or a shape's) is, sigpipe's (`section`'s

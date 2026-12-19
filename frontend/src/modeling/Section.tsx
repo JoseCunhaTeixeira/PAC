@@ -1,6 +1,8 @@
-// The section: the painted grid in the model's frame, a soil drawing's parts filled over it
-// (PartFills: a soil its type's colour, an elastic part its Vs; the soils' legend under it), and
-// past the frame only the ground the chosen shot's run computes there, faded (PastModel); the
+// The section: the painted grid in the model's frame, the property its view shows (the
+// preview's: Vs, Vp or the density), or a soil drawing's parts filled over its Vs (PartFills: a
+// soil its type's colour, an elastic part its Vs; the soils' legend under it), the value under the
+// pointer read; past the frame only the ground the chosen shot's run computes there, faded, in
+// the view's colours (PastModel); the
 // interfaces and the shapes in the pieces one sees of them (sigpipe's), the surface and the water
 // table, the selected interface's or shape's handles, the receivers and shots where they stand (on
 // the surface or under it), and the chosen shot's domain whole (its outline, its C-PML's layers
@@ -9,8 +11,7 @@
 
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { MOVING_CURSOR, TOOL_CURSORS } from "../kit/plotBox";
-import { COLOR_MAPS } from "../plots/colormaps";
-import { paintValues, shearVelocityColor } from "./colors";
+import { paintValues, valueColor } from "./colors";
 import { GridCells } from "./GridCells";
 import {
   addInterfacePoint,
@@ -59,6 +60,7 @@ import { DomainLegend } from "./DomainLegend";
 import { SectionPlot } from "./SectionPlot";
 import { PartFills, SoilsLegend } from "./PartFills";
 import { PastModel } from "./PastModel";
+import { pictured, type Shown, shownReadout } from "./madeLine";
 import {
   DRAG_PX,
   EMPTY_GROUND,
@@ -80,7 +82,6 @@ import type {
   SchemaSoilChoice as SoilChoice,
 } from "../schema";
 import { samePosition } from "../kit/numbers";
-import { AXES } from "../plots/plotDraw";
 
 export type Tool = "pan" | "zoom" | "select" | "point" | "interface" | ShapeKind | InterfaceName | "receivers" | "shots";
 
@@ -101,7 +102,11 @@ interface Props {
   drawing: DrawingAndLine;
   /** The soil types, by sigpipe's names (null: not answered yet). */
   soils: readonly SoilChoice[] | null;
+  /** The server's answer for the drawing in a view (its latest; null: none yet). */
   preview: Preview | null;
+  /** The view chosen: its soils filled at once, as the drawing is edited; its picture the
+   * preview's, until it answers for the view. */
+  view: Shown;
   /** The chosen shot's domain (null: none known). */
   domain: ShotDomain | null;
   /** The chosen shot's mesh, where shown and answered. */
@@ -219,8 +224,8 @@ export function Section(props: Props) {
   const drawnInterfacesM = answered ? preview.drawn_interfaces_m : null;
   const drawnShapesM = answered ? preview.drawn_shapes_m : null;
   // A soil drawing's parts filled, each soil its type's colour, once the server has named them for
-  // this drawing.
-  const soilsShown = answered && hasSoil(drawn);
+  // this drawing, in its soils' view.
+  const soilsShown = answered && hasSoil(drawn) && props.view === "soils";
   // The surface and the water table as drawn (null: none; the surface is then the section's top).
   const surfaceM = drawnInterface(drawn.surface, preview?.drawn_surface_m ?? null);
   const waterTableM = drawnInterface(drawn.water_table, preview?.drawn_water_table_m ?? null);
@@ -627,27 +632,30 @@ export function Section(props: Props) {
   const shapeHere = cursorM ? shapeUnder(cursorM) : -1;
   const layerHere = cursorM && shapeHere < 0 ? layerUnder(cursorM) : -1;
   const partHere = shapeHere >= 0 ? drawn.shapes[shapeHere] : layerHere >= 0 ? drawn.layers[layerHere] : null;
-  const grid = preview?.shear_velocity_picture;
-  // The grid's Vs painted on its cells, once an answer.
+  // The property the preview pictures, the soils' view its Vs (none in the soils' cells), painted
+  // on its cells once an answer.
+  const property = preview?.shown === "soils" ? "shear_velocity" : (preview?.shown ?? "shear_velocity");
+  const shown = useMemo(() => preview && pictured(preview, property), [preview, property]);
+  const [least, greatest] = [shown?.bar?.low ?? null, shown?.bar?.high ?? null];
   const paintGrid = useMemo(
-    () =>
-      grid
-        ? (pixels: Uint8ClampedArray) =>
-            paintValues(
-              grid.shear_velocities_m_per_s,
-              grid.min_shear_velocity_m_per_s,
-              grid.max_shear_velocity_m_per_s,
-              COLOR_MAPS.shear_velocity,
-              pixels,
-            )
-        : null,
-    [grid],
+    () => (shown ? (pixels: Uint8ClampedArray) => paintValues(shown.values, least, greatest, shown.color, pixels) : null),
+    [shown, least, greatest],
   );
-  // A part's colour where the soils are shown: a soil its type's, an elastic part its Vs.
+  // A part's colour: in the soils' view, a soil its type's; an elastic part its value of the
+  // property shown (a soil's, which varies within it, is the picture's).
   const partFill = ({ name, material }: Part) =>
-    soilColor(preview, name) ??
-    (material.kind === "elastic" && grid
-      ? shearVelocityColor(material.shear_velocity_m_per_s, grid.min_shear_velocity_m_per_s, grid.max_shear_velocity_m_per_s)
+    (soilsShown ? soilColor(preview, name) : null) ??
+    (material.kind === "elastic" && shown
+      ? valueColor(
+          property === "compressional_velocity"
+            ? material.compressional_velocity_m_per_s
+            : property === "density"
+              ? material.density_kg_per_m3
+              : material.shear_velocity_m_per_s,
+          least,
+          greatest,
+          shown.color,
+        )
       : undefined);
   const drawnDraft = drag?.kind === "drawn" ? drag : null;
   // The view's tools by every plot's cursors (kit/plotBox's); the drawing's, its own.
@@ -672,13 +680,14 @@ export function Section(props: Props) {
       zoomBox={drag?.kind === "box" ? drag : null}
       overlay={props.meshStatus}
       past={
-        grid &&
+        preview &&
+        shown &&
         drawnShotDomain?.past &&
         pastM && (
           <PastModel
             pastM={pastM}
             drawing={drawn}
-            grid={grid}
+            shown={shown}
             surfaceM={surfaceM}
             empty={preview.empty !== null}
             fillOf={partFill}
@@ -690,7 +699,8 @@ export function Section(props: Props) {
         )
       }
       under={
-        grid && (
+        preview &&
+        shown && (
           <>
             {preview.empty !== null &&
               (surfacePoints ? (
@@ -708,12 +718,12 @@ export function Section(props: Props) {
                 />
               ))}
             <GridCells
-              x={sx(grid.start_m)}
+              x={sx(shown.picture.start_m)}
               y={sz(0)}
-              width={(grid.end_m - grid.start_m) * view.xPxPerM}
-              height={grid.depth_m * view.zPxPerM}
-              columns={grid.shear_velocities_m_per_s[0]?.length ?? 0}
-              rows={grid.shear_velocities_m_per_s.length}
+              width={(shown.picture.end_m - shown.picture.start_m) * view.xPxPerM}
+              height={shown.picture.depth_m * view.zPxPerM}
+              columns={shown.values[0]?.length ?? 0}
+              rows={shown.values.length}
               paint={paintGrid}
               className="picture"
             />
@@ -802,11 +812,7 @@ export function Section(props: Props) {
         depthM: shotStandingDepthsM[i],
         chosen: (selection?.kind === "shot" && selection.index === i) || i === drawing.shot,
       }))}
-      bar={
-        grid && grid.min_shear_velocity_m_per_s !== null && grid.max_shear_velocity_m_per_s !== null
-          ? { low: grid.min_shear_velocity_m_per_s, high: grid.max_shear_velocity_m_per_s, label: AXES.shearVelocity, color: COLOR_MAPS.shear_velocity }
-          : null
-      }
+      bar={shown?.bar ?? null}
       legend={
         <>
           {soilsShown && <SoilsLegend section={preview} />}
@@ -821,9 +827,10 @@ export function Section(props: Props) {
           ...(partHere
             ? [
                 partHere.name,
-                ...described(partHere.material, partHere.material.kind === "soil" ? soilName(partHere.material, props.soils) : null),
+                ...(partHere.material.kind === "soil" ? described(partHere.material, soilName(partHere.material, props.soils)) : []),
               ]
             : []),
+          ...shownReadout(shown, cursorM),
         ]
       }
       handlers={{
