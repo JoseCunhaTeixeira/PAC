@@ -86,3 +86,14 @@ jobs:
         run: uv run --no-sync python -m sigpipe.silex bundle silex
       - name: End-to-end tests
         run: npm run e2e
+
+  # The images published once every test has passed on a push to main: latest is always an image
+  # tested, the only one kept.
+  publish:
+    needs: [checks, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yml
+    secrets: inherit

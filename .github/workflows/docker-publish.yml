@@ -1,12 +1,12 @@
 name: Publish Docker images
 
 # Each image built; the backend's then started and checked (it answers, and lists the Silex model
-# it holds), so that an image that does not start is never published. Pushed from main only: a
-# pull request's images are built and checked alone. Once an image is pushed, its older versions
-# are deleted: the newest alone is kept.
+# it holds), so that an image that does not start is never published. Pushed once CI's tests pass
+# on a push to main (CI's publish job calls this workflow), or when run by hand: a pull request's
+# images are built and checked alone. Once an image is pushed, its older versions are deleted: the
+# newest alone is kept.
 on:
-  push:
-    branches: [main]
+  workflow_call:
   pull_request:
   workflow_dispatch:
 
