@@ -56,8 +56,7 @@ export async function expectCursors(page: Page, buttons: Locator, plot: Locator,
 /** Every plot's head in `scope` the kit's (PlotHead, a card of plots', a window card's): its
  * title alone on its line, its buttons on the next, the last at its right edge (a pixel); each
  * control of its tools' line (a button, a box, a switch) as tall as the others and centred on its
- * line (a pixel; the user's: "all those buttons are not the same height and size and aligned");
- * heads side by side (`level`, each a box holding one) as tall, so that their plots start level. */
+ * line (a pixel); heads side by side (`level`, each a box holding one) as tall, so that their plots start level. */
 export async function expectPlotHeads(scope: Locator, level?: Locator) {
   const heads = scope.locator(".plot-head:visible");
   await expect(heads.first()).toBeVisible();
