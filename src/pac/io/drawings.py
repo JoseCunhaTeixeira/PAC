@@ -18,6 +18,8 @@ from pathlib import Path
 from sigpipe.algorithms.forward.waveform.fullwave.checks import shot_mesh
 from sigpipe.algorithms.forward.waveform.fullwave.runs import mesh_files
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
+from sigpipe.algorithms.grounds.sections.velocity import uniform_density
+from sigpipe.applications.line.inversion import inversion_section
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
     GROUND_FILES,
@@ -27,6 +29,7 @@ from sigpipe.applications.line.modeling import (
     DrawnLine,
     LineDescription,
     located_in,
+    placed_as,
     read_description,
     receiver_depths_m,
     receiver_positions_m,
@@ -35,6 +38,7 @@ from sigpipe.applications.line.modeling import (
     shot_positions_m,
     unplaced,
 )
+from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.objects.forward.mesh import Mesh
 from sigpipe.objects.forward.wavelet import FileWavelet
 from sigpipe.objects.grounds.drawing import (
@@ -48,10 +52,15 @@ from sigpipe.objects.grounds.ground import GridFile, SectionFile
 from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocityModel
 from sigpipe.objects.model import replacing, save_yaml
 
+from pac.io.paths import run_path
+from pac.io.quality.files import run_manifest
 from pac.models.modeling import KeptWaves, as_pac_takes
 from pac.presets import new_line
 
 DRAWING_FILE = GROUND_FILES["drawing"]
+# A drawing begun over a run's inverted section: the section's grid, its background, in its
+# folder (from_run_section).
+SECTION_GRID_FILE = "section.hdf5"
 # The chosen shot's mesh, checked before the line is made (the line's records keep each run's own
 # mesh in sigpipe's MESH_FOLDER).
 SHOT_MESH_FOLDER = "shot_mesh"
@@ -343,6 +352,50 @@ def over_ground(file: GridFile | SectionFile, folder: Path, line: LineDescriptio
         cell_m=frame.cell_m,
         background=file.replace(path=_relative(file.path, folder)),
     )
+
+
+def over_section(grid: VelocityGrid, folder: Path, line: LineDescription) -> Drawing:
+    """The drawing over `grid` (a run's inverted section, its Vp and densities given) around
+    `line` (over_ground's): `grid` its background, saved into `folder` (made where missing) as
+    SECTION_GRID_FILE from its highest ground down (at 0, the drawing's top, from which a drawing
+    reads its background); where its ground is not level (it spreads past POSITION_MARGIN_M),
+    the drawing's surface along it, straight between its columns as the grid's ground is
+    (VelocityGrid.column)."""
+    top_m = float(grid.ground_elevations_m.max())
+    folder.mkdir(parents=True, exist_ok=True)
+    grid.replace(
+        elevations_m=grid.elevations_m - top_m,
+        ground_elevations_m=grid.ground_elevations_m - top_m,
+        floor_elevations_m=grid.floor_elevations_m - top_m,
+    ).save(folder / SECTION_GRID_FILE)
+    drawing = over_ground(GridFile(path=folder / SECTION_GRID_FILE), folder, line)
+    ground_m = sorted(
+        zip(
+            grid.positions_m.tolist(),
+            (top_m - grid.ground_elevations_m).tolist(),
+            strict=True,
+        )
+    )
+    if max(depth_m for _, depth_m in ground_m) <= POSITION_MARGIN_M:
+        return drawing
+    return drawing.replace(surface=Interface(points_m=tuple(ground_m)))
+
+
+def from_run_section(
+    folder: Path, run: str, lateral_smoothing: bool, density_kg_per_m3: float
+) -> tuple[Drawing, LineDescription]:
+    """The drawing in `folder` over run `run`'s inverted section (over_section), and its line:
+    PAC's new line placed as the run's profile stands (sigpipe's placed_as). The section is
+    sigpipe's of the run's windows now (inversion_section: one saved before sections held Vp has
+    none), smoothed along the line or the windows' columns (`lateral_smoothing`), of density
+    `density_kg_per_m3` (kg/m³) wherever it holds a Vs (uniform_density). ValueError where fewer
+    than two windows are inverted."""
+    sections = inversion_section(run_path(run))
+    section = sections.smoothed if lateral_smoothing else sections.plain
+    if section is None:
+        raise ValueError("Needs 2 inverted windows.")
+    line = placed_as(new_line(), run_manifest(run).profile)
+    return over_section(uniform_density(section.grid, density_kg_per_m3), folder, line), line
 
 
 def from_drawing(file: DrawingFile, folder: Path) -> Drawing:

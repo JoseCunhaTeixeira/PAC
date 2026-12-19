@@ -1170,8 +1170,10 @@ export interface paths {
         put?: never;
         /**
          * New Drawing
-         * @description A new drawing, blank or begun from a file of MODELING_DIR (none outside it), saved; never
-         *     one named as a field profile (its records would be a profile of that name too).
+         * @description A new drawing, blank, begun from a file of MODELING_DIR (none outside it) or over a run's
+         *     inverted section (from_run_section; check_run's refusals: a run computed, or a job working on
+         *     it), saved; never one named as a field profile (its records would be a profile of that name
+         *     too). Its folder, made first, claims the name; refused after that, it is erased.
          */
         post: operations["new_drawing_modeling_drawings_post"];
         delete?: never;
@@ -4254,13 +4256,14 @@ export interface components {
         };
         /**
          * New
-         * @description A new drawing: its `name`, and the file of MODELING_DIR it begins from (`start`, relative
-         *     to it; None: blank).
+         * @description A new drawing: its `name`, and what it begins from: the file of MODELING_DIR `start`
+         *     (relative to it), or a run's inverted section (`section`); neither: blank.
          */
         New: {
             name: components["schemas"]["NewName"];
             /** Start */
             start?: string | null;
+            section?: components["schemas"]["SectionStart"] | null;
         };
         NewName: string;
         /**
@@ -5533,6 +5536,19 @@ export interface components {
              * Format: path
              */
             path: string;
+        };
+        /**
+         * SectionStart
+         * @description The inverted section a drawing begins over: run `folder`'s, smoothed along the line or as
+         *     its windows' columns (`lateral_smoothing`), of density `density_kg_per_m3` (kg/m³) wherever it
+         *     holds a Vs, which its inversion does not tell.
+         */
+        SectionStart: {
+            folder: components["schemas"]["RunFolder"];
+            /** Lateral Smoothing */
+            lateral_smoothing: boolean;
+            /** Density Kg Per M3 */
+            density_kg_per_m3: number;
         };
         /**
          * SectionWindow
@@ -6979,6 +6995,7 @@ export type SchemaSampling = components['schemas']['Sampling'];
 export type SchemaSave = components['schemas']['Save'];
 export type SchemaSavedSettings = components['schemas']['SavedSettings'];
 export type SchemaSectionFile = components['schemas']['SectionFile'];
+export type SchemaSectionStart = components['schemas']['SectionStart'];
 export type SchemaSectionWindow = components['schemas']['SectionWindow'];
 export type SchemaSelection = components['schemas']['Selection'];
 export type SchemaSelectionFk = components['schemas']['SelectionFK'];

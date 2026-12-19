@@ -28,9 +28,16 @@ from sigpipe.objects.forward.modeling import (
 from sigpipe.objects.forward.wavelet import AnyWavelet
 from sigpipe.objects.grounds.drawing import Drawing
 from sigpipe.objects.grounds.petro_model import SoilProperties, SoilType
-from sigpipe.objects.model import Array, Float32Array, Float64Array, Model, array_schema
+from sigpipe.objects.model import (
+    Array,
+    Float32Array,
+    Float64Array,
+    Model,
+    Positive,
+    array_schema,
+)
 
-from pac.models.request import Request, WorkerCount
+from pac.models.request import Request, RunFolder, WorkerCount
 
 # A drawing's name, or a file's: a name of its folder's own (no separator; not hidden, nor `..`).
 NAME_PATTERN = r"^[^/\\.][^/\\]*$"
@@ -81,12 +88,29 @@ def as_pac_takes(line: LineDescription) -> LineDescription:
     return line
 
 
+class SectionStart(Request):
+    """The inverted section a drawing begins over: run `folder`'s, smoothed along the line or as
+    its windows' columns (`lateral_smoothing`), of density `density_kg_per_m3` (kg/m³) wherever it
+    holds a Vs, which its inversion does not tell."""
+
+    folder: RunFolder
+    lateral_smoothing: bool
+    density_kg_per_m3: Positive
+
+
 class New(Request):
-    """A new drawing: its `name`, and the file of MODELING_DIR it begins from (`start`, relative
-    to it; None: blank)."""
+    """A new drawing: its `name`, and what it begins from: the file of MODELING_DIR `start`
+    (relative to it), or a run's inverted section (`section`); neither: blank."""
 
     name: NewName
     start: Path | None = None
+    section: SectionStart | None = None
+
+    @model_validator(mode="after")
+    def _one_start(self) -> Self:
+        if self.start is not None and self.section is not None:
+            raise ValueError("Begin from a file or from a run's section, not both.")
+        return self
 
 
 # The most cells a drawing's grid may have: painting it takes 64 bytes a cell, more with its

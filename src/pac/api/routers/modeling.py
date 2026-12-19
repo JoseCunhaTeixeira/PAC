@@ -85,6 +85,7 @@ from pac.api.checks import (
     check_no_job,
     check_no_paco_job,
     check_placed,
+    check_run,
     drawing_folder,
     edited_folder,
     inside,
@@ -95,6 +96,7 @@ from pac.io.drawings import (
     DRAWING_FILE,
     STARTS,
     begin,
+    from_run_section,
     keep_wavelet,
     line_places,
     save,
@@ -143,16 +145,22 @@ def list_drawings() -> DrawingsAndStarts:
     )
 
 
+def _taken(name: str) -> HTTPException:
+    """The 409 of a new drawing named `name` while the modeling folder holds that name."""
+    return HTTPException(
+        status_code=409, detail=f"{name!r} is in the modeling folder already. Choose another name."
+    )
+
+
 @router.post("/modeling/drawings", status_code=201)
 def new_drawing(asked: New) -> DrawingAndLine:
-    """A new drawing, blank or begun from a file of MODELING_DIR (none outside it), saved; never
-    one named as a field profile (its records would be a profile of that name too)."""
+    """A new drawing, blank, begun from a file of MODELING_DIR (none outside it) or over a run's
+    inverted section (from_run_section; check_run's refusals: a run computed, or a job working on
+    it), saved; never one named as a field profile (its records would be a profile of that name
+    too). Its folder, made first, claims the name; refused after that, it is erased."""
     folder = MODELING_DIR / asked.name
     if folder.exists():
-        raise HTTPException(
-            status_code=409,
-            detail=f"{asked.name!r} is in the modeling folder already. Choose another name.",
-        )
+        raise _taken(asked.name)
     if record_kinds().get(asked.name) == "field":
         raise HTTPException(
             status_code=409,
@@ -170,11 +178,30 @@ def new_drawing(asked: New) -> DrawingAndLine:
                 "in it."
             ),
         )
-    drawn, line = answered(lambda: begin(folder, start), refused_status=422)
-    inside(folder, drawn.background, line.ground, line.source.wavelet)
-    answered(lambda: paintable(drawn), refused_status=422)
-    answered(lambda: receivers_within(drawn, line), refused_status=422)
-    answered(lambda: save(folder, drawn, line, 0), refused_status=422)
+    section = asked.section
+    if section is not None:
+        check_run(section.folder)
+    try:
+        folder.mkdir(parents=True)
+    except FileExistsError as exc:
+        raise _taken(asked.name) from exc
+    try:
+        if section is None:
+            drawn, line = answered(lambda: begin(folder, start), refused_status=422)
+        else:
+            drawn, line = answered(
+                lambda: from_run_section(
+                    folder, section.folder, section.lateral_smoothing, section.density_kg_per_m3
+                ),
+                refused_status=422,
+            )
+        inside(folder, drawn.background, line.ground, line.source.wavelet)
+        answered(lambda: paintable(drawn), refused_status=422)
+        answered(lambda: receivers_within(drawn, line), refused_status=422)
+        answered(lambda: save(folder, drawn, line, 0), refused_status=422)
+    except Exception:
+        erase_drawing(folder)
+        raise
     return DrawingAndLine(drawing=drawn, line=line)
 
 

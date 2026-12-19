@@ -46,12 +46,13 @@ from sigpipe.objects.grounds.drawing import (
     Outline,
 )
 from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround, SectionFile
-from sigpipe.objects.grounds.velocity_model import Elastic, VelocitySection
+from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocitySection
 from sigpipe.objects.model import save_yaml
 
 from pac.io.drawings import (
     BLANK_GROUND,
     DRAWING_FILE,
+    SECTION_GRID_FILE,
     SHOT_MESH_FOLDER,
     begin,
     blank,
@@ -59,6 +60,7 @@ from pac.io.drawings import (
     from_drawing,
     from_layers,
     over_ground,
+    over_section,
     save,
 )
 from pac.presets import new_line
@@ -465,3 +467,46 @@ def test_a_changing_ground_and_an_occupied_folder_are_refused(tmp_path: Path) ->
         begin(tmp_path / "c", tmp_path / "changing.yaml")
     with pytest.raises(ValueError, match=r"\.yaml.*\.hdf5.*\.json"):
         begin(tmp_path / "d", tmp_path / "notes.txt")
+
+
+def test_a_drawing_over_a_section_not_level_has_its_surface_along_the_ground(
+    tmp_path: Path,
+) -> None:
+    # An inverted section's columns at 0, 10 and 20 m, on a ground at 210, 208 and 206 m, down to
+    # 180 m: Vs 200 m/s, then 250 m/s under 195 m; Vp 1.77 times Vs; 1 900 kg/m³.
+    elevations_m = 210.0 - 0.5 * np.arange(61)
+    grounds_m = np.array([210.0, 208.0, 206.0])
+    under = elevations_m[None, :] <= grounds_m[:, None]
+    shear_velocities_m_per_s = np.where(
+        under, np.where(elevations_m > 195.0, 200.0, 250.0)[None, :], np.nan
+    ).astype(np.float32)
+    grid = VelocityGrid(
+        positions_m=np.array([0.0, 10.0, 20.0]),
+        elevations_m=elevations_m,
+        shear_velocities_m_per_s=shear_velocities_m_per_s,
+        ground_elevations_m=grounds_m,
+        floor_elevations_m=np.full(3, 180.0),
+        compressional_velocities_m_per_s=(1.77 * shear_velocities_m_per_s).astype(np.float32),
+        densities_kg_per_m3=np.where(under, 1_900.0, np.nan).astype(np.float32),
+    )
+    line = new_line().replace(
+        receivers=Receivers(positions_m=tuple(float(x) for x in range(0, 21, 2))),
+        shots=Shots(positions_m=(-1.0, 21.0)),
+    )
+
+    drawn = over_section(grid, tmp_path / "drawing", line)
+
+    # Its top the highest ground, its surface 0, 2 and 4 m under it, straight between the
+    # columns as the grid's ground is.
+    assert drawn.background == GridFile(path=Path(SECTION_GRID_FILE))
+    assert drawn.surface == Interface(points_m=((0.0, 0.0), (10.0, 2.0), (20.0, 4.0)))
+    saved = VelocityGrid.load(tmp_path / "drawing" / SECTION_GRID_FILE)
+    np.testing.assert_allclose(saved.ground_elevations_m, [0.0, -2.0, -4.0])
+    np.testing.assert_allclose(saved.elevations_m, elevations_m - 210.0)
+    np.testing.assert_array_equal(saved.shear_velocities_m_per_s, shear_velocities_m_per_s)
+    # Read as a ground, no cell empty: each column on the ground, the grid's under it.
+    ground = drawn_ground(drawn, tmp_path / "drawing")
+    for x_m, ground_m in ((0.0, 0.0), (5.0, -1.0), (10.0, -2.0), (20.0, -4.0)):
+        column = ground.column(x_m)
+        assert column.position.z_m == pytest.approx(ground_m)
+        assert column.shear_velocities_m_per_s.tolist()[:2] == [200.0, 250.0]

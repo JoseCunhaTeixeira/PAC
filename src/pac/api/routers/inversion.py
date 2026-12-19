@@ -24,9 +24,14 @@ router = APIRouter(tags=["inversion"])
 
 
 # What the page draws of a LineSection is all of it but each window's spread of shear velocities
-# (a value per depth sampled) and the grid's stds (a value per cell): left out of the answer.
+# (a value per depth sampled) and the grid's stds, compressional velocities and densities (a value
+# per cell each): left out of the answer.
 NOT_DRAWN = {
-    "grid": {"shear_velocity_stds_m_per_s"},
+    "grid": {
+        "shear_velocity_stds_m_per_s",
+        "compressional_velocities_m_per_s",
+        "densities_kg_per_m3",
+    },
     "windows": {"__all__": {"shear_velocity_spread"}},
 }
 

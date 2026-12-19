@@ -56,6 +56,7 @@ from sigpipe.applications.line.folder import (
 from sigpipe.applications.line.inversion import (
     CHAINS_FILE,
     RESULT_FILE,
+    InversionSection,
     comparison_grids,
     inversion_comparisons,
     inversion_section,
@@ -89,6 +90,7 @@ from sigpipe.objects.dispersion.dispersion import DispersionCurve
 from sigpipe.objects.dispersion.picking import Box
 from sigpipe.objects.grounds.petro_model import PetroGrid
 from sigpipe.objects.grounds.sections import LineSection, RockPhysicsGrid
+from sigpipe.objects.grounds.velocity_model import VelocityGrid
 from sigpipe.objects.inversion.chains import (
     DEPTH_SERIES_PREFIX,
     LAYER_COUNT,
@@ -126,12 +128,15 @@ from sigpipe.pipelines.steps.records import (
 )
 from sigpipe.running.tasks import Stopped
 
+from pac.api import jobs
 from pac.api.main import app
+from pac.api.routers import modeling as modeling_routes
 from pac.bookkeeping import history
 from pac.bookkeeping.changes import record_pick
 from pac.bookkeeping.history import Change, Method, read_changes, record_change
 from pac.bookkeeping.origin import mark_auto, mark_edited
 from pac.io.dispersion_images import pick_box
+from pac.io.drawings import DRAWING_FILE, SECTION_GRID_FILE
 from pac.io.paths import PROCESSING_DIR
 from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
 from pac.io.quality import inversion as inversion_quality
@@ -147,6 +152,7 @@ from pac.io.quality.view import (
     xmid_text,
 )
 from pac.models.inversion import InversionRunConfig
+from pac.models.jobs import WindowError
 from pac.models.petro_inversion import PetroInversionRunConfig
 from pac.models.visualization import ThinnedProfile
 from pac.runners.inversion import run_inversion, run_petro_inversion
@@ -2993,3 +2999,141 @@ def test_a_change_made_again_to_a_window_is_a_line_of_its_own(run: str) -> None:
         ("xmid 2.5\u20135.5 m (2 windows)", "user", "inverted"),
         ("xmid 5.5 m", "user", "inverted"),
     ]
+
+
+def test_a_drawing_begun_over_a_runs_section_lies_over_it_with_its_profiles_line(
+    run: str, modeling_folder: Path
+) -> None:
+    records = client.get("/profiles/shots").json()["records"]
+    for smoothing in (False, True):
+        name = f"over-{'smoothed' if smoothing else 'raw'}"
+        section = {"folder": run, "lateral_smoothing": smoothing, "density_kg_per_m3": 1_900}
+        answer = client.post("/modeling/drawings", json={"name": name, "section": section})
+        assert answer.status_code == 201, answer.text
+        made = answer.json()
+        assert made["drawing"]["background"] == {"kind": "grid", "path": SECTION_GRID_FILE}
+        assert made["drawing"]["surface"] is None  # the line is level
+        grid = VelocityGrid.load(modeling_folder / name / SECTION_GRID_FILE)
+        # Visualization's section, Vs for Vs, its highest ground the drawing's top; Vp 1.77 times
+        # Vs (the inversion's ratio); 1 900 kg/m³ wherever a Vs is.
+        shown = client.get(
+            f"/inversion/{run}/velocity_section", params={"lateral_smoothing": smoothing}
+        ).json()["grid"]
+        np.testing.assert_allclose(grid.positions_m, shown["positions_m"])
+        np.testing.assert_allclose(
+            grid.elevations_m, np.array(shown["elevations_m"]) - max(shown["ground_elevations_m"])
+        )
+        np.testing.assert_allclose(
+            grid.shear_velocities_m_per_s,
+            np.array(shown["shear_velocities_m_per_s"], dtype=float),
+            rtol=1e-6,
+        )
+        held = np.isfinite(grid.shear_velocities_m_per_s)
+        assert grid.compressional_velocities_m_per_s is not None
+        assert grid.densities_kg_per_m3 is not None
+        np.testing.assert_allclose(
+            grid.compressional_velocities_m_per_s[held],
+            1.77 * grid.shear_velocities_m_per_s[held],
+            rtol=1e-5,
+        )
+        assert (grid.densities_kg_per_m3[held] == np.float32(1_900)).all()
+        # The shots profile's line: its 12 receivers, its shots at -2 and 13 m, its records'
+        # length and sampling.
+        line = made["line"]
+        assert line["receivers"]["positions_m"] == [float(x) for x in range(12)]
+        assert line["shots"]["positions_m"] == [-2.0, 13.0]
+        assert line["record"]["duration_s"] == max(record["duration_s"] for record in records)
+        assert line["record"]["sampling_frequency_hz"] == records[0]["sampling_frequency_hz"]
+        # Opened as any drawing.
+        assert client.get(f"/modeling/drawings/{name}").status_code == 200
+
+
+def test_a_section_saved_before_it_held_vp_still_begins_a_drawing(
+    run: str, modeling_folder: Path
+) -> None:
+    folder = _copy(run, "section-without-vp")
+    run_folder = PROCESSING_DIR / folder
+    # As an earlier sigpipe saved it: its grids without Vp, still read as saved (its windows the
+    # same).
+    saved = load_product(run_folder, InversionSection)
+    assert saved is not None and saved.plain is not None and saved.smoothed is not None
+    no_vp = {"compressional_velocities_m_per_s": None}
+    saved.replace(
+        plain=saved.plain.replace(grid=saved.plain.grid.replace(**no_vp)),
+        smoothed=saved.smoothed.replace(grid=saved.smoothed.grid.replace(**no_vp)),
+    ).save(run_folder / InversionSection.FILE)
+    reread = load_product(run_folder, InversionSection)
+    assert reread is not None and reread.smoothed is not None
+    assert reread.smoothed.grid.compressional_velocities_m_per_s is None
+
+    section = {"folder": folder, "lateral_smoothing": True, "density_kg_per_m3": 2_000}
+    answer = client.post("/modeling/drawings", json={"name": "fresh", "section": section})
+
+    assert answer.status_code == 201, answer.text
+    grid = VelocityGrid.load(modeling_folder / "fresh" / SECTION_GRID_FILE)
+    assert grid.compressional_velocities_m_per_s is not None
+    shutil.rmtree(run_folder)
+
+
+def test_a_drawing_from_a_section_refused_leaves_nothing(
+    run: str, modeling_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    section = {"folder": run, "lateral_smoothing": False, "density_kg_per_m3": 1_900}
+    # A name taken, a drawing's or a field profile's: 409, the drawing there untouched.
+    assert client.post("/modeling/drawings", json={"name": "taken"}).status_code == 201
+    kept = (modeling_folder / "taken" / DRAWING_FILE).read_bytes()
+    for name in ("taken", "shots"):
+        answer = client.post("/modeling/drawings", json={"name": name, "section": section})
+        assert answer.status_code == 409, answer.text
+    assert (modeling_folder / "taken" / DRAWING_FILE).read_bytes() == kept
+    assert not (modeling_folder / "taken" / SECTION_GRID_FILE).exists()
+    # A density not positive, a file and a section at once: 422.
+    for density_kg_per_m3 in (0, -5):
+        bad = section | {"density_kg_per_m3": density_kg_per_m3}
+        answer = client.post("/modeling/drawings", json={"name": "bad", "section": bad})
+        assert answer.status_code == 422, answer.text
+    both = {"name": "bad", "start": "layers.yaml", "section": section}
+    assert client.post("/modeling/drawings", json=both).status_code == 422
+    # No such run: 404. A run with one window inverted has no section: 422.
+    missing = section | {"folder": "shots/none"}
+    answer = client.post("/modeling/drawings", json={"name": "bad", "section": missing})
+    assert answer.status_code == 404, answer.text
+    single = _copy(run, "one-inverted")
+    (PROCESSING_DIR / single / "xmid_5.50" / RESULT_FILE).unlink()
+    one = section | {"folder": single}
+    answer = client.post("/modeling/drawings", json={"name": "bad", "section": one})
+    assert answer.status_code == 422 and "Needs 2 inverted windows." in answer.text
+
+    # Refused once its grid is written (its mesh, here): its folder erased.
+    def refused(*_: object) -> None:
+        raise ValueError("The mesh is refused.")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(modeling_routes, "save", refused)
+        answer = client.post("/modeling/drawings", json={"name": "bad", "section": section})
+    assert answer.status_code == 422 and "The mesh is refused." in answer.text
+    # A job inverting the run: 409 until it ends.
+    began, release = threading.Event(), threading.Event()
+
+    def inverting(*_: object) -> list[WindowError]:
+        began.set()
+        assert release.wait(10)
+        return []
+
+    held_run = _copy(run, "held-by-a-job")
+    inversion = {"folder": held_run, "positions_m": [2.5], "workers": 1, "modes": [0]}
+    inversion |= {"prior": PRIOR, "sampling": SAMPLING}
+    monkeypatch.setattr(jobs, "run_inversion", inverting)
+    job = client.post("/jobs/inversion", json=inversion).json()
+    assert began.wait(10)
+    try:
+        held = section | {"folder": held_run}
+        answer = client.post("/modeling/drawings", json={"name": "bad", "section": held})
+    finally:
+        release.set()
+    _wait(job)
+    assert answer.status_code == 409 and "inversion job" in answer.text
+
+    assert not (modeling_folder / "bad").exists()
+    for folder in (single, held_run):
+        shutil.rmtree(PROCESSING_DIR / folder)
