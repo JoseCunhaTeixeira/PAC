@@ -8,6 +8,7 @@ import { reading, type Readout } from "../kit/tips";
 import { AXES, drawAxes, drawAxisTitles } from "./plotDraw";
 import { metresNumber, num } from "../kit/numbers";
 import { alongLine } from "./line";
+import { laneHalfWidthPx, wiggleOffsetPx } from "./wiggle";
 import { vizPalette } from "./palette";
 import type { SchemaRecordGather as RecordGather } from "../schema";
 
@@ -69,8 +70,9 @@ export function LineGather({
   height?: number;
   /** A muting to preview over the record. */
   mute?: MuteOverlay;
-  /** The traces' scale, which Ctrl and the wheel change (`onGain`: larger up, smaller down);
-   * without `onGain`, Ctrl and the wheel zoom as the wheel does. */
+  /** The traces' scale, which Ctrl and the wheel change (`onGain`: larger up, smaller down), each
+   * trace clipped at its lane's edges; without `onGain`, Ctrl and the wheel zoom as the wheel
+   * does. */
   gain?: number;
   onGain?: (gain: number) => void;
   /** A time marked across the traces (s in the record: the frame of a shot's waves shown), moved
@@ -155,14 +157,15 @@ export function LineGather({
     const xOf = (positionM: number) => MARGIN_LEFT_PX + ((positionM - viewMinPositionM) / (viewMaxPositionM - viewMinPositionM)) * plotW;
     const yOf = (timeS: number) => MARGIN_TOP_PX + ((timeS - viewStartTimeS) / (viewEndTimeS - viewStartTimeS)) * plotH;
 
-    // Each trace's half-width: under half the tightest spacing on screen.
+    // Each trace within its lane, half the tightest spacing on screen on either side, scaled and
+    // clipped there (wiggle.ts).
     let gap = Infinity;
     const sorted = [...data.positions_m].sort((a, b) => a - b);
     for (let i = 1; i < sorted.length; i++) gap = Math.min(gap, sorted[i] - sorted[i - 1]);
-    const amplitude = Math.max(2, Math.min(40, ((Number.isFinite(gap) ? gap : 1) / (viewMaxPositionM - viewMinPositionM)) * plotW * 0.9));
+    const halfWidthPx = laneHalfWidthPx(((Number.isFinite(gap) ? gap : 1) / (viewMaxPositionM - viewMinPositionM)) * plotW);
+    const offsetPx = (value: number) => wiggleOffsetPx(value, halfWidthPx, gain);
     const first = Math.max(0, Math.floor(viewStartTimeS / data.time_step_s));
     const last = Math.min(samples - 1, Math.ceil(viewEndTimeS / data.time_step_s));
-    const scale = amplitude * gain;
 
     ctx.save();
     ctx.beginPath();
@@ -171,14 +174,14 @@ export function LineGather({
     const ink = theme === "dark" ? "#e6e6ea" : "#1c1c20";
     data.traces.forEach((trace, i) => {
       const base = xOf(data.positions_m[i]);
-      if (base < MARGIN_LEFT_PX - amplitude || base > MARGIN_LEFT_PX + plotW + amplitude) return;
+      if (base < MARGIN_LEFT_PX - halfWidthPx || base > MARGIN_LEFT_PX + plotW + halfWidthPx) return;
       const out = excluded.has(i);
       // Positive lobes filled (variable area), the whole wiggle stroked.
       if (!out) {
         ctx.fillStyle = ink;
         ctx.beginPath();
         ctx.moveTo(base, yOf(first * data.time_step_s));
-        for (let j = first; j <= last; j++) ctx.lineTo(base + Math.max(0, trace[j]) * scale, yOf(j * data.time_step_s));
+        for (let j = first; j <= last; j++) ctx.lineTo(base + offsetPx(Math.max(0, trace[j])), yOf(j * data.time_step_s));
         ctx.lineTo(base, yOf(last * data.time_step_s));
         ctx.closePath();
         ctx.fill();
@@ -188,7 +191,7 @@ export function LineGather({
       ctx.lineWidth = out ? 1 : 0.7;
       ctx.beginPath();
       for (let j = first; j <= last; j++) {
-        const px = base + trace[j] * scale;
+        const px = base + offsetPx(trace[j]);
         const py = yOf(j * data.time_step_s);
         if (j === first) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
