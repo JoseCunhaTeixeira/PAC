@@ -1,7 +1,8 @@
 name: Publish Docker images
 
-# Each image built; the backend's then started and checked (it answers, and lists the Silex model
-# it holds), so that an image that does not start is never published. Pushed once CI's tests pass
+# Each image built, then started and checked (the backend answers and lists the Silex model it
+# holds; Docker finds the frontend healthy and it serves PAC's page), so that an image that does not
+# start is never published. Pushed once CI's tests pass
 # on a push to main (CI's publish job calls this workflow), or when run by hand, while the commit
 # is main's newest: a pull request's images are built and checked alone. Once an image is pushed,
 # its older versions are deleted: the newest alone is kept.
@@ -112,12 +113,6 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - if: needs.newest.outputs.push == 'true'
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/metadata-action@v5
         id: meta
         with:
@@ -126,15 +121,38 @@ jobs:
             type=raw,value=latest
             type=sha,prefix=sha-,format=short
       - uses: docker/build-push-action@v6
+        id: build
         with:
           context: ./frontend
           file: ./frontend/Dockerfile
-          push: ${{ needs.newest.outputs.push == 'true' }}
+          load: true
           provenance: false
           build-args: |
             VITE_API_URL=http://localhost:8000
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      # The image built, started as a user starts it: Docker finds it healthy (its own check)
+      # within two minutes, and it serves PAC's page.
+      - name: Check
+        run: |
+          docker run -d --name pac-frontend -p 8080:80 "${{ steps.build.outputs.imageid }}"
+          for _ in $(seq 60); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' pac-frontend)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          [ "$status" = healthy ] || { docker inspect --format '{{json .State.Health}}' pac-frontend; exit 1; }
+          curl -fsS http://localhost:8080/ | grep -q '<title>PAC</title>'
+      - if: needs.newest.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The image checked, pushed under each of its tags.
+      - if: needs.newest.outputs.push == 'true'
+        name: Push
+        run: docker push --all-tags ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-frontend
       # Its older versions deleted, 100 at most a run (the action's limit).
       - if: needs.newest.outputs.push == 'true'
         uses: actions/delete-package-versions@v5
