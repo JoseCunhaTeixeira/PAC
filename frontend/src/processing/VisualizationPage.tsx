@@ -306,6 +306,7 @@ export default function VisualizationPage() {
       measured={measured}
       done={done}
       overview={overview.data}
+      held={held}
       onSelect={select}
     />
   ) : (

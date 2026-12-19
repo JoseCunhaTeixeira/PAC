@@ -31,6 +31,8 @@ import { type CurveAxis } from "./fit";
 import { CurveFitPlot, ShearVelocityProfilePlot } from "./plots";
 import { runFigures, useRunFigures } from "./runFigures";
 import { Fold, SavedFigures, SmoothingSwitch } from "./ui";
+import { ModelSectionPopup } from "./ModelSectionPopup";
+import { holdSaid, type RunState } from "../runHold";
 import { nearestCell } from "./cells";
 import { useJson } from "../../kit/useJson";
 import type {
@@ -299,6 +301,7 @@ export function InversionPanel({
   measured,
   done,
   overview,
+  held,
   onSelect,
 }: {
   folder: string;
@@ -311,6 +314,8 @@ export function InversionPanel({
   /** The windows holding an inversion, measured or not (the run card's count). */
   done: number;
   overview: Overview | null;
+  /** What holds the run (null: nothing): its section made a drawing once it ends. */
+  held: RunState | null;
   onSelect: (key: string) => void;
 }) {
   const model = MODEL;
@@ -324,6 +329,8 @@ export function InversionPanel({
   const [vsMaxMPerS, setVsMaxMPerS] = useState(Number.NaN);
   const [curveAxis, setCurveAxis] = useState<CurveAxis>("frequency");
   const [chainsOpen, setChainsOpen] = useState(false);
+  // The section made a Modeling drawing, in a popup.
+  const [modeling, setModeling] = useState(false);
   // The picked and modeled pseudo-sections' vertical axis.
   const [comparisonAxis, setComparisonAxis] = useState<"frequency" | "wavelength">("frequency");
   const zoomLink = useZoomLink(folder);
@@ -459,6 +466,16 @@ export function InversionPanel({
               <>
                 <Toggle label="Depth informed" checked={informed} onChange={setInformed} title={DEPTH_INFORMED_TIP} />
                 <SmoothingSwitch on={smoothing} onChange={setSmoothing} />
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={!sectioned || held !== null}
+                  data-tip={held !== null ? holdSaid(held) : "A Modeling drawing over this section"}
+                  onClick={() => setModeling(true)}
+                >
+                  <StrataIcon size={15} />
+                  Model this section
+                </button>
                 <div className="viz-range">
                   <NumberField
                     label="Vs from"
@@ -546,6 +563,7 @@ export function InversionPanel({
             <SavedFigures
               figures={runFigures(folder, saved, ["SeismicInversion_VelocitySection", "SeismicInversion_LineSummary"])}
             />
+            <ModelSectionPopup folder={folder} smoothing={smoothing} held={held} open={modeling} onClose={() => setModeling(false)} />
           </Card>
           {modes.length > 0 && (
             <Card

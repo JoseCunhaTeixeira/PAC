@@ -1512,3 +1512,65 @@ test("a run erased on Visualization: asked on the page, kept or erased, gone fro
   await expect(page.locator(".callout.error")).toHaveCount(0);
   expect(existsSync(`${DATA}/processing/${run}`)).toBe(false);
 });
+
+test("a run's section modeled: a drawing over it with the profile's receivers and shots, opened on the Drawing page", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(240_000);
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await boxed(request, run, 5.5);
+  const prior = {
+    kind: "fixed",
+    layers: [
+      { max_shear_velocity_m_per_s: 400, max_thickness_m: 5 },
+      { max_shear_velocity_m_per_s: 400, min_thickness_m: null, max_thickness_m: null },
+    ],
+  };
+  const sampling = { iteration_count: 1_000, burn_in_count: 100, chain_count: 2 };
+  const posted = await request.post(`${API_URL}/jobs/inversion`, {
+    data: { folder: run, positions_m: [2.5, 5.5], workers: 1, modes: [0], prior, sampling },
+  });
+  let job = await posted.json();
+  await expect
+    .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 120_000 })
+    .not.toMatch(/^(queued|running)$/);
+  expect(job.state).toBe("succeeded");
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=inversion`);
+  const model = page.getByRole("button", { name: "Model this section" });
+  // A job holding the run: the button waits for its end.
+  await page.route("**/runs/*/hold", (route) => route.fulfill({ json: { holder: "inversion" } }));
+  await expect(model).toBeDisabled({ timeout: 10_000 });
+  await page.unroute("**/runs/*/hold");
+  await expect(model).toBeEnabled({ timeout: 10_000 });
+
+  await model.click();
+  const popup = page.getByRole("dialog", { name: "Model this section" });
+  const create = popup.getByRole("button", { name: "Create the drawing" });
+  // The section as the card shows it (smoothed); no density until one is typed.
+  await expect(popup.getByRole("button", { name: "Smoothed", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await popup.screenshot({ path: test.info().outputPath("model-this-section-opened.png"), animations: "disabled" });
+  const name = `modeled-${Date.now()}`;
+  await popup.getByRole("textbox", { name: "Name" }).fill(name);
+  await expect(create).toBeDisabled();
+  await popup.getByRole("spinbutton", { name: "Density" }).fill("1900");
+  await popup.getByRole("button", { name: "Raw", exact: true }).click();
+  // A name the server refuses (a field profile's): said under the form, nothing opened.
+  await popup.getByRole("textbox", { name: "Name" }).fill(PROFILE);
+  await create.click();
+  await expect(popup.locator(".callout.error")).toContainText("A field profile named 'shots' exists");
+  await expect(page).toHaveURL(/\/processing\/visualization/);
+  await popup.getByRole("textbox", { name: "Name" }).fill(name);
+  await expect(create).toBeEnabled();
+  await popup.screenshot({ path: test.info().outputPath("model-this-section.png"), animations: "disabled" });
+  await create.click();
+
+  // Opened on the Drawing page: over the section, the profile's 12 receivers and 2 shots.
+  await expect(page).toHaveURL(new RegExp(`/modeling/drawing\\?drawing=${name}$`));
+  await expect(page.locator(".section .receiver")).toHaveCount(12, { timeout: 30_000 });
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath("drawing-over-section.png"), fullPage: true });
+  // The other tests' lists as they were.
+  expect((await request.delete(`${API_URL}/modeling/drawings/${encodeURIComponent(name)}`)).ok()).toBe(true);
+});
