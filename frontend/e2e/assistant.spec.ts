@@ -1130,10 +1130,25 @@ test("the chat keeps its conversation on a return to the page once the settings 
 
   // Away to another page and back: the same conversation.
   const sidebar = page.getByRole("complementary");
+  // What the page asked the agent on its way, said if the conversation is not found again.
+  const asked: string[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/agent/")) asked.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`);
+  });
+  page.on("requestfailed", (request) => asked.push(`failed ${request.method()} ${request.url()}: ${request.failure()?.errorText}`));
   await sidebar.getByRole("link", { name: "Visualization", exact: true }).click();
   await sidebar.getByRole("link", { name: "AI agent", exact: true }).click();
   // Found again through the server's list of conversations: a busy runner's time given.
-  await expect(userMessages(page)).toHaveText(["Hello there."], { timeout: 15_000 });
+  await expect(userMessages(page))
+    .toHaveText(["Hello there."], { timeout: 15_000 })
+    .catch(async (error: Error) => {
+      const listed = await (await page.request.get(`${API_URL}/agent/sessions`)).text();
+      const kept = await page.evaluate(() => sessionStorage.getItem("pac.agent.session"));
+      const said = await page.locator(".chat-error, .callout").allTextContents();
+      throw new Error(
+        `${error.message.split("\n")[0]}\nAt ${page.url()}; the tab's conversation ${kept}; said: ${said.join(" / ")}\nThe server's: ${listed}\nAsked: ${asked.join("; ")}`,
+      );
+    });
 
   // The model's settings back, for the tests after.
   await openSettings(page);
