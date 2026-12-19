@@ -16,7 +16,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from sigpipe.algorithms.grounds.drawing.interfaces import axes
+from sigpipe.algorithms.grounds.drawing.interfaces import axis_counts
 from sigpipe.applications.line.modeling import LineDescription, receiver_positions_m, shot_count
 from sigpipe.objects.coordinate import POSITION_MARGIN_M
 from sigpipe.objects.forward.modeling import (
@@ -96,10 +96,10 @@ MAX_DRAWING_CELL_COUNT = 4_000_000
 
 
 def paintable(drawing: Drawing) -> Drawing:
-    """`drawing`, its grid at most MAX_DRAWING_CELL_COUNT cells: refused before anything paints
-    it (ValueError, saying so) where it holds more."""
-    positions_m, elevations_m = axes(drawing)
-    count = positions_m.size * elevations_m.size
+    """`drawing`, its grid at most MAX_DRAWING_CELL_COUNT cells, counted without building it:
+    refused before anything paints it (ValueError, saying so) where it holds more."""
+    position_count, elevation_count = axis_counts(drawing)
+    count = position_count * elevation_count
     if count > MAX_DRAWING_CELL_COUNT:
         raise ValueError(
             f"Too big to draw: {count / 1e6:.4g} million cells, at most "
@@ -108,37 +108,35 @@ def paintable(drawing: Drawing) -> Drawing:
     return drawing
 
 
+def receivers_within(drawing: Drawing, line: LineDescription) -> LineDescription:
+    """`line`, its receivers within `drawing`'s span: past a side, a receiver records ground
+    nobody drew, its run meshing out to it (sigpipe carries the end column there). ValueError,
+    saying so, where one stands past it."""
+    start_m, end_m = drawing.span_m
+    past = [
+        x_m
+        for x_m in receiver_positions_m(line.receivers)
+        if not start_m - POSITION_MARGIN_M <= x_m <= end_m + POSITION_MARGIN_M
+    ]
+    if past:
+        stands = "receiver stands" if len(past) == 1 else "receivers stand"
+        raise ValueError(
+            f"{len(past)} {stands} past the model's side. Keep the receivers within "
+            f"x = {start_m:g} to {end_m:g} m, or widen the model."
+        )
+    return line
+
+
 class DrawingAndLine(Request):
-    """A drawing and its line as the page holds them: the `drawing` (sigpipe's Drawing) and its
-    `line` (sigpipe's LineDescription), its receivers within the drawing's span, and the `shot`
-    (from 0; 0 while the line has none) whose domain and mesh the section draws and whose mesh the
-    checks and the save make."""
+    """A drawing and its line as PAC answers them: the `drawing` (sigpipe's Drawing) and its
+    `line` (sigpipe's LineDescription), and the `shot` (from 0; 0 while the line has none) whose
+    domain and mesh the section draws and whose mesh the checks and the save make. A drawing
+    saved with receivers past its sides (before PAC kept them within) opens so, its row to fix
+    (EditedDrawing)."""
 
     drawing: Annotated[Drawing, AfterValidator(paintable)]
     line: Annotated[LineDescription, AfterValidator(as_pac_takes)]
     shot: int = Field(default=0, ge=0)
-
-    @field_validator("line")
-    @classmethod
-    def _receivers_within(cls, line: LineDescription, info: ValidationInfo) -> LineDescription:
-        # Past a side, a receiver records ground nobody drew, its run meshing out to it (sigpipe
-        # carries the end column there): PAC keeps the receivers within the model.
-        drawing = info.data.get("drawing")
-        if not isinstance(drawing, Drawing):
-            return line  # the drawing refused, said at its own field
-        start_m, end_m = drawing.span_m
-        past = [
-            x_m
-            for x_m in receiver_positions_m(line.receivers)
-            if not start_m - POSITION_MARGIN_M <= x_m <= end_m + POSITION_MARGIN_M
-        ]
-        if past:
-            stands = "receiver stands" if len(past) == 1 else "receivers stand"
-            raise ValueError(
-                f"{len(past)} {stands} past the model's side. Keep the receivers within "
-                f"x = {start_m:g} to {end_m:g} m, or widen the model."
-            )
-        return line
 
     @model_validator(mode="after")
     def _a_shot(self) -> Self:
@@ -153,7 +151,20 @@ class DrawingAndLine(Request):
         return self
 
 
-class ModelingRequest(DrawingAndLine):
+class EditedDrawing(DrawingAndLine):
+    """A drawing and its line as the page sends them (DrawingAndLine), its receivers within the
+    drawing's span (receivers_within)."""
+
+    @field_validator("line")
+    @classmethod
+    def _receivers_within(cls, line: LineDescription, info: ValidationInfo) -> LineDescription:
+        drawing = info.data.get("drawing")
+        if not isinstance(drawing, Drawing):
+            return line  # the drawing refused, said at its own field
+        return receivers_within(drawing, line)
+
+
+class ModelingRequest(EditedDrawing):
     """The line of drawing `name` (its folder's) made: the drawing and its line as the page holds
     them, its SPECFEM2D runs `workers` at once (a core each)."""
 

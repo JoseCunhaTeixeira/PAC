@@ -45,7 +45,7 @@ const METRICS: Record<string, [string, string]> = {
     "Spectrum unlike that of neighboring traces\nReported only. Receivers are judged over the whole line",
   ],
   // A dispersion image
-  coherent_columns: ["Coherent frequencies", "Share of frequencies peaking over the background"],
+  coherent_columns: ["Coherent frequencies", "Fraction of frequencies peaking over the background"],
   ridge_at_min_velocity_fraction: [
     "Lowest-velocity peaks",
     "Coherent frequencies peaking at the lowest velocity\nThe velocities may start too high",
@@ -70,7 +70,7 @@ const METRICS: Record<string, [string, string]> = {
   stripes: ["Background stripes", "How much the level jumps between frequencies\n0 when even"],
   band_fraction_of_usable: [
     "Usable band coherent",
-    "Share of the usable band where the image is coherent\nWithin the image's frequencies",
+    "Fraction of the usable band where the image is coherent\nWithin the image's frequencies",
   ],
   // A passive window's segments, by its FK selection
   fk_segments: ["Segments judged", "Noise segments the FK selection judged"],
@@ -78,7 +78,7 @@ const METRICS: Record<string, [string, string]> = {
     "Stacks",
     "Stacked correlations in the window\nTwo when shots sit at different distances on each side",
   ],
-  fk_kept: ["Segments kept", "Share of segments the FK selection kept"],
+  fk_kept: ["Segments kept", "Fraction of segments the FK selection kept"],
   fk_flipped: ["Segments flipped", "Segments turned before stacking\nTheir waves travel the other way"],
   // A curve
   sharpness: ["Sharpness", "How narrow the ridge is\nAgainst a plane wave's, 1 when as narrow"],
@@ -119,7 +119,7 @@ const METRICS: Record<string, [string, string]> = {
   residual_long: ["Residual, long wavelengths", "Median of (modeled − picked) / modeled"],
   normalized_rms_layered: ["Layered median misfit", "Layered median's curve against all picks"],
   rhat: ["Chain agreement (R-hat)", "How well the chains agree on Vs\n1 when they agree, at the worst depth watched"],
-  acceptance: ["Moves accepted", "Median share of moves the chains accepted"],
+  acceptance: ["Moves accepted", "Median fraction of moves the chains accepted"],
   ess: ["Effective samples", "Independent samples the chains hold\nThe fewest over the depths watched"],
   autocorrelation: [
     "Lag-1 autocorrelation",

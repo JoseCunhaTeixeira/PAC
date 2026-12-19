@@ -1,12 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, profileLabel } from "../api";
+import { API, fetchJson, profileLabel, sent } from "../api";
 import {
   bandOf,
   formStages,
   processingOf,
-  IIR_MAX_FREQUENCY_NYQUIST_FRACTION,
-  mutesNothing,
   sentStages,
   usePreset,
   type DispersionState,
@@ -43,6 +41,7 @@ import { MuteGather } from "./MuteGather";
 import type { ArtKind } from "../kit/PageArt";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { useStoredState } from "../kit/stored";
+import { useAskedInTurn } from "../kit/askedInTurn";
 import { useJson } from "../kit/useJson";
 import type {
   SchemaJob as Job,
@@ -251,6 +250,18 @@ function ComputingForm({
     ),
     workers,
   };
+  // Whether the muting row keeps everything, which sigpipe refuses: its steps as sent asked of the
+  // server, one at a time, by their JSON (asked once however often the form draws); an answer
+  // counts for the steps it was asked of alone.
+  const mutingSteps = config.processing.records.steps.filter(({ step }) => step === "Shift" || step === "Mute");
+  const mutingAsked = mutingSteps.length > 0 ? JSON.stringify(mutingSteps) : null;
+  const [mutingAnswer, setMutingAnswer] = useState<{ of: string; keepsEverything: boolean } | null>(null);
+  useAskedInTurn(mutingAsked, (asked) =>
+    fetchJson<boolean>(`${API}/profiles/${encodeURIComponent(profile)}/muting`, sent({ steps: JSON.parse(asked) as unknown })).then(
+      (keepsEverything) => setMutingAnswer({ of: asked, keepsEverything }),
+    ),
+  );
+  const keepsEverything = mutingAnswer !== null && mutingAnswer.of === mutingAsked && mutingAnswer.keepsEverything;
 
   return (
     <>
@@ -278,7 +289,13 @@ function ComputingForm({
               />
             )}
             {filtering && (
-              <FilteringRow filtering={filtering} setFiltering={setStage("filtering")} nyquist={nyquist} acquisition={acquisition} />
+              <FilteringRow
+                filtering={filtering}
+                setFiltering={setStage("filtering")}
+                nyquist={nyquist}
+                iirMaxFrequencyNyquistFraction={preset.iir_max_frequency_nyquist_fraction}
+                acquisition={acquisition}
+              />
             )}
           </div>
         </Card>
@@ -347,9 +364,7 @@ function ComputingForm({
         config={config}
         missing={[
           ...(windowCount === 0 ? [shots ? "a window with a shot" : "a window"] : []),
-          ...(shift && muting && mutesNothing(muting, shift.trigger_time_s, acquisition.records.map((record) => record.trigger_time_s))
-            ? ["a time or a velocity to mute"]
-            : []),
+          ...(keepsEverything ? ["a time or a velocity to mute"] : []),
         ]}
         summary={
           <>
@@ -783,11 +798,14 @@ export function FilteringRow({
   filtering,
   setFiltering,
   nyquist,
+  iirMaxFrequencyNyquistFraction,
   acquisition,
 }: {
   filtering: FilteringState;
   setFiltering: (filtering: FilteringState) => void;
   nyquist: number;
+  /** The high cut the filter keeps when none is given, a fraction of Nyquist (the preset's). */
+  iirMaxFrequencyNyquistFraction: number;
   /** The profile a record's spectrum is previewed from, the band kept shaded. */
   acquisition?: Profile;
 }) {
@@ -819,7 +837,7 @@ export function FilteringRow({
             value={filtering.min_frequency_hz}
             onChange={(minFrequencyHz) => setFiltering({ ...filtering, min_frequency_hz: minFrequencyHz })}
             min={0}
-            lt={Number.isFinite(filtering.max_frequency_hz ?? Number.NaN) ? (filtering.max_frequency_hz ?? undefined) : IIR_MAX_FREQUENCY_NYQUIST_FRACTION * nyquist}
+            lt={Number.isFinite(filtering.max_frequency_hz ?? Number.NaN) ? (filtering.max_frequency_hz ?? undefined) : iirMaxFrequencyNyquistFraction * nyquist}
             step={5}
           />
           {/* Below Nyquist, strictly: the filter's design refuses it. */}
@@ -828,7 +846,7 @@ export function FilteringRow({
             label="High cut"
             unit="Hz"
             value={filtering.max_frequency_hz ?? Number.NaN}
-            optional={`${IIR_MAX_FREQUENCY_NYQUIST_FRACTION} × Nyquist`}
+            optional={`${iirMaxFrequencyNyquistFraction} × Nyquist`}
             onChange={(maxFrequencyHz) => setFiltering({ ...filtering, max_frequency_hz: maxFrequencyHz })}
             gt={filtering.min_frequency_hz}
             lt={nyquist}
@@ -906,7 +924,7 @@ function SelectionRow({ selection, setSelection }: { selection: SelectionState; 
     >
       <Fields>
         <NumberField
-          title="Minimum share of one-way FK energy"
+          title="Minimum fraction of one-way FK energy"
           label="Threshold"
           value={selection.threshold}
           onChange={(threshold) => setSelection({ ...selection, threshold })}

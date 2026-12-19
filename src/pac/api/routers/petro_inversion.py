@@ -10,7 +10,8 @@ from sigpipe.figures.style import coordination_number_colors, soil_colors
 from sigpipe.objects.dispersion.sections import ComparisonGrids
 from sigpipe.objects.grounds.sections import RockPhysicsGrid, RockPhysicsQuantity
 
-from pac.api.answers import PathName, answered
+from pac.api.answers import PathName, RunPath, answered
+from pac.api.checks import check_no_soils_inversion
 from pac.io import petro_inversion as io
 from pac.io import silex_models
 from pac.models.petro_inversion import PetroGridPlot, SilexModel
@@ -43,7 +44,8 @@ def import_silex_model(
 @router.delete("/petro_inversion/models/{silex_model}", status_code=204)
 def remove_silex_model(silex_model: PathName) -> None:
     """An imported Silex model removed (silex_models.remove_model): a 404 for none of that name, a
-    409 for a bundled one, which stays."""
+    409 for a bundled one, which stays, and while a soils' inversion may read it."""
+    check_no_soils_inversion(silex_model)
     try:
         silex_models.remove_model(silex_model)
     except silex_models.NameTaken as exc:
@@ -53,7 +55,7 @@ def remove_silex_model(silex_model: PathName) -> None:
 
 
 @router.get("/petro_inversion/{run:path}/covering_model")
-def get_covering_model(run: str) -> str | None:
+def get_covering_model(run: RunPath) -> str | None:
     """The name of the Silex model covering the mode 0 of the most of the run's windows
     (silex_models.covering_model), which the page chooses for the run until the person chooses
     another; none where no model covers any."""
@@ -61,7 +63,7 @@ def get_covering_model(run: str) -> str | None:
 
 
 @router.get("/petro_inversion/{run:path}/soil_section")
-def get_soil_section(run: str, lateral_smoothing: bool = False) -> PetroGridPlot:
+def get_soil_section(run: RunPath, lateral_smoothing: bool = False) -> PetroGridPlot:
     """The run's soils along the line (io.get_petro_section) and their legends, as sigpipe colours
     them."""
     grid = answered(lambda: io.get_petro_section(run, lateral_smoothing))
@@ -73,17 +75,17 @@ def get_soil_section(run: str, lateral_smoothing: bool = False) -> PetroGridPlot
 
 
 @router.get("/petro_inversion/{run:path}/shear_modulus_section")
-def get_shear_modulus_section(run: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
+def get_shear_modulus_section(run: RunPath, lateral_smoothing: bool = False) -> RockPhysicsGrid:
     return _rock_physics(run, "shear_modulus_pa", lateral_smoothing)
 
 
 @router.get("/petro_inversion/{run:path}/shear_velocity_section")
-def get_shear_velocity_section(run: str, lateral_smoothing: bool = False) -> RockPhysicsGrid:
+def get_shear_velocity_section(run: RunPath, lateral_smoothing: bool = False) -> RockPhysicsGrid:
     return _rock_physics(run, "shear_velocity_m_per_s", lateral_smoothing)
 
 
 @router.get("/petro_inversion/{run:path}/pseudo_section_comparison")
-def get_pseudo_section_comparison(run: str) -> ComparisonGrids:
+def get_pseudo_section_comparison(run: RunPath) -> ComparisonGrids:
     return answered(lambda: io.get_pseudo_section_comparison(run))
 
 

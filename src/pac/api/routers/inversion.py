@@ -13,9 +13,10 @@ from sigpipe.objects.inversion.inversion import (
     FreeLayers,
     LayerPrior,
     Sampling,
+    fewest_iteration_count,
 )
 
-from pac.api.answers import answered
+from pac.api.answers import RunPath, answered
 from pac.io import inversion as io
 from pac.models.inversion import InversionDefaults
 
@@ -38,16 +39,17 @@ def get_inversion_defaults() -> InversionDefaults:
         fixed_layers=FixedLayers(),
         sampling=Sampling(),
         iterations_per_kept_model=SAVE_EVERY,
+        fewest_iteration_count=fewest_iteration_count(None),
         layer=LayerPrior(),
         highest_checked_compressional_to_shear_ratio=HIGHEST_CHECKED_COMPRESSIONAL_TO_SHEAR_RATIO,
     )
 
 
 @router.get("/inversion/{run:path}/velocity_section", response_model_exclude=NOT_DRAWN)
-def get_velocity_section(run: str, lateral_smoothing: bool = False) -> LineSection:
+def get_velocity_section(run: RunPath, lateral_smoothing: bool = False) -> LineSection:
     return answered(lambda: io.get_velocity_section(run, lateral_smoothing))
 
 
 @router.get("/inversion/{run:path}/pseudo_section_comparison/{mode}")
-def get_pseudo_section_comparison(run: str, mode: NonNegativeInt) -> ComparisonGrids:
+def get_pseudo_section_comparison(run: RunPath, mode: NonNegativeInt) -> ComparisonGrids:
     return answered(lambda: io.get_pseudo_section_comparison(run, mode))

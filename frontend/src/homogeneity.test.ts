@@ -222,6 +222,13 @@ describe("what Processing's pages share", () => {
     }
   });
 
+  it("says a part of a whole a fraction, never a share, as sigpipe does", () => {
+    // The noun ("the share", "a cell's share", "Share of"); the verb ("the panels share their
+    // axes") as it is.
+    const partOfAWhole = /(?:(?<![a-z])(?:the|a|its|their) |'s )share(?![a-z])|(?<![a-z])share of(?![a-z])/i;
+    expect(holding(SOURCES, partOfAWhole)).toEqual([]);
+  });
+
   it("matches a window's middle one way, sameXmid's: never at a position's margin", () => {
     expect(holding(SOURCES, /samePosition\([^)]*(xmid|places?M\b|leftM|pickingAt)/)).toEqual([]);
   });

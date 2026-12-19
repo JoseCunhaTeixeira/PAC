@@ -2,6 +2,7 @@
 imaged with, how far each stage went, its units saved without their report, and the line's
 geometry for the profile plot (every receiver, every shot, every window's receivers)."""
 
+import bisect
 import math
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
@@ -74,12 +75,12 @@ CHANGE_WORDS: dict[Method, str] = {
     "inversion": "inverted",
     "petro": "soil column inverted",
 }
-# A curve deleted, then picked by the same hand where it was, in words: picked again.
+# A curve deleted, then picked by the same hand where it was, nothing else of the run between, in
+# words: picked again.
 PICKED_AGAIN: dict[Method, str] = {
     "lasso": "picked again by hand",
     "box": "picked again by hand",
     "auto": "picked again automatically",
-    "tracker": "picked again by an older agent",
 }
 # Where each kind of PACo's events happened, as a run's history says it (a step at its title).
 EVENT_PLACES: dict[str, str] = {
@@ -214,8 +215,9 @@ def _history(
     line computed (by its maker `made_by`, None not known, once it ended: `finished_at`, `ended`);
     then each change made on PAC's pages to its `windows` since (a pick in the picks' popup, a
     change after PACo's last word; an older agent's picks PACo's), a curve deleted then picked
-    again by the same hand one change (_window_lines), the same change to several windows in a
-    row one line, one repeated one line with its count (_joined)."""
+    again by the same hand, nothing else of the run between, one change (_window_lines), the
+    same change to several windows in a row one line, one repeated one line with its count
+    (_joined)."""
     events = record.history if record is not None else ()
     lines: list[tuple[HistoryLine, LineWindow | None]] = [
         (_event_line(event), None) for event in events
@@ -227,18 +229,22 @@ def _history(
     since = events[0].at if events else None
     imaging = manifest.processing.windows.first(DispersionPhaseShift)
     windows = list(windows)
+    changes = {
+        window.key: [
+            change
+            for change in read_changes(run_folder / window.key)
+            if since is None or change.at > since
+        ]
+        for window in windows
+    }
+    times = sorted(
+        [line.at for line, _ in lines]
+        + [change.at for window_changes in changes.values() for change in window_changes]
+    )
     lines += [
         (line, window)
         for window in windows
-        for line in _window_lines(
-            window,
-            [
-                change
-                for change in read_changes(run_folder / window.key)
-                if since is None or change.at > since
-            ],
-            imaging,
-        )
+        for line in _window_lines(window, changes[window.key], imaging, times)
     ]
     # Stable: an event and a change at the same time keep the event first.
     line_xmids_m = [window.xmid_m for window in windows]
@@ -246,10 +252,14 @@ def _history(
 
 
 def _window_lines(
-    window: LineWindow, changes: list[Change], imaging: DispersionPhaseShift | None
+    window: LineWindow,
+    changes: list[Change],
+    imaging: DispersionPhaseShift | None,
+    times: list[datetime],
 ) -> list[HistoryLine]:
     """Window `window`'s `changes` (in time) as a run's history says them, a line each: a curve
-    deleted then picked by the same hand one line, at the deletion's time, picked again."""
+    deleted then picked by the same hand one line, at the deletion's time, picked again, where
+    none of the run's `times` (its every line's, sorted) lies between the two."""
     lines: list[HistoryLine] = []
     index = 0
     while index < len(changes):
@@ -261,6 +271,7 @@ def _window_lines(
             and then.how in PICKED_AGAIN
             and then.mode == change.mode
             and _who(then) == _who(change)
+            and bisect.bisect_right(times, change.at) >= bisect.bisect_left(times, then.at)
         )
         said = (
             _change_words(then, imaging, PICKED_AGAIN)

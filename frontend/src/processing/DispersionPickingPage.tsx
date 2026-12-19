@@ -10,7 +10,7 @@ import { PositionRail, RailLegend, type RailCell, type RailTone } from "./Positi
 import { useStoredState } from "../kit/stored";
 import { railItems, useReceivers, useRun, useRuns } from "./railStates";
 import { WindowPicking } from "./WindowPicking";
-import { holdSaid, shownAtEnd, useReadWhileHeld, useRunHold } from "./runHold";
+import { holdSaid, holdTone, shownAtEnd, useReadWhileHeld, useRunHold } from "./runHold";
 import { useFocusCount } from "../kit/focus";
 
 // A window's curve on the rail, in words, in the legend's order.
@@ -75,8 +75,8 @@ export default function DispersionPickingPage() {
     >
       <RunsLoading runs={runChoices} />
       {run.loading && <Loading what="Reading the run…" height={160} />}
-      {hold !== null && <Callout>{holdSaid(hold)}</Callout>}
-      {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
+      {hold !== null && <Callout tone={holdTone(hold)}>{holdSaid(hold, { choosing: true })}</Callout>}
+      {run.error && hold !== "erased" && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.windows.data && xmidsM.length === 0 && (
         <Callout tone="warn">This run has no window.</Callout>
       )}
@@ -121,7 +121,8 @@ export default function DispersionPickingPage() {
               onWindow={chooseWindow}
               onPicked={() => setPickCount((previousCount) => previousCount + 1)}
               frozen={held}
-              version={`${working}:${focused}`}
+              version={working}
+              picksVersion={focused}
             />
           )}
 

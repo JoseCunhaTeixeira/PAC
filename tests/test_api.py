@@ -27,7 +27,7 @@ from sigpipe.algorithms.dispersion.picking.tracking.modes import pick_modes
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import MODEL_FILES
 from sigpipe.applications.line.folder import IMAGE_FILE, REPLACED_FOLDER, computing, load_image
 from sigpipe.applications.line.inversion import RESULT_FILE
-from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
+from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest, WindowOutcome
 from sigpipe.applications.line.picking import CURVES_FILE, load_curves
 from sigpipe.applications.line.processing import LineProcessing, ProcessingMode, read_record
 from sigpipe.figures.style import soil_colors
@@ -43,6 +43,7 @@ from sigpipe.objects.inversion.inversion import (
     FreeLayers,
     LayerPrior,
     Sampling,
+    fewest_iteration_count,
 )
 from sigpipe.objects.inversion.silex import SilexCard
 from sigpipe.pipelines.steps.dispersion import (
@@ -51,6 +52,7 @@ from sigpipe.pipelines.steps.dispersion import (
     StackImagesRoot,
 )
 from sigpipe.pipelines.steps.records import (
+    IIR_MAX_FREQUENCY_NYQUIST_FRACTION,
     FilterIIR,
     Mute,
     SelectionFK,
@@ -77,6 +79,7 @@ from pac.models.modeling import ModelingRequest
 from pac.models.petro_inversion import PetroInversionRunConfig
 from pac.models.processing import ProcessingRequest
 from pac.presets import preset
+from pac.runners.computing import window_error
 from pac.views import GATHER_SAMPLES, gather_view
 
 from .synthetic import (
@@ -291,6 +294,21 @@ def test_get_preset_answers_the_saved_pipeline() -> None:
     assert steps["FilterIIR"]["max_frequency_hz"] is None
     assert steps["Mute"]["pulse_duration_s"] is None and steps["Shift"]["trigger_time_s"] is None
     assert "threshold" not in steps["SelectionFK"]
+    # The high cut FilterIIR keeps when none is given, as sigpipe sets it: the page's High cut.
+    assert answer["iir_max_frequency_nyquist_fraction"] == IIR_MAX_FREQUENCY_NYQUIST_FRACTION
+
+
+def test_a_muting_that_keeps_everything_is_said_as_sigpipe_refuses_it() -> None:
+    # The muting row's steps, as the page sends them, on profile shots (its files say no trigger).
+    def keeps(*steps: dict[str, Any]) -> object:
+        answer = client.post("/profiles/shots/muting", json={"steps": list(steps)})
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    assert keeps({"step": "Shift"}, {"step": "Mute"}) is True
+    assert keeps({"step": "Shift"}, {"step": "Mute", "max_velocity_m_per_s": 1_500}) is False
+    assert keeps({"step": "Shift", "trigger_time_s": 0.01}, {"step": "Mute"}) is False
+    assert client.post("/profiles/nowhere/muting", json={"steps": []}).status_code == 404
 
 
 def test_the_windows_are_previewed_and_the_settings_checked() -> None:
@@ -412,6 +430,7 @@ def test_a_request_with_an_unknown_field_is_refused(run: str) -> None:
     requests: dict[tuple[str, str], dict[str, Any]] = {
         ("POST", "/jobs/processing"): processed | {"workers": 1},
         ("POST", "/profiles/shots/windows"): {"receiver_count": 6, "receiver_step": 3},
+        ("POST", "/profiles/shots/muting"): {"steps": [{"step": "Mute"}]},
         ("POST", f"/dispersion/{run}/windows/2.5/picks/lasso"): {
             "lasso_vertices": lasso_vertices,
             "mode": 0,
@@ -476,7 +495,8 @@ def test_a_run_is_listed_first_and_holds_its_windows(run: str) -> None:
     assert client.get(f"/dispersion/{run}/windows").json() == [2.5, 5.5, 8.5]
     # As the pages send it: encodeURIComponent turns the run's slash into %2F.
     assert client.get(f"/dispersion/{quote(run, safe='')}/windows").json() == [2.5, 5.5, 8.5]
-    assert client.get("/dispersion/..%2F..%2Fetc/windows").status_code == 404
+    # A path out of the processing folder: no run's spelling, refused as a body's is.
+    assert client.get("/dispersion/..%2F..%2Fetc/windows").status_code == 422
     # Nor does a pick write outside the processing folder.
     box = {
         "min_frequency_hz": 10,
@@ -486,7 +506,7 @@ def test_a_run_is_listed_first_and_holds_its_windows(run: str) -> None:
         "mode": 0,
     }
     escape = client.post("/dispersion/..%2F..%2Ftmp/windows/2.5/picks/box", json=box)
-    assert escape.status_code == 404
+    assert escape.status_code == 422
 
 
 def test_a_box_bound_that_bounds_nothing_is_refused_naming_it(run: str) -> None:
@@ -860,6 +880,8 @@ def test_the_inversion_form_starts_from_sigpipes_defaults() -> None:
     assert Sampling.model_validate(defaults["sampling"]) == Sampling()
     # How many iterations a chain runs between two models it keeps: the form's burn-in leaves one.
     assert defaults["iterations_per_kept_model"] == SAVE_EVERY
+    # The fewest a chain may run with sigpipe's own burn-in (none given): the Iterations field's.
+    assert defaults["fewest_iteration_count"] == fewest_iteration_count(None)
     assert defaults["layer"] == LayerPrior().model_dump()
     # Vp/Vs filled with sigpipe's; the page warns above the highest its forward model is checked
     # at.
@@ -959,10 +981,31 @@ def test_a_position_without_the_curves_asked_fails_alone(run: str) -> None:
     assert (job["state"], job["completed"], job["total"]) == ("succeeded", 3, 3)
     (error,) = job["errors"]
     assert error["xmid_m"] == 8.5 and error["message"] == "No curve of mode 0 picked."
+    assert error["refused"] is True  # sigpipe's refusal, said so by the code that caught it
     assert _inverted(folder, "inversion") == [True, True, False]
     # Said by the job and the windows' files alone: no file of PAC's of its own beside them.
     assert not list((PROCESSING_DIR / folder).glob("seismic_inversion_*.json"))
     assert not list((PROCESSING_DIR / folder).rglob(".partial"))
+
+
+def test_a_window_error_says_whether_sigpipe_refused_it(tmp_path: Path) -> None:
+    # Told by sigpipe, which caught it, never by the error's name (NoSegmentSelected is a
+    # ValueError of its own).
+    refused = WindowOutcome(
+        xmid_m=2.5,
+        folder="xmid_2.50",
+        status="failed",
+        error="NoSegmentSelected: none.",
+        refused=True,
+    )
+    failed = WindowOutcome(xmid_m=5.5, folder="xmid_5.50", status="failed", error="OSError: disk.")
+
+    errors = [window_error(tmp_path, outcome) for outcome in (refused, failed)]
+
+    assert [(one.error_type, one.refused) for one in errors] == [
+        ("NoSegmentSelected", True),
+        ("OSError", False),
+    ]
 
 
 def test_a_pick_during_an_inversion_is_refused_the_job_inverting_the_curves_it_read(
@@ -1248,6 +1291,52 @@ def test_an_imported_model_is_removed_and_imported_again_a_bundled_one_stays() -
     assert _models() == [("bundled", BUNDLED_MODEL), ("imported", "site_a")]
 
 
+@pytest.mark.usefixtures("imported_models")
+def test_a_model_stays_while_a_soils_inversion_may_read_it(
+    run: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    zipped = silex_model_zip("site_a")
+    assert client.post("/petro_inversion/models", content=zipped, headers=ZIP).status_code == 201
+    # A soils' inversion with it, queued behind a job that runs.
+    release = threading.Event()
+
+    def held(request: ProcessingRequest, *_: object) -> tuple[str, list[WindowError]]:
+        assert release.wait(10)
+        return f"{request.profile}/held", []
+
+    monkeypatch.setattr(jobs, "run_compute", held)
+    request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
+    running = client.post("/jobs/processing", json=request).json()
+    petro = {"folder": run, "positions_m": [2.5], "workers": 1, "model_name": "site_a"}
+    queued = client.post("/jobs/petro_inversion", json=petro).json()
+    try:
+        used = client.delete("/petro_inversion/models/site_a")
+        client.post(f"/jobs/{queued['id']}/stop")
+    finally:
+        release.set()
+    _wait(running)
+    # PACo's soils' inversion going: refused too.
+    pacos = Job("the soils' inversion of run R", "chat", "shots", "petro_inversion")
+    JOBS.start(pacos, pacos.stop.wait)
+    try:
+        used_by_paco = client.delete("/petro_inversion/models/site_a")
+    finally:
+        pacos.stop.set()
+    assert pacos.done.wait(5)
+    unused = client.delete("/petro_inversion/models/site_a")
+
+    assert used.status_code == used_by_paco.status_code == 409
+    assert used.json()["detail"] == (
+        "Silex model site_a may be in use by a petro inversion job that is queued. Stop it or let "
+        "it end, then remove it."
+    )
+    assert used_by_paco.json()["detail"] == (
+        "Silex model site_a may be in use by PACo's job, the soils' inversion of run R. Stop it or "
+        "let it end, then remove it."
+    )
+    assert unused.status_code == 204
+
+
 @pytest.mark.parametrize("without", MODEL_FILES)
 def test_a_model_sigpipe_refuses_is_refused_with_its_sentences(
     imported_models: Path, without: str
@@ -1378,6 +1467,28 @@ def test_a_job_names_its_run_one_way_only(run: str, spelling: str) -> None:
             config.model_validate({"folder": folder})
 
 
+@pytest.mark.parametrize("spelling", ["{run}/", "{profile}//{run_id}"])
+def test_a_route_names_its_run_one_way_only(run: str, spelling: str) -> None:
+    # As a body: another spelling of the same folder in a URL is refused, never a run that no job
+    # holds (the hold, a pick or an erase while a job works on it).
+    folder = f"{run}-spelled"
+    shutil.copytree(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    profile, _, run_id = folder.partition("/")
+    spelled = spelling.format(run=folder, profile=profile, run_id=run_id)
+
+    answers = [
+        client.get(f"/runs/{spelled}/hold"),
+        client.get(f"/runs/{spelled}"),
+        client.get(f"/dispersion/{spelled}/windows"),
+        client.delete(f"/dispersion/{spelled}/windows/2.5/picks/0"),
+        client.delete(f"/runs/{spelled}"),
+    ]
+
+    assert [answer.status_code for answer in answers] == [422] * len(answers)
+    assert (PROCESSING_DIR / folder).is_dir()
+    shutil.rmtree(PROCESSING_DIR / folder)
+
+
 def test_a_job_takes_at_most_the_cores_the_server_may_use(monkeypatch: pytest.MonkeyPatch) -> None:
     # A server whose cgroup allows 8 of the machine's cores (sigpipe's core_count stood in).
     monkeypatch.setattr(request_models, "core_count", lambda: 8)
@@ -1408,16 +1519,17 @@ def test_a_run_erased_leaves_the_list_and_the_processing_folder(run: str) -> Non
     erased = client.delete(f"/runs/{quote(folder, safe='')}")
 
     # Its folder gone, and its profile's (it held no other run); the run it copies kept. Erased
-    # again it is none, as are a profile's folder and a path out of the processing folder: 404,
-    # nothing erased.
+    # again it is none, as is a profile's folder: 404, nothing erased; a path out of the
+    # processing folder no run's spelling, refused as a body's is.
     assert erased.status_code == 204
     assert folder not in _listed() and run in _listed()
     assert not (PROCESSING_DIR / "erased").exists()
-    for none in (folder, "shots", "..%2F..%2Fetc"):
+    for none in (folder, "shots"):
         refused = client.delete(f"/runs/{none}")
         assert refused.status_code == 404, none
     # Said in the page's words: a run, not a folder.
-    assert refused.json()["detail"] == "No such run: ../../etc."
+    assert refused.json()["detail"] == "No such run: shots."
+    assert client.delete("/runs/..%2F..%2Fetc").status_code == 422
     assert (
         client.delete(f"/runs/{quote(folder, safe='')}").json()["detail"]
         == f"No such run: {folder}."
@@ -1508,6 +1620,8 @@ def test_a_run_pacos_job_inverts_is_said_inverted_not_computed(
             for entry in profile["runs"]
             if entry["folder"] == folder
         ]
+        picked = client.delete(f"/dispersion/{folder}/windows/2.5/picks/0")
+        measured = client.post("/jobs/measuring", json={"folder": folder})
     finally:
         let_go()
         job.done.set()
@@ -1515,6 +1629,10 @@ def test_a_run_pacos_job_inverts_is_said_inverted_not_computed(
 
     assert hold == {"holder": "inversion"}
     assert [entry["being_computed"] for entry in listed] == [False]
+    # A change refused in the same words.
+    assert picked.status_code == measured.status_code == 409
+    said = f"Run {folder} is being inverted by PACo. Pick, measure or invert when it ends."
+    assert picked.json()["detail"] == measured.json()["detail"] == said
 
 
 def test_a_run_says_what_holds_it_and_a_job_on_it_keeps_every_other_change_out(

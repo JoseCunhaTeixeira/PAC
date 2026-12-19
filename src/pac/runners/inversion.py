@@ -132,6 +132,7 @@ def _invert(
                 error_type=outcome.error_type,
                 message=outcome.message or "",
                 traceback=outcome.traceback or "",
+                refused=outcome.refused,
             )
             errors.append(error)
             logger.error("%s failed for xmid=%.2f: %s", stage, error.xmid_m, error.message)

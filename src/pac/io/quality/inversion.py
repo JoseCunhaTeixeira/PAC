@@ -8,7 +8,6 @@ its measures from the report sigpipe saves beside it (its ModelReport), its chai
 sigpipe saves with it (load_chains)."""
 
 import logging
-import math
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
@@ -17,8 +16,8 @@ from paco.assistant.record import AssistantRun, Choice, WindowCheck
 from pydantic import ValidationError
 from sigpipe.algorithms.grounds.sections.velocity import DEFAULT_MODEL
 from sigpipe.algorithms.inversion.dispersion.seismic.chains import series_order, series_priors
-from sigpipe.algorithms.inversion.dispersion.seismic.curves import NOISE_BOUNDS
 from sigpipe.algorithms.inversion.dispersion.seismic.posterior import predicted_curve
+from sigpipe.algorithms.inversion.dispersion.seismic.transdimensional import whole_range_moves
 from sigpipe.algorithms.measures.model import informed_depth_or_bottom, model_depth
 from sigpipe.applications.line.folder import xmid_of
 from sigpipe.applications.line.inversion import (
@@ -521,33 +520,6 @@ def _layers(layer_count: int) -> str:
 def _step_fractions(steps: dict[str, float]) -> dict[str, float]:
     """Steps in the logarithm of the values moved, as fractions of the values."""
     return {move: round(step, 4) for move, step in steps.items()}
-
-
-def whole_range_moves(prior: FreeLayers, steps: Mapping[str, float]) -> tuple[str, ...]:
-    """The chains' moves whose step (`steps`, in the logarithm of the value moved) spans their
-    parameter's whole range in `prior`: Vs's for a Vs and every Vs together, the depths' for an
-    interface and every depth together, the noise factor's (NOISE_BOUNDS). Their draws are then as
-    good as uniform there, their step no fraction of the value."""
-    vs = _log_span(prior.min_shear_velocity_m_per_s, prior.max_shear_velocity_m_per_s)
-    depths = _log_span(prior.min_depth_m, prior.max_depth_m)
-    spans = {
-        "shear_velocity": vs,
-        "shift": vs,
-        "interface": depths,
-        "stretch": depths,
-        "noise_factor": _log_span(*NOISE_BOUNDS),
-    }
-    return tuple(
-        move
-        for move, step in steps.items()
-        if (span := spans.get(move)) is not None and step >= span
-    )
-
-
-def _log_span(low: float | None, high: float | None) -> float | None:
-    """The span of a range from `low` to `high` in the logarithm of its values; None where a
-    bound is not known."""
-    return None if low is None or high is None else math.log(high / low)
 
 
 def _step(name: str, prior: AnyPrior, steps: dict[str, float]) -> tuple[float | None, bool, bool]:

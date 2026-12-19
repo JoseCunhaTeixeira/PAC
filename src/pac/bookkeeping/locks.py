@@ -35,13 +35,16 @@ class RunBusy(RunError):
 
 class RunBeingComputed(RunBusy):
     """Run `run_folder` (<profile>/<run_id>) being computed by sigpipe's line runner
-    (being_computed): what changes it waits for the run's end, and what reads it for its run.json
-    (none yet as it starts)."""
+    (being_computed), or inverted by PACo's job holding it so (pacos_inversion): what changes it
+    waits for the run's end, and what reads it for its run.json (none yet as it starts)."""
 
     def __init__(self, run_folder: Path) -> None:
+        doing = (
+            "being computed" if pacos_inversion(run_folder) is None else "being inverted by PACo"
+        )
         super().__init__(
-            f"Run {run_folder.parent.name}/{run_folder.name} is being computed. Pick, measure or "
-            "invert when it ends."
+            f"Run {run_folder.parent.name}/{run_folder.name} is {doing}. Pick, measure or invert "
+            "when it ends."
         )
 
 

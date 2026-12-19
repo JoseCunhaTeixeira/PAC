@@ -113,8 +113,9 @@ export function followJob(
   );
 }
 
-/** sigpipe's refusal of a window (a ValueError: what its data cannot give), not a failure. */
-export const isRefusal = (error: WindowError) => error.error_type === "ValueError";
+/** sigpipe's refusal of a window (what its data or settings cannot give), said so by the code that
+ * caught it, not a failure. */
+export const isRefusal = (error: WindowError) => error.refused;
 
 /** A job's windows that did not end well, counted by kind: "2 refused, 1 failed". */
 export function notDoneText(errors: WindowError[]): string {

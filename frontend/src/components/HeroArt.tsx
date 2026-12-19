@@ -11,7 +11,7 @@ const CYCLE = 4.4;
 const SPEED = 180;
 const REACH = 640 - SOURCE_X; // the front's radius, and the wave's run, to the drawing's edge
 const SURFACE = (x: number) => 120 + 5 * Math.sin(x / 70);
-const FADED = 0.985; // the share of the cycle what a shot gave has faded at
+const FADED = 0.985; // the fraction of the cycle what a shot gave has faded at
 const PROFILE_X = [556, 574, 592, 614]; // the Vs profile at each layer, faster with depth
 const RECEIVERS = Array.from({ length: 11 }, (_, i) => 176 + i * 36);
 const LAYERS = [
@@ -51,12 +51,12 @@ export function HeroArt() {
   const surface = `M${boundary(0, 0)}`;
   const sourceY = SURFACE(SOURCE_X);
   const moving = !still();
-  const grow = (REACH / SPEED / CYCLE).toFixed(4); // the front's share of the cycle
-  // The share of the cycle the front reaches the first receiver, and the last, at.
+  const grow = (REACH / SPEED / CYCLE).toFixed(4); // the front's fraction of the cycle
+  // The fraction of the cycle the front reaches the first receiver, and the last, at.
   const first = (RECEIVERS[0] - SOURCE_X) / SPEED / CYCLE;
   const last = (RECEIVERS[RECEIVERS.length - 1] - SOURCE_X) / SPEED / CYCLE;
   const lag = 0.08; // the profile behind the curve
-  // The Vs profile, a step down each layer, and when (a share of the cycle) its line reaches each
+  // The Vs profile, a step down each layer, and when (a fraction of the cycle) its line reaches each
   // layer, the layer's Vs shown then.
   const top = SURFACE(600);
   const profile = `M${PROFILE_X[0]},${top} ${LAYERS.slice(1)

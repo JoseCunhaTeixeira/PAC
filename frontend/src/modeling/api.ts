@@ -10,6 +10,7 @@ import type {
   SchemaAnyWavelet as Wavelet,
   SchemaCheck as Check,
   SchemaDrawingAndLine as DrawingAndLine,
+  SchemaEditedDrawing as EditedDrawing,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
   SchemaMeshLines as MeshLines,
@@ -47,13 +48,13 @@ export const api = {
   /** The made line erased (its records, its shots' waves), its drawing kept; a line without one
    * with its whole folder. Its runs kept. */
   eraseLine: (line: string) => fetchJson<void>(lineAt(line), { method: "DELETE" }),
-  preview: (drawing: string, edited: DrawingAndLine) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
-  checks: (drawing: string, edited: DrawingAndLine) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
-  domain: (drawing: string, edited: DrawingAndLine) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
+  preview: (drawing: string, edited: EditedDrawing) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
+  checks: (drawing: string, edited: EditedDrawing) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
+  domain: (drawing: string, edited: EditedDrawing) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
   /** The chosen shot's mesh as SPECFEM2D runs it: its corners, and its edges as lines, each once,
    * its absorbing layers' apart. */
-  mesh: (drawing: string, edited: DrawingAndLine) => fetchJson<MeshLines>(`${at(drawing)}/mesh`, sent(edited)),
-  save: (drawing: string, edited: DrawingAndLine) => fetchJson<void>(`${at(drawing)}/save`, sent(edited)),
+  mesh: (drawing: string, edited: EditedDrawing) => fetchJson<MeshLines>(`${at(drawing)}/mesh`, sent(edited)),
+  save: (drawing: string, edited: EditedDrawing) => fetchJson<void>(`${at(drawing)}/save`, sent(edited)),
   machine: () => fetchJson<Machine>(`${API}/machine`),
   soils: () => fetchJson<SoilChoice[]>(`${API}/modeling/soils`),
   /** Each kind of wavelet as it begins when chosen: PAC's, its band given (none for a file's). */

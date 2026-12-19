@@ -14,7 +14,6 @@ import contextlib
 import logging
 import os
 import queue
-import sys
 import threading
 import time
 import uuid
@@ -27,6 +26,7 @@ import anyio
 import anyio.from_thread
 import anyio.lowlevel
 import anyio.to_thread
+from paco.jobs import JOBS, Job
 from pydantic import ValidationError
 
 from pac import agent_settings, assistant_choices
@@ -38,13 +38,13 @@ from pac.io.paths import (
     SILEX_MODELS_DIR,
 )
 from pac.models.agent import (
-    AgentSettings,
     AgentSettingsRequest,
     AgentStatus,
     ChatEvent,
     EventKind,
     InvertedRun,
     InvertedStage,
+    SavedSettings,
     SessionEvents,
     SessionInfo,
     Tokens,
@@ -53,7 +53,6 @@ from pac.models.agent import (
 if TYPE_CHECKING:
     from paco.agent.loop import Agent
     from paco.assistant.questions import Answering
-    from paco.jobs import Job
     from paco.llm.protocol import ChatModel
     from paco.llm.settings import ModelSettings
     from paco.stopping import Signal
@@ -70,7 +69,7 @@ ANSWERING = "An answer is running. Let it finish or stop it to change settings."
 # Conversations kept at once: a new one past this closes the oldest idle one.
 MAX_SESSIONS = 8
 # What a stopped answer says, in the conversation: a step of it begun, or none (PACo's job it
-# stopped says what it kept: _stopped_note).
+# stopped says how it ended: _stopped).
 STOPPED = "Stopped. What had finished is kept. Nothing else changed."
 STOPPED_EARLY = "Stopped before any step: nothing changed."
 # How long a stopped answer waits for PACo's job it stopped to end, to say what it kept, s.
@@ -128,12 +127,12 @@ def snapshot() -> tuple[int, ModelSettings]:
         return _changes, _settings()
 
 
-def save_settings(given: AgentSettingsRequest) -> AgentSettings:
+def save_settings(given: AgentSettingsRequest) -> SavedSettings:
     """`given` saved and applied (pac.agent_settings), while no conversation answers (SessionBusy
     otherwise, nothing saved). When they change what PACo runs with (the model, its address, its
     key, its context), the conversations are cleared: each deleted, its transcript saved, an
     answer that started meanwhile stopped first; the next message starts a new conversation with
-    them. Saved unchanged, the conversations go on."""
+    them. Saved unchanged, the conversations go on. The answer says whether any was cleared."""
     global _changes
     with agent_settings.LOCK:
         if sessions.answering():
@@ -143,9 +142,8 @@ def save_settings(given: AgentSettingsRequest) -> AgentSettings:
         changed = _in_force() != before
         if changed:
             _changes += 1
-    if changed:
-        sessions.clear()
-    return saved
+    cleared = sessions.clear() > 0 if changed else False
+    return SavedSettings(settings=saved, cleared=cleared)
 
 
 def _in_force() -> ModelSettings | None:
@@ -262,7 +260,7 @@ class Session:
                 busy=self.busy,
                 queued=list(self._queued),
                 stopping=self.stopping,
-                progress=self.progress if _pacos_job() is not None else None,
+                progress=self.progress if _pacos_job(self.conversation) is not None else None,
                 closed=self.closed,
             )
 
@@ -441,9 +439,11 @@ class Session:
                             stepped = any(
                                 event.kind == "step" for event in self.events[first_event:]
                             )
-                        note = await anyio.to_thread.run_sync(
-                            _stopped_note, self.conversation, before, stepped
+                        note, asked = await anyio.to_thread.run_sync(
+                            _stopped, self.conversation, before, stepped
                         )
+                        if asked is not None:  # the job ended with its question: shown
+                            self._on_question(asked)
                         self._finish("stopped", note, spent, inverted)
                     else:
                         self._finish("answer", answer, spent, inverted)
@@ -554,12 +554,13 @@ class Sessions:
         with self._lock:
             return any(one.busy for one in self._sessions.values())
 
-    def clear(self) -> None:
-        """Every conversation deleted, as close deletes one."""
+    def clear(self) -> int:
+        """Every conversation deleted, as close deletes one; how many there were."""
         with self._lock:
             found = list(self._sessions)
         for session_id in found:
             self.close(session_id)
+        return len(found)
 
     def shut(self, duration_s: float) -> list[str]:
         """Every conversation closed as PAC stops, each one's end waited for, `duration_s` s at
@@ -572,7 +573,7 @@ class Sessions:
         for session in found:
             session.stop()
             session.close()
-        job = _pacos_job()
+        job = _pacos_job(None)
         if job is not None:
             job.stop.set()
         deadline_s = time.monotonic() + duration_s
@@ -597,43 +598,37 @@ sessions = Sessions()
 
 
 def _ended_job() -> Job | None:
-    """PACo's last job where it has ended (paco.jobs): none while one goes, or where none ran."""
-    if "paco.jobs" not in sys.modules:  # PACo not imported: no job
-        return None
-    from paco.jobs import JOBS
-
+    """PACo's last job where it has ended: none while one goes, or where none ran."""
     job = JOBS.last
     return job if job is not None and job.done.is_set() else None
 
 
-def _stopped_note(conversation: str | None, before: Job | None, stepped: bool) -> str:
-    """What a stopped answer of `conversation` says: what PACo's job it stopped kept (the job of
-    its conversation, one it started or followed, not the one ended `before` it: waited for to
-    its end (STOP_WAIT_S), its tool passing the stop on meanwhile, and stopped), in PACo's
-    words; else that what had finished is kept where a step of it began (`stepped`), that
-    nothing changed where none did."""
-    if "paco.jobs" in sys.modules:
-        from paco.jobs import JOBS
-        from paco.server import stop_said
-
-        job = JOBS.last
-        if (
-            job is not None
-            and job is not before
-            and job.conversation == conversation
-            and job.done.wait(STOP_WAIT_S)
-            and job.stop.is_set()
-        ):
-            return f"Stopped. {stop_said(job)}"
-    return STOPPED if stepped else STOPPED_EARLY
-
-
-def _pacos_job() -> Job | None:
-    """PACo's job going (paco.jobs), where a conversation started PACo's server: none
-    otherwise."""
-    if "paco.jobs" not in sys.modules:  # PACo not imported: no job
-        return None
-    from paco.jobs import JOBS
+def _stopped(conversation: str | None, before: Job | None, stepped: bool) -> tuple[str, str | None]:
+    """What a stopped answer of `conversation` says, and the question PACo's job asked as it
+    ended (its file), where it did. PACo's job of its conversation, one it started or followed,
+    not the one ended `before` it: waited for to its end (STOP_WAIT_S), its tool passing the stop
+    on meanwhile, said as it ended in PACo's words (stopped, finished, refused or failed); else
+    that what had finished is kept where a step of it began (`stepped`), that nothing changed
+    where none did."""
+    from paco.assistant.questions import Asked
+    from paco.server import stop_said
 
     job = JOBS.last
-    return job if job is not None and not job.done.is_set() else None
+    if (
+        job is not None
+        and job is not before
+        and job.conversation == conversation
+        and job.done.wait(STOP_WAIT_S)
+        and job.stop.is_set()
+    ):
+        asked = job.result.question if isinstance(job.result, Asked) else None
+        return f"Stopped. {stop_said(job)}", asked
+    return STOPPED if stepped else STOPPED_EARLY, None
+
+
+def _pacos_job(conversation: str | None) -> Job | None:
+    """PACo's job going, of `conversation` (None: any conversation's)."""
+    job = JOBS.last
+    if job is None or job.done.is_set():
+        return None
+    return job if conversation is None or job.conversation == conversation else None

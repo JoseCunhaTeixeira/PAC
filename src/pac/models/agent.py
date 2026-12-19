@@ -120,6 +120,14 @@ class AgentSettings(Model):
     key_set: bool = False
 
 
+class SavedSettings(Model):
+    """The agent's settings as a save left them, and whether it cleared conversations: the
+    settings PACo runs with changed while some were open."""
+
+    settings: AgentSettings
+    cleared: bool
+
+
 class AssistantChoices(Model):
     """What the assistant's sets try (`values`: PAC's file over PACo's) and PACo's own
     (`defaults`), as the popup shows them."""

@@ -126,7 +126,7 @@ export function ShearVelocityProfilePlot({ profile }: { profile: ShearVelocityPr
                   {boundaries.length > 0 && (
                     <span
                       data-tip={
-                        "Share of the kept models with a boundary in each " +
+                        "Fraction of the kept models with a boundary in each " +
                         `${profile.interface_depth_step_m} m\nA peak means the models agree. Low and flat means they do not`
                       }
                     >

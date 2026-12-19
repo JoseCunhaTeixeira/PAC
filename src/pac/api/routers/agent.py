@@ -28,6 +28,7 @@ from pac.models.agent import (
     ConnectionTest,
     MessageRequest,
     NewSession,
+    SavedSettings,
     SessionEvents,
     SessionInfo,
 )
@@ -123,10 +124,11 @@ def get_settings() -> AgentSettings:
 
 
 @router.put("/agent/settings")
-def put_settings(given: AgentSettingsRequest) -> AgentSettings:
+def put_settings(given: AgentSettingsRequest) -> SavedSettings:
     """The agent's settings saved and applied, once PACo takes them: refused, saying what is
     missing or wrong, otherwise; refused while an answer runs (409). Changed, they clear the
-    conversations (pac.agent.save_settings); the next ones take them."""
+    conversations (pac.agent.save_settings), the answer saying whether any was; the next ones
+    take them."""
     _model_settings(given)
     try:
         return save_settings(given)

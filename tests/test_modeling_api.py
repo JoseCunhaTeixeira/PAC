@@ -96,6 +96,7 @@ from pac.io.drawings import (
     run_waves_file,
 )
 from pac.io.paths import MODELING_DIR, PROCESSING_DIR, RECORDS_DIR
+from pac.models import modeling as pac_modeling
 from pac.models.modeling import KeptWaves
 from pac.presets import new_line
 from pac.runners import modeling
@@ -376,6 +377,23 @@ def test_a_drawing_too_big_to_paint_is_refused_before_any_route_paints_it(
     assert reply.status_code == 422 and reply.json()["detail"].startswith("Too big to draw: ")
 
 
+def test_a_drawing_s_cells_are_counted_without_building_its_grid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A depth of 1e12 m: its axes would take terabytes; counted, refused at once.
+    drawing = _new("a")
+    drawing["drawing"]["depth_m"] = 1e12
+
+    def built(*_: object) -> None:
+        raise AssertionError("the grid's axes built")
+
+    monkeypatch.setattr(pac_modeling, "axes", built, raising=False)  # were it imported again
+
+    reply = client.post("/modeling/drawings/a/preview", json=drawing)
+
+    assert reply.status_code == 422 and "Too big to draw" in reply.text
+
+
 def test_the_preview_answers_the_visible_pieces(modeling_folder: Path) -> None:
     drawing = _new("a")
     drawing["drawing"]["shapes"].append(CAVITY)
@@ -567,6 +585,28 @@ def test_receivers_stand_within_the_model_in_pac() -> None:
 
     on_sides = drawing | {"line": line | {"receivers": {"positions_m": [start_m, end_m]}}}
     assert client.post("/modeling/drawings/a/preview", json=on_sides).status_code == 200
+
+
+def test_a_drawing_saved_with_receivers_past_its_side_opens_and_begins_none(
+    modeling_folder: Path,
+) -> None:
+    # Saved so before PAC kept the receivers within the model: it opens with its row, the page's
+    # routes refusing it until the row is fixed; a drawing begun from its line is refused before
+    # it is saved.
+    drawing = _new("a")
+    start_m, end_m = drawing["drawing"]["span_m"]
+    description = modeling_folder / "a" / DESCRIPTION_FILE
+    given = yaml.safe_load(description.read_text(encoding="utf-8"))
+    given["receivers"] = {"positions_m": [start_m, end_m + 24.0]}
+    description.write_text(yaml.safe_dump(given), encoding="utf-8")
+
+    reply = client.get("/modeling/drawings/a")
+
+    assert reply.status_code == 200, reply.text
+    assert reply.json()["line"]["receivers"]["positions_m"] == [start_m, end_m + 24.0]
+    begun = client.post("/modeling/drawings", json={"name": "b", "start": f"a/{DESCRIPTION_FILE}"})
+    assert begun.status_code == 422 and "past the model's side" in begun.text
+    assert not (modeling_folder / "b").exists()
 
 
 def test_pac_models_in_plane_strain_alone(modeling_folder: Path) -> None:
@@ -1390,16 +1430,27 @@ def test_a_drawing_whose_line_a_job_makes_is_not_saved(monkeypatch: pytest.Monke
     running = client.post("/jobs/processing", json=request).json()
     assert began.wait(10)
     making = client.post("/jobs/modeling", json={"name": "a"} | drawing).json()
+    deeper = copy.deepcopy(drawing)
+    deeper["drawing"]["depth_m"] += 7.0
+    saved_before = _files(MODELING_DIR / "a")
 
-    refused = client.post("/modeling/drawings/a/save", json=drawing)
+    refused = client.post("/modeling/drawings/a/save", json=deeper)
+    made_again = client.post("/jobs/modeling", json={"name": "a"} | deeper)
+    unchanged = _files(MODELING_DIR / "a") == saved_before
     client.post(f"/jobs/{making['id']}/stop")
     saved = client.post("/modeling/drawings/a/save", json=drawing)
     client.post(f"/jobs/{running['id']}/stop")
 
-    assert refused.status_code == 409
+    assert refused.status_code == made_again.status_code == 409
     assert refused.json()["detail"] == (
         "Drawing a is in use by a modeling job that is queued. Stop it or let it end, then save."
     )
+    assert made_again.json()["detail"] == (
+        "Drawing a is in use by a modeling job that is queued. Stop it or let it end, then make "
+        "it again."
+    )
+    # What the first Make asked is what its job makes.
+    assert unchanged
     assert saved.status_code == 204
     assert _ended(running)["state"] == "stopped"
 

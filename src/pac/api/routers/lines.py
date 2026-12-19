@@ -59,7 +59,7 @@ from sigpipe.objects.forward.mesh import MeshedRun
 from sigpipe.objects.forward.wavefield import Wavefield
 from sigpipe.objects.grounds.drawing import DrawnGround
 
-from pac.api.answers import PathName, answered
+from pac.api.answers import PathName, RunPath, answered
 from pac.api.checks import (
     check_no_job,
     check_no_paco_job,
@@ -189,7 +189,7 @@ def shot_waves_frame(drawing: PathName, record: PathName, frame: int) -> Wavefie
     )
 
 
-def _run_shots(run: str, description: LineDescription) -> tuple[int, ...]:
+def _run_shots(run: RunPath, description: LineDescription) -> tuple[int, ...]:
     """The shots (from 0) the run named `run` of the line `description` describes makes (sigpipe's
     run_shot_indices); none where no run of it is named so (a file another put in its folder)."""
     try:

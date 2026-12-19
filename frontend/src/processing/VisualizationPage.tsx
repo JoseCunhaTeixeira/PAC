@@ -9,7 +9,7 @@ import { InversionPanel } from "./visualization/InversionPanel";
 import { MeasureProvider } from "./visualization/Measure";
 import { neighbours } from "./visualization/cells";
 import { PetroPanel } from "./visualization/PetroPanel";
-import { holdSaid, useReadWhileHeld, useRunHold } from "./runHold";
+import { holdSaid, holdTone, useReadWhileHeld, useRunHold } from "./runHold";
 import { ProfilePlot } from "../plots/ProfilePlot";
 import { RecordsPanel } from "./visualization/RecordsPanel";
 import { RecordsOnly } from "../plots/Gather";
@@ -384,7 +384,7 @@ export default function VisualizationPage() {
         )}
 
         {starting && <Empty title={`Run ${folder} is starting. Its windows show here as they finish.`} />}
-        {erased && <Callout tone="warn">{holdSaid("erased")}</Callout>}
+        {erased && <Callout tone={holdTone("erased")}>{holdSaid("erased", { choosing: true })}</Callout>}
         {folder !== RECORDS_ONLY && card.error && !card.missing && (
           <Failed title="The run's card could not be read">{card.error}</Failed>
         )}

@@ -678,7 +678,7 @@ export function SegmentedField<T extends string>({
   );
 }
 
-type Tone = "info" | "warn" | "error" | "success";
+export type Tone = "info" | "warn" | "error" | "success";
 
 const TONE_ICONS: Record<Tone, ReactNode> = {
   info: <InfoIcon size={17} />,

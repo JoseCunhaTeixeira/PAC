@@ -144,19 +144,6 @@ export function sentStages(stages: Partial<StageStates>): Partial<StageStates> {
   };
 }
 
-/** The high cut sigpipe's FilterIIR keeps when none is given, as a fraction of Nyquist. */
-export const IIR_MAX_FREQUENCY_NYQUIST_FRACTION = 0.95;
-
-/** Whether the muting row keeps everything, as sigpipe refuses it: its Mute on with no time nor
- * velocity, and no record moved by its trigger (`triggerTimeS` given, else each file's in
- * `fileTriggersS`, 0 when it says none). */
-export function mutesNothing(muting: MutingState, triggerTimeS: number | null, fileTriggersS: (number | null)[]): boolean {
-  if (muting.step !== "Mute") return false;
-  const bounds = [muting.min_time_s, muting.max_time_s, muting.min_velocity_m_per_s, muting.max_velocity_m_per_s];
-  if (bounds.some((bound) => bound != null && Number.isFinite(bound))) return false;
-  const given = triggerTimeS != null && Number.isFinite(triggerTimeS) ? triggerTimeS : null;
-  return fileTriggersS.every((fileS) => sameTime(given ?? fileS ?? 0, 0));
-}
 
 /** The muting row's two stages, on and off together: the mute, and the trigger's shift with it. */
 export function mutingStages(trigger: TriggerState, muting: MutingState): Pick<StageStates, "shift" | "muting"> {

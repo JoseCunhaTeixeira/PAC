@@ -7,7 +7,7 @@ import { useJson } from "../../kit/useJson";
 import { QuestionDialog } from "../../QuestionDialog";
 import { keptRow } from "../../question";
 import { MeasureCallout } from "./Measure";
-import { holdSaid } from "../runHold";
+import { holdSaid, holdTone } from "../runHold";
 import { Fold, WhoBadge } from "./ui";
 import type {
   SchemaHistoryLine as HistoryLine,
@@ -140,7 +140,7 @@ export function RunSummary({ card, holder }: { card: RunCard; holder: RunHolder 
         )}
       </div>
       {holder !== null && (
-        <Callout>{holdSaid(holder, holder === "computing" ? "Its windows show here as they finish." : undefined)}</Callout>
+        <Callout tone={holdTone(holder)}>{holdSaid(holder, { meanwhile: holder === "computing" ? "Its windows show here as they finish." : undefined })}</Callout>
       )}
       {ended && <Callout tone={card.ended === "failed" ? "error" : "warn"}>{ended}</Callout>}
       {/* Measured by nothing while a job holds it: its own Measure still followed. */}

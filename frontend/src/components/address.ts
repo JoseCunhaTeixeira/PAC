@@ -15,13 +15,20 @@ const SHARED_NAMES = ["run", "xmid"];
 // A page's values that name what its run holds (its profile, a record): left out with its run.
 const RUN_HELD_NAMES = ["profile", "rec"];
 
+/** The run and window a page's address (`params`) gives Processing's pages to share: an empty run
+ * too (a profile's records alone, a run erased: none looked at); null where it names no run. */
+export function sharedPlace(params: URLSearchParams): string | null {
+  if (!params.has("run")) return null;
+  return new URLSearchParams(SHARED_NAMES.flatMap((name) => (params.has(name) ? [[name, params.get(name)!]] : []))).toString();
+}
+
 /** A page's address restored from its own last query (`own`) and the run and window Processing's
  * pages share (`shared`, their last): the shared in place of its own, what named its own run's
- * left out where that run is another. */
+ * left out where that run is another; its own where the shared names no run. */
 export function restoredAddress(own: string, shared: string): URLSearchParams {
   const restored = new URLSearchParams(own);
   const sharing = new URLSearchParams(shared);
-  if (sharing.get("run") === null) return restored;
+  if (!sharing.get("run")) return restored;
   if (restored.get("run") !== sharing.get("run")) for (const name of RUN_HELD_NAMES) restored.delete(name);
   for (const name of SHARED_NAMES) {
     const value = sharing.get(name);
@@ -49,8 +56,8 @@ export function useAddress(key: string, shared: string = key) {
     const here = params.toString();
     if (here) {
       writeStored(key, here);
-      const sharing = new URLSearchParams(SHARED_NAMES.flatMap((name) => (params.has(name) ? [[name, params.get(name)!]] : [])));
-      if (shared !== key && sharing.get("run")) writeStored(shared, sharing.toString());
+      const sharing = sharedPlace(params);
+      if (shared !== key && sharing !== null) writeStored(shared, sharing);
       return;
     }
     const last = shared === key ? new URLSearchParams(readStored<string>(key) ?? "") : restoredAddress(readStored<string>(key) ?? "", readStored<string>(shared) ?? "");

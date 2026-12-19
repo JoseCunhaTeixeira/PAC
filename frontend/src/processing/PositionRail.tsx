@@ -68,7 +68,7 @@ export function RailLegend({
   );
 }
 
-/** The windows' span: the first's middle to the last's, half a cell's share around. */
+/** The windows' span: the first's middle to the last's, half a cell around. */
 function windowsSpan(xmidsM: readonly number[], cellLengthM: number): [number, number] {
   const halfM = Number.isFinite(cellLengthM) && cellLengthM > 0 ? cellLengthM / 2 : 1;
   return [Math.min(...xmidsM) - halfM, Math.max(...xmidsM) + halfM];

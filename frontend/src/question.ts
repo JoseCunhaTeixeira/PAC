@@ -104,13 +104,20 @@ export function noPictureTip(error: string | null | undefined, picks: boolean): 
   return picks ? "This window failed: it has no image" : "No window of this row here";
 }
 
+// The places a hover names at most, the others counted.
+const HOVER_PLACE_COUNT = 3;
+
 /** The chip of a set imaged with a lower segment selection than the line's: the row it was made
- * with, and on hover the line's threshold, in how many windows it kept no segment and where. */
+ * with, and on hover the line's threshold, in how many windows it kept no segment and where (a
+ * few places at most). */
 export function loweredChip(lowered: Lowered): { text: string; tip: string } {
   const counted = `This set only: threshold ${lowered.threshold} kept no segment in ${lowered.failed_count} of ${plural(lowered.window_count, "window")}`;
   const places = lowered.failed_m.map((placeM) => metresText(placeM));
+  const named = places.slice(0, HOVER_PLACE_COUNT);
+  const others = places.length - named.length;
+  const where = others > 0 ? `${named.join(", ")} and ${plural(others, "other")}` : listed(named);
   return {
     text: `Segment selection ${lowered.row.label.toLowerCase()}`,
-    tip: places.length > 0 ? `${counted}\nAt xmid ${listed(places)}` : counted,
+    tip: places.length > 0 ? `${counted}\nAt xmid ${where}` : counted,
   };
 }

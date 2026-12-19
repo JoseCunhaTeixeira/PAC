@@ -17,7 +17,7 @@ import { plural, range } from "../kit/numbers";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { useStoredByRun, useStoredState } from "../kit/stored";
 import { RunSelect, RunsLoading } from "./RunSelect";
-import { holderEnd, holdSaid, useRunHold } from "./runHold";
+import { holderEnd, holdSaid, holdTone, useRunHold } from "./runHold";
 import { useJson } from "../kit/useJson";
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import type { SchemaCell as Cell, SchemaSilexModel as SilexModel } from "../schema";
@@ -150,8 +150,8 @@ export default function PetroInversionPage() {
       <RunsLoading runs={runChoices} />
       {run.loading && <Loading what="Reading the run…" height={160} />}
       {modelsLoad.error && <Failed title="Silex models could not be listed">{modelsLoad.error}</Failed>}
-      {hold !== null && !running && <Callout>{holdSaid(hold)}</Callout>}
-      {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
+      {hold !== null && !running && <Callout tone={holdTone(hold)}>{holdSaid(hold, { choosing: true })}</Callout>}
+      {run.error && hold !== "erased" && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.windows.data && run.picked.data && eligible.length === 0 && (
         <Callout tone="warn" title="No fundamental mode picked in this run">
           <Link to={`/processing/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick {modeName(WAVE_TYPE, 0)} first.</Link>

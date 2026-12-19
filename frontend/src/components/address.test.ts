@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { restoredAddress, withChanges } from "./address";
+import { restoredAddress, sharedPlace, withChanges } from "./address";
 
 it("sets an address's values, removes those set to null and keeps the others", () => {
   const params = new URLSearchParams("run=line%2Frun_1&xmid=2.5&tab=dispersion");
@@ -17,4 +17,17 @@ it("restores a page's address with the run and window the Processing pages share
   expect(restoredAddress(own, "run=a%2Fr1").toString()).toBe("profile=a&run=a%2Fr1&tab=petro&rec=s1.dat");
   // Nothing shared yet: the page's own.
   expect(restoredAddress(own, "").toString()).toBe(own);
+});
+
+it("shares a page's run and window, an empty run too: none looked at", () => {
+  expect(sharedPlace(new URLSearchParams("run=a%2Fr1&xmid=2.5&tab=petro"))).toBe("run=a%2Fr1&xmid=2.5");
+  // A profile's records alone, or a run erased: the shared run emptied.
+  expect(sharedPlace(new URLSearchParams("profile=a&run="))).toBe("run=");
+  // An address naming no run shares nothing.
+  expect(sharedPlace(new URLSearchParams("tab=petro"))).toBeNull();
+});
+
+it("keeps a page's own address where the shared place names no run", () => {
+  expect(restoredAddress("profile=a&run=&rec=s1.dat", "run=").toString()).toBe("profile=a&run=&rec=s1.dat");
+  expect(restoredAddress("profile=a&run=a%2Fr1&xmid=2.5", "run=").toString()).toBe("profile=a&run=a%2Fr1&xmid=2.5");
 });

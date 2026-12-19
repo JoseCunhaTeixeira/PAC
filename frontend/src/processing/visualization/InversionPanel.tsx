@@ -453,7 +453,7 @@ export function InversionPanel({
             hint={
               "Of the kept models\nVs: their median at each depth, P50\n" +
               "Vs uncertainty: (P90 − P10) / (2 P50), %\n" +
-              "Interfaces: the share placing a layer boundary there"
+              "Interfaces: the fraction placing a layer boundary there"
             }
             aside={
               <>

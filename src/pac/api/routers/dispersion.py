@@ -19,7 +19,7 @@ from sigpipe.objects.dispersion.picking import (
 )
 from sigpipe.objects.dispersion.sections import PseudoSection
 
-from pac.api.answers import answered
+from pac.api.answers import RunPath, answered
 from pac.api.checks import check_no_job, works_on_run
 from pac.io import dispersion_images as io
 from pac.io.folders import window_positions_m
@@ -66,20 +66,20 @@ def get_defaults() -> Picking:
 
 
 @router.get("/dispersion/{run:path}/windows")
-def get_windows(run: str) -> list[float]:
+def get_windows(run: RunPath) -> list[float]:
     """The middles of the run's windows, in order."""
     return answered(lambda: window_positions_m(run))
 
 
 @router.get("/dispersion/{run:path}/modes")
-def get_modes(run: str) -> list[ModeCount]:
+def get_modes(run: RunPath) -> list[ModeCount]:
     """The modes picked along the run, each with the windows holding a curve of it."""
     counts = answered(lambda: io.mode_counts(run))
     return [ModeCount(mode=mode, window_count=count) for mode, count in counts.items()]
 
 
 @router.get("/dispersion/{run:path}/picked")
-def get_picked(run: str) -> list[PositionPicks]:
+def get_picked(run: RunPath) -> list[PositionPicks]:
     """Each window's middle, the modes picked in it and who picked them."""
     picks = answered(lambda: io.modes_by_position(run))
     return [
@@ -89,7 +89,7 @@ def get_picked(run: str) -> list[PositionPicks]:
 
 
 @router.get("/dispersion/{run:path}/curves")
-def get_curves(run: str) -> list[WindowCurves]:
+def get_curves(run: RunPath) -> list[WindowCurves]:
     """Every window's curves as saved, in the windows' order: the picks' question reads them at
     once."""
     return answered(
@@ -101,42 +101,42 @@ def get_curves(run: str) -> list[WindowCurves]:
 
 
 @router.get("/dispersion/{run:path}/pseudo_sections/{mode}")
-def get_pseudo_section(run: str, mode: NonNegativeInt) -> PseudoSection:
+def get_pseudo_section(run: RunPath, mode: NonNegativeInt) -> PseudoSection:
     return answered(lambda: io.get_pseudo_section(run, mode))
 
 
 @router.get("/dispersion/{run:path}/windows/{xmid_m}/image")
-def get_image(run: str, xmid_m: float) -> DispersionImage:
+def get_image(run: RunPath, xmid_m: float) -> DispersionImage:
     return answered(lambda: io.load_dispersion_image(run, xmid_m))
 
 
 @router.get("/dispersion/{run:path}/windows/{xmid_m}/picks")
-def get_picks(run: str, xmid_m: float) -> WindowPicks:
+def get_picks(run: RunPath, xmid_m: float) -> WindowPicks:
     return _picks(run, xmid_m)
 
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/lasso")
-def pick_lasso(run: str, xmid_m: float, request: LassoPickRequest) -> WindowPicks:
+def pick_lasso(run: RunPath, xmid_m: float, request: LassoPickRequest) -> WindowPicks:
     return _picks(
         run, xmid_m, lambda: io.pick_lasso(run, xmid_m, request.lasso_vertices, request.mode)
     )
 
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/box")
-def pick_box(run: str, xmid_m: float, bounds: Box) -> WindowPicks:
+def pick_box(run: RunPath, xmid_m: float, bounds: Box) -> WindowPicks:
     """The window's curve of a mode picked within sigpipe's Box: a bound that bounds nothing
     refused (a 422 naming it), as sigpipe refuses it."""
     return _picks(run, xmid_m, lambda: io.pick_box(run, xmid_m, bounds))
 
 
 @router.post("/dispersion/{run:path}/windows/{xmid_m}/picks/auto")
-def pick_auto(run: str, xmid_m: float, picking: Picking | None = None) -> WindowPicks:
+def pick_auto(run: RunPath, xmid_m: float, picking: Picking | None = None) -> WindowPicks:
     """The window's mode 0 picked automatically by sigpipe's tracker with `picking` (none given:
     its defaults), replacing its own; a setting sigpipe refuses refused (a 422 naming it)."""
     return _picks(run, xmid_m, lambda: io.auto_pick(run, xmid_m, picking or Picking()))
 
 
 @router.delete("/dispersion/{run:path}/windows/{xmid_m}/picks/{mode}")
-def delete_pick(run: str, xmid_m: float, mode: NonNegativeInt) -> WindowPicks:
+def delete_pick(run: RunPath, xmid_m: float, mode: NonNegativeInt) -> WindowPicks:
     # A curve not there to delete: none such, a 404.
     return _picks(run, xmid_m, lambda: io.delete_curve(run, xmid_m, mode), refused_status=404)

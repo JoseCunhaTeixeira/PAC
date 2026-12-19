@@ -1,5 +1,6 @@
-"""How every route answers what sigpipe and PAC refuse, one way for all of them (answered), and a
-name a route takes in its path that must be a name of its folder's own (PathName)."""
+"""How every route answers what sigpipe and PAC refuse, one way for all of them (answered), a
+name a route takes in its path that must be a name of its folder's own (PathName), and a run in
+its path (RunPath)."""
 
 from collections.abc import Callable
 from typing import Annotated
@@ -10,9 +11,12 @@ from fastapi import HTTPException
 from pac.bookkeeping.locks import RunBusy
 from pac.io.dispersion_images import NoCurveFound
 from pac.models.modeling import NAME_PATTERN
+from pac.models.request import RUN_FOLDER_PATTERN
 
 # A drawing's name, or a file's, in a route's path: a name of its folder's own.
 type PathName = Annotated[str, fastapi.Path(pattern=NAME_PATTERN)]
+# A run in a route's path, as a body names it (RunFolder): no other spelling of its folder.
+type RunPath = Annotated[str, fastapi.Path(pattern=RUN_FOLDER_PATTERN)]
 
 
 def answered[T](do: Callable[[], T], refused_status: int = 404) -> T:

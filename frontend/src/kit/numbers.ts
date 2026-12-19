@@ -84,10 +84,13 @@ export function within(value: number, bounds: Bounds): boolean {
 const BOUND_DIGITS = 4;
 const WHOLE_MARGIN = 1e-9;
 
-/** `value`, a bound, to BOUND_DIGITS significant digits rounded inwards (a lower bound up, an
- * upper one down), so that every value its hover allows is allowed (4/3 "1.334"). */
+/** `value`, a bound: whole, as it is (a count, 12 495); else to BOUND_DIGITS significant digits
+ * rounded inwards (a lower bound up, an upper one down), so that every value its hover allows is
+ * allowed (4/3 "1.334"). */
 function boundWritten(value: number, lower: boolean): string {
   if (value === 0 || !Number.isFinite(value)) return written(value);
+  const nearest = Math.round(value);
+  if (Math.abs(value - nearest) <= WHOLE_MARGIN * Math.abs(value)) return written(nearest);
   const scale = 10 ** (BOUND_DIGITS - 1 - Math.floor(Math.log10(Math.abs(value))));
   const scaled = value * scale;
   const whole = Math.abs(scaled - Math.round(scaled)) <= WHOLE_MARGIN ? Math.round(scaled) : lower ? Math.ceil(scaled) : Math.floor(scaled);
@@ -97,10 +100,15 @@ function boundWritten(value: number, lower: boolean): string {
 /** A field's bounds in symbols, a side a line, as its hover says them ("≥ 0 s", then "≤ 2.999
  * s"; "> 300 m/s") and its issue the side it breaks. */
 export function boundsOf(bounds: Bounds, unit?: string): string | undefined {
-  // A count's word ("receivers", "window lengths") read after 1 in the singular, as plural says
-  // counts; a unit's symbol (s, m/s, Hz) as it is.
+  // A count's words ("receivers", "window lengths", "spacings out") read after 1 in the singular,
+  // as plural says counts: the last of them in s loses it; a unit's symbol (s, m/s, Hz) as it is.
+  const singular = (words: string) => {
+    const each = words.split(" ");
+    const at = each.findLastIndex((word) => word.length > 2 && word.endsWith("s"));
+    return each.map((word, index) => (index === at ? word.slice(0, -1) : word)).join(" ");
+  };
   const unitAfter = (value: number) =>
-    !unit ? "" : value === 1 && /^[a-z ]{2,}s$/.test(unit) ? ` ${unit.slice(0, -1)}` : ` ${unit}`;
+    !unit ? "" : value === 1 && /^[a-z ]+$/.test(unit) ? ` ${singular(unit)}` : ` ${unit}`;
   const { low, high } = sidesOf(bounds);
   const said = [
     low && `${low.strict ? ">" : "≥"} ${boundWritten(low.at, true)}${unitAfter(low.at)}`,

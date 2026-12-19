@@ -8,11 +8,12 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from sigpipe.algorithms.acquisition.windowing import build_windows
 from sigpipe.algorithms.records.spectra import stream_spectra
-from sigpipe.applications.line.processing import read_record
+from sigpipe.applications.line.processing import muting_keeps_everything, read_record
 from sigpipe.objects.acquisition.profile import Profile, Record
 from sigpipe.objects.acquisition.window import Windowing
 from sigpipe.objects.records.spectra import TraceSpectra
 from sigpipe.objects.records.stream import Stream
+from sigpipe.pipelines.pipeline import Pipeline
 
 from pac.api.answers import answered
 from pac.io.profiles import listed_profiles, load_profile
@@ -74,6 +75,14 @@ def preview_windows(profile: str, windowing: Windowing) -> list[WindowSummary]:
         )
         for window in windows
     ]
+
+
+@router.post("/profiles/{profile}/muting")
+def check_muting(profile: str, steps: Pipeline) -> bool:
+    """Whether the muting row's steps (its Shift and Mute) keep everything of the profile's
+    records, which sigpipe refuses (muting_keeps_everything): the processing form holds Compute
+    then; a 404 where the profile is not there."""
+    return muting_keeps_everything(steps, answered(lambda: load_profile(profile))[1].records)
 
 
 def _record(profile: str, record: str) -> tuple[Record, Stream]:

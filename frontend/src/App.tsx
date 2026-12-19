@@ -151,8 +151,8 @@ export default function App() {
   // The agent's settings popup, on its page only (opened there, or by itself while the
   // settings are incomplete), and its saves, for the chat to read them again.
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [saves, setSaves] = useState(0);
-  const popup = useMemo(() => ({ open: () => setSettingsOpen(true), saved: saves }), [saves]);
+  const [saves, setSaves] = useState({ count: 0, cleared: false });
+  const popup = useMemo(() => ({ open: () => setSettingsOpen(true), saved: saves.count, cleared: saves.cleared }), [saves]);
   // What a page's menu row says beside it: work running there, or the agent's new answer.
   function marksOf(to: string) {
     const runs = runsAt(to, running);
@@ -314,7 +314,7 @@ export default function App() {
           open={settingsOpen && onAgentPage}
           answering={running.agent}
           onClose={() => setSettingsOpen(false)}
-          onSaved={() => setSaves((count) => count + 1)}
+          onSaved={(cleared) => setSaves((previous) => ({ count: previous.count + 1, cleared }))}
         />
       </div>
       </SettingsPopupContext.Provider>

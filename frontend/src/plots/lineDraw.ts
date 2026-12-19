@@ -152,13 +152,13 @@ function tightestGap(positionsM: readonly number[]): number {
   return gapM;
 }
 
-/** A cell's share of the line, in metres: a receiver's spacing, whatever the windows' step (the
+/** A cell's length along the line, in metres: a receiver's spacing, whatever the windows' step (the
  * tightest gap between windows at most, so that none overlap; that gap without receivers). */
 export function cellMetres(xmidsM: readonly number[], receiverPositionsM: readonly number[]): number {
   return Math.min(tightestGap(xmidsM), receiverSpacingM(receiverPositionsM) ?? Infinity);
 }
 
-/** The cells' width on screen: their share of the line, less the rails' gap, never wider than
+/** The cells' width on screen: their length along the line, less the rails' gap, never wider than
  * `CELL.maxW`: small cells whatever the step, a larger one leaving larger gaps between them. */
 export function cellWidth(xmidsM: readonly number[], receiverPositionsM: readonly number[], spanM: number, plotW: number): number {
   const cellLengthM = cellMetres(xmidsM, receiverPositionsM);

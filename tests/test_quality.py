@@ -35,6 +35,7 @@ from sigpipe.algorithms.dispersion.sections import grids_of, pseudo_section
 from sigpipe.algorithms.grounds.sections.petro import petro_grid, rock_physics_grid
 from sigpipe.algorithms.grounds.sections.velocity import line_section, velocity_grid
 from sigpipe.algorithms.inversion.dispersion.petro.catalog import range_gaps
+from sigpipe.algorithms.inversion.dispersion.seismic import transdimensional
 from sigpipe.algorithms.inversion.dispersion.seismic.chains import chain_series, inversion_chains
 from sigpipe.algorithms.measures.curve import measure_curve
 from sigpipe.algorithms.measures.image import coherent_columns, measure_image
@@ -95,7 +96,6 @@ from sigpipe.objects.inversion.chains import (
     LAYER_THICKNESS_PREFIX,
     NOISE_FACTOR,
 )
-from sigpipe.objects.inversion.inversion import FreeLayers
 from sigpipe.objects.measures.report import (
     CurveReport,
     ImageReport,
@@ -134,8 +134,8 @@ from pac.bookkeeping.origin import mark_auto, mark_edited
 from pac.io.dispersion_images import pick_box
 from pac.io.paths import PROCESSING_DIR
 from pac.io.petro_inversion import get_petro_section, get_rock_physics_section
+from pac.io.quality import inversion as inversion_quality
 from pac.io.quality.files import run_manifest, shot_distances
-from pac.io.quality.inversion import whole_range_moves
 from pac.io.quality.runs import SETTING_MARGIN_FRACTION, processing_settings
 from pac.io.quality.settings import step_words
 from pac.io.quality.view import (
@@ -1726,10 +1726,11 @@ def test_an_unknown_folder_is_not_found() -> None:
         "/visualization/nope/inversion/2.5/chains",
         "/visualization/nope/petro/overview",
         "/visualization/nope/petro/2.5/card",
-        "/visualization/..%2F..%2Fetc/inversion/overview",
         *(route.format(folder="nope") for route in LINE_ROUTES),
     ):
         assert client.get(path).status_code == 404, path
+    # A path out of the processing folder: no run's spelling, refused as a body's is.
+    assert client.get("/visualization/..%2F..%2Fetc/inversion/overview").status_code == 422
 
 
 def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run: str) -> None:
@@ -1769,25 +1770,10 @@ def test_an_inversion_whose_data_chose_the_layers_shows_how_its_chains_moved(run
     assert [(one["threshold"], one["bound"]) for one in acceptance] == [(0.2, "min"), (0.3, "max")]
 
 
-def test_a_step_past_its_parameter_s_whole_range_is_said_so() -> None:
-    # Vs 100 to 1 000 m/s (ln 10, 2.3), interfaces 1 to 30 m (ln 30, 3.4), the noise factor
-    # 1/3 to 1 (ln 3, 1.1): steps in the logarithm of the value. Past its range, a move's draws
-    # are as good as uniform in it, its step no fraction of the value.
-    prior = FreeLayers(
-        min_shear_velocity_m_per_s=100.0,
-        max_shear_velocity_m_per_s=1_000.0,
-        min_depth_m=1.0,
-        max_depth_m=30.0,
-    )
-    steps = {
-        "noise_factor": 82.9,
-        "shear_velocity": 0.2,
-        "shift": 2.4,
-        "interface": 0.5,
-        "stretch": 0.3,
-    }
-
-    assert whole_range_moves(prior, steps) == ("noise_factor", "shift")
+def test_a_step_past_its_parameter_s_whole_range_is_said_as_sigpipe_says_it() -> None:
+    # sigpipe's rule (its own tests hold it), the card's moves and series said by it: never
+    # written again in PAC.
+    assert inversion_quality.whole_range_moves is transdimensional.whole_range_moves
 
 
 def test_a_filter_is_said_between_the_mute_and_the_dispersion_image(run: str) -> None:
@@ -2960,6 +2946,31 @@ def test_a_change_repeated_on_its_windows_is_one_line_with_its_count(run: str) -
         ("xmid 2.5\u20138.5 m (2 of 3 windows)", "user", "inverted"),
     ]
     assert datetime.fromisoformat(history[-3]["at"]) == at + timedelta(minutes=1)
+
+
+def test_a_curve_deleted_is_picked_again_where_nothing_came_between(run: str) -> None:
+    # A copy of the run PACo computed; on PAC's pages the curve at 2.5 m deleted, PACo inverting
+    # the line meanwhile, then the curve picked again by hand.
+    folder = f"{run}-deleted-then-picked"
+    record = checked_run(PROCESSING_DIR / run, PROCESSING_DIR / folder)
+    at = datetime.now(UTC)
+    computed = Event(at=at, kind="line", said="The line computed.", by="paco")
+    inverted = Event(at=at + timedelta(minutes=2), kind="inversion", said="Inverted.", by="paco")
+    write_assistant_record(record.replace(history=(computed, inverted)), PROCESSING_DIR / folder)
+    changes: list[tuple[int, Method]] = [(1, "delete"), (3, "lasso")]
+    for minutes, how in changes:
+        change = Change(at=at + timedelta(minutes=minutes), stage="picking", how=how, mode=0)
+        record_change(PROCESSING_DIR / folder / "xmid_2.50", change)
+
+    card = client.get(f"/runs/{folder}").json()
+
+    # Each change at its time, the inversion between: never read as if it inverted the new curve.
+    assert [(one["where"], one["said"]) for one in card["history"]] == [
+        ("Line", "The line computed."),
+        ("xmid 2.5 m", "rayleigh_0 deleted"),
+        ("Inversion", "Inverted."),
+        ("xmid 2.5 m", "rayleigh_0 picked by hand"),
+    ]
 
 
 def test_a_change_made_again_to_a_window_is_a_line_of_its_own(run: str) -> None:

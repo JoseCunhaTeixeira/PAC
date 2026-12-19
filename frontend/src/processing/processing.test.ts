@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandOf, formStages, mutesNothing, mutingStages, processingOf, sentStages, stageOf, stagesOf, stepOf, windowingOf, type Step } from "./processing";
+import { bandOf, formStages, mutingStages, processingOf, sentStages, stageOf, stagesOf, stepOf, windowingOf, type Step } from "./processing";
 import type { SchemaLineProcessing as LineProcessing, SchemaPreset as Preset } from "../schema";
 
 // GET /presets/{mode}, as sigpipe answers it: the defaults of each kind of step a form may switch
@@ -42,6 +42,7 @@ const active: Preset = {
     windows: { steps: [dispersion, { step: "StackImagesLinear" }, { step: "Plot", normalize: true }, { step: "Save" }] },
   },
   steps,
+  iir_max_frequency_nyquist_fraction: 0.95,
 };
 
 const passive: Preset = {
@@ -68,6 +69,7 @@ const passive: Preset = {
     },
   },
   steps,
+  iir_max_frequency_nyquist_fraction: 0.95,
 };
 
 const passiveActive: Preset = {
@@ -90,6 +92,7 @@ const passiveActive: Preset = {
     },
   },
   steps,
+  iir_max_frequency_nyquist_fraction: 0.95,
 };
 
 // Each stage of a form as it opens on the preset.
@@ -294,23 +297,5 @@ describe("the band a step keeps", () => {
     expect(bandOf({ ...filtering, max_frequency_hz: Number.NaN }, "FilterIIR")).toBeUndefined();
     expect(bandOf({ ...filtering, min_frequency_hz: Number.NaN }, "FilterIIR")).toBeUndefined();
     expect(bandOf({ ...filtering, max_frequency_hz: 2 }, "FilterIIR")).toBeUndefined();
-  });
-});
-
-describe("mutesNothing", () => {
-  const muting = { ...stageOf(active, "muting"), step: "Mute" };
-
-  it("is a Mute on with no time nor velocity, no record moved by its trigger: sigpipe refuses it", () => {
-    expect(mutesNothing(muting, null, [null, 0])).toBe(true);
-    expect(mutesNothing({ ...muting, min_time_s: Number.NaN }, Number.NaN, [null])).toBe(true);
-  });
-
-  it("is not with a bound, a trigger given or a file's, nor with the muting off", () => {
-    expect(mutesNothing({ ...muting, max_velocity_m_per_s: 600 }, null, [null])).toBe(false);
-    expect(mutesNothing(muting, 0.01, [null])).toBe(false);
-    expect(mutesNothing(muting, null, [null, 0.002])).toBe(false);
-    // A trigger given counts over the files'.
-    expect(mutesNothing(muting, 0, [0.002])).toBe(true);
-    expect(mutesNothing({ ...muting, step: "none" }, null, [null])).toBe(false);
   });
 });

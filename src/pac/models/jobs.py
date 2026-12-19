@@ -26,12 +26,15 @@ class JobState(StrEnum):
 
 
 class WindowError(Model):
-    """A window that failed: its middle, the error's type and message, and its traceback."""
+    """A window that failed: its middle, the error's type and message, and its traceback;
+    `refused`, sigpipe's refusal of its data or settings (a ValueError, said so by the code that
+    caught it: its words alone say why), not a failure."""
 
     xmid_m: float
     error_type: str
     message: str
     traceback: str
+    refused: bool
 
 
 class Job(Model):

@@ -5,7 +5,7 @@ each stage went, its line), and a run erased."""
 from fastapi import APIRouter
 from sigpipe.applications.line.folder import being_computed
 
-from pac.api.answers import answered
+from pac.api.answers import RunPath, answered
 from pac.api.checks import check_no_job, live_job, works_on_run
 from pac.bookkeeping.locks import RunBeingComputed, pacos_inversion
 from pac.io.erasing import erase_run
@@ -26,14 +26,14 @@ def list_runs() -> tuple[ProfileRuns, ...]:
 
 # Before the run's card: its path ends as a run's might.
 @router.get("/runs/{run:path}/hold")
-def get_hold(run: str) -> RunHold:
+def get_hold(run: RunPath) -> RunHold:
     """What holds the run while it changes it, nothing else changing it until it ends: PACo's job
     inverting it, sigpipe's line runner computing it (as it starts too), else PAC's job queued or
     running on it (an inversion, its measuring); none while it is free. 404 where it is none."""
     return answered(lambda: _hold(run))
 
 
-def _hold(run: str) -> RunHold:
+def _hold(run: RunPath) -> RunHold:
     """What holds run `run` (get_hold); run_path's errors where it is none."""
     try:
         run_folder = run_path(run)
@@ -49,14 +49,14 @@ def _hold(run: str) -> RunHold:
 
 
 @router.get("/runs/{run:path}")
-def get_run(run: str) -> RunCard:
+def get_run(run: RunPath) -> RunCard:
     """What the run's windows and stages ran with and where each comes from, how far each stage
     went, and its line."""
     return answered(lambda: runs.run_card(run))
 
 
 @router.delete("/runs/{run:path}", status_code=204)
-def delete_run(run: str) -> None:
+def delete_run(run: RunPath) -> None:
     """The run erased with its windows and all they hold (pac.io.erasing): 404 where it is none,
     409 while a job queued or running inverts or measures it, while it is computed, or while
     another program writes it (naming it)."""

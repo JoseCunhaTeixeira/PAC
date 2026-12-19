@@ -33,7 +33,7 @@ from pac.io.profiles import load_profile
 from pac.io.quality.files import run_manifest
 from pac.io.silex_models import model_folder
 from pac.models.jobs import Job, JobState, RunJobKind
-from pac.models.modeling import DrawingAndLine
+from pac.models.modeling import EditedDrawing
 from pac.models.processing import ProcessingRequest
 
 # The jobs that work on a run, named by its folder: its inversions and its measuring. A processing
@@ -92,16 +92,19 @@ def works_on_run(job: Job, folder: str) -> bool:
     return job.kind in RUN_JOBS and job.target == folder
 
 
-def check_no_job(what: str, works_on: Callable[[Job], bool], then: str = "erase") -> None:
-    """409 while a job queued or running works on `what` (live_job: a job `works_on` holds of):
-    `then` (what was asked: erase, by default) once the job is stopped or ended."""
+def check_no_job(
+    what: str, works_on: Callable[[Job], bool], then: str = "erase", uses: str = "is in use by"
+) -> None:
+    """409 while a job queued or running works on `what` (live_job: a job `works_on` holds of;
+    `uses` how: is in use by, or may be where it is not known): `then` (what was asked: erase, by
+    default) once the job is stopped or ended."""
     if (job := live_job(works_on)) is not None:
         kind = job.kind.replace("_", " ")
         article = "an" if kind[0] in "aeiou" else "a"
         raise HTTPException(
             status_code=409,
             detail=(
-                f"{what} is in use by {article} {kind} job that is {job.state}. "
+                f"{what} {uses} {article} {kind} job that is {job.state}. "
                 f"Stop it or let it end, then {then}."
             ),
         )
@@ -114,6 +117,24 @@ def check_no_paco_job(what: str, profile: str, then: str = "erase") -> None:
         raise HTTPException(
             status_code=409,
             detail=f"{what} is in use by PACo's job, {job.what}. Stop it or let it end, then {then}.",
+        )
+
+
+def check_no_soils_inversion(silex_model: str) -> None:
+    """409 while a soils' inversion, PAC's or PACo's, may read Silex model `silex_model` (neither
+    job says which model it reads): removed once it is stopped or ended."""
+    what = f"Silex model {silex_model}"
+    check_no_job(
+        what, lambda job: job.kind == "petro_inversion", "remove it", uses="may be in use by"
+    )
+    paco = JOBS.last
+    if paco is not None and paco.kind == "petro_inversion" and not paco.done.is_set():
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"{what} may be in use by PACo's job, {paco.what}. Stop it or let it end, then "
+                "remove it."
+            ),
         )
 
 
@@ -133,7 +154,7 @@ def drawing_folder(drawing: str) -> Path:
     return folder
 
 
-def edited_folder(drawing: str, edited: DrawingAndLine) -> Path:
+def edited_folder(drawing: str, edited: EditedDrawing) -> Path:
     """The folder of drawing `drawing` (drawing_folder), `edited` (the page's drawing and line)
     naming files inside MODELING_DIR alone (inside)."""
     folder = drawing_folder(drawing)

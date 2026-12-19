@@ -26,6 +26,8 @@ class ListedProfile(Model):
 class Preset(Model):
     processing: LineProcessing  # the mode's preset
     steps: dict[str, dict[str, Any]]  # each form step's defaults, a field without one absent
+    # The high cut FilterIIR keeps when none is given, a fraction of Nyquist (sigpipe's).
+    iir_max_frequency_nyquist_fraction: float
 
 
 class WindowSummary(Model):

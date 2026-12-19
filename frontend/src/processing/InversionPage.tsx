@@ -30,7 +30,7 @@ import { RunPanel, WorkersField } from "../components/RunPanel";
 import { modeName, WAVE_TYPE } from "../plots/modes";
 import { useStoredByRun, useStoredState } from "../kit/stored";
 import { RunSelect, RunsLoading } from "./RunSelect";
-import { holderEnd, holdSaid, useRunHold } from "./runHold";
+import { holderEnd, holdSaid, holdTone, useRunHold } from "./runHold";
 import { useJson } from "../kit/useJson";
 import { sameXmid, xmidIndex } from "./picking";
 import { WindowsToInvert } from "./WindowsToInvert";
@@ -262,8 +262,8 @@ export default function InversionPage() {
       <RunsLoading runs={runChoices} />
       {run.loading && <Loading what="Reading the run…" height={160} />}
       {defaultsLoad.error && <Failed title="Inversion defaults could not be read">{defaultsLoad.error}</Failed>}
-      {hold !== null && !running && <Callout>{holdSaid(hold)}</Callout>}
-      {run.error && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
+      {hold !== null && !running && <Callout tone={holdTone(hold)}>{holdSaid(hold, { choosing: true })}</Callout>}
+      {run.error && hold !== "erased" && <Failed title="Windows and picks could not be read">{run.error}</Failed>}
       {run.modes.data && allModes.length === 0 && (
         <Callout tone="warn" title="No curve picked in this run">
           <Link to={`/processing/dispersion-picking?run=${encodeURIComponent(folder)}`}>Pick its curves first.</Link>
@@ -425,7 +425,7 @@ export default function InversionPage() {
                       title="Per chain, burn-in included"
                       value={sampling.iteration_count}
                       // A model kept at least, after the burn-in.
-                      min={fewestIterations(sampling.burn_in_count ?? null, defaults?.iterations_per_kept_model ?? 0)}
+                      min={defaults ? fewestIterations(sampling.burn_in_count ?? null, defaults) : undefined}
                       step={100}
                       whole
                       onChange={(value) =>

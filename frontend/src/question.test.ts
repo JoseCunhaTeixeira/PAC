@@ -115,6 +115,14 @@ describe("loweredChip", () => {
     expect(loweredChip(placed).tip).toBe("This set only: threshold 0.2 kept no segment in 2 of 24 windows\nAt xmid 4 m and 12.5 m");
   });
 
+  it("names a few places at most on hover, the others counted", () => {
+    const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
+    const failedM = Array.from({ length: 40 }, (_, index) => 2 + index);
+    const many = { row: off, threshold: 0.2, failed_count: 40, window_count: 120, failed_m: failedM };
+
+    expect(loweredChip(many).tip).toBe("This set only: threshold 0.2 kept no segment in 40 of 120 windows\nAt xmid 2 m, 3 m, 4 m and 37 others");
+  });
+
   it("counts a line of one window as one", () => {
     const off = { label: "Off", detail: "every segment kept", settings: { segment_selection: null } };
     const one = { row: off, threshold: 0.2, failed_count: 1, window_count: 1, failed_m: [] };

@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { fewestIterations } from "./sampling";
 
 describe("fewestIterations", () => {
+  // GET /inversion/defaults, as sigpipe answers it.
+  const defaults = { iterations_per_kept_model: 150, fewest_iteration_count: 199 };
+
   it("leaves a kept model's iterations after the burn-in given", () => {
-    expect(fewestIterations(25, 150)).toBe(175);
+    expect(fewestIterations(25, defaults)).toBe(175);
   });
 
-  it("with the burn-in left to a quarter of the iterations, as sigpipe takes it", () => {
-    // 199 - 49 = 150, 198 - 49 = 149.
-    expect(fewestIterations(null, 150)).toBe(199);
-    expect(fewestIterations(null, 3)).toBe(4);
+  it("is sigpipe's own with its burn-in, none given", () => {
+    expect(fewestIterations(null, { ...defaults, fewest_iteration_count: 4 })).toBe(4);
   });
 });

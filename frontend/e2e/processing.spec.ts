@@ -347,14 +347,20 @@ test("a job's windows refused say why in plain words; those that failed keep the
   await page.goto(`/processing/active?profile=${PROFILE}`);
   await expect(profileField(page)).toHaveValue(PROFILE);
   await expect(page.getByText(/[1-9]\d* windows? to compute/)).toBeVisible();
-  // sigpipe's refusal (a ValueError: what the window's data cannot give) and a failure.
-  const error = (xmidM: number, errorType: string, message: string) => ({
+  // sigpipe's refusal under its own name (what the window's data cannot give, said so by the code
+  // that caught it) and a failure.
+  const error = (xmidM: number, errorType: string, message: string, refused: boolean) => ({
     xmid_m: xmidM,
     error_type: errorType,
     message,
     traceback: `Traceback (most recent call last):\n${errorType}: ${message}`,
+    refused,
   });
-  const errors = [error(2.5, "ValueError", "No trace kept in the window."), error(5.5, "RuntimeError", "The worker died.")];
+  // Their middles as every page writes a place: thousands grouped, a float's sum to the millimetre.
+  const errors = [
+    error(12_345.5, "NoSegmentSelected", "No trace kept in the window.", true),
+    error(0.1 + 0.2, "RuntimeError", "The worker died.", false),
+  ];
   await page.route("**/jobs/processing", (route) =>
     route.fulfill({
       status: 202,
@@ -366,9 +372,9 @@ test("a job's windows refused say why in plain words; those that failed keep the
   const listed = page.locator(".run-errors");
   await expect(listed.locator("strong")).toHaveText("2 windows: 1 refused, 1 failed");
   // A refusal its words alone, nothing to open; a failure its type, and its traceback folded.
-  await expect(listed.getByText("xmid 2.5 m: No trace kept in the window.", { exact: true })).toBeVisible();
+  await expect(listed.getByText("xmid 12\u202f345.5 m: No trace kept in the window.", { exact: true })).toBeVisible();
   await expect(listed.locator("details")).toHaveCount(1);
-  await expect(listed.locator("details summary")).toHaveText("xmid 5.5 m, RuntimeError: The worker died.");
+  await expect(listed.locator("details summary")).toHaveText("xmid 0.3 m, RuntimeError: The worker died.");
 });
 
 test("a wrong window value asks the server nothing: the bar says it once, the windows drawn kept", async ({ page }) => {
@@ -527,7 +533,7 @@ test("an inversion whose every window failed is said as a failure: no check mark
   await boxed(request, run, 2.5);
   // The job's answers stood in: its one window failed (its curve deleted meanwhile).
   const job = { id: "e2e-all-failed", kind: "inversion", mode: null, target: run, stopping: false, error: null, run: null };
-  const failure = { xmid_m: 2.5, error_type: "ValueError", message: "No curve picked at xmid 2.5 m.", traceback: "" };
+  const failure = { xmid_m: 2.5, error_type: "ValueError", message: "No curve picked at xmid 2.5 m.", traceback: "", refused: true };
   await page.route("**/jobs/inversion", (route) =>
     route.fulfill({ status: 202, json: { ...job, state: "running", completed: 0, total: 1, elapsed_s: null, errors: [] } }),
   );
@@ -1175,6 +1181,52 @@ test("a window picked in another tab: shown once this tab is back in front", asy
   await expect(curve).toHaveCount(1);
 });
 
+test("a window back in front reads its picks alone: its image not downloaded again, the mode typed kept", async ({ page, request }) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  await expect(page.locator(".curve-list li").filter({ hasText: "rayleigh_0" })).toHaveCount(1);
+  const mode = page.getByLabel("Mode number");
+  await expect(mode).toHaveValue("1");
+  // Mode 0 to be picked again.
+  await mode.fill("0");
+  const images: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().endsWith("/image")) images.push(sent.url());
+  });
+  const picksRead = page.waitForResponse((answer) => answer.url().endsWith("/windows/2.5/picks") && answer.request().method() === "GET");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await picksRead;
+  await page.waitForTimeout(300);
+  expect(images).toEqual([]);
+  await expect(mode).toHaveValue("0");
+});
+
+test("a window's picks read as the tab came back, answered after a deletion, never bring the curve back", async ({ page, request }) => {
+  const run = await computed(request);
+  await boxed(request, run, 2.5);
+  await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
+  const curve = page.locator(".curve-list li").filter({ hasText: "rayleigh_0" });
+  await expect(curve).toHaveCount(1);
+  // The read the tab's return asks: the picks as they were, answered late.
+  await page.route("**/windows/2.5/picks", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    await new Promise((done) => setTimeout(done, 1_500));
+    await route.fulfill({ response });
+  });
+  const lateRead = page.waitForResponse((answer) => answer.url().endsWith("/windows/2.5/picks") && answer.request().method() === "GET");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  // Deleted meanwhile: gone, and still gone once the late read is in.
+  await curve.getByRole("button", { name: "Delete rayleigh_0", exact: true }).click();
+  await curve.getByRole("button", { name: "Delete it" }).click();
+  await expect(curve).toHaveCount(0);
+  await lateRead;
+  await page.waitForTimeout(300);
+  await expect(curve).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("a run erased in another tab: its picking page says so, nothing left to pick", async ({ page, request }) => {
   const run = await computed(request);
   await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}&xmid=2.5`);
@@ -1191,11 +1243,12 @@ test("an address naming a run erased since, or a window the run has not: said on
   const run = await computed(request);
   const at = encodeURIComponent(run);
   expect((await request.delete(`${API_URL}/runs/${at}`)).ok()).toBe(true);
-  // The picking page and Visualization: the run said gone, the address kept.
-  for (const address of [`/processing/dispersion-picking?run=${at}`, `/processing/visualization?run=${at}`]) {
+  // Every page of a run: the run said gone once, a warning, no read said failed; the address kept.
+  const pages = ["dispersion-picking", "seismic-inversion", "petro-inversion", "visualization"];
+  for (const address of pages.map((shown) => `/processing/${shown}?run=${at}`)) {
     await page.goto(address);
-    await expect(page.getByText("This run was erased. Choose another.")).toBeVisible();
-    await expect(page.getByText("The run's card could not be read")).toHaveCount(0);
+    await expect(page.locator(".callout.warn", { hasText: "This run was erased. Choose another." })).toBeVisible();
+    await expect(page.locator(".callout.error")).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get("run")).toBe(run);
   }
   // A window the run has not: said, as the picking page says its own.
@@ -1232,6 +1285,23 @@ test("Visualization names its run and window in its address as the picking page 
   // A window the run has not: said.
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=dispersion&xmid=99`);
   await expect(page.getByText("No window at xmid 99 m in this run. Choose another.")).toBeVisible();
+});
+
+test("Visualization left on a profile's records alone comes back on them, not on the run shown before", async ({ page, request }) => {
+  const run = await computed(request);
+  const address = () => new URL(page.url()).searchParams;
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}`);
+  const runShown = page.getByRole("combobox", { name: "Run", exact: true });
+  await expect(runShown).toHaveValue(run);
+  await runShown.selectOption({ label: "Records only" });
+  await expect.poll(() => address().get("run")).toBe("");
+  // Away to a page that shares no run, back by the menu: the records it was left on.
+  await page.getByRole("link", { name: "Active", exact: true }).click();
+  await expect(page).toHaveURL(/\/processing\/active/);
+  await page.getByRole("link", { name: "Visualization" }).click();
+  await expect(profileField(page)).toHaveValue(PROFILE);
+  await expect(runShown).toHaveValue("");
+  await expect(page.getByText("This run was erased. Choose another.")).toHaveCount(0);
 });
 
 test("a curve's deletion asked on the picking page: Escape keeps it, as Keep it does", async ({ page, request }) => {

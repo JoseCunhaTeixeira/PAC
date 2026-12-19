@@ -380,7 +380,7 @@ def test_a_job_s_progress_shows_while_pacos_job_goes_alone() -> None:
     # A tool's progress, as PACo's loop reports it, while its job goes; then the job ended, the
     # model writing on.
     session._on_event("   keep: 2 of 4 windows")  # pyright: ignore[reportPrivateUsage]
-    job = Job("the next step of profile p's line", "chat", "p", "line")
+    job = Job("the next step of profile p's line", session.conversation or "", "p", "line")
     JOBS.start(job, job.stop.wait)
     going = client.get(f"/agent/sessions/{session.id}/events").json()["progress"]
     job.stop.set()
@@ -389,6 +389,26 @@ def test_a_job_s_progress_shows_while_pacos_job_goes_alone() -> None:
     ended = client.get(f"/agent/sessions/{session.id}/events").json()["progress"]
 
     assert going == "keep: 2 of 4 windows" and ended is None
+    model.done.set()
+    _events(session.id)
+
+
+def test_a_job_s_progress_shows_while_the_conversation_s_own_job_goes() -> None:
+    # Its job ended, the model writing on; another conversation's job starts: none of its
+    # progress shown again.
+    model = Thinking()
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Think"})
+    assert model.thinking.wait(10)
+    session._on_event("   keep: 2 of 4 windows")  # pyright: ignore[reportPrivateUsage]
+    other = Job("the next step of profile q's line", "another conversation", "q", "line")
+    JOBS.start(other, other.stop.wait)
+
+    progress = client.get(f"/agent/sessions/{session.id}/events").json()["progress"]
+
+    other.stop.set()
+    assert other.done.wait(5)
+    assert progress is None
     model.done.set()
     _events(session.id)
 
@@ -418,6 +438,40 @@ def test_a_stop_says_what_the_pacos_job_it_stopped_kept() -> None:
     assert said == [
         "Stopped. The next step of profile p's line stopped before any window finished: none "
         "kept; the line is as it was before, computed anew when asked again."
+    ]
+    model.done.set()
+    agent.sessions.close(session.id)
+
+
+def test_a_stop_landing_as_pacos_job_ends_shows_the_question_it_asked() -> None:
+    model = Thinking()
+    session = agent.sessions.create(model)
+    client.post(f"/agent/sessions/{session.id}/messages", json={"text": "Pick 0 to 20 m again."})
+    assert model.thinking.wait(10)
+    job = Job("the next step of profile p's line", session.conversation or "", "p", "line")
+    signal = session._signal  # pyright: ignore[reportPrivateUsage]
+    assert signal is not None
+
+    def work() -> Asked:
+        # Its tool passing the stop on (paco.jobs.wait), its work taking none (the picks asked
+        # again): it ends with its question.
+        assert signal.event.wait(10)
+        job.stop.set()
+        return Asked(question="p/assistant/question.json", said="Which windows look right?")
+
+    session._on_event("-> fix_picks({})")  # pyright: ignore[reportPrivateUsage]
+    JOBS.start(job, work)
+
+    assert client.post(f"/agent/sessions/{session.id}/stop").status_code == 204
+    events = _events(session.id)["events"]
+
+    assert [(event["kind"], event["text"]) for event in events[-2:]] == [
+        ("question", "p/assistant/question.json"),
+        (
+            "stopped",
+            "Stopped. The next step of profile p's line had already finished. Which windows look "
+            "right?",
+        ),
     ]
     model.done.set()
     agent.sessions.close(session.id)
@@ -973,7 +1027,7 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(fresh_settings: 
     sent = {"provider": "anthropic", "model": "claude-opus-5-5", "api_key": "sk-ant-secret"}
     saved = client.put("/agent/settings", json=sent)
     assert saved.status_code == 200
-    body = saved.json()
+    body = saved.json()["settings"]
     assert (body["provider"], body["model"], body["key_set"]) == (
         "anthropic",
         "claude-opus-5-5",
@@ -988,7 +1042,8 @@ def test_the_settings_are_saved_applied_and_the_key_never_shown(fresh_settings: 
     again = client.put(
         "/agent/settings", json={**sent, "api_key": None, "model": "claude-sonnet-5-5"}
     )
-    assert again.json()["key_set"] is True and os.environ["PACO_LLM_API_KEY"] == "sk-ant-secret"
+    assert again.json()["settings"]["key_set"] is True
+    assert os.environ["PACO_LLM_API_KEY"] == "sk-ant-secret"
 
 
 def test_a_key_paco_reads_as_none_is_shown_not_set(
@@ -1077,19 +1132,28 @@ OTHER = {**SERVED, "model": "Qwen/Qwen3-32B-FP8"}
 
 @pytest.mark.usefixtures("fresh_settings")
 def test_new_settings_clear_the_conversations_unchanged_ones_keep_them() -> None:
-    assert client.put("/agent/settings", json=SERVED).status_code == 200
+    def cleared(settings: dict[str, str]) -> object:
+        saved = client.put("/agent/settings", json=settings)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["settings"]["model"] == settings["model"]
+        return saved.json()["cleared"]
+
+    # Set for the first time: no conversation to clear, none said cleared.
+    assert cleared(SERVED) is False
     session = agent.sessions.create(Says()).id
     client.post(f"/agent/sessions/{session}/messages", json={"text": "What is there?"})
     _events(session)
 
     # Saved unchanged: the conversation goes on.
-    assert client.put("/agent/settings", json=SERVED).status_code == 200
+    assert cleared(SERVED) is False
     assert session in {one["id"] for one in client.get("/agent/sessions").json()}
-    # Changed: the conversations are cleared.
-    assert client.put("/agent/settings", json=OTHER).status_code == 200
+    # Changed: the conversations are cleared, and said so.
+    assert cleared(OTHER) is True
 
     assert session not in {one["id"] for one in client.get("/agent/sessions").json()}
     assert client.get(f"/agent/sessions/{session}/events").status_code == 404
+    # Changed again, none open: none said cleared.
+    assert cleared(SERVED) is False
 
 
 def test_the_settings_cannot_change_while_an_answer_runs() -> None:

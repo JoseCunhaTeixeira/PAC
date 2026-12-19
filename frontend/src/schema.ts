@@ -111,6 +111,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profiles/{profile}/muting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Muting
+         * @description Whether the muting row's steps (its Shift and Mute) keep everything of the profile's
+         *     records, which sigpipe refuses (muting_keeps_everything): the processing form holds Compute
+         *     then; a 404 where the profile is not there.
+         */
+        post: operations["check_muting_profiles__profile__muting_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/presets/{mode}": {
         parameters: {
             query?: never;
@@ -280,7 +302,8 @@ export interface paths {
         /**
          * Start Modeling
          * @description The drawing saved as the page holds it, and its line's records made into its folder; none
-         *     while it places no receiver or no shot (check_placed: nothing saved).
+         *     while it places no receiver or no shot (check_placed: nothing saved), nor while a job queued
+         *     or running makes its line (what that Make asked is what it makes).
          */
         post: operations["start_modeling_jobs_modeling_post"];
         delete?: never;
@@ -702,7 +725,7 @@ export interface paths {
         /**
          * Remove Silex Model
          * @description An imported Silex model removed (silex_models.remove_model): a 404 for none of that name, a
-         *     409 for a bundled one, which stays.
+         *     409 for a bundled one, which stays, and while a soils' inversion may read it.
          */
         delete: operations["remove_silex_model_petro_inversion_models__silex_model__delete"];
         options?: never;
@@ -1636,7 +1659,8 @@ export interface paths {
          * Put Settings
          * @description The agent's settings saved and applied, once PACo takes them: refused, saying what is
          *     missing or wrong, otherwise; refused while an answer runs (409). Changed, they clear the
-         *     conversations (pac.agent.save_settings); the next ones take them.
+         *     conversations (pac.agent.save_settings), the answer saying whether any was; the next ones
+         *     take them.
          */
         put: operations["put_settings_agent_settings_put"];
         post?: never;
@@ -2737,10 +2761,11 @@ export interface components {
         };
         /**
          * DrawingAndLine
-         * @description A drawing and its line as the page holds them: the `drawing` (sigpipe's Drawing) and its
-         *     `line` (sigpipe's LineDescription), its receivers within the drawing's span, and the `shot`
-         *     (from 0; 0 while the line has none) whose domain and mesh the section draws and whose mesh the
-         *     checks and the save make.
+         * @description A drawing and its line as PAC answers them: the `drawing` (sigpipe's Drawing) and its
+         *     `line` (sigpipe's LineDescription), and the `shot` (from 0; 0 while the line has none) whose
+         *     domain and mesh the section draws and whose mesh the checks and the save make. A drawing
+         *     saved with receivers past its sides (before PAC kept them within) opens so, its row to fix
+         *     (EditedDrawing).
          */
         DrawingAndLine: {
             drawing: components["schemas"]["Drawing"];
@@ -2796,6 +2821,20 @@ export interface components {
             drawing: components["schemas"]["Drawing"];
             grid: components["schemas"]["VelocityGrid"];
             columns: components["schemas"]["VelocitySection"];
+        };
+        /**
+         * EditedDrawing
+         * @description A drawing and its line as the page sends them (DrawingAndLine), its receivers within the
+         *     drawing's span (receivers_within).
+         */
+        EditedDrawing: {
+            drawing: components["schemas"]["Drawing"];
+            line: components["schemas"]["LineDescription"];
+            /**
+             * Shot
+             * @default 0
+             */
+            shot: number;
         };
         /** @enum {string} */
         EffectivePressure: "constant" | "overburden" | "suction";
@@ -3390,6 +3429,8 @@ export interface components {
             sampling: components["schemas"]["Sampling"];
             /** Iterations Per Kept Model */
             iterations_per_kept_model: number;
+            /** Fewest Iteration Count */
+            fewest_iteration_count: number;
             layer: components["schemas"]["LayerPrior"];
             /** Highest Checked Compressional To Shear Ratio */
             highest_checked_compressional_to_shear_ratio: number;
@@ -4779,6 +4820,8 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+            /** Iir Max Frequency Nyquist Fraction */
+            iir_max_frequency_nyquist_fraction: number;
         };
         /**
          * Preview
@@ -5463,6 +5506,16 @@ export interface components {
              * @enum {string}
              */
             step: "Save";
+        };
+        /**
+         * SavedSettings
+         * @description The agent's settings as a save left them, and whether it cleared conversations: the
+         *     settings PACo runs with changed while some were open.
+         */
+        SavedSettings: {
+            settings: components["schemas"]["AgentSettings"];
+            /** Cleared */
+            cleared: boolean;
         };
         /**
          * SectionFile
@@ -6606,7 +6659,9 @@ export interface components {
         };
         /**
          * WindowError
-         * @description A window that failed: its middle, the error's type and message, and its traceback.
+         * @description A window that failed: its middle, the error's type and message, and its traceback;
+         *     `refused`, sigpipe's refusal of its data or settings (a ValueError, said so by the code that
+         *     caught it: its words alone say why), not a failure.
          */
         WindowError: {
             /** Xmid M */
@@ -6617,6 +6672,8 @@ export interface components {
             message: string;
             /** Traceback */
             traceback: string;
+            /** Refused */
+            refused: boolean;
         };
         /**
          * WindowPicks
@@ -6789,6 +6846,7 @@ export type SchemaDrawingAndLine = components['schemas']['DrawingAndLine'];
 export type SchemaDrawingFile = components['schemas']['DrawingFile'];
 export type SchemaDrawingsAndStarts = components['schemas']['DrawingsAndStarts'];
 export type SchemaDrawnGround = components['schemas']['DrawnGround'];
+export type SchemaEditedDrawing = components['schemas']['EditedDrawing'];
 export type SchemaEffectivePressure = components['schemas']['EffectivePressure'];
 export type SchemaElastic = components['schemas']['Elastic'];
 export type SchemaElasticColumn = components['schemas']['ElasticColumn'];
@@ -6919,6 +6977,7 @@ export type SchemaRunJobKind = components['schemas']['RunJobKind'];
 export type SchemaRunMesh = components['schemas']['RunMesh'];
 export type SchemaSampling = components['schemas']['Sampling'];
 export type SchemaSave = components['schemas']['Save'];
+export type SchemaSavedSettings = components['schemas']['SavedSettings'];
 export type SchemaSectionFile = components['schemas']['SectionFile'];
 export type SchemaSectionWindow = components['schemas']['SectionWindow'];
 export type SchemaSelection = components['schemas']['Selection'];
@@ -7133,6 +7192,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WindowSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_muting_profiles__profile__muting_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Pipeline"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
                 };
             };
             /** @description Validation Error */
@@ -8954,7 +9048,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DrawingAndLine"];
+                "application/json": components["schemas"]["EditedDrawing"];
             };
         };
         responses: {
@@ -8989,7 +9083,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DrawingAndLine"];
+                "application/json": components["schemas"]["EditedDrawing"];
             };
         };
         responses: {
@@ -9024,7 +9118,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DrawingAndLine"];
+                "application/json": components["schemas"]["EditedDrawing"];
             };
         };
         responses: {
@@ -9059,7 +9153,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DrawingAndLine"];
+                "application/json": components["schemas"]["EditedDrawing"];
             };
         };
         responses: {
@@ -9094,7 +9188,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DrawingAndLine"];
+                "application/json": components["schemas"]["EditedDrawing"];
             };
         };
         responses: {
@@ -9736,7 +9830,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentSettings"];
+                    "application/json": components["schemas"]["SavedSettings"];
                 };
             };
             /** @description Validation Error */

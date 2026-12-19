@@ -194,6 +194,40 @@ test("a conversation whose opening answers late never replaces the one opened af
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("a first message whose conversation is made late never replaces the one opened meanwhile", async ({ page }) => {
+  await page.goto("/processing/agent");
+  const answers = page.locator('[data-kind="answer"]');
+  await say(page, "Opened meanwhile.");
+  await expect(answers).toHaveCount(1);
+  const list = page.getByRole("button", { name: /Conversations/ });
+  await list.click();
+  await page.getByRole("menuitem", { name: /New conversation/ }).click();
+  // The next conversation made 2.5 s late, as by a slow backend.
+  await page.route(
+    (url) => url.pathname.endsWith("/agent/sessions"),
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      await route.fulfill({ response });
+    },
+  );
+
+  // Sent in a new conversation; while it is made, the one before opened.
+  await say(page, "Made late.");
+  await list.click();
+  await page.getByRole("menuitem", { name: /^Opened meanwhile\./ }).click();
+  await page.waitForTimeout(3_500);
+
+  // The one opened stays shown, nothing said over it; the message goes on in its own, listed.
+  await expect(userMessages(page)).toHaveText(["Opened meanwhile."]);
+  await expect(page.locator(".chat-error")).toHaveCount(0);
+  await list.click();
+  await expect(page.getByRole("menuitem", { name: /^Made late\./ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("an answer links each run its tools read inverted, its models and its sections, in Visualization", async ({
   page,
 }) => {
@@ -599,11 +633,14 @@ test("the picks leave every window out, or take every one back, at once", async 
   await atThePicks(page);
   const dialog = choosing(page);
   const pictures = windowPictures(dialog);
+  const invert = dialog.getByRole("button", { name: "Invert", exact: true });
   await dialog.getByRole("button", { name: "None", exact: true }).click();
   for (const picture of await pictures.all()) await expect(picture).toHaveAttribute("aria-pressed", "true");
+  // Nothing left to invert: Invert held, as PACo would refuse it.
+  await expect(invert).toBeDisabled();
   await dialog.getByRole("button", { name: "All", exact: true }).click();
   for (const picture of await pictures.all()) await expect(picture).toHaveAttribute("aria-pressed", "false");
-  await dialog.getByRole("button", { name: "Invert", exact: true }).click();
+  await invert.click();
   await expect(userMessages(page).last()).toHaveText("Invert, leaving none out");
 });
 
@@ -1085,6 +1122,31 @@ test("an answer's table is drawn as a table, its cells as the rest of the answer
   await expect(answer.locator("table tbody td code")).toHaveText("ge_active_p1");
   await expect(answer.locator("table tbody td strong")).toHaveText("passive");
   await expect(answer).not.toContainText("|");
+});
+
+test("a save that cleared no conversation says none cleared and keeps the one shown", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await say(page, "Here.");
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+  // Saved, the settings in force unchanged (the same key pasted again): the backend cleared none.
+  await page.route("**/agent/settings", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({
+          json: {
+            settings: { provider: "server", model: "a-model", base_url: "http://a-server/v1", context_token_count: null, key_set: false },
+            cleared: false,
+          },
+        })
+      : route.fallback(),
+  );
+  await openSettings(page);
+  await settings(page).getByRole("spinbutton", { name: /^Context/ }).fill("20000");
+  await settingsButton(page, "Save").click();
+  await expect(settings(page)).toBeHidden();
+
+  await expect(page.locator(".chat-error")).toHaveCount(0);
+  await expect(page.locator('[data-kind="answer"]')).toHaveCount(1);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("saving another model says the conversations end: before the save, after it, and in another tab", async ({ page, context }) => {

@@ -19,7 +19,8 @@ Its routes:
   204; 409 while a job queued or running makes its line, computes its records or makes a shot's
   run again for its waves (works_on_drawing);
 - POST /modeling/drawings/{drawing}/preview, /checks, /domain, /mesh and /save, the page's
-  DrawingAndLine: its Preview; its checks (the grid's, and the shot's mesh's); its shot's domain
+  EditedDrawing (its receivers within the model; a drawing saved with some past it opens so,
+  and none begins from its line): its Preview; its checks (the grid's, and the shot's mesh's); its shot's domain
   (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); its
   shot's mesh (views' MeshLines: its elements' edges, the C-PML's apart); saved, 204 (without a
   mesh while its line places no receiver or no shot). The checks, the domain and the mesh wait
@@ -106,6 +107,7 @@ from pac.models.modeling import (
     NAME_PATTERN,
     DrawingAndLine,
     DrawingsAndStarts,
+    EditedDrawing,
     MeshLines,
     New,
     Preview,
@@ -114,6 +116,7 @@ from pac.models.modeling import (
     WaveletPlot,
     WaveletToPlot,
     paintable,
+    receivers_within,
 )
 from pac.presets import NEW_WAVELETS
 from pac.views import (
@@ -170,6 +173,7 @@ def new_drawing(asked: New) -> DrawingAndLine:
     drawn, line = answered(lambda: begin(folder, start), refused_status=422)
     inside(folder, drawn.background, line.ground, line.source.wavelet)
     answered(lambda: paintable(drawn), refused_status=422)
+    answered(lambda: receivers_within(drawn, line), refused_status=422)
     answered(lambda: save(folder, drawn, line, 0), refused_status=422)
     return DrawingAndLine(drawing=drawn, line=line)
 
@@ -191,20 +195,20 @@ def delete_drawing(drawing: PathName) -> None:
 
 
 @router.post("/modeling/drawings/{drawing}/preview")
-def preview_drawing(drawing: PathName, edited: DrawingAndLine) -> Preview:
+def preview_drawing(drawing: PathName, edited: EditedDrawing) -> Preview:
     folder = edited_folder(drawing, edited)
     return answered(lambda: _preview(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/checks")
-def check_drawing(drawing: PathName, edited: DrawingAndLine) -> list[Check]:
+def check_drawing(drawing: PathName, edited: EditedDrawing) -> list[Check]:
     folder = edited_folder(drawing, edited)
     check_placed(edited.line)
     return answered(lambda: _checks(edited, folder), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/domain")
-def shot_domain(drawing: PathName, edited: DrawingAndLine) -> ShotDomain:
+def shot_domain(drawing: PathName, edited: EditedDrawing) -> ShotDomain:
     """The domain of the drawing's chosen shot."""
     folder = edited_folder(drawing, edited)
     check_placed(edited.line)
@@ -212,7 +216,7 @@ def shot_domain(drawing: PathName, edited: DrawingAndLine) -> ShotDomain:
 
 
 @router.post("/modeling/drawings/{drawing}/mesh")
-def shot_mesh_lines(drawing: PathName, edited: DrawingAndLine) -> MeshLines:
+def shot_mesh_lines(drawing: PathName, edited: EditedDrawing) -> MeshLines:
     """The mesh of the drawing's chosen shot, as the section draws it."""
     folder = edited_folder(drawing, edited)
     check_placed(edited.line)
@@ -220,7 +224,7 @@ def shot_mesh_lines(drawing: PathName, edited: DrawingAndLine) -> MeshLines:
 
 
 @router.post("/modeling/drawings/{drawing}/save", status_code=204)
-def save_drawing(drawing: PathName, edited: DrawingAndLine) -> None:
+def save_drawing(drawing: PathName, edited: EditedDrawing) -> None:
     folder = edited_folder(drawing, edited)
     # The line made of the drawing as it was asked, its page saying so.
     check_no_job(
@@ -266,7 +270,7 @@ def get_wavelets() -> list[BandWavelet | Ricker | Sinusoid | Ormsby | Klauder]:
     return list(NEW_WAVELETS)
 
 
-def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
+def _preview(edited: EditedDrawing, folder: Path) -> Preview:
     drawing, line = edited.drawing, edited.line
     cells = painted(drawing, background_cells(drawing, background_ground(drawing, folder)))
     soil_names, soil_colors = drawn_soils(drawing)
@@ -281,7 +285,7 @@ def _preview(edited: DrawingAndLine, folder: Path) -> Preview:
     )
 
 
-def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
+def _checks(edited: EditedDrawing, folder: Path) -> list[Check]:
     """The drawing's checks as the ground of its line (its files read in `folder` where their
     path is relative): its grid's (sigpipe's grid_check) and, where it holds, those of its chosen
     shot's mesh, run by the line's settings for its records (shot_mesh_of, mesh_checks), then what
@@ -317,7 +321,7 @@ def _checks(edited: DrawingAndLine, folder: Path) -> list[Check]:
     ]
 
 
-def _domain(edited: DrawingAndLine, folder: Path) -> ShotDomain:
+def _domain(edited: EditedDrawing, folder: Path) -> ShotDomain:
     line = located_in(edited.line, folder)
     return shot_domains(
         drawn_ground(edited.drawing, folder),
@@ -327,7 +331,7 @@ def _domain(edited: DrawingAndLine, folder: Path) -> ShotDomain:
     )[edited.shot]
 
 
-def _mesh(edited: DrawingAndLine, folder: Path) -> MeshLines:
+def _mesh(edited: EditedDrawing, folder: Path) -> MeshLines:
     """The chosen shot's mesh (shot_mesh_of's) along the line, where it lies."""
     line = located_in(edited.line, folder)
     mesh = shot_mesh_of(drawn_ground(edited.drawing, folder), line, edited.shot)

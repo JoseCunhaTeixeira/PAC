@@ -19,6 +19,7 @@ import { thousands } from "./kit/numbers";
 import "./AgentSettingsPopup.css";
 import type {
   SchemaAgentSettings as AgentSettings,
+  SchemaSavedSettings as SavedSettings,
   SchemaAssistantChoices as AssistantChoices,
   SchemaAssistantWorkers as AssistantWorkers,
   SchemaConnectionTest as ConnectionTest,
@@ -115,7 +116,9 @@ export default function AgentSettingsPopup({
   open: boolean;
   answering: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** A save of the model's settings, `cleared` whether it cleared conversations (the backend's
+   * answer). */
+  onSaved: (cleared: boolean) => void;
 }) {
   const modal = useModal(open, onClose);
   return (
@@ -132,7 +135,9 @@ function SettingsForm({
 }: {
   answering: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** A save of the model's settings, `cleared` whether it cleared conversations (the backend's
+   * answer). */
+  onSaved: (cleared: boolean) => void;
 }) {
   const settings = useJson<AgentSettings>(`${API}/agent/settings`);
   const saved = settings.data;
@@ -312,15 +317,16 @@ function SettingsForm({
       }
     }
     if (modelChanged) {
+      let answer: SavedSettings;
       try {
-        await fetchJson<AgentSettings>(`${API}/agent/settings`, sent(body(), "PUT"));
+        answer = await fetchJson<SavedSettings>(`${API}/agent/settings`, sent(body(), "PUT"));
       } catch (err) {
         setSavedBefore(saved);
         setError(messageOf(err));
         setSaving(false);
         return;
       }
-      onSaved();
+      onSaved(answer.cleared);
     }
     onClose();
   }

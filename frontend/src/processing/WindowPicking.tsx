@@ -79,7 +79,7 @@ function AutoPick({
  * windows `xmidsM` beside it (← → too), then its picked curves, each deletable. `onWindow` asks
  * another window; `onPicked` runs after each pick, Auto-pick and deletion. While `frozen` (a job
  * holds the run), its window seen, nothing on it changed: no lasso, its controls greyed. Read
- * again at each `version`. */
+ * again at each `version`, its picks alone at each `picksVersion` (another tab's picks). */
 export function WindowPicking({
   folder,
   xmidM,
@@ -88,6 +88,7 @@ export function WindowPicking({
   onPicked,
   frozen = false,
   version = 0,
+  picksVersion = 0,
   maxImageHeightPx,
 }: {
   folder: string;
@@ -97,6 +98,7 @@ export function WindowPicking({
   onPicked: () => void;
   frozen?: boolean;
   version?: unknown;
+  picksVersion?: unknown;
   /** The image's height at most, where the picking must fit its room (a popup). */
   maxImageHeightPx?: number;
 }) {
@@ -108,21 +110,48 @@ export function WindowPicking({
   // it; a load that fails, said for its window.
   const [loaded, setLoaded] = useState<LoadedWindow | null>(null);
   const [failedLoad, setFailedLoad] = useState<{ at: WindowAt; message: string } | null>(null);
+  // How many times this page changed the picks (a pick, Auto-pick, a deletion): a read asked
+  // before one of them answers older picks, the changed ones kept.
+  const picksChanges = useRef(0);
   useEffect(() => {
     let cancelled = false;
+    const here = { folder, xmidM };
+    const asked = picksChanges.current;
     const windowUrl = `${API}/dispersion/${encodeURIComponent(folder)}/windows/${xmidM}`;
     Promise.all([fetchJson<DispersionImage>(`${windowUrl}/image`), fetchJson<WindowPicks>(`${windowUrl}/picks`)]).then(
       ([image, picks]) => {
-        if (!cancelled) setLoaded({ folder, xmidM, image, picks });
+        if (cancelled) return;
+        const changed = picksChanges.current !== asked;
+        setLoaded((now) => ({ ...here, image, picks: changed && now !== null && sameWindow(now, here) ? now.picks : picks }));
       },
       (err) => {
-        if (!cancelled) setFailedLoad({ at: { folder, xmidM }, message: messageOf(err) });
+        if (!cancelled) setFailedLoad({ at: here, message: messageOf(err) });
       },
     );
     return () => {
       cancelled = true;
     };
   }, [folder, xmidM, version]);
+  // The picks alone read again at each `picksVersion`, the image kept.
+  const picksReadAt = useRef(picksVersion);
+  useEffect(() => {
+    if (picksReadAt.current === picksVersion) return;
+    picksReadAt.current = picksVersion;
+    let cancelled = false;
+    const here = { folder, xmidM };
+    const asked = picksChanges.current;
+    fetchJson<WindowPicks>(`${API}/dispersion/${encodeURIComponent(folder)}/windows/${xmidM}/picks`).then(
+      (picks) => {
+        if (!cancelled && picksChanges.current === asked) setLoaded((now) => answered(now, here, picks));
+      },
+      (err) => {
+        if (!cancelled) setFailedLoad({ at: here, message: messageOf(err) });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [folder, xmidM, picksVersion]);
   // The run's own window, the one asked or the last one while it loads.
   const shown = loaded !== null && loaded.folder === folder ? loaded : null;
   const current = shown !== null && sameWindow(shown, at);
@@ -133,11 +162,14 @@ export function WindowPicking({
   if (lasso !== null && !sameWindow(lasso, at)) setLasso(null);
   const pendingPolygon = lasso?.vertices ?? null;
   // The lasso's mode, as typed (a number, 0 the fundamental mode); none while its field is
-  // empty: the window's next free mode once its picks come or change.
+  // empty: the window's next free mode once its picks come or their modes change, kept over a
+  // read that changes none.
   const [modeText, setModeText] = useState("0");
-  const [modeOf, setModeOf] = useState<WindowPicks | null>(null);
-  if (shown !== null && shown.picks !== modeOf) {
-    setModeOf(shown.picks);
+  const modesShown =
+    shown === null ? null : `${shown.folder}|${shown.xmidM}|${shown.picks.curves.map((curve) => curve.mode).sort((a, b) => a - b).join(",")}`;
+  const [modeOf, setModeOf] = useState<string | null>(null);
+  if (shown !== null && modesShown !== modeOf) {
+    setModeOf(modesShown);
     setModeText(nextMode(shown.picks.curves));
   }
   const mode = modeText === "" ? null : Number(modeText);
@@ -179,6 +211,7 @@ export function WindowPicking({
 
   // An answer's picks: shown where its window still is, the run's lists read again either way.
   function onAnswer(here: WindowAt, picks: WindowPicks) {
+    picksChanges.current += 1;
     setLoaded((now) => answered(now, here, picks));
     onPicked();
   }

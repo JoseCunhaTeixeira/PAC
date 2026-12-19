@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { API, fetchJson, Refused } from "../api";
 import { askedEvery } from "../components/jobs";
+import type { Tone } from "../kit/kit";
 import type { SchemaRunHold as RunHold, SchemaRunHolder as RunHolder } from "../schema";
 
 // What holds a run while it changes it (PAC's /runs/{run}/hold): sigpipe's line runner computing
@@ -71,11 +72,15 @@ export function useReadWhileHeld(held: boolean, read: () => void, ended?: () => 
 }
 
 /** A run held, said in its page's note: what holds it, `meanwhile` (what shows while it does),
- * and that nothing changes it until it ends; an erased run, that it is gone. */
-export function holdSaid(holder: RunState, meanwhile?: string): string {
-  if (holder === "erased") return "This run was erased. Choose another.";
+ * and that nothing changes it until it ends; an erased run, that it is gone, and to choose
+ * another where its page has runs to choose (`choosing`). */
+export function holdSaid(holder: RunState, { meanwhile, choosing = false }: { meanwhile?: string; choosing?: boolean } = {}): string {
+  if (holder === "erased") return choosing ? "This run was erased. Choose another." : "This run was erased.";
   return `${HOLDS[holder].doing}. ${meanwhile ? `${meanwhile} ` : ""}Picking, measuring and inversion wait for its end.`;
 }
+
+/** The note's tone: an erased run a warning, a run held news. */
+export const holdTone = (holder: RunState): Tone => (holder === "erased" ? "warn" : "info");
 
 /** What a section not saved says while the run is held: it shows once its holder ends. */
 export const shownAtEnd = (holder: RunState) => (holder === "erased" ? "The run was erased." : `Shown when ${HOLDS[holder].ending} ends.`);

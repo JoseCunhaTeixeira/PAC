@@ -10,6 +10,7 @@ from sigpipe.applications.line.processing import ProcessingMode
 from sigpipe.pipelines.step import Step
 from sigpipe.pipelines.steps.dispersion import StackImagesLinear, StackImagesRoot
 from sigpipe.pipelines.steps.records import (
+    IIR_MAX_FREQUENCY_NYQUIST_FRACTION,
     FilterIIR,
     Mute,
     NormalizeOnebit,
@@ -58,5 +59,7 @@ def step_defaults(step: type[Step]) -> dict[str, Any]:
 @router.get("/presets/{mode}")
 def get_preset(mode: ProcessingMode) -> Preset:
     return Preset(
-        processing=preset(mode), steps={step.__name__: step_defaults(step) for step in FORM_STEPS}
+        processing=preset(mode),
+        steps={step.__name__: step_defaults(step) for step in FORM_STEPS},
+        iir_max_frequency_nyquist_fraction=IIR_MAX_FREQUENCY_NYQUIST_FRACTION,
     )

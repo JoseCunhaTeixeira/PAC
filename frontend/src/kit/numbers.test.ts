@@ -66,9 +66,19 @@ describe("a field's bounds in its hover", () => {
     expect(boundsOf({ max: 12_500 })).toBe("≤ 12\u202f500");
   });
 
+  it("writes a whole bound whole, however many its digits: the bound the field holds", () => {
+    expect(boundsOf({ min: 12_495 })).toBe("≥ 12\u202f495");
+    expect(boundsOf({ max: 1_234_567 })).toBe("≤ 1\u202f234\u202f567");
+    // A float's sum a hair off a whole one is that one.
+    expect(boundsOf({ min: 0.1 * 3 * 10_000 })).toBe("≥ 3000");
+  });
+
   it("says a count's word as it reads after its number", () => {
     expect(boundsOf({ min: 1, max: 40 }, "receivers")).toBe("≥ 1 receiver\n≤ 40 receivers");
     expect(boundsOf({ min: 1 }, "window lengths")).toBe("≥ 1 window length");
+    // The last of its words that is a count's: "spacings out", "points per wavelength".
+    expect(boundsOf({ min: 1, max: 10 }, "spacings out")).toBe("≥ 1 spacing out\n≤ 10 spacings out");
+    expect(boundsOf({ min: 1 }, "points per wavelength")).toBe("≥ 1 point per wavelength");
     // A unit's symbol stays as it is.
     expect(boundsOf({ min: 1 }, "s")).toBe("≥ 1 s");
   });

@@ -57,7 +57,7 @@ const airRows = (page: Page) =>
     });
   });
 
-/** The share of a gather's plot (inside PAC's margins: 84 px left, 16 right, 26 top, 46 bottom)
+/** The fraction of a gather's plot (inside PAC's margins: 84 px left, 16 right, 26 top, 46 bottom)
  * that holds ink. */
 const inked = (canvas: Locator) =>
   canvas.evaluate((element: HTMLCanvasElement) => {
@@ -71,7 +71,7 @@ const inked = (canvas: Locator) =>
     return held / ((x1 - x0) * (y1 - y0));
   });
 
-/** The share of a canvas's pixels that are a curve's: opaque and blue (the series' colour, PAC's;
+/** The fraction of a canvas's pixels that are a curve's: opaque and blue (the series' colour, PAC's;
  * the band's shade is faint, the grid and the axes grey). */
 const curved = (canvas: Locator) =>
   canvas.evaluate((element: HTMLCanvasElement) => {
@@ -1333,6 +1333,31 @@ test("a drawing erased: asked on the page, kept or erased, its folder gone and n
   await expect(drawing.locator("option").filter({ hasText: /^erased$/ })).toHaveCount(0);
   await expect(erase).toHaveCount(0);
   expect(existsSync(new URL("../.e2e/data/modeling/erased", import.meta.url))).toBe(false);
+});
+
+test("a drawing that cannot be opened stays chosen, says why and can be erased", async ({ page, request }) => {
+  const name = "unopened";
+  const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
+  expect(begun.status(), await begun.text()).toBe(201);
+  // Saved by an earlier PAC, too big to draw now: its open refused.
+  const tooBig = "Too big to draw: 5 million cells, at most 4 million. Make the model smaller.";
+  await page.route(`**/modeling/drawings/${name}`, (route) =>
+    route.request().method() === "GET" ? route.fulfill({ status: 422, json: { detail: tooBig } }) : route.fallback(),
+  );
+  await page.goto("/modeling/drawing");
+  const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
+  await drawing.selectOption(name);
+
+  await expect(page.locator(".callout", { hasText: `${name} could not be opened` })).toContainText(tooBig);
+  await expect(drawing).toHaveValue(name);
+  await expect(page.getByText(`Opening ${name}…`)).toHaveCount(0);
+  // Erased from the page: none chosen, the drawings listed without it, its folder gone.
+  await page.getByRole("button", { name: `Erase ${name}`, exact: true }).click();
+  await page.locator(".callout", { hasText: `Erase ${name}?` }).getByRole("button", { name: "Erase the drawing" }).click();
+  await expect(drawing).toHaveValue("");
+  await expect(drawing.locator("option").filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(0);
+  expect(existsSync(new URL(`../.e2e/data/modeling/${name}`, import.meta.url))).toBe(false);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a surface drawn empties the cells above it and lifts the receivers and the shots onto it", async ({ page }) => {

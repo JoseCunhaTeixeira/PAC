@@ -50,7 +50,7 @@ export function sectionHeight(panels: readonly PlotRect[]): number {
 
 /** An axis of a plot: the values it shows (`view`, its ends in either order), where a value lies on
  * the canvas (`at`, px), the unit written after each of its ticks' values where it has one (a
- * share's %; its title says it elsewhere), and whether its values are whole numbers (a sample's
+ * fraction's %; its title says it elsewhere), and whether its values are whole numbers (a sample's
  * index: no tick between two). */
 export interface Axis {
   view: Range;

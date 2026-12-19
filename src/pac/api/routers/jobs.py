@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from pac.api.answers import answered
 from pac.api.checks import (
+    check_no_job,
     check_no_paco_job,
     check_placed,
     check_processing,
@@ -88,9 +89,15 @@ def start_measuring(request: MeasuringRequest) -> Job:
 @router.post("/jobs/modeling", status_code=202)
 def start_modeling(request: ModelingRequest) -> Job:
     """The drawing saved as the page holds it, and its line's records made into its folder; none
-    while it places no receiver or no shot (check_placed: nothing saved)."""
+    while it places no receiver or no shot (check_placed: nothing saved), nor while a job queued
+    or running makes its line (what that Make asked is what it makes)."""
     folder = edited_folder(request.name, request)
     check_placed(request.line)
+    check_no_job(
+        f"Drawing {request.name}",
+        lambda job: job.kind == "modeling" and job.target == request.name,
+        "make it again",
+    )
     check_no_paco_job(f"Line {request.name}", request.name, then="make it again")
     answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
     return job_manager.submit_modeling(request.name, request.workers)

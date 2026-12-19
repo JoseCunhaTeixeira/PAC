@@ -205,7 +205,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
   const [viewMinValue, viewMaxValue] = zoom.view.x;
   const [viewMinCount, viewMaxCount] = zoom.view.y;
 
-  // What the pointer reads: the bin under it (the parameter's range), the share of the samples in
+  // What the pointer reads: the bin under it (the parameter's range), the fraction of the samples in
   // it, and each chain's count there.
   const readout = useMemo((): Readout | null => {
     if (!mouse || mouse.x < SMALL_MARGIN_LEFT_PX || mouse.x > SMALL_MARGIN_LEFT_PX + plotW || mouse.y < SMALL_MARGIN_TOP_PX || mouse.y > SMALL_MARGIN_TOP_PX + plotH) return null;
@@ -234,7 +234,7 @@ function MarginalCanvas({ marginal, width }: { marginal: Marginal; width: number
     const xOf = (x: number) => SMALL_MARGIN_LEFT_PX + ((x - viewMinValue) / (viewMaxValue - viewMinValue)) * plotW;
     const yOf = (y: number) => SMALL_MARGIN_TOP_PX + plotH - ((y - viewMinCount) / (viewMaxCount - viewMinCount)) * plotH;
     // The grid under the bars, at the ticks drawAxes writes: the parameter's values across, the
-    // share of the samples (%) up, none where there are no samples.
+    // fraction of the samples (%) up, none where there are no samples.
     const plot = { left: SMALL_MARGIN_LEFT_PX, top: SMALL_MARGIN_TOP_PX, width: plotW, height: plotH };
     const horizontal = { view: [viewMinValue, viewMaxValue] as Range, at: xOf };
     const vertical =

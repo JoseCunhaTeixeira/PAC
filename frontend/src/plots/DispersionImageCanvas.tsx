@@ -313,7 +313,7 @@ export function DispersionImageCanvas({
   }
 
   // What the image reads at (f, v): the frequency, the velocity (with its pick's ± where given),
-  // the amplitude as drawn (a share of its frequency's peak, where there is one) and the
+  // the amplitude as drawn (a fraction of its frequency's peak, where there is one) and the
   // wavelength.
   const values = (frequencyHz: number, velocityMPerS: number, velocityStdMPerS: number | null = null): string[] => {
     const column = image.energies[nearestIndex(image.frequencies_hz, frequencyHz)] ?? [];

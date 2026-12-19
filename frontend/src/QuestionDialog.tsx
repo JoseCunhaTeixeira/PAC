@@ -11,7 +11,7 @@ import { axisTicks } from "./plots/useZoom";
 import { sameXmid } from "./processing/picking";
 import { PickingPopup } from "./processing/PickingPopup";
 import { useRun } from "./processing/railStates";
-import { holdSaid, useRunHold } from "./processing/runHold";
+import { holdSaid, holdTone, useRunHold } from "./processing/runHold";
 import { PickedSection } from "./processing/visualization/PickedSection";
 import { type Answer, answerText, leftOutPlaces, loweredChip, NO_CURVE, noPictureTip, PICKED_BY_YOU, windowCheck } from "./question";
 import "./QuestionDialog.css";
@@ -397,6 +397,10 @@ export function QuestionDialog({
   );
   const clickedOut = leftOutPlaces(question.places_m, question.left_out_m, clicked);
   const leftOut = new Set(question.places_m.flatMap((_, place) => (clickedOut.has(place) || curveless.has(place) ? [place] : [])));
+  // No window with mode 0 picked left in: nothing to invert, which PACo refuses.
+  const nothingToInvert = question.places_m.every(
+    (xmidM, place) => leftOut.has(place) || (curves.data !== null && !curvesOf(curves.data, xmidM).some((curve) => curve.mode === 0)),
+  );
   // The remark typed, sent alone; else the choice: a set's row, or the picks inverted.
   const answer: Answer | null =
     typed.trim() !== ""
@@ -503,7 +507,7 @@ export function QuestionDialog({
               ]}
             />
           </div>
-          {hold !== null && <Callout>{holdSaid(hold)}</Callout>}
+          {hold !== null && <Callout tone={holdTone(hold)}>{holdSaid(hold)}</Callout>}
           {set ? (
             <SetTable
               question={question}
@@ -555,7 +559,11 @@ export function QuestionDialog({
                 />
               </span>
             </label>
-            <button type="submit" disabled={answer === null || held}>
+            <button
+              type="submit"
+              disabled={answer === null || held || (answer.kind === "invert" && nothingToInvert)}
+              data-tip={answer?.kind === "invert" && nothingToInvert ? "Every window left out" : undefined}
+            >
               {sending}
             </button>
           </form>

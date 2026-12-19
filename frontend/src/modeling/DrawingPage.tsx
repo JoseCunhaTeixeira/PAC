@@ -167,7 +167,9 @@ export default function DrawingPage() {
       setError({ title: "The drawings could not be listed", reason: said(failure)[0] }),
     );
   }, []);
-  // The drawing named, read from the server: as saved, and as the tab left it.
+  // The drawing named, read from the server: as saved, and as the tab left it. One that cannot be
+  // opened (too big, an earlier PAC's) stays chosen, said why, for its bin to erase it.
+  const [unopened, setUnopened] = useState<string | null>(null);
   useEffect(() => {
     if (!name || opened?.name === name) return;
     let cancelled = false;
@@ -178,7 +180,7 @@ export default function DrawingPage() {
       (failure) => {
         if (cancelled) return;
         setError({ title: `${name} could not be opened`, reason: said(failure)[0] });
-        setName("");
+        setUnopened(name);
       },
     );
     return () => {
@@ -349,7 +351,7 @@ export default function DrawingPage() {
             onRunning={setRunning}
             onFound={showFound}
           />
-        ) : (
+        ) : unopened === name ? null : (
           <Loading what={`Opening ${name}…`} height={480} />
         )}
         {/* No drawing open (none chosen, or one opening): the run bar alone, so that a line being

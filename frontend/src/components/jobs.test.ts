@@ -182,9 +182,10 @@ it("askedEvery asks at once, then an interval after each answer: never two at on
   expect(most).toBe(1);
 });
 
-it("counts a job's windows refused (sigpipe's ValueError) apart from those that failed", () => {
-  const error = (errorType: string) => ({ xmid_m: 1, error_type: errorType, message: "", traceback: "" });
-  const [refused, failed] = [error("ValueError"), error("RuntimeError")];
+it("counts a job's windows refused (said so by the code that caught them) apart from those that failed", () => {
+  const error = (errorType: string, refused: boolean) => ({ xmid_m: 1, error_type: errorType, message: "", traceback: "", refused });
+  // sigpipe's own refusal under its own name; an error not said refused counts as failed, whatever its name.
+  const [refused, failed] = [error("NoSegmentSelected", true), error("ValueError", false)];
   expect(notDoneText([refused])).toBe("1 refused");
   expect(notDoneText([failed, failed])).toBe("2 failed");
   expect(notDoneText([refused, failed, refused])).toBe("2 refused, 1 failed");

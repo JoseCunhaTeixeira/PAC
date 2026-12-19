@@ -361,7 +361,7 @@ function useMaterialChoice(material: Material, part: "layer" | "shape", onChange
 }
 
 /** A material's values on its part's row: an elastic one's Vs, Vp and density (Vp/Vs and Poisson's
- * ratio on their hover), or a soil's type, N and the share of its contacts that do not slip, its
+ * ratio on their hover), or a soil's type, N and the fraction of its contacts that do not slip, its
  * grains and pores folded under them. */
 function MaterialValues({
   material,
@@ -457,7 +457,7 @@ function ElasticValues({
 }
 
 /** A soil: its type, or its own properties (a type's shown, and one of them edited making the
- * soil its own), its N and the share of its contacts that do not slip; its grains and pores
+ * soil its own), its N and the fraction of its contacts that do not slip; its grains and pores
  * folded. */
 function SoilValues({
   material,

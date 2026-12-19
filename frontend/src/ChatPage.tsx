@@ -182,22 +182,23 @@ export default function ChatPage() {
     return () => window.clearInterval(timer);
   }, [status]);
 
-  // The settings popup. New settings clear the conversations: the page shows a new one, and the
-  // agent's state read again.
+  // The settings popup. A save reads the agent's state again; one that cleared the conversations
+  // (the settings in force changed while some were open) shows a new one, said.
   const settings = useSettingsPopup();
-  const takeSaved = useEffectEvent(() => {
+  const takeSaved = useEffectEvent((cleared: boolean) => {
     recheck();
+    void refreshList();
+    if (!cleared) return;
     newConversation();
     setError(CLEARED);
-    void refreshList();
   });
   // A save made while the page shows: one made before it opened is already taken.
   const savesSeen = useRef(settings.saved);
   useEffect(() => {
     if (settings.saved === savesSeen.current) return;
     savesSeen.current = settings.saved;
-    takeSaved();
-  }, [settings.saved]);
+    takeSaved(settings.cleared);
+  }, [settings.saved, settings.cleared]);
   // On this page alone, the popup opens by itself while the settings are incomplete: once a
   // tab, the page's own button then.
   const openIncomplete = useEffectEvent((found: AgentSettings) => {
@@ -336,14 +337,16 @@ export default function ChatPage() {
     };
   }, [checkStatus, refreshList, open]);
 
-  // A new conversation, shown empty: its id, or none when the agent cannot run.
-  async function begin(): Promise<string | null> {
+  // A new conversation: its id, or none when the agent cannot run; shown empty unless another was
+  // shown since `shown` (shownRef's count when it was asked for), nothing said over that one.
+  async function begin(shown: number): Promise<string | null> {
     const created = await fetchJson<NewSession>(`${API}/agent/sessions`, { method: "POST" }).catch((err: unknown) => {
-      setError(messageOf(err));
+      if (shownRef.current === shown) setError(messageOf(err));
       return null;
     });
     if (!created) return null;
     const id = created.id;
+    if (shownRef.current !== shown) return id;
     remember(id);
     setSession(id);
     hold([]);
@@ -375,7 +378,7 @@ export default function ChatPage() {
     setSending(true);
     toLatest();
     try {
-      let id = session && !closed ? session : await begin();
+      let id = session && !closed ? session : await begin(shown);
       if (!id) return false;
       // Sent: nothing; refused: why.
       const ask = (to: string) =>
@@ -388,20 +391,21 @@ export default function ChatPage() {
       // new conversation; cleared, said, the agent's model read again.
       const cleared = refused instanceof Refused && refused.status === 404;
       if (cleared || (refused instanceof Refused && refused.status === 410)) {
-        id = await begin();
+        id = await begin(shown);
         if (!id) return false;
         refused = await ask(id);
-        if (cleared) {
+        if (cleared && shownRef.current === shown) {
           setError(CLEARED);
           recheck();
         }
       }
+      // Another conversation shown since, or the page left: none followed here, nothing said
+      // over it.
+      if (shownRef.current !== shown) return !refused;
       if (refused) {
         setError(messageOf(refused));
         return false;
       }
-      // Sent, another conversation shown since or the page left: none followed here.
-      if (shownRef.current !== shown) return true;
       // Answered after the answer running: queued behind it; else its turn begins.
       if (busy) setQueued((held) => [...held, message]);
       else setJustSent(message);

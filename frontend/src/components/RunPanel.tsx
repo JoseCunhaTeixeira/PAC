@@ -4,7 +4,7 @@ import { AlertCircleIcon, CheckIcon, CpuIcon, PlayIcon, StopIcon } from "../kit/
 import { errorsTitle, followJob, isRefusal, jobUrl, live, notDoneText, runningJob, storedJobKey } from "./jobs";
 import { bringFirstWrong } from "../kit/firstWrong";
 import { Card, Failed, NumberInput } from "../kit/kit";
-import { boundsOf, plural, tipOf, useWrongCount } from "../kit/numbers";
+import { boundsOf, plural, tipOf, useWrongCount, xmidText } from "../kit/numbers";
 import { readStored, writeStored } from "../kit/stored";
 import { useJson } from "../kit/useJson";
 import type {
@@ -389,12 +389,12 @@ export function RunPanel({
           {job.errors.map((e, i) =>
             isRefusal(e) ? (
               <p key={i} className="run-refusal">
-                xmid {e.xmid_m} m: {e.message}
+                {xmidText(e.xmid_m)}: {e.message}
               </p>
             ) : (
               <details key={i} className="fold">
                 <summary>
-                  xmid {e.xmid_m} m, {e.error_type}: {e.message}
+                  {xmidText(e.xmid_m)}, {e.error_type}: {e.message}
                 </summary>
                 <pre>{e.traceback}</pre>
               </details>
