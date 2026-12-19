@@ -11,7 +11,7 @@ import { axisTicks } from "./plots/useZoom";
 import { sameXmid } from "./processing/picking";
 import { PickingPopup } from "./processing/PickingPopup";
 import { useRun } from "./processing/railStates";
-import { holdSaid, holdTone, useRunHold } from "./processing/runHold";
+import { holdSaid, holdTone, useRunHold } from "./components/runHold";
 import { PickedSection } from "./processing/visualization/PickedSection";
 import { type Answer, answerText, leftOutPlaces, loweredChip, NO_CURVE, noPictureTip, PICKED_BY_YOU, windowCheck } from "./question";
 import "./QuestionDialog.css";

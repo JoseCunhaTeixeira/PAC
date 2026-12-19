@@ -32,7 +32,7 @@ import { CurveFitPlot, ShearVelocityProfilePlot } from "./plots";
 import { runFigures, useRunFigures } from "./runFigures";
 import { Fold, SavedFigures, SmoothingSwitch } from "./ui";
 import { ModelSectionPopup } from "./ModelSectionPopup";
-import { holdSaid, type RunState } from "../runHold";
+import { holdSaid, type RunState } from "../../components/runHold";
 import { nearestCell } from "./cells";
 import { useJson } from "../../kit/useJson";
 import type {

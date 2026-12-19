@@ -410,10 +410,12 @@ SPECFEM2D's full wave field: one shot gather per shot, kept as a profile. Menu: 
 Compute group.
 
 1. In **Drawing**, choose **New drawing…** or one of yours. For a new one, give a **Name** (a folder
-   name), choose **Begin from** (**A blank ground**, or a file of `data/modeling`: a line file gives
-   the drawing and its line, a grid or a section the background) and click **Begin the drawing**.
-   A drawing over a run's inverted section begins in Visualization (**Model this section**): the
-   section, its background, is `section.hdf5` in the drawing's folder.
+   name), choose **Begin from** (**A blank ground**, a file of `data/modeling`: a line file gives
+   the drawing and its line, a grid or a section the background; or **A run's inverted section**:
+   its **Profile** and **Run**, then the **Section** and **Density** as **Model this section** in
+   Visualization asks them) and click **Begin the drawing**. Over a run's section, the section, its
+   background, is `section.hdf5` in the drawing's folder, and the run's receivers and shots are
+   placed.
 2. The **Model** fields at the top of the side panel set the section: **x** and **to** (m along the
    line) and **depth** (m). The tools run down the left of the section: Hand, Zoom, Select and move,
    Add points, Interface, Outline, Circle, Ellipse, Rectangle, Surface, Water table, Receivers and

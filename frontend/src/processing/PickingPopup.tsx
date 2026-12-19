@@ -3,7 +3,7 @@ import { CrossIcon } from "../kit/icons";
 import { NumberChecks } from "../kit/kit";
 import { ModalLayer, useModal } from "../kit/modal";
 import { WindowPicking } from "./WindowPicking";
-import { holdSaid, useRunHold } from "./runHold";
+import { holdSaid, useRunHold } from "../components/runHold";
 import "./PickingPopup.css";
 
 // The popup around its image (px): its margins, head, the image's title and tools, its legend,

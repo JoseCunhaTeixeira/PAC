@@ -1549,6 +1549,25 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
   const model = page.getByRole("button", { name: "Model this section" });
   await expect(model).toHaveAttribute("data-tip", "Needs 2 inverted windows.", { timeout: 10_000 });
   await expect(model).toBeDisabled();
+  // Begun from the Drawing page too (Begin from): refused, the server's reason under the form,
+  // nothing opened.
+  const newFromRun = async (named: string) => {
+    const card = page.locator(".new-drawing");
+    await card.getByLabel("Name", { exact: true }).fill(named);
+    await card.getByRole("combobox", { name: "Begin from" }).selectOption({ label: "A run's inverted section" });
+    return card;
+  };
+  const chooseRun = async (card: Locator) => {
+    await card.getByRole("combobox", { name: "Profile", exact: true }).selectOption(PROFILE);
+    await card.getByRole("combobox", { name: "Run", exact: true }).selectOption(run);
+  };
+  await page.goto("/modeling/drawing");
+  let card = await newFromRun(`refused-${Date.now()}`);
+  await chooseRun(card);
+  await card.getByRole("spinbutton", { name: "Density" }).fill("1900");
+  await card.getByRole("button", { name: "Begin the drawing" }).click();
+  await expect(card.locator(".callout.error")).toContainText("Needs 2 inverted windows.");
+  await expect(page).toHaveURL(/\/modeling\/drawing$/);
   await invert([5.5]);
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=inversion`);
   // A job holding the run: the button waits for its end.
@@ -1647,6 +1666,36 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
   await page.reload();
   await expect(views.getByRole("button", { name: "Density" })).toHaveAttribute("aria-pressed", "true");
   await expect(bar).toHaveText("Density (kg/m³)");
+
+  // Begun from the Drawing page: no run yet, said, Begin waiting; the run chosen, Smoothed first;
+  // a job holding the run, Begin waits, saying why; begun, the profile's receivers and shots.
+  await page.getByRole("combobox", { name: "Drawing" }).selectOption({ label: "New drawing…" });
+  await page.route("**/runs", (route) => route.fulfill({ json: [] }));
+  const begun = `begun-${Date.now()}`;
+  card = await newFromRun(begun);
+  await card.getByRole("spinbutton", { name: "Density" }).fill("1900");
+  const begin = card.getByRole("button", { name: "Begin the drawing" });
+  await expect(card.getByText("No run yet")).toBeVisible();
+  await expect(begin).toBeDisabled();
+  await page.unroute("**/runs");
+  // The runs listed again as the run's section is chosen again.
+  await card.getByRole("combobox", { name: "Begin from" }).selectOption({ label: "A blank ground" });
+  await card.getByRole("combobox", { name: "Begin from" }).selectOption({ label: "A run's inverted section" });
+  await chooseRun(card);
+  await expect(card.getByRole("button", { name: "Smoothed", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("spinbutton", { name: "Density" })).toHaveValue("1900");
+  await page.route("**/runs/*/hold", (route) => route.fulfill({ json: { holder: "inversion" } }));
+  await expect(card.getByText("In use by an inversion job")).toBeVisible({ timeout: 10_000 });
+  await expect(begin).toBeDisabled();
+  await page.unroute("**/runs/*/hold");
+  await expect(begin).toBeEnabled({ timeout: 10_000 });
+  await page.screenshot({ path: test.info().outputPath("begin-from-run-section.png"), fullPage: true });
+  await begin.click();
+  // The view chosen kept in the address (shown=).
+  await expect(page).toHaveURL(new RegExp(`/modeling/drawing\\?(.*&)?drawing=${begun}(&|$)`));
+  await expect(page.locator(".section .receiver")).toHaveCount(12, { timeout: 30_000 });
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  expect((await request.delete(`${API_URL}/modeling/drawings/${encodeURIComponent(begun)}`)).ok()).toBe(true);
   // The other tests' lists as they were.
   expect((await request.delete(`${API_URL}/modeling/drawings/${encodeURIComponent(name)}`)).ok()).toBe(true);
 });

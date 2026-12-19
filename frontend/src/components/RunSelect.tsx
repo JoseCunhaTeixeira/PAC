@@ -1,8 +1,7 @@
 import { useEffect } from "react";
 import { Callout, Failed, Loading } from "../kit/kit";
-import type { useRuns } from "./railStates";
-import { RunPicker } from "./visualization/RunPicker";
-import { chosenOrNewest } from "./visualization/format";
+import { RunPicker } from "./RunPicker";
+import { chosenOrNewest, type useRuns } from "./runs";
 
 /** The page's mark while its runs are listed (`runs`: useRuns), as Visualization's. */
 export function RunsLoading({ runs }: { runs: ReturnType<typeof useRuns> }) {

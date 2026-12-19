@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { runDate, runEnded, runState } from "./format";
+import { runDate, runEnded, runState } from "../../components/runs";
 import { API } from "../../api";
 import { FolderIcon } from "../../kit/icons";
 import { Badge, Callout, Card, Failed } from "../../kit/kit";
@@ -7,7 +7,7 @@ import { useJson } from "../../kit/useJson";
 import { QuestionDialog } from "../../QuestionDialog";
 import { keptRow } from "../../question";
 import { MeasureCallout } from "./Measure";
-import { holdSaid, holdTone } from "../runHold";
+import { holdSaid, holdTone } from "../../components/runHold";
 import { Fold, WhoBadge } from "./ui";
 import type {
   SchemaHistoryLine as HistoryLine,

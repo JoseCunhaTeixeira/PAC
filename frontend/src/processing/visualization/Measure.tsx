@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { fetchJson, messageOf, sent } from "../../api";
 import { Callout, Empty } from "../../kit/kit";
 import { followJob, jobUrl, live, runningJob } from "../../components/jobs";
-import { shownAtEnd } from "../runHold";
+import { shownAtEnd } from "../../components/runHold";
 import type { SchemaJob as Job, SchemaRunHolder as RunHolder } from "../../schema";
 
 // The run's Measure job, one for the run wherever its button shows: its card, a unit's card

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { API, fetchJson, Refused } from "../api";
-import { askedEvery } from "../components/jobs";
+import { askedEvery } from "./jobs";
 import type { Tone } from "../kit/kit";
 import type { SchemaRunHold as RunHold, SchemaRunHolder as RunHolder } from "../schema";
 

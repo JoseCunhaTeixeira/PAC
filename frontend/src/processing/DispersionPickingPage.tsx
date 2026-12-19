@@ -3,14 +3,15 @@ import { PROCESSING_PLACE, useAddress } from "../components/address";
 import { CrosshairIcon, RulerIcon, StrataIcon } from "../kit/icons";
 import { Badge, Callout, Card, Empty, Failed, Loading, Page, Segmented } from "../kit/kit";
 import { useArrowKeys } from "../kit/useArrowKeys";
-import { RunSelect, RunsLoading } from "./RunSelect";
+import { RunSelect, RunsLoading } from "../components/RunSelect";
 import { PickedSection } from "./visualization/PickedSection";
 import { pickingCell, type WindowAt, sameXmid } from "./picking";
 import { PositionRail, RailLegend, type RailCell, type RailTone } from "./PositionRail";
 import { useStoredState } from "../kit/stored";
-import { railItems, useReceivers, useRun, useRuns } from "./railStates";
+import { railItems, useReceivers, useRun } from "./railStates";
+import { useRuns } from "../components/runs";
 import { WindowPicking } from "./WindowPicking";
-import { holdSaid, holdTone, shownAtEnd, useReadWhileHeld, useRunHold } from "./runHold";
+import { holdSaid, holdTone, shownAtEnd, useReadWhileHeld, useRunHold } from "../components/runHold";
 import { useFocusCount } from "../kit/focus";
 
 // A window's curve on the rail, in words, in the legend's order.

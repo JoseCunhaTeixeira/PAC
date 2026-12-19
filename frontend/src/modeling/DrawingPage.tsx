@@ -38,13 +38,17 @@ import {
   WaterTableIcon,
   ZoomIcon,
 } from "../kit/icons";
-import { AskErase, Badge, Callout, Card, Failed, Loading, Page, PlotBox, Segmented, SelectField, Tabs } from "../kit/kit";
+import { AskErase, Badge, Callout, Card, Failed, Loading, NumberChecks, Page, PlotBox, Segmented, SelectField, Tabs } from "../kit/kit";
 import { RunPanel, WorkersField } from "../components/RunPanel";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { useAddress } from "../components/address";
 import { RecordsOnly } from "../plots/Gather";
 import { useJson } from "../kit/useJson";
 import { useAskedInTurn } from "../kit/askedInTurn";
+import { holdSaid, holdTone, useRunHold } from "../components/runHold";
+import { useRuns } from "../components/runs";
+import { RunSelect, RunsLoading } from "../components/RunSelect";
+import { type SectionChoices, SectionStartFields } from "../components/SectionStartFields";
 import { api, drawingRefusalsOf, isWithin, namedIn, said, shownIn, standingRefusals, worded } from "./api";
 import {
   amend,
@@ -365,21 +369,45 @@ export default function DrawingPage() {
   );
 }
 
-/** A new drawing: its name, and what it begins from (a blank ground, or a file of the modeling
- * folder); the server's refusal said under it. */
+/** Begin from's choice of a run's inverted section: no file's (theirs are paths in the modeling
+ * folder, never from its root). */
+const RUN_SECTION = "/run-section";
+
+/** The run a drawing begins over the inverted section of, chosen as the processing pages choose one,
+ * its runs listed once asked. */
+function RunChoice({ folder, onChange }: { folder: string; onChange(folder: string): void }) {
+  const runs = useRuns();
+  return (
+    <>
+      <RunsLoading runs={runs} />
+      <RunSelect runs={runs} folder={folder} onChange={onChange} />
+    </>
+  );
+}
+
+/** A new drawing: its name, and what it begins from (a blank ground, a file of the modeling folder,
+ * or a run's inverted section); the server's refusal said under it. */
 function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onBegun(name: string, drawing: DrawingAndLine): void }) {
   const [name, setName] = useState("");
   const [start, setStart] = useState("");
+  // Over a run's inverted section: the run, its section raw or smoothed, its cells' one density.
+  const [folder, setFolder] = useState("");
+  const [choices, setChoices] = useState<SectionChoices>({ lateral_smoothing: true, density_kg_per_m3: Number.NaN });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fromRun = start === RUN_SECTION;
+  // Begun while no job holds the run, as Model this section is.
+  const held = useRunHold(fromRun ? folder : "");
+  const named = name.trim();
+  const ready = named !== "" && !busy && (!fromRun || (folder !== "" && choices.density_kg_per_m3 > 0 && held === null));
   const create = (event: FormEvent) => {
     event.preventDefault();
-    const named = name.trim();
+    if (!ready) return;
     setBusy(true);
-    api.create(named, start || null).then(
+    (fromRun ? api.create(named, null, { folder, ...choices }) : api.create(named, start || null)).then(
       (made) => onBegun(named, made),
       (failure) => {
-        // The form asks the name alone: a refusal of it said bare.
+        // A refusal of the name said bare, beside its field; the others as the server says them.
         const refusals = drawingRefusalsOf(failure).map((refusal) => (isWithin(refusal, ["name"]) ? { ...refusal, place: [] } : refusal));
         setError(refusals.map((refusal) => worded(refusal)).join(" "));
         setBusy(false);
@@ -393,38 +421,49 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
       hint={listed && listed.drawings.length === 0 ? <>No drawings yet. Begin one here.</> : "Kept in data/modeling"}
       className="new-drawing"
     >
-      <form onSubmit={create}>
-        <label className="field">
-          <span className="field-label" data-tip="Folder name, no slash or leading dot" data-tip-place="above">
-            Name
-          </span>
-          <span className="field-control">
-            {/* Its name checked by the server, refused in the page's words under the form. */}
-            <input
-              value={name}
-              spellCheck={false}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </span>
-        </label>
-        <SelectField
-          label="Begin from"
-          value={start}
-          onChange={setStart}
-          hint="A line file gives the drawing and line. A grid or section gives the background."
-        >
-          <option value="">A blank ground</option>
-          {listed?.starts.map((file) => (
-            <option key={file} value={file}>
-              {file}
-            </option>
-          ))}
-        </SelectField>
-        <button type="submit" disabled={busy || !name.trim()}>
-          Begin the drawing
-        </button>
-        {error && <Failed title="The drawing was not begun">{error}</Failed>}
-      </form>
+      {/* Its own field's check: the page's run bar does not wait on it. */}
+      <NumberChecks>
+        <form onSubmit={create}>
+          <label className="field">
+            <span className="field-label" data-tip="Folder name, no slash or leading dot" data-tip-place="above">
+              Name
+            </span>
+            <span className="field-control">
+              {/* Its name checked by the server, refused in the page's words under the form. */}
+              <input
+                value={name}
+                spellCheck={false}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </span>
+          </label>
+          <SelectField
+            label="Begin from"
+            value={start}
+            onChange={setStart}
+            hint="A line file gives the drawing and line, a grid or section file the background, a run's inverted section both."
+          >
+            <option value="">A blank ground</option>
+            <option value={RUN_SECTION}>A run's inverted section</option>
+            {listed?.starts.map((file) => (
+              <option key={file} value={file}>
+                {file}
+              </option>
+            ))}
+          </SelectField>
+          {fromRun && (
+            <>
+              <RunChoice folder={folder} onChange={setFolder} />
+              {held !== null && <Callout tone={holdTone(held)}>{holdSaid(held)}</Callout>}
+              <SectionStartFields choices={choices} onChange={setChoices} />
+            </>
+          )}
+          <button type="submit" disabled={!ready}>
+            Begin the drawing
+          </button>
+          {error && <Failed title="The drawing was not begun">{error}</Failed>}
+        </form>
+      </NumberChecks>
     </Card>
   );
 }
