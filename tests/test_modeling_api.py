@@ -105,7 +105,7 @@ from pac.runners import modeling
 from pac.views import (
     GATHER_SAMPLES,
     VIEW_FRAME_COUNT,
-    drawn_grid_picture,
+    drawn_pictures,
     ground_interfaces,
     ground_pictures,
     mesh_lines,
@@ -148,6 +148,18 @@ CAVITY = {
 }
 
 SAND = {"kind": "soil", "soil": "sand", "coordination_number": 9.0, "non_slipping_fraction": 1.0}
+# The preview's views of a drawing's values: each view, its picture's field, its values' field,
+# and the painted cells' row it pictures.
+VIEWS = (
+    ("shear_velocity", "shear_velocity_picture", "shear_velocities_m_per_s", 0),
+    (
+        "compressional_velocity",
+        "compressional_velocity_picture",
+        "compressional_velocities_m_per_s",
+        1,
+    ),
+    ("density", "density_picture", "densities_kg_per_m3", 2),
+)
 # What sigpipe says where SPECFEM2D is found nowhere: how to install it.
 INSTALL = "python -m sigpipe.specfem2d install"
 # What the route says of a profile of the user's named as the drawing.
@@ -453,7 +465,8 @@ def test_the_preview_answers_the_visible_pieces(modeling_folder: Path) -> None:
     assert preview["shot_positions_m"] == list(shot_positions_m(LINE)) and preview["empty"] is None
     under = background_cells(drawn, background_ground(drawn, modeling_folder / "a"))
     grid = preview["shear_velocity_picture"]
-    assert grid == drawn_grid_picture(drawn, painted(drawn, under)).model_dump(mode="json")
+    shear, _, _ = drawn_pictures(drawn, painted(drawn, under), "soils")
+    assert shear is not None and grid == shear.model_dump(mode="json")
     positions_m, elevations_m = axes(drawn)
     across_m, down_m = drawn.cell_m
     assert (grid["start_m"], grid["end_m"]) == (
@@ -530,6 +543,41 @@ def test_soils_without_a_water_table_are_drawn_named_and_coloured_waiting_for_it
     # An elastic drawing names no soil.
     elastic = client.post("/modeling/drawings/a/preview", json=_new("b")).json()
     assert elastic["soil_names"] == {} == elastic["soil_colors"]
+
+
+def test_the_preview_pictures_the_view_shown(modeling_folder: Path) -> None:
+    # The soils' view (the page's first where it has soils) the Vs without the soils' cells; each
+    # other view its one picture, every cell's value, the soils' too once their water table is
+    # drawn: one picture an answer.
+    drawing = _new("a")
+    drawing["drawing"]["layers"][0]["material"] = SAND
+    drawing["drawing"]["water_table"] = {"points_m": [[0.0, 2.5]], "smooth": True}
+    drawn = Drawing.model_validate(drawing["drawing"])
+    cells = painted(drawn, background_cells(drawn, background_ground(drawn, modeling_folder / "a")))
+    soils = client.post("/modeling/drawings/a/preview", json=drawing).json()
+    assert soils["shown"] == "soils"
+    assert [name for _, name, _, _ in VIEWS if soils[name] is not None] == [
+        "shear_velocity_picture"
+    ]
+    shears = np.array(soils["shear_velocity_picture"]["shear_velocities_m_per_s"], dtype=float)
+    masked = np.isnan(shears) & np.isfinite(cells[0].T)
+    assert masked.any()  # the soil's cells, left out of the soils' view
+    for shown, field, values_field, row in VIEWS:
+        preview = client.post(
+            "/modeling/drawings/a/preview", params={"shown": shown}, json=drawing
+        ).json()
+        assert preview["shown"] == shown
+        assert [name for _, name, _, _ in VIEWS if preview[name] is not None] == [field]
+        values = np.array(preview[field][values_field], dtype=float)
+        np.testing.assert_allclose(values, cells[row].T, equal_nan=True)  # the soil's cells too
+        assert np.isfinite(values[masked]).all()
+    # Soils with no water table yet: no value in any view.
+    drawing["drawing"]["water_table"] = None
+    for shown, field, values_field, _ in VIEWS:
+        reply = client.post("/modeling/drawings/a/preview", params={"shown": shown}, json=drawing)
+        assert reply.status_code == 200, reply.text
+        values = np.array(reply.json()[field][values_field], dtype=float)
+        assert np.isnan(values[masked]).all()
 
 
 def test_a_soil_under_anything_elastic_is_refused_with_where_it_lies(modeling_folder: Path) -> None:

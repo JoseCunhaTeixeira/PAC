@@ -1,6 +1,6 @@
 """What PAC's pages draw that sigpipe does not give (pac.views): a source's wavelet in time and in
-frequency (wavelet_plot), a drawn section's grid as a picture of its shear velocities
-(drawn_grid_picture) and a ground's as a picture of each of its properties (ground_pictures), a
+frequency (wavelet_plot), a drawn section's grid as the picture of the property its page
+shows (drawn_pictures) and a ground's as a picture of each of its properties (ground_pictures), a
 drawing's interfaces as drawn and what one sees of them (section_interfaces), a ground not drawn's
 frame (ground_frame, a drawing framed by itself), its grid there (shown_grid) and its boundaries as
 interfaces (ground_interfaces), a run's waves as a display plays its shots' in that frame
@@ -43,6 +43,7 @@ from sigpipe.objects.grounds.velocity_model import Elastic, VelocityModel, Veloc
 from sigpipe.objects.inversion.inversion import ShearVelocitySpread
 from sigpipe.objects.records.stream import Stream
 
+from pac.models.modeling import ShearVelocityPicture
 from pac.views import (
     FADED_LEVEL,
     GATHER_SAMPLES,
@@ -52,7 +53,7 @@ from pac.views import (
     VIEW_CLIP_PERCENTILE,
     VIEW_ELEVATION_COUNT,
     VIEW_POSITION_COUNT,
-    drawn_grid_picture,
+    drawn_pictures,
     gather_view,
     ground_frame,
     ground_interfaces,
@@ -168,11 +169,18 @@ SECTION = Drawing(
 )
 
 
+def _shear_picture(drawing: Drawing, cells: np.ndarray) -> ShearVelocityPicture:
+    """`drawing`'s grid (`cells`) as the picture of its shear velocities (drawn_pictures')."""
+    shear, compressional, density = drawn_pictures(drawing, cells, "shear_velocity")
+    assert shear is not None and compressional is None and density is None
+    return shear
+
+
 def test_a_drawings_grid_is_a_picture_of_its_shear_velocities() -> None:
     positions_m, elevations_m = axes(SECTION)
     across_m, down_m = SECTION.cell_m
 
-    picture = drawn_grid_picture(SECTION, painted(SECTION, None))
+    picture = _shear_picture(SECTION, painted(SECTION, None))
 
     assert (picture.start_m, picture.end_m) == (
         positions_m[0] - across_m / 2,
@@ -193,13 +201,13 @@ def test_a_drawings_grid_is_a_picture_of_its_shear_velocities() -> None:
 def test_the_air_above_the_surface_and_the_cells_holding_nothing_hold_no_value() -> None:
     down_m = SECTION.cell_m[1]
     hill = SECTION.replace(surface=Interface(points_m=((0.0, 1.0), (10.0, 0.5))))
-    values = drawn_grid_picture(hill, painted(hill, None)).shear_velocities_m_per_s
+    values = _shear_picture(hill, painted(hill, None)).shear_velocities_m_per_s
     assert np.isnan(values[0, 0]) and np.isfinite(values[round(1.0 / down_m), 0])  # air above
 
     # The cavity's cells alone hold ground (as a background holding none would leave the rest).
     cells = painted(SECTION, None)
     cells[:, cells[0] != 100.0] = np.nan
-    picture = drawn_grid_picture(SECTION, cells)
+    picture = _shear_picture(SECTION, cells)
     positions_m, _ = axes(SECTION)
     cavity_column = int(np.argmin(np.abs(positions_m - 5.0)))
     values = picture.shear_velocities_m_per_s
@@ -209,7 +217,7 @@ def test_the_air_above_the_surface_and_the_cells_holding_nothing_hold_no_value()
 
 
 def test_a_grid_that_holds_nothing_has_no_range() -> None:
-    picture = drawn_grid_picture(SECTION, np.full_like(painted(SECTION, None), np.nan))
+    picture = _shear_picture(SECTION, np.full_like(painted(SECTION, None), np.nan))
 
     assert (picture.min_shear_velocity_m_per_s, picture.max_shear_velocity_m_per_s) == (None, None)
     assert np.isnan(picture.shear_velocities_m_per_s).all()
@@ -221,12 +229,12 @@ def test_a_grid_whose_velocities_differ_by_a_floats_noise_holds_one() -> None:
     # One cell a float's rounding off the others (as 0.1 + 0.2 is off 0.3): one velocity, its
     # least its greatest.
     cells[0, 0, 0] = 300.0 * (0.1 + 0.2) / 0.3
-    picture = drawn_grid_picture(SECTION, cells)
+    picture = _shear_picture(SECTION, cells)
     assert picture.min_shear_velocity_m_per_s == picture.max_shear_velocity_m_per_s == 300.0
 
     # A margin and more off them: its greatest.
     cells[0, 0, 0] = 300.0 * (1 + 2 * PICTURE_MARGIN_FRACTION)
-    picture = drawn_grid_picture(SECTION, cells)
+    picture = _shear_picture(SECTION, cells)
     assert picture.max_shear_velocity_m_per_s == cells[0, 0, 0]
 
 
@@ -236,7 +244,7 @@ def test_a_drawn_grounds_grid_is_a_picture_of_each_of_its_properties() -> None:
     shear, compressional, density = ground_pictures(ground.grid, SECTION.cell_m)
 
     # Its shear velocities as the drawing's grid is pictured; the others alike, each its range.
-    assert shear == drawn_grid_picture(SECTION, painted(SECTION, None))
+    assert shear == _shear_picture(SECTION, painted(SECTION, None))
     assert density is not None
     for picture in (compressional, density):
         assert (picture.start_m, picture.end_m, picture.depth_m) == (

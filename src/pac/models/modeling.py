@@ -6,7 +6,7 @@ and a frame, the waves a made line keeps, and a shot's run made again for its wa
 
 import re
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -376,11 +376,19 @@ class DrawnSection(SectionInterfaces):
     shot_positions_m: tuple[float, ...]
 
 
-class Preview(DrawnSection):
-    """A drawing as the Drawing page draws it: the grid it paints, its shear velocities pictured
-    (views' drawn_grid_picture, as LineModel's), and what it leaves `empty` (drawing.empty_cells')."""
+# What a drawn section's view shows: a property of its grid, or a soil drawing's soils.
+Shown = Literal["shear_velocity", "compressional_velocity", "density", "soils"]
 
-    shear_velocity_picture: ShearVelocityPicture
+
+class Preview(DrawnSection):
+    """A drawing as the Drawing page draws it: the view `shown` and its grid's one picture for it
+    (views' drawn_pictures, as LineModel's; the others None), and what it leaves `empty`
+    (drawing.empty_cells')."""
+
+    shown: Shown
+    shear_velocity_picture: ShearVelocityPicture | None
+    compressional_velocity_picture: CompressionalVelocityPicture | None
+    density_picture: DensityPicture | None
     empty: str | None
 
 

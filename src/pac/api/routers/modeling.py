@@ -20,7 +20,8 @@ Its routes:
   run again for its waves (works_on_drawing);
 - POST /modeling/drawings/{drawing}/preview, /checks, /domain, /mesh and /save, the page's
   EditedDrawing (its receivers within the model; a drawing saved with some past it opens so,
-  and none begins from its line): its Preview; its checks (the grid's, and the shot's mesh's); its shot's domain
+  and none begins from its line): its Preview (of the view its `shown` asks, the soils' by
+  default); its checks (the grid's, and the shot's mesh's); its shot's domain
   (views' ShotDomain: where the run's mesh lies, its absorbing layers and its half-space); its
   shot's mesh (views' MeshLines: its elements' edges, the C-PML's apart); saved, 204 (without a
   mesh while its line places no receiver or no shot). The checks, the domain and the mesh wait
@@ -116,6 +117,7 @@ from pac.models.modeling import (
     New,
     Preview,
     ShotDomain,
+    Shown,
     SoilChoice,
     WaveletPlot,
     WaveletToPlot,
@@ -124,7 +126,7 @@ from pac.models.modeling import (
 )
 from pac.presets import NEW_WAVELETS
 from pac.views import (
-    drawn_grid_picture,
+    drawn_pictures,
     drawn_soils,
     mesh_lines,
     section_interfaces,
@@ -234,9 +236,9 @@ def delete_drawing(drawing: PathName) -> None:
 
 
 @router.post("/modeling/drawings/{drawing}/preview")
-def preview_drawing(drawing: PathName, edited: EditedDrawing) -> Preview:
+def preview_drawing(drawing: PathName, edited: EditedDrawing, shown: Shown = "soils") -> Preview:
     folder = edited_folder(drawing, edited)
-    return answered(lambda: _preview(edited, folder), refused_status=422)
+    return answered(lambda: _preview(edited, folder, shown), refused_status=422)
 
 
 @router.post("/modeling/drawings/{drawing}/checks")
@@ -309,15 +311,19 @@ def get_wavelets() -> list[BandWavelet | Ricker | Sinusoid | Ormsby | Klauder]:
     return list(NEW_WAVELETS)
 
 
-def _preview(edited: EditedDrawing, folder: Path) -> Preview:
+def _preview(edited: EditedDrawing, folder: Path, shown: Shown) -> Preview:
     drawing, line = edited.drawing, edited.line
     cells = painted(drawing, background_cells(drawing, background_ground(drawing, folder)))
     soil_names, soil_colors = drawn_soils(drawing)
+    shear, compressional, density = drawn_pictures(drawing, cells, shown)
     return Preview(
         **section_interfaces(drawing).model_dump(),
         soil_names=soil_names,
         soil_colors=soil_colors,
-        shear_velocity_picture=drawn_grid_picture(drawing, cells),
+        shown=shown,
+        shear_velocity_picture=shear,
+        compressional_velocity_picture=compressional,
+        density_picture=density,
         receiver_positions_m=receiver_positions_m(line.receivers),
         shot_positions_m=shot_positions_m(line),
         empty=empty_cells(drawing, cells),

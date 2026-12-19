@@ -8,6 +8,7 @@ import type {
   SchemaCompressionalVelocityPicture as CompressionalVelocityPicture,
   SchemaDensityPicture as DensityPicture,
   SchemaLineModel as LineModel,
+  SchemaPreview as Preview,
   SchemaShearVelocityPicture as ShearVelocityPicture,
 } from "../schema";
 
@@ -21,8 +22,9 @@ export type PictureValues = readonly (readonly (number | null)[])[];
 /** A colour map: a colour for each place from 0 to 1. */
 type ColorMap = (fraction: number) => [number, number, number];
 
-/** What the model's view shows: a property of its grid, or a soil drawing's soils. */
-export type Shown = "shear_velocity" | "compressional_velocity" | "density" | "soils";
+/** What the model's view shows: a property of its grid, or a soil drawing's soils (the server's
+ * views, the Drawing page's preview's). */
+export type Shown = Preview["shown"];
 
 /** What the model's view offers, each with its name: its velocities, its densities where the
  * grid holds them, its soils where a layer or a shape is one. */

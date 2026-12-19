@@ -4,7 +4,7 @@ computes, sigpipe computing the rest. The Modeling app's:
 - A source's wavelet as a display plots it (wavelet_plot): in time and its amplitude spectrum.
 - A run's waves as a display plays its shots' (run_waves_view): over what its shots show of the
   frame they are shown in, thinned, scaled to a percentile.
-- A drawn section's grid as a picture of its shear velocities (drawn_grid_picture), and a
+- A drawn section's grid as the picture of the property its page shows (drawn_pictures), and a
   ground's grid as a picture of each of its properties (ground_pictures): a drawn ground's own, or
   one not drawn sampled over the frame it is shown in.
 - The interfaces of a drawing as a page draws them (section_interfaces): those between its layers
@@ -82,6 +82,7 @@ from pac.models.modeling import (
     SectionInterfaces,
     ShearVelocityPicture,
     ShotDomain,
+    Shown,
     WaterTablePiece,
     WaveletPlot,
 )
@@ -225,22 +226,23 @@ def within_record(waves: Wavefield, record: Recording) -> Wavefield:
     )
 
 
-def drawn_grid_picture(drawing: Drawing, cells: np.ndarray) -> ShearVelocityPicture:
-    """The grid of `drawing` (`cells`: its painted cells, (3, positions, elevations):
-    shear and compressional velocities and density) as a picture of its shear velocities
-    (_pictured): its elastic parts' and its background's, none in its soils' cells (a page shows a
-    soil by its type)."""
-    soils = [i for i, material in enumerate(owner_materials(drawing)) if isinstance(material, Soil)]
+def drawn_pictures(
+    drawing: Drawing, cells: np.ndarray, shown: Shown
+) -> tuple[ShearVelocityPicture | None, CompressionalVelocityPicture | None, DensityPicture | None]:
+    """The grid of `drawing` (`cells`: its painted cells, (3, positions, elevations): shear and
+    compressional velocities and density) as the picture of the property `shown`, the others None:
+    every cell's value, a soil's once its water table is drawn; the soils' view its shear
+    velocities, none in its soils' cells (a page shows a soil by its type)."""
+    start_m, cell_m = drawing.span_m[0], drawing.cell_m
+    if shown == "compressional_velocity":
+        return None, _compressional_picture(cells[1], start_m, cell_m), None
+    if shown == "density":
+        return None, None, _density_picture(cells[2], start_m, cell_m)
     shears = cells[0]
-    if soils:
+    soils = [i for i, material in enumerate(owner_materials(drawing)) if isinstance(material, Soil)]
+    if shown == "soils" and soils:
         shears = np.where(np.isin(cell_owners(drawing), soils), np.nan, shears)
-    picture, values, (least, greatest) = _pictured(shears, drawing.span_m[0], drawing.cell_m)
-    return ShearVelocityPicture(
-        **picture.model_dump(),
-        shear_velocities_m_per_s=values,
-        min_shear_velocity_m_per_s=least,
-        max_shear_velocity_m_per_s=greatest,
-    )
+    return _shear_picture(shears, start_m, cell_m), None, None
 
 
 def ground_pictures(
@@ -250,39 +252,52 @@ def ground_pictures(
     and down, as a picture of each of its properties (_pictured): its shear and compressional
     velocities and, where it holds them, its densities (None: it holds none)."""
     start_m = float(grid.positions_m[0])
-    shear, shears, (least_shear, greatest_shear) = _pictured(
-        grid.shear_velocities_m_per_s, start_m, cell_m
-    )
     # A ground's grid holds them: a drawing's cells, and ground_grid samples them.
     assert grid.compressional_velocities_m_per_s is not None
-    compressional, compressionals, (least_compressional, greatest_compressional) = _pictured(
-        grid.compressional_velocities_m_per_s, start_m, cell_m
-    )
-    densities = None
-    if grid.densities_kg_per_m3 is not None:
-        density, values, (least_density, greatest_density) = _pictured(
-            grid.densities_kg_per_m3, start_m, cell_m
-        )
-        densities = DensityPicture(
-            **density.model_dump(),
-            densities_kg_per_m3=values,
-            min_density_kg_per_m3=least_density,
-            max_density_kg_per_m3=greatest_density,
-        )
+    densities = grid.densities_kg_per_m3
     return (
-        ShearVelocityPicture(
-            **shear.model_dump(),
-            shear_velocities_m_per_s=shears,
-            min_shear_velocity_m_per_s=least_shear,
-            max_shear_velocity_m_per_s=greatest_shear,
-        ),
-        CompressionalVelocityPicture(
-            **compressional.model_dump(),
-            compressional_velocities_m_per_s=compressionals,
-            min_compressional_velocity_m_per_s=least_compressional,
-            max_compressional_velocity_m_per_s=greatest_compressional,
-        ),
-        densities,
+        _shear_picture(grid.shear_velocities_m_per_s, start_m, cell_m),
+        _compressional_picture(grid.compressional_velocities_m_per_s, start_m, cell_m),
+        None if densities is None else _density_picture(densities, start_m, cell_m),
+    )
+
+
+def _shear_picture(
+    values: np.ndarray, start_m: float, cell_m: tuple[float, float]
+) -> ShearVelocityPicture:
+    """A grid's shear velocities `values` pictured (_pictured)."""
+    picture, by_depth, (least, greatest) = _pictured(values, start_m, cell_m)
+    return ShearVelocityPicture(
+        **picture.model_dump(),
+        shear_velocities_m_per_s=by_depth,
+        min_shear_velocity_m_per_s=least,
+        max_shear_velocity_m_per_s=greatest,
+    )
+
+
+def _compressional_picture(
+    values: np.ndarray, start_m: float, cell_m: tuple[float, float]
+) -> CompressionalVelocityPicture:
+    """A grid's compressional velocities `values` pictured (_pictured)."""
+    picture, by_depth, (least, greatest) = _pictured(values, start_m, cell_m)
+    return CompressionalVelocityPicture(
+        **picture.model_dump(),
+        compressional_velocities_m_per_s=by_depth,
+        min_compressional_velocity_m_per_s=least,
+        max_compressional_velocity_m_per_s=greatest,
+    )
+
+
+def _density_picture(
+    values: np.ndarray, start_m: float, cell_m: tuple[float, float]
+) -> DensityPicture:
+    """A grid's densities `values` pictured (_pictured)."""
+    picture, by_depth, (least, greatest) = _pictured(values, start_m, cell_m)
+    return DensityPicture(
+        **picture.model_dump(),
+        densities_kg_per_m3=by_depth,
+        min_density_kg_per_m3=least,
+        max_density_kg_per_m3=greatest,
     )
 
 

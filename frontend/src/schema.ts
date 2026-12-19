@@ -4831,8 +4831,9 @@ export interface components {
         };
         /**
          * Preview
-         * @description A drawing as the Drawing page draws it: the grid it paints, its shear velocities pictured
-         *     (views' drawn_grid_picture, as LineModel's), and what it leaves `empty` (drawing.empty_cells').
+         * @description A drawing as the Drawing page draws it: the view `shown` and its grid's one picture for it
+         *     (views' drawn_pictures, as LineModel's; the others None), and what it leaves `empty`
+         *     (drawing.empty_cells').
          */
         Preview: {
             /** Drawn Interfaces M */
@@ -4861,7 +4862,14 @@ export interface components {
             receiver_positions_m: number[];
             /** Shot Positions M */
             shot_positions_m: number[];
-            shear_velocity_picture: components["schemas"]["ShearVelocityPicture"];
+            /**
+             * Shown
+             * @enum {string}
+             */
+            shown: "shear_velocity" | "compressional_velocity" | "density" | "soils";
+            shear_velocity_picture: components["schemas"]["ShearVelocityPicture"] | null;
+            compressional_velocity_picture: components["schemas"]["CompressionalVelocityPicture"] | null;
+            density_picture: components["schemas"]["DensityPicture"] | null;
             /** Empty */
             empty: string | null;
         };
@@ -9059,7 +9067,9 @@ export interface operations {
     };
     preview_drawing_modeling_drawings__drawing__preview_post: {
         parameters: {
-            query?: never;
+            query?: {
+                shown?: "shear_velocity" | "compressional_velocity" | "density" | "soils";
+            };
             header?: never;
             path: {
                 drawing: string;

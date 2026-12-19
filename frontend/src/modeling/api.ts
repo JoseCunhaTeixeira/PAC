@@ -5,6 +5,7 @@
 // job), for a line made before PAC kept them.
 
 import { API, DRAWINGS, fetchJson, type Place, type Refusal, refusalsOf, sent } from "../api";
+import type { Shown } from "./madeLine";
 import { MODEL_FIELDS } from "./model";
 import type {
   SchemaAnyWavelet as Wavelet,
@@ -46,7 +47,9 @@ export const api = {
   /** The made line erased (its records, its shots' waves), its drawing kept; a line without one
    * with its whole folder. Its runs kept. */
   eraseLine: (line: string) => fetchJson<void>(lineAt(line), { method: "DELETE" }),
-  preview: (drawing: string, edited: EditedDrawing) => fetchJson<Preview>(`${at(drawing)}/preview`, sent(edited)),
+  // The view `shown`'s picture of the drawing.
+  preview: (drawing: string, edited: EditedDrawing, shown: Shown) =>
+    fetchJson<Preview>(`${at(drawing)}/preview?shown=${shown}`, sent(edited)),
   checks: (drawing: string, edited: EditedDrawing) => fetchJson<Check[]>(`${at(drawing)}/checks`, sent(edited)),
   domain: (drawing: string, edited: EditedDrawing) => fetchJson<ShotDomain>(`${at(drawing)}/domain`, sent(edited)),
   /** The chosen shot's mesh as SPECFEM2D runs it: its corners, and its edges as lines, each once,

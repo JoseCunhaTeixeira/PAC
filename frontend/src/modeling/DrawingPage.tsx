@@ -531,7 +531,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
 
   // The preview: one asked at a time, the drawing's latest edit asked next.
   useAskedInTurn(drawing, (asked) =>
-    api.preview(name, asked).then(
+    api.preview(name, asked, "soils").then(
       (found) => {
         setPreview(found);
         setRefusals([]);
