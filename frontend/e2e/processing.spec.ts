@@ -1564,7 +1564,13 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
   await popup.getByRole("textbox", { name: "Name" }).fill(name);
   await expect(create).toBeEnabled();
   await popup.screenshot({ path: test.info().outputPath("model-this-section.png"), animations: "disabled" });
+  // Some seconds on a long line (its first shot meshed): the button says so meanwhile.
+  await page.route("**/modeling/drawings", async (route) => {
+    if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
   await create.click();
+  await expect(popup.getByRole("button", { name: "Creating the drawing…" })).toBeDisabled();
 
   // Opened on the Drawing page: over the section, the profile's 12 receivers and 2 shots.
   await expect(page).toHaveURL(new RegExp(`/modeling/drawing\\?drawing=${name}$`));

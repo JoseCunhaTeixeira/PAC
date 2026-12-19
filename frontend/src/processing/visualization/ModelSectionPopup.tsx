@@ -108,8 +108,9 @@ function SectionForm({
             step={100}
             title={"One density in every cell\nThe inversion does not tell it"}
           />
+          {/* Some seconds on a long line: the drawing's first shot is meshed. */}
           <button type="submit" disabled={!ready}>
-            Create the drawing
+            {busy ? "Creating the drawing…" : "Create the drawing"}
           </button>
           {error && <Failed title="The drawing was not made">{error}</Failed>}
         </form>
