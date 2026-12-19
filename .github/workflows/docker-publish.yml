@@ -1,80 +1,60 @@
 name: Publish Docker images
 
-# Each image built, then started and checked (the backend answers and lists the Silex model it
-# holds; Docker finds the frontend healthy and it serves PAC's page), so that an image that does not
-# start is never published. Pushed once CI's tests pass
-# on a push to main (CI's publish job calls this workflow), or when run by hand, while the commit
-# is main's newest: a pull request's images are built and checked alone. Once an image is pushed,
-# its older versions are deleted: the newest alone is kept.
+# PAC's two images built, then started and checked (the backend answers and lists the Silex model
+# it holds; Docker finds the frontend healthy and it serves PAC's page): an image that does not
+# start is never published. A pull request's images are built and checked alone. Called by CI once
+# its tests pass on a push to main (one publish at a time), both images are pushed or neither:
+# once both are checked, and only while no newer commit's images are published, so latest is the
+# newest commit tested, never older code. Once they are pushed, the older versions are deleted: the
+# newest alone is kept.
 on:
   workflow_call:
   pull_request:
-  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
   OWNER: josecunhateixeira
 
 jobs:
-  # Whether this run pushes: never a pull request's images, else only while its commit is main's
-  # newest. A run that ends after a newer commit's (runs overlapping, an old one run again) pushes
-  # and deletes nothing: latest never goes back to older code. A newer commit's images cannot come
-  # in between: its tests alone take longer than these builds.
-  newest:
-    runs-on: ubuntu-latest
-    outputs:
-      push: ${{ steps.main.outputs.push }}
-    steps:
-      - id: main
-        if: github.event_name != 'pull_request'
-        run: |
-          main=$(git ls-remote "https://github.com/${{ github.repository }}" refs/heads/main | cut -f1)
-          if [ "$main" = "$GITHUB_SHA" ]; then
-            echo "push=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::main is at ${main:0:7}, newer than ${GITHUB_SHA:0:7}: no image pushed."
-          fi
-
-  backend:
-    needs: newest
+  images:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/metadata-action@v5
-        id: meta
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-backend
-          tags: |
-            type=raw,value=latest
-            type=sha,prefix=sha-,format=short
       # The Silex model sigpipe bundles, its one home silex's models/: silex read as CI reads it,
-      # given to the build as its named context silex.
+      # given to the backend's build as its named context silex.
       - uses: actions/checkout@v7
         with:
           repository: JoseCunhaTeixeira/silex
           path: silex
           sparse-checkout: models
+      - uses: docker/metadata-action@v5
+        id: backend-tags
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-backend
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-,format=short
       # The backend as the Dockerfile's defaults build it: SPECFEM2D's release sigpipe is tested
       # on, for the CPU, and the Silex model. No CUDA image is published: a clone builds one
       # (docker-compose.cuda.yml).
       - uses: docker/build-push-action@v6
-        id: build
+        id: backend
         with:
           context: .
           file: ./Dockerfile
           build-contexts: silex=silex
           load: true
           provenance: false
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-      # The image built, started as a user starts it: it answers within two minutes, and the
-      # petro page lists the Grand Est model in it.
-      - name: Check
+          tags: ${{ steps.backend-tags.outputs.tags }}
+          labels: ${{ steps.backend-tags.outputs.labels }}
+      # The backend started as a user starts it: it answers within two minutes, and the petro page
+      # lists the Grand Est model in it.
+      - name: Check the backend
         run: |
-          docker run -d --name pac -p 8000:8000 "${{ steps.build.outputs.imageid }}"
+          docker run -d --name pac -p 8000:8000 "${{ steps.backend.outputs.imageid }}"
           for _ in $(seq 60); do
             curl -fsS http://localhost:8000/health > /dev/null && break
             sleep 2
@@ -87,41 +67,15 @@ jobs:
           if "grand_est_15-50hz_193-415mps" not in bundled:
               sys.exit("The image holds no Grand Est Silex model.")
           EOF
-      - if: needs.newest.outputs.push == 'true'
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      # The image checked, pushed under each of its tags.
-      - if: needs.newest.outputs.push == 'true'
-        name: Push
-        run: docker push --all-tags ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-backend
-      # Its older versions deleted, 100 at most a run (the action's limit).
-      - if: needs.newest.outputs.push == 'true'
-        uses: actions/delete-package-versions@v5
-        with:
-          package-name: pac-backend
-          package-type: container
-          min-versions-to-keep: 1
-
-  frontend:
-    needs: newest
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
       - uses: docker/metadata-action@v5
-        id: meta
+        id: frontend-tags
         with:
           images: ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-frontend
           tags: |
             type=raw,value=latest
             type=sha,prefix=sha-,format=short
       - uses: docker/build-push-action@v6
-        id: build
+        id: frontend
         with:
           context: ./frontend
           file: ./frontend/Dockerfile
@@ -129,13 +83,13 @@ jobs:
           provenance: false
           build-args: |
             VITE_API_URL=http://localhost:8000
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-      # The image built, started as a user starts it: Docker finds it healthy (its own check)
-      # within two minutes, and it serves PAC's page.
-      - name: Check
+          tags: ${{ steps.frontend-tags.outputs.tags }}
+          labels: ${{ steps.frontend-tags.outputs.labels }}
+      # The frontend started as a user starts it: Docker finds it healthy (its own check) within two
+      # minutes, and it serves PAC's page.
+      - name: Check the frontend
         run: |
-          docker run -d --name pac-frontend -p 8080:80 "${{ steps.build.outputs.imageid }}"
+          docker run -d --name pac-frontend -p 8080:80 "${{ steps.frontend.outputs.imageid }}"
           for _ in $(seq 60); do
             status=$(docker inspect --format '{{.State.Health.Status}}' pac-frontend)
             [ "$status" = healthy ] && break
@@ -143,18 +97,51 @@ jobs:
           done
           [ "$status" = healthy ] || { docker inspect --format '{{json .State.Health}}' pac-frontend; exit 1; }
           curl -fsS http://localhost:8080/ | grep -q '<title>PAC</title>'
-      - if: needs.newest.outputs.push == 'true'
+      - if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The image checked, pushed under each of its tags.
-      - if: needs.newest.outputs.push == 'true'
+      # Whether to push: only a commit still on main, and none older than the commit an image
+      # published was built from (runs ending in any order, an old run run again). Where the
+      # registry or GitHub cannot be read, the step fails and nothing is pushed.
+      - if: github.event_name != 'pull_request'
+        id: order
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for image in pac-backend pac-frontend; do
+            if ! published=$(docker buildx imagetools inspect "$REGISTRY/$OWNER/$image:latest" \
+                --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}' 2> error.txt); then
+              grep -q ': not found' error.txt || { cat error.txt; exit 1; }
+              continue # none published yet
+            fi
+            order=$(gh api "repos/$GITHUB_REPOSITORY/compare/$published...$GITHUB_SHA" --jq .status)
+            if [ "$order" = behind ]; then
+              echo "::notice::$image holds ${published:0:7}, newer than ${GITHUB_SHA:0:7}: no image pushed."
+              exit 0
+            fi
+          done
+          main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+          case "$main" in
+            ahead | identical) echo "push=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::notice::${GITHUB_SHA:0:7} is no longer on main: no image pushed." ;;
+          esac
+      # Both images checked, pushed under each of their tags.
+      - if: steps.order.outputs.push == 'true'
         name: Push
-        run: docker push --all-tags ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-frontend
-      # Its older versions deleted, 100 at most a run (the action's limit).
-      - if: needs.newest.outputs.push == 'true'
+        run: |
+          docker push --all-tags "$REGISTRY/$OWNER/pac-backend"
+          docker push --all-tags "$REGISTRY/$OWNER/pac-frontend"
+      # Their older versions deleted, 100 at most a run (the action's limit).
+      - if: steps.order.outputs.push == 'true'
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: pac-backend
+          package-type: container
+          min-versions-to-keep: 1
+      - if: steps.order.outputs.push == 'true'
         uses: actions/delete-package-versions@v5
         with:
           package-name: pac-frontend

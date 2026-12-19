@@ -87,11 +87,14 @@ jobs:
       - name: End-to-end tests
         run: npm run e2e
 
-  # The images published once every test has passed on a push to main, while that commit is still
-  # main's newest (docker-publish.yml): latest is always the newest image tested, the only one kept.
+  # The images published once every test has passed on a push to main (docker-publish.yml): one
+  # publish at a time, each reading what is published before it pushes, so latest is the newest
+  # commit tested, the only one kept.
   publish:
     needs: [checks, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: publish-images
     permissions:
       contents: read
       packages: write
