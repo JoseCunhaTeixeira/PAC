@@ -54,8 +54,10 @@ export async function expectCursors(page: Page, buttons: Locator, plot: Locator,
 }
 
 /** Every plot's head in `scope` the kit's (PlotHead, a card of plots', a window card's): its
- * title alone on its line, its buttons on the next, the last at its right edge (a pixel); heads
- * side by side (`level`, each a box holding one) as tall, so that their plots start level. */
+ * title alone on its line, its buttons on the next, the last at its right edge (a pixel); each
+ * control of its tools' line (a button, a box, a switch) as tall as the others and centred on its
+ * line (a pixel; the user's: "all those buttons are not the same height and size and aligned");
+ * heads side by side (`level`, each a box holding one) as tall, so that their plots start level. */
 export async function expectPlotHeads(scope: Locator, level?: Locator) {
   const heads = scope.locator(".plot-head:visible");
   await expect(heads.first()).toBeVisible();
@@ -66,12 +68,30 @@ export async function expectPlotHeads(scope: Locator, level?: Locator) {
       const title = head.querySelector(":scope > :not(.plot-tools)");
       const toolsBox = tools.getBoundingClientRect();
       const parts = [...tools.children].map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0);
+      // Its controls: a switch's buttons are its own, a chip's box too; a box's reset hangs under
+      // the line.
+      const controls = [...tools.querySelectorAll("button, input, select, .chip, .segmented")]
+        .filter((one) => !one.parentElement!.closest(".segmented, .chip") && !one.matches(".box-reset"))
+        .map((one) => one.getBoundingClientRect())
+        .filter((box) => box.width > 0)
+        .sort((a, b) => a.top - b.top);
+      // A control on the next line where it lies wholly under the line before (a wrapped line);
+      // one beside the others, however off, on theirs.
+      const lineCentres: number[][] = [];
+      let lineBottom = -Infinity;
+      for (const box of controls) {
+        if (box.top >= lineBottom - 0.5) lineCentres.push([]);
+        lineBottom = lineCentres[lineCentres.length - 1].length ? Math.max(lineBottom, box.bottom) : box.bottom;
+        lineCentres[lineCentres.length - 1].push(box.top + box.height / 2);
+      }
       return {
         head: title?.textContent ?? null,
         // The arrows to the units before and after stand on the title's line (expectArrowsOnTitles).
         buttonsOnTitle: title ? [...title.querySelectorAll("button, select, input")].filter((one) => !one.closest(".step-arrows")).length : 0,
         toolsBelowPx: title ? toolsBox.top - title.getBoundingClientRect().bottom : 0,
         rightGapPx: parts.length ? head.getBoundingClientRect().right - Math.max(...parts.map((box) => box.right)) : 0,
+        heights: controls.map((box) => box.height),
+        lineCentres,
       };
     }),
   );
@@ -79,6 +99,8 @@ export async function expectPlotHeads(scope: Locator, level?: Locator) {
     expect(look.buttonsOnTitle, JSON.stringify(look)).toBe(0);
     expect(look.toolsBelowPx, JSON.stringify(look)).toBeGreaterThanOrEqual(0);
     expect(Math.abs(look.rightGapPx), JSON.stringify(look)).toBeLessThan(1);
+    if (look.heights.length) expect(Math.max(...look.heights) - Math.min(...look.heights), JSON.stringify(look)).toBeLessThan(1);
+    for (const centres of look.lineCentres) expect(Math.max(...centres) - Math.min(...centres), JSON.stringify(look)).toBeLessThan(1);
   }
   if (level) {
     const sides = await level.evaluateAll((all) =>

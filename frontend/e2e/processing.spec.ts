@@ -316,6 +316,8 @@ test("the picking page fits a 1 024 px window: nothing scrolls sideways, its win
     const box = (await part.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(width);
   }
+  // Its plots' heads as every plot's, a tools' line wrapped on so narrow a window too.
+  await expectPlotHeads(grid);
 });
 
 test("a doubtful value on the Active page gets a caution sign, its reason its hover", async ({ page }) => {
@@ -1430,6 +1432,8 @@ test("a window's soil column: each layer's soil, thickness and N in it and under
   const plot = (title: RegExp) => page.locator(".plot-head", { hasText: title }).locator("xpath=following-sibling::figure[1]");
   const column = plot(/^Soil column$/);
   await expect(column.locator(".plot-legend")).toContainText("Water table,");
+  // Its plots' heads as every plot's: their controls one height, on one line (the user's).
+  await expectPlotHeads(page.locator("main"));
   await expect(column.locator(".plot-legend > span", { hasText: /^N$/ })).toHaveCount(0);
   // As tall as the fit beside it.
   const height = async (figure: ReturnType<typeof plot>) => (await figure.locator("canvas").boundingBox())?.height;

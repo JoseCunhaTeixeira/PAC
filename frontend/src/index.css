@@ -76,6 +76,8 @@
   --fs-small: 0.82rem; /* hints, notes, secondary lines, tooltips */
   --fs-caption: 0.76rem; /* units, badges, a field's read-out */
   --fs-micro: 0.7rem; /* capitalised labels */
+  /* A plot's tools' controls: the small switches' own height (their line, padding and border). */
+  --tool-height: calc(var(--fs-small) * 1.5 + 14px);
 }
 
 [data-theme="dark"] {

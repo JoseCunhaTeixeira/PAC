@@ -711,7 +711,9 @@ button.box-reset:hover {
   border: none;
 }
 
-.segmented.sm button {
+/* Small, and every switch on a plot's tools line (as tall as its other controls). */
+.segmented.sm button,
+.plot-tools .segmented button {
   padding: 3px 10px;
   font-size: var(--fs-small);
 }
@@ -2585,13 +2587,44 @@ button.run-issue.wrong:hover {
   gap: 10px 18px;
 }
 
+/* A plot's tools: every control as tall as its switches, in their font, the boxes' tops level (a
+   refusal under a field's box moves nothing); a field its name before its box. */
 .plot-tools {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: 8px;
-  min-height: 32px;
+  min-height: var(--tool-height);
+}
+
+/* A box's own selector, to outweigh the page's every box's (index.css). */
+.plot-tools :is(button:not(.segmented button, .box-reset), select),
+.plot-tools input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  height: var(--tool-height);
+  padding-block: 0;
+  font-size: var(--fs-small);
+}
+
+.plot-tools button.icon {
+  width: var(--tool-height);
+}
+
+.plot-tools .field {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 4px;
+}
+
+.plot-tools .field > .field-error {
+  grid-column: 2;
+}
+
+/* What is not a control (a status): centred on the line. */
+.plot-tools > [role="status"] {
+  align-self: center;
 }
 
 .plot-title {

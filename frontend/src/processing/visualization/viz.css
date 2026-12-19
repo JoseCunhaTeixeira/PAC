@@ -431,9 +431,12 @@
 
 /* The Vs a section's colours span: its two ends side by side, in a card's head. */
 .viz-range {
-  display: grid;
-  grid-template-columns: repeat(2, 128px);
+  display: flex;
   gap: 8px;
+}
+
+.viz-range .field-control {
+  width: 104px;
 }
 
 /* The chains' small multiples. */
