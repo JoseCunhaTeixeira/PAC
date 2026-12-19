@@ -1256,7 +1256,7 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
     answer = client.get(f"/inversion/{run}/velocity_section").json()
 
     # sigpipe's LineSection, but for what the page does not draw: each window's spread of
-    # velocities (thousands of depths a window) and the grid of their stds.
+    # velocities (thousands of depths a window), and the grid's stds, Vp and densities.
     LineSection.model_validate(answer)
     assert set(answer) == {
         "grid",
@@ -1271,8 +1271,6 @@ def test_the_velocity_section_answers_with_sigpipes_section_as_the_page_draws_it
         "shear_velocities_m_per_s",
         "ground_elevations_m",
         "floor_elevations_m",
-        "compressional_velocities_m_per_s",
-        "densities_kg_per_m3",
         "kind",
     }
     assert {key for window in answer["windows"] for key in window} == {
