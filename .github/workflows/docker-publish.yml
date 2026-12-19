@@ -2,7 +2,8 @@ name: Publish Docker images
 
 # Each image built; the backend's then started and checked (it answers, and lists the Silex model
 # it holds), so that an image that does not start is never published. Pushed from main only: a
-# pull request's images are built and checked alone.
+# pull request's images are built and checked alone. Once an image is pushed, its older versions
+# are deleted: the newest alone is kept.
 on:
   push:
     branches: [main]
@@ -75,6 +76,13 @@ jobs:
       - if: github.event_name != 'pull_request'
         name: Push
         run: docker push --all-tags ${{ env.REGISTRY }}/${{ env.OWNER }}/pac-backend
+      # Its older versions deleted, 100 at most a run (the action's limit).
+      - if: github.event_name != 'pull_request'
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: pac-backend
+          package-type: container
+          min-versions-to-keep: 1
 
   frontend:
     runs-on: ubuntu-latest
@@ -106,3 +114,10 @@ jobs:
             VITE_API_URL=http://localhost:8000
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      # Its older versions deleted, 100 at most a run (the action's limit).
+      - if: github.event_name != 'pull_request'
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: pac-frontend
+          package-type: container
+          min-versions-to-keep: 1
