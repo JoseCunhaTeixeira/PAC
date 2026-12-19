@@ -275,7 +275,10 @@ app, Review group (the page is named **Visualization**).
    - **Seismic inversion**: the Vs profile and the curve fit (**Along**: **Frequency** or
      **Wavelength**), the folds **Model and sampling** and **Chains and marginals**, then along the
      line the **Vs, uncertainty and interface sections** (**Depth informed**, **Lateral smoothing**)
-     and the **Picked and modeled pseudo-sections**.
+     and the **Picked and modeled pseudo-sections**. **Model this section** begins a Modeling
+     drawing over it: its **Name**, the **Section** **Raw** or **Smoothed** and one **Density**
+     (kg/m³: the inversion does not tell it); the run's receivers and shots placed, the Drawing page
+     opens it.
    - **Petrophysics**: the soil column (each layer's soil, thickness and N written in it) and its
      fit, then the **Soil type and coordination number (N) sections**, the
      **Shear modulus and Vs sections** and the **Picked and modeled pseudo-sections**.
@@ -409,6 +412,8 @@ Compute group.
 1. In **Drawing**, choose **New drawing…** or one of yours. For a new one, give a **Name** (a folder
    name), choose **Begin from** (**A blank ground**, or a file of `data/modeling`: a line file gives
    the drawing and its line, a grid or a section the background) and click **Begin the drawing**.
+   A drawing over a run's inverted section begins in Visualization (**Model this section**): the
+   section, its background, is `section.hdf5` in the drawing's folder.
 2. The **Model** fields at the top of the side panel set the section: **x** and **to** (m along the
    line) and **depth** (m). The tools run down the left of the section: Hand, Zoom, Select and move,
    Add points, Interface, Outline, Circle, Ellipse, Rectangle, Surface, Water table, Receivers and

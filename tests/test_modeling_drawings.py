@@ -17,6 +17,7 @@ from sigpipe.algorithms.grounds.drawing.interfaces import axes
 from sigpipe.algorithms.grounds.drawing.picture import (
     background_cells,
     background_ground,
+    empty_cells,
     painted,
 )
 from sigpipe.algorithms.grounds.drawing.regions import region_indices
@@ -46,7 +47,12 @@ from sigpipe.objects.grounds.drawing import (
     Outline,
 )
 from sigpipe.objects.grounds.ground import GridFile, LateralChange, LineGround, SectionFile
-from sigpipe.objects.grounds.velocity_model import Elastic, VelocityGrid, VelocitySection
+from sigpipe.objects.grounds.velocity_model import (
+    Elastic,
+    VelocityGrid,
+    VelocitySection,
+    cells_outside,
+)
 from sigpipe.objects.model import save_yaml
 
 from pac.io.drawings import (
@@ -472,10 +478,10 @@ def test_a_changing_ground_and_an_occupied_folder_are_refused(tmp_path: Path) ->
 def test_a_drawing_over_a_section_not_level_has_its_surface_along_the_ground(
     tmp_path: Path,
 ) -> None:
-    # An inverted section's columns at 0, 10 and 20 m, on a ground at 210, 208 and 206 m, down to
+    # An inverted section's columns at 0, 10 and 20 m, on a ground at 210, 208 and 207 m, down to
     # 180 m: Vs 200 m/s, then 250 m/s under 195 m; Vp 1.77 times Vs; 1 900 kg/m³.
     elevations_m = 210.0 - 0.5 * np.arange(61)
-    grounds_m = np.array([210.0, 208.0, 206.0])
+    grounds_m = np.array([210.0, 208.0, 207.0])
     under = elevations_m[None, :] <= grounds_m[:, None]
     shear_velocities_m_per_s = np.where(
         under, np.where(elevations_m > 195.0, 200.0, 250.0)[None, :], np.nan
@@ -496,17 +502,56 @@ def test_a_drawing_over_a_section_not_level_has_its_surface_along_the_ground(
 
     drawn = over_section(grid, tmp_path / "drawing", line)
 
-    # Its top the highest ground, its surface 0, 2 and 4 m under it, straight between the
+    # Its top the highest ground, its surface 0, 2 and 3 m under it, straight between the
     # columns as the grid's ground is.
     assert drawn.background == GridFile(path=Path(SECTION_GRID_FILE))
-    assert drawn.surface == Interface(points_m=((0.0, 0.0), (10.0, 2.0), (20.0, 4.0)))
+    assert drawn.surface == Interface(points_m=((0.0, 0.0), (10.0, 2.0), (20.0, 3.0)))
     saved = VelocityGrid.load(tmp_path / "drawing" / SECTION_GRID_FILE)
-    np.testing.assert_allclose(saved.ground_elevations_m, [0.0, -2.0, -4.0])
+    np.testing.assert_allclose(saved.ground_elevations_m, [0.0, -2.0, -3.0])
     np.testing.assert_allclose(saved.elevations_m, elevations_m - 210.0)
     np.testing.assert_array_equal(saved.shear_velocities_m_per_s, shear_velocities_m_per_s)
     # Read as a ground, no cell empty: each column on the ground, the grid's under it.
     ground = drawn_ground(drawn, tmp_path / "drawing")
-    for x_m, ground_m in ((0.0, 0.0), (5.0, -1.0), (10.0, -2.0), (20.0, -4.0)):
+    for x_m, ground_m in ((0.0, 0.0), (5.0, -1.0), (10.0, -2.0), (20.0, -3.0)):
         column = ground.column(x_m)
         assert column.position.z_m == pytest.approx(ground_m)
         assert column.shear_velocities_m_per_s.tolist()[:2] == [200.0, 250.0]
+
+
+def _section_on(grounds_m: np.ndarray) -> VelocityGrid:
+    """An inverted section's columns 5 m apart from 0 m on the ground `grounds_m` (m), down to
+    180 m, its cells as sigpipe's (cells_outside): Vs 200 m/s, Vp 1.77 times it, 1 900 kg/m³."""
+    elevations_m = 210.0 - 0.5 * np.arange(61)
+    under = ~cells_outside(elevations_m, grounds_m, np.full(grounds_m.size, 180.0))
+    shear_velocities_m_per_s = np.where(under, 200.0, np.nan).astype(np.float32)
+    return VelocityGrid(
+        positions_m=5.0 * np.arange(grounds_m.size),
+        elevations_m=elevations_m,
+        shear_velocities_m_per_s=shear_velocities_m_per_s,
+        ground_elevations_m=grounds_m,
+        floor_elevations_m=np.full(grounds_m.size, 180.0),
+        compressional_velocities_m_per_s=(1.77 * shear_velocities_m_per_s).astype(np.float32),
+        densities_kg_per_m3=np.where(under, 1_900.0, np.nan).astype(np.float32),
+    )
+
+
+def test_a_drawing_over_a_section_has_a_surface_point_where_its_ground_bends_alone(
+    tmp_path: Path,
+) -> None:
+    # One slope to 15 m, a steeper one after (a smoothed section's columns between two windows on
+    # the straight line between them): a point a corner, each a point the shots' meshes keep.
+    grid = _section_on(np.array([210.0, 209.0, 208.0, 207.0, 205.0]))
+    drawn = over_section(grid, tmp_path / "d", new_line())
+    assert drawn.surface is not None
+    np.testing.assert_allclose(drawn.surface.points_m, [(0.0, 0.0), (15.0, 3.0), (20.0, 5.0)])
+
+
+def test_a_drawing_over_a_section_level_within_the_margin_is_level(tmp_path: Path) -> None:
+    # Grounds a fraction of a micrometre apart: level, its ground saved at the top, no cell empty.
+    folder = tmp_path / "d"
+    drawn = over_section(_section_on(np.array([210.0, 210.0 - 5e-8, 210.0])), folder, new_line())
+    assert drawn.surface is None
+    saved = VelocityGrid.load(folder / SECTION_GRID_FILE)
+    np.testing.assert_array_equal(saved.ground_elevations_m, [0.0, 0.0, 0.0])
+    cells = painted(drawn, background_cells(drawn, background_ground(drawn, folder)))
+    assert empty_cells(drawn, cells) is None

@@ -9,14 +9,14 @@
 
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { API, messageOf } from "../api";
+import { API, DRAWINGS, messageOf } from "../api";
 import { useAddress } from "../components/address";
 import { EyeIcon, FolderIcon, MeshIcon, PulseIcon, StrataIcon, TrashIcon, WavesIcon } from "../kit/icons";
 import { AskErase, Callout, Empty, Failed, Loading, Page, SelectField, Tabs } from "../kit/kit";
 import { LineCard, RecordCard } from "../plots/Gather";
 import { useProfileRecords } from "../plots/useProfileRecords";
 import { useJson } from "../kit/useJson";
-import { api, DRAWINGS, lineUrls } from "./api";
+import { api, lineUrls } from "./api";
 import { erasedNote, type Shown } from "./madeLine";
 import { MeshesPanel } from "./visualization/MeshesPanel";
 import { ModelPanel } from "./visualization/ModelPanel";

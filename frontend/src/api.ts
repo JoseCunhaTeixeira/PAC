@@ -10,6 +10,10 @@ import type {
 /** The backend's address. */
 export const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
+/** The Modeling app's drawings (DrawingsAndStarts), where a new one is posted: by its Drawing
+ * page, and by Processing's Visualization over a run's section. */
+export const DRAWINGS = `${API}/modeling/drawings`;
+
 /** A field a body was refused at: where (pydantic's location, from "body") and why. */
 export type FieldError = Pick<ValidationError, "loc" | "msg">;
 

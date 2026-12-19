@@ -1529,16 +1529,24 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
     ],
   };
   const sampling = { iteration_count: 1_000, burn_in_count: 100, chain_count: 2 };
-  const posted = await request.post(`${API_URL}/jobs/inversion`, {
-    data: { folder: run, positions_m: [2.5, 5.5], workers: 1, modes: [0], prior, sampling },
-  });
-  let job = await posted.json();
-  await expect
-    .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 120_000 })
-    .not.toMatch(/^(queued|running)$/);
-  expect(job.state).toBe("succeeded");
+  const invert = async (positionsM: number[]) => {
+    const posted = await request.post(`${API_URL}/jobs/inversion`, {
+      data: { folder: run, positions_m: positionsM, workers: 1, modes: [0], prior, sampling },
+    });
+    let job = await posted.json();
+    await expect
+      .poll(async () => (job = await (await request.get(`${API_URL}/jobs/${job.id}`)).json()).state, { timeout: 120_000 })
+      .not.toMatch(/^(queued|running)$/);
+    expect(job.state).toBe("succeeded");
+  };
+  // One window inverted, no section yet: the button waits, saying for what.
+  await invert([2.5]);
   await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=inversion`);
   const model = page.getByRole("button", { name: "Model this section" });
+  await expect(model).toHaveAttribute("data-tip", "Needs 2 inverted windows.", { timeout: 10_000 });
+  await expect(model).toBeDisabled();
+  await invert([5.5]);
+  await page.goto(`/processing/visualization?run=${encodeURIComponent(run)}&tab=inversion`);
   // A job holding the run: the button waits for its end.
   await page.route("**/runs/*/hold", (route) => route.fulfill({ json: { holder: "inversion" } }));
   await expect(model).toBeDisabled({ timeout: 10_000 });
@@ -1552,25 +1560,36 @@ test("a run's section modeled: a drawing over it with the profile's receivers an
   await expect(popup.getByRole("button", { name: "Smoothed", exact: true })).toHaveAttribute("aria-pressed", "true");
   await popup.screenshot({ path: test.info().outputPath("model-this-section-opened.png"), animations: "disabled" });
   const name = `modeled-${Date.now()}`;
-  await popup.getByRole("textbox", { name: "Name" }).fill(name);
-  await expect(create).toBeDisabled();
   await popup.getByRole("spinbutton", { name: "Density" }).fill("1900");
   await popup.getByRole("button", { name: "Raw", exact: true }).click();
-  // A name the server refuses (a field profile's): said under the form, nothing opened.
+  await expect(create).toBeDisabled();
+  // The name taken as typed, the field not left: Create follows it. A name the server refuses (a
+  // field profile's): said under the form, nothing opened.
   await popup.getByRole("textbox", { name: "Name" }).fill(PROFILE);
+  await expect(create).toBeEnabled();
   await create.click();
   await expect(popup.locator(".callout.error")).toContainText("A field profile named 'shots' exists");
   await expect(page).toHaveURL(/\/processing\/visualization/);
   await popup.getByRole("textbox", { name: "Name" }).fill(name);
   await expect(create).toBeEnabled();
+  // A job holding the run while the popup is open: Create waits for its end, the popup says why.
+  await page.route("**/runs/*/hold", (route) => route.fulfill({ json: { holder: "inversion" } }));
+  await expect(popup.getByText("In use by an inversion job")).toBeVisible({ timeout: 10_000 });
+  await expect(create).toBeDisabled();
+  await page.unroute("**/runs/*/hold");
+  await expect(create).toBeEnabled({ timeout: 10_000 });
   await popup.screenshot({ path: test.info().outputPath("model-this-section.png"), animations: "disabled" });
   // Some seconds on a long line (its first shot meshed): the button says so meanwhile.
   await page.route("**/modeling/drawings", async (route) => {
-    if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 1_500));
+    if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 3_000));
     await route.continue();
   });
   await create.click();
   await expect(popup.getByRole("button", { name: "Creating the drawing…" })).toBeDisabled();
+  // Meanwhile the popup stays: its close waits, and Escape.
+  await expect(popup.getByRole("button", { name: "Close" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeVisible();
 
   // Opened on the Drawing page: over the section, the profile's 12 receivers and 2 shots.
   await expect(page).toHaveURL(new RegExp(`/modeling/drawing\\?drawing=${name}$`));

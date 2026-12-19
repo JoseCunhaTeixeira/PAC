@@ -48,6 +48,8 @@ pydantic's errors each at its field; a drawing, a start or a file refused (one o
 MODELING_DIR, an empty cell saved, a file sigpipe cannot read) 422 too, the reason its detail; a
 drawing that is not there 404."""
 
+import shutil
+import uuid
 from pathlib import Path
 from typing import Annotated
 
@@ -135,8 +137,13 @@ router = APIRouter(tags=["modeling"])
 
 @router.get("/modeling/drawings")
 def list_drawings() -> DrawingsAndStarts:
-    """The drawings (the folders holding one) and the files a drawing begins from, by name."""
-    entries = sorted(MODELING_DIR.iterdir()) if MODELING_DIR.is_dir() else []
+    """The drawings (the folders holding one) and the files a drawing begins from, by name; none
+    hidden (a drawing being made, new_drawing's)."""
+    entries = sorted(
+        entry
+        for entry in (MODELING_DIR.iterdir() if MODELING_DIR.is_dir() else ())
+        if not entry.name.startswith(".")
+    )
     return DrawingsAndStarts(
         drawings=tuple(entry.name for entry in entries if (entry / DRAWING_FILE).is_file()),
         starts=tuple(
@@ -157,7 +164,9 @@ def new_drawing(asked: New) -> DrawingAndLine:
     """A new drawing, blank, begun from a file of MODELING_DIR (none outside it) or over a run's
     inverted section (from_run_section; check_run's refusals: a run computed, or a job working on
     it), saved; never one named as a field profile (its records would be a profile of that name
-    too). Its folder, made first, claims the name; refused after that, it is erased."""
+    too). It is made aside, in a hidden folder beside the drawings (the files it names, relative
+    to its folder, read the same), and renamed in whole: until then no folder holds its name, which
+    a drawing made meanwhile under it takes (409)."""
     folder = MODELING_DIR / asked.name
     if folder.exists():
         raise _taken(asked.name)
@@ -181,26 +190,29 @@ def new_drawing(asked: New) -> DrawingAndLine:
     section = asked.section
     if section is not None:
         check_run(section.folder)
-    try:
-        folder.mkdir(parents=True)
-    except FileExistsError as exc:
-        raise _taken(asked.name) from exc
+    # Hidden, a mkdir's (as open as any folder made here, unlike a temporary folder).
+    aside = MODELING_DIR / f".making-{uuid.uuid4().hex}"
+    aside.mkdir(parents=True)
     try:
         if section is None:
-            drawn, line = answered(lambda: begin(folder, start), refused_status=422)
+            drawn, line = answered(lambda: begin(aside, start), refused_status=422)
         else:
             drawn, line = answered(
                 lambda: from_run_section(
-                    folder, section.folder, section.lateral_smoothing, section.density_kg_per_m3
+                    aside, section.folder, section.lateral_smoothing, section.density_kg_per_m3
                 ),
                 refused_status=422,
             )
-        inside(folder, drawn.background, line.ground, line.source.wavelet)
+        inside(aside, drawn.background, line.ground, line.source.wavelet)
         answered(lambda: paintable(drawn), refused_status=422)
         answered(lambda: receivers_within(drawn, line), refused_status=422)
-        answered(lambda: save(folder, drawn, line, 0), refused_status=422)
+        answered(lambda: save(aside, drawn, line, 0), refused_status=422)
+        try:
+            aside.rename(folder)
+        except OSError as exc:
+            raise _taken(asked.name) from exc
     except Exception:
-        erase_drawing(folder)
+        shutil.rmtree(aside, ignore_errors=True)
         raise
     return DrawingAndLine(drawing=drawn, line=line)
 

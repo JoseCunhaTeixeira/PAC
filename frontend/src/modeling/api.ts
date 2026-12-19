@@ -4,7 +4,7 @@
 // line's files are read (lineUrls); a shot's run made again for its waves by a PAC job (a wavefield
 // job), for a line made before PAC kept them.
 
-import { API, fetchJson, type Place, type Refusal, refusalsOf, sent } from "../api";
+import { API, DRAWINGS, fetchJson, type Place, type Refusal, refusalsOf, sent } from "../api";
 import { MODEL_FIELDS } from "./model";
 import type {
   SchemaAnyWavelet as Wavelet,
@@ -20,8 +20,6 @@ import type {
   SchemaWaveletPlot as WaveletPlot,
 } from "../schema";
 
-/** The drawings, and the files a drawing begins from (DrawingsAndStarts). */
-export const DRAWINGS = `${API}/modeling/drawings`;
 const at = (drawing: string) => `${DRAWINGS}/${encodeURIComponent(drawing)}`;
 
 const lineAt = (line: string) => `${API}/modeling/lines/${encodeURIComponent(line)}`;

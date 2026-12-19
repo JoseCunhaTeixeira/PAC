@@ -87,6 +87,8 @@ from sigpipe.running.tasks import check
 
 from pac.api import jobs
 from pac.api.main import app
+from pac.api.routers import modeling as modeling_routes
+from pac.api.routers.modeling import list_drawings
 from pac.io.drawings import (
     DRAWING_FILE,
     RECORDS_FOLDER,
@@ -253,6 +255,29 @@ def test_the_modeling_folder_lists_its_drawings_and_what_they_begin_from(
     listed = {"drawings": ["blank", "layered"], "starts": ["layers.yaml"]}
     assert client.get("/modeling/drawings").json() == listed
     assert client.get("/modeling/drawings/layered").json() == layers
+
+
+def test_a_drawing_takes_its_name_once_whole(
+    modeling_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Made aside and renamed in whole: while its shot is meshed (some seconds on a long line), no
+    # folder holds its name and none is listed, so a server stopped then leaves the name free.
+    seen: list[tuple[bool, tuple[str, ...]]] = []
+
+    def watched(folder: Path, drawn: Drawing, line: LineDescription, shot: int) -> None:
+        saved(folder, drawn, line, shot)
+        seen.append(((modeling_folder / "a").exists(), list_drawings().drawings))
+
+    saved = modeling_routes.save
+    monkeypatch.setattr(modeling_routes, "save", watched)
+    _new("a")
+    assert seen == [(False, ())]
+    assert client.get("/modeling/drawings").json()["drawings"] == ["a"]
+    assert sorted(entry.name for entry in modeling_folder.iterdir()) == ["a", "layers.yaml"]
+    # Open to whom any folder made here is (not a temporary folder's owner alone).
+    (modeling_folder / "plain").mkdir()
+    modes = {folder: (modeling_folder / folder).stat().st_mode & 0o777 for folder in ("a", "plain")}
+    assert modes["a"] == modes["plain"]
 
 
 def test_a_drawing_is_made_once_in_a_folder_of_its_own() -> None:
@@ -607,6 +632,7 @@ def test_a_drawing_saved_with_receivers_past_its_side_opens_and_begins_none(
     begun = client.post("/modeling/drawings", json={"name": "b", "start": f"a/{DESCRIPTION_FILE}"})
     assert begun.status_code == 422 and "past the model's side" in begun.text
     assert not (modeling_folder / "b").exists()
+    assert not list(modeling_folder.glob(".*"))  # nor the folder it was made in
 
 
 def test_pac_models_in_plane_strain_alone(modeling_folder: Path) -> None:

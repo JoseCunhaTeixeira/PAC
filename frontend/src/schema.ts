@@ -1164,7 +1164,8 @@ export interface paths {
         };
         /**
          * List Drawings
-         * @description The drawings (the folders holding one) and the files a drawing begins from, by name.
+         * @description The drawings (the folders holding one) and the files a drawing begins from, by name; none
+         *     hidden (a drawing being made, new_drawing's).
          */
         get: operations["list_drawings_modeling_drawings_get"];
         put?: never;
@@ -1173,7 +1174,9 @@ export interface paths {
          * @description A new drawing, blank, begun from a file of MODELING_DIR (none outside it) or over a run's
          *     inverted section (from_run_section; check_run's refusals: a run computed, or a job working on
          *     it), saved; never one named as a field profile (its records would be a profile of that name
-         *     too). Its folder, made first, claims the name; refused after that, it is erased.
+         *     too). It is made aside, in a hidden folder beside the drawings (the files it names, relative
+         *     to its folder, read the same), and renamed in whole: until then no folder holds its name, which
+         *     a drawing made meanwhile under it takes (409).
          */
         post: operations["new_drawing_modeling_drawings_post"];
         delete?: never;

@@ -470,7 +470,13 @@ export function InversionPanel({
                   type="button"
                   className="secondary"
                   disabled={!sectioned || held !== null}
-                  data-tip={held !== null ? holdSaid(held) : "A Modeling drawing over this section"}
+                  data-tip={
+                    held !== null
+                      ? holdSaid(held)
+                      : !sectioned && section.error
+                        ? section.error
+                        : "A Modeling drawing over this section"
+                  }
                   onClick={() => setModeling(true)}
                 >
                   <StrataIcon size={15} />

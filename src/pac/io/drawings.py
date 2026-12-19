@@ -18,7 +18,7 @@ from pathlib import Path
 from sigpipe.algorithms.forward.waveform.fullwave.checks import shot_mesh
 from sigpipe.algorithms.forward.waveform.fullwave.runs import mesh_files
 from sigpipe.algorithms.grounds.drawing.ground import drawn_ground
-from sigpipe.algorithms.grounds.sections.velocity import uniform_density
+from sigpipe.algorithms.grounds.sections.velocity import ground_corners, uniform_density
 from sigpipe.applications.line.inversion import inversion_section
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
@@ -358,27 +358,30 @@ def over_section(grid: VelocityGrid, folder: Path, line: LineDescription) -> Dra
     """The drawing over `grid` (a run's inverted section, its Vp and densities given) around
     `line` (over_ground's): `grid` its background, saved into `folder` (made where missing) as
     SECTION_GRID_FILE from its highest ground down (at 0, the drawing's top, from which a drawing
-    reads its background); where its ground is not level (it spreads past POSITION_MARGIN_M),
-    the drawing's surface along it, straight between its columns as the grid's ground is
-    (VelocityGrid.column)."""
+    reads its background). Where its ground is level (it spreads no more than POSITION_MARGIN_M),
+    the drawing has no surface and the saved ground lies at 0; elsewhere the drawing's surface
+    runs along it, a point where it bends (sigpipe's ground_corners), straight between them as the
+    grid's ground is (VelocityGrid.column)."""
     top_m = float(grid.ground_elevations_m.max())
-    folder.mkdir(parents=True, exist_ok=True)
-    grid.replace(
+    level = top_m - float(grid.ground_elevations_m.min()) <= POSITION_MARGIN_M
+    ground_elevations_m = grid.ground_elevations_m - top_m
+    if level:
+        ground_elevations_m.fill(0.0)  # the drawing's top, its ground
+    saved = grid.replace(
         elevations_m=grid.elevations_m - top_m,
-        ground_elevations_m=grid.ground_elevations_m - top_m,
+        ground_elevations_m=ground_elevations_m,
         floor_elevations_m=grid.floor_elevations_m - top_m,
-    ).save(folder / SECTION_GRID_FILE)
-    drawing = over_ground(GridFile(path=folder / SECTION_GRID_FILE), folder, line)
-    ground_m = sorted(
-        zip(
-            grid.positions_m.tolist(),
-            (top_m - grid.ground_elevations_m).tolist(),
-            strict=True,
-        )
     )
-    if max(depth_m for _, depth_m in ground_m) <= POSITION_MARGIN_M:
+    folder.mkdir(parents=True, exist_ok=True)
+    saved.save(folder / SECTION_GRID_FILE)
+    drawing = over_ground(GridFile(path=folder / SECTION_GRID_FILE), folder, line)
+    if level:
         return drawing
-    return drawing.replace(surface=Interface(points_m=tuple(ground_m)))
+    surface_m = tuple(
+        (position_m, -elevation_m + 0.0)  # no -0.0
+        for position_m, elevation_m in ground_corners(saved)
+    )
+    return drawing.replace(surface=Interface(points_m=surface_m))
 
 
 def from_run_section(

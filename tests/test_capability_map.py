@@ -85,3 +85,14 @@ def test_the_guide_says_a_runs_folder_is_named_by_its_time_in_utc() -> None:
     text = " ".join(GUIDE_FILE.read_text(encoding="utf-8").split())
 
     assert "named by its date and time in UTC" in text
+
+
+def test_the_guide_says_a_drawing_begins_over_a_runs_section() -> None:
+    # Visualization's button and its popup's fields, and where the drawing finds its section.
+    text = " ".join(GUIDE_FILE.read_text(encoding="utf-8").split())
+
+    assert (
+        "**Model this section** begins a Modeling drawing over it: its **Name**, the **Section** "
+        "**Raw** or **Smoothed** and one **Density**" in text
+    )
+    assert "`section.hdf5`" in text
