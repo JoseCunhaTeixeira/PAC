@@ -7,16 +7,14 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from paco.assistant.choices import CHOICES_FILE as PACOS_FILE
-from paco.assistant.choices import Choices, choices
+from paco.assistant.choices import Choices, choices, read_choices
 from paco.settings import get_settings
-from sigpipe.objects.model import load_yaml
 
 from pac import agent, assistant_choices
 from pac.api.main import app
 
 client = TestClient(app)
-PACOS = load_yaml(PACOS_FILE, Choices, "assistant choices")
+PACOS = read_choices(None)
 DUMPED = PACOS.model_dump(mode="json")
 
 
@@ -28,7 +26,7 @@ def _from_no_file() -> Iterator[None]:
     assistant_choices.FILE.unlink(missing_ok=True)
     yield
     assistant_choices.FILE.unlink(missing_ok=True)
-    assistant_choices.write_where_missing()
+    assistant_choices.write_where_needed()
     get_settings.cache_clear()
 
 
@@ -42,10 +40,26 @@ def test_pac_writes_its_assistant_choices_when_it_starts() -> None:
         assert assistant_choices.FILE.is_file()
 
 
+def test_pac_writes_an_earlier_pacs_file_in_todays_lines_when_it_starts_its_values_kept() -> None:
+    # An earlier PAC's file: its header of the time, no line for a key it did not know
+    # (place_count), and a value of its own.
+    assistant_choices.FILE.parent.mkdir(parents=True, exist_ok=True)
+    assistant_choices.FILE.write_text(
+        "# What the assistant tries.\n\nmute_cone_widening: 3.5\n", encoding="utf-8"
+    )
+
+    with TestClient(app):
+        written = assistant_choices.FILE.read_text(encoding="utf-8")
+
+    assert written.startswith(assistant_choices.HEADER)
+    assert re.search(r"^#place_count: ", written, re.MULTILINE)
+    assert _own(written) == ["mute_cone_widening: 3.5"]
+
+
 def test_pacs_assistant_choices_are_pacos_commented_out_each_one_uncommented_in_pacos_place() -> (
     None
 ):
-    assistant_choices.write_where_missing()
+    assistant_choices.write_where_needed()
 
     written = assistant_choices.FILE.read_text(encoding="utf-8")
     listed = [
@@ -63,7 +77,7 @@ def test_pacs_assistant_choices_are_pacos_commented_out_each_one_uncommented_in_
     assistant_choices.FILE.write_text(changed, encoding="utf-8")
     assert choices() == PACOS.replace(mute_cone_widening=2.0)
     # Written once: the user's file kept.
-    assistant_choices.write_where_missing()
+    assistant_choices.write_where_needed()
     assert assistant_choices.FILE.read_text(encoding="utf-8") == changed
 
 
@@ -107,7 +121,7 @@ def test_choices_saved_as_pacos_leave_every_value_commented() -> None:
 
     saved = assistant_choices.FILE.read_text(encoding="utf-8")
     assistant_choices.FILE.unlink()
-    assistant_choices.write_where_missing()
+    assistant_choices.write_where_needed()
     assert saved == assistant_choices.FILE.read_text(encoding="utf-8")
 
 
@@ -138,3 +152,14 @@ def test_a_file_broken_by_hand_is_said_naming_it_and_its_key() -> None:
     assert refused.status_code == 422
     said = refused.json()["detail"]
     assert "assistant_choices.yaml" in said and "widenning" in said
+
+
+def test_pacos_values_written_over_a_file_broken_by_hand() -> None:
+    assistant_choices.FILE.parent.mkdir(parents=True, exist_ok=True)
+    assistant_choices.FILE.write_text("widenning: 2\n", encoding="utf-8")
+
+    reset = client.delete("/agent/choices")
+
+    assert reset.status_code == 200
+    assert reset.json()["values"] == reset.json()["defaults"] == DUMPED
+    assert _own(assistant_choices.FILE.read_text(encoding="utf-8")) == []

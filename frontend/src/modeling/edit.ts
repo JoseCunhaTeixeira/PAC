@@ -273,10 +273,12 @@ export function removeInterface(drawing: DrawingAndLine, index: number): Drawing
 
 /** Layer `layer` split in two (splitBy) where it is thickest, along the line, as its interfaces'
  * points and every cell's edge across sample it: by an interface at its middle depth there (to a
- * hundredth of a cell), straight across, or where its base rises above that depth, parallel to its
- * base, half that thickness above it (at the model's top at most; sigpipe lays it on the layer's
- * top where it is drawn higher). Shifted, an interface keeps its shape between its points, smooth or
- * straight: the cut never lies under the base. A layer pinched out all along is not split. */
+ * hundredth of a cell), straight across, or where its base rises above that depth, as its base,
+ * half that thickness above it; or, where the base rises nearer the model's top than that, the base
+ * scaled from the top at its shallowest point to that middle depth, each point to a hundredth of a
+ * cell (sigpipe lays the cut on the layer's top where it is drawn higher). Shifted or scaled, an
+ * interface keeps its shape between its points, smooth or straight: the cut never lies under the
+ * base. A layer pinched out all along is not split. */
 export function splitLayer(drawing: DrawingAndLine, layer: number): DrawingAndLine {
   const drawn = drawing.drawing;
   const [startM, endM, cellM] = [drawn.span_m[0], drawn.span_m[1], drawn.cell_m[0]];
@@ -298,7 +300,16 @@ export function splitLayer(drawing: DrawingAndLine, layer: number): DrawingAndLi
   if (base === undefined || base.points_m.every(([, depthM]) => depthM >= middleM))
     return splitBy(drawing, layer, { points_m: [[startM, middleM], [endM, middleM]], smooth: false });
   const halfM = on(thicknessM / 2, drawn.cell_m[1] / 100);
-  const cutM = base.points_m.map(([xM, depthM]): Point => [xM, Math.max(Number((depthM - halfM).toPrecision(12)), 0)]);
+  const shallowestM = Math.min(...base.points_m.map(([, depthM]) => depthM));
+  const baseM = topM + thicknessM;
+  const cutM = base.points_m.map(
+    ([xM, depthM]): Point => [
+      xM,
+      shallowestM >= halfM
+        ? Number((depthM - halfM).toPrecision(12))
+        : on(((baseM - halfM) / (baseM - shallowestM)) * (depthM - shallowestM), drawn.cell_m[1] / 100),
+    ],
+  );
   return splitBy(drawing, layer, { points_m: cutM, smooth: base.smooth });
 }
 

@@ -153,6 +153,12 @@ def put_choices(given: Choices) -> AssistantChoices:
     return assistant_choices.save(given)
 
 
+@router.delete("/agent/choices")
+def delete_choices() -> AssistantChoices:
+    """PAC's file of what the sets try written anew, every value PACo's: one broken by hand too."""
+    return assistant_choices.reset()
+
+
 @router.get("/agent/workers")
 def get_workers() -> AssistantWorkers:
     """The worker processes the assistant's jobs take, PACo's rule's and the memory's."""

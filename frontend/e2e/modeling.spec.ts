@@ -775,6 +775,58 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await page.locator(".page-toolbar").screenshot({ path: test.info().outputPath("synthetic-profile.png") });
 });
 
+// Begun once the made line's test has found the modeling folder empty.
+/** Every new drawing's post held until the returned function lets it through. */
+async function heldBeginning(page: Page): Promise<() => void> {
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = () => resolve()));
+  await page.route(/\/modeling\/drawings$/, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.fallback();
+  });
+  return answer;
+}
+
+test("a drawing being begun says so, the refusal before it gone", async ({ page }) => {
+  await page.goto("/modeling/drawing");
+  const name = page.getByLabel("Name", { exact: true });
+  await name.fill(".hidden");
+  await page.getByRole("button", { name: "Begin the drawing" }).click();
+  const failed = page.getByRole("alert").filter({ hasText: "The drawing was not begun" });
+  await expect(failed).toBeVisible();
+  const answer = await heldBeginning(page);
+
+  await name.fill("begun-said");
+  await page.getByRole("button", { name: "Begin the drawing" }).click();
+
+  await expect(page.getByRole("button", { name: "Beginning the drawing…" })).toBeDisabled();
+  await expect(failed).toBeHidden();
+  answer();
+  await expect(layersOf(page).getByRole("listitem")).toHaveCount(1);
+});
+
+test("a drawing begun late is listed, the drawing opened meanwhile kept open with its edit", async ({ page }) => {
+  await beginDrawing(page, "opened-meanwhile");
+  const drawing = page.getByRole("combobox", { name: "Drawing", exact: true });
+  await drawing.selectOption("");
+  const answer = await heldBeginning(page);
+  await page.getByLabel("Name", { exact: true }).fill("begun-late");
+  const posted = page.waitForRequest((request) => request.method() === "POST" && /\/modeling\/drawings$/.test(request.url()));
+  await page.getByRole("button", { name: "Begin the drawing" }).click();
+  await posted;
+
+  // Another drawing opened and edited while the new one is begun.
+  await drawing.selectOption("opened-meanwhile");
+  const layerName = layersOf(page).locator("li.part").first().getByRole("textbox");
+  await layerName.fill("kept");
+  await layerName.press("Enter");
+  answer();
+
+  await expect(drawing.locator("option", { hasText: "begun-late" })).toHaveCount(1);
+  await expect(drawing).toHaveValue("opened-meanwhile");
+  await expect(layerName).toHaveValue("kept");
+});
+
 test("the source function, the record's quantity and SPECFEM2D's settings", async ({ page }) => {
   await beginDrawing(page, "settings");
 
@@ -1766,6 +1818,33 @@ test("each layer's swatch in its colour on the section, in every view shown", as
         .toBeLessThanOrEqual(SAME_COLOUR_STEPS);
     }
   }
+});
+
+test("a view left while its picture is asked never shows it, the view chosen after it comes", async ({ page }) => {
+  await beginDrawing(page, "view-left");
+  const views = page.getByRole("group", { name: "Shown" });
+  const bar = page.locator(".section .colour-bar text.axis");
+  await views.getByRole("button", { name: "Vp", exact: true }).click();
+  await expect(bar).toHaveText("Vp (m/s)");
+  // Density's and Vs's pictures held, each until let go.
+  const held = new Map<string, () => void>();
+  await page.route(/\/modeling\/drawings\/[^/]+\/preview\?shown=(density|shear_velocity)$/, async (route) => {
+    await new Promise<void>((resolve) => held.set(new URL(route.request().url()).searchParams.get("shown") ?? "", resolve));
+    await route.continue();
+  });
+  const densityAsked = page.waitForRequest(/\/preview\?shown=density$/);
+  await views.getByRole("button", { name: "Density", exact: true }).click();
+  await densityAsked;
+  await views.getByRole("button", { name: "Vs", exact: true }).click();
+
+  // Density answers once Vs is chosen: not shown, Vs asked after it.
+  const densityAnswered = page.waitForResponse(/\/preview\?shown=density$/);
+  held.get("density")?.();
+  await densityAnswered;
+  await expect.poll(() => held.has("shear_velocity")).toBe(true);
+  await expect(bar).toHaveText("Vp (m/s)");
+  held.get("shear_velocity")?.();
+  await expect(bar).toHaveText("Vs (m/s)");
 });
 
 test("a soil drawing's soils kept filled on leaving their view, until the view asked comes", async ({ page }) => {

@@ -107,6 +107,13 @@ class Thinking(Says):
         return await super().__call__(messages, tools)
 
 
+@pytest.fixture(autouse=True)
+def _conversations_closed() -> Iterator[None]:
+    """Each conversation a test leaves open closed after it, its asserts failed or not."""
+    yield
+    agent.sessions.clear()
+
+
 def _events(session: str, after: int = 0) -> dict[str, Any]:
     for _ in range(300):
         body = client.get(f"/agent/sessions/{session}/events", params={"after": after}).json()
@@ -440,7 +447,6 @@ def test_a_stop_says_what_the_pacos_job_it_stopped_kept() -> None:
         "kept; the line is as it was before, computed anew when asked again."
     ]
     model.done.set()
-    agent.sessions.close(session.id)
 
 
 def test_a_stop_landing_as_pacos_job_ends_shows_the_question_it_asked() -> None:
@@ -474,7 +480,6 @@ def test_a_stop_landing_as_pacos_job_ends_shows_the_question_it_asked() -> None:
         ),
     ]
     model.done.set()
-    agent.sessions.close(session.id)
 
 
 def test_pac_stopping_waits_for_each_conversations_end() -> None:
@@ -583,7 +588,6 @@ def test_a_question_event_follows_an_asking_tool(next_question: NextQuestion) ->
     assert events[3] == ("answer", SAID)
     assert model.calls == 1
     assert next_question.entered.is_set()
-    agent.sessions.close(session.id)
 
 
 def test_a_message_while_busy_is_queued_and_no_question_shows(
@@ -620,7 +624,6 @@ def test_a_message_while_busy_is_queued_and_no_question_shows(
     assert body["queued"] == []
     assert model.calls == 2
     assert session.info().answer_count == 2
-    agent.sessions.close(session.id)
 
 
 class Keeps(Says):
@@ -690,7 +693,6 @@ def test_a_choice_s_answer_goes_with_its_turn_s_calls(next_question: NextQuestio
     assert body["events"][-2]["kind"] == "question"
     kept = load_line("shots", line.id, PROCESSING_DIR).kept
     assert [one.row.label for one in kept] == ["6 receivers"]
-    agent.sessions.close(session.id)
 
 
 def _question(line: AssistantSession) -> Question:
@@ -942,7 +944,6 @@ def test_an_answer_stopped_midway_leaves_a_conversation_that_goes_on() -> None:
         {"role": "user", "content": "Are you there?"},
     ]
     assert client.post("/agent/sessions/nope/stop").status_code == 404
-    agent.sessions.close(session)
 
 
 def test_a_conversation_deleted_while_answering_is_stopped_first() -> None:
@@ -985,8 +986,6 @@ def test_the_conversations_are_listed_the_latest_first() -> None:
         (first, "What can I process?", False),
         (second, "", False),
     ]
-    agent.sessions.close(first)
-    agent.sessions.close(second)
 
 
 # ------------------------------------------------------------------- the agent's settings popup
@@ -1002,7 +1001,6 @@ def fresh_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
 
     monkeypatch.chdir(tmp_path)  # away from a developer's own .env
     agent_settings.SETTINGS_FILE.unlink(missing_ok=True)
-    monkeypatch.setattr(agent_settings, "STARTING_WORKERS", None)
     for name in (*agent_settings.NAMES.values(), agent_settings.KEY, agent_settings.WORKERS):
         monkeypatch.setenv(name, "")  # its value before the test kept, to be put back after it
         monkeypatch.delenv(name)
@@ -1168,7 +1166,6 @@ def test_the_settings_cannot_change_while_an_answer_runs() -> None:
     # Nothing saved, the answer goes on.
     model.done.set()
     assert _events(session)["events"][-1]["kind"] == "answer"
-    agent.sessions.close(session)
 
 
 def test_a_conversation_made_while_the_settings_change_is_made_again(
@@ -1193,7 +1190,6 @@ def test_a_conversation_made_while_the_settings_change_is_made_again(
     listed = {one["id"] for one in client.get("/agent/sessions").json()}
     assert [one.id for one in made] == [made[0].id, session.id]
     assert made[0].id not in listed and session.id in listed
-    agent.sessions.close(session.id)
 
 
 @pytest.mark.usefixtures("fresh_settings")
@@ -1250,12 +1246,11 @@ def test_the_workers_follow_paco_s_rule_until_set_and_keep_the_conversations(
     assert "PACO_WORKERS=2" in fresh_settings.read_text(encoding="utf-8")
     assert get_settings().workers == 2
     assert session in [one["id"] for one in client.get("/agent/sessions").json()]
-    # PACo's rule's count: none kept, the rule in force again (it follows the machine).
+    # PACo's rule's count: kept empty, the rule in force again (it follows the machine).
     assert client.put("/agent/workers", json={"worker_count": 4}).json()["worker_count"] == 4
-    assert "PACO_WORKERS" not in fresh_settings.read_text(encoding="utf-8")
+    assert "PACO_WORKERS=\n" in fresh_settings.read_text(encoding="utf-8")
     assert get_settings().workers == 4
     assert client.put("/agent/workers", json={"worker_count": 0}).status_code == 422
-    agent.sessions.close(session)
 
 
 @pytest.mark.usefixtures("machine")
@@ -1288,24 +1283,36 @@ def test_the_popups_workers_win_over_a_dotenv(
 
 
 @pytest.mark.usefixtures("machine")
-def test_the_popups_workers_win_over_the_environment_pac_started_with(
+def test_paco_s_rule_saved_wins_over_a_shell_s_workers_at_every_start(
     fresh_settings: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from paco.settings import get_settings
 
     from pac import agent_settings
 
-    # PAC started with 3 workers named in its environment (compose, a shell): in force.
-    monkeypatch.setenv("PACO_WORKERS", "3")
-    monkeypatch.setattr(agent_settings, "STARTING_WORKERS", "3")
-    get_settings.cache_clear()
-    assert client.get("/agent/workers").json()["worker_count"] == 3
-
-    # PACo's rule's count saved: kept, to win over the environment's after a restart too.
+    # PACo's rule's count saved while PAC runs with none named (compose): kept empty, the rule.
     assert client.put("/agent/workers", json={"worker_count": 4}).json()["worker_count"] == 4
-    assert "PACO_WORKERS=4" in fresh_settings.read_text(encoding="utf-8")
+    assert "PACO_WORKERS=\n" in fresh_settings.read_text(encoding="utf-8")
+
+    # PAC started again from a shell naming 3 workers, or with none: the rule still, 4.
+    for named in ("3", None):
+        if named is None:
+            monkeypatch.delenv("PACO_WORKERS", raising=False)
+        else:
+            monkeypatch.setenv("PACO_WORKERS", named)
+        agent_settings.load()
+        get_settings.cache_clear()
+        assert get_settings().workers == 4
 
 
+@pytest.fixture
+def own_choices() -> Iterator[None]:
+    """PAC's file of what the sets try taken away after the test, its asserts failed or not."""
+    yield
+    assistant_choices.FILE.unlink(missing_ok=True)
+
+
+@pytest.mark.usefixtures("own_choices")
 def test_choices_saved_keep_the_conversations() -> None:
     session = agent.sessions.create(Says("Noted.")).id
     dumped = client.get("/agent/choices").json()["defaults"]
@@ -1314,5 +1321,3 @@ def test_choices_saved_keep_the_conversations() -> None:
 
     assert saved.status_code == 200
     assert session in [one["id"] for one in client.get("/agent/sessions").json()]
-    agent.sessions.close(session)
-    assistant_choices.FILE.unlink()

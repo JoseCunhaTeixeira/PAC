@@ -239,9 +239,12 @@ def drawn_pictures(
     if shown == "density":
         return None, None, _density_picture(cells[2], start_m, cell_m)
     shears = cells[0]
-    soils = [i for i, material in enumerate(owner_materials(drawing)) if isinstance(material, Soil)]
-    if shown == "soils" and soils:
-        shears = np.where(np.isin(cell_owners(drawing), soils), np.nan, shears)
+    if shown == "soils":
+        soils = [
+            i for i, material in enumerate(owner_materials(drawing)) if isinstance(material, Soil)
+        ]
+        if soils:
+            shears = np.where(np.isin(cell_owners(drawing), soils), np.nan, shears)
     return _shear_picture(shears, start_m, cell_m), None, None
 
 

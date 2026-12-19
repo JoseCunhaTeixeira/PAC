@@ -129,6 +129,9 @@ ignore = [
     "E501", # line length handled by formatter
 ]
 
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 100 # docstrings and comments, as the formatter keeps the code (W505)
+
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
 

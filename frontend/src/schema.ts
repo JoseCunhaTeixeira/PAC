@@ -1695,7 +1695,11 @@ export interface paths {
          */
         put: operations["put_choices_agent_choices_put"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete Choices
+         * @description PAC's file of what the sets try written anew, every value PACo's: one broken by hand too.
+         */
+        delete: operations["delete_choices_agent_choices_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9923,6 +9927,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_choices_agent_choices_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantChoices"];
                 };
             };
         };

@@ -96,7 +96,7 @@ function readToken(field: ChoiceField, token: string): Read<Item> {
   const parts = token.split("/");
   const [numerator, denominator] = parts.map(Number);
   const whole = parts.length === 1 ? 1 : denominator;
-  return parts.length <= 2 && !parts.includes("") && Number.isFinite(numerator) && Number.isFinite(whole)
+  return parts.length <= 2 && !parts.includes("") && Number.isInteger(numerator) && Number.isInteger(whole)
     ? { value: [numerator, whole] }
     : { reason: `Not a fraction: ${token}` };
 }

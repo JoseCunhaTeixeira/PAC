@@ -490,6 +490,7 @@ export function TextField({
           title={title}
           placeholder={placeholder}
           aria-labelledby={named}
+          className={error ? "invalid" : undefined}
           aria-invalid={error ? true : undefined}
         />
       </span>

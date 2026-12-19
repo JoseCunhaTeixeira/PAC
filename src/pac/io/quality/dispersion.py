@@ -4,10 +4,10 @@ grid's edges, competing ridges; on a passive or passive-active line its stacked 
 their fk selection with it) and its picked mode 0 (sigpipe.algorithms.measures.curve), against their
 limits (a mode 0 picked by hand, as it is: the user's, not judged); each picked curve's points
 and band, and who picked each: automatically, or a person by hand in PAC; and what the window was
-made with (units.unit_settings). A run PACo checked: each curve as PACo's check of it stands (finishing's standing_checks: refused unless the user took it back,
-the user's once changed since). Shown along the line at each window's middle: the dispersion
-strip of Visualization; and the selected window's card, what its image and curves hold, their
-badges and its settings."""
+made with (units.unit_settings). A run PACo checked: each curve as PACo's check of it stands
+(finishing's standing_checks: refused unless the user took it back, the user's once changed since).
+Shown along the line at each window's middle: the dispersion strip of Visualization; and the
+selected window's card, what its image and curves hold, their badges and its settings."""
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence

@@ -17,7 +17,7 @@ import { useJson } from "../../kit/useJson";
 import { lineUrls } from "../api";
 import { paintValues, pictureLevel } from "../colors";
 import { GridCells } from "../GridCells";
-import { offered, pictured, type Shown, shownReadout } from "../madeLine";
+import { offered, pictured, type Shown, shownReadout } from "../shown";
 import { drawnWaterTable, layerAt, shapeAt, soilColor, standingDepthM } from "../model";
 import { SectionPlot } from "../SectionPlot";
 import { placeReadout, useLooked, useSectionView } from "../sectionView";

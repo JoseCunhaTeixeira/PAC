@@ -1,11 +1,11 @@
 """The quality of a run's seismic inversions: what sigpipe measures of each window's posterior
 (sigpipe.algorithms.measures.model: fits by band, R-hat, effective samples, autocorrelation,
 acceptance, piling at the prior's bounds, the depth the data inform) against their limits, the
-model itself and the curve it gives back, the chains, and the prior and sampling it was inverted with,
-with why the assistant chose them (its record, assistant.json). Shown along the line at each window's middle: the inversion strip of Visualization, and the
-selected window's card. A window's inversion is read from its result (sigpipe's InversionResult),
-its measures from the report sigpipe saves beside it (its ModelReport), its chains from those
-sigpipe saves with it (load_chains)."""
+model itself and the curve it gives back, the chains, and the prior and sampling it was inverted
+with, with why the assistant chose them (its record, assistant.json). Shown along the line at each
+window's middle: the inversion strip of Visualization, and the selected window's card. A window's
+inversion is read from its result (sigpipe's InversionResult), its measures from the report sigpipe
+saves beside it (its ModelReport), its chains from those sigpipe saves with it (load_chains)."""
 
 import logging
 from collections.abc import Iterable, Mapping, Sequence

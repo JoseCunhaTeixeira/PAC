@@ -2,8 +2,13 @@ import { useEffect, useEffectEvent, useRef } from "react";
 
 /** `ask` for `input` (null: nothing to ask), `waitMs` after it last changed, one at a time: an
  * input given while one is asked waits for its answer, the latest alone asked then, those between
- * never. */
-export function useAskedInTurn<Input>(input: Input | null, ask: (input: Input) => Promise<unknown>, waitMs = 0) {
+ * never. `ask` is given too what waits to be asked after it (`waiting`; null: nothing), for its
+ * answer to know whether the input it answers is still the latest. */
+export function useAskedInTurn<Input>(
+  input: Input | null,
+  ask: (input: Input, waiting: () => Input | null) => Promise<unknown>,
+  waitMs = 0,
+) {
   const next = useRef<Input | null>(null);
   const busy = useRef(false);
   const asked = useEffectEvent(ask);
@@ -19,7 +24,7 @@ export function useAskedInTurn<Input>(input: Input | null, ask: (input: Input) =
       void (async () => {
         for (let given = next.current; given !== null; given = next.current) {
           next.current = null;
-          await asked(given).catch(() => undefined);
+          await asked(given, () => next.current).catch(() => undefined);
         }
         busy.current = false;
       })();

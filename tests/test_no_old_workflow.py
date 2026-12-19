@@ -1,8 +1,9 @@
 """PAC without PACo's old workflow: PAC takes from PACo its chat, and what its pages show of
 PACo's assistant (a run's record and its checks as they stand, the Silex model covering a run's
-curves, a line's questions and their pictures, who made a run), and a run the old agent made (its QC log, its study's journal) opens in
-Visualization as any run does. PAC computing only what its pages draw that sigpipe does not give,
-in one module (pac/views.py): sigpipe reads the records and computes the rest."""
+curves, a line's questions and their pictures, who made a run), and a run the old agent made (its QC
+log, its study's journal) opens in Visualization as any run does. PAC computing only what its pages
+draw that sigpipe does not give, in one module (pac/views.py): sigpipe reads the records and
+computes the rest."""
 
 import ast
 import json

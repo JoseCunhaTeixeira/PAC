@@ -329,8 +329,8 @@ you changed), holds:
   frequencies still cut to each line's usable band.
 
 Change a value; **Defaults**, or the arrow by a changed value's name, gives PACo's back. A change
-applies to every line, from what PACo runs next. What the sets try and the images' ranges are in
-`data/settings/assistant_choices.yaml`.
+applies to every line, from what PACo runs next; a line whose chat asked its own windows per set
+keeps them. What the sets try and the images' ranges are in `data/settings/assistant_choices.yaml`.
 
 ### Talk to it
 

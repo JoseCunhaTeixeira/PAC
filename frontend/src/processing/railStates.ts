@@ -12,8 +12,8 @@ import type {
   SchemaStageKey as StageKey,
 } from "../schema";
 
-// What the picking and inversion pages read: a run's windows, modes and picks, and each window's state at an inversion, as Visualization shows it (inverted or not), for
-// their position rails.
+// What the picking and inversion pages read for their position rails: a run's windows, modes and
+// picks, and each window's state at an inversion, as Visualization shows it (inverted or not).
 
 // None yet: the same list from one render to the next.
 const NONE: never[] = [];

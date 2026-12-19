@@ -26,7 +26,7 @@ import {
   withQualityFactor,
 } from "../edit";
 import { type InterfaceAt, type InterfaceName, hasSoil, kindsAllowed, type Point, soilColor, soilName } from "../model";
-import { elasticColor, pictured, picturedProperty } from "../madeLine";
+import { elasticColor, pictured, picturedProperty } from "../shown";
 import type { Selection, Tool } from "../Section";
 import { Group, Value } from "./Group";
 import type {

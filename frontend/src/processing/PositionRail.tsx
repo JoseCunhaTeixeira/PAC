@@ -7,8 +7,9 @@ import { xmidText } from "../kit/numbers";
 // The windows along the line as a rail of cells across the card, each at its window's middle (a
 // window missing, a gap), a receiver's spacing wide whatever the windows' step (a larger step,
 // larger gaps): its state a colour, the selected ones outlined, in it how many modes were picked
-// in it when more than one; under them, the first, middle and last windows' positions. The picking page selects one (a click); the inversion pages paint several: press on
-// a position and drag across the others, all set as the first one becomes.
+// in it when more than one; under them, the first, middle and last windows' positions. The picking
+// page selects one (a click); the inversion pages paint several: press on a position and drag
+// across the others, all set as the first one becomes.
 
 /** inverted; refused: inverted, its model refused by a check; hand: picked by hand; auto: picked
  * automatically; none: not picked, or not inverted; left: left out at the assistant's picks, not

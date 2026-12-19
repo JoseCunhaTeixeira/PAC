@@ -186,7 +186,7 @@ def _use_pacs_folders() -> None:
     (pac.agent_settings), else PACo's rule's, sized from the machine."""
     from paco.settings import get_settings
 
-    assistant_choices.write_where_missing()
+    assistant_choices.write_where_needed()
     os.environ["PACO_RECORDS_DIR"] = str(RECORDS_DIR)
     os.environ["PACO_MODELING_DIR"] = str(MODELING_DIR)
     os.environ["PACO_PROCESSING_DIR"] = str(PROCESSING_DIR)

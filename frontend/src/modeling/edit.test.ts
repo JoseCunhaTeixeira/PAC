@@ -161,6 +161,41 @@ const drawing: DrawingAndLine = {
 };
 
 const layerNames = (edited: DrawingAndLine) => edited.drawing.layers.map((layer) => layer.name);
+/** A smooth interface's depth at `xM`, as sigpipe samples it (scipy's PchipInterpolator, flat past
+ * its ends): its points' Hermite cubics, each slope the weighted harmonic mean of the slopes beside
+ * it (none where they differ in sign), an end's the three-point estimate held to its side's sign
+ * and to three times its slope. */
+function pchipDepthM(points: Point[], xM: number): number {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const last = xs.length - 1;
+  if (xM <= xs[0]) return ys[0];
+  if (xM >= xs[last]) return ys[last];
+  const hs = xs.slice(1).map((x, k) => x - xs[k]);
+  const deltas = hs.map((h, k) => (ys[k + 1] - ys[k]) / h);
+  const end = (h0: number, h1: number, d0: number, d1: number) => {
+    const slope = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+    if (Math.sign(slope) !== Math.sign(d0)) return 0;
+    return Math.sign(d0) !== Math.sign(d1) && Math.abs(slope) > Math.abs(3 * d0) ? 3 * d0 : slope;
+  };
+  const slopes = xs.map((_, k) => {
+    if (last === 1) return deltas[0];
+    if (k === 0) return end(hs[0], hs[1], deltas[0], deltas[1]);
+    if (k === last) return end(hs[last - 1], hs[last - 2], deltas[last - 1], deltas[last - 2]);
+    const [before, after] = [deltas[k - 1], deltas[k]];
+    if (Math.sign(before) !== Math.sign(after) || before === 0 || after === 0) return 0;
+    const [w1, w2] = [2 * hs[k] + hs[k - 1], hs[k] + 2 * hs[k - 1]];
+    return (w1 + w2) / (w1 / before + w2 / after);
+  });
+  const k = xs.findIndex((x, i) => xM >= x && xM <= xs[i + 1]);
+  const t = (xM - xs[k]) / hs[k];
+  return (
+    (2 * t ** 3 - 3 * t ** 2 + 1) * ys[k] +
+    (t ** 3 - 2 * t ** 2 + t) * hs[k] * slopes[k] +
+    (-2 * t ** 3 + 3 * t ** 2) * ys[k + 1] +
+    (t ** 3 - t ** 2) * hs[k] * slopes[k + 1]
+  );
+}
 const withInterfaces = (interfaces: Interface[]): DrawingAndLine => ({
   ...drawing,
   drawing: { ...drawing.drawing, interfaces },
@@ -295,9 +330,9 @@ describe("interfaces make the layers", () => {
       ],
       smooth: false,
     });
-    // A smooth base, 3 m deep at x -5, 12 m at x 10, 4 m at x 25: thickest at x 10, 10 m; the cut
-    // smooth as it, 5 m above it, at the model's top where the base is shallower than 5 m. A cut
-    // shifted keeps a smooth base's shape between its points: it never lies under it.
+    // A smooth base, 3 m deep at x -5, 12 m at x 10, 4 m at x 25: thickest at x 10, 10 m; rising
+    // nearer the model's top than half that, the cut the base scaled (7/9) from the top at its
+    // shallowest point to the middle, 7 m, at x 10; each point to a hundredth of a cell.
     const smooth = withInterfaces([
       flat(2),
       {
@@ -313,10 +348,30 @@ describe("interfaces make the layers", () => {
       points_m: [
         [-5, 0],
         [10, 7],
-        [25, 0],
+        [25, 0.7775],
       ],
       smooth: true,
     });
+  });
+
+  it("a smooth base rising to the model's top is cut under it nowhere, sampled as sigpipe samples it", () => {
+    // 7 m deep at x 6, at the top at x 8, 17 m at x 18: thickest from x 18 on, 15 m, its middle 9.5 m.
+    const base: Interface = {
+      points_m: [
+        [6, 7],
+        [8, 0],
+        [18, 17],
+      ],
+      smooth: true,
+    };
+    const cut = splitLayer(withInterfaces([flat(2), base]), 1).drawing.interfaces[1];
+    expect(cut.smooth).toBe(true);
+    expect(pchipDepthM(cut.points_m, 18)).toBeCloseTo(9.5, 9);
+    for (let xM = -5; xM <= 25; xM += 0.01) {
+      const cutM = pchipDepthM(cut.points_m, xM);
+      expect(cutM).toBeGreaterThanOrEqual(-POSITION_MARGIN_M);
+      expect(cutM).toBeLessThanOrEqual(pchipDepthM(base.points_m, xM) + POSITION_MARGIN_M);
+    }
   });
 
   it("a layer pinched out all along is not split", () => {

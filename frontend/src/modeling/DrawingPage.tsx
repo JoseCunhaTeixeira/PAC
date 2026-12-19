@@ -7,7 +7,7 @@
 // edit, and lays out its chosen shot's domain, and its mesh while shown, a moment after the last;
 // what it refuses is said where its field stands (on it, or atop its tab), counted on the run bar.
 
-import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API, createDrawing, type Refusal } from "../api";
 import {
@@ -68,7 +68,7 @@ import {
   undo,
   unsaved,
 } from "./edit";
-import { drawingView, drawingViews, type Shown } from "./madeLine";
+import { drawingView, drawingViews, type Shown } from "./shown";
 import { hasSoil, receiverPositionsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
 import { LinePanel } from "./panels/Line";
@@ -240,9 +240,11 @@ export default function DrawingPage() {
     setName(next);
   };
   const choose = (next: string) => (dirty ? setLeaving(next) : go(next));
-  const begun = (drawing: string, made: DrawingAndLine) => {
-    setOpened({ name: drawing, history: begin(made), saved: made });
+  // A drawing begun: listed, and opened unless another was chosen meanwhile (`open` false).
+  const begun = (drawing: string, made: DrawingAndLine, open: boolean) => {
     setListed((now) => now && { ...now, drawings: [...now.drawings, drawing].sort() });
+    if (!open) return;
+    setOpened({ name: drawing, history: begin(made), saved: made });
     setName(drawing);
   };
   const change = useCallback(
@@ -386,8 +388,15 @@ function RunChoice({ folder, onChange }: { folder: string; onChange(folder: stri
 }
 
 /** A new drawing: its name, and what it begins from (a blank ground, a file of the modeling folder,
- * or a run's inverted section); the server's refusal said under it. */
-function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onBegun(name: string, drawing: DrawingAndLine): void }) {
+ * or a run's inverted section); the server's refusal said under it. Begun once the card was left
+ * (`open` false), it is listed, not opened. */
+function NewDrawing({
+  listed,
+  onBegun,
+}: {
+  listed: DrawingsAndStarts | null;
+  onBegun(name: string, drawing: DrawingAndLine, open: boolean): void;
+}) {
   const [name, setName] = useState("");
   const [start, setStart] = useState("");
   // Over a run's inverted section: the run, its section raw or smoothed, its cells' one density.
@@ -395,6 +404,13 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
   const [choices, setChoices] = useState<SectionChoices>({ lateral_smoothing: true, density_kg_per_m3: Number.NaN });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const fromRun = start === RUN_SECTION;
   // Begun while no job holds the run, as Model this section is.
   const held = useRunHold(fromRun ? folder : "");
@@ -404,8 +420,9 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
     event.preventDefault();
     if (!ready) return;
     setBusy(true);
+    setError(null);
     (fromRun ? createDrawing(named, null, { folder, ...choices }) : createDrawing(named, start || null)).then(
-      (made) => onBegun(named, made),
+      (made) => onBegun(named, made, shown.current),
       (failure) => {
         // A refusal of the name said bare, beside its field; the others as the server says them.
         const refusals = drawingRefusalsOf(failure).map((refusal) => (isWithin(refusal, ["name"]) ? { ...refusal, place: [] } : refusal));
@@ -459,7 +476,7 @@ function NewDrawing({ listed, onBegun }: { listed: DrawingsAndStarts | null; onB
             </>
           )}
           <button type="submit" disabled={!ready}>
-            Begin the drawing
+            {busy ? "Beginning the drawing…" : "Begin the drawing"}
           </button>
           {error && <Failed title="The drawing was not begun">{error}</Failed>}
         </form>
@@ -577,11 +594,12 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   }, []);
 
   // The preview of the view shown: one asked at a time, the drawing's latest edit or view asked
-  // next; the picture shown stays until it answers.
+  // next; the picture shown stays until it answers, a view left while asked never shown.
   const previewAsked = useMemo(() => ({ drawing, view }), [drawing, view]);
-  useAskedInTurn(previewAsked, (asked) =>
+  useAskedInTurn(previewAsked, (asked, waiting) =>
     api.preview(name, asked.drawing, asked.view).then(
       (found) => {
+        if ((waiting()?.view ?? asked.view) !== asked.view) return;
         setPreview(found);
         setRefusals([]);
       },

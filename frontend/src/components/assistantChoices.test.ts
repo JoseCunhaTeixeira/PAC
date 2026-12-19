@@ -54,6 +54,15 @@ test("a decimal comma is refused, never read as two values", () => {
   expect(read.unreadable).toEqual({ correlated_farthest_window_lengths: DECIMAL_COMMA, mute_cone_widening: DECIMAL_COMMA });
 });
 
+test("a fraction's parts are whole numbers, as PACo takes them", () => {
+  expect(choicesOf({ ...textsOf(PACOS), reach_fractions: "0.5" }).unreadable).toEqual({ reach_fractions: "Not a fraction: 0.5" });
+  expect(choicesOf({ ...textsOf(PACOS), reach_fractions: "1/2.5" }).unreadable).toEqual({ reach_fractions: "Not a fraction: 1/2.5" });
+  expect(choicesOf({ ...textsOf(PACOS), reach_fractions: "2, 3/4" }).choices?.reach_fractions).toEqual([
+    [2, 1],
+    [3, 4],
+  ]);
+});
+
 test("what is not a value is said at its field", () => {
   const read = choicesOf({
     ...textsOf(PACOS),

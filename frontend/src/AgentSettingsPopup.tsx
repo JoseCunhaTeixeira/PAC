@@ -43,18 +43,18 @@ const savedSaid = (parts: SavedPart[]) => `The ${parts.join(" and the ")} were s
 type Way = "api" | "server";
 type Api = "anthropic" | "openai" | "gemini" | "mistral";
 
-interface Choice<T extends string> {
+interface Option<T extends string> {
   value: T;
   label: string;
   note?: string;
 }
 
-const WAYS: Choice<Way>[] = [
+const WAYS: Option<Way>[] = [
   { value: "api", label: "A provider's API", note: "Claude, OpenAI, Gemini or Mistral, with your key" },
   { value: "server", label: "Your server", note: "vLLM, Ollama, LM Studio, OpenRouter or a gateway" },
 ];
 
-const APIS: Choice<Api>[] = [
+const APIS: Option<Api>[] = [
   { value: "anthropic", label: "Claude" },
   { value: "openai", label: "OpenAI" },
   { value: "gemini", label: "Gemini" },
@@ -210,13 +210,12 @@ function SettingsForm({
   const pacosWorkers = workersInForce ? String(workersInForce.default_worker_count) : null;
   const shownWorkers = typedWorkers ?? workersText;
   const shownCount = shownWorkers === null ? null : workerCountOf(shownWorkers, cores);
-  // The values in force not PACo's, said on the fold.
+  // The values shown not PACo's, said on the fold as they are typed; none: nothing to give back
+  // (one not read, nothing).
   const ownCount =
-    (texts !== null && pacos !== null ? CHOICE_FIELDS.filter(({ key }) => texts[key] !== pacos[key]).length : 0) +
-    (workersText !== pacosWorkers ? 1 : 0);
-  // Nothing to give back: every value shown PACo's (one not read, nothing).
-  const atPacos =
-    (shown === null || pacos === null || CHOICE_FIELDS.every(({ key }) => shown[key] === pacos[key])) && shownWorkers === pacosWorkers;
+    (shown !== null && pacos !== null ? CHOICE_FIELDS.filter(({ key }) => shown[key] !== pacos[key]).length : 0) +
+    (shownWorkers !== pacosWorkers ? 1 : 0);
+  const atPacos = ownCount === 0;
   const choicesChanged = typed !== null && texts !== null && CHOICE_FIELDS.some(({ key }) => typed[key] !== texts[key]);
   const workersChanged = typedWorkers !== null && typedWorkers !== workersText;
   const current = unchanged && reachable && !choicesChanged && !workersChanged;
@@ -253,6 +252,17 @@ function SettingsForm({
     const own = saved !== null && providerOf(way, api) === saved.provider ? formOf(saved) : null;
     change({ way, api, model: own?.model ?? "", baseUrl: own?.baseUrl ?? "", context: own?.context ?? "" });
     setKey("");
+  }
+
+  // PAC's file of what the sets try written anew, every value PACo's: one PACo cannot read too.
+  async function resetChoices() {
+    try {
+      setSavedChoices(await fetchJson<AssistantChoices>(`${API}/agent/choices`, { method: "DELETE" }));
+      setTyped(null);
+      unrefused();
+    } catch (err) {
+      setError(messageOf(err));
+    }
   }
 
   async function test() {
@@ -422,6 +432,7 @@ function SettingsForm({
                         type="number"
                         min={1}
                         value={form.context}
+                        aria-invalid={!contextOk}
                         className={contextOk ? "" : "invalid"}
                         onChange={(e) => change({ context: e.target.value })}
                       />
@@ -432,7 +443,23 @@ function SettingsForm({
               )}
             </section>
           )}
-          {choices.error && <Failed title="The choices could not be read">{choices.error}</Failed>}
+          {choices.error && savedChoices === null && (
+            <Failed
+              title="The choices could not be read"
+              action={
+                <button
+                  type="button"
+                  className="secondary"
+                  data-tip="The file written anew, PACo's values in it"
+                  onClick={() => void resetChoices()}
+                >
+                  Use PACo's values
+                </button>
+              }
+            >
+              {choices.error}
+            </Failed>
+          )}
           {workers.error && <Failed title="The workers could not be read">{workers.error}</Failed>}
           <details
             ref={advancedRef}
@@ -441,12 +468,12 @@ function SettingsForm({
             onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
           >
             <summary>
-              Advanced settings
+              Advanced settings{" "}
               {ownCount > 0 && <span className="settings-advanced-own">{ownCount} changed</span>}
             </summary>
             <div className="settings-advanced">
               <div className="settings-advanced-head">
-                <p>For every line, from what PACo runs next.</p>
+                <p>For every line, from what PACo runs next. A line whose chat asked its own windows per set keeps them.</p>
                 <button
                   type="button"
                   className="secondary"
@@ -501,6 +528,9 @@ function SettingsForm({
             A line goes on where it stopped when you ask again.
           </Callout>
         )}
+        {modelChanged && !reachable && (choicesChanged || workersChanged) && !answering && (
+          <Callout>Finish the model's settings, or put them back, to save.</Callout>
+        )}
         {error ? (
           <Failed title={savedBefore.length > 0 ? "The model was not saved" : "The settings were not saved"}>
             {error}
@@ -546,7 +576,7 @@ function Choices<T extends string>({
 }: {
   name: string;
   label: string;
-  options: Choice<T>[];
+  options: Option<T>[];
   value: T | null;
   onChange: (value: T) => void;
   compact?: boolean;
@@ -592,6 +622,7 @@ function SettingInput({
   warning?: string;
   onEdit: (text: string) => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="field">
       <label className="field-label" htmlFor={id}>
@@ -604,13 +635,17 @@ function SettingInput({
           className="ghost field-sign"
           aria-label={`${label}: back to PACo's value`}
           data-tip="Back to PACo's value"
-          onClick={() => onEdit(pacos)}
+          onClick={() => {
+            onEdit(pacos);
+            input.current?.focus();
+          }}
         >
           <UndoIcon size={14} />
         </button>
       )}
       <span className="field-control">
         <input
+          ref={input}
           id={id}
           type="text"
           value={text}

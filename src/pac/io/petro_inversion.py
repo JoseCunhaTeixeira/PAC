@@ -1,5 +1,5 @@
-"""The petrophysical inversions of a run (a folder of the processing folder), as PAC's pages read them: the line's
-sections and comparison as sigpipe saved them (sigpipe.applications.line.petro)."""
+"""The petrophysical inversions of a run (a folder of the processing folder), as PAC's pages read
+them: the line's sections and comparison as sigpipe saved them (sigpipe.applications.line.petro)."""
 
 from sigpipe.applications.line.petro import PetroComparison, PetroSections
 from sigpipe.objects.dispersion.sections import ComparisonGrids

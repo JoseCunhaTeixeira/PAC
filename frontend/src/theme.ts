@@ -104,8 +104,8 @@ export function withAlpha(hex: string, alpha: number): string {
 }
 
 // A plot's furniture: its axes' lines its own (the CSS has none), its ticks and labels in the
-// page's muted text, its titles in its text, a plot of lines' grid faint under them. A section's depths the data do not inform: veiled
-// in the card's surface, below a line in the page's warn.
+// page's muted text, its titles in its text, a plot of lines' grid faint under them. A section's
+// depths the data do not inform: veiled in the card's surface, below a line in the page's warn.
 export function canvasPalette(theme: Theme) {
   const page = tokens(theme);
   return {

@@ -1,5 +1,5 @@
-"""The inversions of a run (a folder of the processing folder), as PAC's pages read them: the line's section and
-comparisons as sigpipe saved them (sigpipe.applications.line.inversion)."""
+"""The inversions of a run (a folder of the processing folder), as PAC's pages read them: the line's
+section and comparisons as sigpipe saved them (sigpipe.applications.line.inversion)."""
 
 from sigpipe.applications.line.inversion import InversionComparisons, InversionSection
 from sigpipe.objects.dispersion.sections import ComparisonGrids

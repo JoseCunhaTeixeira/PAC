@@ -9,9 +9,9 @@ every file a request names read inside the modeling folder alone; its records ma
 synthetic profile that PAC's pages read and compute as any, nothing written into the records folder,
 no drawing begun under a field profile's name; the machine, SPECFEM2D missing too; and the soils.
 The Visualization page's (pac.api.routers.lines): a made line's model from its own files (an elastic
-and a soil drawing's), each shot's run listed and its mesh served (none outside its folder), its runs'
-waves kept at its making and each shot's played from its run's frame by frame (replaced with the
-records made again), a line made before PAC kept them given a shot's by its run made again by a
+and a soil drawing's), each shot's run listed and its mesh served (none outside its folder), its
+runs' waves kept at its making and each shot's played from its run's frame by frame (replaced with
+the records made again), a line made before PAC kept them given a shot's by its run made again by a
 PAC job (stopped, leaving what was kept), and what is not there 404. SPECFEM2D's seismograms and
 dumps are the stub's (specfem_runs)."""
 

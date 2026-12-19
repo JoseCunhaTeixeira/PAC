@@ -60,7 +60,7 @@ import { DomainLegend } from "./DomainLegend";
 import { SectionPlot } from "./SectionPlot";
 import { PartFills, SoilsLegend } from "./PartFills";
 import { PastModel } from "./PastModel";
-import { elasticColor, pictured, picturedProperty, type Shown, shownReadout } from "./madeLine";
+import { elasticColor, pictured, picturedProperty, type Shown, shownReadout } from "./shown";
 import {
   DRAG_PX,
   EMPTY_GROUND,

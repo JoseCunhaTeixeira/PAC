@@ -44,10 +44,10 @@ folder. What the machine offers the making (SPECFEM2D's programs, its cores) is 
 
 The files a request names (the drawing's background, its line's ground's and wavelet's, a wavelet's
 to plot) are read in the drawing's folder where their path is relative, and only inside
-MODELING_DIR, as a start (pac.api.checks.inside): the page reaches PAC over the network. A body refused is 422,
-pydantic's errors each at its field; a drawing, a start or a file refused (one outside
-MODELING_DIR, an empty cell saved, a file sigpipe cannot read) 422 too, the reason its detail; a
-drawing that is not there 404."""
+MODELING_DIR, as a start (pac.api.checks.inside): the page reaches PAC over the network. A body
+refused is 422, pydantic's errors each at its field; a drawing, a start or a file refused (one
+outside MODELING_DIR, an empty cell saved, a file sigpipe cannot read) 422 too, the reason its
+detail; a drawing that is not there 404."""
 
 import shutil
 import uuid

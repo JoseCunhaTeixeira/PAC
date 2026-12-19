@@ -13,7 +13,7 @@ import { POSITION_MARGIN_M } from "../kit/numbers";
 import { paintValues } from "./colors";
 import { GridCells } from "./GridCells";
 import { columnParts, surfaceDepthM, type PastModelM } from "./model";
-import type { ShownPicture } from "./madeLine";
+import type { ShownPicture } from "./shown";
 import { EMPTY_GROUND, type View } from "./sectionView";
 import type { SchemaDrawing as Drawing } from "../schema";
 

@@ -2477,16 +2477,17 @@ table.layers:not(.sorting) tr:hover .layer-actions,
   font-size: var(--fs-small);
 }
 
-/* A number field wrong (numbers.ts): left empty, or beyond its bounds. A red ring; why in a pill
-   under a card's field, in a red tooltip on a table's or a line's; the run bar's chips. */
+/* A number field wrong (numbers.ts): left empty, or beyond its bounds; a text field refused. A red
+   ring; why in a pill under a card's field, in a red tooltip on a table's or a line's; the run bar's
+   chips. */
 /* Above index.css's input rule (0,3,1). */
-input[type="number"][aria-invalid="true"].invalid:not(:disabled) {
+input:is([type="number"], [type="text"])[aria-invalid="true"].invalid:not(:disabled) {
   border-color: var(--danger-text);
   background: color-mix(in srgb, var(--danger-bg) 55%, var(--surface));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-text) 14%, transparent);
 }
 
-input[type="number"][aria-invalid="true"].invalid:not(:disabled):focus {
+input:is([type="number"], [type="text"])[aria-invalid="true"].invalid:not(:disabled):focus {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-text) 26%, transparent);
 }
 

@@ -1374,6 +1374,105 @@ test("a refusal out of view is brought into view on Save, its field ready to be 
   await expect(places).toBeFocused();
 });
 
+test("PACo's values written over a file of choices that cannot be read, from the settings", async ({ page }) => {
+  // The file broken by hand, as the backend says it (GET); written anew by the backend (DELETE).
+  await page.route("**/agent/choices", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status: 422, json: { detail: "assistant_choices.yaml, widenning: Extra inputs are not permitted" } })
+      : route.fallback(),
+  );
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  const broken = settings(page).locator(".callout").filter({ hasText: "The choices could not be read" });
+  await expect(broken).toContainText("widenning");
+
+  await broken.getByRole("button", { name: "Use PACo's values" }).click();
+
+  await expect(broken).toBeHidden();
+  await advancedFold(page).click();
+  await expect(choiceField(page, "Window lengths")).toHaveValue("5, 7, 9, 11, 13, 15, 17, 21, 25, 33, 41, 47");
+});
+
+test("the arrow back to PACo's value leaves its field ready to be typed", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await advancedFold(page).click();
+  const segments = choiceField(page, "Segments, passive line");
+  await segments.fill("3, 20");
+
+  await settingsButton(page, "Segments, passive line: back to PACo's value").click();
+
+  await expect(segments).toHaveValue("3, 5, 7, 10, 15");
+  await expect(segments).toBeFocused();
+});
+
+test("choices saved alone send nothing to the model's settings", async ({ page }) => {
+  const modelSaves: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && new URL(request.url()).pathname.endsWith("/agent/settings")) modelSaves.push(request.url());
+  });
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await advancedFold(page).click();
+  await choiceField(page, "Segments, passive line").fill("3, 20");
+
+  await settingsButton(page, "Save").click();
+
+  await expect(settings(page)).toBeHidden();
+  expect(modelSaves).toEqual([]);
+});
+
+test("an unfinished model says why Save is off while an advanced setting waits", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await settings(page).getByRole("textbox", { name: "Model", exact: true }).fill("");
+  await advancedFold(page).click();
+
+  await choiceField(page, "Segments, passive line").fill("3, 20");
+
+  await expect(settingsButton(page, "Save")).toBeDisabled();
+  await expect(settings(page).getByText("Finish the model's settings, or put them back, to save.")).toBeVisible();
+});
+
+test("the fold counts the values shown not PACo's, as they are typed", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  await advancedFold(page).click();
+  await expect(advancedFold(page)).toHaveText("Advanced settings");
+  const segments = choiceField(page, "Segments, passive line");
+
+  await segments.fill("3, 20");
+  await expect(advancedFold(page)).toHaveText("Advanced settings 1 changed");
+  await segments.fill("3, 5, 7, 10, 15");
+  await expect(advancedFold(page)).toHaveText("Advanced settings");
+});
+
+test("a refused field is ringed red, a text field as a number's", async ({ page }) => {
+  await page.goto("/processing/agent");
+  await openSettings(page);
+  // The kit's red, as the browser computes a colour.
+  const danger = await settings(page).evaluate((dialog) => {
+    const probe = dialog.appendChild(document.createElement("span"));
+    probe.style.color = "var(--danger-text)";
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  const context = settings(page).getByRole("spinbutton", { name: /^Context/ });
+  const contextBefore = await context.inputValue();
+
+  await context.fill("0");
+  await expect(context).toHaveAttribute("aria-invalid", "true");
+  await expect(context).toHaveCSS("border-color", danger);
+  await context.fill(contextBefore);
+  await advancedFold(page).click();
+  const lengths = choiceField(page, "Window lengths");
+  await lengths.fill("2, 5");
+  await settingsButton(page, "Save").click();
+  await expect(choiceError(page, "Window lengths")).toBeVisible();
+  await expect(lengths).toHaveCSS("border-color", danger);
+});
+
 test("a standard mute's slowest over its fastest is said under the fastest", async ({ page }) => {
   await page.goto("/processing/agent");
   await openSettings(page);

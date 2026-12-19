@@ -5,7 +5,7 @@
 // job), for a line made before PAC kept them.
 
 import { API, DRAWINGS, fetchJson, type Place, type Refusal, refusalsOf, sent } from "../api";
-import type { Shown } from "./madeLine";
+import type { Shown } from "./shown";
 import { MODEL_FIELDS } from "./model";
 import type {
   SchemaAnyWavelet as Wavelet,

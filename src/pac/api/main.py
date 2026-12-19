@@ -66,7 +66,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     # The agent's settings its page saved, over compose's; the assistant's choices, PAC's file of
     # them there to change.
     agent_settings.load()
-    assistant_choices.write_where_missing()
+    assistant_choices.write_where_needed()
     logger.info("PAC API starting")
     yield
     logger.info("PAC API shutting down")
