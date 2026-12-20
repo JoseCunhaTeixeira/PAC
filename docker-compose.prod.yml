@@ -15,6 +15,9 @@ services:
       - ./data/settings:/app/data/settings
       # The Silex models a site imports on the petro page.
       - ./data/silex_models:/app/data/silex_models
+    # Open MPI's processes, a SPECFEM2D run's split over the cores, share their memory here (Docker
+    # gives 64 MB).
+    shm_size: 1gb
     restart: unless-stopped
 
   frontend:

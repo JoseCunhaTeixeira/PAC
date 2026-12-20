@@ -25,13 +25,15 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-install-project --no-dev
 
 # SPECFEM2D built by sigpipe's command into /opt/specfem2d (its programs in bin, the install's
-# record beside them): the release given at its commit, for CUDA's generation given.
+# record beside them): the release given at its commit, for CUDA's generation given, with Open
+# MPI (a run then shares the cores it is given).
 FROM dependencies AS specfem2d-build
 ARG SPECFEM2D_VERSION=
 ARG SPECFEM2D_COMMIT=
 ARG SPECFEM2D_CUDA=
-# The tools build.sh needs.
+# The tools build.sh needs, Open MPI's Fortran compiler and mpirun among them.
 RUN apt-get update && apt-get install -y --no-install-recommends gfortran gcc g++ make git \
+        libopenmpi-dev openmpi-bin \
     && rm -rf /var/lib/apt/lists/*
 RUN .venv/bin/python -m sigpipe.specfem2d install --folder /opt/specfem2d \
     ${SPECFEM2D_VERSION:+--version "${SPECFEM2D_VERSION}"} \
@@ -62,11 +64,12 @@ RUN --mount=type=bind,from=silex,target=/silex \
     && if [ -d /silex/models ]; then .venv/bin/python -m sigpipe.silex bundle /silex; fi
 
 FROM ${RUN_BASE} AS runtime
-# What SPECFEM2D's programs (gfortran's runtime) and Gmsh's library (OpenGL and its GLU, X's
-# libraries, OpenMP) need, and curl for the health check: no compiler.
+# What SPECFEM2D's programs (gfortran's runtime, Open MPI's mpirun and libraries) and Gmsh's
+# library (OpenGL and its GLU, X's libraries, OpenMP) need, and curl for the health check: no
+# compiler.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
-        libgfortran5 libfontconfig1 libgl1 libglu1-mesa libgomp1 libx11-6 libxcursor1 libxext6 \
-        libxfixes3 libxft2 libxinerama1 libxrender1 \
+        libgfortran5 openmpi-bin libfontconfig1 libgl1 libglu1-mesa libgomp1 libx11-6 \
+        libxcursor1 libxext6 libxfixes3 libxft2 libxinerama1 libxrender1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Run as a non-root user matching the typical first Linux user (uid/gid 1000)

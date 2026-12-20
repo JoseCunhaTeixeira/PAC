@@ -50,11 +50,11 @@ jobs:
           provenance: false
           tags: ${{ steps.backend-tags.outputs.tags }}
           labels: ${{ steps.backend-tags.outputs.labels }}
-      # The backend started as a user starts it: it answers within two minutes, and the petro page
-      # lists the Grand Est model in it.
+      # The backend started as a user starts it (with the shared memory compose gives it): it
+      # answers within two minutes, and the petro page lists the Grand Est model in it.
       - name: Check the backend
         run: |
-          docker run -d --name pac -p 8000:8000 "${{ steps.backend.outputs.imageid }}"
+          docker run -d --name pac --shm-size 1g -p 8000:8000 "${{ steps.backend.outputs.imageid }}"
           for _ in $(seq 60); do
             curl -fsS http://localhost:8000/health > /dev/null && break
             sleep 2
@@ -67,6 +67,29 @@ jobs:
           if "grand_est_15-50hz_193-415mps" not in bundled:
               sys.exit("The image holds no Grand Est Silex model.")
           EOF
+      # Its SPECFEM2D built with Open MPI, as the machine says, and a line's one shot made in it on
+      # two cores, its run split over two processes (timed first: its trial runs it so, the layout
+      # it says).
+      - name: Check the backend's split runs
+        run: |
+          curl -fsS http://localhost:8000/machine > machine.json
+          python3 - machine.json <<'EOF'
+          import json, sys
+          specfem2d = json.load(open(sys.argv[1]))["specfem2d"]
+          if not specfem2d or not specfem2d["mpi"]:
+              sys.exit(f"The image's SPECFEM2D is not built with Open MPI: {specfem2d}")
+          EOF
+          docker cp .github/smoke/line.yaml pac:/tmp/line.yaml
+          # A split run made on one process (stopped at its start twice) fails the check.
+          docker exec pac .venv/bin/python -W "error:SPECFEM2D stopped at its start" -c '
+          from pathlib import Path
+          from sigpipe.applications.line.modeling import model_line, read_description, time_line
+          description = read_description(Path("/tmp/line.yaml"))
+          timed = time_line(description, 2)
+          assert [made.processes for made in timed.rounds] == [(2,)], timed.rounds
+          line = model_line(description, 2)
+          print(len(line.records), "shot made on 2 cores, its run split over 2 processes")
+          ' || { docker logs pac; exit 1; }
       - uses: docker/metadata-action@v5
         id: frontend-tags
         with:
