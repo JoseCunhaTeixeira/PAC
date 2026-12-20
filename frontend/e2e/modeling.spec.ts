@@ -1066,6 +1066,8 @@ test("a layer's material on its row: elastic, or a soil that needs the water tab
   const layers = layersOf(page);
   const vs = layers.getByRole("spinbutton", { name: "Vs", exact: true });
   await expect(vs).toHaveValue("400");
+  // The half-space's picture shown first: an answer for a view left while asked is never shown.
+  await expect(page.locator("canvas.picture")).toHaveCount(1);
 
   // A soil chosen: until the server names its soil, it is ground not known yet, hatched on the
   // section as its swatch is.
