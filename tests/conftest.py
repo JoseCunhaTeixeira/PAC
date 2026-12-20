@@ -31,7 +31,7 @@ os.environ["PAC_MODELING_DIR"] = str(_ROOT / "modeling")
 (_ROOT / "records").mkdir()
 (_ROOT / "processing").mkdir()
 
-from .modeling import stub_simulate  # noqa: E402
+from .modeling import stub_simulate, stub_time_runs  # noqa: E402
 from .synthetic import write_profiles  # noqa: E402
 
 write_profiles(_ROOT / "records")
@@ -88,7 +88,8 @@ def nowhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def specfem_runs(monkeypatch: pytest.MonkeyPatch) -> list[runs.Run]:
-    """The runs asked of SPECFEM2D, the stub making them in its place (stub_simulate)."""
+    """The runs asked of SPECFEM2D, the stub making them in its place (stub_simulate), and a
+    making's trials the stub's (stub_time_runs)."""
     asked: list[runs.Run] = []
 
     def simulate(given: list[runs.Run], *args: Any, **kwargs: Any) -> list[np.ndarray]:  # noqa: ANN401
@@ -96,4 +97,5 @@ def specfem_runs(monkeypatch: pytest.MonkeyPatch) -> list[runs.Run]:
         return stub_simulate(given, *args, **kwargs)
 
     monkeypatch.setattr(shots, "simulate", simulate)
+    monkeypatch.setattr(shots, "time_runs", stub_time_runs)
     return asked

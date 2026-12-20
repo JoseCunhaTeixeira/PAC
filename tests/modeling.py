@@ -1,10 +1,10 @@
 """The Modeling app's tests' helpers: a column of elastic layers written as tuples at a position
-along a line (layered), and a column's layers back as tuples (layers_of); a stand-in for
-SPECFEM2D's runs (stub_simulate: their seismograms, stub_seismograms, and their dumps,
-stub_dumps), which conftest's specfem_runs and the end-to-end tests' backend put in sigpipe's
-place; stand-ins for SPECFEM2D's programs, and for a Docker that does not answer (as sigpipe's
-own tests' specfem2d_fakes writes them: sh scripts, so that they run on a PATH holding nothing
-else); and a wavelet's file as a person gives one (WAVELET_TEXT)."""
+along a line (layered), and a column's layers back as tuples (layers_of); a stand-in for SPECFEM2D's
+runs (stub_simulate: their seismograms, stub_seismograms, and their dumps, stub_dumps) and for a
+making's trials (stub_time_runs), which conftest's specfem_runs and the end-to-end tests' backend
+put in sigpipe's place; stand-ins for SPECFEM2D's programs, and for a Docker that does not answer
+(as sigpipe's own tests' specfem2d_fakes writes them: sh scripts, so that they run on a PATH holding
+nothing else); and a wavelet's file as a person gives one (WAVELET_TEXT)."""
 
 import io
 import json
@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs
 from sigpipe.objects.coordinate import Coordinate
+from sigpipe.objects.forward.modeling import MakingRound, MakingTime
 from sigpipe.objects.grounds.velocity_model import VelocityModel
 from sigpipe.running.tasks import ProgressCallback, check, threaded
 
@@ -106,6 +107,26 @@ def stub_simulate(
             check(stop)
             on_frames(index, *stub_dumps(run))
     return seismograms
+
+
+def stub_time_runs(
+    given: list[runs.Run],
+    workers: int = 1,
+    on_progress: ProgressCallback | None = None,
+    stop: threading.Event | None = None,
+) -> MakingTime:
+    """A stand-in for sigpipe's runs.time_runs: the runs `given` (each once) tried in one round, a
+    core each, 100 steps at 1 s a step from no start, its progress told, stopped at will."""
+    check(stop)
+    count = len({run.key for run in given})
+    if on_progress is not None:
+        on_progress(0, 1)
+    tried = MakingRound(
+        processes=(1,) * count, round_count=1, start_s=0.0, step_s=1.0, step_count=100
+    )
+    if on_progress is not None:
+        on_progress(1, 1)
+    return runs.making_time(workers, count, 0, [tried] if count else [])
 
 
 # The install command's record of a build of the tested release, for the CPU.

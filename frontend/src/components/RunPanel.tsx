@@ -40,6 +40,7 @@ const JOB_WORDS: Record<
   petro_inversion: { label: "Invert", running: "Inverting", before: "Starting", items: "windows", item: "window", done: "inverted" },
   measuring: { label: "Measure", running: "Measuring", before: "Starting", items: "windows", item: "window", done: "measured" },
   modeling: { label: "Make the line", running: "Making", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
+  timing: { label: "Check", running: "Checking", before: "Starting", items: "steps", item: "step", done: "done" },
   wavefield: { label: "Rerun this shot", running: "Rerunning", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
 };
 
@@ -69,6 +70,7 @@ export function RunPanel({
   onRunning,
   after,
   made,
+  actions,
 }: PageJob & {
   /** The job's request, started at its kind's route (POST /jobs/{kind}); null while the page has
    * nothing chosen. */
@@ -106,6 +108,9 @@ export function RunPanel({
    * reload, or in another tab): said where a job's outcome shows, with its links; the button
    * then makes it again. */
   made?: ReactNode;
+  /** The page's other buttons, before its main one (the Drawing page's Check), told whether the
+   * bar's job waits for what it needs (`blocked`), for values to fix among it (`wrong`), or runs. */
+  actions?: (bar: { blocked: boolean; wrong: boolean; running: boolean }) => ReactNode;
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -354,6 +359,7 @@ export function RunPanel({
               )}
             </button>
           )}
+          {actions?.({ blocked, wrong: wrong > 0, running })}
           <button type="button" className="large" onClick={compute} disabled={running || blocked || starting}>
             {starting ? (
               <>
@@ -429,20 +435,22 @@ function unfilled(value: unknown): boolean {
   return false;
 }
 
-/** The workers of a run bar, alike on every page: its icon, its number, its bounds on hover. At
- * most the cores the server may use (GET /machine), and the job's own most (`most`:
- * a worker a window, a chain); more than that, as many, for good (more windows later do not raise
- * them). */
+/** The workers of a run bar, alike on every page: its icon, its number, its bounds on hover, its
+ * `unit` (workers, or the Drawing page's cores). At most the cores the server may use (GET
+ * /machine), and the job's own most (`most`: a worker a window, a chain); more than that, as
+ * many, for good (more windows later do not raise them). */
 export function WorkersField({
   workers,
   setWorkers,
   most,
   tip = "Windows computed in parallel",
+  unit = "workers",
 }: {
   workers: number;
   setWorkers: (workerCount: number) => void;
   most?: number;
   tip?: string;
+  unit?: string;
 }) {
   const cores = useJson<Machine>(`${API}/machine`).data?.core_count;
   const maxWorkers = cores === undefined ? most : Math.min(cores, most ?? cores);
@@ -454,7 +462,7 @@ export function WorkersField({
     <label className="workers" data-tip={tipOf(tip, boundsOf({ min: 1, max: maxWorkers }))}>
       <CpuIcon size={15} />
       <NumberInput min={1} max={maxWorkers} value={workers} onChange={setWorkers} title={tip} whole />
-      <span>workers</span>
+      <span>{unit}</span>
     </label>
   );
 }

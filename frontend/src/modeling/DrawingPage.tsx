@@ -12,9 +12,11 @@ import { Link } from "react-router-dom";
 import { API, createDrawing, type Refusal } from "../api";
 import {
   AddPointIcon,
+  AlertCircleIcon,
   ArrowRightIcon,
   CheckIcon,
   CircleIcon,
+  ClockIcon,
   EllipseIcon,
   FolderIcon,
   HandIcon,
@@ -29,6 +31,7 @@ import {
   ShotsIcon,
   SmoothIcon,
   SnapIcon,
+  StopIcon,
   StraightIcon,
   PencilIcon,
   StrataIcon,
@@ -40,6 +43,7 @@ import {
 } from "../kit/icons";
 import { AskErase, Badge, Callout, Card, Failed, Loading, NumberChecks, Page, PlotBox, Segmented, SelectField, Tabs } from "../kit/kit";
 import { RunPanel, WorkersField } from "../components/RunPanel";
+import { live } from "../components/jobs";
 import { readStored, useStoredState, writeStored } from "../kit/stored";
 import { useAddress } from "../components/address";
 import { RecordsOnly } from "../plots/Gather";
@@ -73,11 +77,12 @@ import { hasSoil, receiverPositionsM } from "./model";
 import { GroundPanel } from "./panels/Ground";
 import { LinePanel } from "./panels/Line";
 import { MakingPanel } from "./panels/Making";
+import { checkingText, makingTimeText } from "./making";
+import { useCheck } from "./useCheck";
 import { ModelFields } from "./panels/Model";
 import { Section, type Selection, type Tool } from "./Section";
 import "./modeling.css";
 import type {
-  SchemaCheck as Check,
   SchemaDrawingAndLine as DrawingAndLine,
   SchemaDrawingsAndStarts as DrawingsAndStarts,
   SchemaMachine as Machine,
@@ -134,10 +139,10 @@ const TABS: [Tab, string][] = [
 const DOMAIN_WAIT_S = 0.25;
 const MESH_WAIT_S = 0.5;
 // What the page keeps for the tab: where it was (its address: the drawing open), the edit made to
-// it, the workers.
+// it, the cores its line is made on (none chosen: the machine's default).
 const PLACE_KEY = "pac.modeling.drawing.place";
 const EDIT_KEY = "pac.modeling.edit@2";
-const WORKERS_KEY = "pac.modeling.workers";
+const CORES_KEY = "pac.modeling.cores";
 
 /** A drawing open: its name, its history (its present the drawing as edited) and the drawing as
  * saved. */
@@ -354,7 +359,7 @@ export default function DrawingPage() {
             saving={saving}
             onHistory={change}
             onSave={() => void save()}
-            onSaved={(drawing) => setOpened((now) => now && { ...now, saved: drawing })}
+            onSaved={(of, drawing) => setOpened((now) => (now && now.name === of ? { ...now, saved: drawing } : now))}
             onRunning={setRunning}
             onFound={showFound}
             shownAsked={params.get("shown")}
@@ -494,8 +499,8 @@ interface EditorProps {
   onHistory(update: (history: History<DrawingAndLine>) => History<DrawingAndLine>): void;
   /** The drawing saved as edited (Ctrl+S). */
   onSave(): void;
-  /** What was sent saved (a line's making saves its drawing first). */
-  onSaved(drawing: DrawingAndLine): void;
+  /** What was sent saved of drawing `name` (a line's making, or its Check, saves it first). */
+  onSaved(name: string, drawing: DrawingAndLine): void;
   /** Whether the drawing's line is being made. */
   onRunning(running: boolean): void;
   /** A line being made found back on the page: its drawing's name, to show it. */
@@ -522,16 +527,23 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const [machine, setMachine] = useState<Machine | null>(null);
   // Each soil type's properties, which the Ground panel shows.
   const [soils, setSoils] = useState<SoilChoice[] | null>(null);
-  const [checks, setChecks] = useState<Check[] | null>(null);
+  // From Check's click until its making's timing is accepted (the checks asked first).
   const [checking, setChecking] = useState(false);
+  // The Check: the drawing's checks and its line's making timed on the cores chosen (a PAC job).
+  const checked = useCheck(name);
   // The chosen shot's mesh, while shown: SPECFEM2D's, the server's answer for the drawing it was
   // asked for (its lines, or why none).
   const [meshShown, setMeshShown] = useState(false);
   const [meshAnswer, setMeshAnswer] = useState<{ of: DrawingAndLine; mesh: MeshLines | null; refusal: string | null } | null>(
     null,
   );
-  // SPECFEM2D's runs at once, a core each (WorkersField: the cores PAC may use at most).
-  const [workers, setWorkers] = useStoredState(WORKERS_KEY, 1);
+  // The cores SPECFEM2D's runs take (WorkersField: the cores PAC may use at most): the ones chosen,
+  // else the machine's default.
+  const [chosenCores, setCores] = useStoredState<number | null>(CORES_KEY, null);
+  const cores = chosenCores ?? machine?.default_workers ?? 1;
+  // What a making or a Check asks: the drawing as edited, on the cores chosen.
+  const request = useMemo(() => ({ name, ...drawing, workers: cores }), [name, drawing, cores]);
+  const asked = useMemo(() => JSON.stringify(request), [request]);
   // The line made again: its records read afresh.
   const [made, setMade] = useState(0);
   // The drawing's line, read where one is made (listed as a synthetic profile): none asked else.
@@ -574,7 +586,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const edit = useCallback(
     (next: DrawingAndLine, step: "new" | "same" = "new") => {
       onHistory((now) => (step === "new" ? record(now, next) : amend(now, next)));
-      setChecks(null);
       setCheckFailure(null);
     },
     [onHistory],
@@ -584,7 +595,6 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   const travel = (to: History<DrawingAndLine>) => {
     onHistory(() => to);
     setSelection(null);
-    setChecks(null);
     setCheckFailure(null);
   };
 
@@ -646,17 +656,34 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
     </span>
   ) : null;
 
+  // SPECFEM2D not on this machine: the line not made, nor its making timed.
+  const noSpecfem2d = machine?.specfem2d === null;
+  // Check: the drawing's checks, then (with SPECFEM2D) its making timed on the cores chosen, the
+  // drawing saved by the server with it.
   const check = async () => {
     setChecking(true);
     setCheckFailure(null);
     try {
-      setChecks(await api.checks(name, drawing));
+      const found = await api.checks(name, drawing);
+      if (await checked.start(request, found, !noSpecfem2d)) onSaved(name, drawing);
     } catch (failure) {
       setCheckFailure(said(failure, named).join(" "));
     } finally {
       setChecking(false);
     }
   };
+  const timingRunning = !!checked.job && live(checked.job);
+  const checkRunning = checking || timingRunning;
+  // The Check's checks and the making's time in words, while the drawing and cores are those it
+  // checked.
+  const checks = checked.sent === asked ? checked.checks : null;
+  const timed = checked.job?.state === "succeeded" && checked.sent === asked ? checked.job.making_time : null;
+  const timedText = timed ? makingTimeText(timed, !!machine?.specfem2d?.mpi) : null;
+  const failingChecks = checks?.filter((one) => !one.holds).length ?? 0;
+  // Why the Check's timing failed (not started, lost or failed), while the drawing and cores are
+  // those it was asked for.
+  const timingFailure =
+    checked.sent === asked ? (checked.error ?? (checked.job?.state === "failed" ? (checked.job.error ?? null) : null)) : null;
 
   const shotXsM = drawing.line.shots.positions_m ?? preview?.shot_positions_m ?? [];
   // What is selected removed: a point of its, or the whole (a layer goes with its interface).
@@ -718,16 +745,16 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
   }, [dirty]);
 
   const status = saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved";
-  // What the line waits for before it is made: SPECFEM2D, two receivers, a shot, the soils' water
-  // table.
+  // What the line waits for before it is made: SPECFEM2D, and what its checks wait for too (two
+  // receivers, a shot, the soils' water table).
   const twoReceivers = receiverPositionsM(drawing.line.receivers).length >= 2;
   const waterTableMissing = soilDrawn && drawing.drawing.water_table == null;
-  const missing = [
-    ...(machine && machine.specfem2d === null ? ["SPECFEM2D"] : []),
+  const checksWait = [
     ...(twoReceivers ? [] : ["two receivers"]),
     ...(shotCount === 0 ? ["a shot"] : []),
     ...(waterTableMissing ? ["a water table"] : []),
   ];
+  const missing = [...(noSpecfem2d ? ["SPECFEM2D"] : []), ...checksWait];
   // What the server refuses as the drawing stands, each said where its field stands (above the
   // tabs, or in its tab) and counted on the run bar; not what the line waits for (the soils' water
   // table, its two receivers). The cells left with no ground: the last picture's, while the drawing
@@ -906,11 +933,10 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 preview={preview}
                 machine={machine}
                 checks={checks}
-                checking={checking}
                 checkFailure={checkFailure}
+                timingFailure={timingFailure}
                 refusals={refusedIn("making")}
                 onEdit={edit}
-                onCheck={() => void check()}
               />
             )}
           </div>
@@ -918,7 +944,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
       </div>
 
       <RunPanel
-        config={{ name, ...drawing, workers }}
+        config={request}
         kind="modeling"
         target={name}
         missing={missing}
@@ -935,11 +961,13 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
           stopped: "the previous line is kept",
         }}
         // What was sent is saved: the server saves the drawing before it makes its line.
-        onStarted={() => onSaved(drawing)}
+        onStarted={() => onSaved(name, drawing)}
         onRunning={onRunning}
         onFound={(job) => onFound(job.target)}
+        // A making ended: its runs kept, the Check's time no longer holds.
         onDone={(job) => {
           if (job.state === "succeeded") setMade((count) => count + 1);
+          checked.drop();
         }}
         summary={
           <>
@@ -948,9 +976,90 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
                 <b>{plural(shotCount, "shot")}</b> to make, with their waves
               </span>
             )}
-            <WorkersField workers={workers} setWorkers={setWorkers} tip="Parallel SPECFEM2D runs, one core each" />
+            <WorkersField
+              workers={cores}
+              setWorkers={setCores}
+              unit="cores"
+              tip={
+                machine?.specfem2d?.mpi
+                  ? "Cores for SPECFEM2D: a run each, the last runs split over them"
+                  : "Runs at once, a core each (no MPI)"
+              }
+            />
+            {timedText ? (
+              <span className="making-time" data-tip={timedText.tip}>
+                <ClockIcon size={14} />
+                {timedText.said}
+              </span>
+            ) : (
+              checks &&
+              noSpecfem2d && (
+                <span className="making-time" data-tip="SPECFEM2D times the making">
+                  <ClockIcon size={14} />
+                  Not timed
+                </span>
+              )
+            )}
           </>
         }
+        actions={(bar) => (
+          <>
+            {!checkRunning && failingChecks > 0 && (
+              <button type="button" className="run-issue" onClick={() => setTab("making")} data-tip="Go to the checks">
+                <AlertCircleIcon size={14} />
+                {plural(failingChecks, "check")} {failingChecks === 1 ? "fails" : "fail"}
+              </button>
+            )}
+            {!checkRunning && (checkFailure !== null || timingFailure) && (
+              <button type="button" className="run-issue wrong" onClick={() => setTab("making")} data-tip="Go to why">
+                <AlertCircleIcon size={14} />
+                Check failed
+              </button>
+            )}
+            {timingRunning && (
+              <button
+                type="button"
+                className="secondary large"
+                onClick={checked.stop}
+                disabled={!!checked.job?.stopping}
+                data-tip="Stop the check"
+              >
+                {checked.job?.stopping ? (
+                  <>
+                    <span className="spinner" /> Stopping…
+                  </>
+                ) : (
+                  <>
+                    <StopIcon size={14} /> Stop
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary large"
+              onClick={() => void check()}
+              disabled={checkRunning || bar.running || bar.wrong || checksWait.length > 0}
+              data-tip={
+                checked.job?.state === "queued"
+                  ? "Queued behind the running job"
+                  : noSpecfem2d
+                    ? "Run the checks (SPECFEM2D times the making)"
+                    : "Run the checks and time the making on these cores"
+              }
+            >
+              {checkRunning ? (
+                <>
+                  <span className="spinner" /> {checkingText(checked.job)}
+                </>
+              ) : (
+                <>
+                  <ClockIcon size={15} /> Check
+                </>
+              )}
+            </button>
+          </>
+        )}
         after={() => madeLinks}
         made={
           madeLine.data && (

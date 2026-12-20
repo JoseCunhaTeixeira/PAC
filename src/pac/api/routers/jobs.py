@@ -2,7 +2,8 @@
 runs on, checked before it is queued: pac.api.checks), queued behind the one running, followed
 and stopped by its id. A processing job processes a profile, an inversion or a petrophysical
 inversion inverts a run's windows, a measuring measures a run again, a modeling makes a drawing's
-line and a wavefield makes a made line's shot's run again for its waves."""
+line, a timing times its making and a wavefield makes a made line's shot's run again for its
+waves."""
 
 from fastapi import APIRouter, HTTPException
 
@@ -18,7 +19,7 @@ from pac.api.checks import (
     shot_of,
 )
 from pac.api.jobs import TakesNoStop, job_manager
-from pac.io.drawings import save
+from pac.io.drawings import save, saved_bytes
 from pac.models.inversion import InversionRunConfig
 from pac.models.jobs import Job
 from pac.models.modeling import ModelingRequest, WavefieldRequest
@@ -101,6 +102,24 @@ def start_modeling(request: ModelingRequest) -> Job:
     check_no_paco_job(f"Line {request.name}", request.name, then="make it again")
     answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
     return job_manager.submit_modeling(request.name, request.workers)
+
+
+@router.post("/jobs/timing", status_code=202)
+def start_timing(request: ModelingRequest) -> Job:
+    """The drawing saved as the page holds it, as a making saves it, and how long its line takes to
+    make on the cores asked (a Check: its runs meshed, each round's layout tried, the drawing as it
+    saved it: run_timing); none while it places no receiver or no shot (check_placed: nothing
+    saved), nor while a job queued or running makes or times its line (the save waits for the
+    making as the save route's does)."""
+    folder = edited_folder(request.name, request)
+    check_placed(request.line)
+    check_no_job(
+        f"Drawing {request.name}",
+        lambda job: job.kind in ("modeling", "timing") and job.target == request.name,
+        "check it again",
+    )
+    answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
+    return job_manager.submit_timing(request.name, request.workers, saved_bytes(folder))
 
 
 @router.post("/jobs/wavefield", status_code=202)

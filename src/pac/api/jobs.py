@@ -1,6 +1,7 @@
 """The jobs PAC runs in the background, one at a time, the others queued behind it: a computing, a
-measuring, an inversion, a petrophysical inversion, a line's modeling or a shot's waves, each
-started, followed and stopped by the pages (JobManager), the ended ones kept a while."""
+measuring, an inversion, a petrophysical inversion, a line's modeling or its timing, or a shot's
+waves, each started, followed and stopped by the pages (JobManager), the ended ones kept a
+while."""
 
 import logging
 import threading
@@ -21,7 +22,7 @@ from pac.models.processing import ProcessingRequest
 from pac.runners.computing import run_compute
 from pac.runners.inversion import run_inversion, run_petro_inversion
 from pac.runners.measuring import run_measuring
-from pac.runners.modeling import run_modeling, run_wavefield
+from pac.runners.modeling import run_modeling, run_timing, run_wavefield
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,20 @@ class JobManager:
         return self._launch(
             job, lambda: run_modeling(drawing, workers, self._progress(job.id), stop)
         )
+
+    def submit_timing(self, drawing: str, workers: int, saved: tuple[bytes, bytes]) -> Job:
+        """Time the making of drawing `drawing`'s records on `workers` cores, as `saved` (its
+        saved_bytes when asked: run_timing): its progress its runs meshed, then its trials; its
+        MakingTime set on it before it ends; stopped, nothing timed."""
+        job = self._new_job("timing", drawing)
+        stop = self._stops[job.id]
+
+        def work() -> list[WindowError]:
+            making = run_timing(drawing, workers, saved, self._progress(job.id), stop)
+            self._changed(job.id, making_time=making)
+            return []
+
+        return self._launch(job, work)
 
     def submit_wavefield(self, line: str, shot: str) -> Job:
         """Make the run of shot `shot` (its record's file name) of the line made in drawing `line`

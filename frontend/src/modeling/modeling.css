@@ -1151,3 +1151,11 @@
     overflow-y: visible;
   }
 }
+
+/* The making's time as the Check timed it: in the run bar, after the cores. */
+.making-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-body);
+}

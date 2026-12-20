@@ -189,8 +189,8 @@ class EditedDrawing(DrawingAndLine):
 
 
 class ModelingRequest(EditedDrawing):
-    """The line of drawing `name` (its folder's) made: the drawing and its line as the page holds
-    them, its SPECFEM2D runs `workers` at once (a core each)."""
+    """The line of drawing `name` (its folder's) made, or its making timed (a Check): the drawing
+    and its line as the page holds them, its SPECFEM2D runs on `workers` cores."""
 
     name: FolderName
     workers: WorkerCount = 1
@@ -453,7 +453,8 @@ class KeptWaves(Model):
 
 class Machine(Model):
     """What this machine offers a line's making: the cores PAC may use (`core_count`: server_cores,
-    its cgroup's quota where lower); SPECFEM2D's programs as sigpipe
+    its cgroup's quota where lower) and those a making takes unless asked (`default_workers`:
+    PACo's rule, default_workers); SPECFEM2D's programs as sigpipe
     finds them (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built
     for NVIDIA's GPUs; None: not found); sigpipe's word on them (`specfem2d_check`: where
     they are, their release, for the CPU or the GPU; where they are not found, how to install
@@ -462,6 +463,7 @@ class Machine(Model):
     cautioning below them."""
 
     core_count: int
+    default_workers: int
     specfem2d: Programs | None
     specfem2d_check: str
     validated_points_per_wavelength: float = POINTS_PER_WAVELENGTH

@@ -1193,10 +1193,11 @@ describe("the source and SPECFEM2D's settings", () => {
   it("warns, where this machine's SPECFEM2D is a CUDA build, where C-PML's edges send the runs to the CPU", () => {
     const machine = (cuda: boolean | null): Machine => ({
       core_count: 8,
+      default_workers: 7,
       specfem2d:
         cuda === null
           ? null
-          : { source: "installed", folder: "/bin", version: "v8.1.0", commit: "dc4b653", cuda, build_name: "v8.1.0" },
+          : { source: "installed", folder: "/bin", version: "v8.1.0", commit: "dc4b653", cuda, mpi: false, build_name: "v8.1.0" },
       specfem2d_check: "",
       validated_points_per_wavelength: 5,
       validated_pml_element_count: 4,

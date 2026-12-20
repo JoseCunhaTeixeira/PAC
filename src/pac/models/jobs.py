@@ -5,10 +5,11 @@ from enum import StrEnum
 from typing import Literal
 
 from sigpipe.applications.line.processing import ProcessingMode
+from sigpipe.objects.forward.modeling import MakingTime
 from sigpipe.objects.model import Model
 
 type JobKind = Literal[
-    "processing", "inversion", "petro_inversion", "measuring", "modeling", "wavefield"
+    "processing", "inversion", "petro_inversion", "measuring", "modeling", "timing", "wavefield"
 ]
 # The jobs that work on a run, named by its folder (Job.target): its inversions and its measuring.
 type RunJobKind = Literal["inversion", "petro_inversion", "measuring"]
@@ -44,7 +45,7 @@ class Job(Model):
     kind: JobKind
     mode: ProcessingMode | None = None  # a processing job's
     # What it runs on: a processing job's profile, an inversion's or a measuring's run folder,
-    # a modeling's drawing, a wavefield's line and shot (<line>/<shot>).
+    # a modeling's or a timing's drawing, a wavefield's line and shot (<line>/<shot>).
     target: str
     state: JobState = JobState.QUEUED
     stopping: bool = False  # a stop was asked, and the job has not ended yet
@@ -54,6 +55,7 @@ class Job(Model):
     error: str | None = None
     errors: tuple[WindowError, ...] = ()  # per-window failures
     run: str | None = None  # a processing job's run, <profile>/<run_id>, once it has ended
+    making_time: MakingTime | None = None  # a timing job's, once it has timed the making
 
 
 class RunHold(Model):

@@ -32,6 +32,7 @@ import yaml
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from paco.jobs import JOBS, Job
+from paco.settings import default_workers
 from sigpipe.algorithms.forward.waveform.fullwave import programs, runs, shots
 from sigpipe.algorithms.forward.waveform.fullwave.checks import (
     line_cost_check,
@@ -1309,6 +1310,90 @@ def test_a_failed_making_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
 
 
+def test_a_check_times_the_drawing_saved_as_the_page_holds_it() -> None:
+    drawing = _new("a")
+    drawing["line"]["shots"]["every"] = 11  # the two end shots alone: two runs
+
+    reply = client.post("/jobs/timing", json={"name": "a"} | drawing | {"workers": 3})
+
+    assert reply.status_code == 202, reply.text
+    assert (reply.json()["kind"], reply.json()["target"]) == ("timing", "a")
+    job = _ended(reply.json())
+    assert job["state"] == "succeeded", job
+    making = job["making_time"]
+    assert (making["cores"], making["run_count"], making["kept_count"]) == (3, 2, 0)
+    # As the stub tries them: one round of the two, 100 steps at 1 s; the meshing's time first.
+    assert making["rounds"] == [
+        {"processes": [1, 1], "round_count": 1, "start_s": 0.0, "step_s": 1.0, "step_count": 100}
+    ]
+    assert making["preparing_s"] > 0.0
+    assert making["duration_s"] == pytest.approx(making["preparing_s"] + 100.0)
+    # The drawing saved as it was asked, nothing made.
+    assert read_description(MODELING_DIR / "a" / DESCRIPTION_FILE).shots.every == 11
+    assert not (MODELING_DIR / "a" / RECORDS_FOLDER).exists() and _scratch() == []
+
+
+def test_a_check_queued_while_its_drawing_is_saved_again_times_nothing_and_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drawing = _new("a")
+    began = threading.Event()
+    monkeypatch.setattr(jobs, "run_compute", _held(began))
+    # A processing job running ahead, the Check queued behind it.
+    request = {"profile": "shots", "processing": processing("active", receiver_count=6)}
+    running = client.post("/jobs/processing", json=request).json()
+    assert began.wait(10)
+    queued = client.post("/jobs/timing", json={"name": "a"} | drawing).json()
+    deeper = copy.deepcopy(drawing)
+    deeper["drawing"]["depth_m"] += 7.0
+
+    saved = client.post("/modeling/drawings/a/save", json=deeper)
+    client.post(f"/jobs/{running['id']}/stop")
+
+    assert saved.status_code == 204
+    job = _ended(queued)
+    assert job["state"] == "failed" and job["making_time"] is None
+    assert job["error"] == "Drawing a was saved since this check was asked: check it again."
+
+
+@pytest.mark.parametrize(
+    ("route", "work"),
+    [("modeling", "model_line"), ("timing", "time_line")],
+    ids=["made", "checked"],
+)
+def test_a_check_waits_for_its_drawings_making_or_check_and_holds_it_meanwhile(
+    monkeypatch: pytest.MonkeyPatch, route: str, work: str
+) -> None:
+    began = threading.Event()
+    monkeypatch.setattr(modeling, work, _held(began))
+    drawing = _new("a")
+    held = client.post(f"/jobs/{route}", json={"name": "a"} | drawing).json()
+    assert began.wait(10)
+
+    refused = client.post("/jobs/timing", json={"name": "a"} | drawing)
+    erased = client.delete("/modeling/drawings/a")
+
+    assert refused.status_code == 409 and "then check it again" in refused.json()["detail"]
+    assert erased.status_code == 409
+    client.post(f"/jobs/{held['id']}/stop")
+    assert _ended(held)["state"] == "stopped"
+
+
+def test_a_shots_waves_are_made_on_the_machines_cores(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, second, _ = _made_by_code("a", SPUN)
+    asked: list[int] = []
+
+    def recorded(*_: object, workers: int = 1, **__: object) -> None:
+        asked.append(workers)
+        raise RuntimeError("recorded")
+
+    monkeypatch.setattr(modeling, "shot_run_waves", recorded)
+
+    job = _ended(client.post("/jobs/wavefield", json={"drawing": "a", "record": second}).json())
+
+    assert job["state"] == "failed" and asked == [default_workers()]
+
+
 def test_a_name_no_folder_can_take_is_refused_in_plain_words(modeling_folder: Path) -> None:
     before = sorted(path.name for path in modeling_folder.iterdir())
     for name, said in (
@@ -1579,8 +1664,10 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
     assert client.get("/modeling/machine").status_code == 404
     machine = client.get("/machine").json()
     assert machine["core_count"] == os.cpu_count()
+    assert machine["default_workers"] == default_workers()
     assert set(machine) == {
         "core_count",
+        "default_workers",
         "specfem2d",
         "specfem2d_check",
         "validated_points_per_wavelength",
@@ -1597,6 +1684,7 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
         "version": programs.SPECFEM2D_VERSION,
         "commit": programs.SPECFEM2D_COMMIT,
         "cuda": True,
+        "mpi": False,
         "build_name": f"{programs.SPECFEM2D_VERSION}-{programs.SPECFEM2D_COMMIT}",
     }
     assert str(folder) in machine["specfem2d_check"]

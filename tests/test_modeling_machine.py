@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 import pytest
+from paco.settings import default_workers
 from sigpipe.algorithms.forward.waveform.fullwave import programs
 from sigpipe.objects.forward.modeling import PML_ELEMENT_COUNT, POINTS_PER_WAVELENGTH
 
@@ -69,3 +70,9 @@ def test_a_docker_that_does_not_answer_is_told_not_raised(nowhere: Path) -> None
     assert found.specfem2d is None
     assert "Docker does not answer" in found.specfem2d_check
     assert "python -m sigpipe.specfem2d install" in found.specfem2d_check
+
+
+@pytest.mark.usefixtures("nowhere")
+def test_the_machine_offers_its_default_cores() -> None:
+    # PACo's rule: the cores less one, no more than the memory holds, at least one.
+    assert machine().default_workers == default_workers()

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync } from "node:fs";
-import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { CURSORS, expectBare, expectColourBarsAbove, expectCursors, expectPlotHeads, hoverInView } from "./plotTools";
 import { API_URL } from "../playwright.config";
 
@@ -654,11 +654,14 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   const runCount = await page.locator(".section .shot").count();
   await expect(await lineFile(page)).toHaveValue(/"every": 6,/);
 
-  // Its grid and its meshes checked. The circle's small elements make the line run past an hour
-  // on one core, told free-form (the circle not meshed in rows): the one check failing, and a sign
-  // at the meshing.
+  // Its grid and its meshes checked, and its making timed on the cores chosen, by the bar's Check
+  // (the SPECFEM2D tab lists the checks, no button of its own). The circle's small elements make
+  // the line run past an hour on one core, told free-form (the circle not meshed in rows): the one
+  // check failing, said in the bar too, and a sign at the meshing.
   await tab(page, "SPECFEM2D");
-  const checkButton = page.getByRole("button", { name: "Run the checks" });
+  await expect(page.getByText("Check, beside Make the line, runs them.")).toBeVisible();
+  const bar = page.locator(".run-bar");
+  const checkButton = bar.getByRole("button", { name: "Check", exact: true });
   // The server's answer awaited first: on a busy runner its meshes take longer than an expect waits.
   const checked = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/checks"));
   await checkButton.click();
@@ -667,6 +670,23 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(checks.first()).toBeVisible();
   const lineCost = checks.filter({ hasText: "line cost" });
   await expect(page.locator(".checks li.fails")).toHaveCount(1);
+  // The making's time in the bar once timed (the stub's trials: 100 steps of a second each), the
+  // failing check said beside the button, its shots' rounds on hover; gone on other cores, back on
+  // the cores timed.
+  const timed = bar.locator(".making-time");
+  await expect(timed).toHaveText(/^About \d/, { timeout: 30_000 });
+  await expect(checkButton).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "1 check fails" })).toBeVisible();
+  await hoverInView(page, timed);
+  await expect(page.locator(".tip-layer")).toContainText("No MPI: a core a shot");
+  const cores = bar.locator(".workers input");
+  const timedCores = await cores.inputValue();
+  await cores.fill(timedCores === "1" ? "2" : "1");
+  await cores.press("Enter");
+  await expect(timed).toHaveCount(0);
+  await cores.fill(timedCores);
+  await cores.press("Enter");
+  await expect(timed).toBeVisible();
   await expect(lineCost).toHaveClass(/fails/);
   await expect(lineCost).toContainText(`meshed free-form. The line takes ${runCount} runs as long as this shot's. It cannot be meshed in rows.`);
   const meshing = page.locator(".field").filter({ hasText: "Meshing" });
@@ -675,22 +695,25 @@ test("a ground drawn, receivers placed, its line made and opened on the Active p
   await expect(page.locator(".tip-layer")).toContainText(`on one core, meshed free-form. The line takes ${runCount} runs as long as this shot's.`);
   await checks.last().scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath("checks.png") });
-  // In rows, the checks refuse the circle and name the free-form mesh; free-form again for the line.
+  // In rows, an edit: the checks and the time gone. The checks refuse the circle and name the
+  // free-form mesh, said in the SPECFEM2D tab, which the bar's Check failed opens; nothing over
+  // the drawing. Free-form again for the line.
   await page.getByRole("button", { name: "In rows" }).click();
   await expect(checks).toHaveCount(0);
+  await expect(timed).toHaveCount(0);
   const refused = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/checks"));
   await checkButton.click();
   await refused;
-  // What failed under the button that failed, its reason with it; nothing over the drawing.
   const failure = page.locator(".callout.error", { hasText: "The drawing could not be checked" });
   await expect(failure).toContainText("Set Meshing to Free-form");
-  const [buttonBox, failureBox] = [(await checkButton.boundingBox())!, (await failure.boundingBox())!];
-  expect(failureBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height);
-  expect(failureBox.y - (buttonBox.y + buttonBox.height)).toBeLessThan(24);
+  await tab(page, "Line");
+  await bar.getByRole("button", { name: "Check failed" }).click();
+  await expect(failure).toBeVisible();
   await expect(page.locator(".section-card .callout")).toHaveCount(0);
   // Free-form again for the line: the failure gone with the edit.
   await page.getByRole("button", { name: "Free-form" }).click();
   await expect(failure).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Check failed" })).toHaveCount(0);
 
   // The line made by a PAC job, the drawing saved with it: the job followed in the run bar, then
   // the made line's records.
@@ -861,7 +884,7 @@ test("the source function, the record's quantity and SPECFEM2D's settings", asyn
 
   // The line made by SPECFEM2D: sigpipe's word on what it finds, its settings under it.
   await tab(page, "SPECFEM2D");
-  await expect(page.getByText(/SPECFEM2D v8\.1\.0 \(dc4b653\) in .*\. A CPU build\.$/)).toBeVisible();
+  await expect(page.getByText(/SPECFEM2D v8\.1\.0 \(dc4b653\) in .*\. A CPU build\. Built without MPI: a core a run\.$/)).toBeVisible();
   for (const title of ["The mesh", "The domain's edges", "Attenuation", "Source mechanism", "Other Par_file entries"]) {
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }
@@ -1155,6 +1178,152 @@ test("a drawing left with changes not saved: asked on the page, kept or left", a
   await expect(vs).toHaveValue("400");
   await page.reload();
   await expect(vs).toHaveValue("400");
+});
+
+// A drawing `name` begun and saved with its line through the API: four receivers, a shot a spacing
+// past each end (two runs).
+async function seeded(request: APIRequestContext, name: string) {
+  const begun = await request.post(`${API_URL}/modeling/drawings`, { data: { name, start: null } });
+  expect(begun.status(), await begun.text()).toBe(201);
+  const { drawing, line } = await begun.json();
+  line.receivers = { positions_m: [40, 42, 44, 46], spacing_m: 2 };
+  line.shots = { ...line.shots, positions_m: null, end_spacing_count: 1 };
+  const saved = await request.post(`${API_URL}/modeling/drawings/${name}/save`, { data: { drawing, line, shot: 0 } });
+  expect(saved.status(), await saved.text()).toBe(204);
+}
+
+// The drawing `name` opened on the Drawing page, its two shots drawn.
+async function opened(page: Page, name: string) {
+  await page.getByRole("combobox", { name: "Drawing", exact: true }).selectOption(name);
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+}
+
+test("a drawing's Check kept for it: another drawing checked since, its time said again back on it", async ({ page, request }) => {
+  // Two drawings, each checked in turn, then the first opened again.
+  const names = ["checked-first", "checked-second"];
+  for (const name of names) await seeded(request, name);
+  await page.goto("/modeling/drawing");
+  const chosen = page.getByRole("combobox", { name: "Drawing", exact: true });
+  const bar = page.locator(".run-bar");
+  const timed = bar.locator(".making-time");
+  for (const name of names) {
+    await chosen.selectOption(name);
+    await expect(page.locator(".section .shot")).toHaveCount(2);
+    await bar.getByRole("button", { name: "Check", exact: true }).click();
+    await expect(timed).toHaveText(/^About \d/, { timeout: 30_000 });
+  }
+  await chosen.selectOption(names[0]);
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  await expect(timed).toHaveText(/^About \d/);
+  for (const name of names) expect((await request.delete(`${API_URL}/modeling/drawings/${name}`)).ok()).toBe(true);
+});
+
+test("a Check's checks said with its time: back on what it checked, by an undo or the page opened again; the time gone once the line is made", async ({
+  page,
+  request,
+}) => {
+  const name = "checked-kept";
+  await seeded(request, name);
+  // The checks answered with one failing.
+  const answered = [
+    { name: "Grid", found: "Every cell painted.", holds: true },
+    { name: "Line cost", found: "Long to run.", holds: false },
+  ];
+  await page.route(`**/modeling/drawings/${name}/checks`, (route) => route.fulfill({ json: answered }));
+  await page.goto("/modeling/drawing");
+  await opened(page, name);
+  const bar = page.locator(".run-bar");
+  const timed = bar.locator(".making-time");
+  const failing = bar.getByRole("button", { name: "1 check fails" });
+  await bar.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(timed).toHaveText(/^About \d/, { timeout: 30_000 });
+  await expect(failing).toBeVisible();
+  // An edit: both gone; undone: both back.
+  await tab(page, "Line");
+  const every = part(page, /^Shots, /).getByRole("spinbutton", { name: "A shot every" });
+  await every.fill("1");
+  await every.press("Enter");
+  await expect(timed).toHaveCount(0);
+  await expect(failing).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(timed).toHaveText(/^About \d/);
+  await expect(failing).toBeVisible();
+  // The page opened again: both said.
+  await page.reload();
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  await expect(timed).toHaveText(/^About \d/);
+  await expect(failing).toBeVisible();
+  // The line made: its runs kept, the time no longer holds, and is gone, the page opened again too;
+  // the checks still hold of the drawing.
+  await bar.getByRole("button", { name: "Make the line" }).click();
+  await expect(page.getByText(/2\/2 SPECFEM2D runs made/)).toBeVisible({ timeout: 30_000 });
+  await expect(timed).toHaveCount(0);
+  await expect(failing).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".section .shot")).toHaveCount(2);
+  await expect(failing).toBeVisible();
+  await expect(timed).toHaveCount(0);
+  expect((await request.delete(`${API_URL}/modeling/drawings/${name}`)).ok()).toBe(true);
+});
+
+test("a drawing left while its Check starts: the one opened keeps its own saved state", async ({ page, request }) => {
+  const names = ["left-checking", "opened-while-checked"];
+  for (const name of names) await seeded(request, name);
+  // The Check's timing answered only once the other drawing is open.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/jobs/timing", async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.goto("/modeling/drawing");
+  await opened(page, names[0]);
+  const asked = page.waitForRequest((sent) => sent.method() === "POST" && sent.url().endsWith("/jobs/timing"));
+  await page.locator(".run-bar").getByRole("button", { name: "Check", exact: true }).click();
+  await asked;
+  await opened(page, names[1]);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const answered = page.waitForResponse((answer) => answer.url().endsWith("/jobs/timing"));
+  release();
+  await answered;
+  // Its answer handled (the Check kept for the drawing it asked for), the page drawn since.
+  await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), `pac.modeling.check.${names[0]}`)).toContain('"id":"');
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  // Each erased once free: the first's Check holds it until it ends.
+  for (const name of names) {
+    await expect.poll(async () => (await request.delete(`${API_URL}/modeling/drawings/${name}`)).status(), { timeout: 30_000 }).toBe(204);
+  }
+});
+
+test("without SPECFEM2D, Check runs the drawing's checks and says the making is not timed", async ({ page, request }) => {
+  const name = "checked-without-specfem2d";
+  await seeded(request, name);
+  // The machine as one without SPECFEM2D tells it.
+  await page.route("**/machine", async (route) => {
+    const machine = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...machine, specfem2d: null, specfem2d_check: "SPECFEM2D is not found." } });
+  });
+  const timings: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().endsWith("/jobs/timing")) timings.push(sent.url());
+  });
+  await page.goto("/modeling/drawing");
+  await opened(page, name);
+  const bar = page.locator(".run-bar");
+  await expect(bar.getByText("Needs SPECFEM2D")).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Make the line" })).toBeDisabled();
+  const checkButton = bar.getByRole("button", { name: "Check", exact: true });
+  await expect(checkButton).toBeEnabled();
+  const checked = page.waitForResponse((answer) => answer.request().method() === "POST" && answer.url().endsWith("/checks"));
+  await checkButton.click();
+  await checked;
+  await expect(bar.locator(".making-time")).toHaveText("Not timed");
+  await tab(page, "SPECFEM2D");
+  await expect(page.locator(".checks li").first()).toBeVisible();
+  expect(timings).toEqual([]);
+  expect((await request.delete(`${API_URL}/modeling/drawings/${name}`)).ok()).toBe(true);
 });
 
 test("a shot chosen, on the section or among the checks, changes only the view: the drawing stays saved, no step to undo, left unasked", async ({
@@ -2327,9 +2496,14 @@ test("the drawing as large as the window allows, down to the run bar; its legend
   const box = async (locator: Locator) => (await locator.boundingBox())!;
   // Between the section's card and the run bar the page's gap alone (16 px), the bar whole in the
   // window: measured once the page has taken the bar's height as the window left it (its
-  // observer's, at the next frame).
+  // observer's, at the next frame: RunPanel's --run-bar-height).
   const expectDownToTheBar = (said: string) =>
     expect(async () => {
+      const taken = await bar.evaluate(
+        (element: HTMLElement) =>
+          element.parentElement!.style.getPropertyValue("--run-bar-height") === `${element.offsetHeight}px`,
+      );
+      expect(taken, said).toBe(true);
       const [cardBox, barBox] = [await box(card), await box(bar)];
       const gap = barBox.y - (cardBox.y + cardBox.height);
       expect(gap, said).toBeGreaterThanOrEqual(0);
@@ -2403,9 +2577,12 @@ test("the drawing as large as the window allows, down to the run bar; its legend
   await page.mouse.move(1, 1);
 
   // A receiver taken away: the line waits for a second, said by the run bar; nothing over the
-  // drawing, which keeps its size and place; its foot, uncovered, reads as before.
+  // drawing, which keeps its size and place; its foot, uncovered, reads as before. Measured once
+  // the page has taken the bar's height again (two lines at 1024 px, one at 1440: the editor 26 px
+  // shorter until then).
   await page.setViewportSize({ width: 1_440, height: 900 });
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expectDownToTheBar("1440 px wide again");
   const before = await box(plot);
   await tool(page, "Receivers");
   const spot = await box(page.locator(".section .receiver").first());

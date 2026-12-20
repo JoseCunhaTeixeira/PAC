@@ -1,6 +1,7 @@
 """PAC's backend as the end-to-end tests serve it (playwright.config.ts): pac.api.main's app on
 the port given, SPECFEM2D's runs stood in for as PAC's own tests stand in for them
-(tests/modeling.py's stub_simulate: the stub's seismograms, and its dumps for the runs' waves),
+(tests/modeling.py's stub_simulate: the stub's seismograms, and its dumps for the runs' waves;
+its stub_time_runs: a Check's trials),
 and the AI agent's model by a scripted one (ScriptedAssistant), the chat set up and ready with
 it; all else PAC's own: a line made with its waves, and a shot's run made again for its waves, by
 PAC's jobs, into PAC's files, read by PAC's routes, and the assistant's sets and questions PACo's
@@ -28,10 +29,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # PAC's folder: it
 
 from sigpipe.algorithms.forward.waveform.fullwave import shots
 from sigpipe.applications.line.manifest import MANIFEST_FILE, RunManifest
-from tests.modeling import stub_simulate
+from tests.modeling import stub_simulate, stub_time_runs
 from tests.synthetic import write_profiles
 
 shots.simulate = stub_simulate
+shots.time_runs = stub_time_runs
 
 
 def judged(run_folder: Path, checks: dict[str, WindowCheck], *_: object) -> dict[str, WindowCheck]:

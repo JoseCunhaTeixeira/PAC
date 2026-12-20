@@ -241,8 +241,14 @@ describe("what Processing's pages share", () => {
   });
 
   it("finds the job a page left running in its run bar alone, which tells its page", () => {
-    // The run's Measure job, no run bar's, is found by its own button's holder.
-    const finders = ["/src/components/RunPanel.tsx", "/src/components/jobs.ts", "/src/processing/visualization/Measure.tsx"];
+    // The run's Measure job and the Drawing page's Check, no run bar's, are each found by its own
+    // button's holder.
+    const finders = [
+      "/src/components/RunPanel.tsx",
+      "/src/components/jobs.ts",
+      "/src/processing/visualization/Measure.tsx",
+      "/src/modeling/useTiming.ts",
+    ];
     expect(holding(SOURCES, /\brunningJob\(/, finders)).toEqual([]);
   });
 });

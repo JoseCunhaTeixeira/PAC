@@ -139,11 +139,12 @@ def check_no_soils_inversion(silex_model: str) -> None:
 
 
 def works_on_drawing(job: Job, drawing: str) -> bool:
-    """Whether `job` makes drawing `drawing`'s line, computes its records (the profile named as
-    the drawing) or makes one of its shots' runs again for its waves (<drawing>/<shot>)."""
+    """Whether `job` makes drawing `drawing`'s line or times its making, computes its records (the
+    profile named as the drawing) or makes one of its shots' runs again for its waves
+    (<drawing>/<shot>)."""
     if job.kind == "wavefield":
         return job.target.partition("/")[0] == drawing
-    return job.kind in ("modeling", "processing") and job.target == drawing
+    return job.kind in ("modeling", "timing", "processing") and job.target == drawing
 
 
 def drawing_folder(drawing: str) -> Path:

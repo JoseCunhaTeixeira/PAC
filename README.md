@@ -290,11 +290,11 @@ A drawing also begins over a run's inverted section, from Processing's **Visuali
 - **The domain's edges**, its sides and bottom: absorbed by C-PML or Stacey's boundaries, or free, the waves reflected off them back into the records.
 - **The checks**: every cell under the surface holds ground; the chosen shot's mesh, as its SPECFEM2D runs mesh it, holds 5 points per wavelength at least at the wavelet's top frequency, no folded or degenerate element and absorbing layers 4 elements thick at least, and its run's cost is said. The section draws where the chosen shot's runs are meshed, down to their bottom: their outline, their absorbing layers (C-PML's hatched, Stacey's edges marked) and the ground they compute past the model; zoomed out, it takes them in whole.
 
-A refusal says why, in red. **Save**, beside the bin, writes the drawing, its line's file and the chosen shot's mesh into its folder, each file whole in place of its own, and writes nothing while a cell under the surface holds no ground. The checks, the shot's domain and mesh, and the making wait for the line's receivers and a shot; until then **Save** writes no mesh. The bin beside the drawing erases it, once you confirm: its folder leaves `data/modeling` for good, with its line's records and their waves; its runs stay in `data/processing`, each erased on the Visualization page. A drawing is not erased while its line is made, its records processed or a shot of it rerun for its waves.
+A refusal says why, in red. **Save**, beside the bin, writes the drawing, its line's file and the chosen shot's mesh into its folder, each file whole in place of its own, and writes nothing while a cell under the surface holds no ground. The checks, the shot's domain and mesh, and the making wait for the line's receivers and a shot; until then **Save** writes no mesh. The bin beside the drawing erases it, once you confirm: its folder leaves `data/modeling` for good, with its line's records and their waves; its runs stay in `data/processing`, each erased on the Visualization page. A drawing is not erased while its line is made or checked, its records processed or a shot of it rerun for its waves.
 
 ### Making the line
 
-**Make the line** saves the drawing and makes its line in a PAC job, one at a time with PAC's other jobs (queued behind the one running): its progress the SPECFEM2D runs done, stopped at will. Its records, a synthetic profile named as the drawing, are the drawing's `records/`:
+**Make the line** saves the drawing and makes its line in a PAC job, one at a time with PAC's other jobs (queued behind the one running): its progress the SPECFEM2D runs done, stopped at will. It runs on the **cores** set beside it (by default PACo's rule: the cores less one, within half the memory): a run a core, and with an Open MPI build of SPECFEM2D the last runs split over the cores left free. **Check**, beside it, runs the drawing's checks (listed in the SPECFEM2D tab), then saves the drawing and times its making on these cores, each shot meshed and SPECFEM2D run for a few hundred steps (without SPECFEM2D, the checks alone, the making not timed). The bar says what it found while the drawing and the cores stay as checked (an undo or the page opened again brings it back), until the line is made. The line's records, a synthetic profile named as the drawing, are the drawing's `records/`:
 
 - `1.mseed`, `2.mseed`, ...: a record a shot, a trace a receiver from time 0 (the ground's vertical motion, downward positive, in metres, m/s or m/s²), with `receiver_positions.yaml` and `source_positions.yaml`;
 - `line.yaml` (the line's file, every key written: it makes the line again), `drawn.json` (what the line drew: each shot's record, position and time, each bad trace) and `model/` (a copy of each file `line.yaml` names): the folder moves anywhere;
@@ -368,8 +368,8 @@ sigpipe's git holds no copy of the Silex model it bundles: its command copies it
 
 The Modeling app makes its lines with SPECFEM2D, which sigpipe's command builds, by default its tested release (v8.1.0; the command's options in sigpipe's README):
 ```sh
-uv run python -m sigpipe.specfem2d install   # built on this system; --cuda: for NVIDIA's GPU
-uv run python -m sigpipe.specfem2d check     # where it is found, its release, CPU or GPU
+uv run python -m sigpipe.specfem2d install   # built on this system (with Open MPI where installed); --cuda: for NVIDIA's GPU
+uv run python -m sigpipe.specfem2d check     # where it is found, its release, CPU or GPU, with MPI or not
 ```
 
 Set the agent's model in its settings popup, or in a `.env` file in the `PAC` folder, which the backend reads when started from there (`PACO_LLM_PROVIDER`, `PACO_LLM_MODEL`, `PACO_LLM_API_KEY` or `PACO_LLM_BASE_URL`, `PACO_LLM_CONTEXT`); the popup's settings win.

@@ -7,13 +7,15 @@ viewed as the page plays its shots' (views' run_waves_view). The records and wav
 are replaced once the new ones are made, written beside them in a hidden scratch folder of the
 drawing's, so that a failed or stopped making leaves them as they were. A shot's run made again
 alone for its waves, for a line made before PAC kept them, as PAC's wavefield job runs it
-(run_wavefield). And what this machine offers the making (machine)."""
+(run_wavefield). How long a drawing's making takes on the cores asked, as PAC's timing job times
+it (run_timing). And what this machine offers the making (machine)."""
 
 import logging
 import tempfile
 import threading
 from pathlib import Path
 
+from paco.settings import default_workers
 from sigpipe.algorithms.forward.waveform.fullwave.programs import describe, find_programs
 from sigpipe.applications.line.modeling import (
     DESCRIPTION_FILE,
@@ -26,9 +28,11 @@ from sigpipe.applications.line.modeling import (
     run_name,
     shot_positions_m,
     shot_run_waves,
+    time_line,
     write_line,
 )
 from sigpipe.objects.forward.mesh import MeshedRun
+from sigpipe.objects.forward.modeling import MakingTime
 from sigpipe.objects.forward.wavefield import Wavefield
 
 from pac.io.drawings import (
@@ -36,6 +40,7 @@ from pac.io.drawings import (
     WAVEFIELDS_FOLDER,
     keep_shot_runs,
     run_waves_file,
+    saved_bytes,
     shot_index,
 )
 from pac.io.paths import MODELING_DIR
@@ -101,10 +106,44 @@ def run_modeling(
     return []
 
 
+def run_timing(
+    drawing: str,
+    workers: int,
+    saved: tuple[bytes, bytes],
+    on_progress: ProgressCallback | None = None,
+    stop: threading.Event | None = None,
+) -> MakingTime:
+    """How long the records of drawing `drawing` (its saved line) take to make on `workers` cores,
+    each run's waves with them as run_modeling makes them (sigpipe's time_line, VIEW_FRAME_COUNT
+    frames): its runs meshed, then each round's layout tried, `on_progress` told. A ValueError
+    where the drawing is no longer as `saved` (its saved_bytes when the Check was asked: saved
+    since, while it was queued). Stopped once `stop` is set; time_line's errors (ValueError where
+    the physics refuses the line, ProgramsMissing where SPECFEM2D is found nowhere)."""
+    folder = MODELING_DIR / drawing
+    if saved_bytes(folder) != saved:
+        raise ValueError(f"Drawing {drawing} was saved since this check was asked: check it again.")
+    description = read_description(folder / DESCRIPTION_FILE)
+    logger.info("Timing the making of drawing %s on %d cores", drawing, workers)
+    making = time_line(
+        description,
+        workers,
+        on_progress=None
+        if on_progress is None
+        else lambda done, total: on_progress(done, total, None),
+        stop=stop,
+        frame_count=VIEW_FRAME_COUNT,
+    )
+    logger.info(
+        "Drawing %s takes about %.0f s to make on %d cores", drawing, making.duration_s, workers
+    )
+    return making
+
+
 def run_wavefield(line: str, shot: str, stop: threading.Event | None = None) -> list[WindowError]:
     """The run that makes shot `shot` (its record's file name) of the line made in drawing `line`'s
-    folder made again alone for its waves, from the line's own files (its RECORDS_FOLDER's,
-    sigpipe's read_line_files; shot_run_waves, VIEW_FRAME_COUNT frames), kept for every shot it
+    folder made again alone for its waves on the machine's default cores (default_workers), from
+    the line's own files (its RECORDS_FOLDER's, sigpipe's read_line_files; shot_run_waves,
+    VIEW_FRAME_COUNT frames), kept for every shot it
     makes (_keep_run_waves, keep_shot_runs) in place of its waves kept before: for a line made
     before PAC kept them; no window's error of its own. Stopped once `stop` is set, nothing
     written; a ValueError for a shot the line does not hold or a frame refused (ground_frame's,
@@ -115,7 +154,9 @@ def run_wavefield(line: str, shot: str, stop: threading.Event | None = None) -> 
     index = shot_index(drawn, shot)
     frame = _frame(description)
     logger.info("Making the run of shot %s of line %s again for its waves", shot, line)
-    run, waves = shot_run_waves(description, index, VIEW_FRAME_COUNT, stop)
+    run, waves = shot_run_waves(
+        description, index, VIEW_FRAME_COUNT, stop, workers=default_workers()
+    )
     _keep_run_waves(folder, description, frame, run, waves)
     name = run_name(run, description)
     records = [drawn.shots[one].record for one in run.shot_indices]
@@ -153,9 +194,9 @@ def machine() -> Machine:
     """This machine's Machine: SPECFEM2D's programs where sigpipe's find_programs finds them, told
     by its describe; none, and the reason it says (how to install them), where it raises
     ProgramsMissing or, a RuntimeError too, where Docker is installed but does not answer."""
-    core_count = server_cores()
+    cores = {"core_count": server_cores(), "default_workers": default_workers()}
     try:
         programs = find_programs()
     except RuntimeError as missing:  # ProgramsMissing, or Docker that does not answer
-        return Machine(core_count=core_count, specfem2d=None, specfem2d_check=str(missing))
-    return Machine(core_count=core_count, specfem2d=programs, specfem2d_check=describe(programs))
+        return Machine(**cores, specfem2d=None, specfem2d_check=str(missing))
+    return Machine(**cores, specfem2d=programs, specfem2d_check=describe(programs))

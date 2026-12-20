@@ -166,6 +166,12 @@ def save(folder: Path, drawing: Drawing, line: LineDescription, shot: int) -> No
                 (aside / name).replace(folder / name)
 
 
+def saved_bytes(folder: Path) -> tuple[bytes, bytes]:
+    """The drawing saved in `folder` as a job reads it, its DRAWING_FILE's and DESCRIPTION_FILE's
+    bytes: compared later, whether it was saved since."""
+    return (folder / DRAWING_FILE).read_bytes(), (folder / DESCRIPTION_FILE).read_bytes()
+
+
 def shot_mesh_of(ground: ModeledGround, line: LineDescription, shot: int) -> Mesh:
     """The mesh of the run that makes `line`'s shot `shot` (from 0) over `ground`, the files the
     line names located (located_in), as its records' runs mesh it (sigpipe's shot_mesh)."""

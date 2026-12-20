@@ -1,5 +1,6 @@
 // Making the line: SPECFEM2D (what sigpipe finds, its settings) and the checks of the grid and of
-// a shot's meshes. The line is made by PAC's job, from the page's run bar.
+// a shot's meshes, which the run bar's Check runs. The line is made by PAC's job, from the run
+// bar.
 
 import { AlertIcon, CheckIcon, CpuIcon } from "../../kit/icons";
 import { Card, Failed, Fields, SelectField } from "../../kit/kit";
@@ -19,13 +20,13 @@ interface Props {
   preview: Preview | null;
   machine: Machine | null;
   checks: Check[] | null;
-  checking: boolean;
-  /** Why the drawing could not be checked, said under the button (null: nothing failed). */
+  /** Why the drawing could not be checked (null: nothing failed). */
   checkFailure: string | null;
+  /** Why its making could not be timed (null: nothing failed). */
+  timingFailure: string | null;
   /** What the server refused of SPECFEM2D's settings, each reason at its place (drawingRefusalsOf). */
   refusals: Refusal[];
   onEdit(next: DrawingAndLine, step?: "new" | "same"): void;
-  onCheck(): void;
 }
 
 export function MakingPanel({
@@ -33,11 +34,10 @@ export function MakingPanel({
   preview,
   machine,
   checks,
-  checking,
   checkFailure,
+  timingFailure,
   refusals,
   onEdit,
-  onCheck,
 }: Props) {
   const line = drawing.line;
   const shotXsM = preview?.shot_positions_m ?? [];
@@ -72,10 +72,7 @@ export function MakingPanel({
             </SelectField>
           </Fields>
         )}
-        <button type="button" className="secondary" onClick={onCheck} disabled={checking}>
-          {checking ? "Checking…" : "Run the checks"}
-        </button>
-        {/* Under the button that failed: nothing above it moves. */}
+        {checks === null && checkFailure === null && <p className="note">Check, beside Make the line, runs them.</p>}
         {checkFailure !== null && <Failed title="The drawing could not be checked">{checkFailure}</Failed>}
         {checks && (
           <ul className="checks">
@@ -92,6 +89,7 @@ export function MakingPanel({
             ))}
           </ul>
         )}
+        {timingFailure && <Failed title="The making could not be timed">{timingFailure}</Failed>}
       </Card>
     </div>
   );

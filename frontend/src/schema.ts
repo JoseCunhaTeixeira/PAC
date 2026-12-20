@@ -312,6 +312,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/timing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Timing
+         * @description The drawing saved as the page holds it, as a making saves it, and how long its line takes to
+         *     make on the cores asked (a Check: its runs meshed, each round's layout tried, the drawing as it
+         *     saved it: run_timing); none while it places no receiver or no shot (check_placed: nothing
+         *     saved), nor while a job queued or running makes or times its line (the save waits for the
+         *     making as the save route's does).
+         */
+        post: operations["start_timing_jobs_timing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/wavefield": {
         parameters: {
             query?: never;
@@ -3568,9 +3592,10 @@ export interface components {
             errors: components["schemas"]["WindowError"][];
             /** Run */
             run?: string | null;
+            making_time?: components["schemas"]["MakingTime"] | null;
         };
         /** @enum {string} */
-        JobKind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling" | "wavefield";
+        JobKind: "processing" | "inversion" | "petro_inversion" | "measuring" | "modeling" | "timing" | "wavefield";
         /**
          * JobState
          * @enum {string}
@@ -4024,7 +4049,8 @@ export interface components {
         /**
          * Machine
          * @description What this machine offers a line's making: the cores PAC may use (`core_count`: server_cores,
-         *     its cgroup's quota where lower); SPECFEM2D's programs as sigpipe
+         *     its cgroup's quota where lower) and those a making takes unless asked (`default_workers`:
+         *     PACo's rule, default_workers); SPECFEM2D's programs as sigpipe
          *     finds them (`specfem2d`, sigpipe's Programs: where, their release and commit, whether built
          *     for NVIDIA's GPUs; None: not found); sigpipe's word on them (`specfem2d_check`: where
          *     they are, their release, for the CPU or the GPU; where they are not found, how to install
@@ -4035,6 +4061,8 @@ export interface components {
         Machine: {
             /** Core Count */
             core_count: number;
+            /** Default Workers */
+            default_workers: number;
             specfem2d: components["schemas"]["Programs"] | null;
             /** Specfem2D Check */
             specfem2d_check: string;
@@ -4048,6 +4076,48 @@ export interface components {
              * @default 4
              */
             validated_pml_element_count: number;
+        };
+        /**
+         * MakingRound
+         * @description A round of a line's making as tried (runs.time_runs): the processes of each of the runs it
+         *     makes together (`processes`: one each in a round of runs a core each), how many such rounds the
+         *     making holds (`round_count`), a run's start (`start_s`: its mesher, its solver's preparing,
+         *     from its launch to its first step) and a time step (`step_s`, the round's runs made at once),
+         *     and a run's steps (`step_count`).
+         */
+        MakingRound: {
+            /** Processes */
+            processes: number[];
+            /** Round Count */
+            round_count: number;
+            /** Start S */
+            start_s: number;
+            /** Step S */
+            step_s: number;
+            /** Step Count */
+            step_count: number;
+        };
+        /**
+         * MakingTime
+         * @description How long a line's making takes on its `cores` (runs.time_runs, shots.time_shots): its runs
+         *     to make (`run_count`) and read from the cache (`kept_count`), the time meshing them and
+         *     writing their files takes (`preparing_s`), its rounds as tried (`rounds`) and the whole
+         *     (`duration_s`: the preparing, then each round's runs, their start and steps, round after
+         *     round; runs.making_time's).
+         */
+        MakingTime: {
+            /** Cores */
+            cores: number;
+            /** Run Count */
+            run_count: number;
+            /** Kept Count */
+            kept_count: number;
+            /** Preparing S */
+            preparing_s: number;
+            /** Rounds */
+            rounds: components["schemas"]["MakingRound"][];
+            /** Duration S */
+            duration_s: number;
         };
         /**
          * Marginal
@@ -4201,8 +4271,8 @@ export interface components {
         ModeledGround: components["schemas"]["VelocityModel"] | components["schemas"]["VelocitySection"] | components["schemas"]["VelocityGrid"] | components["schemas"]["LineGround"] | components["schemas"]["DrawnGround"];
         /**
          * ModelingRequest
-         * @description The line of drawing `name` (its folder's) made: the drawing and its line as the page holds
-         *     them, its SPECFEM2D runs `workers` at once (a core each).
+         * @description The line of drawing `name` (its folder's) made, or its making timed (a Check): the drawing
+         *     and its line as the page holds them, its SPECFEM2D runs on `workers` cores.
          */
         ModelingRequest: {
             drawing: components["schemas"]["Drawing"];
@@ -4936,7 +5006,8 @@ export interface components {
          * @description SPECFEM2D's programs as found (find_programs): where (`source`: the folder SIGPIPE_SPECFEM2D
          *     names, the install command's, the PATH's, or the image), their `folder` (None in the image),
          *     the release (`version`, as v8.1.0) and the `commit` they were built from (None where
-         *     unknown), whether they are built for NVIDIA's GPUs (`cuda`), and the build's name, under
+         *     unknown), whether they are built for NVIDIA's GPUs (`cuda`) and with Open MPI (`mpi`: a run
+         *     then shares the cores it is given, split over that many processes), and the build's name, under
          *     which the runs keep what it makes (`build_name`: its release and commit, as
          *     v8.1.0-dc4b653…, where both are known, so that a rebuild of a release keeps its runs; else
          *     sha256- and its programs' checksum or its image's ID).
@@ -4951,6 +5022,8 @@ export interface components {
             commit: string | null;
             /** Cuda */
             cuda: boolean;
+            /** Mpi */
+            mpi: boolean;
             /** Build Name */
             build_name: string;
         };
@@ -6929,6 +7002,8 @@ export type SchemaLinearAcquisition = components['schemas']['LinearAcquisition']
 export type SchemaListedProfile = components['schemas']['ListedProfile'];
 export type SchemaLowered = components['schemas']['Lowered'];
 export type SchemaMachine = components['schemas']['Machine'];
+export type SchemaMakingRound = components['schemas']['MakingRound'];
+export type SchemaMakingTime = components['schemas']['MakingTime'];
 export type SchemaMarginal = components['schemas']['Marginal'];
 export type SchemaMark = components['schemas']['Mark'];
 export type SchemaMaterial = components['schemas']['Material'];
@@ -7518,6 +7593,39 @@ export interface operations {
         };
     };
     start_modeling_jobs_modeling_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_timing_jobs_timing_post: {
         parameters: {
             query?: never;
             header?: never;
