@@ -67,10 +67,10 @@ jobs:
           if "grand_est_15-50hz_193-415mps" not in bundled:
               sys.exit("The image holds no Grand Est Silex model.")
           EOF
-      # Its SPECFEM2D built with Open MPI, as the machine says, and a line's one shot made in it on
-      # two cores, its run split over two processes (timed first: its trial runs it so, the layout
-      # it says).
-      - name: Check the backend's split runs
+      # Its SPECFEM2D built with Open MPI and sigpipe's fix, as the machine says, and a line's one
+      # shot made in it on two cores under attenuation with C-PML (the fix's case), its run split
+      # over two processes (timed first: its trial runs it so, the layout it says).
+      - name: Check the backend's SPECFEM2D
         run: |
           curl -fsS http://localhost:8000/machine > machine.json
           python3 - machine.json <<'EOF'
@@ -78,6 +78,8 @@ jobs:
           specfem2d = json.load(open(sys.argv[1]))["specfem2d"]
           if not specfem2d or not specfem2d["mpi"]:
               sys.exit(f"The image's SPECFEM2D is not built with Open MPI: {specfem2d}")
+          if specfem2d["cpml_attenuation_fix"] is not True:
+              sys.exit(f"The image's SPECFEM2D is built without sigpipe's fix: {specfem2d}")
           EOF
           docker cp .github/smoke/line.yaml pac:/tmp/line.yaml
           # A split run made on one process (stopped at its start twice) fails the check.

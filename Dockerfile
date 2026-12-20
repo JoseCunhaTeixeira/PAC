@@ -100,9 +100,10 @@ COPY --chown=app:app docker-entrypoint.sh ./docker-entrypoint.sh
 ENV PATH="/app/.venv/bin:$PATH" SIGPIPE_SPECFEM2D=/opt/specfem2d/bin \
     SIGPIPE_SILEX_MODELS=/opt/sigpipe/silex \
     SIGPIPE_SPECFEM2D_CACHE=/tmp/sigpipe/specfem2d MPLCONFIGDIR=/tmp/matplotlib
-# SPECFEM2D's license and source, the commit built named by its install's record
-# (/opt/specfem2d/sigpipe-specfem2d.json).
-LABEL specfem2d.license="GPL-3.0-or-later" specfem2d.source="https://github.com/SPECFEM/specfem2d"
+# SPECFEM2D's license, source and change: the commit built named by its install's record
+# (/opt/specfem2d/sigpipe-specfem2d.json), changed by sigpipe's fix where the record says so.
+LABEL specfem2d.license="GPL-3.0-or-later" specfem2d.source="https://github.com/SPECFEM/specfem2d" \
+    specfem2d.modified="2026-12-20: sigpipe's fix to its C-PML under attenuation (its build.sh)"
 USER app
 
 EXPOSE 8000

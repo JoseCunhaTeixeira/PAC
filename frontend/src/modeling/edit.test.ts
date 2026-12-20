@@ -1197,7 +1197,10 @@ describe("the source and SPECFEM2D's settings", () => {
       specfem2d:
         cuda === null
           ? null
-          : { source: "installed", folder: "/bin", version: "v8.1.0", commit: "dc4b653", cuda, mpi: false, build_name: "v8.1.0" },
+          : {
+              source: "installed", folder: "/bin", version: "v8.1.0", commit: "dc4b653", cuda,
+              mpi: false, cpml_attenuation_fix: true, build_name: "v8.1.0",
+            },
       specfem2d_check: "",
       validated_points_per_wavelength: 5,
       validated_pml_element_count: 4,

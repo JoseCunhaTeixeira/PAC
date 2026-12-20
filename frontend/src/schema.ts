@@ -5007,10 +5007,13 @@ export interface components {
          *     names, the install command's, the PATH's, or the image), their `folder` (None in the image),
          *     the release (`version`, as v8.1.0) and the `commit` they were built from (None where
          *     unknown), whether they are built for NVIDIA's GPUs (`cuda`) and with Open MPI (`mpi`: a run
-         *     then shares the cores it is given, split over that many processes), and the build's name, under
-         *     which the runs keep what it makes (`build_name`: its release and commit, as
-         *     v8.1.0-dc4b653…, where both are known, so that a rebuild of a release keeps its runs; else
-         *     sha256- and its programs' checksum or its image's ID).
+         *     then shares the cores it is given, split over that many processes), whether its build has
+         *     sigpipe's fix to SPECFEM2D's C-PML under attenuation (`cpml_attenuation_fix`, as its install
+         *     record or its image's labels say: None where not known, as of a record or an image made before
+         *     the fix, or a build of one's own), and the build's name, under which the runs keep what it
+         *     makes (`build_name`: its release and commit, as v8.1.0-dc4b653…, where both are known, so that
+         *     a rebuild of a release keeps its runs; else sha256- and its programs' checksum or its image's
+         *     ID).
          */
         Programs: {
             source: components["schemas"]["ProgramsSource"];
@@ -5024,6 +5027,8 @@ export interface components {
             cuda: boolean;
             /** Mpi */
             mpi: boolean;
+            /** Cpml Attenuation Fix */
+            cpml_attenuation_fix: boolean | null;
             /** Build Name */
             build_name: string;
         };

@@ -1675,7 +1675,8 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
     }
     assert machine["specfem2d"] is None
     assert INSTALL in machine["specfem2d_check"]
-    folder = fake_programs(nowhere / "build" / "bin", TESTED | {"cuda": True})
+    record = TESTED | {"cuda": True, "cpml_attenuation_fix": True}
+    folder = fake_programs(nowhere / "build" / "bin", record)
     monkeypatch.setenv(programs.VARIABLE, str(folder))
     machine = client.get("/machine").json()
     assert machine["specfem2d"] == {
@@ -1685,6 +1686,7 @@ def test_the_machine_says_what_it_offers(nowhere: Path, monkeypatch: pytest.Monk
         "commit": programs.SPECFEM2D_COMMIT,
         "cuda": True,
         "mpi": False,
+        "cpml_attenuation_fix": True,  # what CI checks of its image
         "build_name": f"{programs.SPECFEM2D_VERSION}-{programs.SPECFEM2D_COMMIT}",
     }
     assert str(folder) in machine["specfem2d_check"]

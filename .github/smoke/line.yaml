@@ -1,6 +1,7 @@
 # The line CI makes in the backend's image before it is pushed (docker-publish.yml): one shot on a
-# two-layer column, a few receivers, a short record: its one run split over two processes by Open
-# MPI, as the Drawing page's cores share a line's last runs.
+# two-layer column under attenuation, its edges C-PML's (which sigpipe's fix to SPECFEM2D sets), a
+# few receivers, a short record: its one run split over two processes by Open MPI, as the Drawing
+# page's cores share a line's last runs.
 ground:
   kind: column
   column:
@@ -9,7 +10,7 @@ ground:
     compressional_velocities_m_per_s: [400.0, 800.0]
     densities_kg_per_m3: [1_800.0, 2_000.0]
     position: {x_m: 0.0, y_m: 0.0, z_m: 0.0}
-quality_factor: null
+quality_factor: 30.0
 receivers:
   count: 6
   spacing_m: 2.0
