@@ -13,8 +13,12 @@ jobs:
           version: "0.10.9"
           enable-cache: true
       # Gmsh, which meshes the Modeling page's shots, links libGLU, which the runner's image lacks.
+      # Another vendor's apt repository on the runner's image can refuse it (Microsoft's on Ubuntu
+      # 26.04's, a 403), failing apt-get update while Ubuntu's lists, libGLU's, are read: warned.
       - name: Libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglu1-mesa
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update failed: see the log"
+          sudo apt-get install -y --no-install-recommends libglu1-mesa
       - name: Install
         run: uv sync --locked
       - name: Lint
@@ -58,8 +62,12 @@ jobs:
           version: "0.10.9"
           enable-cache: true
       # Gmsh, which meshes the Modeling page's shots, links libGLU, which the runner's image lacks.
+      # Another vendor's apt repository on the runner's image can refuse it (Microsoft's on Ubuntu
+      # 26.04's, a 403), failing apt-get update while Ubuntu's lists, libGLU's, are read: warned.
       - name: Libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglu1-mesa
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update failed: see the log"
+          sudo apt-get install -y --no-install-recommends libglu1-mesa
       - name: Install the backend
         working-directory: .
         run: uv sync --locked
