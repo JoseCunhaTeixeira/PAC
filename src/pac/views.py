@@ -173,7 +173,7 @@ def run_waves_view(
             f"{max_point_count} and {max_frame_count}."
         )
     if not shot_positions_m:
-        raise ValueError("shot_positions_m must hold at least one shot. A run makes one.")
+        raise ValueError("shot_positions_m must hold at least one shot. A run models one.")
     rows = _covering(0.0 - run_waves.elevations_m, 0.0, depth_m)
     columns = _covering(
         run_waves.positions_m,
@@ -426,7 +426,7 @@ def ground_frame(
     bounds = boundaries(ground, *span_m)
     if bounds.surface.points_m[:, 1].max() > VERTEX_TOLERANCE_M:
         raise ValueError(
-            "The line's ground rises above elevation 0. PAC draws every section from elevation 0 "
+            "The profile's ground rises above elevation 0. PAC draws every section from elevation 0 "
             "down."
         )
     deepest_m = 0.0 - bounds.deepest_elevation_m

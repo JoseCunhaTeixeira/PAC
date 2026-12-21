@@ -149,7 +149,7 @@ export function SpecfemSettings({
           <>
             <NumberField
               label="Qκ"
-              optional="the line's Q"
+              optional="the profile's Q"
               gt={0}
               takenOnLeave
               title="Bulk quality factor"

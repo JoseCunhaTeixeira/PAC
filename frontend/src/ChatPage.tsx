@@ -53,7 +53,7 @@ import { plural } from "./kit/numbers";
 const CHECK_S = 60;
 // What a conversation cleared under the page says: the settings changed elsewhere.
 const CLEARED =
-  "Settings changed. The conversations were cleared. A line goes on where it stopped when you ask again.";
+  "Settings changed. The conversations were cleared. A profile goes on where it stopped when you ask again.";
 
 // The conversation this tab shows, to find it again when the page comes back.
 const SESSION_KEY = "pac.agent.session";

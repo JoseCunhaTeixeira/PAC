@@ -39,9 +39,9 @@ const JOB_WORDS: Record<
   inversion: { label: "Invert", running: "Inverting", before: "Starting", items: "windows", item: "window", done: "inverted" },
   petro_inversion: { label: "Invert", running: "Inverting", before: "Starting", items: "windows", item: "window", done: "inverted" },
   measuring: { label: "Measure", running: "Measuring", before: "Starting", items: "windows", item: "window", done: "measured" },
-  modeling: { label: "Make the line", running: "Making", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
+  modeling: { label: "Model", running: "Modeling", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "modeled" },
   check: { label: "Check", running: "Checking", before: "Starting", items: "steps", item: "step", done: "done" },
-  wavefield: { label: "Rerun this shot", running: "Rerunning", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "made" },
+  wavefield: { label: "Rerun this shot", running: "Rerunning", before: "Starting", items: "SPECFEM2D runs", item: "SPECFEM2D run", done: "modeled" },
 };
 
 /** A page's job: its kind, a computing page's of its processing mode (its jobs alone are its
@@ -70,7 +70,7 @@ export function RunPanel({
   onRunning,
   after,
   made,
-  actions,
+  held = false,
 }: PageJob & {
   /** The job's request, started at its kind's route (POST /jobs/{kind}); null while the page has
    * nothing chosen. */
@@ -108,9 +108,9 @@ export function RunPanel({
    * reload, or in another tab): said where a job's outcome shows, with its links; the button
    * then makes it again. */
   made?: ReactNode;
-  /** The page's other buttons, before its main one (the Drawing page's Check), told whether the
-   * bar's job waits for what it needs (`blocked`), for values to fix among it (`wrong`), or runs. */
-  actions?: (bar: { blocked: boolean; wrong: boolean; running: boolean }) => ReactNode;
+  /** The button held while the page runs another job on what this one runs on (the Drawing
+   * page's Check): it waits for that job to end. */
+  held?: boolean;
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -359,8 +359,7 @@ export function RunPanel({
               )}
             </button>
           )}
-          {actions?.({ blocked, wrong: wrong > 0, running })}
-          <button type="button" className="large" onClick={compute} disabled={running || blocked || starting}>
+          <button type="button" className="large" onClick={compute} disabled={running || blocked || starting || held}>
             {starting ? (
               <>
                 <span className="spinner" /> Starting…

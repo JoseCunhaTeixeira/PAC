@@ -372,7 +372,7 @@ export default function VisualizationPage() {
         {runs.error && <Failed title="The runs could not be listed">{runs.error}</Failed>}
         {runs.loading && <Loading what="Listing the runs…" height={160} />}
         {runs.data && profiles.length === 0 && (
-          <Empty title="No profile yet. Add records to data/records, or make a line in Modeling." />
+          <Empty title="No profile yet. Add records to data/records, or model one in Modeling." />
         )}
         {runs.data && folder === RECORDS_ONLY && profile && (
           <Steady reset={profile}>

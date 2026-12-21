@@ -405,21 +405,22 @@ The settings are in `data/settings/assistant.env`; the conversations' transcript
 
 ## Drawing
 
-Draws a ground, places receivers and shots on its surface, and makes a synthetic line with
+Draws a ground, places receivers and shots on its surface, and models a synthetic profile with
 SPECFEM2D's full wave field: one shot gather per shot, kept as a profile. Menu: Modeling app,
 Compute group.
 
 1. In **Drawing**, choose **New drawing…** or one of yours. For a new one, give a **Name** (a folder
-   name), choose **Begin from** (**A blank ground**, a file of `data/modeling`: a line file gives
-   the drawing and its line, a grid or a section the background; or **A run's inverted section**:
+   name), choose **Begin from** (**A blank ground**, a file of `data/modeling`: a profile file gives
+   the drawing and its profile, a grid or a section the background; or **A run's inverted section**:
    its **Profile** and **Run**, then the **Section** and **Density** as **Model this section** in
    Visualization asks them) and click **Begin the drawing**. Over a run's section, the section, its
    background, is `section.hdf5` in the drawing's folder, and the run's receivers and shots are
    placed.
 2. The **Model** fields at the top of the side panel set the section: **x** and **to** (m along the
-   line) and **depth** (m). The tools run down the left of the section: Hand, Zoom, Select and move,
+   profile) and **depth** (m). The tools run down the left of the section: Zoom, Select and move,
    Add points, Interface, Outline, Circle, Ellipse, Rectangle, Surface, Water table, Receivers and
-   Shots, then a mesh button. A click selects a layer, an interface or a shape; a drag moves it.
+   Shots, then a mesh button. A click selects a layer, an interface or a shape; a drag moves it, and a drag on the ground moves
+   the view.
    **Shown**, on the section's head, paints it in **Vs**, **Vp** or **Density**, or its **Soils**
    (a soil drawing's first view); the pointer reads the value under it.
 3. **Ground** tab. **Layers** are listed top first, the half-space last; the scissors split a layer,
@@ -429,7 +430,7 @@ Compute group.
    ground's top, where receivers and shots stand. **Water table** saturates the soils under it, and
    soils need one: draw each with its tool, left to right, and press Enter to end it. **Q** under
    **Attenuation** (empty: elastic).
-4. **Line** tab. **Receivers**: **First at x**, **Spacing**, **Count**, then **Place the row** (or
+4. **Profile** tab. **Receivers**: **First at x**, **Spacing**, **Count**, then **Place the row** (or
    click with the receiver tool). **Shots**: **Placed** **By hand** (with the shot tool) or
    **By rule** (**A shot every** N receivers, **End shots**, **Between receivers**). **Records**:
    **Length** (s, to the last sample, as the processing pages say it), **Sampled at** (Hz), **The
@@ -442,31 +443,31 @@ Compute group.
    **Stacey** or **Free** (free edges send waves back into the records). **Source mechanism**:
    **At the shot**, a **Vertical force**, a **Horizontal force** or an **Explosion**. The mesh
    button, or the M key, draws the chosen shot's mesh over the section.
-6. **Checks** tab. Click **Check**: every shot's run is meshed and checked on the cores chosen and,
-   with SPECFEM2D, the making is timed. What fails comes first, then what warns, then what holds,
+6. **Checks** tab. Click **Check**: every shot's mesh is checked and, with SPECFEM2D, the time to
+   model on the chosen cores is estimated. What fails comes first, then what warns, then what holds,
    each with what to change; a check names the shots it fails in (red on the section; click one to
-   show its mesh). **Time to make** warns past an hour. After an edit the results stay, dimmed, until
-   you check again. A Check is never needed to make the line.
+   show its mesh). **Time to model** warns past an hour. After an edit the results stay, dimmed, until
+   you check again. A Check is never needed to model the profile; while one runs, **Model** waits.
 7. **Save** (Ctrl+S) writes the drawing; the badge says **Saved** or **Unsaved changes**. Undo and
    Redo are Ctrl+Z and Ctrl+Shift+Z. The bin erases the drawing once you confirm.
-8. The bar at the foot reads "N shots to make, with their waves" and says what is still missing
+8. The bar at the foot reads "N shots to model, with their waves" and says what is still missing
    (SPECFEM2D, two receivers, a shot, a water table for soils). **cores** are the cores SPECFEM2D's
-   runs share: a run each, the last runs split over them with Open MPI. Click **Make the line**;
-   **Stop** keeps the previous line. Afterwards **Open in Visualization** or **Open on the Active
+   runs share: a run each, the last runs split over them with Open MPI. Click **Model**;
+   **Stop** keeps the previous profile. Afterwards **Open in Visualization** or **Open on the Active
    page**.
 
-Results: the drawing is kept in `data/modeling/<drawing>/`. Making the line writes its records (one
+Results: the drawing is kept in `data/modeling/<drawing>/`. Modeling the profile writes its records (one
 per shot) and waves in that folder: a synthetic profile named as the drawing, which the processing
 pages list with yours. Nothing is written into `data/records/`. Modeling's Visualization shows it.
 
 ## Modeling's Visualization
 
-Shows a line made on the Drawing page, from its own files: its model, meshes, shots and waves. Menu:
+Shows a profile modeled on the Drawing page, from its own files: its model, meshes, shots and waves. Menu:
 Modeling app, Review group (the page is named **Visualization**).
 
-1. Choose the line in **Line**. With none made, the page says "No line made yet": draw a ground and
-   make its line on the Drawing page.
-2. The top card shows the line from above, its shots and receivers, under the tabs **Model**,
+1. Choose the profile in **Profile**. With none modeled, the page says "No profile modeled yet": draw a
+   ground and model its profile on the Drawing page.
+2. The top card shows the profile from above, its shots and receivers, under the tabs **Model**,
    **Meshes**, **Shots** and **Waves**; the view fills the card under it. Click a shot's star to
    pick it; on **Model**, that opens its record in **Shots**.
 3. **Model**: the ground as made. **Shown**: **Vs**, **Vp**, **Density** (when the line holds it) or

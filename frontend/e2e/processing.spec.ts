@@ -6,7 +6,7 @@ import { API_URL, DATA, PAC } from "../playwright.config";
 import {
   expectArrowsOnTitles,
   expectCursors,
-  rightDrag,
+  pointerDrag,
   expectLegendsWhole,
   expectPlotHeads,
   expectStillUnderPointer,
@@ -193,7 +193,7 @@ test("a job running, found by a tab opened afresh on its computing page with no 
   await expect(page.getByRole("button", { name: "Computing…" })).toBeDisabled();
 });
 
-test("a plot's tools: the pointer chosen, dragging nothing; a right drag moving the view; the zoom; bare icons, PAC's cursors", async ({
+test("a plot's tools: the pointer chosen, its drag moving the view, a right drag nothing; the zoom; bare icons, PAC's cursors", async ({
   page,
 }) => {
   await page.goto(`/processing/active?profile=${PROFILE}`);
@@ -202,8 +202,10 @@ test("a plot's tools: the pointer chosen, dragging nothing; a right drag moving 
   await expectTools(tools, TOOLS, "Select");
   const plot = card.locator(".geometry canvas");
   await expectCursors(page, tools, plot);
-  // Zoomed in by the wheel, the way back beside the tools: the pointer's drag moves nothing drawn,
-  // a right drag moves the view.
+  // The windows counted and drawn before any picture of the plot is taken.
+  await expect(card.locator("figure.plot.geometry .plot-legend")).toContainText(/\d windows?$/);
+  // Zoomed in by the wheel, the way back beside the tools: a right drag moves nothing drawn, the
+  // pointer's drag moves the view.
   const box = (await plot.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, -400);
@@ -216,17 +218,17 @@ test("a plot's tools: the pointer chosen, dragging nothing; a right drag moving 
     await page.mouse.move(to, y);
     return plot.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
   };
-  const drag = async () => {
+  const rightDrag = async () => {
     await page.mouse.move(from, y);
-    await page.mouse.down();
+    await page.mouse.down({ button: "right" });
     await page.mouse.move(to, y, { steps: 4 });
-    await page.mouse.up();
+    await page.mouse.up({ button: "right" });
   };
   await tools.getByRole("button", { name: "Select", exact: true }).click();
   const zoomed = await drawnAtEnd();
-  await drag();
+  await rightDrag();
   expect(await drawnAtEnd()).toBe(zoomed);
-  await rightDrag(page, plot, { x: from, y }, { x: to, y });
+  await pointerDrag(page, plot, { x: from, y }, { x: to, y });
   expect(await drawnAtEnd()).not.toBe(zoomed);
 });
 
@@ -241,7 +243,7 @@ test("the Active page's previews head as every plot: the record muted, its spect
 });
 
 test("a trigger left empty is each file's own: its field says it, the preview moves by it, Compute sends none", async ({ page }) => {
-  // The line's files saying a trigger of 0.3 s, as a SEG-2 file's DELAY does (its MiniSEED files
+  // The profile files saying a trigger of 0.3 s, as a SEG-2 file's DELAY does (its MiniSEED files
   // say none).
   await page.route(
     (url) => url.pathname === `/profiles/${PROFILE}`,
@@ -293,7 +295,7 @@ test("a profile's records alone under the line from above, as a run's: each mark
   page,
 }) => {
   await page.goto(`/processing/visualization?profile=${PROFILE}&run=`);
-  const line = page.getByRole("application", { name: "The line from above" });
+  const line = page.getByRole("application", { name: "The profile from above" });
   await expect(line).toBeVisible();
   const plot = page.locator("figure.plot", { has: line });
   await expect(plot.locator(".plot-readout")).toHaveCount(0);
@@ -683,7 +685,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
 }) => {
   const run = await computed(request);
   await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}`);
-  const rail = page.getByRole("listbox", { name: "Windows along the line" }).getByRole("option");
+  const rail = page.getByRole("listbox", { name: "Windows along the profile" }).getByRole("option");
   await expect(rail).toHaveCount(3);
   await rail.first().click();
   await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
@@ -796,7 +798,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
   await expect(page.getByRole("combobox", { name: "Run", exact: true })).toHaveValue(run);
   // The first window's button counts its two curves to invert, as on the picking page; none once
   // rayleigh_1 is left out, one curve left.
-  const windows = page.getByRole("listbox", { name: "Windows along the line" }).getByRole("option");
+  const windows = page.getByRole("listbox", { name: "Windows along the profile" }).getByRole("option");
   await expect(windows.first()).toHaveText("2");
   await expect(page.locator(".rail-legend")).toContainText("> 1 mode picked");
   await page.getByRole("group", { name: "Modes" }).getByText("rayleigh_1").click();
@@ -967,7 +969,7 @@ test("curves lassoed window after window, each on the window shown; inverted, th
 test("a lasso is drawn by the left button alone", async ({ page, request }) => {
   const run = await computed(request);
   await page.goto(`/processing/dispersion-picking?run=${encodeURIComponent(run)}`);
-  await page.getByRole("listbox", { name: "Windows along the line" }).getByRole("option").first().click();
+  await page.getByRole("listbox", { name: "Windows along the profile" }).getByRole("option").first().click();
   await expect(windowTitle(page)).toHaveText("xmid 2.5 m");
   // The strip's places said as every page says a window's.
   for (const label of await page.locator(".rail-axis span").allTextContents()) expect(label).toMatch(/^xmid [\d.]+ m$/);
@@ -1455,7 +1457,7 @@ test("an old workflow's run: its cards without why, lengths tried nor history, t
   // its history its line, computed by PACo.
   await expect(page.locator(".viz-run-title .badge", { hasText: /^PACo$/ })).toHaveAttribute("data-tip", "Made with PACo");
   await fold("History").locator("summary").click();
-  await expect(fold("History").locator("tbody tr").first()).toContainText("Line");
+  await expect(fold("History").locator("tbody tr").first()).toContainText("Profile");
   await expect(fold("History").locator("tbody tr").first().locator(".badge")).toHaveText("PACo");
   await expect(page.locator(".viz-tile").first()).toBeVisible();
   await expect(page.locator(".viz-origin")).toHaveCount(0);
@@ -1537,7 +1539,7 @@ test("a run made by hand says so, its history its line and your pick; no card sh
   await fold("History").locator("summary").click();
   const rows = fold("History").locator("tbody tr");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("Line");
+  await expect(rows.nth(0)).toContainText("Profile");
   await expect(rows.nth(1)).toContainText("xmid 2.5 m");
   await expect(rows.nth(1)).toContainText("picked by hand");
   for (const row of await rows.all()) await expect(row.locator(".badge")).toHaveText("User");

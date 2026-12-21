@@ -170,7 +170,7 @@ export function ProfilePlot({
           : {
               title: shot.name,
               values: `${num(shot.positionM, 4)} m`,
-              notes: [ringed.has(shot.name) ? "shown under the line" : "click to show it"],
+              notes: [ringed.has(shot.name) ? "shown under the profile" : "click to show it"],
             };
       }
       const use = shotUse.get(shot.name);
@@ -407,7 +407,7 @@ export function ProfilePlot({
         <canvas
           ref={canvasRef}
           role="application"
-          aria-label="The line from above"
+          aria-label="The profile from above"
           style={{ display: "block", cursor }}
           onMouseMove={(e) => setMouse(logical(e))}
           onMouseLeave={() => setMouse(null)}

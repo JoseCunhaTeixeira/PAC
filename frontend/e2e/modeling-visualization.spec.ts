@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { API_URL, DATA, PAC } from "../playwright.config";
-import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, rightDrag, TOOLS } from "./plotTools";
+import { expectColourBarsAbove, expectCursors, expectPlotHeads, expectStillUnderPointer, expectTools, pointerDrag, TOOLS } from "./plotTools";
 
 // Modeling's Visualization. Lines made with their waves, and a shot's run made again for its
 // waves, by PAC's own jobs, or a line made by code (e2e/by_code.py), SPECFEM2D's runs stood in for
@@ -111,7 +111,7 @@ const barLabel = (page: Page) => page.locator(".section .colour-bar text.axis");
 
 test("no line made yet: said, with the way to the Drawing page", async ({ page }) => {
   await page.goto("/modeling/visualization");
-  await expect(page.getByText("No line made yet")).toBeVisible();
+  await expect(page.getByText("No profile modeled yet")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("visualization-none.png") });
   await page.getByRole("link", { name: "Drawing page" }).click();
   await expect(page).toHaveURL(/\/modeling\/drawing$/);
@@ -184,7 +184,7 @@ test("the receivers stand above the whole section's top, and stay in the plot's 
 }) => {
   await makeLine(request, "zoomed", () => {});
   await page.goto("/modeling/visualization?line=zoomed");
-  const section = page.getByRole("application", { name: "The made line's model" });
+  const section = page.getByRole("application", { name: "The profile's model" });
   await expect(page.locator(".section .receiver")).toHaveCount(24);
   // What the page shows at a receiver's ▽ (its middle, on the page): the receiver itself where it
   // is drawn.
@@ -206,7 +206,8 @@ test("the receivers stand above the whole section's top, and stay in the plot's 
   await page.mouse.up();
   const surfaceY = async () => Number(await page.locator(".section line.surface").getAttribute("y1"));
   const middle = await at(section, 0.5, 0.5);
-  await rightDrag(page, section, middle, { x: middle.x, y: middle.y + (20 - (await surfaceY())) });
+  await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Select", exact: true }).click();
+  await pointerDrag(page, section, middle, { x: middle.x, y: middle.y + (20 - (await surfaceY())) });
   expect(await surfaceY()).toBeCloseTo(20, 0);
   // Above the box: neither the receivers nor the surface drawn there.
   expect(await atReceiver(12)).not.toBe("receiver");
@@ -240,7 +241,7 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   expect([model.drawing, model.span_m, model.depth_m]).toEqual([null, [21.5, 76.5], 7.5]);
 
   await page.goto("/modeling/visualization?line=made_by_code");
-  const section = page.getByRole("application", { name: "The made line's model" });
+  const section = page.getByRole("application", { name: "The profile's model" });
   await expect(section).toBeVisible();
   await expect(page.locator(".section canvas.picture")).toHaveCount(1);
   await expect(page.locator(".section .receiver")).toHaveCount(24);
@@ -288,7 +289,8 @@ test("a line over a ground not drawn: its columns pictured over its line, its in
   expect(await placeAtMiddle()).toBeCloseTo(21.5 + 0.375 * 55, 0);
   await expect(head.getByRole("button", { name: "Reset zoom" })).toBeVisible();
   await expect(page.locator(".section .plot-foot").getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
-  await rightDrag(page, section, middle, { x: middle.x - 80, y: middle.y });
+  await head.getByRole("group", { name: "What a drag does" }).getByRole("button", { name: "Select", exact: true }).click();
+  await pointerDrag(page, section, middle, { x: middle.x - 80, y: middle.y });
   expect(await placeAtMiddle()).toBeGreaterThan(21.5 + 0.375 * 55 + 1);
   await head.getByRole("button", { name: "Reset zoom" }).click();
   await expect(head.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
@@ -321,10 +323,10 @@ test("a line made by code, spun about its shots on a ground the same all along: 
   await expect(card.locator(".viz-unit-title strong")).toHaveText("Every shot");
   await expect(card.getByRole("button", { name: "Next" })).toBeDisabled(); // no other run
   // Every shot the run makes selected on the line from above, in its own card over the mesh's.
-  const line = page.locator(".card.viz-stage").getByRole("application", { name: "The line from above" });
+  const line = page.locator(".card.viz-stage").getByRole("application", { name: "The profile from above" });
   for (const shotM of [24, 74]) {
     await line.hover({ position: await starOn(line, shotM) });
-    await expect(page.locator(".card.viz-stage .hover-tooltip")).toContainText("shown under the line");
+    await expect(page.locator(".card.viz-stage .hover-tooltip")).toContainText("shown under the profile");
   }
   const drawn = await (await request.get(`${API_URL}/modeling/lines/uniform/meshes/all_shots/drawn`)).json();
   expect(drawn.folded).toBe(true);
@@ -357,7 +359,7 @@ test("a line made by code, spun about its shots on a ground the same all along: 
   ]);
   // One short info box under it.
   await expect(card.locator(".callout.info")).toHaveText(
-    "The solid frame is your model. The mesh goes past it so the longest waves fit, and C-PML layers absorb waves. Your model is the same all along the line, so one run makes these 2 shots. The mesh is drawn at the first shot (ringed).",
+    "The solid frame is your model. The mesh goes past it so the longest waves fit, and C-PML layers absorb waves. Your model is the same all along the profile, so one run models these 2 shots. The mesh is drawn at the first shot (ringed).",
   );
   // Read along the line, as the Model tab's.
   const middle = await at(mesh, ...onMesh(drawn, 49, 10));
@@ -419,10 +421,10 @@ test("a line made, its model, meshes, records and waves played; a line made befo
     }),
   );
   await page.goto("/modeling/visualization");
-  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("made");
+  await expect(page.getByRole("combobox", { name: "Profile" })).toHaveValue("made");
 
   // Its model: Vs first, then Vp and the densities; the cavity's outline, the receivers and the shots.
-  const section = page.getByRole("application", { name: "The made line's model" });
+  const section = page.getByRole("application", { name: "The profile's model" });
   await expect(section).toBeVisible();
   await expect(page.locator(".section canvas.picture")).toHaveCount(1);
   await expect(page.locator(".section .receiver")).toHaveCount(24);
@@ -504,7 +506,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await page.keyboard.press("ArrowLeft");
   await expect(run).toHaveText("Shot 1");
   await expect(card.getByRole("application", { name: "Shot 1: its run's mesh" })).toBeVisible();
-  const meshesLine = page.locator(".card.viz-stage").getByRole("application", { name: "The line from above" });
+  const meshesLine = page.locator(".card.viz-stage").getByRole("application", { name: "The profile from above" });
   await meshesLine.click({ position: await starOn(meshesLine, 74) });
   await expect(run).toHaveText("Shot 2");
   await page.keyboard.press("ArrowLeft");
@@ -519,7 +521,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   const title = page.locator(".made-line-views .plot-title").filter({ hasText: /^1\.mseed$/ });
   await expect(title).toBeVisible();
   await expect(page.getByText("1.mseed · its spectrum", { exact: true })).toBeVisible();
-  const line = page.getByRole("application", { name: "The line from above" });
+  const line = page.getByRole("application", { name: "The profile from above" });
   await expect(line).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("shots.png"), fullPage: true });
   // The line apart from the traces' plot under it.
@@ -624,8 +626,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   expect(frames).toHaveLength(axes.frame_count);
   await page.getByRole("group", { name: "Component" }).getByRole("button", { name: "Vertical" }).click();
   await page.locator(".made-line-card").screenshot({ path: test.info().outputPath("waves-panel.png") });
-  // The zoom and the right drag reach the waves, as every plot's: a box drawn shows that part, a
-  // right drag then moves it; their head as every plot's.
+  // The zoom and the pointer reach the waves, as every plot's: a box drawn shows that part, the
+  // pointer's drag then moves it; their head as every plot's.
   const placeAtMiddle = async () => {
     await page.mouse.move(waves.x + waves.width / 2, waves.y + waves.height / 2);
     const plot = page.locator("figure.plot", { has: page.getByRole("application", { name: "1.mseed's waves" }) });
@@ -640,7 +642,8 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await page.mouse.up();
   const zoomed = await placeAtMiddle();
   expect(zoomed).not.toBe(unmoved);
-  await rightDrag(
+  await waveTools.getByRole("button", { name: "Select", exact: true }).click();
+  await pointerDrag(
     page,
     page.getByRole("application", { name: "1.mseed's waves" }),
     { x: waves.x + waves.width / 2, y: waves.y + waves.height / 2 },
@@ -659,7 +662,7 @@ test("a line made, its model, meshes, records and waves played; a line made befo
   await expect(page).toHaveURL(/shot=2\.mseed/);
   await page.keyboard.press("ArrowLeft");
   await expect(shot).toHaveText("1.mseed · shot at 24 m");
-  const wavesLine = page.locator(".card.viz-stage").getByRole("application", { name: "The line from above" });
+  const wavesLine = page.locator(".card.viz-stage").getByRole("application", { name: "The profile from above" });
   await wavesLine.click({ position: await starOn(wavesLine, 74) });
   await expect(shot).toHaveText("2.mseed · shot at 74 m");
   await page.screenshot({ path: test.info().outputPath("waves-shots.png"), fullPage: true });
@@ -775,8 +778,8 @@ test("Modeling's Visualization fits a 1 024 px window: nothing scrolls sideways,
     requestAnimationFrame(look);
   });
   await page.goto("/modeling/visualization?line=narrow");
-  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("narrow");
-  await expect(page.getByRole("application", { name: "The made line's model" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Profile" })).toHaveValue("narrow");
+  await expect(page.getByRole("application", { name: "The profile's model" })).toBeVisible();
 
   const width = await page.evaluate(() => document.documentElement.clientWidth);
   expect(await page.evaluate(() => (window as unknown as { seen: { widestPx: number } }).seen.widestPx)).toBeLessThanOrEqual(width);
@@ -793,8 +796,8 @@ test("a made line erased on Visualization: asked on the page, kept or erased, it
 }) => {
   await makeLine(request, "binned", () => {});
   await page.goto("/modeling/visualization?line=binned");
-  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("binned");
-  const bin = page.getByRole("button", { name: "Erase the line shown" });
+  await expect(page.getByRole("combobox", { name: "Profile" })).toHaveValue("binned");
+  const bin = page.getByRole("button", { name: "Erase the profile shown" });
 
   // Asked first: kept.
   await bin.click();
@@ -802,12 +805,12 @@ test("a made line erased on Visualization: asked on the page, kept or erased, it
   await expect(page.locator(".callout", { hasText: "Erase binned?" })).toContainText("Its drawing stays on the Drawing page");
   await page.getByRole("button", { name: "Keep it" }).click();
   await expect(page.getByText("Erase binned?")).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("binned");
+  await expect(page.getByRole("combobox", { name: "Profile" })).toHaveValue("binned");
   expect(existsSync(`${DATA}/modeling/binned/records`)).toBe(true);
 
   // Erased: gone from the picker and from its folder, its drawing kept.
   await bin.click();
-  await page.getByRole("button", { name: "Erase the line", exact: true }).click();
+  await page.getByRole("button", { name: "Erase the profile", exact: true }).click();
   await expect(page.getByRole("option", { name: "binned", exact: true })).toHaveCount(0);
   expect(existsSync(`${DATA}/modeling/binned/records`)).toBe(false);
   expect(existsSync(`${DATA}/modeling/binned/wavefields`)).toBe(false);
@@ -826,9 +829,9 @@ test("a made line's drawing opened by its address, and again after a reload: its
   for (const pass of ["opened", "reloaded"]) {
     await expect(page.getByRole("combobox", { name: "Drawing", exact: true }), pass).toHaveValue("reloaded");
     expect(new URL(page.url()).searchParams.get("drawing")).toBe("reloaded");
-    await expect(bar).toContainText("Line made");
+    await expect(bar).toContainText("Profile modeled");
     await expect(bar.getByRole("link", { name: /Open in Visualization/ })).toHaveAttribute("href", "/modeling/visualization?line=reloaded");
-    await expect(bar.getByRole("button", { name: "Make the line again" })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Model again" })).toBeVisible();
     await page.reload();
   }
   expect((await request.delete(`${API_URL}/modeling/lines/reloaded`)).ok()).toBe(true);
@@ -837,12 +840,12 @@ test("a made line's drawing opened by its address, and again after a reload: its
 test("an address naming no line: said, no other line shown in its place", async ({ page, request }) => {
   await makeLine(request, "named", () => {});
   await page.goto("/modeling/visualization?line=nope");
-  await expect(page.getByText("No line nope. Choose another.")).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("");
+  await expect(page.getByText("No profile nope. Choose another.")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Profile" })).toHaveValue("");
   expect(new URL(page.url()).searchParams.get("line")).toBe("nope");
   // Another chosen: shown.
-  await page.getByRole("combobox", { name: "Line" }).selectOption("named");
-  await expect(page.getByText("No line nope. Choose another.")).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Profile" }).selectOption("named");
+  await expect(page.getByText("No profile nope. Choose another.")).toHaveCount(0);
   // Its line erased: the next tests' first line as it was.
   expect((await request.delete(`${API_URL}/modeling/lines/named`)).ok()).toBe(true);
 });
@@ -855,16 +858,16 @@ test("a line made without a drawing, as a library's, erased with its whole folde
   // As a library's line: its folder holds its records and waves alone, no drawing.
   for (const drawn of ["drawing.json", "line.yaml", "shot_mesh"]) rmSync(`${DATA}/modeling/scripted/${drawn}`, { recursive: true, force: true });
   await page.goto("/modeling/visualization?line=scripted");
-  await expect(page.getByRole("combobox", { name: "Line" })).toHaveValue("scripted");
+  await expect(page.getByRole("combobox", { name: "Profile" })).toHaveValue("scripted");
   const asked = page.locator(".callout", { hasText: "Erase scripted?" });
   // Escape keeps it, as it closes every question.
-  await page.getByRole("button", { name: "Erase the line shown" }).click();
+  await page.getByRole("button", { name: "Erase the profile shown" }).click();
   await expect(asked).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(asked).toHaveCount(0);
-  await page.getByRole("button", { name: "Erase the line shown" }).click();
-  await expect(asked).toContainText("It has no drawing, so only a script can make it again. This permanently erases its whole folder in data/modeling.");
-  await asked.getByRole("button", { name: "Erase the line", exact: true }).click();
+  await page.getByRole("button", { name: "Erase the profile shown" }).click();
+  await expect(asked).toContainText("It has no drawing, so only a script can model it again. This permanently erases its whole folder in data/modeling.");
+  await asked.getByRole("button", { name: "Erase the profile", exact: true }).click();
   await expect(page.getByRole("option", { name: "scripted", exact: true })).toHaveCount(0);
   expect(existsSync(`${DATA}/modeling/scripted`)).toBe(false);
 });

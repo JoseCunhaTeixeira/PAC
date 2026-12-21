@@ -280,7 +280,7 @@ export function DispersionImageCanvas({
       zoom.onMouseDown(e);
       return;
     }
-    // The left button's alone: the others move the image, as on every plot.
+    // The left button's alone: the middle one moves the image, as on every plot.
     if (e.button !== 0) {
       zoom.onMouseDown(e);
       return;

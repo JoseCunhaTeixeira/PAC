@@ -35,8 +35,8 @@ export function ModelPanel({
   onShown(shown: Shown): void;
 }) {
   const model = useJson<LineModel>(lineUrls.model(line));
-  if (model.error) return <Failed title="The line's model could not be read">{model.error}</Failed>;
-  if (!model.data) return <Loading what="Reading the line's model…" height={560} />;
+  if (model.error) return <Failed title="The profile's model could not be read">{model.error}</Failed>;
+  if (!model.data) return <Loading what="Reading the profile's model…" height={560} />;
   const choices = offered(model.data);
   const picked = choices.find((choice) => choice.value === shown)?.value ?? choices[0].value;
   return (
@@ -77,7 +77,7 @@ function ModelSection({ model, shown }: { model: LineModel; shown: Shown }) {
         plot={plot}
         spanM={model.span_m}
         depthM={model.depth_m}
-        label="The made line's model"
+        label="The profile's model"
         cursor={cursor}
         zoomBox={zoomBox}
         under={

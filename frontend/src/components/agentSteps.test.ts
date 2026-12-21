@@ -2,12 +2,12 @@ import { expect, it } from "vitest";
 import { stepLabel } from "./agentSteps";
 
 it("says a step by its tool's label in its state, each argument it names the call's", () => {
-  const args = JSON.stringify({ profile: "line_a", mode: "active" });
+  const args = JSON.stringify({ profile: "profile_a", mode: "active" });
 
-  expect(stepLabel("start", args, "done")).toBe("Started line_a's line");
-  expect(stepLabel("start", args, "running")).toBe("Starting line_a's line");
-  expect(stepLabel("start", args, "failed")).toBe("Start line_a's line");
-  expect(stepLabel("start", args, "refused")).toBe("Start line_a's line");
+  expect(stepLabel("start", args, "done")).toBe("Started processing profile_a");
+  expect(stepLabel("start", args, "running")).toBe("Starting processing profile_a");
+  expect(stepLabel("start", args, "failed")).toBe("Start processing profile_a");
+  expect(stepLabel("start", args, "refused")).toBe("Start processing profile_a");
   expect(stepLabel("settings", JSON.stringify({ mode: "passive-active" }), "done")).toBe(
     "Read the settings for passive-active processing",
   );

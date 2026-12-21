@@ -231,7 +231,7 @@ function WaveletFile({
       <p className="note">
         {wavelet === null
           ? "Two columns: time (s) and amplitude. # starts a comment."
-          : `The line reads ${wavelet.path} in the drawing's folder${given ? `, kept from ${given}` : ""}.`}
+          : `The profile reads ${wavelet.path} in the drawing's folder${given ? `, kept from ${given}` : ""}.`}
       </p>
       <input
         ref={input}

@@ -17,7 +17,7 @@ const METRICS: Record<string, [string, string]> = {
   nan_traces: ["NaN traces", "Traces with not-a-number samples"],
   rms_outliers: [
     "Amplitude outliers",
-    "Amplitude off the decay with distance\nReported only. Receivers are judged over the whole line",
+    "Amplitude off the decay with distance\nReported only. Receivers are judged over the whole profile",
   ],
   snr_db: [
     "Median SNR",
@@ -39,7 +39,7 @@ const METRICS: Record<string, [string, string]> = {
   pulse_s: ["Shot pulse length", "How long the shot's energy lasts\nAfter the first break, on the nearest traces"],
   spectral_outliers: [
     "Spectrum outliers",
-    "Spectrum unlike that of neighboring traces\nReported only. Receivers are judged over the whole line",
+    "Spectrum unlike that of neighboring traces\nReported only. Receivers are judged over the whole profile",
   ],
   // A dispersion image
   coherent_columns: ["Coherent frequencies", "Fraction of frequencies peaking over the background"],

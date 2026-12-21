@@ -8,7 +8,7 @@ import type { SchemaCheck as Check } from "../schema";
 const RANKS: Record<Check["verdict"], number> = { fails: 0, warns: 1, holds: 2 };
 
 // What to change where a check fails or warns, by its field's label (sigpipe's sentences say what
-// was found, the page what to change). Time to make's tip is in its own sentence.
+// was found, the page what to change). Time to model's tip is in its own sentence.
 const ADVICE: Partial<Record<string, Partial<Record<Check["verdict"], string>>>> = {
   "Mesh resolution": { fails: "Raise Points per wavelength." },
   "Element shapes": { fails: "Smooth the drawn shapes where they have sharp corners or thin slivers." },

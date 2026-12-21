@@ -10,7 +10,7 @@ export type SectionChoices = Omit<SectionStart, "folder">;
 
 const SECTION_KINDS: SegmentOption<"raw" | "smoothed">[] = [
   { value: "raw", label: "Raw", title: "A column per window" },
-  { value: "smoothed", label: "Smoothed", title: "Smoothed along the line" },
+  { value: "smoothed", label: "Smoothed", title: "Smoothed along the profile" },
 ];
 
 /** The section's fields: raw or smoothed, and its cells' one density. */

@@ -118,7 +118,7 @@ def begin(folder: Path, start: Path | None) -> tuple[Drawing, LineDescription]:
         return over_ground(SectionFile(path=start), folder, line), line
     if suffix not in _LINE_SUFFIXES:
         raise ValueError(
-            f"{start} cannot start a drawing. Use a line file (.yaml), a grid (.hdf5) or a section "
+            f"{start} cannot start a drawing. Use a profile file (.yaml), a grid (.hdf5) or a section "
             "(.json)."
         )
     given = as_pac_takes(read_description(start))
@@ -228,7 +228,7 @@ def shot_index(drawn: DrawnLine, shot: str) -> int:
     none."""
     records = [one.record for one in drawn.shots]
     if shot not in records:
-        raise ValueError(f"The line has no shot {shot!r}. Its shots are {', '.join(records)}.")
+        raise ValueError(f"The profile has no shot {shot!r}. Its shots are {', '.join(records)}.")
     return records.index(shot)
 
 

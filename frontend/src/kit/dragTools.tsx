@@ -8,7 +8,7 @@ import type { DragTool } from "./plotBox";
 const SELECT: SegmentOption<DragTool> = { value: "select", label: <SelectIcon size={14} />, name: "Select" };
 const ZOOM: SegmentOption<DragTool> = { value: "zoom", label: <ZoomIcon size={14} />, name: "Zoom" };
 
-/** Every plot's tools: the pointer, the default, and the zoom box (a right drag moves a plot). */
+/** Every plot's tools: the pointer, the default (its drag moves a plot), and the zoom box. */
 export const DRAG_TOOLS = [SELECT, ZOOM];
 
 /** The picking's: its lasso first (the page's default). */

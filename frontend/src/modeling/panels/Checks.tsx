@@ -52,13 +52,6 @@ export function ChecksPanel({ found, current, shotCount, job, checking, failure,
             className="secondary"
             onClick={onCheck}
             disabled={checking || disabled}
-            data-tip={
-              job?.state === "queued"
-                ? "Waiting for another job"
-                : timed
-                  ? "Run the checks and time the making on the chosen cores"
-                  : "Run the checks. Timing needs SPECFEM2D."
-            }
           >
             {checking ? (
               <>
@@ -71,7 +64,7 @@ export function ChecksPanel({ found, current, shotCount, job, checking, failure,
             )}
           </button>
           {checking && job && (
-            <button type="button" className="secondary" onClick={onStop} disabled={stopping} data-tip="Stop the check">
+            <button type="button" className="secondary" onClick={onStop} disabled={stopping}>
               {stopping ? (
                 <>
                   <span className="spinner" /> Stopping…
@@ -85,20 +78,22 @@ export function ChecksPanel({ found, current, shotCount, job, checking, failure,
           )}
           {found && current && shotCount !== undefined && <span className="checks-count">{plural(shotCount, "shot")} checked</span>}
         </div>
-        {!found && !checking && !failure && <p className="note">Run the checks and time the making on the chosen cores</p>}
+        {!found && !checking && !failure && (
+          <p className="note">Checks each shot's mesh and estimates how long modeling takes on the cores below.</p>
+        )}
+        {!timed && <p className="note">The time is not measured without SPECFEM2D.</p>}
         {failure && <Failed title={failure.title}>{failure.reason}</Failed>}
         {found && !current && (
           <Callout tone="warn">These results are out of date: the drawing or the cores changed. Check again.</Callout>
         )}
         {found && (
           <div className={current ? "checks-found" : "checks-found out-of-date"}>
-            {!timed && <p className="note">The time is not measured without SPECFEM2D.</p>}
             <ul className="checks">
               {sortedChecks(found.checks).map((check) => (
                 <CheckRow
                   key={check.name}
                   check={check}
-                  details={check.name === "Time to make" && found.making_time ? timeDetails(found.making_time, mpi) : null}
+                  details={check.name === "Time to model" && found.making_time ? timeDetails(found.making_time, mpi) : null}
                   onShot={onShot}
                 />
               ))}

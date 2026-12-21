@@ -74,8 +74,8 @@ export function WavesPanel({
   const [running, setRunning] = useState(false);
   const [rerunning, setRerunning] = useState<string | null>(null);
   const rerun = (job: Job) => setRerunning(job.target);
-  if (model.error) return <Failed title="The line's model could not be read">{model.error}</Failed>;
-  if (!model.data) return <Loading what="Reading the line's model…" height={560} />;
+  if (model.error) return <Failed title="The profile's model could not be read">{model.error}</Failed>;
+  if (!model.data) return <Loading what="Reading the profile's model…" height={560} />;
   const picked = shot;
   const index = model.data.shot_records.indexOf(picked);
   const held = withWaves.shown ?? [];

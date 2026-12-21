@@ -49,7 +49,7 @@ function listed(names: string[]): string {
 function lacking(count: number, unsaved: string[]): string {
   const said = [
     ...(count > 0 ? [`${plural(count, "unit")} without a report`] : []),
-    ...(unsaved.length > 0 ? [`the line's ${listed(unsaved)} not saved`] : []),
+    ...(unsaved.length > 0 ? [`the profile's ${listed(unsaved)} not saved`] : []),
   ].join(", ");
   return said.charAt(0).toUpperCase() + said.slice(1);
 }

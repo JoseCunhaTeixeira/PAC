@@ -81,20 +81,20 @@ export default function ModelingVisualizationPage() {
       <Page
         icon={<EyeIcon size={24} />}
         title="Visualization"
-        subtitle="A made line's model, meshes, shots and waves"
+        subtitle="A profile's model, meshes, shots and waves"
         art="modeling-visualization"
         actions={
           made.length > 0 && (
             <>
               <SelectField
-                label="Line"
+                label="Profile"
                 value={line ?? ""}
                 onChange={(next) => update({ line: next, shot: null })}
                 icon={<FolderIcon size={15} />}
               >
                 {line === null && (
                   <option value="" disabled hidden>
-                    Choose a line…
+                    Choose a profile…
                   </option>
                 )}
                 {made.map((name) => (
@@ -106,8 +106,8 @@ export default function ModelingVisualizationPage() {
               <button
                 type="button"
                 className="icon danger toolbar-icon"
-                aria-label="Erase the line shown"
-                data-tip={"Erase the line shown\nIts records and waves are erased"}
+                aria-label="Erase the profile shown"
+                data-tip={"Erase the profile shown\nIts records and waves are erased"}
                 onClick={() => setErasing(true)}
               >
                 <TrashIcon size={16} />
@@ -117,17 +117,17 @@ export default function ModelingVisualizationPage() {
         }
       >
         {erasing && line !== null && (
-          <AskErase title={`Erase ${line}?`} eraseLabel="Erase the line" onKeep={() => setErasing(false)} onErase={() => erase(line)}>
+          <AskErase title={`Erase ${line}?`} eraseLabel="Erase the profile" onKeep={() => setErasing(false)} onErase={() => erase(line)}>
             {erasedNote(drawings.data ? drawings.data.drawings.includes(line) : null)}
           </AskErase>
         )}
-        {notErased && <Failed title="The line was not erased">{notErased}</Failed>}
-        {unknown && <Callout tone="warn">No line {asked}. Choose another.</Callout>}
-        {profiles.error && <Failed title="The made lines could not be listed">{profiles.error}</Failed>}
-        {profiles.loading && <Loading what="Listing the made lines…" height={160} />}
+        {notErased && <Failed title="The profile was not erased">{notErased}</Failed>}
+        {unknown && <Callout tone="warn">No profile {asked}. Choose another.</Callout>}
+        {profiles.error && <Failed title="The modeled profiles could not be listed">{profiles.error}</Failed>}
+        {profiles.loading && <Loading what="Listing the modeled profiles…" height={160} />}
         {profiles.data && made.length === 0 && (
-          <Empty title="No line made yet">
-            Draw a ground on the <Link to="/modeling/drawing">Drawing page</Link>, then make its line.
+          <Empty title="No profile modeled yet">
+            Draw a ground on the <Link to="/modeling/drawing">Drawing page</Link>, then model its profile.
           </Empty>
         )}
         {line !== null && (
@@ -192,9 +192,9 @@ function MadeLineViews({
   const onShot = (record: string) => update({ shot: record });
   let panel: ReactNode;
   if (view === "model") panel = <ModelPanel line={line} shown={shown} onShown={(next) => update({ shown: next })} />;
-  else if (read.error) panel = <Failed title="The line's shots could not be listed">{read.error}</Failed>;
-  else if (!read.data) panel = <Loading what="Listing the line's shots…" height={360} />;
-  else if (picked === null) panel = <Empty title="The line has no shots." />;
+  else if (read.error) panel = <Failed title="The profile's shots could not be listed">{read.error}</Failed>;
+  else if (!read.data) panel = <Loading what="Listing the profile's shots…" height={360} />;
+  else if (picked === null) panel = <Empty title="The profile has no shots." />;
   else if (view === "meshes")
     panel = <MeshesPanel line={line} shots={shots} shot={picked} shotRuns={shotRuns} error={meshes.error} onShot={onShot} />;
   else if (view === "shots")

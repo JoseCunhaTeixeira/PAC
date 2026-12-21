@@ -25,7 +25,7 @@ import type {
 // as made.
 const RECORD_WORDS = {
   record: { none: "The profile's folder has no records.", traces: "as recorded" },
-  shot: { none: "The line has no shots.", traces: null },
+  shot: { none: "The profile has no shots.", traces: null },
 };
 
 /** A gather's normalization, which resets its traces' scale, and under it, while Ctrl and the

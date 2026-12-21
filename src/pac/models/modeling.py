@@ -83,7 +83,7 @@ def as_pac_takes(line: LineDescription) -> LineDescription:
     if line.specfem2d.geometry != "plane_strain":
         raise ValueError(
             "PAC runs plane strain only, not axisymmetric. Set geometry to plane_strain under "
-            "specfem2d in the line file."
+            "specfem2d in the profile file."
         )
     return line
 
@@ -167,11 +167,11 @@ class DrawingAndLine(Request):
         if count := shot_count(self.line):
             if not self.shot < count:
                 raise ValueError(
-                    f"shot must be one of the line's {count} shots, numbered from 0. "
+                    f"shot must be one of the profile's {count} shots, numbered from 0. "
                     f"Got {self.shot}."
                 )
         elif self.shot:
-            raise ValueError(f"shot must be 0 while the line has no shot. Got {self.shot}.")
+            raise ValueError(f"shot must be 0 while the profile has no shot. Got {self.shot}.")
         return self
 
 

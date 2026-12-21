@@ -94,7 +94,7 @@ import { plural, unfilled, useWrongCount } from "../kit/numbers";
 
 // The tools down the rail, in their groups: each its name, what it does (on hover, after its key)
 // where its name does not say it, its key and its icon. The view's tools (the pointer, the zoom)
-// bare, as on every plot: no hover. A right drag moves the view, whatever the tool.
+// bare, as on every plot: no hover. The pointer's drag on the ground moves the view.
 const TOOLS: { tool: Tool; label: string; tip?: string; key: string; icon: ReactNode }[][] = [
   [{ tool: "zoom", label: "Zoom", key: "z", icon: <ZoomIcon /> }],
   [
@@ -124,7 +124,7 @@ const VIEW_TOOLS: Tool[] = ["select", "zoom"];
 type Tab = "ground" | "line" | "making" | "checks";
 const TABS: [Tab, string][] = [
   ["ground", "Ground"],
-  ["line", "Line"],
+  ["line", "Profile"],
   ["making", "SPECFEM2D"],
   ["checks", "Checks"],
 ];
@@ -294,7 +294,7 @@ export default function DrawingPage() {
     <Page
       icon={<PencilIcon size={24} />}
       title="Drawing"
-      subtitle="Draw a ground, place receivers and shots, make the line"
+      subtitle="Draw a ground, place receivers and shots, model the profile"
       art="drawing"
       actions={
         <>
@@ -458,7 +458,7 @@ function NewDrawing({
             label="Begin from"
             value={start}
             onChange={setStart}
-            hint="A line file gives the drawing and line, a grid or section file the background, a run's inverted section both."
+            hint="A profile file gives the drawing and profile, a grid or section file the background, a run's inverted section both."
           >
             <option value="">A blank ground</option>
             <option value={RUN_SECTION}>A run's inverted section</option>
@@ -960,6 +960,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
         kind="modeling"
         target={name}
         missing={missing}
+        held={checking}
         refused={{
           count: refused.length,
           // The first refused said in another tab: that tab opened.
@@ -969,8 +970,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
           },
         }}
         whole={{
-          stop: "The previous line stays as it was",
-          stopped: "the previous line is kept",
+          stop: "The previous profile stays as it was",
+          stopped: "the previous profile is kept",
         }}
         // What was sent is saved: the server saves the drawing before it makes its line.
         onStarted={() => onSaved(name, drawing)}
@@ -988,7 +989,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
           <>
             {shotCount !== undefined && (
               <span>
-                <b>{plural(shotCount, "shot")}</b> to make, with their waves
+                <b>{plural(shotCount, "shot")}</b> to model, with their waves
               </span>
             )}
             <WorkersField
@@ -1009,7 +1010,7 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
             <>
               <span className="run-ok">
                 <CheckIcon size={15} />
-                Line made
+                Profile modeled
               </span>
               {madeLinks}
             </>
@@ -1018,8 +1019,8 @@ function Editor({ name, history, saved, saving, onHistory, onSave, onSaved, onRu
       />
 
       {madeLine.data && (
-        <section className="made-line" aria-label="The made line's records">
-          <h2>The made line</h2>
+        <section className="made-line" aria-label="The modeled profile's records">
+          <h2>The modeled profile</h2>
           <RecordsOnly key={made} profile={name} file={recordShown} onFile={setRecordShown} kind="shot" />
         </section>
       )}

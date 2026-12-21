@@ -5,12 +5,12 @@ import { thousands } from "../kit/numbers";
 // Zoom, shared by every plot. The wheel zooms in and out around the cursor
 // (along one axis over its tick labels). A left drag on the plot does what its
 // box's tools say (kit's BoxTools, on its head): with the pointer, the default,
-// nothing (the plot's own click selects); with the zoom, it draws a rectangle,
-// and releasing it zooms both axes to it, or one axis for a drag that is nearly
-// horizontal or vertical. Along an axis's tick labels, a left drag zooms that
-// axis, whatever the tool. A drag of the right or the middle button, or with
-// Shift, moves the view (kit/plotBox's dragKind); the browser's menu never opens
-// on a plot. Ctrl and the wheel change the plot's own scale,
+// it moves the view (the plot's own click still selects); with the zoom, it draws
+// a rectangle, and releasing it zooms both axes to it, or one axis for a drag that
+// is nearly horizontal or vertical. Along an axis's tick labels, a left drag zooms
+// that axis, whatever the tool. A drag of the middle button, or with Shift, moves
+// the view whatever the tool (kit/plotBox's dragKind); the right button is the
+// page's. Ctrl and the wheel change the plot's own scale,
 // where it has one (a gather's traces, reset beside its normalization), the view
 // kept. The box's "Reset zoom" goes back to its plots' full views (no
 // double-click, on any plot). An x–z section (m along the line and down) has
@@ -491,20 +491,15 @@ export function useZoom({
   }, []);
 
   // Listened to by hand: React's wheel listeners are passive, they cannot keep the page from
-  // scrolling while the wheel zooms. No browser's menu on the drawing: its right drag moves it.
+  // scrolling while the wheel zooms.
   useEffect(() => {
     const el = canvas?.current;
     if (!el) return;
     const listener = (ev: WheelEvent) => {
       if (onWheel(ev, el)) ev.preventDefault();
     };
-    const noMenu = (ev: MouseEvent) => ev.preventDefault();
     el.addEventListener("wheel", listener, { passive: false });
-    el.addEventListener("contextmenu", noMenu);
-    return () => {
-      el.removeEventListener("wheel", listener);
-      el.removeEventListener("contextmenu", noMenu);
-    };
+    return () => el.removeEventListener("wheel", listener);
   }, [canvas, onWheel]);
 
   /** The axis strip at a hover position (logical pixels), whose drag zooms it; null off them. */

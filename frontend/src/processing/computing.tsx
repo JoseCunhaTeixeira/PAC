@@ -131,7 +131,7 @@ export function ComputingPage({
     >
       {profileList.data && profiles.length === 0 && (
         <Callout tone="warn" title="No profile found">
-          Put each field profile's records in its own folder of data/records. Or make a synthetic
+          Put each field profile's records in its own folder of data/records. Or model a synthetic
           profile in the <Link to="/modeling/drawing">Modeling app</Link>.
         </Callout>
       )}
@@ -398,7 +398,7 @@ function AcquisitionCard({ acquisition, showSources }: { acquisition: Profile; s
       <Stats>
         <Stat label="Records" value={acquisition.records.length} />
         <Stat label="Receivers" value={receiverPositionsM.length} sub={`every ${+spacingM.toFixed(3)} m`} />
-        <Stat label="Line length" value={`${+lengthM.toFixed(2)} m`} />
+        <Stat label="Profile length" value={`${+lengthM.toFixed(2)} m`} />
         <Stat
           label="Duration"
           value={`${durationsS.length ? durationsS.join(", ") : 0} s`}
@@ -921,7 +921,7 @@ function SelectionRow({ selection, setSelection }: { selection: SelectionState; 
     <Row
       icon={<SlidersIcon size={16} />}
       title="Segment selection"
-      hint="Keeps segments whose energy travels along the line"
+      hint="Keeps segments whose energy travels along the profile"
     >
       <Fields>
         <NumberField

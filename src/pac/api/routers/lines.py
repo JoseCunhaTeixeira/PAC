@@ -100,8 +100,8 @@ def line_model(drawing: PathName) -> LineModel:
 @router.delete("/modeling/lines/{drawing}", status_code=204)
 def delete_line(drawing: PathName) -> None:
     folder = made_line_folder(drawing).parent
-    check_no_job(f"Line {drawing}", lambda job: works_on_drawing(job, drawing))
-    check_no_paco_job(f"Line {drawing}", drawing)
+    check_no_job(f"Profile {drawing}", lambda job: works_on_drawing(job, drawing))
+    check_no_paco_job(f"Profile {drawing}", drawing)
     answered(lambda: erase_line(folder))
 
 
@@ -123,15 +123,15 @@ def line_mesh_drawn(drawing: PathName, run: PathName) -> RunMesh:
         if _held(folder / f"{run}{_GMSH_SUFFIX}", drawing):
             # Made again from its drawing; one without (a library's) only by its script.
             again = (
-                "Make it again to see its meshes."
+                "Model it again to see its meshes."
                 if (MODELING_DIR / drawing / DRAWING_FILE).is_file()
-                else "It has no drawing, so only a script can make it again."
+                else "It has no drawing, so only a script can model it again."
             )
             raise HTTPException(
                 status_code=404,
-                detail=f"Line {drawing} was made before PAC kept meshes. {again}",
+                detail=f"Profile {drawing} was modeled before PAC kept meshes. {again}",
             )
-        raise HTTPException(status_code=404, detail=f"No run {run!r} of line {drawing!r}")
+        raise HTTPException(status_code=404, detail=f"No run {run!r} of profile {drawing!r}")
     description, drawn = made_line(drawing)
     return answered(lambda: _mesh(MeshedRun.load(path), description, drawn), refused_status=422)
 
@@ -178,7 +178,7 @@ def shot_waves_frame(drawing: PathName, record: PathName, frame: int) -> Wavefie
         raise HTTPException(
             status_code=404,
             detail=(
-                f"The waves of shot {record!r} of line {drawing!r} have {count} frames, numbered "
+                f"The waves of shot {record!r} of profile {drawing!r} have {count} frames, numbered "
                 f"from 0. Frame {frame} does not exist."
             ),
         )
@@ -224,7 +224,7 @@ def _view(drawing: str, record: str) -> Wavefield:
         raise HTTPException(
             status_code=404,
             detail=(
-                f"No waves are kept for shot {record!r} of line {drawing!r}, as the line was made "
+                f"No waves are kept for shot {record!r} of profile {drawing!r}, as the profile was modeled "
                 "before PAC kept them. Run the shot again to get its waves."
             ),
         )

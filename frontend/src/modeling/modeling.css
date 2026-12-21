@@ -888,16 +888,28 @@
   gap: 6px 16px;
 }
 
-/* A group of the model's fields with its unit: wrapped whole. */
+/* A group of the model's fields with its unit: wrapped whole, the groups and their boxes sharing
+   the card's width (the span's two boxes as wide as the depth's one each), so long values show. */
 .modeling .model-group {
-  display: inline-flex;
+  display: flex;
+  flex: 2 1 auto;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
 }
 
+.modeling .model-group:last-child {
+  flex-grow: 1;
+}
+
+.modeling .model-group .value {
+  flex: 1 1 auto;
+}
+
 .modeling .model-values .value input[type="number"] {
-  width: 58px;
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 58px;
 }
 
 .modeling .model-values .unit {

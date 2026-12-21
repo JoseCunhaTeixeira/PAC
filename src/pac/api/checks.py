@@ -197,7 +197,7 @@ def made_line_folder(drawing: str) -> Path:
     """The records' folder of the line made in drawing `drawing`'s folder; 404 where the drawing
     made none (line_made)."""
     if not line_made(MODELING_DIR / drawing):
-        raise HTTPException(status_code=404, detail=f"No line made of drawing {drawing!r}")
+        raise HTTPException(status_code=404, detail=f"No profile modeled from drawing {drawing!r}")
     return MODELING_DIR / drawing / RECORDS_FOLDER
 
 

@@ -157,4 +157,4 @@ def _invert(
             try:
                 save_line_figures(run_folder, save_line(run_folder, silex_model_folder))
             except Exception:
-                logger.exception("Failed to save the line of folder=%s", folder)
+                logger.exception("Failed to save the profile of folder=%s", folder)

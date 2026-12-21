@@ -153,7 +153,7 @@ def line_changed(run_folder: Path) -> None:
     except ValidationError as exc:
         raise FileUnreadable(f"A window's {exc.title} file") from exc
     except Exception:
-        logger.exception("Could not save the line of %s", run_folder)
+        logger.exception("Could not save the profile of %s", run_folder)
         return
     if not saved:
         return
@@ -168,7 +168,7 @@ def line_changed(run_folder: Path) -> None:
     threading.Thread(
         target=_draw,
         args=(run_folder, drawing),
-        name=f"line figures {run_folder.name}",
+        name=f"profile figures {run_folder.name}",
         daemon=False,
     ).start()
 
@@ -184,9 +184,9 @@ def _draw(run_folder: Path, drawing: threading.Lock) -> None:
             with writing(run_folder):
                 save_line_figures(run_folder, kinds)
         except RunBusy:
-            logger.info("The line's figures of %s left to its writer", run_folder)
+            logger.info("The profile's figures of %s left to its writer", run_folder)
         except Exception:
-            logger.exception("Could not draw the line's figures of %s", run_folder)
+            logger.exception("Could not draw the profile's figures of %s", run_folder)
 
 
 def _inverted(window: Path, mode: int) -> bool:

@@ -20,7 +20,7 @@ export function MakingPanel({ drawing, machine, refusals, onEdit }: Props) {
   const line = drawing.line;
   return (
     <div className="inspector">
-      <Card title="Programs" icon={<CpuIcon size={17} />} hint="The SPECFEM2D that makes the shots">
+      <Card title="Programs" icon={<CpuIcon size={17} />} hint="The SPECFEM2D that models the shots">
         {machine && <p className="note">{machine.specfem2d_check}</p>}
       </Card>
       <SpecfemSettings

@@ -41,7 +41,7 @@ function meshNote(mesh: RunMesh): string {
   const shots = mesh.shot_positions_m.length;
   const shared =
     mesh.folded && shots > 1
-      ? ` Your model is the same all along the line, so one run makes these ${shots} shots. The mesh is drawn at the first shot (ringed).`
+      ? ` Your model is the same all along the profile, so one run models these ${shots} shots. The mesh is drawn at the first shot (ringed).`
       : "";
   return `The solid frame is your model. The mesh goes past it so the longest waves fit, and ${edges}.${shared}`;
 }
@@ -65,13 +65,13 @@ export function MeshesPanel({
   error: string | null;
   onShot: (shot: string) => void;
 }) {
-  if (error) return <Failed title="The line's meshes could not be listed">{error}</Failed>;
-  if (!shotRuns) return <Loading what="Listing the line's meshes…" height={360} />;
+  if (error) return <Failed title="The profile's meshes could not be listed">{error}</Failed>;
+  if (!shotRuns) return <Loading what="Listing the profile's meshes…" height={360} />;
   // Each run once, by its first shot, in the shots' order: the arrows step from run to run.
   const firsts = shots.filter(
     (one, index) => one in shotRuns && shots.findIndex((other) => shotRuns[other] === shotRuns[one]) === index,
   );
-  if (firsts.length === 0) return <Empty title="The line has no meshes." />;
+  if (firsts.length === 0) return <Empty title="The profile has no meshes." />;
   const run = shotRuns[shot] as string | undefined;
   const first = firsts.find((one) => shotRuns[one] === run) ?? shot;
   return (
@@ -87,7 +87,7 @@ export function MeshesPanel({
 }
 
 // The shot picked whose run's mesh the line does not hold (another's file put in its place).
-const NO_MESH = (shot: string) => `The line has no mesh for ${shot}.`;
+const NO_MESH = (shot: string) => `The profile has no mesh for ${shot}.`;
 
 function RunMeshPlot({ line, run }: { line: string; run: string }) {
   const mesh = useJson<RunMesh>(lineUrls.meshDrawn(line, run));

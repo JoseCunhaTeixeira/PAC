@@ -73,7 +73,7 @@ def run_modeling(
     folder = MODELING_DIR / drawing
     description = read_description(folder / DESCRIPTION_FILE)
     frame = _frame(description)
-    logger.info("Making the records of drawing %s, %d workers", drawing, workers)
+    logger.info("Modeling the records of drawing %s, %d workers", drawing, workers)
     with tempfile.TemporaryDirectory(dir=folder, prefix=".modeling-") as scratch:
         made, replaced = Path(scratch) / "made", Path(scratch) / "replaced"
         line = model_line(
@@ -103,7 +103,7 @@ def run_modeling(
                 (folder / name).rename(replaced / name)
         for name in (RECORDS_FOLDER, WAVEFIELDS_FOLDER):
             (made / name).rename(folder / name)
-    logger.info("Made the records of drawing %s: %d records", drawing, len(line.records))
+    logger.info("Modeled the records of drawing %s: %d records", drawing, len(line.records))
     return []
 
 
@@ -138,7 +138,7 @@ def run_check(
     )
     if line.making_time is not None:
         logger.info(
-            "Drawing %s takes about %.0f s to make on %d cores",
+            "Drawing %s takes about %.0f s to model on %d cores",
             drawing,
             line.making_time.duration_s,
             workers,
@@ -160,7 +160,7 @@ def run_wavefield(line: str, shot: str, stop: threading.Event | None = None) -> 
     description, drawn = read_line_files(folder / RECORDS_FOLDER)
     index = shot_index(drawn, shot)
     frame = _frame(description)
-    logger.info("Making the run of shot %s of line %s again for its waves", shot, line)
+    logger.info("Modeling the run of shot %s of profile %s again for its waves", shot, line)
     run, waves = shot_run_waves(
         description, index, VIEW_FRAME_COUNT, stop, workers=default_workers()
     )
@@ -169,7 +169,7 @@ def run_wavefield(line: str, shot: str, stop: threading.Event | None = None) -> 
     records = [drawn.shots[one].record for one in run.shot_indices]
     keep_shot_runs(folder, dict.fromkeys(records, name))
     logger.info(
-        "Made run %s of line %s again, its waves kept for %s", name, line, ", ".join(records)
+        "Modeled run %s of profile %s again, its waves kept for %s", name, line, ", ".join(records)
     )
     return []
 

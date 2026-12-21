@@ -98,9 +98,9 @@ def start_modeling(request: ModelingRequest) -> Job:
     check_no_job(
         f"Drawing {request.name}",
         lambda job: job.kind == "modeling" and job.target == request.name,
-        "make it again",
+        "model it again",
     )
-    check_no_paco_job(f"Line {request.name}", request.name, then="make it again")
+    check_no_paco_job(f"Profile {request.name}", request.name, then="model it again")
     answered(lambda: save(folder, request.drawing, request.line, request.shot), refused_status=422)
     return job_manager.submit_modeling(request.name, request.workers)
 

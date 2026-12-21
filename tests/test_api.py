@@ -1161,7 +1161,7 @@ def test_a_petrophysical_inversion_gives_its_sections(run: str) -> None:
     )
     assert moduli.positions_m.tolist() == [2.5, 5.5]
     assert np.isfinite(moduli.values).any() and np.nanmax(moduli.values) > 1e6
-    # Smoothed along the line, as the Vs section: more columns, between the two windows.
+    # Smoothed along the profile, as the Vs section: more columns, between the two windows.
     smoothed = PetroGrid.model_validate(
         client.get(
             f"/petro_inversion/{run}/soil_section", params={"lateral_smoothing": True}

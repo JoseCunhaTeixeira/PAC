@@ -76,7 +76,7 @@ from pac.models.visualization import (
 # more (about one point's disagreement with a neighbour).
 OPEN_MARGIN = 1.0
 # A label's margin, and one the images leave open, on their rows' hover.
-MARGIN = "How much worse the next best labeling is\nIt gives one piece of the line another mode"
+MARGIN = "How much worse the next best labeling is\nIt gives one piece of the profile another mode"
 OPEN = f"The images leave it open (margin under {OPEN_MARGIN:g}): relabel it in Dispersion picking"
 
 

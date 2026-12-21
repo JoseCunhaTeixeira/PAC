@@ -187,7 +187,7 @@ def test_a_saved_folder_opens_as_it_was(tmp_path: Path) -> None:
 def test_a_save_failing_midway_leaves_the_drawing_as_it_was(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The line's file failing to be written, after the drawing's and before the mesh's: the
+    # The profile file failing to be written, after the drawing's and before the mesh's: the
     # drawing, its line and its shot's mesh stay those saved before, none of them half written.
     folder = tmp_path / "drawing"
     layers = from_layers(LAYERS, LINE)

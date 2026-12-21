@@ -16,7 +16,7 @@ import type { SchemaDrawingAndLine as DrawingAndLine, SchemaJob as Job, SchemaLi
 // How often a Check running is asked how far it went.
 const FOLLOW_EVERY_MS = 1_000;
 // Where this tab keeps the last Check of drawing `target`: found again with it.
-const checkKey = (target: string) => `pac.modeling.check@2.${target}`;
+const checkKey = (target: string) => `pac.modeling.check@3.${target}`;
 
 /** A Check as this tab keeps it: the request it answered (checkedRequest), its job (null until
  * accepted) and what it found (null until it succeeds). */
@@ -34,7 +34,7 @@ export interface CheckFailure {
 
 /** What a Check found, without its time: a making ended since, its runs kept. */
 const untimed = (found: LineCheck): LineCheck => ({
-  checks: found.checks.filter((check) => check.name !== "Time to make"),
+  checks: found.checks.filter((check) => check.name !== "Time to model"),
   making_time: null,
 });
 

@@ -241,7 +241,7 @@ export function LinePanel({ name, drawing, preview, selection, refusals, onSelec
       <Group title="Noise">
         <Toggle
           label="Clean records"
-          title="As SPECFEM2D makes them, nothing added"
+          title="As SPECFEM2D models them, nothing added"
           checked={line.noise.clean}
           onChange={(clean) => set({ noise: { ...line.noise, clean } })}
         />
@@ -377,7 +377,7 @@ function LineFileText({ line, onChange }: { line: LineFile; onChange(next: LineF
     try {
       const read = JSON.parse(text) as LineFile;
       if (typeof read !== "object" || read === null || Array.isArray(read))
-        throw new Error("The line's file must be a JSON object of settings.");
+        throw new Error("The profile file must be a JSON object of settings.");
       setError(null);
       setDraft(null);
       onChange({ ...read, ground: line.ground });
@@ -387,16 +387,16 @@ function LineFileText({ line, onChange }: { line: LineFile; onChange(next: LineF
   };
   return (
     <details className="fold line-file">
-      <summary>The line's file, every setting</summary>
-      <p className="note">This JSON makes the line. The ground comes from the drawing.</p>
+      <summary>The profile file, every setting</summary>
+      <p className="note">This JSON sets the profile. The ground comes from the drawing.</p>
       <textarea
-        aria-label="The line's file"
+        aria-label="The profile file"
         value={text}
         spellCheck={false}
         rows={18}
         onChange={(event) => setDraft({ text: event.target.value, of: line })}
       />
-      {error && <Failed title="The line's file was not applied">{error}</Failed>}
+      {error && <Failed title="The profile file was not applied">{error}</Failed>}
       <button type="button" className="secondary" onClick={apply}>
         Apply the file
       </button>

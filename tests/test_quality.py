@@ -2070,7 +2070,7 @@ def test_a_refused_model_says_refused_and_left_out_of_the_section(checked: str) 
     card = client.get(f"/visualization/{checked}/inversion/2.5/card").json()
 
     # Refused by PACo's check, its file as PACo saved it: why, and out of the line's section.
-    why = f"{MODEL_REFUSAL} Left out of the line's section."
+    why = f"{MODEL_REFUSAL} Left out of the profile's section."
     assert (card["status"], card["why"]) == ("refused", why)
     assert cell["status"] == "refused" and why in cell["hover"]
     assert _paco(card) == [(MODEL_REFUSAL, "refused", "error")]
@@ -2663,7 +2663,7 @@ def test_a_picks_figures_are_drawn_to_their_end_when_pac_exits(
     worker.join()
 
     assert drawing.wait(10)
-    figures = [one for one in threading.enumerate() if one.name.startswith("line figures")]
+    figures = [one for one in threading.enumerate() if one.name.startswith("profile figures")]
     release.set()
     # Its figures' thread is no daemon, whoever started it: PAC's exit waits for it.
     assert figures and not any(one.daemon for one in figures)
@@ -2691,7 +2691,7 @@ def test_quick_picks_wait_for_one_redraw_of_the_line(
     for _ in range(4):
         history.line_changed(run_folder)
     release.set()
-    for figures in [one for one in threading.enumerate() if one.name.startswith("line figures")]:
+    for figures in [one for one in threading.enumerate() if one.name.startswith("profile figures")]:
         figures.join(10)
 
     assert drawn == [(PseudoSections,), (PseudoSections,)]
@@ -2808,7 +2808,7 @@ def test_a_paco_run_says_so_with_its_history(run: str) -> None:
     ] == [
         (at, "Records", "paco", "The cleaning leaves nothing out.", None),
         (at + timedelta(minutes=1), "Window length", "user", "24 receivers", question),
-        (at + timedelta(minutes=2), "Line", "paco", "The line computed.", None),
+        (at + timedelta(minutes=2), "Profile", "paco", "The line computed.", None),
     ]
 
 
@@ -2879,7 +2879,7 @@ def test_a_hand_pick_in_the_session_joins_its_history_in_time(run: str) -> None:
 
     # The pick where it was made, between PACo's words; the run copied's own changes not.
     assert [(one["where"], one["who"], one["said"]) for one in card["history"]] == [
-        ("Line", "paco", "The line computed."),
+        ("Profile", "paco", "The line computed."),
         ("xmid 8.5 m", "user", "rayleigh_0 picked by hand"),
         ("Inversion", "paco", "Inverted 2 windows."),
     ]
@@ -2892,7 +2892,7 @@ def test_a_pac_runs_history_is_its_line_then_your_changes(run: str) -> None:
     # the same change made to several windows in a row one line, where they are.
     assert card["made_by"] == "user" and "reasons" not in card
     assert [(one["where"], one["who"], one["said"]) for one in card["history"]] == [
-        ("Line", "user", "The line computed: 3 windows."),
+        ("Profile", "user", "The profile computed: 3 windows."),
         ("xmid 2.5\u20135.5 m (2 windows)", "user", "rayleigh_0 picked by hand"),
         ("xmid 2.5\u20135.5 m (2 windows)", "user", "inverted"),
         ("xmid 2.5\u20135.5 m (2 windows)", "user", "soil column inverted"),
@@ -2919,7 +2919,7 @@ def test_a_runs_maker_is_what_its_versions_name(run: str) -> None:
         # PACo's, however its name was written; or no one known: no maker, its line computed by
         # no one said.
         assert card["made_by"] == made_by, suffix
-        assert (card["history"][0]["where"], card["history"][0]["who"]) == ("Line", made_by)
+        assert (card["history"][0]["where"], card["history"][0]["who"]) == ("Profile", made_by)
 
 
 def test_a_change_repeated_on_its_windows_is_one_line_with_its_count(run: str) -> None:
@@ -2972,7 +2972,7 @@ def test_a_curve_deleted_is_picked_again_where_nothing_came_between(run: str) ->
 
     # Each change at its time, the inversion between: never read as if it inverted the new curve.
     assert [(one["where"], one["said"]) for one in card["history"]] == [
-        ("Line", "The line computed."),
+        ("Profile", "The line computed."),
         ("xmid 2.5 m", "rayleigh_0 deleted"),
         ("Inversion", "Inverted."),
         ("xmid 2.5 m", "rayleigh_0 picked by hand"),

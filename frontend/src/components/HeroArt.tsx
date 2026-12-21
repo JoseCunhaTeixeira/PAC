@@ -88,7 +88,7 @@ export function HeroArt() {
     return [x, y] as const;
   });
   return (
-    <svg className="hero-art" viewBox={`0 0 640 ${HEIGHT}`} role="img" aria-label="A shot's waves reaching a line of receivers over layered ground">
+    <svg className="hero-art" viewBox={`0 0 640 ${HEIGHT}`} role="img" aria-label="A shot's waves reaching a profile's receivers over layered ground">
       <defs>
         <clipPath id="hero-ground">
           <path d={ground} />

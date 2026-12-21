@@ -36,4 +36,6 @@ def new_line() -> LineDescription:
     new_line.yaml beside this module. sigpipe's description has no default that says what a
     line's data are (its ground's quality factor, its receivers, shots, records and source,
     SPECFEM2D's geometry and source): each value is PAC's choice."""
-    return load_yaml(Path(__file__).parent / "new_line.yaml", LineDescription, "line description")
+    return load_yaml(
+        Path(__file__).parent / "new_line.yaml", LineDescription, "profile description"
+    )

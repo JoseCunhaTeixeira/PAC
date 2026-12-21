@@ -87,7 +87,7 @@ from pac.views import thinned_profile
 logger = logging.getLogger(__name__)
 
 # What a refused model's badge adds where the line's Vs section leaves it out.
-OUT_OF_SECTION = "Left out of the line's section."
+OUT_OF_SECTION = "Left out of the profile's section."
 
 FIGURES: dict[FigureName, str] = {
     "marginals": MARGINALS_FIGURE,

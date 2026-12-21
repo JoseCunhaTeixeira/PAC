@@ -134,9 +134,6 @@ const BY_POINTS: Tool[] = ["interface", "outline", "surface", "water_table"];
 
 type Drag =
   | { kind: "pan"; fromPx: Point; view: View }
-  // A right press: a drag past DRAG_PX moves the view (a pan from where it began), a release
-  // before that removes what was under it (`atPx`, the plot's px).
-  | { kind: "right"; fromPx: Point; view: View; atPx: Point }
   | { kind: "box"; fromPx: Point; toPx: Point }
   | { kind: "interfacePoint"; at: InterfaceAt; point: number; fromM: Point; moved: boolean }
   | { kind: "interface"; at: InterfaceAt; fromM: Point; start: DrawingAndLine; moved: boolean }
@@ -391,7 +388,7 @@ export function Section(props: Props) {
     const box = svg.current!.getBoundingClientRect();
     const [px, py] = [event.clientX - box.left, event.clientY - box.top];
     if (event.button === 2) {
-      begin(event, { kind: "right", fromPx: [event.clientX, event.clientY], view, atPx: [px, py] });
+      removeAt(px, py);
       return;
     }
     const atM = worldM(px, py);
@@ -525,12 +522,8 @@ export function Section(props: Props) {
     const atM = worldM(px, py);
     setCursorM(atM);
     if (!drag) return;
-    if (drag.kind === "pan" || drag.kind === "right") {
+    if (drag.kind === "pan") {
       const [dxPx, dyPx] = [event.clientX - drag.fromPx[0], event.clientY - drag.fromPx[1]];
-      if (drag.kind === "right") {
-        if (Math.hypot(dxPx, dyPx) <= DRAG_PX) return;
-        setDrag({ kind: "pan", fromPx: drag.fromPx, view: drag.view });
-      }
       setView({
         ...drag.view,
         x0M: drag.view.x0M - dxPx / drag.view.xPxPerM,
@@ -600,7 +593,6 @@ export function Section(props: Props) {
       props.onTool("select");
     }
     if (drag?.kind === "box") plot.zoomTo(drag.fromPx, drag.toPx);
-    if (drag?.kind === "right") removeAt(...drag.atPx);
     setDrag(null);
   };
 

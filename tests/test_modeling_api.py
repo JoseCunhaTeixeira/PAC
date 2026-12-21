@@ -771,7 +771,7 @@ def test_a_refused_drawing_says_where() -> None:
     assert "greater than or equal to 2" in errors["body", "line", "receivers", "count"]
     drawing = _new("b") | {"shot": 3}
     reply = client.post("/modeling/drawings/b/preview", json=drawing)
-    assert reply.status_code == 422 and "one of the line's 3 shots" in reply.text
+    assert reply.status_code == 422 and "one of the profile's 3 shots" in reply.text
 
 
 def test_a_refused_par_file_entry_is_said_by_its_name_with_the_specfem2d_settings() -> None:
@@ -1111,7 +1111,7 @@ def test_a_check_job_checks_every_shot_and_times_its_making() -> None:
 
     assert job["state"] == "succeeded", job
     line = job["line_check"]
-    assert [check["name"] for check in line["checks"]] == ["Ground", *MESH_CHECKS, "Time to make"]
+    assert [check["name"] for check in line["checks"]] == ["Ground", *MESH_CHECKS, "Time to model"]
     assert all(check["verdict"] == "holds" for check in line["checks"]), line
     making = line["making_time"]
     assert (making["cores"], making["kept_count"]) == (3, 0)
@@ -1514,7 +1514,7 @@ def test_a_line_a_job_works_on_is_not_erased(monkeypatch: pytest.MonkeyPatch) ->
 
     assert refused.status_code == 409
     assert refused.json()["detail"] == (
-        "Line a is in use by a processing job that is running. Stop it or let it end, then erase."
+        "Profile a is in use by a processing job that is running. Stop it or let it end, then erase."
     )
     assert erased.status_code == 204 and not (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
 
@@ -1576,7 +1576,7 @@ def test_a_drawing_whose_line_a_job_makes_is_not_saved(monkeypatch: pytest.Monke
         "Drawing a is in use by a modeling job that is queued. Stop it or let it end, then save."
     )
     assert made_again.json()["detail"] == (
-        "Drawing a is in use by a modeling job that is queued. Stop it or let it end, then make "
+        "Drawing a is in use by a modeling job that is queued. Stop it or let it end, then model "
         "it again."
     )
     # What the first Make asked is what its job makes.
@@ -1603,7 +1603,7 @@ def test_a_line_pacos_job_reads_is_neither_erased_nor_made_again() -> None:
 
     assert [one.status_code for one in refused] == [409, 409, 409]
     assert refused[0].json()["detail"] == (
-        "Line a is in use by PACo's job, the next step of profile a's line. Stop it or let it "
+        "Profile a is in use by PACo's job, the next step of profile a's line. Stop it or let it "
         "end, then erase."
     )
     assert (MODELING_DIR / "a" / RECORDS_FOLDER).exists()
@@ -1880,15 +1880,15 @@ def test_a_made_lines_shots_runs_are_listed_and_each_drawn_from_its_own_mesh(
     # In the page's words: no run's name of sigpipe's.
     assert reply.status_code == 404
     assert reply.json()["detail"] == (
-        "Line a was made before PAC kept meshes. Make it again to see its meshes."
+        "Profile a was modeled before PAC kept meshes. Model it again to see its meshes."
     )
     # A line without a drawing (a library's, made by a script): nothing to make it again from.
     drawing_file = MODELING_DIR / "a" / DRAWING_FILE
     kept = drawing_file.read_bytes()
     drawing_file.unlink()
     assert client.get("/modeling/lines/a/meshes/shot3/drawn").json()["detail"] == (
-        "Line a was made before PAC kept meshes. It has no drawing, so only a script can make it "
-        "again."
+        "Profile a was modeled before PAC kept meshes. It has no drawing, so only a script can "
+        "model it again."
     )
     drawing_file.write_bytes(kept)
     assert client.get("/modeling/lines/a/meshes/shot9/drawn").status_code == 404
@@ -2047,7 +2047,7 @@ def test_a_line_made_before_pac_kept_its_waves_gets_a_shots_by_its_run_made_agai
     specfem_runs.clear()
     assert client.get("/modeling/lines/a/wavefields").json() == []
     reply = client.get(f"/modeling/lines/a/wavefields/{second}")
-    assert reply.status_code == 404 and "made before PAC kept" in reply.json()["detail"]
+    assert reply.status_code == 404 and "modeled before PAC kept" in reply.json()["detail"]
 
     reply = client.post("/jobs/wavefield", json={"drawing": "a", "record": second})
 

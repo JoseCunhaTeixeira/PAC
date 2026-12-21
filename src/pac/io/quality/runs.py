@@ -86,7 +86,7 @@ PICKED_AGAIN: dict[Method, str] = {
 EVENT_PLACES: dict[str, str] = {
     "given": "Settings",
     "cleaning": "Records",
-    "line": "Line",
+    "line": "Profile",
     "picks": "Picks",
     "inversion": "Inversion",
 }
@@ -224,8 +224,8 @@ def _history(
     ]
     if not events and finished_at is not None and ended is not None:
         count = plural(len(manifest.windows), "window")
-        said = f"The line {LINE_ENDS[ended]}: {count}."
-        lines.append((HistoryLine(at=finished_at, where="Line", who=made_by, said=said), None))
+        said = f"The profile {LINE_ENDS[ended]}: {count}."
+        lines.append((HistoryLine(at=finished_at, where="Profile", who=made_by, said=said), None))
     since = events[0].at if events else None
     imaging = manifest.processing.windows.first(DispersionPhaseShift)
     windows = list(windows)

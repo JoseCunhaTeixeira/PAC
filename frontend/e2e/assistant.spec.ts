@@ -948,7 +948,7 @@ test("a step's set opens read-only from the run's history, the row kept marked",
   const by = (who: string) => rows.filter({ has: page.locator(".badge", { hasText: new RegExp(`^${who}$`) }) });
   await expect(by("User")).toHaveCount(answered.length);
   await expect(at("Window length").locator(".badge")).toHaveText("PACo");
-  await expect(at("Line").locator(".badge")).toHaveText("PACo");
+  await expect(at("Profile").locator(".badge")).toHaveText("PACo");
   await expect(by("PACo").getByRole("button", { name: "See the set" })).toHaveCount(0);
   const step = by("User").first().getByRole("button", { name: "See the set" });
   await expect(step).toBeVisible();
@@ -1089,8 +1089,8 @@ async function openSettings(page: Page) {
 test("the assistant's choices change in the agent's settings, one field or all back to PACo's", async ({ page }) => {
   await page.goto("/processing/agent");
   await openSettings(page);
-  const segments = choiceField(page, "Segments, passive line");
-  const reset = settingsButton(page, "Segments, passive line: back to PACo's value");
+  const segments = choiceField(page, "Segments, passive profile");
+  const reset = settingsButton(page, "Segments, passive profile: back to PACo's value");
   await expect(segments).toBeHidden(); // folded until opened
   await advancedFold(page).click();
   await expect(segments).toHaveValue("3, 5, 7, 10, 15");
@@ -1256,7 +1256,7 @@ test("a choice PACo refuses is said under its field and nothing is saved", async
   await lengths.fill("2, 5");
   await settingsButton(page, "Save").click();
   await expect(settings(page).getByRole("alert").filter({ hasText: "Input should be greater than or equal to 3" })).toBeVisible();
-  await choiceField(page, "Farthest shot, passive-active line").fill("1, 1,5, 2");
+  await choiceField(page, "Farthest shot, passive-active profile").fill("1, 1,5, 2");
   await advancedFold(page).click(); // folded again: the refusal opens it
   await settingsButton(page, "Save").click();
   await expect(settings(page).getByRole("alert").filter({ hasText: "Write 1.5, not 1,5; a space after each comma" })).toBeVisible();
@@ -1367,7 +1367,7 @@ test("a refusal out of view is brought into view on Save, its field ready to be 
   const places = choiceField(page, "Windows per set");
 
   await places.fill("1");
-  await choiceField(page, "Segment selection, passive line").scrollIntoViewIfNeeded();
+  await choiceField(page, "Segment selection, passive profile").scrollIntoViewIfNeeded();
   await expect(places).not.toBeInViewport();
   await settingsButton(page, "Save").click();
   await expect(choiceError(page, "Windows per set")).toBeInViewport();
@@ -1397,10 +1397,10 @@ test("the arrow back to PACo's value leaves its field ready to be typed", async 
   await page.goto("/processing/agent");
   await openSettings(page);
   await advancedFold(page).click();
-  const segments = choiceField(page, "Segments, passive line");
+  const segments = choiceField(page, "Segments, passive profile");
   await segments.fill("3, 20");
 
-  await settingsButton(page, "Segments, passive line: back to PACo's value").click();
+  await settingsButton(page, "Segments, passive profile: back to PACo's value").click();
 
   await expect(segments).toHaveValue("3, 5, 7, 10, 15");
   await expect(segments).toBeFocused();
@@ -1414,7 +1414,7 @@ test("choices saved alone send nothing to the model's settings", async ({ page }
   await page.goto("/processing/agent");
   await openSettings(page);
   await advancedFold(page).click();
-  await choiceField(page, "Segments, passive line").fill("3, 20");
+  await choiceField(page, "Segments, passive profile").fill("3, 20");
 
   await settingsButton(page, "Save").click();
 
@@ -1428,7 +1428,7 @@ test("an unfinished model says why Save is off while an advanced setting waits",
   await settings(page).getByRole("textbox", { name: "Model", exact: true }).fill("");
   await advancedFold(page).click();
 
-  await choiceField(page, "Segments, passive line").fill("3, 20");
+  await choiceField(page, "Segments, passive profile").fill("3, 20");
 
   await expect(settingsButton(page, "Save")).toBeDisabled();
   await expect(settings(page).getByText("Finish the model's settings, or put them back, to save.")).toBeVisible();
@@ -1439,7 +1439,7 @@ test("the fold counts the values shown not PACo's, as they are typed", async ({ 
   await openSettings(page);
   await advancedFold(page).click();
   await expect(advancedFold(page)).toHaveText("Advanced settings");
-  const segments = choiceField(page, "Segments, passive line");
+  const segments = choiceField(page, "Segments, passive profile");
 
   await segments.fill("3, 20");
   await expect(advancedFold(page)).toHaveText("Advanced settings 1 changed");

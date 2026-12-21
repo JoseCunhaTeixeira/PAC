@@ -473,7 +473,7 @@ function SettingsForm({
             </summary>
             <div className="settings-advanced">
               <div className="settings-advanced-head">
-                <p>For every line, from what PACo runs next. A line whose chat asked its own windows per set keeps them.</p>
+                <p>For every profile, from what PACo runs next. A profile whose chat asked its own windows per set keeps them.</p>
                 <button
                   type="button"
                   className="secondary"
@@ -525,7 +525,7 @@ function SettingsForm({
         </fieldset>
         {modelChanged && !answering && (
           <Callout tone="warn" title="Saving clears the conversations">
-            A line goes on where it stopped when you ask again.
+            A profile goes on where it stopped when you ask again.
           </Callout>
         )}
         {modelChanged && !reachable && (choicesChanged || workersChanged) && !answering && (

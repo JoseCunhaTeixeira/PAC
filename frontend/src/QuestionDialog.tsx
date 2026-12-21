@@ -242,7 +242,7 @@ function Picks({
     <>
       <section className="question-section">
         <div className="question-section-head">
-          <h3>Picked along the line</h3>
+          <h3>Picked along the profile</h3>
           <Segmented
             size="sm"
             label="Vertical axis"
@@ -450,7 +450,7 @@ export function QuestionDialog({
               {readOnly
                 ? "As it was asked. The row kept is marked."
                 : set
-                  ? "Keep one row for the whole line. Its images run along the line, left to right."
+                  ? "Keep one row for the whole profile. Its images run along the profile, left to right."
                   : "Click a window to leave it out. Pick by hand to change its curve."}
             </p>
             {/* The steps kept, each a way back to it (a remark, sent as the user sends it), then

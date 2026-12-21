@@ -1,5 +1,5 @@
 // How long a drawing's line takes to make, as its Check timed it (sigpipe's check_line): its
-// duration in words, and how its runs share the cores under the Checks tab's Time to make.
+// duration in words, and how its runs share the cores under the Checks tab's Time to model.
 
 import { plural } from "../kit/numbers";
 import type { SchemaJob as Job, SchemaMakingRound as MakingRound, SchemaMakingTime as MakingTime } from "../schema";
@@ -20,7 +20,7 @@ export function durationText(seconds: number): string {
   return `${value < 10 ? value.toPrecision(2) : Math.round(value)} ${unit}`;
 }
 
-/** How a making's runs share the cores and how long the meshing took, under Time to make: each
+/** How a making's runs share the cores and how long the meshing took, under Time to model: each
  * round of runs, the last ones split over the cores with Open MPI (`mpi`), else one core a run;
  * the meshing alone where every run is made already. */
 export function timeDetails(time: MakingTime, mpi: boolean): string {

@@ -296,8 +296,8 @@ export interface ZoomBox {
 }
 
 /** The section only looked at (Visualization's): a left drag does what its box's tool says (kit's
- * BoxTools), the pointer nothing, the zoom drawing a box (`zoomBox`, SectionPlot's to draw) the
- * plot then shows; a right, a middle or a Shift drag moves it (kit/plotBox's dragKind). The point
+ * BoxTools), the pointer moving the view, the zoom drawing a box (`zoomBox`, SectionPlot's to draw)
+ * the plot then shows; a middle or a Shift drag moves it too (kit/plotBox's dragKind). The point
  * under the pointer (`cursorM`, the world's; null off the plot), for the read-out, and the tool's
  * cursor. */
 export function useLooked(plot: SectionView) {

@@ -37,7 +37,7 @@ describe("a Check's checks", () => {
     expect(adviceOf(check("Edges", "fails"))).toBe("Raise Thickness.");
     expect(adviceOf(check("Edges", "warns"))).toBe("Set Absorbed by to C-PML or Stacey.");
     expect(adviceOf(check("Mesh resolution", "holds"))).toBeNull();
-    expect(adviceOf(check("Time to make", "warns"))).toBeNull(); // its tip is its own sentence
+    expect(adviceOf(check("Time to model", "warns"))).toBeNull(); // its tip is its own sentence
   });
 
   test("the request a Check answers: the same whichever shot is chosen, not with other cores or another drawing", () => {
